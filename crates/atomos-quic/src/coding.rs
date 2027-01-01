@@ -12,14 +12,15 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use bytes::{Buf, BufMut};
-use thiserror::Error;
 
 use crate::{VarInt, VarIntBoundsExceeded};
 
-/// A buffer that ended before the value read from it did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("the bytes end before the value read from them does")]
-pub struct UnexpectedEnd;
+atomos_error::error! {
+    /// A buffer that ended before the value read from it did.
+    #[error("the bytes end before the value read from them does")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct UnexpectedEnd;
+}
 
 /// A value QUIC writes in a form of its own: read from the front of a
 /// buffer, written at the end of one.

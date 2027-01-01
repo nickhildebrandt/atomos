@@ -752,42 +752,44 @@ fn count(written: &str) -> Option<u64> {
     (parsed >= 1 && parsed.to_string() == written).then_some(parsed)
 }
 
-/// Why a ledger or a record does not read, or an entry is not kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not text.
-    #[error("the brake's record is not text")]
-    Text,
-    /// Not a record.
-    #[error("the brake's record does not begin with {FIRST_LINE:?}")]
-    Form,
-    /// A record whose last line is not the SHA-256 of what is before it.
-    #[error(
-        "the brake's record does not end with {SUMMED:?} and the SHA-256 of every line above \
-         it"
-    )]
-    Sum,
-    /// A line of a record not in its one way of being written.
-    #[error("line {line} of the brake's record is no entry")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A leaf of the log that is neither padding nor an entry.
-    #[error("leaf {index} of the brake's ledger is no entry")]
-    Leaf {
-        /// Its place in the log.
-        index: u64,
-    },
-    /// A record the ledger cannot write as it reads.
-    #[error(
-        "the brake's ledger cannot keep {leaf:?}: it would not read back as the entry it is \
-         -- an approval with nobody who signed it, a weight of nought, or a name that is none"
-    )]
-    Unwritable {
-        /// The leaf it would be.
-        leaf: String,
-    },
+atomos_error::error! {
+    /// Why a ledger or a record does not read, or an entry is not kept.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not text.
+        #[error("the brake's record is not text")]
+        Text,
+        /// Not a record.
+        #[error("the brake's record does not begin with {FIRST_LINE:?}")]
+        Form,
+        /// A record whose last line is not the SHA-256 of what is before it.
+        #[error(
+            "the brake's record does not end with {SUMMED:?} and the SHA-256 of every line above \
+             it"
+        )]
+        Sum,
+        /// A line of a record not in its one way of being written.
+        #[error("line {line} of the brake's record is no entry")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A leaf of the log that is neither padding nor an entry.
+        #[error("leaf {index} of the brake's ledger is no entry")]
+        Leaf {
+            /// Its place in the log.
+            index: u64,
+        },
+        /// A record the ledger cannot write as it reads.
+        #[error(
+            "the brake's ledger cannot keep {leaf:?}: it would not read back as the entry it is \
+             -- an approval with nobody who signed it, a weight of nought, or a name that is none"
+        )]
+        Unwritable {
+            /// The leaf it would be.
+            leaf: String,
+        },
+    }
 }
 
 #[cfg(test)]

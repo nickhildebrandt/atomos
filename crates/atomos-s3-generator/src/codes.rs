@@ -52,10 +52,12 @@ pub struct Documented {
     pub group: String,
 }
 
-/// A table of error codes is not the table's shape.
-#[derive(Debug, thiserror::Error)]
-#[error("the error codes are no table of AWS's")]
-pub struct Malformed(#[source] pub atomos_json::Error);
+atomos_error::error! {
+    /// A table of error codes is not the table's shape.
+    #[error("the error codes are no table of AWS's")]
+    #[derive(Debug)]
+    pub struct Malformed(#[source] pub atomos_json::Error);
+}
 
 /// Every code of the table in `bytes`, each with its group, in the
 /// table's order.

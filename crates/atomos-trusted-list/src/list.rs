@@ -223,101 +223,103 @@ pub struct Unverified {
     pointers: Vec<Pointer>,
 }
 
-/// Why a list is refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What atomos's XML reader refuses; it says where and why.
-    #[error("in the list")]
-    Xml(#[from] atomos_xml::Error),
-    /// No trusted list.
-    #[error("the document is no trusted list of ETSI TS 119 612")]
-    NotAList,
-    /// Something it must hold missing or malformed.
-    #[error("the list's {0} is missing or malformed")]
-    Malformed(&'static str),
-    /// An instant that is none.
-    #[error("the list's {what} is no instant")]
-    Instant {
-        /// What.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: crate::instant::Malformed,
-    },
-    /// A status this reader does not know.
-    #[error("the list gives a service the status `{0}`, which is not judged")]
-    Status(String),
-    /// A list of another type than the one expected.
-    #[error("the list is of the type `{found}`, and a list of `{wanted}` was expected")]
-    Type {
-        /// The type found.
-        found: String,
-        /// The type wanted.
-        wanted: &'static str,
-    },
-    /// A territory's list the LOTL names no signer of in XML, or whose
-    /// signer it does not name, or given twice.
-    #[error("the list of the lists names no signer in XML of {0}'s list as it was given")]
-    Unpointed(String),
-    /// A signature refused.
-    #[error("the list's signature is refused")]
-    Signature(#[from] signature::Error),
-    /// A service's identity that is no certificate atomos reads.
-    #[error("the list gives a service an identity that is no certificate atomos reads")]
-    Identity(#[source] Refused),
-    /// An authority of the organisation's that is no certificate atomos
-    /// reads.
-    #[error("an authority of the organisation's is no certificate atomos reads")]
-    Organisation(#[source] Refused),
-    /// Anchors whose file its reader refuses.
-    #[error("the anchors assembled do not read back from the file they are written as")]
-    Unwritable(#[source] Unreadable),
-    /// A service whose history holds an entry later than its current
-    /// status (TS 119 612, clause 5.6).
-    #[error("the list gives the service `{0}` a history entry later than its current status")]
-    History(String),
-    /// A qualifier this reader does not know.
-    #[error("the list qualifies a service by `{0}`, which is not judged")]
-    Qualifier(String),
-    /// A criterion of a qualification this reader does not know.
-    #[error("the list qualifies a service by the criterion `{0}`, which is not judged")]
-    Criterion(String),
-    /// A list closed for good: it names no next update.
-    #[error("the list is closed: it names no next update")]
-    Closed,
-    /// A list whose next update lies before the build's instant.
-    #[error("the list was to be issued again by {0}, before the build's instant")]
-    Stale(Instant),
-    /// A list whose signer's certificate is valid only from after the
-    /// build's instant.
-    #[error("the list's signer {signer} is valid only from {from}, after the build's instant")]
-    Unborn {
-        /// The signer's certificate: its subject and its SHA-256.
-        signer: String,
-        /// Its `notBefore`.
-        from: Instant,
-    },
-    /// A list whose signer's certificate expired before the build's
-    /// instant.
-    #[error("the list's signer {signer} was valid only until {until}, before the build's instant")]
-    Expired {
-        /// The signer's certificate: its subject and its SHA-256.
-        signer: String,
-        /// Its `notAfter`.
-        until: Instant,
-    },
-    /// A list older than one the build took before under a signer its
-    /// authority still names.
-    #[error(
-        "the list's sequence number is {found}, lower than the {locked} taken before under a \
-         signer still named for it"
-    )]
-    Older {
-        /// Its sequence number.
-        found: u64,
-        /// The highest one taken before under a signer still named.
-        locked: u64,
-    },
+atomos_error::error! {
+    /// Why a list is refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What atomos's XML reader refuses; it says where and why.
+        #[error("in the list")]
+        Xml(#[from] atomos_xml::Error),
+        /// No trusted list.
+        #[error("the document is no trusted list of ETSI TS 119 612")]
+        NotAList,
+        /// Something it must hold missing or malformed.
+        #[error("the list's {0} is missing or malformed")]
+        Malformed(&'static str),
+        /// An instant that is none.
+        #[error("the list's {what} is no instant")]
+        Instant {
+            /// What.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: crate::instant::Malformed,
+        },
+        /// A status this reader does not know.
+        #[error("the list gives a service the status `{0}`, which is not judged")]
+        Status(String),
+        /// A list of another type than the one expected.
+        #[error("the list is of the type `{found}`, and a list of `{wanted}` was expected")]
+        Type {
+            /// The type found.
+            found: String,
+            /// The type wanted.
+            wanted: &'static str,
+        },
+        /// A territory's list the LOTL names no signer of in XML, or whose
+        /// signer it does not name, or given twice.
+        #[error("the list of the lists names no signer in XML of {0}'s list as it was given")]
+        Unpointed(String),
+        /// A signature refused.
+        #[error("the list's signature is refused")]
+        Signature(#[from] signature::Error),
+        /// A service's identity that is no certificate atomos reads.
+        #[error("the list gives a service an identity that is no certificate atomos reads")]
+        Identity(#[source] Refused),
+        /// An authority of the organisation's that is no certificate atomos
+        /// reads.
+        #[error("an authority of the organisation's is no certificate atomos reads")]
+        Organisation(#[source] Refused),
+        /// Anchors whose file its reader refuses.
+        #[error("the anchors assembled do not read back from the file they are written as")]
+        Unwritable(#[source] Unreadable),
+        /// A service whose history holds an entry later than its current
+        /// status (TS 119 612, clause 5.6).
+        #[error("the list gives the service `{0}` a history entry later than its current status")]
+        History(String),
+        /// A qualifier this reader does not know.
+        #[error("the list qualifies a service by `{0}`, which is not judged")]
+        Qualifier(String),
+        /// A criterion of a qualification this reader does not know.
+        #[error("the list qualifies a service by the criterion `{0}`, which is not judged")]
+        Criterion(String),
+        /// A list closed for good: it names no next update.
+        #[error("the list is closed: it names no next update")]
+        Closed,
+        /// A list whose next update lies before the build's instant.
+        #[error("the list was to be issued again by {0}, before the build's instant")]
+        Stale(Instant),
+        /// A list whose signer's certificate is valid only from after the
+        /// build's instant.
+        #[error("the list's signer {signer} is valid only from {from}, after the build's instant")]
+        Unborn {
+            /// The signer's certificate: its subject and its SHA-256.
+            signer: String,
+            /// Its `notBefore`.
+            from: Instant,
+        },
+        /// A list whose signer's certificate expired before the build's
+        /// instant.
+        #[error("the list's signer {signer} was valid only until {until}, before the build's instant")]
+        Expired {
+            /// The signer's certificate: its subject and its SHA-256.
+            signer: String,
+            /// Its `notAfter`.
+            until: Instant,
+        },
+        /// A list older than one the build took before under a signer its
+        /// authority still names.
+        #[error(
+            "the list's sequence number is {found}, lower than the {locked} taken before under a \
+             signer still named for it"
+        )]
+        Older {
+            /// Its sequence number.
+            found: u64,
+            /// The highest one taken before under a signer still named.
+            locked: u64,
+        },
+    }
 }
 
 /// The list `bytes` holds, read and held back until verified.

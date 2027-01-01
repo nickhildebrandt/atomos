@@ -51,35 +51,37 @@ pub struct Ecosystem {
     pub newest: Option<SystemTime>,
 }
 
-/// Why an archive does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is no archive this reader reads, or an entry of it does not
-    /// inflate.
-    #[error("OSV's archive does not read")]
-    Archive(#[from] zip::Error),
-    /// An entry that is no OSV record.
-    #[error("OSV's archive's entry {name} is no record")]
-    Record {
-        /// The entry.
-        name: String,
-        /// Its reader's error.
-        #[source]
-        error: osv::Error,
-    },
-    /// A record of the ecosystem whose `modified` is none, or no RFC 3339
-    /// moment.
-    #[error(
-        "OSV's archive's entry {name}, a record of the ecosystem, says no moment it was \
-         modified: {}",
-        .modified.as_deref().unwrap_or("none")
-    )]
-    Modified {
-        /// The entry.
-        name: String,
-        /// What it says, where it says anything.
-        modified: Option<String>,
-    },
+atomos_error::error! {
+    /// Why an archive does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is no archive this reader reads, or an entry of it does not
+        /// inflate.
+        #[error("OSV's archive does not read")]
+        Archive(#[from] zip::Error),
+        /// An entry that is no OSV record.
+        #[error("OSV's archive's entry {name} is no record")]
+        Record {
+            /// The entry.
+            name: String,
+            /// Its reader's error.
+            #[source]
+            error: osv::Error,
+        },
+        /// A record of the ecosystem whose `modified` is none, or no RFC 3339
+        /// moment.
+        #[error(
+            "OSV's archive's entry {name}, a record of the ecosystem, says no moment it was \
+             modified: {}",
+            modified.as_deref().unwrap_or("none")
+        )]
+        Modified {
+            /// The entry.
+            name: String,
+            /// What it says, where it says anything.
+            modified: Option<String>,
+        },
+    }
 }
 
 /// What `input`, OSV's archive of an ecosystem, holds for `ecosystem` --

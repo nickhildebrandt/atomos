@@ -336,22 +336,24 @@ impl fmt::Display for Address {
     }
 }
 
-/// Why a text is no address a request is made to ([`Address::read`]):
-/// said by a component and a byte's place, or by what it names, never by
-/// the text, which may carry a secret (§6).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unaddressed {
-    /// It is outside RFC 3986's grammar: atomos-uri's refusal, which names
-    /// the component and the byte.
-    #[error(transparent)]
-    Unread(atomos_uri::Error),
-    /// It is no absolute address of HTTP's schemes, `http` or `https`.
-    #[error("it is no absolute http or https address")]
-    Scheme,
-    /// Its authority is no host and port a request is made to: atomos-http's
-    /// refusal -- user information, or no host and port -- beneath.
-    #[error("its authority is none a request is made to")]
-    Authority(#[source] Hostless),
+atomos_error::error! {
+    /// Why a text is no address a request is made to ([`Address::read`]):
+    /// said by a component and a byte's place, or by what it names, never by
+    /// the text, which may carry a secret (§6).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unaddressed {
+        /// It is outside RFC 3986's grammar: atomos-uri's refusal, which names
+        /// the component and the byte.
+        #[error(transparent)]
+        Unread(atomos_uri::Error),
+        /// It is no absolute address of HTTP's schemes, `http` or `https`.
+        #[error("it is no absolute http or https address")]
+        Scheme,
+        /// Its authority is no host and port a request is made to: atomos-http's
+        /// refusal -- user information, or no host and port -- beneath.
+        #[error("its authority is none a request is made to")]
+        Authority(#[source] Hostless),
+    }
 }
 
 /// The method of a request that carries no body, made by

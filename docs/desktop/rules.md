@@ -48,8 +48,8 @@ it.
 
 **It extends [CONTRIBUTING.md](../../CONTRIBUTING.md) and never contradicts
 it.** Every rule of CONTRIBUTING holds for desktop crates as for any other:
-`#![forbid(unsafe_code)]`, no `unwrap` or `expect` outside tests, `thiserror`
-errors said whole by `atomos_error::said`, no external command on a build
+`#![forbid(unsafe_code)]`, no `unwrap` or `expect` outside tests, errors
+declared in `atomos_error::error!` and said whole by `atomos_error::said`, no external command on a build
 path, ASCII and British English in code, every line covered by tests that
 assert. A rule that adds to CONTRIBUTING says what it extends, in the
 form *(extends §n)*, at its head or at the head of its section; a rule that
@@ -1743,7 +1743,7 @@ never leaves the app's process.)*
 *(extends §6 and §5d rule 39.)*
 
 - **R13.1** Every fallible operation returns `Result<_, Error>` with a
-  `thiserror` enum. A handler calls one method that returns it, and the
+  enum declared in `atomos_error::error!`. A handler calls one method that returns it, and the
   error is handled at one boundary per window.
 
   | Source | Status | Quality | Level | Verified by |

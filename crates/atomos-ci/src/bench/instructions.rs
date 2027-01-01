@@ -563,65 +563,71 @@ pub fn judged(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Judged, E
     })
 }
 
-/// Why a callgrind file's own part was not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// No `summary:` line, the count itself.
-    #[error("it holds no `summary:` line of a count")]
-    Unsummed,
-    /// Other events than the count's one.
-    #[error("it counts the events `{0}`, where the bench asks callgrind for `Ir` alone")]
-    Events(String),
-    /// Other positions than lines.
-    #[error("its positions are `{0}`, where the bench asks callgrind for `line` alone")]
-    Positions(String),
-    /// A line refused.
-    #[error(transparent)]
-    Refused(#[from] Refused),
-    /// The objects' own instructions together other than the count.
-    #[error("its objects' own instructions add up to {objects}, where its summary says {summary}")]
-    Unbalanced {
-        /// The objects' own instructions together.
-        objects: u64,
-        /// The `summary:` line's count.
-        summary: u64,
-    },
-    /// The program counted is no object of the file.
-    #[error("it names no object {}, the program counted", .0.display())]
-    Unprogrammed(PathBuf),
-    /// No call of `memcpy`.
-    #[error(
-        "it names no call of memcpy: of a function of {LIBRARY} named __memcpy_<variant> or \
-         __memmove_<variant>, the copy its ifunc chose"
-    )]
-    Uncopied,
-    /// No call of the allocator.
-    #[error("it names no call of malloc, calloc, realloc or free in {ALLOCATOR}")]
-    Unallocated,
+atomos_error::error! {
+    /// Why a callgrind file's own part was not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// No `summary:` line, the count itself.
+        #[error("it holds no `summary:` line of a count")]
+        Unsummed,
+        /// Other events than the count's one.
+        #[error("it counts the events `{0}`, where the bench asks callgrind for `Ir` alone")]
+        Events(String),
+        /// Other positions than lines.
+        #[error("its positions are `{0}`, where the bench asks callgrind for `line` alone")]
+        Positions(String),
+        /// A line refused.
+        #[error(transparent)]
+        Refused(#[from] Refused),
+        /// The objects' own instructions together other than the count.
+        #[error("its objects' own instructions add up to {objects}, where its summary says {summary}")]
+        Unbalanced {
+            /// The objects' own instructions together.
+            objects: u64,
+            /// The `summary:` line's count.
+            summary: u64,
+        },
+        /// The program counted is no object of the file.
+        #[error("it names no object {}, the program counted", .0.display())]
+        Unprogrammed(PathBuf),
+        /// No call of `memcpy`.
+        #[error(
+            "it names no call of memcpy: of a function of {LIBRARY} named __memcpy_<variant> or \
+             __memmove_<variant>, the copy its ifunc chose"
+        )]
+        Uncopied,
+        /// No call of the allocator.
+        #[error("it names no call of malloc, calloc, realloc or free in {ALLOCATOR}")]
+        Unallocated,
+    }
 }
 
-/// A line of a callgrind file refused, at its start.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("its {at}: {why}")]
-pub struct Refused {
-    /// Where the line begins.
-    pub at: Location,
-    /// What is wrong with it.
-    pub why: Why,
+atomos_error::error! {
+    /// A line of a callgrind file refused, at its start.
+    #[error("its {at}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refused {
+        /// Where the line begins.
+        pub at: Location,
+        /// What is wrong with it.
+        pub why: Why,
+    }
 }
 
-/// What is wrong with a line refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Why {
-    /// Out of the format, or out of its place in it.
-    #[error("{0}")]
-    Malformed(&'static str),
-    /// A compressed name used before it was defined.
-    #[error("names ({0}), which no line before it defines")]
-    Unnamed(u64),
-    /// A compressed name defined again as another.
-    #[error("defines ({0}) again as another name")]
-    Renamed(u64),
+atomos_error::error! {
+    /// What is wrong with a line refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Why {
+        /// Out of the format, or out of its place in it.
+        #[error("{0}")]
+        Malformed(&'static str),
+        /// A compressed name used before it was defined.
+        #[error("names ({0}), which no line before it defines")]
+        Unnamed(u64),
+        /// A compressed name defined again as another.
+        #[error("defines ({0}) again as another name")]
+        Renamed(u64),
+    }
 }
 
 /// What a callgrind file says each object and function cost, as [`read`]

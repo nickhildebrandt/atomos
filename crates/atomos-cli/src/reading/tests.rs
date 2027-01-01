@@ -49,9 +49,10 @@ fn a_waiting_refusal_names_each_variable_that_stands_at_its_place() {
 /// it is, never taken for one that waits; no place, no value.
 #[test]
 fn an_error_of_another_kind_never_waits_and_no_place_holds_a_value() {
-    let error = waited(anyhow::anyhow!("the cache is full"), &|_, _| {
-        Some(vec!["port".to_owned()])
-    });
+    let error = waited(
+        atomos_error::Error::message("the cache is full"),
+        &|_, _| Some(vec!["port".to_owned()]),
+    );
     assert_eq!(error.to_string(), "the cache is full");
     assert!(!error.is::<super::Waits>());
     assert_eq!(filled_of(&[]).expect("no place reads nothing"), Vec::new());

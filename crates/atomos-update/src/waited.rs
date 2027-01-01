@@ -47,24 +47,26 @@ const JOURNALS: [&str; 2] = ["var/log/journal", "run/log/journal"];
 /// The machine's ID, under the root, which names its journal's directory.
 const MACHINE_ID: &str = "etc/machine-id";
 
-/// Why the journal was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// A file or a directory did not read.
-    #[error("{} does not read", path.display())]
-    Read {
-        /// Which.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The machine's identity is not one.
-    #[error("{} holds no identity of 32 hexadecimal digits", path.display())]
-    Identity {
-        /// Which file.
-        path: PathBuf,
-    },
+atomos_error::error! {
+    /// Why the journal was not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// A file or a directory did not read.
+        #[error("{} does not read", path.display())]
+        Read {
+            /// Which.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The machine's identity is not one.
+        #[error("{} holds no identity of 32 hexadecimal digits", path.display())]
+        Identity {
+            /// Which file.
+            path: PathBuf,
+        },
+    }
 }
 
 /// What the report says of a wait that does not run on `machine`: its last

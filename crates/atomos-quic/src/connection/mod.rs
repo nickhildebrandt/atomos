@@ -41,7 +41,6 @@ use std::{
 
 use atomos_syscall_process::random::Seeded;
 use bytes::Bytes;
-use thiserror::Error;
 
 use crate::{
     Dir, Duration, EndpointConfig, Instant, Side, StreamId, TransportError, VarInt,
@@ -1017,34 +1016,36 @@ impl SideArgs {
     }
 }
 
-/// Reasons why a connection might be lost
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum Lost {
-    /// The peer doesn't implement any supported version
-    #[error("the peer speaks none of the QUIC versions this end speaks")]
-    VersionMismatch,
-    /// The peer violated the QUIC specification as understood by this implementation
-    #[error(transparent)]
-    TransportError(#[from] TransportError),
-    /// The peer's QUIC stack aborted the connection automatically
-    #[error("the peer's transport closed the connection with {0}")]
-    ConnectionClosed(frame::ConnectionClose),
-    /// The peer closed the connection
-    #[error("the peer's application closed the connection with {0}")]
-    ApplicationClosed(frame::ApplicationClose),
-    /// The peer is unable to continue processing this connection, usually due to having restarted
-    #[error("the peer reset the connection, which it no longer knows -- likely after a restart")]
-    Reset,
-    /// Communication with the peer has lapsed for longer than the negotiated idle timeout
-    ///
-    /// If neither side is sending keep-alives, a connection will time out after a long enough idle
-    /// period even if the peer is still reachable. See also [`TransportConfig::max_idle_timeout()`]
-    /// and [`TransportConfig::keep_alive_interval()`].
-    #[error("the peer was silent for longer than the idle timeout")]
-    TimedOut,
-    /// The local application closed the connection
-    #[error("this end closed the connection")]
-    LocallyClosed,
+atomos_error::error! {
+    /// Reasons why a connection might be lost
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Lost {
+        /// The peer doesn't implement any supported version
+        #[error("the peer speaks none of the QUIC versions this end speaks")]
+        VersionMismatch,
+        /// The peer violated the QUIC specification as understood by this implementation
+        #[error(transparent)]
+        TransportError(#[from] TransportError),
+        /// The peer's QUIC stack aborted the connection automatically
+        #[error("the peer's transport closed the connection with {0}")]
+        ConnectionClosed(frame::ConnectionClose),
+        /// The peer closed the connection
+        #[error("the peer's application closed the connection with {0}")]
+        ApplicationClosed(frame::ApplicationClose),
+        /// The peer is unable to continue processing this connection, usually due to having restarted
+        #[error("the peer reset the connection, which it no longer knows -- likely after a restart")]
+        Reset,
+        /// Communication with the peer has lapsed for longer than the negotiated idle timeout
+        ///
+        /// If neither side is sending keep-alives, a connection will time out after a long enough idle
+        /// period even if the peer is still reachable. See also [`TransportConfig::max_idle_timeout()`]
+        /// and [`TransportConfig::keep_alive_interval()`].
+        #[error("the peer was silent for longer than the idle timeout")]
+        TimedOut,
+        /// The local application closed the connection
+        #[error("this end closed the connection")]
+        LocallyClosed,
+    }
 }
 
 impl From<Close> for Lost {

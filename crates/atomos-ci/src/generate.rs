@@ -274,106 +274,108 @@ pub fn asked(invocation: &Invocation) -> Result<Asked, Misread> {
     })
 }
 
-/// Why the generated files were not written or compared.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The registry could not be read.
-    #[error("{REGISTRY} could not be read")]
-    Unread(#[source] std::io::Error),
-    /// A name of no generator a row names.
-    #[error("`{name}` is no generator a row of {REGISTRY} names: {known}")]
-    Unknown {
-        /// The name.
-        name: String,
-        /// The names the rows give, one after another.
-        known: String,
-    },
-    /// A generator of the driver's own has no row.
-    #[error("{REGISTRY} names no file `{GENERATE}{}` writes: its row is {}'s", .0.word(), .0.page())]
-    Unregistered(Driver),
-    /// A row's command verifies a list, and writes nothing.
-    #[error(
-        "{path}: `{generator}` verifies what a test wrote and writes nothing: name the test \
-         that writes the file"
-    )]
-    Verifying {
-        /// The row's path.
-        path: String,
-        /// Its generator.
-        generator: String,
-    },
-    /// A row's command of `cargo xtask` that the driver's tree refuses.
-    #[error("{path}: `{generator}` is no command line {NAME} takes")]
-    Unreadable {
-        /// The row's path.
-        path: String,
-        /// Its generator.
-        generator: String,
-        /// What the tree refuses of it.
-        #[source]
-        source: Box<atomos_arguments::Error>,
-    },
-    /// A row's command the tree takes, which the driver reads otherwise:
-    /// a fault of the driver's, which names what it misread.
-    #[error(transparent)]
-    Misread(#[from] Misread),
-    /// The list of the host's tools.
-    #[error(transparent)]
-    Tools(#[from] tools::Error),
-    /// A file of the driver's own could not be written.
-    #[error("writing {path} failed")]
-    Unwritten {
-        /// The page.
-        path: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file or a directory a page of the driver's own is written from
-    /// could not be read: the sources of the dependency tables, or the
-    /// development machine's page and its measurement.
-    #[error("{path} could not be read")]
-    Source {
-        /// The file, from the repository's root.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Cargo could not say the licences the page of the dependency tables
-    /// is written with.
-    #[error(transparent)]
-    Metadata(#[from] metadata::Error),
-    /// The page of the dependency tables could not be written from them.
-    #[error("{} is not written: {}", dependencies::PAGE, joined(.0))]
-    Dependencies(Vec<atomos_conformance::Finding>),
-    /// The figures of the development machine's page could not be written
-    /// from its measurement: either is not in its form.
-    #[error(transparent)]
-    Figures(#[from] Malformed),
-    /// The crates the list of the tests that ask the pinned environment is
-    /// written from could not be read.
-    #[error("the crates of the working tree could not be read")]
-    Crates(#[source] crate::repository::Error),
-    /// The list of the tests that ask the pinned environment could not be
-    /// written from them.
-    #[error("{} is not written: {}", oracles::asked::LIST, joined(.0))]
-    OraclesAsked(Vec<atomos_conformance::Finding>),
-    /// The files the pins are written from could not be read.
-    #[error("the files the pins are written from could not be read")]
-    PinSources(#[source] crate::repository::Error),
-    /// The file of the tree's pins could not be written from them.
-    #[error("{} is not written: {}", pins::LIST, joined(.0))]
-    Pins(Vec<atomos_conformance::Finding>),
-    /// No thread could be started to read the crates on.
-    #[error("no thread could be started to read the crates on")]
-    Thread(#[source] std::io::Error),
-    /// A program could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] atomos_syscall_process::supervision::Error),
-    /// A test's files could not be listed.
-    #[error(transparent)]
-    Bless(#[from] bless::Error),
+atomos_error::error! {
+    /// Why the generated files were not written or compared.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The registry could not be read.
+        #[error("{REGISTRY} could not be read")]
+        Unread(#[source] std::io::Error),
+        /// A name of no generator a row names.
+        #[error("`{name}` is no generator a row of {REGISTRY} names: {known}")]
+        Unknown {
+            /// The name.
+            name: String,
+            /// The names the rows give, one after another.
+            known: String,
+        },
+        /// A generator of the driver's own has no row.
+        #[error("{REGISTRY} names no file `{GENERATE}{}` writes: its row is {}'s", .0.word(), .0.page())]
+        Unregistered(Driver),
+        /// A row's command verifies a list, and writes nothing.
+        #[error(
+            "{path}: `{generator}` verifies what a test wrote and writes nothing: name the test \
+             that writes the file"
+        )]
+        Verifying {
+            /// The row's path.
+            path: String,
+            /// Its generator.
+            generator: String,
+        },
+        /// A row's command of `cargo xtask` that the driver's tree refuses.
+        #[error("{path}: `{generator}` is no command line {NAME} takes")]
+        Unreadable {
+            /// The row's path.
+            path: String,
+            /// Its generator.
+            generator: String,
+            /// What the tree refuses of it.
+            #[source]
+            source: Box<atomos_arguments::Error>,
+        },
+        /// A row's command the tree takes, which the driver reads otherwise:
+        /// a fault of the driver's, which names what it misread.
+        #[error(transparent)]
+        Misread(#[from] Misread),
+        /// The list of the host's tools.
+        #[error(transparent)]
+        Tools(#[from] tools::Error),
+        /// A file of the driver's own could not be written.
+        #[error("writing {path} failed")]
+        Unwritten {
+            /// The page.
+            path: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file or a directory a page of the driver's own is written from
+        /// could not be read: the sources of the dependency tables, or the
+        /// development machine's page and its measurement.
+        #[error("{path} could not be read")]
+        Source {
+            /// The file, from the repository's root.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Cargo could not say the licences the page of the dependency tables
+        /// is written with.
+        #[error(transparent)]
+        Metadata(#[from] metadata::Error),
+        /// The page of the dependency tables could not be written from them.
+        #[error("{} is not written: {}", dependencies::PAGE, joined(.0))]
+        Dependencies(Vec<atomos_conformance::Finding>),
+        /// The figures of the development machine's page could not be written
+        /// from its measurement: either is not in its form.
+        #[error(transparent)]
+        Figures(#[from] Malformed),
+        /// The crates the list of the tests that ask the pinned environment is
+        /// written from could not be read.
+        #[error("the crates of the working tree could not be read")]
+        Crates(#[source] crate::repository::Error),
+        /// The list of the tests that ask the pinned environment could not be
+        /// written from them.
+        #[error("{} is not written: {}", oracles::asked::LIST, joined(.0))]
+        OraclesAsked(Vec<atomos_conformance::Finding>),
+        /// The files the pins are written from could not be read.
+        #[error("the files the pins are written from could not be read")]
+        PinSources(#[source] crate::repository::Error),
+        /// The file of the tree's pins could not be written from them.
+        #[error("{} is not written: {}", pins::LIST, joined(.0))]
+        Pins(Vec<atomos_conformance::Finding>),
+        /// No thread could be started to read the crates on.
+        #[error("no thread could be started to read the crates on")]
+        Thread(#[source] std::io::Error),
+        /// A program could not be started or waited for.
+        #[error(transparent)]
+        Program(#[from] atomos_syscall_process::supervision::Error),
+        /// A test's files could not be listed.
+        #[error(transparent)]
+        Bless(#[from] bless::Error),
+    }
 }
 
 /// The findings that kept a page from being written, one after another.

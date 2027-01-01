@@ -110,144 +110,146 @@ impl Line {
     }
 }
 
-/// Why an image cannot take what its steps' needs resolve to.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// A need nothing meets, or a composition that cannot be made.
-    #[error(transparent)]
-    Unmet(#[from] needs::Unmet),
-    /// A recipe a need resolves to whose build the build was not handed.
-    #[error(
-        "the {module} module's step \"{summary}\"{} needs {need}, which {recipe}'s output meets, \
-         and this build was not handed the line's build of {recipe}: an image takes a recipe's \
-         output from what the line built, and nothing is compiled for it (decision 0300)",
-        crate::plan::declared_as(.declared.as_deref())
-    )]
-    Unbuilt {
-        /// The recipe.
-        recipe: String,
-        /// The module.
-        module: ModuleId,
-        /// The step's summary.
-        summary: String,
-        /// Where the configuration asked for the step.
-        declared: Option<Box<Declared>>,
-        /// The need, as its text.
-        need: String,
-    },
-    /// A build that is not what its recipe declares.
-    #[error("the line's build of {recipe}, taken into the image")]
-    Held {
-        /// The recipe.
-        recipe: String,
-        /// Why.
-        #[source]
-        why: Box<base::Error>,
-    },
-    /// A path two would lay.
-    #[error("/{path} is laid by {recipe} and by {first}: a path is laid by one")]
-    Twice {
-        /// The path, as the image keys it.
-        path: String,
-        /// The recipe that would lay it.
-        recipe: String,
-        /// Who laid it first: another recipe, or the image itself.
-        first: String,
-    },
-    /// An output that links, above a base laid from Debian's packages.
-    #[error(
-        "{recipe}: /{path} {links}, and the image's base is laid from Debian's packages, above \
-         which a step lays only outputs of the line that link nothing: a linking need is met by \
-         one base (D-20261231-2152)"
-    )]
-    Links {
-        /// The recipe.
-        recipe: String,
-        /// The file, as the image keys it.
-        path: String,
-        /// What makes it link, as a phrase about "it".
-        links: &'static str,
-    },
-    /// A file of an output that is an ELF file its reader refuses.
-    #[error("{recipe}: /{path} is an ELF file that cannot be read")]
-    Unread {
-        /// The recipe.
-        recipe: String,
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        why: Box<atomos_elf::Error>,
-    },
-    /// A program or library of the line that needs what the image does not
-    /// hold.
-    #[error(
-        "{recipe}: /{path} cannot be loaded from the image, and a program of the line loads only \
-         the line's files laid in it (D-20261231-2152)"
-    )]
-    Unloadable {
-        /// The recipe.
-        recipe: String,
-        /// The file.
-        path: String,
-        /// What the loader's search says.
-        #[source]
-        why: Box<atomos_elf::Unmet>,
-    },
-    /// A program or library of the line whose loader's search would open
-    /// a file no recipe of the line laid.
-    #[error(
-        "{recipe}: the loader's search for what /{path} needs opens /{file}, which no recipe of \
-         the line laid, and a program of the line loads only the line's files (D-20261231-2152)"
-    )]
-    Foreign {
-        /// The recipe.
-        recipe: String,
-        /// The file.
-        path: String,
-        /// The file the search opens.
-        file: String,
-    },
-    /// A program or library of the line whose loader's search goes round
-    /// the image's links.
-    #[error("{recipe}: the loader's search for what /{path} needs goes round the image's links")]
-    Unresolvable {
-        /// The recipe.
-        recipe: String,
-        /// The file.
-        path: String,
-        /// Where the walk went round.
-        #[source]
-        why: Box<atomos_modulekit::rootfs::Unresolvable>,
-    },
-    /// A file laid that no output of its recipe's runtime part declares,
-    /// which the record would name with no origin.
-    #[error("{recipe}: /{path} is declared by no output of its runtime part, and is not recorded")]
-    Unrecorded {
-        /// The recipe.
-        recipe: String,
-        /// The path.
-        path: String,
-    },
-    /// An owner the image's accounts do not make.
-    #[error("{recipe}: /{path} belongs to {account}, which the image's accounts do not make")]
-    Owner {
-        /// The recipe.
-        recipe: String,
-        /// The path.
-        path: String,
-        /// The account's name.
-        account: String,
-    },
-    /// What the image refuses.
-    #[error("/{path}")]
-    Unlaid {
-        /// The path.
-        path: String,
-        /// Why.
-        #[source]
-        why: Box<atomos_modulekit::rootfs::Error>,
-    },
+atomos_error::error! {
+    /// Why an image cannot take what its steps' needs resolve to.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// A need nothing meets, or a composition that cannot be made.
+        #[error(transparent)]
+        Unmet(#[from] needs::Unmet),
+        /// A recipe a need resolves to whose build the build was not handed.
+        #[error(
+            "the {module} module's step \"{summary}\"{} needs {need}, which {recipe}'s output meets, \
+             and this build was not handed the line's build of {recipe}: an image takes a recipe's \
+             output from what the line built, and nothing is compiled for it (decision 0300)",
+            crate::plan::declared_as(declared.as_deref())
+        )]
+        Unbuilt {
+            /// The recipe.
+            recipe: String,
+            /// The module.
+            module: ModuleId,
+            /// The step's summary.
+            summary: String,
+            /// Where the configuration asked for the step.
+            declared: Option<Box<Declared>>,
+            /// The need, as its text.
+            need: String,
+        },
+        /// A build that is not what its recipe declares.
+        #[error("the line's build of {recipe}, taken into the image")]
+        Held {
+            /// The recipe.
+            recipe: String,
+            /// Why.
+            #[source]
+            why: Box<base::Error>,
+        },
+        /// A path two would lay.
+        #[error("/{path} is laid by {recipe} and by {first}: a path is laid by one")]
+        Twice {
+            /// The path, as the image keys it.
+            path: String,
+            /// The recipe that would lay it.
+            recipe: String,
+            /// Who laid it first: another recipe, or the image itself.
+            first: String,
+        },
+        /// An output that links, above a base laid from Debian's packages.
+        #[error(
+            "{recipe}: /{path} {links}, and the image's base is laid from Debian's packages, above \
+             which a step lays only outputs of the line that link nothing: a linking need is met by \
+             one base (D-20261231-2152)"
+        )]
+        Links {
+            /// The recipe.
+            recipe: String,
+            /// The file, as the image keys it.
+            path: String,
+            /// What makes it link, as a phrase about "it".
+            links: &'static str,
+        },
+        /// A file of an output that is an ELF file its reader refuses.
+        #[error("{recipe}: /{path} is an ELF file that cannot be read")]
+        Unread {
+            /// The recipe.
+            recipe: String,
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            why: Box<atomos_elf::Error>,
+        },
+        /// A program or library of the line that needs what the image does not
+        /// hold.
+        #[error(
+            "{recipe}: /{path} cannot be loaded from the image, and a program of the line loads only \
+             the line's files laid in it (D-20261231-2152)"
+        )]
+        Unloadable {
+            /// The recipe.
+            recipe: String,
+            /// The file.
+            path: String,
+            /// What the loader's search says.
+            #[source]
+            why: Box<atomos_elf::Unmet>,
+        },
+        /// A program or library of the line whose loader's search would open
+        /// a file no recipe of the line laid.
+        #[error(
+            "{recipe}: the loader's search for what /{path} needs opens /{file}, which no recipe of \
+             the line laid, and a program of the line loads only the line's files (D-20261231-2152)"
+        )]
+        Foreign {
+            /// The recipe.
+            recipe: String,
+            /// The file.
+            path: String,
+            /// The file the search opens.
+            file: String,
+        },
+        /// A program or library of the line whose loader's search goes round
+        /// the image's links.
+        #[error("{recipe}: the loader's search for what /{path} needs goes round the image's links")]
+        Unresolvable {
+            /// The recipe.
+            recipe: String,
+            /// The file.
+            path: String,
+            /// Where the walk went round.
+            #[source]
+            why: Box<atomos_modulekit::rootfs::Unresolvable>,
+        },
+        /// A file laid that no output of its recipe's runtime part declares,
+        /// which the record would name with no origin.
+        #[error("{recipe}: /{path} is declared by no output of its runtime part, and is not recorded")]
+        Unrecorded {
+            /// The recipe.
+            recipe: String,
+            /// The path.
+            path: String,
+        },
+        /// An owner the image's accounts do not make.
+        #[error("{recipe}: /{path} belongs to {account}, which the image's accounts do not make")]
+        Owner {
+            /// The recipe.
+            recipe: String,
+            /// The path.
+            path: String,
+            /// The account's name.
+            account: String,
+        },
+        /// What the image refuses.
+        #[error("/{path}")]
+        Unlaid {
+            /// The path.
+            path: String,
+            /// Why.
+            #[source]
+            why: Box<atomos_modulekit::rootfs::Error>,
+        },
+    }
 }
 
 /// Each recipe of `line` the needs `stated` resolve to, on the base `laid`

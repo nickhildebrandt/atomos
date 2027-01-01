@@ -35,7 +35,6 @@ atomos-secret = { workspace = true }
 # The protocol a build asks by, and the session it answers on.
 atomos-signer = { workspace = true }
 atomos-syscall = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Keys of a kind no register row makes -- an Ed25519 db key -- which a

@@ -19,73 +19,75 @@ use crate::ssh::{InMemory, Keeper};
 /// to whoever asks for what the key makes.
 pub type Held<T> = Result<T, String>;
 
-/// Why a request was not answered, or a test run's keys not made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The key the request names is not held, for the reason its starter
-    /// gave.
-    #[error("{why}")]
-    Unheld {
-        /// What the signer's starter said.
-        why: String,
-    },
-    /// The db key could not be made or could not sign.
-    #[error(transparent)]
-    SecureBoot(#[from] crate::secure_boot::Error),
-    /// The PCR policy key could not be made, written or sign.
-    #[error(transparent)]
-    PcrPolicy(#[from] crate::pcr_policy::Error),
-    /// A machine's key pair could not be made, read or kept.
-    #[error(transparent)]
-    Ssh(#[from] crate::ssh::Error),
-    /// A PCR bank no image's policy is signed for.
-    #[error(
-        "a PCR policy is signed for the SHA-256 bank alone: the image's .pcrsig names no other"
-    )]
-    Bank,
-    /// A request to sign with nothing handed beside it to be signed.
-    #[error("no {what} was handed beside the request to sign one")]
-    Unhanded {
-        /// What was to be handed: a kernel module, or a UKI.
-        what: &'static str,
-    },
-    /// What is to be signed handed in a file that can still change.
-    #[error(
-        "the {what} was handed in a file not sealed against writing, growing and shrinking: \
-         what is checked and signed could change after"
-    )]
-    Unsealed {
-        /// What was handed.
-        what: &'static str,
-    },
-    /// What is to be signed handed in a file that could not be read.
-    #[error("the {what} handed could not be read")]
-    Unread {
-        /// What was handed.
-        what: &'static str,
-        /// What reading it said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What is to be signed handed of another length than its request's.
-    #[error("the {what} handed is {read} bytes long, not the {length} its request says")]
-    Length {
-        /// What was handed.
-        what: &'static str,
-        /// What the request said.
-        length: u64,
-        /// What was read, at most one byte past the largest of its kind.
-        read: u64,
-    },
-    /// A purpose whose key a TPM holds.
-    #[error(
-        "the signer of a build holds no key of the purpose {purpose}: that is a TPM's, which \
-         the device signer holds"
-    )]
-    Tpm {
-        /// The purpose, as the protocol names it.
-        purpose: &'static str,
-    },
+atomos_error::error! {
+    /// Why a request was not answered, or a test run's keys not made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The key the request names is not held, for the reason its starter
+        /// gave.
+        #[error("{why}")]
+        Unheld {
+            /// What the signer's starter said.
+            why: String,
+        },
+        /// The db key could not be made or could not sign.
+        #[error(transparent)]
+        SecureBoot(#[from] crate::secure_boot::Error),
+        /// The PCR policy key could not be made, written or sign.
+        #[error(transparent)]
+        PcrPolicy(#[from] crate::pcr_policy::Error),
+        /// A machine's key pair could not be made, read or kept.
+        #[error(transparent)]
+        Ssh(#[from] crate::ssh::Error),
+        /// A PCR bank no image's policy is signed for.
+        #[error(
+            "a PCR policy is signed for the SHA-256 bank alone: the image's .pcrsig names no other"
+        )]
+        Bank,
+        /// A request to sign with nothing handed beside it to be signed.
+        #[error("no {what} was handed beside the request to sign one")]
+        Unhanded {
+            /// What was to be handed: a kernel module, or a UKI.
+            what: &'static str,
+        },
+        /// What is to be signed handed in a file that can still change.
+        #[error(
+            "the {what} was handed in a file not sealed against writing, growing and shrinking: \
+             what is checked and signed could change after"
+        )]
+        Unsealed {
+            /// What was handed.
+            what: &'static str,
+        },
+        /// What is to be signed handed in a file that could not be read.
+        #[error("the {what} handed could not be read")]
+        Unread {
+            /// What was handed.
+            what: &'static str,
+            /// What reading it said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What is to be signed handed of another length than its request's.
+        #[error("the {what} handed is {read} bytes long, not the {length} its request says")]
+        Length {
+            /// What was handed.
+            what: &'static str,
+            /// What the request said.
+            length: u64,
+            /// What was read, at most one byte past the largest of its kind.
+            read: u64,
+        },
+        /// A purpose whose key a TPM holds.
+        #[error(
+            "the signer of a build holds no key of the purpose {purpose}: that is a TPM's, which \
+             the device signer holds"
+        )]
+        Tpm {
+            /// The purpose, as the protocol names it.
+            purpose: &'static str,
+        },
+    }
 }
 
 /// The keys a signer of a build holds.

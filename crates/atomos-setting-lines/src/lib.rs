@@ -92,82 +92,86 @@ pub struct Lines<'a> {
     settings: Vec<(Setting<'a>, bool)>,
 }
 
-/// Why a file of settings does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is not UTF-8.
-    #[error("line {line} is no UTF-8 text")]
-    Encoding {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A last line no line feed ends.
-    #[error("line {line} ends without a line feed, which ends every line")]
-    Unterminated {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A line that holds a control character.
-    #[error("line {line} holds a control character, which no line of settings does")]
-    Control {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A line that is no name, space and value.
-    #[error("line {line} is not a name of lower-case letters, digits and `_`, a space and a value")]
-    Unpaired {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A value that begins or ends with a space.
-    #[error("line {line} has a value that begins or ends with a space")]
-    Padded {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A setting told once, said again.
-    #[error("line {line} says {name} again")]
-    Repeated {
-        /// The second line that says it, from one.
-        line: usize,
-        /// The setting.
-        name: &'static str,
-    },
-    /// A setting the program needs, not said.
-    #[error("{name} is not said")]
-    Missing {
-        /// The setting.
-        name: &'static str,
-    },
-    /// A line of a setting the program does not ask for.
-    #[error("line {line} says {name:?}, which is no setting read here")]
-    Unknown {
-        /// Its number, from one.
-        line: usize,
-        /// The name it says.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a file of settings does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is not UTF-8.
+        #[error("line {line} is no UTF-8 text")]
+        Encoding {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A last line no line feed ends.
+        #[error("line {line} ends without a line feed, which ends every line")]
+        Unterminated {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A line that holds a control character.
+        #[error("line {line} holds a control character, which no line of settings does")]
+        Control {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A line that is no name, space and value.
+        #[error("line {line} is not a name of lower-case letters, digits and `_`, a space and a value")]
+        Unpaired {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A value that begins or ends with a space.
+        #[error("line {line} has a value that begins or ends with a space")]
+        Padded {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A setting told once, said again.
+        #[error("line {line} says {name} again")]
+        Repeated {
+            /// The second line that says it, from one.
+            line: usize,
+            /// The setting.
+            name: &'static str,
+        },
+        /// A setting the program needs, not said.
+        #[error("{name} is not said")]
+        Missing {
+            /// The setting.
+            name: &'static str,
+        },
+        /// A line of a setting the program does not ask for.
+        #[error("line {line} says {name:?}, which is no setting read here")]
+        Unknown {
+            /// Its number, from one.
+            line: usize,
+            /// The name it says.
+            name: String,
+        },
+    }
 }
 
-/// What the writer refuses to write: what the reader would not read back
-/// as written. It names the setting, never the value or the comment, which
-/// may hold a secret -- a passphrase pasted with a space at its end
-/// (C-SECRET-1, D-20261225-0413-6).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A name or a value against the form.
-    #[error(
-        "the setting {name} and its value are no setting a line holds: a name of lower-case \
-         letters, digits and `_`, and a value that is not empty, holds no control character and \
-         begins and ends with no space"
-    )]
-    Setting {
-        /// The name, as the program gives it.
-        name: String,
-    },
-    /// A comment that holds a control character.
-    #[error("a comment that holds a control character is no comment a line holds")]
-    Comment,
+atomos_error::error! {
+    /// What the writer refuses to write: what the reader would not read back
+    /// as written. It names the setting, never the value or the comment, which
+    /// may hold a secret -- a passphrase pasted with a space at its end
+    /// (C-SECRET-1, D-20261225-0413-6).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A name or a value against the form.
+        #[error(
+            "the setting {name} and its value are no setting a line holds: a name of lower-case \
+             letters, digits and `_`, and a value that is not empty, holds no control character and \
+             begins and ends with no space"
+        )]
+        Setting {
+            /// The name, as the program gives it.
+            name: String,
+        },
+        /// A comment that holds a control character.
+        #[error("a comment that holds a control character is no comment a line holds")]
+        Comment,
+    }
 }
 
 /// The settings `input` says, each line as the form says it.

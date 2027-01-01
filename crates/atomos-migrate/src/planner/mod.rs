@@ -224,36 +224,38 @@ impl<'a> Declared<'a> {
     }
 }
 
-/// Why no plan exists.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The target names no release.
-    #[error("the target names no release")]
-    NoRelease,
-    /// A unit of the fleet is no member of the observed fleet, or two
-    /// units share a number.
-    #[error("{0} is named by a group, or twice, and is no one unit of the fleet")]
-    Unknown(Unit),
-    /// No path reaches the target: the edge a component lacks.
-    #[error("no path reaches the target: {0}")]
-    Unreachable(Box<Edge>),
-    /// A unit runs a version newer than the target: versions only go
-    /// forward (Q-383).
-    #[error("{unit} runs {running}, newer than the target {target}")]
-    Ahead {
-        /// The unit.
-        unit: Unit,
-        /// What it runs.
-        running: String,
-        /// The target's version.
-        target: String,
-    },
-    /// The orders asked of one pass contradict each other: a cycle of them.
-    #[error("the orders contradict each other: {0}")]
-    Contradictory(Contradiction),
-    /// An outage accepted of a group the fleet does not have.
-    #[error("the outage of {0} is accepted, and the fleet has no such group")]
-    UnknownGroup(Group),
+atomos_error::error! {
+    /// Why no plan exists.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The target names no release.
+        #[error("the target names no release")]
+        NoRelease,
+        /// A unit of the fleet is no member of the observed fleet, or two
+        /// units share a number.
+        #[error("{0} is named by a group, or twice, and is no one unit of the fleet")]
+        Unknown(Unit),
+        /// No path reaches the target: the edge a component lacks.
+        #[error("no path reaches the target: {0}")]
+        Unreachable(Box<Edge>),
+        /// A unit runs a version newer than the target: versions only go
+        /// forward (Q-383).
+        #[error("{unit} runs {running}, newer than the target {target}")]
+        Ahead {
+            /// The unit.
+            unit: Unit,
+            /// What it runs.
+            running: String,
+            /// The target's version.
+            target: String,
+        },
+        /// The orders asked of one pass contradict each other: a cycle of them.
+        #[error("the orders contradict each other: {0}")]
+        Contradictory(Contradiction),
+        /// An outage accepted of a group the fleet does not have.
+        #[error("the outage of {0} is accepted, and the fleet has no such group")]
+        UnknownGroup(Group),
+    }
 }
 
 /// The plan that moves the fleet `observed` to `target` under the

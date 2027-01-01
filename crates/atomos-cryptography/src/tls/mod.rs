@@ -219,242 +219,245 @@ const ALERT_PROTOCOL_VERSION: u8 = 70;
 /// `insufficient_security` (RFC 9846 section 6.2).
 const ALERT_INSUFFICIENT_SECURITY: u8 = 71;
 
-/// Why there is no client, or no connection.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The machine's trust store could not be found or read.
-    #[error(transparent)]
-    Untrusted(#[from] trust::Error),
-    /// OpenSSL would not make the client.
-    #[error("OpenSSL's TLS client: {why}")]
-    Unmade {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// The roots given hold no certificate: a client trusting nothing
-    /// would refuse every server, so none is made.
-    #[error("the roots given hold no certificate")]
-    Rootless,
-    /// The PEM given for a client's [`Certified`] certificate holds no
-    /// certificate.
-    #[error("the PEM given for a client's certificate holds none")]
-    Uncertified,
-    /// The key given for a client's [`Certified`] certificate is no
-    /// private key OpenSSL reads, or one under a passphrase.
-    #[error("the client's key is none OpenSSL reads: {why}")]
-    Unread {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// The key given for a client's [`Certified`] certificate is not the
-    /// one the certificate certifies.
-    #[error("the client's key is not the one its certificate certifies")]
-    Mismatched,
-    /// The handshake did not come to a connection: the certificate or the
-    /// protocol was refused.
-    #[error("TLS with {host}: {why}")]
-    Unmet {
-        /// The host asked for.
-        host: String,
-        /// Why: the certificate's verdict where that refused it, else
-        /// OpenSSL's.
-        why: String,
-    },
-    /// A [`ResolverClient`] refused for a certificate's dates (decision 0392, REQ-TIME-288).
-    #[error("TLS with {host}: {why}")]
-    OutOfTime {
-        /// The host asked for.
-        host: String,
-        /// Why, as the certificate's verdict says it.
-        why: String,
-        /// The certificate refused, its dates and the moment judged at.
-        certificate: Untimely,
-    },
-    /// NTS's key exchange came to a connection without the protocol it
-    /// asks for ([`NtsClient`], RFC 8915 section 4).
-    #[error(
-        "TLS with {host}: the server agreed no NTS key exchange (ALPN ntske/1, RFC 8915 section \
-         4)"
-    )]
-    Unagreed {
-        /// The host asked for.
-        host: String,
-    },
-    /// The connection's exporter gave no keys (RFC 9846 section 7.5).
-    #[error("TLS's exporter gave no keys: {why}")]
-    Unexported {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// The stream beneath the handshake failed before the handshake was
-    /// done -- a bound passed, a reset, a broken or an interrupted read or
-    /// write, or its end without the peer's `close_notify`
-    /// (`ErrorKind::UnexpectedEof`) -- with no certificate refused: never a
-    /// refusal of the server's certificate or its protocol.
-    #[error("TLS with {host}: the connection failed inside the handshake")]
-    Transport {
-        /// The host asked for.
-        host: String,
-        /// What the stream said.
-        source: std::io::Error,
-    },
-    /// A [`Server`]'s handshake did not come to a connection.
-    #[error("TLS with a client: {why}")]
-    Unaccepted {
-        /// Why, as OpenSSL said it.
-        why: String,
-    },
-    /// The peer's certificate, or one of its chain, is revoked, as the
-    /// machine's revocation list or the project's register says
-    /// (decision 0415): the handshake ended with TLS's
-    /// `certificate_revoked` alert.
-    #[error(
-        "TLS with {peer}: the certificate of {subject} is revoked, as {} said, as of {} \
-         (milliseconds since 1970)",
-        authority.said(),
-        as_of.0
-    )]
-    Revoked {
-        /// The host asked for, or "a client".
-        peer: String,
-        /// The peer's certificate, by its subject's name, or the key it
-        /// was taken by.
-        subject: String,
-        /// Who said it is revoked.
-        authority: revocation::Source,
-        /// The moment of what said so.
-        as_of: revocation::Moment,
-    },
-    /// The peer's chain was found valid by OpenSSL but could not be
-    /// described to the revocation check: refused, as nothing unjudged
-    /// passes.
-    #[error("TLS with {peer}: its chain could not be asked of the revocation list: {why}")]
-    Unjudged {
-        /// The host asked for, or "a client".
-        peer: String,
-        /// What OpenSSL said.
-        why: String,
-    },
-    /// An [`NtsServer`]'s handshake completed with a client that offered
-    /// no protocol by ALPN, and so did not ask for NTS's key exchange.
-    #[error(
-        "TLS with a client: it asked for no NTS key exchange (ALPN ntske/1, RFC 8915 section 4)"
-    )]
-    Unasked,
-    /// A [`Receiver`] took no certificate of the client's.
-    #[error("TLS with a client: {0}")]
-    Unadmitted(admission::Refusal),
-    /// A machine answered a [`Pinned`] client with a key that is not the
-    /// one its project made for it.
-    #[error(
-        "TLS with {host}: it answered with the key {answered}, where the project made {expected} \
-         for the machine -- another machine, or one standing in its place: nothing is shown or \
-         said to it"
-    )]
-    Impostor {
-        /// The machine asked for.
-        host: String,
-        /// The fingerprint of the key it answered with.
-        answered: String,
-        /// The fingerprint of the key its project made for it.
-        expected: String,
-    },
-    /// A [`Device`] answered with a key nobody confirmed for it yet: what
-    /// it showed is said, for a person to compare with what the device
-    /// itself says, and nothing was sent to it.
-    #[error(
-        "TLS with {host}: it answered with the key {answered}, which nobody has confirmed for \
-         it yet -- compare it with the one the device itself shows before it is trusted",
-        answered = presented.key
-    )]
-    Unconfirmed {
-        /// The device asked.
-        host: String,
-        /// What it presented: its key, and its whole certificate's digest.
-        presented: Box<Presented>,
-    },
-    /// A [`Device`] answered with another key than the one confirmed for
-    /// it: another device in its place, or the same device reset, which a
-    /// person confirms again. Nothing was sent to it.
-    #[error(
-        "TLS with {host}: it answered with the key {answered}, where {confirmed} was confirmed \
-         for it -- another device in its place, or the same device reset: nothing is sent to it \
-         until a person confirms its key again",
-        answered = presented.key
-    )]
-    Changed {
-        /// The device asked.
-        host: String,
-        /// What it presented: its key, and its whole certificate's digest.
-        presented: Box<Presented>,
-        /// The fingerprint of the key confirmed for it.
-        confirmed: String,
-    },
-    /// A key that is not one of P-384, which every key a TLS server of
-    /// atomos's answers with is.
-    #[error("the key is not one of P-384")]
-    Unkeyed,
-    /// The machine's declared exceptions ([`EXCEPTIONS`]) could not be
-    /// read: no client is made, rather than one asking more strictly or
-    /// less than the project declared.
-    #[error("the machine's declared exceptions, {EXCEPTIONS}: {why}")]
-    Unexcepted {
-        /// Why: the file's error, or the line refused.
-        why: String,
-    },
-    /// The peer offered nothing its profile agrees -- an older version, an
-    /// older key exchange -- and no declared exception names it: refused,
-    /// said with what it offered and the exception that would let it in,
-    /// never answered by a fallback (D-20261227-2253-12).
-    #[error("{}", refusal(named, *offered))]
-    Unoffered {
-        /// The server asked, or the site a visitor asked for.
-        named: Named,
-        /// What it offered.
-        offered: Offered,
-    },
-    /// The peer offered nothing its profile agrees, and no declared
-    /// exception changes what this end asks it: a machine of the project,
-    /// or a visitor of a server that reads none. Said with what it offered
-    /// and why no exception is named.
-    #[error(
-        "{}: {}. atomos agrees nothing older with it, and no declared exception changes that \
-         here: {because}",
-        side(named),
-        lacked(named, *offered)
-    )]
-    Unexceptable {
-        /// The server asked, or the site a visitor asked for.
-        named: Named,
-        /// What it offered.
-        offered: Offered,
-        /// Why no declared exception applies.
-        because: &'static str,
-    },
-    /// A server a build fetches from offered nothing its profile agrees,
-    /// and no declared exception of the machine that builds names it:
-    /// refused, said with what it offered and where that machine declares
-    /// the exception that would let it in -- never the project built, whose
-    /// exceptions are its machines' (D-20261227-2253-12).
-    #[error("{}", build_refusal(host, *offered))]
-    UnofferedToBuild {
-        /// The server asked.
-        host: String,
-        /// What it offered.
-        offered: Offered,
-    },
-    /// The peer of an NTS key exchange speaks TLS 1.2 or older alone, which
-    /// NTS never agrees (RFC 8915 section 3): refused, and no declared
-    /// exception lets it in.
-    #[error(
-        "{}: it speaks TLS 1.2 or older alone, and NTS's key exchange is TLS 1.3's alone (RFC \
-         8915 section 3): no declared exception lets it in",
-        side(named)
-    )]
-    Unspoken {
-        /// The server asked, or the site a visitor asked for.
-        named: Named,
-    },
+atomos_error::error! {
+    /// Why there is no client, or no connection.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The machine's trust store could not be found or read.
+        #[error(transparent)]
+        Untrusted(#[from] trust::Error),
+        /// OpenSSL would not make the client.
+        #[error("OpenSSL's TLS client: {why}")]
+        Unmade {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// The roots given hold no certificate: a client trusting nothing
+        /// would refuse every server, so none is made.
+        #[error("the roots given hold no certificate")]
+        Rootless,
+        /// The PEM given for a client's [`Certified`] certificate holds no
+        /// certificate.
+        #[error("the PEM given for a client's certificate holds none")]
+        Uncertified,
+        /// The key given for a client's [`Certified`] certificate is no
+        /// private key OpenSSL reads, or one under a passphrase.
+        #[error("the client's key is none OpenSSL reads: {why}")]
+        Unread {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// The key given for a client's [`Certified`] certificate is not the
+        /// one the certificate certifies.
+        #[error("the client's key is not the one its certificate certifies")]
+        Mismatched,
+        /// The handshake did not come to a connection: the certificate or the
+        /// protocol was refused.
+        #[error("TLS with {host}: {why}")]
+        Unmet {
+            /// The host asked for.
+            host: String,
+            /// Why: the certificate's verdict where that refused it, else
+            /// OpenSSL's.
+            why: String,
+        },
+        /// A [`ResolverClient`] refused for a certificate's dates (decision 0392, REQ-TIME-288).
+        #[error("TLS with {host}: {why}")]
+        OutOfTime {
+            /// The host asked for.
+            host: String,
+            /// Why, as the certificate's verdict says it.
+            why: String,
+            /// The certificate refused, its dates and the moment judged at.
+            certificate: Untimely,
+        },
+        /// NTS's key exchange came to a connection without the protocol it
+        /// asks for ([`NtsClient`], RFC 8915 section 4).
+        #[error(
+            "TLS with {host}: the server agreed no NTS key exchange (ALPN ntske/1, RFC 8915 section \
+             4)"
+        )]
+        Unagreed {
+            /// The host asked for.
+            host: String,
+        },
+        /// The connection's exporter gave no keys (RFC 9846 section 7.5).
+        #[error("TLS's exporter gave no keys: {why}")]
+        Unexported {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// The stream beneath the handshake failed before the handshake was
+        /// done -- a bound passed, a reset, a broken or an interrupted read or
+        /// write, or its end without the peer's `close_notify`
+        /// (`ErrorKind::UnexpectedEof`) -- with no certificate refused: never a
+        /// refusal of the server's certificate or its protocol.
+        #[error("TLS with {host}: the connection failed inside the handshake")]
+        Transport {
+            /// The host asked for.
+            host: String,
+            /// What the stream said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A [`Server`]'s handshake did not come to a connection.
+        #[error("TLS with a client: {why}")]
+        Unaccepted {
+            /// Why, as OpenSSL said it.
+            why: String,
+        },
+        /// The peer's certificate, or one of its chain, is revoked, as the
+        /// machine's revocation list or the project's register says
+        /// (decision 0415): the handshake ended with TLS's
+        /// `certificate_revoked` alert.
+        #[error(
+            "TLS with {peer}: the certificate of {subject} is revoked, as {} said, as of {} \
+             (milliseconds since 1970)",
+            authority.said(),
+            as_of.0
+        )]
+        Revoked {
+            /// The host asked for, or "a client".
+            peer: String,
+            /// The peer's certificate, by its subject's name, or the key it
+            /// was taken by.
+            subject: String,
+            /// Who said it is revoked.
+            authority: revocation::Source,
+            /// The moment of what said so.
+            as_of: revocation::Moment,
+        },
+        /// The peer's chain was found valid by OpenSSL but could not be
+        /// described to the revocation check: refused, as nothing unjudged
+        /// passes.
+        #[error("TLS with {peer}: its chain could not be asked of the revocation list: {why}")]
+        Unjudged {
+            /// The host asked for, or "a client".
+            peer: String,
+            /// What OpenSSL said.
+            why: String,
+        },
+        /// An [`NtsServer`]'s handshake completed with a client that offered
+        /// no protocol by ALPN, and so did not ask for NTS's key exchange.
+        #[error(
+            "TLS with a client: it asked for no NTS key exchange (ALPN ntske/1, RFC 8915 section 4)"
+        )]
+        Unasked,
+        /// A [`Receiver`] took no certificate of the client's.
+        #[error("TLS with a client: {0}")]
+        Unadmitted(admission::Refusal),
+        /// A machine answered a [`Pinned`] client with a key that is not the
+        /// one its project made for it.
+        #[error(
+            "TLS with {host}: it answered with the key {answered}, where the project made {expected} \
+             for the machine -- another machine, or one standing in its place: nothing is shown or \
+             said to it"
+        )]
+        Impostor {
+            /// The machine asked for.
+            host: String,
+            /// The fingerprint of the key it answered with.
+            answered: String,
+            /// The fingerprint of the key its project made for it.
+            expected: String,
+        },
+        /// A [`Device`] answered with a key nobody confirmed for it yet: what
+        /// it showed is said, for a person to compare with what the device
+        /// itself says, and nothing was sent to it.
+        #[error(
+            "TLS with {host}: it answered with the key {answered}, which nobody has confirmed for \
+             it yet -- compare it with the one the device itself shows before it is trusted",
+            answered = presented.key
+        )]
+        Unconfirmed {
+            /// The device asked.
+            host: String,
+            /// What it presented: its key, and its whole certificate's digest.
+            presented: Box<Presented>,
+        },
+        /// A [`Device`] answered with another key than the one confirmed for
+        /// it: another device in its place, or the same device reset, which a
+        /// person confirms again. Nothing was sent to it.
+        #[error(
+            "TLS with {host}: it answered with the key {answered}, where {confirmed} was confirmed \
+             for it -- another device in its place, or the same device reset: nothing is sent to it \
+             until a person confirms its key again",
+            answered = presented.key
+        )]
+        Changed {
+            /// The device asked.
+            host: String,
+            /// What it presented: its key, and its whole certificate's digest.
+            presented: Box<Presented>,
+            /// The fingerprint of the key confirmed for it.
+            confirmed: String,
+        },
+        /// A key that is not one of P-384, which every key a TLS server of
+        /// atomos's answers with is.
+        #[error("the key is not one of P-384")]
+        Unkeyed,
+        /// The machine's declared exceptions ([`EXCEPTIONS`]) could not be
+        /// read: no client is made, rather than one asking more strictly or
+        /// less than the project declared.
+        #[error("the machine's declared exceptions, {EXCEPTIONS}: {why}")]
+        Unexcepted {
+            /// Why: the file's error, or the line refused.
+            why: String,
+        },
+        /// The peer offered nothing its profile agrees -- an older version, an
+        /// older key exchange -- and no declared exception names it: refused,
+        /// said with what it offered and the exception that would let it in,
+        /// never answered by a fallback (D-20261227-2253-12).
+        #[error("{}", refusal(named, *offered))]
+        Unoffered {
+            /// The server asked, or the site a visitor asked for.
+            named: Named,
+            /// What it offered.
+            offered: Offered,
+        },
+        /// The peer offered nothing its profile agrees, and no declared
+        /// exception changes what this end asks it: a machine of the project,
+        /// or a visitor of a server that reads none. Said with what it offered
+        /// and why no exception is named.
+        #[error(
+            "{}: {}. atomos agrees nothing older with it, and no declared exception changes that \
+             here: {because}",
+            side(named),
+            lacked(named, *offered)
+        )]
+        Unexceptable {
+            /// The server asked, or the site a visitor asked for.
+            named: Named,
+            /// What it offered.
+            offered: Offered,
+            /// Why no declared exception applies.
+            because: &'static str,
+        },
+        /// A server a build fetches from offered nothing its profile agrees,
+        /// and no declared exception of the machine that builds names it:
+        /// refused, said with what it offered and where that machine declares
+        /// the exception that would let it in -- never the project built, whose
+        /// exceptions are its machines' (D-20261227-2253-12).
+        #[error("{}", build_refusal(host, *offered))]
+        UnofferedToBuild {
+            /// The server asked.
+            host: String,
+            /// What it offered.
+            offered: Offered,
+        },
+        /// The peer of an NTS key exchange speaks TLS 1.2 or older alone, which
+        /// NTS never agrees (RFC 8915 section 3): refused, and no declared
+        /// exception lets it in.
+        #[error(
+            "{}: it speaks TLS 1.2 or older alone, and NTS's key exchange is TLS 1.3's alone (RFC \
+             8915 section 3): no declared exception lets it in",
+            side(named)
+        )]
+        Unspoken {
+            /// The server asked, or the site a visitor asked for.
+            named: Named,
+        },
+    }
 }
 
 /// Whom a refusal is with: the server, or a visitor of the site.

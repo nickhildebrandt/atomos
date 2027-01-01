@@ -339,88 +339,90 @@ pub struct File {
     pub contents: String,
 }
 
-/// Why the networks cannot be bound as the settings say.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unbound {
-    /// The image declares a network the settings do not put anywhere.
-    #[error(
-        "the network {0} is declared and the settings do not say which socket it is on: every \
-         network has to be bound, or the machine comes up without it"
-    )]
-    NotBound(String),
-    /// The settings bind a network the image does not declare.
-    #[error("the settings bind {0}, and this image declares no network of that name")]
-    NotDeclared(String),
-    /// A network that arrives tagged, with no id to be tagged with.
-    #[error(
-        "{0} arrives tagged on its socket, and declares no VLAN id: add `vlan:` to it, or bind it \
-         untagged"
-    )]
-    TaggedWithoutId(String),
-    /// A wireless network bound as if it were a VLAN.
-    #[error("{0} is a wireless network, which no socket carries tagged: bind it untagged")]
-    TaggedWireless(String),
-    /// A wireless network bound to a bond.
-    #[error("{0} is a wireless network, which no bond of sockets carries: bind it to its card")]
-    BondedWireless(String),
-    /// A PPPoE network on a wireless card, which carries no session.
-    #[error("{0} is a PPPoE network, which runs over a socket or a bond, not a wireless card")]
-    WirelessPppoe(String),
-    /// A wireless network on a socket the settings tag another network on.
-    #[error(
-        "{0} is a wireless network, and its card carries no VLAN: bind the tagged networks on \
-         its socket to a wired one"
-    )]
-    WirelessCarriesVlans(String),
-    /// A `WireGuard` network of its own bound to a socket.
-    #[error(
-        "{0} is a WireGuard network of its own, which no socket carries: leave it out of the \
-         settings"
-    )]
-    TunnelBound(String),
-    /// Settings that name no machine, bound: the profiles are written for a
-    /// machine by its name, which for a class's device its image gives.
-    #[error(
-        "the settings name no machine, and a network is bound for one by its name: name it, or \
-         give a class's device its image's name before binding it"
-    )]
-    Unnamed,
-    /// A value of a network's that is not of the shape its network plan
-    /// holds it in: an address without its prefix length, a link's name the
-    /// kernel would refuse, a vault entry's name the vault would.
-    #[error("the network {network} gives {value:?} where its network plan needs {expected}")]
-    Unplannable {
-        /// The network.
-        network: String,
-        /// The value, as the configuration gives it.
-        value: String,
-        /// What the plan needs there.
-        expected: &'static str,
-    },
-    /// The networks make a plan that does not hold together: two of them
-    /// that come to one link's name, as one network named as another's
-    /// port.
-    #[error("the networks make a network plan the Network Manager would refuse: {why}")]
-    Unheld {
-        /// Why it would refuse it, in its reader's words.
-        why: String,
-    },
-    /// A tunnel past the thousandth of a machine
-    /// ([`atomos_network_plan::TUNNELS_AT_MOST`]), whose rule would be asked
-    /// after `main`, where a DHCP lease's route would take its traffic.
-    #[error(
-        "the tunnel {0} is past the machine's thousandth: a thousand tunnels have a table and a \
-         rule of their own, asked before main, and no more"
-    )]
-    Untabled(String),
-    /// A network learnt by DHCP past the forty-fourth of a machine
-    /// ([`atomos_network_plan::LEARNT_AT_MOST`]), whose rules would be asked
-    /// after `main` or the ways out's places.
-    #[error(
-        "the network {0} is past the machine's forty-fourth learnt by DHCP: forty-four have a \
-         table and rules of their own, asked before main or the ways out's places, and no more"
-    )]
-    Unlearnt(String),
+atomos_error::error! {
+    /// Why the networks cannot be bound as the settings say.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unbound {
+        /// The image declares a network the settings do not put anywhere.
+        #[error(
+            "the network {0} is declared and the settings do not say which socket it is on: every \
+             network has to be bound, or the machine comes up without it"
+        )]
+        NotBound(String),
+        /// The settings bind a network the image does not declare.
+        #[error("the settings bind {0}, and this image declares no network of that name")]
+        NotDeclared(String),
+        /// A network that arrives tagged, with no id to be tagged with.
+        #[error(
+            "{0} arrives tagged on its socket, and declares no VLAN id: add `vlan:` to it, or bind it \
+             untagged"
+        )]
+        TaggedWithoutId(String),
+        /// A wireless network bound as if it were a VLAN.
+        #[error("{0} is a wireless network, which no socket carries tagged: bind it untagged")]
+        TaggedWireless(String),
+        /// A wireless network bound to a bond.
+        #[error("{0} is a wireless network, which no bond of sockets carries: bind it to its card")]
+        BondedWireless(String),
+        /// A PPPoE network on a wireless card, which carries no session.
+        #[error("{0} is a PPPoE network, which runs over a socket or a bond, not a wireless card")]
+        WirelessPppoe(String),
+        /// A wireless network on a socket the settings tag another network on.
+        #[error(
+            "{0} is a wireless network, and its card carries no VLAN: bind the tagged networks on \
+             its socket to a wired one"
+        )]
+        WirelessCarriesVlans(String),
+        /// A `WireGuard` network of its own bound to a socket.
+        #[error(
+            "{0} is a WireGuard network of its own, which no socket carries: leave it out of the \
+             settings"
+        )]
+        TunnelBound(String),
+        /// Settings that name no machine, bound: the profiles are written for a
+        /// machine by its name, which for a class's device its image gives.
+        #[error(
+            "the settings name no machine, and a network is bound for one by its name: name it, or \
+             give a class's device its image's name before binding it"
+        )]
+        Unnamed,
+        /// A value of a network's that is not of the shape its network plan
+        /// holds it in: an address without its prefix length, a link's name the
+        /// kernel would refuse, a vault entry's name the vault would.
+        #[error("the network {network} gives {value:?} where its network plan needs {expected}")]
+        Unplannable {
+            /// The network.
+            network: String,
+            /// The value, as the configuration gives it.
+            value: String,
+            /// What the plan needs there.
+            expected: &'static str,
+        },
+        /// The networks make a plan that does not hold together: two of them
+        /// that come to one link's name, as one network named as another's
+        /// port.
+        #[error("the networks make a network plan the Network Manager would refuse: {why}")]
+        Unheld {
+            /// Why it would refuse it, in its reader's words.
+            why: String,
+        },
+        /// A tunnel past the thousandth of a machine
+        /// ([`atomos_network_plan::TUNNELS_AT_MOST`]), whose rule would be asked
+        /// after `main`, where a DHCP lease's route would take its traffic.
+        #[error(
+            "the tunnel {0} is past the machine's thousandth: a thousand tunnels have a table and a \
+             rule of their own, asked before main, and no more"
+        )]
+        Untabled(String),
+        /// A network learnt by DHCP past the forty-fourth of a machine
+        /// ([`atomos_network_plan::LEARNT_AT_MOST`]), whose rules would be asked
+        /// after `main` or the ways out's places.
+        #[error(
+            "the network {0} is past the machine's forty-fourth learnt by DHCP: forty-four have a \
+             table and rules of their own, asked before main or the ways out's places, and no more"
+        )]
+        Unlearnt(String),
+    }
 }
 
 /// Where the keyfiles go.

@@ -52,63 +52,65 @@ pub struct Machine {
     boot: Option<String>,
 }
 
-/// Why an operation was not done, said as the refusal the caller is given.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// The TPM, the moment or the kept key refused.
-    #[error(transparent)]
-    Tpm(#[from] atomos_tpm::Error),
-    /// A file of the moment could not be read.
-    #[error("{path} could not be read: {why}")]
-    Unread {
-        /// The file.
-        path: String,
-        /// What the kernel said.
-        why: std::io::Error,
-    },
-    /// The start asked for is no message of the protocol's.
-    #[error(transparent)]
-    Unsigned(#[from] atomos_signer::protocol::Unread),
-    /// Which boot this is was not handed on.
-    #[error(
-        "which boot this is was not handed on in {variable}: a boot's start is signed in that boot alone"
-    )]
-    Unbooted {
-        /// Where it is handed on.
-        variable: &'static str,
-    },
-    /// The boot asked for is not this one.
-    #[error(
-        "the boot asked for is {asked}, and this boot is {running}: a boot's start is signed in that boot alone"
-    )]
-    AnotherBoot {
-        /// The boot asked for.
-        asked: String,
-        /// This one.
-        running: String,
-    },
-    /// A purpose whose key the device signer does not hold: a build's,
-    /// which the signer that answers a build holds (roadmap M15.155).
-    #[error(
-        "the device signer holds no key of the purpose {purpose}: that is a build's, answered by \
-         the signer beside the build"
-    )]
-    NotHeld {
-        /// The purpose's word.
-        purpose: &'static str,
-    },
-    /// A purpose whose keys this signer does not hold: a TLS key in a TPM
-    /// is a usage key, which only an approved act makes. An interim: it
-    /// stands until M18.32's device half makes a device's TLS key a usage
-    /// key under decision 0291's policy (REQ-TPM-35).
-    #[error(
-        "this signer holds no key of the purpose {purpose}: a TLS key in the TPM is a usage key, \
-         made and held under an approved act's policy"
-    )]
-    Unheld {
-        /// The purpose's word.
-        purpose: &'static str,
-    },
+atomos_error::error! {
+    /// Why an operation was not done, said as the refusal the caller is given.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// The TPM, the moment or the kept key refused.
+        #[error(transparent)]
+        Tpm(#[from] atomos_tpm::Error),
+        /// A file of the moment could not be read.
+        #[error("{path} could not be read: {why}")]
+        Unread {
+            /// The file.
+            path: String,
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+        /// The start asked for is no message of the protocol's.
+        #[error(transparent)]
+        Unsigned(#[from] atomos_signer::protocol::Unread),
+        /// Which boot this is was not handed on.
+        #[error(
+            "which boot this is was not handed on in {variable}: a boot's start is signed in that boot alone"
+        )]
+        Unbooted {
+            /// Where it is handed on.
+            variable: &'static str,
+        },
+        /// The boot asked for is not this one.
+        #[error(
+            "the boot asked for is {asked}, and this boot is {running}: a boot's start is signed in that boot alone"
+        )]
+        AnotherBoot {
+            /// The boot asked for.
+            asked: String,
+            /// This one.
+            running: String,
+        },
+        /// A purpose whose key the device signer does not hold: a build's,
+        /// which the signer that answers a build holds (roadmap M15.155).
+        #[error(
+            "the device signer holds no key of the purpose {purpose}: that is a build's, answered by \
+             the signer beside the build"
+        )]
+        NotHeld {
+            /// The purpose's word.
+            purpose: &'static str,
+        },
+        /// A purpose whose keys this signer does not hold: a TLS key in a TPM
+        /// is a usage key, which only an approved act makes. An interim: it
+        /// stands until M18.32's device half makes a device's TLS key a usage
+        /// key under decision 0291's policy (REQ-TPM-35).
+        #[error(
+            "this signer holds no key of the purpose {purpose}: a TLS key in the TPM is a usage key, \
+             made and held under an approved act's policy"
+        )]
+        Unheld {
+            /// The purpose's word.
+            purpose: &'static str,
+        },
+    }
 }
 
 impl Machine {

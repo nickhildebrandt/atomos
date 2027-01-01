@@ -233,26 +233,26 @@ const HELD: &[&str] = &[
     ":(glob)**/rust-toolchain.toml",
 ];
 
-/// Why a job's files could not be handed to Cargo and the tools.
-#[derive(Debug, thiserror::Error)]
-enum Unexported {
-    /// The index could not be read, or written out.
-    #[error("the index could not be read")]
-    Read(#[from] crate::repository::Error),
-    /// A configuration of Cargo's the index holds is refused, and Cargo
-    /// would run under it.
-    #[error(
-        "Cargo is not run under a configuration of its own the graph's job refuses: {}",
-        .0.join(", ")
-    )]
-    Configured(Vec<String>),
-    /// The toolchain's pin the index holds is refused, or there is none,
-    /// or another toolchain file stands beside it.
-    #[error(
-        "no program is run under a toolchain the pin does not name as a release: {}",
-        .0.join("; ")
-    )]
-    Unpinned(Vec<String>),
+atomos_error::error! {
+    /// Why a job's files could not be handed to Cargo and the tools.
+    #[derive(Debug)]
+    enum Unexported {
+        /// The index could not be read, or written out.
+        #[error("the index could not be read")]
+        Read(#[from] crate::repository::Error),
+        /// A configuration of Cargo's the index holds is refused, and Cargo
+        /// would run under it.
+        #[error(
+            "Cargo is not run under a configuration of its own the graph's job refuses: {}", .0.join(", ")
+        )]
+        Configured(Vec<String>),
+        /// The toolchain's pin the index holds is refused, or there is none,
+        /// or another toolchain file stands beside it.
+        #[error(
+            "no program is run under a toolchain the pin does not name as a release: {}", .0.join("; ")
+        )]
+        Unpinned(Vec<String>),
+    }
 }
 
 /// Each configuration of Cargo's `tree` holds that the one reader of

@@ -13,83 +13,85 @@ use atomos_varlink::message::Reply;
 
 use crate::INTERFACE;
 
-/// Why the feed was refused, as the service's reply names it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The call passed no descriptor, or more than one.
-    #[error("the call passed {passed} descriptors, and one home is asked for")]
-    NoHome {
-        /// How many it passed.
-        passed: usize,
-    },
-    /// The call did not ask to upgrade the connection to the feed.
-    #[error("the call did not ask to upgrade the connection to the feed")]
-    ExpectedUpgrade,
-    /// What was passed is no directory.
-    #[error("what was passed is no directory")]
-    NoDirectory,
-    /// The directory is another's.
-    #[error("the directory belongs to user {owner}, not to user {peer}, who asked")]
-    Foreign {
-        /// Who owns it.
-        owner: u32,
-        /// Who asked.
-        peer: u32,
-    },
-    /// The directory is no mount's root: its file system holds more.
-    #[error("the directory is no mount's root, so its file system holds more than the home")]
-    NoMountRoot,
-    /// No mount of the service's table shows the directory's file system.
-    #[error("no mount of the service's shows the directory's file system, device {device}")]
-    Unmounted {
-        /// The file system's device numbers, `major:minor`, as the mount
-        /// table writes them.
-        device: String,
-    },
-    /// The mount shows a part of a file system, which holds more.
-    #[error("the mount shows {} of its file system, which holds more than the home", root.display())]
-    Part {
-        /// The part it shows.
-        root: PathBuf,
-    },
-    /// The mount is no home dataset atomos made: another file system than
-    /// ZFS, or a dataset not named as a person's home. The directory is
-    /// the caller's, but its file system may hold what is not.
-    #[error("the mount is {kind:?} from {origin:?}, no home dataset atomos made")]
-    NotAHome {
-        /// Its file system's type.
-        kind: String,
-        /// Its source, as the mount table names it, any byte that is no
-        /// text replaced.
-        origin: String,
-    },
-    /// The mount's place in the table is another directory than the one
-    /// passed: something is mounted over it, or the table was not the
-    /// home's.
-    #[error("the mount's place {} is another directory than the one passed", point.display())]
-    Elsewhere {
-        /// The place the table names.
-        point: PathBuf,
-    },
-    /// The kernel would not tell what was passed: its file system refused
-    /// to say -- one of the caller's own (FUSE) may refuse every other
-    /// user, or be gone.
-    #[error("the kernel would not tell what was passed")]
-    Unexamined(#[source] Errno),
-    /// The service could not read its mount table.
-    #[error("the service could not read its mount table")]
-    MountsUnreadable,
-    /// The kernel refused the service a step of its own: to open a mount's
-    /// place, or to make or mark the group.
-    #[error("the kernel refused it")]
-    Kernel(#[from] Errno),
-    /// An error the service answered that this side does not name: one of
-    /// the Varlink service interface's, as a rule.
-    #[error("the service answered {error}")]
-    Other {
-        /// The error's name.
-        error: String,
-    },
+atomos_error::error! {
+    /// Why the feed was refused, as the service's reply names it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The call passed no descriptor, or more than one.
+        #[error("the call passed {passed} descriptors, and one home is asked for")]
+        NoHome {
+            /// How many it passed.
+            passed: usize,
+        },
+        /// The call did not ask to upgrade the connection to the feed.
+        #[error("the call did not ask to upgrade the connection to the feed")]
+        ExpectedUpgrade,
+        /// What was passed is no directory.
+        #[error("what was passed is no directory")]
+        NoDirectory,
+        /// The directory is another's.
+        #[error("the directory belongs to user {owner}, not to user {peer}, who asked")]
+        Foreign {
+            /// Who owns it.
+            owner: u32,
+            /// Who asked.
+            peer: u32,
+        },
+        /// The directory is no mount's root: its file system holds more.
+        #[error("the directory is no mount's root, so its file system holds more than the home")]
+        NoMountRoot,
+        /// No mount of the service's table shows the directory's file system.
+        #[error("no mount of the service's shows the directory's file system, device {device}")]
+        Unmounted {
+            /// The file system's device numbers, `major:minor`, as the mount
+            /// table writes them.
+            device: String,
+        },
+        /// The mount shows a part of a file system, which holds more.
+        #[error("the mount shows {} of its file system, which holds more than the home", root.display())]
+        Part {
+            /// The part it shows.
+            root: PathBuf,
+        },
+        /// The mount is no home dataset atomos made: another file system than
+        /// ZFS, or a dataset not named as a person's home. The directory is
+        /// the caller's, but its file system may hold what is not.
+        #[error("the mount is {kind:?} from {origin:?}, no home dataset atomos made")]
+        NotAHome {
+            /// Its file system's type.
+            kind: String,
+            /// Its source, as the mount table names it, any byte that is no
+            /// text replaced.
+            origin: String,
+        },
+        /// The mount's place in the table is another directory than the one
+        /// passed: something is mounted over it, or the table was not the
+        /// home's.
+        #[error("the mount's place {} is another directory than the one passed", point.display())]
+        Elsewhere {
+            /// The place the table names.
+            point: PathBuf,
+        },
+        /// The kernel would not tell what was passed: its file system refused
+        /// to say -- one of the caller's own (FUSE) may refuse every other
+        /// user, or be gone.
+        #[error("the kernel would not tell what was passed")]
+        Unexamined(#[source] Errno),
+        /// The service could not read its mount table.
+        #[error("the service could not read its mount table")]
+        MountsUnreadable,
+        /// The kernel refused the service a step of its own: to open a mount's
+        /// place, or to make or mark the group.
+        #[error("the kernel refused it")]
+        Kernel(#[from] Errno),
+        /// An error the service answered that this side does not name: one of
+        /// the Varlink service interface's, as a rule.
+        #[error("the service answered {error}")]
+        Other {
+            /// The error's name.
+            error: String,
+        },
+    }
 }
 
 impl atomos_error::Sided for Refusal {

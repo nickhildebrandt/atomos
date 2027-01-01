@@ -139,18 +139,20 @@ const ASKS: NonZeroUsize = match NonZeroUsize::new(16) {
     None => NonZeroUsize::MIN,
 };
 
-/// What went wrong making the world.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its directory could not be made.
-    #[error("the world's directory could not be made")]
-    Directory(#[source] std::io::Error),
-    /// It failed before it listened: what it said.
-    #[error("the world ended before it listened: {0}")]
-    Ended(String),
-    /// It was not listening within its bound.
-    #[error("the world was not listening within {:?}", .0.duration())]
-    Late(Timeout),
+atomos_error::error! {
+    /// What went wrong making the world.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its directory could not be made.
+        #[error("the world's directory could not be made")]
+        Directory(#[source] std::io::Error),
+        /// It failed before it listened: what it said.
+        #[error("the world ended before it listened: {0}")]
+        Ended(String),
+        /// It was not listening within its bound.
+        #[error("the world was not listening within {:?}", .0.duration())]
+        Late(Timeout),
+    }
 }
 
 /// A person's hand on the world's seat.
@@ -225,21 +227,23 @@ enum Asked {
     Shown(mpsc::Sender<Shown>),
 }
 
-/// A state the world was not seen in within its bound.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "{what} was not seen within {:?}; the world showed {shown}; it said: {said}",
-    .bound.duration()
-)]
-pub struct Missed {
-    /// What was waited for.
-    what: String,
-    /// How long.
-    bound: Timeout,
-    /// What the world showed then.
-    shown: String,
-    /// What the world said until then.
-    said: String,
+atomos_error::error! {
+    /// A state the world was not seen in within its bound.
+    #[error(
+        "{what} was not seen within {:?}; the world showed {shown}; it said: {said}",
+        bound.duration()
+    )]
+    #[derive(Debug)]
+    pub struct Missed {
+        /// What was waited for.
+        what: String,
+        /// How long.
+        bound: Timeout,
+        /// What the world showed then.
+        shown: String,
+        /// What the world said until then.
+        said: String,
+    }
 }
 
 /// The world: a compositor of the server library serving one component's
@@ -625,20 +629,22 @@ fn failed<E: std::error::Error + 'static>(part: &'static str) -> impl FnOnce(E) 
     }
 }
 
-/// What the world's thread failed at, said as the world's last line
-/// ([`ended`]).
-#[derive(Debug, thiserror::Error)]
-enum Failed {
-    /// A part of it could not be made or could not turn: its display, its
-    /// loop, its socket, a source of its loop, its seat's keymap.
-    #[error("{part}")]
-    Part {
-        /// The part.
-        part: &'static str,
-        /// Why.
-        #[source]
-        cause: Box<dyn std::error::Error>,
-    },
+atomos_error::error! {
+    /// What the world's thread failed at, said as the world's last line
+    /// ([`ended`]).
+    #[derive(Debug)]
+    enum Failed {
+        /// A part of it could not be made or could not turn: its display, its
+        /// loop, its socket, a source of its loop, its seat's keymap.
+        #[error("{part}")]
+        Part {
+            /// The part.
+            part: &'static str,
+            /// Why.
+            #[source]
+            cause: Box<dyn std::error::Error>,
+        },
+    }
 }
 
 /// The clients' requests dispatched, as the display's descriptor says

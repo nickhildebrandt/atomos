@@ -33,44 +33,46 @@ const BUS_PATH: &str = atomos_dbus::specified::BUS_PATH;
 /// The bus's method that says who a connection is.
 const METHOD: &str = "GetConnectionCredentials";
 
-/// Why the bus did not say who a sender is.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus could not be asked, or refused: as for a sender gone
-    /// (`org.freedesktop.DBus.Error.NameHasNoOwner`).
-    #[error("the bus did not say who {sender} is")]
-    Unanswered {
-        /// The sender's name.
-        sender: String,
-        /// Why.
-        #[source]
-        source: glib::Error,
-    },
-    /// The answer named no user, or a pidfd's index that names no
-    /// descriptor the answer carried.
-    #[error("the bus's answer of who {sender} is is not of its method's shape: {answer}")]
-    Unexpected {
-        /// The sender's name.
-        sender: String,
-        /// The answer, printed.
-        answer: String,
-    },
-    /// The answer named the user and no pidfd of the process: a bus older
-    /// than `dbus-daemon` 1.15.6.
-    #[error("the bus handed no pidfd of {sender}'s process")]
-    NoProcessFd {
-        /// The sender's name.
-        sender: String,
-    },
-    /// Another connection than the bus sent what came as its answer.
-    #[error("{answerer}, not the bus, answered who {sender} is")]
-    Forged {
-        /// The sender's name.
-        sender: String,
-        /// The connection that answered, by its unique name; empty where
-        /// the answer named none.
-        answerer: String,
-    },
+atomos_error::error! {
+    /// Why the bus did not say who a sender is.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus could not be asked, or refused: as for a sender gone
+        /// (`org.freedesktop.DBus.Error.NameHasNoOwner`).
+        #[error("the bus did not say who {sender} is")]
+        Unanswered {
+            /// The sender's name.
+            sender: String,
+            /// Why.
+            #[source]
+            source: glib::Error,
+        },
+        /// The answer named no user, or a pidfd's index that names no
+        /// descriptor the answer carried.
+        #[error("the bus's answer of who {sender} is is not of its method's shape: {answer}")]
+        Unexpected {
+            /// The sender's name.
+            sender: String,
+            /// The answer, printed.
+            answer: String,
+        },
+        /// The answer named the user and no pidfd of the process: a bus older
+        /// than `dbus-daemon` 1.15.6.
+        #[error("the bus handed no pidfd of {sender}'s process")]
+        NoProcessFd {
+            /// The sender's name.
+            sender: String,
+        },
+        /// Another connection than the bus sent what came as its answer.
+        #[error("{answerer}, not the bus, answered who {sender} is")]
+        Forged {
+            /// The sender's name.
+            sender: String,
+            /// The connection that answered, by its unique name; empty where
+            /// the answer named none.
+            answerer: String,
+        },
+    }
 }
 
 /// Who the connection `sender` is, as the bus `connection` is on says,

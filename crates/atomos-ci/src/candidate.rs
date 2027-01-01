@@ -169,116 +169,118 @@ impl Setting {
     }
 }
 
-/// Why the job found the candidate's toolchain unfit to run, or could not
-/// run it.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The pin is refused by its one reader.
-    #[error("{} is refused", .path.display())]
-    Unpinned {
-        /// The pin.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_toolchain_file::Malformed,
-    },
-    /// The release the tree pins is not installed in the machine's rustup
-    /// home, from which the candidate's home is lent it.
-    #[error(
-        "Rust {release}, which the tree pins, is not installed in {}: the jobs held to the pin run under it",
-        .rustup.display()
-    )]
-    Unlent {
-        /// The release the tree pins.
-        release: String,
-        /// The machine's rustup home.
-        rustup: PathBuf,
-    },
-    /// The release the tree pins could not be lent to the candidate's home.
-    #[error("{} could not be linked to {}", .link.display(), .toolchain.display())]
-    Unlinked {
-        /// The link in the candidate's home.
-        link: PathBuf,
-        /// The machine's toolchain.
-        toolchain: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// rustup refused to install the candidate.
-    #[error("rustup could not install Rust {version} from {CANDIDATES}: {said}")]
-    Uninstalled {
-        /// The release asked for.
-        version: String,
-        /// What rustup said.
-        said: String,
-    },
-    /// A program could not be run.
-    #[error(transparent)]
-    Run(#[from] supervision::Error),
-    /// What rustup installed is not the candidate recorded.
-    #[error(transparent)]
-    Unmatched(#[from] Unmatched),
-    /// The machine has no toolchain snapshot to judge the pin by.
-    #[error("the machine's toolchain snapshot has no place")]
-    Placeless,
-    /// [`TIER`] names no tier run under the candidate.
-    #[error("{TIER} is {0:?}: the candidate runs the feature tier or the release tier")]
-    Untiered(String),
-    /// The stage's word cannot be left in its place: the account is not
-    /// the stage's own.
-    #[error(
-        "the candidate stage's place {} cannot be written: the stage runs as the account of its own that writes it, never in a lane",
-        .place.display()
-    )]
-    Unplaced {
-        /// The stage's place.
-        place: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The home of a release no longer recorded could not be removed.
-    #[error("{} could not be removed", .path.display())]
-    Unswept {
-        /// The home.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The snapshot could not be copied into the candidate's home.
-    #[error("{} could not be copied into {}", from.display(), into.display())]
-    Uncopied {
-        /// The file or directory.
-        from: PathBuf,
-        /// Where it was to go.
-        into: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The tier's driver could not be waited for.
-    #[error("the tier was not waited for")]
-    Unwaited(#[source] std::io::Error),
-    /// The tier passed, and its word could not be left beside the record.
-    #[error("{} could not be written", .path.display())]
-    Ungated {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the job found the candidate's toolchain unfit to run, or could not
+    /// run it.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The pin is refused by its one reader.
+        #[error("{} is refused", path.display())]
+        Unpinned {
+            /// The pin.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_toolchain_file::Malformed,
+        },
+        /// The release the tree pins is not installed in the machine's rustup
+        /// home, from which the candidate's home is lent it.
+        #[error(
+            "Rust {release}, which the tree pins, is not installed in {}: the jobs held to the pin run under it",
+            rustup.display()
+        )]
+        Unlent {
+            /// The release the tree pins.
+            release: String,
+            /// The machine's rustup home.
+            rustup: PathBuf,
+        },
+        /// The release the tree pins could not be lent to the candidate's home.
+        #[error("{} could not be linked to {}", link.display(), toolchain.display())]
+        Unlinked {
+            /// The link in the candidate's home.
+            link: PathBuf,
+            /// The machine's toolchain.
+            toolchain: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// rustup refused to install the candidate.
+        #[error("rustup could not install Rust {version} from {CANDIDATES}: {said}")]
+        Uninstalled {
+            /// The release asked for.
+            version: String,
+            /// What rustup said.
+            said: String,
+        },
+        /// A program could not be run.
+        #[error(transparent)]
+        Run(#[from] supervision::Error),
+        /// What rustup installed is not the candidate recorded.
+        #[error(transparent)]
+        Unmatched(#[from] Unmatched),
+        /// The machine has no toolchain snapshot to judge the pin by.
+        #[error("the machine's toolchain snapshot has no place")]
+        Placeless,
+        /// [`TIER`] names no tier run under the candidate.
+        #[error("{TIER} is {0:?}: the candidate runs the feature tier or the release tier")]
+        Untiered(String),
+        /// The stage's word cannot be left in its place: the account is not
+        /// the stage's own.
+        #[error(
+            "the candidate stage's place {} cannot be written: the stage runs as the account of its own that writes it, never in a lane",
+            place.display()
+        )]
+        Unplaced {
+            /// The stage's place.
+            place: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The home of a release no longer recorded could not be removed.
+        #[error("{} could not be removed", path.display())]
+        Unswept {
+            /// The home.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The snapshot could not be copied into the candidate's home.
+        #[error("{} could not be copied into {}", from.display(), into.display())]
+        Uncopied {
+            /// The file or directory.
+            from: PathBuf,
+            /// Where it was to go.
+            into: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The tier's driver could not be waited for.
+        #[error("the tier was not waited for")]
+        Unwaited(#[source] std::io::Error),
+        /// The tier passed, and its word could not be left beside the record.
+        #[error("{} could not be written", path.display())]
+        Ungated {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The job run as `setting` says, what it does written to `log`: how it

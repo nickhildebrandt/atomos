@@ -310,24 +310,26 @@ pub enum Change {
     StreamMute(Direction, u32, bool),
 }
 
-/// Why a change cannot be written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// No device of the direction and the name.
-    #[error("there is no device {0:?}")]
-    NoDevice(String),
-    /// No port of the name on the device.
-    #[error("the device has no port {0:?}")]
-    NoPort(String),
-    /// No card of the global, or no profile of the name on it.
-    #[error("there is no card {0} with a profile {1:?}")]
-    NoProfile(u32, String),
-    /// No stream of the node.
-    #[error("there is no stream {0}")]
-    NoStream(u32),
-    /// No `default` metadata object, which the session manager makes.
-    #[error("the session manager keeps no defaults")]
-    NoDefaults,
+atomos_error::error! {
+    /// Why a change cannot be written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// No device of the direction and the name.
+        #[error("there is no device {0:?}")]
+        NoDevice(String),
+        /// No port of the name on the device.
+        #[error("the device has no port {0:?}")]
+        NoPort(String),
+        /// No card of the global, or no profile of the name on it.
+        #[error("there is no card {0} with a profile {1:?}")]
+        NoProfile(u32, String),
+        /// No stream of the node.
+        #[error("there is no stream {0}")]
+        NoStream(u32),
+        /// No `default` metadata object, which the session manager makes.
+        #[error("the session manager keeps no defaults")]
+        NoDefaults,
+    }
 }
 
 /// What a change is written as: a parameter set on an object, or a key of

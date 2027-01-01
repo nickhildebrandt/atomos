@@ -238,18 +238,20 @@ const UNGRANTED: [&str; 7] = [
 /// columns a tab apart, none empty, none holding a tab or a line's end.
 pub const TRACE_FORM: atomos_tsv::Form<3> = atomos_tsv::Form::new(["profile", "access", "reached"]);
 
-/// A line of a trace the unit builder cannot read as a row: refused whole,
-/// never passed over, since a row that read otherwise than it was written
-/// could grant what nobody wrote (coretech-r93 A93-1).
-#[derive(Debug, thiserror::Error)]
-#[error("line {line} of the AppArmor trace, {row:?}, is no row of it: {why}")]
-pub(super) struct Unread {
-    /// Its line, counted from one.
-    line: usize,
-    /// The line, as the trace holds it.
-    row: String,
-    /// What makes it none.
-    why: String,
+atomos_error::error! {
+    /// A line of a trace the unit builder cannot read as a row: refused whole,
+    /// never passed over, since a row that read otherwise than it was written
+    /// could grant what nobody wrote (coretech-r93 A93-1).
+    #[error("line {line} of the AppArmor trace, {row:?}, is no row of it: {why}")]
+    #[derive(Debug)]
+    pub(super) struct Unread {
+        /// Its line, counted from one.
+        line: usize,
+        /// The line, as the trace holds it.
+        row: String,
+        /// What makes it none.
+        why: String,
+    }
 }
 
 /// What `trace` -- [`TRACE`]'s form, [`TRACE_FORM`] -- recorded of the

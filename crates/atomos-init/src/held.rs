@@ -59,40 +59,42 @@ pub(crate) enum Ended {
     HungUp,
 }
 
-/// Why the console is not held.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The process's own state could not be read.
-    #[error("its own state could not be read from {OWN_STATE}")]
-    State(#[source] std::io::Error),
-    /// The process's own state says something proc(5) does not.
-    #[error("its own state reads {0:?}, which proc(5) does not write")]
-    Unread(String),
-    /// The descriptor it was given is no device.
-    #[error("its standard input could not be read as a device")]
-    Device(#[source] std::io::Error),
-    /// It leads no session: another process does.
-    #[error("it leads no session (its own is session {session}, its ID {id})")]
-    NoLeader {
-        /// The session it is in.
-        session: u32,
-        /// Its own ID.
-        id: u32,
-    },
-    /// Its standard input is not its session's controlling terminal.
-    #[error(
-        "its standard input (device {given:#x}) is not the controlling terminal of its session \
-         (terminal {terminal:#x})"
-    )]
-    NotItsTerminal {
-        /// The device given, as `tty_nr` encodes it.
-        given: u64,
-        /// Its session's controlling terminal, 0 for none.
-        terminal: u64,
-    },
-    /// The signals it waits for could not be blocked and read.
-    #[error("the signals it ends by could not be read")]
-    Signals(#[source] Errno),
+atomos_error::error! {
+    /// Why the console is not held.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// The process's own state could not be read.
+        #[error("its own state could not be read from {OWN_STATE}")]
+        State(#[source] std::io::Error),
+        /// The process's own state says something proc(5) does not.
+        #[error("its own state reads {0:?}, which proc(5) does not write")]
+        Unread(String),
+        /// The descriptor it was given is no device.
+        #[error("its standard input could not be read as a device")]
+        Device(#[source] std::io::Error),
+        /// It leads no session: another process does.
+        #[error("it leads no session (its own is session {session}, its ID {id})")]
+        NoLeader {
+            /// The session it is in.
+            session: u32,
+            /// Its own ID.
+            id: u32,
+        },
+        /// Its standard input is not its session's controlling terminal.
+        #[error(
+            "its standard input (device {given:#x}) is not the controlling terminal of its session \
+             (terminal {terminal:#x})"
+        )]
+        NotItsTerminal {
+            /// The device given, as `tty_nr` encodes it.
+            given: u64,
+            /// Its session's controlling terminal, 0 for none.
+            terminal: u64,
+        },
+        /// The signals it waits for could not be blocked and read.
+        #[error("the signals it ends by could not be read")]
+        Signals(#[source] Errno),
+    }
 }
 
 /// `console`, made sure of: the controlling terminal of the session this

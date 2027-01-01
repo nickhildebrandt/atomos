@@ -24,12 +24,14 @@ pub struct Home {
     generation: Generation,
 }
 
-/// Why a record names no home.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unnamed {
-    /// The machine's name was empty.
-    #[error("a volume's record names its home by a machine's name, never by an empty one")]
-    Empty,
+atomos_error::error! {
+    /// Why a record names no home.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unnamed {
+        /// The machine's name was empty.
+        #[error("a volume's record names its home by a machine's name, never by an empty one")]
+        Empty,
+    }
 }
 
 impl Home {

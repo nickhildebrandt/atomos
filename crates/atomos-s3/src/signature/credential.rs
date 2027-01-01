@@ -45,26 +45,28 @@ pub struct Credential {
     scope: Scope,
 }
 
-/// What of a credential is not written as `SigV4` writes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Not five parts apart by `/`.
-    #[error("a credential is <access key>/<YYYYMMDD>/<region>/<service>/aws4_request")]
-    Parts,
-    /// The access key is empty, longer than 128 bytes, or holds a byte
-    /// that is no letter, digit, `-` or `_`.
-    #[error("an access key is 1 to 128 letters, digits, '-' and '_'")]
-    AccessKey,
-    /// The day is no `YYYYMMDD` of the calendar.
-    #[error("a credential's day is YYYYMMDD, a date of the calendar")]
-    Day,
-    /// The region or the service is empty, longer than 32 bytes, or holds
-    /// a byte that is no lower-case letter, digit or `-`.
-    #[error("a credential's region and service are 1 to 32 lower-case letters, digits and '-'")]
-    Name,
-    /// The last part is not `aws4_request`.
-    #[error("a credential's scope ends in aws4_request")]
-    Terminator,
+atomos_error::error! {
+    /// What of a credential is not written as `SigV4` writes it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Not five parts apart by `/`.
+        #[error("a credential is <access key>/<YYYYMMDD>/<region>/<service>/aws4_request")]
+        Parts,
+        /// The access key is empty, longer than 128 bytes, or holds a byte
+        /// that is no letter, digit, `-` or `_`.
+        #[error("an access key is 1 to 128 letters, digits, '-' and '_'")]
+        AccessKey,
+        /// The day is no `YYYYMMDD` of the calendar.
+        #[error("a credential's day is YYYYMMDD, a date of the calendar")]
+        Day,
+        /// The region or the service is empty, longer than 32 bytes, or holds
+        /// a byte that is no lower-case letter, digit or `-`.
+        #[error("a credential's region and service are 1 to 32 lower-case letters, digits and '-'")]
+        Name,
+        /// The last part is not `aws4_request`.
+        #[error("a credential's scope ends in aws4_request")]
+        Terminator,
+    }
 }
 
 impl Scope {

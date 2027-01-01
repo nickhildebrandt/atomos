@@ -71,22 +71,24 @@ pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-node", "Statu
 /// minute, as its metrics are read.
 pub const ROUND: Duration = Duration::from_mins(1);
 
-/// Why the agent cannot serve.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The boot clock's timer could not be made.
-    #[error("a timer of the boot clock could not be made")]
-    Timer(#[source] Errno),
-    /// The boot clock's timer could not be set.
-    #[error("the boot clock's timer could not be set")]
-    Set(#[source] Errno),
-    /// A descriptor could not be had a second time, for the loop to wait
-    /// on.
-    #[error("a descriptor could not be had a second time for the loop to wait on")]
-    Duplicated(#[source] io::Error),
-    /// The serving loop failed.
-    #[error("the socket and its connections could not be waited for")]
-    Loop(#[from] atomos_serving::Error),
+atomos_error::error! {
+    /// Why the agent cannot serve.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The boot clock's timer could not be made.
+        #[error("a timer of the boot clock could not be made")]
+        Timer(#[source] Errno),
+        /// The boot clock's timer could not be set.
+        #[error("the boot clock's timer could not be set")]
+        Set(#[source] Errno),
+        /// A descriptor could not be had a second time, for the loop to wait
+        /// on.
+        #[error("a descriptor could not be had a second time for the loop to wait on")]
+        Duplicated(#[source] io::Error),
+        /// The serving loop failed.
+        #[error("the socket and its connections could not be waited for")]
+        Loop(#[from] atomos_serving::Error),
+    }
 }
 
 /// What the agent waits for of the kernel's beside its socket, its

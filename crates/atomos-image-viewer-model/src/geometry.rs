@@ -144,16 +144,18 @@ impl Matrix {
     }
 }
 
-/// Why a framing cannot be laid out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The perspective corners make no invertible transformation.
-    #[error("the perspective's corners make no picture")]
-    Perspective,
-    /// The canvas at a scale would be outside the picture bounds, or the
-    /// scale is not above 0 and at most 1.
-    #[error("the canvas cannot be drawn at that scale")]
-    Scale,
+atomos_error::error! {
+    /// Why a framing cannot be laid out.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The perspective corners make no invertible transformation.
+        #[error("the perspective's corners make no picture")]
+        Perspective,
+        /// The canvas at a scale would be outside the picture bounds, or the
+        /// scale is not above 0 and at most 1.
+        #[error("the canvas cannot be drawn at that scale")]
+        Scale,
+    }
 }
 
 /// A framing laid out on a source of a given size: the canvas it draws

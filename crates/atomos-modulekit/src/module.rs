@@ -150,226 +150,228 @@ impl fmt::Debug for ModuleId {
     }
 }
 
-/// What went wrong inside a module.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The configuration asks for something this module cannot do.
-    ///
-    /// Not a validation error — the configuration is valid, and this module
-    /// cannot serve it. Saying which module and what it cannot do is the
-    /// difference between a bug report and a shrug (§6).
-    #[error("{module}: {problem}")]
-    Unsupported {
-        /// Which module.
-        module: ModuleId,
-        /// What it cannot do, and what to do instead.
-        problem: String,
-    },
+atomos_error::error! {
+    /// What went wrong inside a module.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The configuration asks for something this module cannot do.
+        ///
+        /// Not a validation error — the configuration is valid, and this module
+        /// cannot serve it. Saying which module and what it cannot do is the
+        /// difference between a bug report and a shrug (§6).
+        #[error("{module}: {problem}")]
+        Unsupported {
+            /// Which module.
+            module: ModuleId,
+            /// What it cannot do, and what to do instead.
+            problem: String,
+        },
 
-    /// A resource the module declared could not be realised: its kind's
-    /// realiser refused it, or read what its footprint does not declare
-    /// (decision 0275 points 1 and 7; roadmap M15.79).
-    #[error("{module}: realising {resource}")]
-    Realisation {
-        /// Which module's declared action.
-        module: ModuleId,
-        /// The resource, as its canonical term.
-        resource: String,
-        /// Why it was not realised.
-        #[source]
-        source: Box<atomos_composition::realise::Refusal>,
-    },
+        /// A resource the module declared could not be realised: its kind's
+        /// realiser refused it, or read what its footprint does not declare
+        /// (decision 0275 points 1 and 7; roadmap M15.79).
+        #[error("{module}: realising {resource}")]
+        Realisation {
+            /// Which module's declared action.
+            module: ModuleId,
+            /// The resource, as its canonical term.
+            resource: String,
+            /// Why it was not realised.
+            #[source]
+            source: Box<atomos_composition::realise::Refusal>,
+        },
 
-    /// The configuration contradicts itself: declarations each valid that
-    /// disagree, which `validate` refuses before any build (the catalogue's
-    /// `contradiction`) -- met by a module only when it was handed a
-    /// configuration no check refused. Not the module's to mend, but the
-    /// configuration's.
-    #[error("{module}: the configuration contradicts itself: {problem}")]
-    Contradiction {
-        /// Which module.
-        module: ModuleId,
-        /// The declarations that disagree, and how.
-        problem: String,
-    },
+        /// The configuration contradicts itself: declarations each valid that
+        /// disagree, which `validate` refuses before any build (the catalogue's
+        /// `contradiction`) -- met by a module only when it was handed a
+        /// configuration no check refused. Not the module's to mend, but the
+        /// configuration's.
+        #[error("{module}: the configuration contradicts itself: {problem}")]
+        Contradiction {
+            /// Which module.
+            module: ModuleId,
+            /// The declarations that disagree, and how.
+            problem: String,
+        },
 
-    /// Something the configuration referred to could not be read.
-    ///
-    /// The check step resolves every path a configuration names, so this is
-    /// almost always a file that moved between the check and the build (§6).
-    #[error("{module}: {doing}")]
-    Source {
-        /// Which module.
-        module: ModuleId,
-        /// What it was doing, in words.
-        doing: String,
-        /// What the tree said.
-        #[source]
-        source: Box<crate::sources::Error>,
-    },
+        /// Something the configuration referred to could not be read.
+        ///
+        /// The check step resolves every path a configuration names, so this is
+        /// almost always a file that moved between the check and the build (§6).
+        #[error("{module}: {doing}")]
+        Source {
+            /// Which module.
+            module: ModuleId,
+            /// What it was doing, in words.
+            doing: String,
+            /// What the tree said.
+            #[source]
+            source: Box<crate::sources::Error>,
+        },
 
-    /// A program the module ran in the sandbox refused (§15.5).
-    #[error("{module}: {doing}")]
-    Sandboxed {
-        /// Which module.
-        module: ModuleId,
-        /// What it was doing, in words.
-        doing: String,
-        /// What the sandbox said.
-        #[source]
-        source: Box<crate::sandbox::Refusal>,
-    },
+        /// A program the module ran in the sandbox refused (§15.5).
+        #[error("{module}: {doing}")]
+        Sandboxed {
+            /// Which module.
+            module: ModuleId,
+            /// What it was doing, in words.
+            doing: String,
+            /// What the sandbox said.
+            #[source]
+            source: Box<crate::sandbox::Refusal>,
+        },
 
-    /// A download the step takes could not be had as it is pinned
-    /// ([`crate::download`]).
-    #[error("{module}: the download {name}")]
-    Download {
-        /// Which module.
-        module: ModuleId,
-        /// The download, by its name.
-        name: String,
-        /// What the build said.
-        #[source]
-        source: Box<crate::sandbox::Refusal>,
-    },
+        /// A download the step takes could not be had as it is pinned
+        /// ([`crate::download`]).
+        #[error("{module}: the download {name}")]
+        Download {
+            /// Which module.
+            module: ModuleId,
+            /// The download, by its name.
+            name: String,
+            /// What the build said.
+            #[source]
+            source: Box<crate::sandbox::Refusal>,
+        },
 
-    /// A file of the image's account databases holds a line that is no
-    /// entry (decision 0290): a module adds an account only to a file it
-    /// reads whole, so that no entry it looks for hides in a line it
-    /// cannot read.
-    #[error("{module}: the image's {file} cannot be added to; correct or remove the line")]
-    Accounts {
-        /// Which module.
-        module: ModuleId,
-        /// The file, `/etc/passwd` or `/etc/group`.
-        file: &'static str,
-        /// Its line that is no entry, and why.
-        #[source]
-        source: Box<atomos_accounts::Malformed>,
-    },
+        /// A file of the image's account databases holds a line that is no
+        /// entry (decision 0290): a module adds an account only to a file it
+        /// reads whole, so that no entry it looks for hides in a line it
+        /// cannot read.
+        #[error("{module}: the image's {file} cannot be added to; correct or remove the line")]
+        Accounts {
+            /// Which module.
+            module: ModuleId,
+            /// The file, `/etc/passwd` or `/etc/group`.
+            file: &'static str,
+            /// Its line that is no entry, and why.
+            #[source]
+            source: Box<atomos_accounts::Malformed>,
+        },
 
-    /// The tree refused something the module asked of it.
-    ///
-    /// Always a mistake in the module rather than in the configuration: the
-    /// paths a module writes are the module's own, so a refusal names the
-    /// module that has to change.
-    #[error("{module}: {doing}")]
-    Tree {
-        /// Which module.
-        module: ModuleId,
-        /// What it was doing, in words.
-        doing: String,
-        /// What the tree said. Boxed because a refusal carries the path, the
-        /// component and what was in the way, and a `Result` is not the place
-        /// to pay for that on the side that succeeds.
-        #[source]
-        source: Box<crate::rootfs::Error>,
-    },
+        /// The tree refused something the module asked of it.
+        ///
+        /// Always a mistake in the module rather than in the configuration: the
+        /// paths a module writes are the module's own, so a refusal names the
+        /// module that has to change.
+        #[error("{module}: {doing}")]
+        Tree {
+            /// Which module.
+            module: ModuleId,
+            /// What it was doing, in words.
+            doing: String,
+            /// What the tree said. Boxed because a refusal carries the path, the
+            /// component and what was in the way, and a `Result` is not the place
+            /// to pay for that on the side that succeeds.
+            #[source]
+            source: Box<crate::rootfs::Error>,
+        },
 
-    /// A value of the configuration this module refuses: named by its
-    /// path in the configuration and the line it was written on, so that
-    /// `validate` and the language server show the line (the pluginboundary
-    /// study, section 6).
-    #[error("{module}: {value}")]
-    Refused {
-        /// Which module.
-        module: ModuleId,
-        /// The value, where it was written, and why it is refused: boxed,
-        /// as the side that succeeds pays nothing for it.
-        value: Box<RefusedValue>,
-    },
+        /// A value of the configuration this module refuses: named by its
+        /// path in the configuration and the line it was written on, so that
+        /// `validate` and the language server show the line (the pluginboundary
+        /// study, section 6).
+        #[error("{module}: {value}")]
+        Refused {
+            /// Which module.
+            module: ModuleId,
+            /// The value, where it was written, and why it is refused: boxed,
+            /// as the side that succeeds pays nothing for it.
+            value: Box<RefusedValue>,
+        },
 
-    /// A fact the lock holds is not in it: a download's pin, or a
-    /// package's identity the resolution gives (decision 0275 point 7).
-    #[error("{module}: {fact} is not in the lock: needs `atomos lock`")]
-    Unlocked {
-        /// Which module.
-        module: ModuleId,
-        /// What it asked for, and where the configuration asks for it.
-        fact: Box<Asked>,
-    },
+        /// A fact the lock holds is not in it: a download's pin, or a
+        /// package's identity the resolution gives (decision 0275 point 7).
+        #[error("{module}: {fact} is not in the lock: needs `atomos lock`")]
+        Unlocked {
+            /// Which module.
+            module: ModuleId,
+            /// What it asked for, and where the configuration asks for it.
+            fact: Box<Asked>,
+        },
 
-    /// A module asked for another module's block of the configuration: a
-    /// module reads its own alone (D-20261223-0652-5).
-    #[error("{module}: asks for the block of {owner}; a module reads its own block alone")]
-    Foreign {
-        /// Which module asked.
-        module: ModuleId,
-        /// Whose block it asked for.
-        owner: ModuleId,
-    },
+        /// A module asked for another module's block of the configuration: a
+        /// module reads its own alone (D-20261223-0652-5).
+        #[error("{module}: asks for the block of {owner}; a module reads its own block alone")]
+        Foreign {
+            /// Which module asked.
+            module: ModuleId,
+            /// Whose block it asked for.
+            owner: ModuleId,
+        },
 
-    /// A module declared in a base module's frame by a framing the
-    /// registry does not hold: only a base module frames what it declares
-    /// for its caller, by its own ([`crate::declare::Framing`]).
-    #[error(
-        "{module}: declares in the frame of {framing} by a framing the registry does not hold; \
-         only a base module frames, by its own"
-    )]
-    Unframed {
-        /// The module declaring.
-        module: ModuleId,
-        /// The module whose frame it named.
-        framing: ModuleId,
-    },
+        /// A module declared in a base module's frame by a framing the
+        /// registry does not hold: only a base module frames what it declares
+        /// for its caller, by its own ([`crate::declare::Framing`]).
+        #[error(
+            "{module}: declares in the frame of {framing} by a framing the registry does not hold; \
+             only a base module frames, by its own"
+        )]
+        Unframed {
+            /// The module declaring.
+            module: ModuleId,
+            /// The module whose frame it named.
+            framing: ModuleId,
+        },
 
-    /// A module declared a resource of a kind a base module owns outside
-    /// that base module's frame: only the base module declares its kind,
-    /// through the constructors another module calls
-    /// ([`crate::declare::Framing::owning`]).
-    #[error(
-        "{module}: declares a resource of the kind {kind}, which {owner} alone declares; ask \
-         {owner}'s constructors for it"
-    )]
-    Owned {
-        /// The module declaring.
-        module: ModuleId,
-        /// The kind, by its word.
-        kind: &'static str,
-        /// The base module that owns it.
-        owner: ModuleId,
-    },
+        /// A module declared a resource of a kind a base module owns outside
+        /// that base module's frame: only the base module declares its kind,
+        /// through the constructors another module calls
+        /// ([`crate::declare::Framing::owning`]).
+        #[error(
+            "{module}: declares a resource of the kind {kind}, which {owner} alone declares; ask \
+             {owner}'s constructors for it"
+        )]
+        Owned {
+            /// The module declaring.
+            module: ModuleId,
+            /// The kind, by its word.
+            kind: &'static str,
+            /// The base module that owns it.
+            owner: ModuleId,
+        },
 
-    /// A machine's module the registry it is composed with does not hold.
-    #[error("{module}: is not a module of the registry the machine is composed with")]
-    Unregistered {
-        /// The module.
-        module: ModuleId,
-    },
+        /// A machine's module the registry it is composed with does not hold.
+        #[error("{module}: is not a module of the registry the machine is composed with")]
+        Unregistered {
+            /// The module.
+            module: ModuleId,
+        },
 
-    /// Two different claims stated under one id: an id names one claim,
-    /// which a report names and a skip skips.
-    #[error("two different claims are stated as {id}: an id names one claim")]
-    Ambiguous {
-        /// The id.
-        id: String,
-    },
+        /// Two different claims stated under one id: an id names one claim,
+        /// which a report names and a skip skips.
+        #[error("two different claims are stated as {id}: an id names one claim")]
+        Ambiguous {
+            /// The id.
+            id: String,
+        },
 
-    /// A module used another it does not need on its machine: one module
-    /// uses another only by a need it declares ([`Module::same_machine`]).
-    #[error("{module}: uses {used}, which it does not declare it needs on its machine")]
-    Unneeded {
-        /// Which module.
-        module: ModuleId,
-        /// The module it used.
-        used: ModuleId,
-    },
+        /// A module used another it does not need on its machine: one module
+        /// uses another only by a need it declares ([`Module::same_machine`]).
+        #[error("{module}: uses {used}, which it does not declare it needs on its machine")]
+        Unneeded {
+            /// Which module.
+            module: ModuleId,
+            /// The module it used.
+            used: ModuleId,
+        },
 
-    /// A recipe the build asked for that its cache's store does not hold,
-    /// where that store serves and never keeps -- an acceptance test's,
-    /// which only the effect stage's recipes job keeps: never built there,
-    /// so that a recipe the job missed fails the test that asked at once.
-    #[error(
-        "the recipe {what} ({key}) is not in the store of recipes, and this cache's recipes \
-         are served only: no build here makes one -- build it first where the store keeps, \
-         as `atomos build --recipes-only` does"
-    )]
-    Unserved {
-        /// What it makes, in a person's words.
-        what: String,
-        /// Its key, in hexadecimal.
-        key: String,
-    },
+        /// A recipe the build asked for that its cache's store does not hold,
+        /// where that store serves and never keeps -- an acceptance test's,
+        /// which only the effect stage's recipes job keeps: never built there,
+        /// so that a recipe the job missed fails the test that asked at once.
+        #[error(
+            "the recipe {what} ({key}) is not in the store of recipes, and this cache's recipes \
+             are served only: no build here makes one -- build it first where the store keeps, \
+             as `atomos build --recipes-only` does"
+        )]
+        Unserved {
+            /// What it makes, in a person's words.
+            what: String,
+            /// Its key, in hexadecimal.
+            key: String,
+        },
+    }
 }
 
 impl Error {

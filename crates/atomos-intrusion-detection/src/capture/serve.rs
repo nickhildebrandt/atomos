@@ -101,24 +101,26 @@ const TICK: Duration = Duration::from_secs(1);
 /// the reconciler no longer reads, so the engine ends.
 const UNSENT: usize = 256 * 1024;
 
-/// Why the engine has no call to serve.
-#[derive(Debug, thiserror::Error)]
-enum Unserved {
-    /// A reply came where the call was awaited.
-    #[error("a reply came where the reconciler's call was awaited")]
-    Reply,
-    /// The call cannot be served; the reconciler was answered why.
-    #[error("the reconciler's call is refused")]
-    Refused(#[source] Failure),
-    /// None came in time.
-    #[error("no call came within {CALL_WAITED:?}")]
-    Late,
-    /// The connection ended first.
-    #[error("the connection ended before a call")]
-    Ended,
-    /// The connection failed.
-    #[error("the connection failed")]
-    Connection(#[source] atomos_varlink::connection::Error),
+atomos_error::error! {
+    /// Why the engine has no call to serve.
+    #[derive(Debug)]
+    enum Unserved {
+        /// A reply came where the call was awaited.
+        #[error("a reply came where the reconciler's call was awaited")]
+        Reply,
+        /// The call cannot be served; the reconciler was answered why.
+        #[error("the reconciler's call is refused")]
+        Refused(#[source] Failure),
+        /// None came in time.
+        #[error("no call came within {CALL_WAITED:?}")]
+        Late,
+        /// The connection ended first.
+        #[error("the connection ended before a call")]
+        Ended,
+        /// The connection failed.
+        #[error("the connection failed")]
+        Connection(#[source] atomos_varlink::connection::Error),
+    }
 }
 
 /// The call read from `connection` within [`CALL_WAITED`], with its

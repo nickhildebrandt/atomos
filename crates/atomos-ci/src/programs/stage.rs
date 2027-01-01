@@ -75,40 +75,42 @@ pub const LEFT_RUNNING: u8 = atomos_task_grammar::grammar::LEFT_RUNNING.status;
 /// The signals the stage notes rather than ends by.
 const NOTED: [Signal; 3] = [Signal::INT, Signal::TERM, Signal::HUP];
 
-/// Why the stage did not start the program, or the bond did not turn into
-/// it.
-#[derive(Debug, thiserror::Error)]
-pub enum Unstarted {
-    /// It could not be bound to the process that started it.
-    #[error("it could not be bound to its {0}")]
-    Bond(&'static str, #[source] Errno),
-    /// The process that started it ended before it started.
-    #[error("its {0} ended before it started")]
-    Ended(&'static str),
-    /// This kernel lists no task's children: what the program left could
-    /// not be found.
-    #[error(
-        "this kernel lists no task's children (CONFIG_PROC_CHILDREN), so what the program leaves could not be found"
-    )]
-    Unlisted,
-    /// It could not be made the reaper of what the program leaves.
-    #[error("it could not be made the reaper of what the program leaves (PR_SET_CHILD_SUBREAPER)")]
-    Reaper(#[source] Errno),
-    /// The program's network could not be made.
-    #[error(transparent)]
-    Network(#[from] Unmade),
-    /// The signals it notes could not be noted.
-    #[error("its signals could not be noted")]
-    Signals(#[source] Errno),
-    /// The driver's own program, which the bond is, cannot be named.
-    #[error("the driver's own program cannot be named")]
-    Driver(#[source] std::io::Error),
-    /// The bond could not be started.
-    #[error(transparent)]
-    Start(#[from] atomos_syscall_process::supervision::Error),
-    /// The kernel refused to turn this process into the program.
-    #[error(transparent)]
-    Exec(std::io::Error),
+atomos_error::error! {
+    /// Why the stage did not start the program, or the bond did not turn into
+    /// it.
+    #[derive(Debug)]
+    pub enum Unstarted {
+        /// It could not be bound to the process that started it.
+        #[error("it could not be bound to its {0}")]
+        Bond(&'static str, #[source] Errno),
+        /// The process that started it ended before it started.
+        #[error("its {0} ended before it started")]
+        Ended(&'static str),
+        /// This kernel lists no task's children: what the program left could
+        /// not be found.
+        #[error(
+            "this kernel lists no task's children (CONFIG_PROC_CHILDREN), so what the program leaves could not be found"
+        )]
+        Unlisted,
+        /// It could not be made the reaper of what the program leaves.
+        #[error("it could not be made the reaper of what the program leaves (PR_SET_CHILD_SUBREAPER)")]
+        Reaper(#[source] Errno),
+        /// The program's network could not be made.
+        #[error(transparent)]
+        Network(#[from] Unmade),
+        /// The signals it notes could not be noted.
+        #[error("its signals could not be noted")]
+        Signals(#[source] Errno),
+        /// The driver's own program, which the bond is, cannot be named.
+        #[error("the driver's own program cannot be named")]
+        Driver(#[source] std::io::Error),
+        /// The bond could not be started.
+        #[error(transparent)]
+        Start(#[from] atomos_syscall_process::supervision::Error),
+        /// The kernel refused to turn this process into the program.
+        #[error(transparent)]
+        Exec(std::io::Error),
+    }
 }
 
 /// `cargo xtask __programs enter`, as its tree read it

@@ -40,14 +40,16 @@ impl Told {
     }
 }
 
-/// A number told that is no count of cores.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{name}={value} is no number of cores, one or more")]
-pub struct Uncounted {
-    /// The variable.
-    pub name: &'static str,
-    /// What it said.
-    pub value: String,
+atomos_error::error! {
+    /// A number told that is no count of cores.
+    #[error("{name}={value} is no number of cores, one or more")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Uncounted {
+        /// The variable.
+        pub name: &'static str,
+        /// What it said.
+        pub value: String,
+    }
 }
 
 /// The cores a process may use: `told.cores` where it says, or else

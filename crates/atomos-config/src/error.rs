@@ -40,62 +40,64 @@ impl fmt::Display for Location {
     }
 }
 
-/// Everything that can go wrong turning a file into a validated configuration.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The YAML did not fit the schema.
-    #[error("{path}{}: {}{message}", Opt(*location), Field(field))]
-    Parse {
-        /// The file the source came from.
-        path: String,
-        /// Where in it, when the parser could say.
-        location: Option<Location>,
-        /// The field it is at, as the configuration names a field: empty
-        /// where the grammar refused the text before any field was known.
-        /// Boxed, as `help` is, so that the error every reading returns
-        /// stays small.
-        field: Box<str>,
-        /// What the parser objected to.
-        message: String,
-        /// What to write, where a mend is known: the key a key nobody
-        /// knows was probably meant to be, the words a choice has.
-        help: Option<Box<str>>,
-        /// Whether `field` is a key its block does not take -- one nobody
-        /// knows, or one the language removed: what is written under it
-        /// may be a secret's field mistyped, and is shown as a secret's,
-        /// and the refusal is said of the block the key is in.
-        withheld: bool,
-    },
+atomos_error::error! {
+    /// Everything that can go wrong turning a file into a validated configuration.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The YAML did not fit the schema.
+        #[error("{path}{}: {}{message}", Opt(*location), Field(field))]
+        Parse {
+            /// The file the source came from.
+            path: String,
+            /// Where in it, when the parser could say.
+            location: Option<Location>,
+            /// The field it is at, as the configuration names a field: empty
+            /// where the grammar refused the text before any field was known.
+            /// Boxed, as `help` is, so that the error every reading returns
+            /// stays small.
+            field: Box<str>,
+            /// What the parser objected to.
+            message: String,
+            /// What to write, where a mend is known: the key a key nobody
+            /// knows was probably meant to be, the words a choice has.
+            help: Option<Box<str>>,
+            /// Whether `field` is a key its block does not take -- one nobody
+            /// knows, or one the language removed: what is written under it
+            /// may be a secret's field mistyped, and is shown as a secret's,
+            /// and the refusal is said of the block the key is in.
+            withheld: bool,
+        },
 
-    /// A single declaration is not valid on its own terms. Level one.
-    ///
-    /// Boxed because it is much larger than the other variants, and it travels
-    /// in the `Err` of every validation function.
-    #[error(transparent)]
-    Invalid(#[from] Box<Invalid>),
+        /// A single declaration is not valid on its own terms. Level one.
+        ///
+        /// Boxed because it is much larger than the other variants, and it travels
+        /// in the `Err` of every validation function.
+        #[error(transparent)]
+        Invalid(#[from] Box<Invalid>),
 
-    /// Two or more declarations are each valid and disagree with each other.
-    /// Level two.
-    #[error(transparent)]
-    Contradiction(#[from] Box<Contradiction>),
+        /// Two or more declarations are each valid and disagree with each other.
+        /// Level two.
+        #[error(transparent)]
+        Contradiction(#[from] Box<Contradiction>),
 
-    /// Choices not written where they apply, every one of them
-    /// (`choice-not-written`, Q-518): the files are incomplete, which no
-    /// acknowledgement answers.
-    #[error(transparent)]
-    Unwritten(#[from] Box<crate::choices::Unwritten>),
+        /// Choices not written where they apply, every one of them
+        /// (`choice-not-written`, Q-518): the files are incomplete, which no
+        /// acknowledgement answers.
+        #[error(transparent)]
+        Unwritten(#[from] Box<crate::choices::Unwritten>),
 
-    /// Findings that hold the command, every one of them (decision 0154):
-    /// each held finding about the configuration no acknowledgement
-    /// answers, and each refused one.
-    #[error(transparent)]
-    Unacknowledged(#[from] Box<crate::warnings::Unacknowledged>),
+        /// Findings that hold the command, every one of them (decision 0154):
+        /// each held finding about the configuration no acknowledgement
+        /// answers, and each refused one.
+        #[error(transparent)]
+        Unacknowledged(#[from] Box<crate::warnings::Unacknowledged>),
 
-    /// Every refusal one reading of a project said, independent of each
-    /// other, two at least, in the order the files were read
-    /// (D-20261225-0413-6): what a person mends in one pass.
-    #[error("{}", Listed(.0))]
-    Refusals(Vec<Error>),
+        /// Every refusal one reading of a project said, independent of each
+        /// other, two at least, in the order the files were read
+        /// (D-20261225-0413-6): what a person mends in one pass.
+        #[error("{}", Listed(.0))]
+        Refusals(Vec<Error>),
+    }
 }
 
 /// Several refusals, each on its paragraph.
@@ -405,24 +407,26 @@ impl fmt::Display for Anchor {
     }
 }
 
-/// Declarations that are each valid and cannot both hold.
-///
-/// This is what level two reports, and the reason it is its own type: a
-/// contradiction has no single line at fault. Pointing at one of the two and
-/// calling it the error sends the reader to a line that is very likely correct.
-#[derive(Debug, thiserror::Error)]
-pub struct Contradiction {
-    /// The file the source came from.
-    pub path: String,
-    /// What cannot hold, in one clause.
-    pub problem: String,
-    /// The declaration to report first.
-    pub primary: Anchor,
-    /// The others it disagrees with. Empty when the other half is an
-    /// *absence*, which has no line to point at.
-    pub related: Vec<Anchor>,
-    /// What to do about it.
-    pub remedy: String,
+atomos_error::error! {
+    /// Declarations that are each valid and cannot both hold.
+    ///
+    /// This is what level two reports, and the reason it is its own type: a
+    /// contradiction has no single line at fault. Pointing at one of the two and
+    /// calling it the error sends the reader to a line that is very likely correct.
+    #[derive(Debug)]
+    pub struct Contradiction {
+        /// The file the source came from.
+        pub path: String,
+        /// What cannot hold, in one clause.
+        pub problem: String,
+        /// The declaration to report first.
+        pub primary: Anchor,
+        /// The others it disagrees with. Empty when the other half is an
+        /// *absence*, which has no line to point at.
+        pub related: Vec<Anchor>,
+        /// What to do about it.
+        pub remedy: String,
+    }
 }
 
 impl fmt::Display for Contradiction {
@@ -447,26 +451,28 @@ impl Contradiction {
     }
 }
 
-/// A declaration that cannot be built, and what to do about it.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "{path}:{location}: {field}: {problem}\n  expected: {expected}\n  found:    {found}\n  {remedy}"
-)]
-pub struct Invalid {
-    /// The file the source came from.
-    pub path: String,
-    /// The declaration at fault.
-    pub location: Location,
-    /// The field path, as the user wrote it, e.g. `hostname`.
-    pub field: String,
-    /// What is wrong, in one clause.
-    pub problem: String,
-    /// What would have been accepted.
-    pub expected: String,
-    /// What was there instead.
-    pub found: String,
-    /// What to do about it.
-    pub remedy: String,
+atomos_error::error! {
+    /// A declaration that cannot be built, and what to do about it.
+    #[error(
+        "{path}:{location}: {field}: {problem}\n  expected: {expected}\n  found:    {found}\n  {remedy}"
+    )]
+    #[derive(Debug)]
+    pub struct Invalid {
+        /// The file the source came from.
+        pub path: String,
+        /// The declaration at fault.
+        pub location: Location,
+        /// The field path, as the user wrote it, e.g. `hostname`.
+        pub field: String,
+        /// What is wrong, in one clause.
+        pub problem: String,
+        /// What would have been accepted.
+        pub expected: String,
+        /// What was there instead.
+        pub found: String,
+        /// What to do about it.
+        pub remedy: String,
+    }
 }
 
 impl Invalid {

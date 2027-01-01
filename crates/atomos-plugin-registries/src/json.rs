@@ -35,15 +35,17 @@ pub(crate) enum Json {
     Object(Vec<(String, Json)>),
 }
 
-/// Why a manifest's text is no JSON a manifest can be.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The text is no JSON.
-    #[error("no JSON: {0}")]
-    Syntax(String),
-    /// An object has two keys that compare equal without case.
-    #[error("the key {0:?} is written twice, which cJSON reads as its first")]
-    Twice(String),
+atomos_error::error! {
+    /// Why a manifest's text is no JSON a manifest can be.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The text is no JSON.
+        #[error("no JSON: {0}")]
+        Syntax(String),
+        /// An object has two keys that compare equal without case.
+        #[error("the key {0:?} is written twice, which cJSON reads as its first")]
+        Twice(String),
+    }
 }
 
 impl Json {

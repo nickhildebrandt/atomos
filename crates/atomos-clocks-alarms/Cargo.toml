@@ -94,7 +94,6 @@ glib = { workspace = true }
 gstreamer = { workspace = true }
 # The instants and zones the schedule is read in (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The names the Apache side of the image writes the service under -- its

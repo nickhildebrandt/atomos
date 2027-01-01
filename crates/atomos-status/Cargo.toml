@@ -19,6 +19,8 @@ kind = "own"
 # entry an item belongs to (decision 0302, roadmap M7.18): the leaf the
 # runtime catalogue's checks are written in too.
 atomos-catalogue = { workspace = true }
+# Why a view could not be read back, each cause under it (§5d rule 22).
+atomos-error = { workspace = true }
 atomos-json = { workspace = true }
 # The one envelope of every `--json` answer, and how a span is written.
 atomos-output = { workspace = true }
@@ -33,12 +35,8 @@ atomos-terminal-text = { workspace = true }
 jiff = { workspace = true }
 # The JSON form, written from the model's own types, and read back.
 serde = { features = ["derive"], workspace = true }
-# Why a view could not be read back, each cause under it (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# Why a view was refused, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the one reading of ATOMOS_BLESS.
 atomos-testkit = { workspace = true }

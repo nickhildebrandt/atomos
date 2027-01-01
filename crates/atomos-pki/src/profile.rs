@@ -195,88 +195,90 @@ pub enum Profile<'a> {
     },
 }
 
-/// Why no certificate was issued.
-#[derive(Debug, thiserror::Error)]
-pub enum Unissued {
-    /// The profile is signed by another kind of issuer than the one given.
-    #[error("{profile} is signed by {wanted}")]
-    Issuer {
-        /// The profile, as said.
-        profile: &'static str,
-        /// The issuer it is signed by.
-        wanted: &'static str,
-    },
-    /// A name of a leaf is no host's name.
-    #[error("{name:?} is no name {profile} is issued for: {why}")]
-    Name {
-        /// The profile, as said.
-        profile: &'static str,
-        /// The name.
-        name: String,
-        /// What it is not.
-        why: Unnamed,
-    },
-    /// A name of a leaf is outside the project domain.
-    #[error(
-        "{name} is outside the project domain {domain}, which is all the project's CA vouches \
-         for (Q-365)"
-    )]
-    Outside {
-        /// The name.
-        name: String,
-        /// The project domain.
-        domain: String,
-    },
-    /// A name of a leaf is an address, which every constraint of the
-    /// project's chain excludes.
-    #[error(
-        "{name} is an address, which the project's CA certifies for nobody: a server is asked \
-         by its name under the project domain"
-    )]
-    Address {
-        /// The address, as written.
-        name: String,
-    },
-    /// A leaf is signed by an authority of another usage than its own.
-    #[error("{profile} for {group} is signed by the intermediate for {group} alone")]
-    Usage {
-        /// The profile, as said.
-        profile: &'static str,
-        /// The leaf's usage's group.
-        group: &'static str,
-    },
-    /// A key is asked for of a kind whose purpose is not the project's
-    /// certificates.
-    #[error("a key of the kind {kind} is no key of the project's chain")]
-    Chain {
-        /// The kind, as the register names it.
-        kind: &'static str,
-    },
-    /// A leaf names nothing.
-    #[error("{profile} names no one")]
-    Nameless {
-        /// The profile, as said.
-        profile: &'static str,
-    },
-    /// A workload's ID is not of the project's trust domain.
-    #[error("a workload's SVID")]
-    Identity(#[from] Unidentified),
-    /// It would live longer than its profile allows, or end before it
-    /// begins.
-    #[error("{profile} would be valid from {from} to {until}, seconds since 1970: {why}")]
-    Lifetime {
-        /// The profile, as said.
-        profile: &'static str,
-        /// When it would begin.
-        from: i64,
-        /// When it would end.
-        until: i64,
-        /// What the profile allows.
-        why: String,
-    },
-    /// The cryptography would not read a certificate, make a key or sign.
-    #[error(transparent)]
-    Cryptography(#[from] atomos_cryptography::Refused),
+atomos_error::error! {
+    /// Why no certificate was issued.
+    #[derive(Debug)]
+    pub enum Unissued {
+        /// The profile is signed by another kind of issuer than the one given.
+        #[error("{profile} is signed by {wanted}")]
+        Issuer {
+            /// The profile, as said.
+            profile: &'static str,
+            /// The issuer it is signed by.
+            wanted: &'static str,
+        },
+        /// A name of a leaf is no host's name.
+        #[error("{name:?} is no name {profile} is issued for: {why}")]
+        Name {
+            /// The profile, as said.
+            profile: &'static str,
+            /// The name.
+            name: String,
+            /// What it is not.
+            why: Unnamed,
+        },
+        /// A name of a leaf is outside the project domain.
+        #[error(
+            "{name} is outside the project domain {domain}, which is all the project's CA vouches \
+             for (Q-365)"
+        )]
+        Outside {
+            /// The name.
+            name: String,
+            /// The project domain.
+            domain: String,
+        },
+        /// A name of a leaf is an address, which every constraint of the
+        /// project's chain excludes.
+        #[error(
+            "{name} is an address, which the project's CA certifies for nobody: a server is asked \
+             by its name under the project domain"
+        )]
+        Address {
+            /// The address, as written.
+            name: String,
+        },
+        /// A leaf is signed by an authority of another usage than its own.
+        #[error("{profile} for {group} is signed by the intermediate for {group} alone")]
+        Usage {
+            /// The profile, as said.
+            profile: &'static str,
+            /// The leaf's usage's group.
+            group: &'static str,
+        },
+        /// A key is asked for of a kind whose purpose is not the project's
+        /// certificates.
+        #[error("a key of the kind {kind} is no key of the project's chain")]
+        Chain {
+            /// The kind, as the register names it.
+            kind: &'static str,
+        },
+        /// A leaf names nothing.
+        #[error("{profile} names no one")]
+        Nameless {
+            /// The profile, as said.
+            profile: &'static str,
+        },
+        /// A workload's ID is not of the project's trust domain.
+        #[error("a workload's SVID")]
+        Identity(#[from] Unidentified),
+        /// It would live longer than its profile allows, or end before it
+        /// begins.
+        #[error("{profile} would be valid from {from} to {until}, seconds since 1970: {why}")]
+        Lifetime {
+            /// The profile, as said.
+            profile: &'static str,
+            /// When it would begin.
+            from: i64,
+            /// When it would end.
+            until: i64,
+            /// What the profile allows.
+            why: String,
+        },
+        /// The cryptography would not read a certificate, make a key or sign.
+        #[error(transparent)]
+        Cryptography(#[from] atomos_cryptography::Refused),
+    }
 }
 
 impl Profile<'_> {

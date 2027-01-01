@@ -79,14 +79,16 @@ impl Count {
 /// Why a read told to stop ended.
 pub(crate) const STOPPED: &str = "the read was stopped before it ended";
 
-/// Why a read did not end: where, and what failed there.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("reading {at:?}: {why}")]
-pub(crate) struct Unread {
-    /// The path below the snapshot's root, as the read found it.
-    pub(crate) at: String,
-    /// What failed.
-    pub(crate) why: String,
+atomos_error::error! {
+    /// Why a read did not end: where, and what failed there.
+    #[error("reading {at:?}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct Unread {
+        /// The path below the snapshot's root, as the read found it.
+        pub(crate) at: String,
+        /// What failed.
+        pub(crate) why: String,
+    }
 }
 
 /// `errno`, failed at `at`.

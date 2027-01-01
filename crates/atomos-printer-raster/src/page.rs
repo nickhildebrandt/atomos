@@ -621,76 +621,78 @@ pub struct Bitmap {
     pub transform: (i32, i32),
 }
 
-/// Why a page cannot be written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A resolution of none, or past [`RESOLUTION_LIMIT`].
-    #[error(
-        "the page's resolution {cross_feed}x{feed} is not between 1 and {RESOLUTION_LIMIT} pixels \
-         per inch"
-    )]
-    Resolution {
-        /// Across the feed.
-        cross_feed: u32,
-        /// Along the feed.
-        feed: u32,
-    },
-    /// A sheet of no size, or past [`MEDIA_LIMIT`].
-    #[error(
-        "the page's sheet of {width} by {length} hundredths of a millimetre is not between 1 and \
-         {MEDIA_LIMIT} each way"
-    )]
-    Media {
-        /// Its width.
-        width: u32,
-        /// Its length.
-        length: u32,
-    },
-    /// A sheet so small at its resolution that it has no pixel.
-    #[error("the page's bitmap of {columns} by {lines} pixels holds no pixel")]
-    Empty {
-        /// Its width in pixels.
-        columns: u32,
-        /// Its height in pixels.
-        lines: u32,
-    },
-    /// A text of the page header longer than 63 bytes, or holding
-    /// anything but printable ASCII.
-    #[error("the page's text of {field} is not up to 63 printable ASCII characters")]
-    Text {
-        /// Which.
-        field: &'static str,
-    },
-    /// A box of content that holds nothing or is not inside the bitmap.
-    #[error(
-        "the page's image box from {}, {} to {}, {} is not inside its bitmap of {columns} by \
-         {lines} pixels",
-        image_box.left,
-        image_box.top,
-        image_box.right,
-        image_box.bottom
-    )]
-    ImageBox {
-        /// The box.
-        image_box: ImageBox,
-        /// The bitmap's width.
-        columns: u32,
-        /// The bitmap's height.
-        lines: u32,
-    },
-    /// A back side of a sheet printed on one side.
-    #[error("the page is the back of a sheet printed on one side")]
-    BackOfOneSided,
-    /// Apple Raster, which states one resolution, for one that is not
-    /// square.
-    #[error("Apple Raster has one resolution, and the page's is {cross_feed}x{feed}")]
-    Unsquare {
-        /// Across the feed.
-        cross_feed: u32,
-        /// Along the feed.
-        feed: u32,
-    },
-    /// Apple Raster, which has no one-bit black.
-    #[error("Apple Raster has no one-bit black")]
-    AppleBlack,
+atomos_error::error! {
+    /// Why a page cannot be written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A resolution of none, or past [`RESOLUTION_LIMIT`].
+        #[error(
+            "the page's resolution {cross_feed}x{feed} is not between 1 and {RESOLUTION_LIMIT} pixels \
+             per inch"
+        )]
+        Resolution {
+            /// Across the feed.
+            cross_feed: u32,
+            /// Along the feed.
+            feed: u32,
+        },
+        /// A sheet of no size, or past [`MEDIA_LIMIT`].
+        #[error(
+            "the page's sheet of {width} by {length} hundredths of a millimetre is not between 1 and \
+             {MEDIA_LIMIT} each way"
+        )]
+        Media {
+            /// Its width.
+            width: u32,
+            /// Its length.
+            length: u32,
+        },
+        /// A sheet so small at its resolution that it has no pixel.
+        #[error("the page's bitmap of {columns} by {lines} pixels holds no pixel")]
+        Empty {
+            /// Its width in pixels.
+            columns: u32,
+            /// Its height in pixels.
+            lines: u32,
+        },
+        /// A text of the page header longer than 63 bytes, or holding
+        /// anything but printable ASCII.
+        #[error("the page's text of {field} is not up to 63 printable ASCII characters")]
+        Text {
+            /// Which.
+            field: &'static str,
+        },
+        /// A box of content that holds nothing or is not inside the bitmap.
+        #[error(
+            "the page's image box from {}, {} to {}, {} is not inside its bitmap of {columns} by \
+             {lines} pixels",
+            image_box.left,
+            image_box.top,
+            image_box.right,
+            image_box.bottom
+        )]
+        ImageBox {
+            /// The box.
+            image_box: ImageBox,
+            /// The bitmap's width.
+            columns: u32,
+            /// The bitmap's height.
+            lines: u32,
+        },
+        /// A back side of a sheet printed on one side.
+        #[error("the page is the back of a sheet printed on one side")]
+        BackOfOneSided,
+        /// Apple Raster, which states one resolution, for one that is not
+        /// square.
+        #[error("Apple Raster has one resolution, and the page's is {cross_feed}x{feed}")]
+        Unsquare {
+            /// Across the feed.
+            cross_feed: u32,
+            /// Along the feed.
+            feed: u32,
+        },
+        /// Apple Raster, which has no one-bit black.
+        #[error("Apple Raster has no one-bit black")]
+        AppleBlack,
+    }
 }

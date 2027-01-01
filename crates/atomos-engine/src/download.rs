@@ -85,120 +85,122 @@ pub const DOWNLOAD: FieldName = FieldName::new("ATOMOS_DOWNLOAD");
 /// mirror's file or its root ([`crate::mirror`]).
 pub const ADDRESS: FieldName = FieldName::new("ATOMOS_ADDRESS");
 
-/// Why a download could not be pinned.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The publisher could not be asked, or answered other than with the
-    /// file or a 404 or 410.
-    #[error("the download {name} of {module}, at {url}")]
-    Unfetched {
-        /// The download, by its name.
-        name: String,
-        /// The module that wants it.
-        module: ModuleId,
-        /// Where it was asked for.
-        url: String,
-        /// What the fetch said.
-        #[source]
-        source: Unfetched,
-    },
-    /// Every address it may be published at answered 404 or 410.
-    #[error(
-        "the download {name} of {module} is published at none of {}: each answered that it has \
-         not got it (404 or 410) -- the publisher has posted nothing there yet, or has moved it",
-        .tried.join(" and ")
-    )]
-    Unpublished {
-        /// The download, by its name.
-        name: String,
-        /// The module that wants it.
-        module: ModuleId,
-        /// Each address asked, in the order it was.
-        tried: Vec<String>,
-    },
-    /// The file is larger than its module takes.
-    #[error(
-        "the download {name} of {module}, at {url}, is larger than the {most} bytes its module \
-         takes"
-    )]
-    TooLarge {
-        /// The download, by its name.
-        name: String,
-        /// The module that wants it.
-        module: ModuleId,
-        /// Where it was fetched from.
-        url: String,
-        /// The most bytes it may be.
-        most: u64,
-    },
-    /// The one object of a Git repository could not be walked to, or had
-    /// as its module pins it.
-    #[error("the download {name} of {module}, one object of a Git repository: {why}")]
-    Object {
-        /// The download, by its name.
-        name: String,
-        /// The module that wants it.
-        module: ModuleId,
-        /// Why, said whole.
-        why: String,
-    },
-    /// The file is not the release its module pins (decision 0148).
-    #[error(
-        "the download {name} of {module}, at {url}, has the SHA-256 {sha256}, where its module \
-         pins the release it names there as {pinned}: the publisher serves another file at that \
-         address than the one reviewed"
-    )]
-    NotTheRelease {
-        /// The download, by its name.
-        name: String,
-        /// The module that wants it.
-        module: ModuleId,
-        /// Where it was fetched from.
-        url: String,
-        /// The SHA-256 of what was fetched.
-        sha256: String,
-        /// The SHA-256 its module pins.
-        pinned: String,
-    },
-    /// The lock list pins a declared download with another SHA-256 than
-    /// the one its module declares reviewed (decision 0275 as amended
-    /// 2026-12-28): refused before anything is fetched, whatever the build
-    /// is told -- `--upgrade` included.
-    #[error(
-        "the lock list pins the download {name} of {module} with the SHA-256 {locked}, where \
-         {module} declares the bytes reviewed as {reviewed}: a build takes no file the review did \
-         not see. The lock list's pin was edited, or is older than the review: drop its entry, \
-         and `atomos lock update` pins the reviewed file"
-    )]
-    Unreviewed {
-        /// The download, by its name.
-        name: String,
-        /// The module that declares it.
-        module: ModuleId,
-        /// The SHA-256 the lock list pins.
-        locked: String,
-        /// The SHA-256 its module declares reviewed.
-        reviewed: String,
-    },
-    /// A declared download, fetched to be pinned, is not the file its
-    /// module declares reviewed (decision 0275 as amended 2026-12-28).
-    #[error(
-        "the download {name} of {module}, at {url}, has the SHA-256 {sha256}, where {module} \
-         declares the bytes reviewed as {reviewed}: the publisher serves another file at that \
-         address than the one reviewed, and a build takes no file the review did not see"
-    )]
-    NotAsReviewed {
-        /// The download, by its name.
-        name: String,
-        /// The module that declares it.
-        module: ModuleId,
-        /// Where it was fetched from.
-        url: String,
-        /// The SHA-256 of what was fetched.
-        sha256: String,
-        /// The SHA-256 its module declares reviewed.
-        reviewed: String,
-    },
+atomos_error::error! {
+    /// Why a download could not be pinned.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The publisher could not be asked, or answered other than with the
+        /// file or a 404 or 410.
+        #[error("the download {name} of {module}, at {url}")]
+        Unfetched {
+            /// The download, by its name.
+            name: String,
+            /// The module that wants it.
+            module: ModuleId,
+            /// Where it was asked for.
+            url: String,
+            /// What the fetch said.
+            #[source]
+            source: Unfetched,
+        },
+        /// Every address it may be published at answered 404 or 410.
+        #[error(
+            "the download {name} of {module} is published at none of {}: each answered that it has \
+             not got it (404 or 410) -- the publisher has posted nothing there yet, or has moved it",
+            tried.join(" and ")
+        )]
+        Unpublished {
+            /// The download, by its name.
+            name: String,
+            /// The module that wants it.
+            module: ModuleId,
+            /// Each address asked, in the order it was.
+            tried: Vec<String>,
+        },
+        /// The file is larger than its module takes.
+        #[error(
+            "the download {name} of {module}, at {url}, is larger than the {most} bytes its module \
+             takes"
+        )]
+        TooLarge {
+            /// The download, by its name.
+            name: String,
+            /// The module that wants it.
+            module: ModuleId,
+            /// Where it was fetched from.
+            url: String,
+            /// The most bytes it may be.
+            most: u64,
+        },
+        /// The one object of a Git repository could not be walked to, or had
+        /// as its module pins it.
+        #[error("the download {name} of {module}, one object of a Git repository: {why}")]
+        Object {
+            /// The download, by its name.
+            name: String,
+            /// The module that wants it.
+            module: ModuleId,
+            /// Why, said whole.
+            why: String,
+        },
+        /// The file is not the release its module pins (decision 0148).
+        #[error(
+            "the download {name} of {module}, at {url}, has the SHA-256 {sha256}, where its module \
+             pins the release it names there as {pinned}: the publisher serves another file at that \
+             address than the one reviewed"
+        )]
+        NotTheRelease {
+            /// The download, by its name.
+            name: String,
+            /// The module that wants it.
+            module: ModuleId,
+            /// Where it was fetched from.
+            url: String,
+            /// The SHA-256 of what was fetched.
+            sha256: String,
+            /// The SHA-256 its module pins.
+            pinned: String,
+        },
+        /// The lock list pins a declared download with another SHA-256 than
+        /// the one its module declares reviewed (decision 0275 as amended
+        /// 2026-12-28): refused before anything is fetched, whatever the build
+        /// is told -- `--upgrade` included.
+        #[error(
+            "the lock list pins the download {name} of {module} with the SHA-256 {locked}, where \
+             {module} declares the bytes reviewed as {reviewed}: a build takes no file the review did \
+             not see. The lock list's pin was edited, or is older than the review: drop its entry, \
+             and `atomos lock update` pins the reviewed file"
+        )]
+        Unreviewed {
+            /// The download, by its name.
+            name: String,
+            /// The module that declares it.
+            module: ModuleId,
+            /// The SHA-256 the lock list pins.
+            locked: String,
+            /// The SHA-256 its module declares reviewed.
+            reviewed: String,
+        },
+        /// A declared download, fetched to be pinned, is not the file its
+        /// module declares reviewed (decision 0275 as amended 2026-12-28).
+        #[error(
+            "the download {name} of {module}, at {url}, has the SHA-256 {sha256}, where {module} \
+             declares the bytes reviewed as {reviewed}: the publisher serves another file at that \
+             address than the one reviewed, and a build takes no file the review did not see"
+        )]
+        NotAsReviewed {
+            /// The download, by its name.
+            name: String,
+            /// The module that declares it.
+            module: ModuleId,
+            /// Where it was fetched from.
+            url: String,
+            /// The SHA-256 of what was fetched.
+            sha256: String,
+            /// The SHA-256 its module declares reviewed.
+            reviewed: String,
+        },
+    }
 }
 
 /// The most bytes a declared download is read to before the lock pins it:
@@ -641,24 +643,26 @@ fn tarred(archive: &mut impl Read, entry: &Entry) -> Result<Vec<u8>, Unread> {
     }
 }
 
-/// Why an entry of an archive was not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum Unread {
-    /// No entry of the name.
-    #[error("the archive holds no entry of that name")]
-    Absent,
-    /// The entry's size as the archive says it is not the pinned one.
-    #[error("its entry is {found} bytes, and its module pins {pinned}: it is not read")]
-    Size {
-        /// What the archive says.
-        found: u64,
-        /// What the module pins.
-        pinned: u64,
-    },
-    /// The archive or the entry's data did not read: the reader's refusal,
-    /// said with its causes.
-    #[error("{0}")]
-    Unreadable(String),
+atomos_error::error! {
+    /// Why an entry of an archive was not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Unread {
+        /// No entry of the name.
+        #[error("the archive holds no entry of that name")]
+        Absent,
+        /// The entry's size as the archive says it is not the pinned one.
+        #[error("its entry is {found} bytes, and its module pins {pinned}: it is not read")]
+        Size {
+            /// What the archive says.
+            found: u64,
+            /// What the module pins.
+            pinned: u64,
+        },
+        /// The archive or the entry's data did not read: the reader's refusal,
+        /// said with its causes.
+        #[error("{0}")]
+        Unreadable(String),
+    }
 }
 
 /// `error`, said with its causes, as a refusal says it.

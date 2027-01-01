@@ -114,18 +114,20 @@ enum Stream {
     },
 }
 
-/// Why a connection could not be taken, or was ended.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The connection failed, or its peer sent what it may not.
-    #[error(transparent)]
-    Connection(#[from] atomos_varlink::connection::Error),
-    /// A reply came where calls are answered.
-    #[error("a reply came where calls are answered")]
-    Reply,
-    /// The kernel could not say who connected.
-    #[error(transparent)]
-    Caller(#[from] atomos_peer::Refusal),
+atomos_error::error! {
+    /// Why a connection could not be taken, or was ended.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The connection failed, or its peer sent what it may not.
+        #[error(transparent)]
+        Connection(#[from] atomos_varlink::connection::Error),
+        /// A reply came where calls are answered.
+        #[error("a reply came where calls are answered")]
+        Reply,
+        /// The kernel could not say who connected.
+        #[error(transparent)]
+        Caller(#[from] atomos_peer::Refusal),
+    }
 }
 
 /// The calls of one connection read in one round at most: the others wait

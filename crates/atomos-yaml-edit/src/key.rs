@@ -61,37 +61,39 @@ pub(super) const SEALED: usize = seal::NONCE + seal::TAG;
 /// random nonce beside every writer at all.
 static NUMBERED: AtomicUsize = AtomicUsize::new(0);
 
-/// Why the journal key, or its directory, is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A symbolic link, which is never followed.
-    #[error("it is a symbolic link")]
-    Linked,
-    /// The key is no regular file, or its directory no directory.
-    #[error("it is not a regular file, or its directory not a directory")]
-    Irregular,
-    /// Another user owns it.
-    #[error("it belongs to user {uid}, and atomos runs as user {running}")]
-    Owner {
-        /// Its owner.
-        uid: u32,
-        /// The user atomos runs as.
-        running: u32,
-    },
-    /// Its permissions are not its owner's alone.
-    #[error("its mode is {mode:04o}, where it is to be {wanted:04o}")]
-    Mode {
-        /// Its permissions.
-        mode: u32,
-        /// What they are to be.
-        wanted: u32,
-    },
-    /// A key of another length than 32 bytes.
-    #[error("it holds {length} bytes, where a key holds {KEY}")]
-    Length {
-        /// How many it holds.
-        length: u64,
-    },
+atomos_error::error! {
+    /// Why the journal key, or its directory, is refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A symbolic link, which is never followed.
+        #[error("it is a symbolic link")]
+        Linked,
+        /// The key is no regular file, or its directory no directory.
+        #[error("it is not a regular file, or its directory not a directory")]
+        Irregular,
+        /// Another user owns it.
+        #[error("it belongs to user {uid}, and atomos runs as user {running}")]
+        Owner {
+            /// Its owner.
+            uid: u32,
+            /// The user atomos runs as.
+            running: u32,
+        },
+        /// Its permissions are not its owner's alone.
+        #[error("its mode is {mode:04o}, where it is to be {wanted:04o}")]
+        Mode {
+            /// Its permissions.
+            mode: u32,
+            /// What they are to be.
+            wanted: u32,
+        },
+        /// A key of another length than 32 bytes.
+        #[error("it holds {length} bytes, where a key holds {KEY}")]
+        Length {
+            /// How many it holds.
+            length: u64,
+        },
+    }
 }
 
 /// The key everything the editor writes beside a file is sealed under:

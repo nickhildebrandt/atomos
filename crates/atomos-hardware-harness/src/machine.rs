@@ -17,28 +17,30 @@ use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 /// written there.
 pub const DIRECTORY: &str = "/run/atomos-hardware-harness";
 
-/// Why a file of the machine was not read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read or written.
-    #[error("{path} could not be {action}")]
-    Reached {
-        /// The file, as the machine names it.
-        path: String,
-        /// `read` or `written`.
-        action: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file was read and holds no number of the kind asked for.
-    #[error("{path} holds no integer: {text:?}")]
-    NoInteger {
-        /// The file, as the machine names it.
-        path: String,
-        /// What it holds, trimmed.
-        text: String,
-    },
+atomos_error::error! {
+    /// Why a file of the machine was not read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read or written.
+        #[error("{path} could not be {action}")]
+        Reached {
+            /// The file, as the machine names it.
+            path: String,
+            /// `read` or `written`.
+            action: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file was read and holds no number of the kind asked for.
+        #[error("{path} holds no integer: {text:?}")]
+        NoInteger {
+            /// The file, as the machine names it.
+            path: String,
+            /// What it holds, trimmed.
+            text: String,
+        },
+    }
 }
 
 /// The machine's files, under a root.

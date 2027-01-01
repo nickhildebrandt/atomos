@@ -55,7 +55,6 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # systemd's notify socket of the program's test read within its bound,

@@ -71,38 +71,40 @@ impl Kind {
     }
 }
 
-/// Why an object could not be written or read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The store could not read or write the object.
-    #[error("the object {name} could not be read or written")]
-    Store {
-        /// The object's name.
-        name: Digest,
-        /// What the store said.
-        #[source]
-        why: io::Error,
-    },
-    /// No object of the name is in the store.
-    #[error("the store holds no {} {name}", kind.word())]
-    Missing {
-        /// The kind it was asked for as.
-        kind: Kind,
-        /// Its name.
-        name: Digest,
-    },
-    /// The store holds bytes under the name that are not of it.
-    #[error(
-        "the store holds bytes under the {} {name} that are not of that name: the object is \
-         damaged",
-        kind.word()
-    )]
-    Damaged {
-        /// The kind it was asked for or written as.
-        kind: Kind,
-        /// Its name.
-        name: Digest,
-    },
+atomos_error::error! {
+    /// Why an object could not be written or read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The store could not read or write the object.
+        #[error("the object {name} could not be read or written")]
+        Store {
+            /// The object's name.
+            name: Digest,
+            /// What the store said.
+            #[source]
+            why: io::Error,
+        },
+        /// No object of the name is in the store.
+        #[error("the store holds no {} {name}", kind.word())]
+        Missing {
+            /// The kind it was asked for as.
+            kind: Kind,
+            /// Its name.
+            name: Digest,
+        },
+        /// The store holds bytes under the name that are not of it.
+        #[error(
+            "the store holds bytes under the {} {name} that are not of that name: the object is \
+             damaged",
+            kind.word()
+        )]
+        Damaged {
+            /// The kind it was asked for or written as.
+            kind: Kind,
+            /// Its name.
+            name: Digest,
+        },
+    }
 }
 
 /// The objects of a replica, kept in a store of write-once keys.

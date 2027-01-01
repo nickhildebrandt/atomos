@@ -17,7 +17,7 @@ kind = "own"
 [dependencies]
 # subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads
 # them, by the one reader of the account databases (decision 0290): the
-# host's check of the build sandbox's range. A pure leaf of thiserror
+# host's check of the build sandbox's range. A pure leaf of atomos-error
 # alone, so that the driver still builds while the product does not.
 atomos-accounts = { workspace = true }
 # The command line read as every program of atomos reads its own: GNU's
@@ -56,7 +56,7 @@ atomos-conformance = { workspace = true }
 # process.
 atomos-cryptography = { workspace = true }
 # dpkg's status as Debian's formats are read once (decision 0273): which
-# of the host's packages are installed. A pure leaf of thiserror alone, so
+# of the host's packages are installed. A pure leaf of atomos-error alone, so
 # that the driver still builds while the product does not.
 atomos-debian = { workspace = true }
 # The rows of a fold's three sides aligned by a longest common subsequence,
@@ -93,12 +93,12 @@ atomos-fnmatch = { workspace = true }
 atomos-frametrace = { workspace = true }
 # GNU gettext's catalogues, read by the one reader of the format, by
 # which a fold proves that no pick and no pin loses a translation
-# (roadmap M3.342, decision 0105): a pure leaf of thiserror alone, so
+# (roadmap M3.342, decision 0105): a pure leaf of atomos-error alone, so
 # that the driver still builds while the product does not.
 atomos-gettext = { workspace = true }
 # The one engine of every graph atomos reads (decision 0159), on which
 # cargo's graph is read: what a crate's test build is built from, what its
-# library ships, and the crates a change reaches. A pure leaf on thiserror
+# library ships, and the crates a change reaches. A pure leaf on atomos-error
 # alone, so that the driver still builds while the product does not
 # (decision 0200, amended 2026-12-29).
 atomos-graph = { workspace = true }
@@ -115,7 +115,7 @@ atomos-image-names = { workspace = true }
 atomos-intake = { workspace = true }
 # The session's entries that name what drew a machine's frames, as
 # journalctl exports them, read by the one reader of the Journal Export
-# Format: a leaf of thiserror (decision 0200 as amended 2026-12-30; roadmap
+# Format: a leaf of atomos-error (decision 0200 as amended 2026-12-30; roadmap
 # M7.114).
 atomos-journal-export = { workspace = true }
 atomos-json = { workspace = true }
@@ -177,7 +177,7 @@ atomos-toolchain-file = { workspace = true }
 # Every table the driver reads and writes -- the repository's lists, its
 # histories and records -- by the one reader of tab-separated values, each
 # table's columns declared once beside its reader (roadmap M0.296): a pure
-# leaf of thiserror, so that the driver still builds while the product
+# leaf of atomos-error, so that the driver still builds while the product
 # does not.
 atomos-tsv = { workspace = true }
 # The CI's scheduled jobs' units written from the one typed form of a
@@ -186,7 +186,7 @@ atomos-tsv = { workspace = true }
 # the product does not.
 atomos-unit-file = { workspace = true }
 # The address the bench's archive is asked for, read by the one reader of
-# URI references (RFC 3986): a pure leaf of thiserror, so that the driver
+# URI references (RFC 3986): a pure leaf of atomos-error, so that the driver
 # still builds while the product does not.
 atomos-uri = { workspace = true }
 # The moment a snapshot was refreshed, written and read in RFC 3339 and
@@ -199,7 +199,6 @@ serde = { features = ["derive"], workspace = true }
 # The directory the index's files are written to for Cargo and the tools
 # of the deps stage, out of the repository and removed when the job ends.
 tempfile = { workspace = true }
-thiserror = { workspace = true }
 # cargo-deny's configuration, the manifests' Debian package and Rust's
 # channel manifest, read as TOML (decision 0200, slice CI-4).
 toml = { workspace = true }

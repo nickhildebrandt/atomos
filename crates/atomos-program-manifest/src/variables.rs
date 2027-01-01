@@ -54,29 +54,31 @@ pub const BYPASSING: [&str; 3] = ["OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_EN
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Variable(&'static str);
 
-/// Why a name is no [`Variable`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unsettable {
-    /// It is not a name systemd sets.
-    #[error(
-        "the environment variable {name:?} is not a name systemd sets: letters, digits and `_`, \
-         not starting with a digit"
-    )]
-    NotAName {
-        /// The name.
-        name: &'static str,
-    },
-    /// It would hand OpenSSL another policy than the machine's.
-    #[error(
-        "the environment variable {name} would have OpenSSL read another policy than the \
-         machine's own openssl.cnf, which every program on the machine is held to (the \
-         cryptography standard, section 3.5): a program whose TLS differs says so in its own \
-         configuration"
-    )]
-    Bypassing {
-        /// The name.
-        name: &'static str,
-    },
+atomos_error::error! {
+    /// Why a name is no [`Variable`].
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unsettable {
+        /// It is not a name systemd sets.
+        #[error(
+            "the environment variable {name:?} is not a name systemd sets: letters, digits and `_`, \
+             not starting with a digit"
+        )]
+        NotAName {
+            /// The name.
+            name: &'static str,
+        },
+        /// It would hand OpenSSL another policy than the machine's.
+        #[error(
+            "the environment variable {name} would have OpenSSL read another policy than the \
+             machine's own openssl.cnf, which every program on the machine is held to (the \
+             cryptography standard, section 3.5): a program whose TLS differs says so in its own \
+             configuration"
+        )]
+        Bypassing {
+            /// The name.
+            name: &'static str,
+        },
+    }
 }
 
 impl Variable {

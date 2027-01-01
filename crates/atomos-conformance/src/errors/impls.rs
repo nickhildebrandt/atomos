@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! §5d rules 16 and 22, an error made by its derive: every error type
-//! derives `thiserror::Error`, which writes the impl the same way
-//! everywhere and says the cause once (§6).
+//! §5d rules 16 and 22, an error made by `atomos_error::error!`: every
+//! error type is declared in the macro, which writes its `Display`,
+//! `Error` and `From` the same way everywhere and says the cause once (§6).
 //!
-//! Outside the tests, no crate's `src/` implements a trait named `Error` --
-//! by any path, `std::error::Error`, `core::error::Error`, a bare `Error`
-//! -- by hand, but in a file `ci/hand-written-errors.tsv` lists, each row
-//! the file's path and, after a tab, why the derive cannot be used there
-//! and what would end the exception. serde's `de::Error` and `ser::Error`
-//! are no such trait: a deserializer's error type implements them beside
-//! its derive (decision 0126), and they make no error type by hand. The
+//! Outside the tests, every error type of a crate's `src/` is one the
+//! macro declares: none implements a trait named `Error` -- by any path,
+//! `std::error::Error`, `core::error::Error`, a bare `Error` -- by hand,
+//! but in a file `ci/hand-written-errors.tsv` lists, each row the file's
+//! path and, after a tab, why the macro cannot be used there and what would
+//! end the exception. The macro's impls are no impl by hand: they are in
+//! its expansion, which the syntax tree does not hold. serde's `de::Error`
+//! and `ser::Error` are no such trait: a deserializer's error type
+//! implements them beside its declaration (decision 0126), and they make no
+//! error type by hand. The
 //! list equals the files that implement one by hand ([`Listed`]): a row
 //! whose file implements none any more is a finding, so that the list
 //! only shrinks, and so is a row without its reason.
@@ -43,7 +46,7 @@ const ID: &str = "C-ERROR-4";
 const LIST: &str = "ci/hand-written-errors.tsv";
 
 /// A row of the list, as a finding asks for it.
-const FORM: &str = "<path>, a tab, why the derive cannot be used there and what would end the \
+const FORM: &str = "<path>, a tab, why the macro cannot be used there and what would end the \
                     exception";
 
 /// The crates, and the list.
@@ -53,14 +56,15 @@ const PLACES: &[&str] = &["crates/", LIST];
 const ERROR: &str = "Error";
 
 /// The modules of serde whose `Error` trait a deserializer's error
-/// implements beside its derive.
+/// implements beside its declaration.
 const SERDE: [&str; 2] = ["de", "ser"];
 
-/// §5d rule 22, an error made by its derive.
+/// §5d rule 22, an error made by `atomos_error::error!`.
 pub(crate) const IMPLS: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}5d rule 22 impls",
-    holds: "outside the tests, no crate's src/ implements Error by hand but the files \
+    holds: "outside the tests, every error type of a crate's src/ is declared in \
+            atomos_error::error!, none implementing Error by hand but in the files \
             ci/hand-written-errors.tsv lists, each with its reason, and the list names no other",
     // Positive (decision 0279): the impls written by hand, read from the
     // syntax tree, matched to the list both ways.
@@ -96,7 +100,7 @@ pub(crate) const IMPLS: Rule = Rule {
                 ),
                 (
                     "crates/atomos-jinja/src/error.rs",
-                    "#[derive(thiserror::Error)]\n#[error(\"x\")]\npub struct Error;\n",
+                    "atomos_error::error! {\n#[error(\"x\")]\n#[derive(Debug)]\npub struct Error;\n}\n",
                 ),
             ],
             links: &[],
@@ -177,8 +181,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 (
                     line,
                     column,
-                    "implements Error by hand: derive thiserror::Error, the message in \
-                         #[error(...)], the cause a #[source] field"
+                    "implements Error by hand: declare the type in atomos_error::error!, the \
+                     message in #[error(...)], the cause a #[source] field"
                         .to_owned(),
                 )
             })
@@ -270,9 +274,9 @@ mod tests {
         assert_eq!(
             said(0),
             [
-                "crates/atomos-image/src/disk.rs:2:1: implements Error by hand: derive \
-                 thiserror::Error, the message in #[error(...)], the cause a #[source] field \
-                 (C-ERROR-4, \u{a7}5d rule 22 impls)"
+                "crates/atomos-image/src/disk.rs:2:1: implements Error by hand: declare \
+                 the type in atomos_error::error!, the message in #[error(...)], the cause a \
+                 #[source] field (C-ERROR-4, \u{a7}5d rule 22 impls)"
             ]
         );
         assert!(said(1)[0].starts_with("crates/atomos-engine/src/watchdog.rs:2:10: "));
@@ -288,7 +292,7 @@ mod tests {
             said(3),
             [
                 "ci/hand-written-errors.tsv:1:0: lists crates/atomos-jinja/src/error.rs without \
-                 all of its columns: write <path>, a tab, why the derive cannot be used there \
+                 all of its columns: write <path>, a tab, why the macro cannot be used there \
                  and what would end the exception (C-ERROR-4, \u{a7}5d rule 22 impls)"
             ]
         );

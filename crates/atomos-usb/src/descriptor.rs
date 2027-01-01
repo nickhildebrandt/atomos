@@ -170,44 +170,46 @@ impl Transfer {
     }
 }
 
-/// Why the bytes are no device's descriptors.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// They do not begin with a device's descriptor of its length.
-    #[error("the bytes do not begin with a device descriptor")]
-    NoDevice,
-    /// A configuration's descriptor is missing, shorter than its kind's, or
-    /// says a total length shorter than itself or past the bytes' end.
-    #[error("configuration {index} is cut short or says a length it does not have")]
-    Configuration {
-        /// Its place among the configurations, from nought.
-        index: usize,
-    },
-    /// A descriptor inside a configuration says a length under two bytes,
-    /// one past the configuration's end, or one shorter than its kind's.
-    #[error(
-        "a descriptor at byte {offset} of configuration {index} says a length it does not have"
-    )]
-    Descriptor {
-        /// The configuration's place, from nought.
-        index: usize,
-        /// The descriptor's offset in the configuration.
-        offset: usize,
-    },
-    /// More configurations, settings or endpoints than the kernel keeps.
-    #[error("the device describes more {0} than any device has")]
-    TooMany(Counted),
-    /// An interface's setting described twice, or an endpoint whose address
-    /// one described before it holds.
-    #[error(
-        "the descriptor at byte {offset} of configuration {index} repeats a setting or an endpoint described before it"
-    )]
-    Repeated {
-        /// The configuration's place, from nought.
-        index: usize,
-        /// The repeating descriptor's offset in the configuration.
-        offset: usize,
-    },
+atomos_error::error! {
+    /// Why the bytes are no device's descriptors.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// They do not begin with a device's descriptor of its length.
+        #[error("the bytes do not begin with a device descriptor")]
+        NoDevice,
+        /// A configuration's descriptor is missing, shorter than its kind's, or
+        /// says a total length shorter than itself or past the bytes' end.
+        #[error("configuration {index} is cut short or says a length it does not have")]
+        Configuration {
+            /// Its place among the configurations, from nought.
+            index: usize,
+        },
+        /// A descriptor inside a configuration says a length under two bytes,
+        /// one past the configuration's end, or one shorter than its kind's.
+        #[error(
+            "a descriptor at byte {offset} of configuration {index} says a length it does not have"
+        )]
+        Descriptor {
+            /// The configuration's place, from nought.
+            index: usize,
+            /// The descriptor's offset in the configuration.
+            offset: usize,
+        },
+        /// More configurations, settings or endpoints than the kernel keeps.
+        #[error("the device describes more {0} than any device has")]
+        TooMany(Counted),
+        /// An interface's setting described twice, or an endpoint whose address
+        /// one described before it holds.
+        #[error(
+            "the descriptor at byte {offset} of configuration {index} repeats a setting or an endpoint described before it"
+        )]
+        Repeated {
+            /// The configuration's place, from nought.
+            index: usize,
+            /// The repeating descriptor's offset in the configuration.
+            offset: usize,
+        },
+    }
 }
 
 /// What [`Malformed::TooMany`] counts.

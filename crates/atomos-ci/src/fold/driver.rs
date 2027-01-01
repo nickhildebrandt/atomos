@@ -62,23 +62,25 @@ use super::{Error, Merge, Merged, merged};
 use crate::repository;
 use crate::task::{Misread, optional, required};
 
-/// A driver's form the tree cannot refuse: what its versions and its path
-/// say of each other. A usage error, said before anything is done.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// Git's versions beside other than one path.
-    #[error(
-        "--ancestor, --ours and --theirs are Git's versions of one path: name that path alone, \
-         not {0}"
-    )]
-    Paths(usize),
-    /// A path without Git's versions, where a command takes it only with
-    /// them.
-    #[error(
-        "{0}: a path is named only as Git's merge driver names it, with --ancestor, --ours and \
-         --theirs"
-    )]
-    Unversioned(String),
+atomos_error::error! {
+    /// A driver's form the tree cannot refuse: what its versions and its path
+    /// say of each other. A usage error, said before anything is done.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misused {
+        /// Git's versions beside other than one path.
+        #[error(
+            "--ancestor, --ours and --theirs are Git's versions of one path: name that path alone, \
+             not {0}"
+        )]
+        Paths(usize),
+        /// A path without Git's versions, where a command takes it only with
+        /// them.
+        #[error(
+            "{0}: a path is named only as Git's merge driver names it, with --ancestor, --ours and \
+             --theirs"
+        )]
+        Unversioned(String),
+    }
 }
 
 /// The attribute `.gitattributes` names a driver with.

@@ -106,7 +106,6 @@ atomos-version = { workspace = true }
 # atomos is (decision 0126), into a type of its own.
 atomos-yaml = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The vault's places the image's units name, which the keyring's own are

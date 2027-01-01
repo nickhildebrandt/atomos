@@ -62,18 +62,19 @@ use atomos_syscall_process::Errno;
 /// short.
 pub const ATTEMPTS: u32 = 5;
 
-/// A run the kernel did not make to its end.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A run the kernel cut short at every attempt: no refusal of its.
-    #[error(
-        "the kernel cut its run of the program short {} times in a row",
-        ATTEMPTS
-    )]
-    Interrupted(#[source] Errno),
-    /// A run the kernel refused.
-    #[error("the kernel refused to run the program")]
-    Refused(#[source] Errno),
+atomos_error::error! {
+    /// A run the kernel did not make to its end.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A run the kernel cut short at every attempt: no refusal of its.
+        #[error(
+            "the kernel cut its run of the program short {} times in a row", ATTEMPTS
+        )]
+        Interrupted(#[source] Errno),
+        /// A run the kernel refused.
+        #[error("the kernel refused to run the program")]
+        Refused(#[source] Errno),
+    }
 }
 
 /// A run the kernel made to its end: what it came to, and how often it was

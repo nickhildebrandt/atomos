@@ -39,29 +39,31 @@ pub const MOST_SIZE: usize = pod::MOST_LENGTH;
 /// The footer's opcode of the registry's generation, in either direction.
 const GENERATION: u32 = 0;
 
-/// Why bytes are not a message, or a message cannot be written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer bytes than the header and the size it says.
-    #[error("the message needs {need} bytes where {have} are there")]
-    Truncated {
-        /// What its header says it takes, the header included.
-        need: usize,
-        /// The bytes there were.
-        have: usize,
-    },
-    /// Bytes after the message's payload and footer.
-    #[error("{count} bytes follow the message's footer")]
-    Trailing {
-        /// How many.
-        count: usize,
-    },
-    /// The payload is not a POD.
-    #[error("the message's payload is not a POD")]
-    Payload(#[source] pod::Error),
-    /// A payload and footer longer, written, than [`MOST_SIZE`].
-    #[error("the message is {0} bytes long, more than the {MOST_SIZE} its size counts")]
-    TooLong(usize),
+atomos_error::error! {
+    /// Why bytes are not a message, or a message cannot be written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer bytes than the header and the size it says.
+        #[error("the message needs {need} bytes where {have} are there")]
+        Truncated {
+            /// What its header says it takes, the header included.
+            need: usize,
+            /// The bytes there were.
+            have: usize,
+        },
+        /// Bytes after the message's payload and footer.
+        #[error("{count} bytes follow the message's footer")]
+        Trailing {
+            /// How many.
+            count: usize,
+        },
+        /// The payload is not a POD.
+        #[error("the message's payload is not a POD")]
+        Payload(#[source] pod::Error),
+        /// A payload and footer longer, written, than [`MOST_SIZE`].
+        #[error("the message is {0} bytes long, more than the {MOST_SIZE} its size counts")]
+        TooLong(usize),
+    }
 }
 
 /// A message.

@@ -49,10 +49,12 @@ pub(crate) const APPEND_WRITE: u32 = 0x0000_0040;
 /// How many bytes of a variable's file are its attributes.
 const ATTRIBUTES: usize = 4;
 
-/// Bytes too few to be a variable's file: fewer than its attributes'.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{0} bytes, fewer than a variable's four bytes of attributes")]
-pub struct Truncated(pub usize);
+atomos_error::error! {
+    /// Bytes too few to be a variable's file: fewer than its attributes'.
+    #[error("{0} bytes, fewer than a variable's four bytes of attributes")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Truncated(pub usize);
+}
 
 /// A variable's value: its attributes and its data.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -68,15 +68,17 @@ impl Record<'_> {
     }
 }
 
-/// Why bytes are no capture in pcap's format.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than the header.
-    #[error("a capture shorter than its header")]
-    Short,
-    /// Neither magic number, in either byte order.
-    #[error("not a pcap capture")]
-    NotPcap,
+atomos_error::error! {
+    /// Why bytes are no capture in pcap's format.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than the header.
+        #[error("a capture shorter than its header")]
+        Short,
+        /// Neither magic number, in either byte order.
+        #[error("not a pcap capture")]
+        NotPcap,
+    }
 }
 
 /// The capture `bytes` are.
@@ -169,10 +171,12 @@ impl<'a> Capture<'a> {
     }
 }
 
-/// A frame longer than a record's length can say, by its length.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a frame of {0} bytes, longer than a pcap record says")]
-pub struct Oversized(pub usize);
+atomos_error::error! {
+    /// A frame longer than a record's length can say, by its length.
+    #[error("a frame of {0} bytes, longer than a pcap record says")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Oversized(pub usize);
+}
 
 /// The header of a capture of `link_type` whose records keep
 /// `snapshot_length` bytes at most: little-endian, times in microseconds,

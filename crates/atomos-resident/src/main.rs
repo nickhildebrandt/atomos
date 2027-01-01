@@ -43,30 +43,32 @@ use atomos_resident_interface::held::Held;
 use atomos_resident_interface::list;
 use atomos_syscall_process::process::Signal;
 
-/// Why the program did not start to hold.
-#[derive(Debug, thiserror::Error)]
-enum Unstarted {
-    /// The signals that end it could not be taken from their default.
-    #[error("the signals that end it were not taken")]
-    Signals(#[from] atomos_event_loop::Error),
-    /// Its list could not be read.
-    #[error("{list} was not read")]
-    Read {
-        /// The list's path.
-        list: String,
-        /// Why.
-        #[source]
-        error: std::io::Error,
-    },
-    /// Its list is none the build writes.
-    #[error("{list} was not read")]
-    Unread {
-        /// The list's path.
-        list: String,
-        /// Why.
-        #[source]
-        error: list::Unread,
-    },
+atomos_error::error! {
+    /// Why the program did not start to hold.
+    #[derive(Debug)]
+    enum Unstarted {
+        /// The signals that end it could not be taken from their default.
+        #[error("the signals that end it were not taken")]
+        Signals(#[from] atomos_event_loop::Error),
+        /// Its list could not be read.
+        #[error("{list} was not read")]
+        Read {
+            /// The list's path.
+            list: String,
+            /// Why.
+            #[source]
+            error: std::io::Error,
+        },
+        /// Its list is none the build writes.
+        #[error("{list} was not read")]
+        Unread {
+            /// The list's path.
+            list: String,
+            /// Why.
+            #[source]
+            error: list::Unread,
+        },
+    }
 }
 
 /// The signals that end it, blocked, so that their default action never

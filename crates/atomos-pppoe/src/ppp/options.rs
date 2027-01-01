@@ -24,23 +24,25 @@ pub struct ConfigurationOption<'a> {
     pub value: Value<&'a [u8]>,
 }
 
-/// A list of options that cannot be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An option whose length is shorter than its type and length, or runs
-    /// past the list.
-    #[error("a PPP option of type {kind} says {said} bytes, and {left} are left")]
-    Length {
-        /// Its type.
-        kind: u8,
-        /// The length it says.
-        said: usize,
-        /// What was left of the list, its type included.
-        left: usize,
-    },
-    /// One byte after the last option, where a type and a length belong.
-    #[error("a list of PPP options ends in a byte that is no option")]
-    Trailing,
+atomos_error::error! {
+    /// A list of options that cannot be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// An option whose length is shorter than its type and length, or runs
+        /// past the list.
+        #[error("a PPP option of type {kind} says {said} bytes, and {left} are left")]
+        Length {
+            /// Its type.
+            kind: u8,
+            /// The length it says.
+            said: usize,
+            /// What was left of the list, its type included.
+            left: usize,
+        },
+        /// One byte after the last option, where a type and a length belong.
+        #[error("a list of PPP options ends in a byte that is no option")]
+        Trailing,
+    }
 }
 
 /// The options `data` lists.

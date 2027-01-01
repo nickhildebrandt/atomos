@@ -67,115 +67,117 @@ use atomos_signer::session::Session;
 /// a word no command of a person's is, which the command line keeps for it.
 pub const SIGNER: &str = "__sign";
 
-/// Why what a key makes was not had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The signer could not be asked, or its answer not read: gone, or
-    /// silent past its patience.
-    #[error("the signer could not be asked for {asked}")]
-    Unasked {
-        /// What was asked.
-        asked: Operation,
-        /// Why.
-        #[source]
-        source: atomos_signer::client::Error,
-    },
+atomos_error::error! {
+    /// Why what a key makes was not had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The signer could not be asked, or its answer not read: gone, or
+        /// silent past its patience.
+        #[error("the signer could not be asked for {asked}")]
+        Unasked {
+            /// What was asked.
+            asked: Operation,
+            /// Why.
+            #[source]
+            source: atomos_signer::client::Error,
+        },
 
-    /// The signer refused, and said why.
-    #[error("the signer refused {asked}: {why}")]
-    Refused {
-        /// What was asked.
-        asked: Operation,
-        /// What the signer said.
-        why: String,
-    },
+        /// The signer refused, and said why.
+        #[error("the signer refused {asked}: {why}")]
+        Refused {
+            /// What was asked.
+            asked: Operation,
+            /// What the signer said.
+            why: String,
+        },
 
-    /// The signer answered with an answer of another kind than the
-    /// request's.
-    #[error("the signer answered {asked} with an answer of another kind")]
-    Unanswered {
-        /// What was asked.
-        asked: Operation,
-    },
+        /// The signer answered with an answer of another kind than the
+        /// request's.
+        #[error("the signer answered {asked} with an answer of another kind")]
+        Unanswered {
+            /// What was asked.
+            asked: Operation,
+        },
 
-    /// A certificate or a public half the signer answered is not one a
-    /// firmware or a TPM takes.
-    #[error("the signer's {what} is not one: {why}")]
-    Unusable {
-        /// Which.
-        what: &'static str,
-        /// Why.
-        why: String,
-    },
+        /// A certificate or a public half the signer answered is not one a
+        /// firmware or a TPM takes.
+        #[error("the signer's {what} is not one: {why}")]
+        Unusable {
+            /// Which.
+            what: &'static str,
+            /// Why.
+            why: String,
+        },
 
-    /// The signer beside the build could not be started.
-    #[error("the signer beside the build could not be started")]
-    Unstarted(#[source] Box<launch::Error>),
+        /// The signer beside the build could not be started.
+        #[error("the signer beside the build could not be started")]
+        Unstarted(#[source] Box<launch::Error>),
 
-    /// The pair of sockets between the build and its signer, or the empty
-    /// input it is handed, could not be made.
-    #[error("the connection to the signer beside the build could not be made")]
-    Unconnected(#[source] std::io::Error),
+        /// The pair of sockets between the build and its signer, or the empty
+        /// input it is handed, could not be made.
+        #[error("the connection to the signer beside the build could not be made")]
+        Unconnected(#[source] std::io::Error),
 
-    /// What is to be signed -- a kernel module or a UKI -- could not be
-    /// laid in a sealed file in memory, the one way it is handed to the
-    /// signer.
-    #[error("what is to be signed could not be laid in a sealed file to hand to the signer")]
-    Unhanded(#[source] std::io::Error),
+        /// What is to be signed -- a kernel module or a UKI -- could not be
+        /// laid in a sealed file in memory, the one way it is handed to the
+        /// signer.
+        #[error("what is to be signed could not be laid in a sealed file to hand to the signer")]
+        Unhanded(#[source] std::io::Error),
 
-    /// A signature could not be laid into what was signed, or is not the
-    /// certificate's key's.
-    #[error(transparent)]
-    Signature(#[from] signed_data::Error),
+        /// A signature could not be laid into what was signed, or is not the
+        /// certificate's key's.
+        #[error(transparent)]
+        Signature(#[from] signed_data::Error),
 
-    /// The image could not be measured, or is no UKI.
-    #[error(transparent)]
-    Measured(#[from] atomos_image::pcr::Error),
+        /// The image could not be measured, or is no UKI.
+        #[error(transparent)]
+        Measured(#[from] atomos_image::pcr::Error),
 
-    /// The image names another PCR policy key than the signer's, or none.
-    #[error(
-        "the image's .pcrpkey is not the public half of the PCR policy key it is signed with: a \
-         policy no machine would check"
-    )]
-    Mismatched,
+        /// The image names another PCR policy key than the signer's, or none.
+        #[error(
+            "the image's .pcrpkey is not the public half of the PCR policy key it is signed with: a \
+             policy no machine would check"
+        )]
+        Mismatched,
 
-    /// A PCR policy's signature the signer answered was not made with its
-    /// policy key over the policy.
-    #[error("the PCR policy's signature the signer answered was not made with its policy key")]
-    Unbelieved,
+        /// A PCR policy's signature the signer answered was not made with its
+        /// policy key over the policy.
+        #[error("the PCR policy's signature the signer answered was not made with its policy key")]
+        Unbelieved,
 
-    /// The image's initramfs does not end with the archive that carries the
-    /// `ready` phase's key ([`Signing::laid`]).
-    #[error(
-        "the image's initramfs does not end with the public half of the `ready` phase's PCR \
-         policy key it is signed with: a policy nothing on the machine would be sealed to"
-    )]
-    Unlaid,
+        /// The image's initramfs does not end with the archive that carries the
+        /// `ready` phase's key ([`Signing::laid`]).
+        #[error(
+            "the image's initramfs does not end with the public half of the `ready` phase's PCR \
+             policy key it is signed with: a policy nothing on the machine would be sealed to"
+        )]
+        Unlaid,
 
-    /// The signer answered one public half for both phases: its policy
-    /// would hold in either.
-    #[error(
-        "the `ready` phase's PCR policy key is the first PCR policy key: a key of its own signs \
-         the `ready` phase, or what is sealed to the one phase opens in the other"
-    )]
-    Shared,
+        /// The signer answered one public half for both phases: its policy
+        /// would hold in either.
+        #[error(
+            "the `ready` phase's PCR policy key is the first PCR policy key: a key of its own signs \
+             the `ready` phase, or what is sealed to the one phase opens in the other"
+        )]
+        Shared,
 
-    /// The archive that carries the `ready` phase's key could not be
-    /// written.
-    #[error("the archive of the `ready` phase's PCR policy key")]
-    Laid(#[from] atomos_image::initramfs::Error),
+        /// The archive that carries the `ready` phase's key could not be
+        /// written.
+        #[error("the archive of the `ready` phase's PCR policy key")]
+        Laid(#[from] atomos_image::initramfs::Error),
 
-    /// What was handed to be signed as a kernel module is no ELF file.
-    #[error("secure boot: what is to be signed as a kernel module is no ELF file")]
-    NotAModule,
+        /// What was handed to be signed as a kernel module is no ELF file.
+        #[error("secure boot: what is to be signed as a kernel module is no ELF file")]
+        NotAModule,
 
-    /// A kernel module that carries a signature already.
-    #[error("secure boot: the module is signed already")]
-    SignedAlready,
+        /// A kernel module that carries a signature already.
+        #[error("secure boot: the module is signed already")]
+        SignedAlready,
 
-    /// A module's signature longer than the kernel's format can say.
-    #[error("secure boot: the module's signature is longer than the kernel's format can say")]
-    Long,
+        /// A module's signature longer than the kernel's format can say.
+        #[error("secure boot: the module's signature is longer than the kernel's format can say")]
+        Long,
+    }
 }
 
 /// A PCR policy key's public half, as the signer answered it.

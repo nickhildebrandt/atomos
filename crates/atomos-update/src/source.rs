@@ -153,16 +153,18 @@ fn byte(said: &str) -> Option<u64> {
     said.parse().ok()
 }
 
-/// A line that names no file the writer asks for.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "asked for {asked:?}, and the writer asks for the manifest, a version's three files -- a \
-     part from a byte past its start --, a manifest's approval and the administrator's word on \
-     the cluster's quorum alone"
-)]
-pub struct Error {
-    /// What was asked.
-    pub asked: String,
+atomos_error::error! {
+    /// A line that names no file the writer asks for.
+    #[error(
+        "asked for {asked:?}, and the writer asks for the manifest, a version's three files -- a \
+         part from a byte past its start --, a manifest's approval and the administrator's word on \
+         the cluster's quorum alone"
+    )]
+    #[derive(Debug)]
+    pub struct Error {
+        /// What was asked.
+        pub asked: String,
+    }
 }
 
 /// What hands the writer the files it asks for.

@@ -372,20 +372,22 @@ fn distinct(indices: &[u32], carried: u32) -> Result<(), Uncounted> {
     Ok(())
 }
 
-/// Why `AddFull`'s array of descriptors is refused.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-enum Uncounted {
-    /// An index past the descriptors the call carries.
-    #[error("AddFull names descriptor {index}, and the call carries {carried}")]
-    Uncarried {
-        /// The index.
-        index: u32,
-        /// How many the call carries.
-        carried: u32,
-    },
-    /// An index named twice.
-    #[error("AddFull names descriptor {0} twice")]
-    Twice(u32),
+atomos_error::error! {
+    /// Why `AddFull`'s array of descriptors is refused.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Uncounted {
+        /// An index past the descriptors the call carries.
+        #[error("AddFull names descriptor {index}, and the call carries {carried}")]
+        Uncarried {
+            /// The index.
+            index: u32,
+            /// How many the call carries.
+            carried: u32,
+        },
+        /// An index named twice.
+        #[error("AddFull names descriptor {0} twice")]
+        Twice(u32),
+    }
 }
 
 /// The interface a call without one means: the one served that has its

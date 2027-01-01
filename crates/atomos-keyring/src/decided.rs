@@ -236,38 +236,40 @@ fn answer(stream: &mut Uninterrupted<UnixStream>, decider: &Decider, journal: &m
     let _ = stream.write_all(answer.as_bytes());
 }
 
-/// Why a unit's word of the device vault is refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// Who asks could not be told: its process, or the unit it is in.
-    #[error("who asks could not be told")]
-    Untold(#[source] atomos_peer::Refusal),
-    /// The asking process is in no unit of the system's manager.
-    #[error("process {pid} of user {uid} asked, and is in no unit of the system's manager")]
-    Unplaced {
-        /// The asking process.
-        pid: u32,
-        /// Its user.
-        uid: u32,
-    },
-    /// The word asked could not be read.
-    #[error("the word asked could not be read")]
-    Unread(#[source] std::io::Error),
-    /// The device vault could not be made.
-    #[error("the device vault is not made")]
-    Unmade(#[source] crate::device_vault::Failure),
-    /// The device vault is refused at this start: the refusal, as the
-    /// keyring says it.
-    #[error(transparent)]
-    Refused(Refusal),
-    /// The unit may not say that.
-    #[error("{unit} may not say {question:?} of the device vault")]
-    Unasked {
-        /// The unit that asked.
-        unit: String,
-        /// What it said.
-        question: String,
-    },
+atomos_error::error! {
+    /// Why a unit's word of the device vault is refused.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// Who asks could not be told: its process, or the unit it is in.
+        #[error("who asks could not be told")]
+        Untold(#[source] atomos_peer::Refusal),
+        /// The asking process is in no unit of the system's manager.
+        #[error("process {pid} of user {uid} asked, and is in no unit of the system's manager")]
+        Unplaced {
+            /// The asking process.
+            pid: u32,
+            /// Its user.
+            uid: u32,
+        },
+        /// The word asked could not be read.
+        #[error("the word asked could not be read")]
+        Unread(#[source] std::io::Error),
+        /// The device vault could not be made.
+        #[error("the device vault is not made")]
+        Unmade(#[source] crate::device_vault::Failure),
+        /// The device vault is refused at this start: the refusal, as the
+        /// keyring says it.
+        #[error(transparent)]
+        Refused(Refusal),
+        /// The unit may not say that.
+        #[error("{unit} may not say {question:?} of the device vault")]
+        Unasked {
+            /// The unit that asked.
+            unit: String,
+            /// What it said.
+            question: String,
+        },
+    }
 }
 
 /// The answer to the unit on the other end of `stream`: the word it is

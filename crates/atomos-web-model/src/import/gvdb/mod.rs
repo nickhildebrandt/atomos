@@ -57,28 +57,30 @@ const MOST_ITEMS: usize = 1 << 20;
 /// their square. GNOME Web's tables name no parent at all.
 const DEEPEST: usize = 64;
 
-/// Why bytes are no GVDB file, or hold no value of the type asked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No GVDB header.
-    #[error("no GVDB file: its signature or version is not GVDB's")]
-    Signature,
-    /// A pointer outside the file, or a structure cut short.
-    #[error("the GVDB file is cut short or points outside itself at byte {0}")]
-    Outside(usize),
-    /// An item whose parents lead round in a circle, or to no item.
-    #[error("the GVDB table's item {0} names no parent that leads to its root")]
-    Parent(usize),
-    /// More items than are read.
-    #[error("a GVDB table of more than {MOST_ITEMS} items")]
-    TooMany,
-    /// A table whose items name more bytes than the file holds: the same
-    /// bytes named again and again.
-    #[error("a GVDB table names more bytes than its file holds")]
-    Aliased,
-    /// A value not of the type asked, or not in its normal form.
-    #[error("a GVDB value is no {0} in GVariant's normal form")]
-    Value(&'static str),
+atomos_error::error! {
+    /// Why bytes are no GVDB file, or hold no value of the type asked.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No GVDB header.
+        #[error("no GVDB file: its signature or version is not GVDB's")]
+        Signature,
+        /// A pointer outside the file, or a structure cut short.
+        #[error("the GVDB file is cut short or points outside itself at byte {0}")]
+        Outside(usize),
+        /// An item whose parents lead round in a circle, or to no item.
+        #[error("the GVDB table's item {0} names no parent that leads to its root")]
+        Parent(usize),
+        /// More items than are read.
+        #[error("a GVDB table of more than {MOST_ITEMS} items")]
+        TooMany,
+        /// A table whose items name more bytes than the file holds: the same
+        /// bytes named again and again.
+        #[error("a GVDB table names more bytes than its file holds")]
+        Aliased,
+        /// A value not of the type asked, or not in its normal form.
+        #[error("a GVDB value is no {0} in GVariant's normal form")]
+        Value(&'static str),
+    }
 }
 
 /// A file's byte order for its values.

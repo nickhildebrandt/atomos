@@ -179,19 +179,21 @@ fn carried<S: Storming>(
     }
 }
 
-/// Why the machine is not stormed.
-#[derive(Debug, thiserror::Error)]
-enum Unasked {
-    /// It has not these of the files a storm needs.
-    #[error("the machine has no {}, which a storm needs", .0.join(", no "))]
-    Missing(Vec<String>),
-    /// Its files are under this root: a machine read, not the one the
-    /// program runs on.
-    #[error("the machine's files are under {}, which is read, never stormed", .0.display())]
-    Read(std::path::PathBuf),
-    /// This program's path, which each bomb's unit starts, is not known.
-    #[error("this program's own path is not known")]
-    Unknown(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the machine is not stormed.
+    #[derive(Debug)]
+    enum Unasked {
+        /// It has not these of the files a storm needs.
+        #[error("the machine has no {}, which a storm needs", .0.join(", no "))]
+        Missing(Vec<String>),
+        /// Its files are under this root: a machine read, not the one the
+        /// program runs on.
+        #[error("the machine's files are under {}, which is read, never stormed", .0.display())]
+        Read(std::path::PathBuf),
+        /// This program's path, which each bomb's unit starts, is not known.
+        #[error("this program's own path is not known")]
+        Unknown(#[source] std::io::Error),
+    }
 }
 
 /// The machine stormed for `seconds` a storm, where it can be: `missing`
@@ -440,61 +442,65 @@ fn bombs_stopped(systemctl: &str, storm: u32) -> Vec<String> {
         .collect()
 }
 
-/// Why a program was not started.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// A word of its line holds a NUL, which no program's word can.
-    #[error("a word holds a NUL")]
-    Nul,
-    /// Its line has no word, so no program.
-    #[error("no program")]
-    Nothing,
-    /// `/dev/null`, its standard streams, could not be opened.
-    #[error("/dev/null could not be opened")]
-    Null(#[source] std::io::Error),
-    /// The kernel or the C library refused it: [`Errno::AGAIN`] where the
-    /// group's bound of tasks was met.
-    #[error("not started")]
-    Spawn(#[source] Errno),
+atomos_error::error! {
+    /// Why a program was not started.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// A word of its line holds a NUL, which no program's word can.
+        #[error("a word holds a NUL")]
+        Nul,
+        /// Its line has no word, so no program.
+        #[error("no program")]
+        Nothing,
+        /// `/dev/null`, its standard streams, could not be opened.
+        #[error("/dev/null could not be opened")]
+        Null(#[source] std::io::Error),
+        /// The kernel or the C library refused it: [`Errno::AGAIN`] where the
+        /// group's bound of tasks was met.
+        #[error("not started")]
+        Spawn(#[source] Errno),
+    }
 }
 
-/// Why a program the storm runs did not do its part.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It was not started.
-    #[error("{line}: not started")]
-    Started {
-        /// Its line.
-        line: String,
-        /// Why.
-        #[source]
-        refused: Refused,
-    },
-    /// It ended other than with 0.
-    #[error("{line}: ended {ended:?}")]
-    Ended {
-        /// Its line.
-        line: String,
-        /// How it ended.
-        ended: ChildStatus,
-    },
-    /// It had not ended within its time.
-    #[error("{line}: not ended within {seconds} s")]
-    Late {
-        /// Its line.
-        line: String,
-        /// Its time.
-        seconds: u64,
-    },
-    /// It could not be waited for.
-    #[error("{line}: not waited for")]
-    Waited {
-        /// Its line.
-        line: String,
-        /// What the kernel answered.
-        #[source]
-        errno: Errno,
-    },
+atomos_error::error! {
+    /// Why a program the storm runs did not do its part.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It was not started.
+        #[error("{line}: not started")]
+        Started {
+            /// Its line.
+            line: String,
+            /// Why.
+            #[source]
+            refused: Refused,
+        },
+        /// It ended other than with 0.
+        #[error("{line}: ended {ended:?}")]
+        Ended {
+            /// Its line.
+            line: String,
+            /// How it ended.
+            ended: ChildStatus,
+        },
+        /// It had not ended within its time.
+        #[error("{line}: not ended within {seconds} s")]
+        Late {
+            /// Its line.
+            line: String,
+            /// Its time.
+            seconds: u64,
+        },
+        /// It could not be waited for.
+        #[error("{line}: not waited for")]
+        Waited {
+            /// Its line.
+            line: String,
+            /// What the kernel answered.
+            #[source]
+            errno: Errno,
+        },
+    }
 }
 
 /// `argv` run -- its first the program's path -- with `/dev/null` for its

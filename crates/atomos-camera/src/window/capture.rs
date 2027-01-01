@@ -644,15 +644,17 @@ impl Window {
     }
 }
 
-/// Why no file could be reserved for a capture.
-#[derive(Debug, thiserror::Error)]
-enum Unreserved {
-    /// The local time could not be read, which names the file.
-    #[error("the local time could not be read")]
-    Clock(#[source] glib::BoolError),
-    /// The file or its directory could not be made.
-    #[error("the capture's file could not be made")]
-    Places(#[source] places::Error),
+atomos_error::error! {
+    /// Why no file could be reserved for a capture.
+    #[derive(Debug)]
+    enum Unreserved {
+        /// The local time could not be read, which names the file.
+        #[error("the local time could not be read")]
+        Clock(#[source] glib::BoolError),
+        /// The file or its directory could not be made.
+        #[error("the capture's file could not be made")]
+        Places(#[source] places::Error),
+    }
 }
 
 /// The local time now, as the model names files by it.

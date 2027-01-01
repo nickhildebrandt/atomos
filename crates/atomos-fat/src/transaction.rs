@@ -109,106 +109,108 @@ pub struct Volume<'s> {
     pub scope: &'s str,
 }
 
-/// Why a volume could not be changed. Nothing is written where any of
-/// these comes before the commit, and the commit is never written after
-/// one.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A boot sector that describes no volume.
-    #[error("the volume's boot sector describes no volume")]
-    Unusable(#[source] Unusable),
-    /// Not FAT32.
-    #[error("the volume is {}, and a transaction changes FAT32 alone", .0.word())]
-    NotFat32(Kind),
-    /// FAT32's mirroring of its tables turned off, which edk2 refuses to
-    /// mount.
-    #[error(
-        "the volume keeps table {0} alone (`BPB_ExtFlags`), which firmware refuses; nothing is \
-         written to it"
-    )]
-    Unmirrored(u32),
-    /// A physical block no disk has.
-    #[error("a physical block of {0} bytes, where a disk's is a power of two of 512 or more")]
-    Physical(u32),
-    /// Tables that do not end within the volume: nothing past it is read.
-    #[error("the volume's tables end at byte {0}, past the volume's end")]
-    Tables(u64),
-    /// A directory the change reaches whose chain or entries do not hold,
-    /// or anywhere on the volume a chain that runs into another or into
-    /// itself.
-    #[error("{path:?} is damaged: {why}; a transaction does not change the volume there")]
-    Damaged {
-        /// The directory, from the root.
-        path: String,
-        /// What does not hold.
-        why: &'static str,
-    },
-    /// A name atomos does not write.
-    #[error(
-        "{0:?} is no name atomos writes: one to 255 of letters, digits, `.`, `_`, `+` and `-`, \
-         neither beginning nor ending with a dot"
-    )]
-    Name(String),
-    /// A file where a directory has to be.
-    #[error("{0:?} is a file, where a directory has to be")]
-    NotADirectory(String),
-    /// A directory where a file has to be.
-    #[error("{0:?} is a directory, where a file has to be")]
-    NotAFile(String),
-    /// Nothing where something has to be.
-    #[error("there is no {0:?} on the volume")]
-    Missing(String),
-    /// A change outside what atomos owns.
-    #[error("{path:?} lies outside {scope:?}, the one directory atomos writes on this volume")]
-    Outside {
-        /// The path.
-        path: String,
-        /// What atomos owns.
-        scope: String,
-    },
-    /// A file FAT cannot hold.
-    #[error("{0:?} is four gibibytes or more, which FAT cannot hold")]
-    TooLarge(String),
-    /// A directory of more entries than FAT has.
-    #[error("{0:?} would hold more than the 65,536 entries FAT lets a directory hold")]
-    Crowded(String),
-    /// Too little room beside what the volume holds.
-    #[error(
-        "the change needs {wanted} free clusters in table blocks of their own, and the volume \
-         has {free}: {holders}"
-    )]
-    Room {
-        /// The clusters the change needs.
-        wanted: u32,
-        /// The clusters it could have.
-        free: u32,
-        /// What holds the rest.
-        holders: Holders,
-    },
-    /// The commit directory changed in more than one block, or with no room
-    /// in place for a new entry.
-    #[error(
-        "the change touches the entries of {0:?} in more than one block, or finds no room for a \
-         new one in a block of its own; no one write commits it, and two transactions do"
-    )]
-    Spread(String),
-    /// What was read back is not what was written.
-    #[error("what was read back at byte {0} of the disk is not what was written; nothing commits")]
-    Unequal(u64),
-    /// The new tree, read as the firmware reads it, is not as planned.
-    #[error("{path:?} does not read back as written: {why}; nothing commits")]
-    Unverified {
-        /// What does not.
-        path: String,
-        /// Why.
-        why: String,
-    },
-    /// A fresh volume's layout.
-    #[error("the fresh volume could not be laid out")]
-    Layout(#[source] write::Error),
-    /// The disk could not be read or written.
-    #[error("the disk could not be read or written")]
-    Io(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a volume could not be changed. Nothing is written where any of
+    /// these comes before the commit, and the commit is never written after
+    /// one.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A boot sector that describes no volume.
+        #[error("the volume's boot sector describes no volume")]
+        Unusable(#[source] Unusable),
+        /// Not FAT32.
+        #[error("the volume is {}, and a transaction changes FAT32 alone", .0.word())]
+        NotFat32(Kind),
+        /// FAT32's mirroring of its tables turned off, which edk2 refuses to
+        /// mount.
+        #[error(
+            "the volume keeps table {0} alone (`BPB_ExtFlags`), which firmware refuses; nothing is \
+             written to it"
+        )]
+        Unmirrored(u32),
+        /// A physical block no disk has.
+        #[error("a physical block of {0} bytes, where a disk's is a power of two of 512 or more")]
+        Physical(u32),
+        /// Tables that do not end within the volume: nothing past it is read.
+        #[error("the volume's tables end at byte {0}, past the volume's end")]
+        Tables(u64),
+        /// A directory the change reaches whose chain or entries do not hold,
+        /// or anywhere on the volume a chain that runs into another or into
+        /// itself.
+        #[error("{path:?} is damaged: {why}; a transaction does not change the volume there")]
+        Damaged {
+            /// The directory, from the root.
+            path: String,
+            /// What does not hold.
+            why: &'static str,
+        },
+        /// A name atomos does not write.
+        #[error(
+            "{0:?} is no name atomos writes: one to 255 of letters, digits, `.`, `_`, `+` and `-`, \
+             neither beginning nor ending with a dot"
+        )]
+        Name(String),
+        /// A file where a directory has to be.
+        #[error("{0:?} is a file, where a directory has to be")]
+        NotADirectory(String),
+        /// A directory where a file has to be.
+        #[error("{0:?} is a directory, where a file has to be")]
+        NotAFile(String),
+        /// Nothing where something has to be.
+        #[error("there is no {0:?} on the volume")]
+        Missing(String),
+        /// A change outside what atomos owns.
+        #[error("{path:?} lies outside {scope:?}, the one directory atomos writes on this volume")]
+        Outside {
+            /// The path.
+            path: String,
+            /// What atomos owns.
+            scope: String,
+        },
+        /// A file FAT cannot hold.
+        #[error("{0:?} is four gibibytes or more, which FAT cannot hold")]
+        TooLarge(String),
+        /// A directory of more entries than FAT has.
+        #[error("{0:?} would hold more than the 65,536 entries FAT lets a directory hold")]
+        Crowded(String),
+        /// Too little room beside what the volume holds.
+        #[error(
+            "the change needs {wanted} free clusters in table blocks of their own, and the volume \
+             has {free}: {holders}"
+        )]
+        Room {
+            /// The clusters the change needs.
+            wanted: u32,
+            /// The clusters it could have.
+            free: u32,
+            /// What holds the rest.
+            holders: Holders,
+        },
+        /// The commit directory changed in more than one block, or with no room
+        /// in place for a new entry.
+        #[error(
+            "the change touches the entries of {0:?} in more than one block, or finds no room for a \
+             new one in a block of its own; no one write commits it, and two transactions do"
+        )]
+        Spread(String),
+        /// What was read back is not what was written.
+        #[error("what was read back at byte {0} of the disk is not what was written; nothing commits")]
+        Unequal(u64),
+        /// The new tree, read as the firmware reads it, is not as planned.
+        #[error("{path:?} does not read back as written: {why}; nothing commits")]
+        Unverified {
+            /// What does not.
+            path: String,
+            /// Why.
+            why: String,
+        },
+        /// A fresh volume's layout.
+        #[error("the fresh volume could not be laid out")]
+        Layout(#[source] write::Error),
+        /// The disk could not be read or written.
+        #[error("the disk could not be read or written")]
+        Io(#[source] std::io::Error),
+    }
 }
 
 /// What holds the clusters a change could not have.

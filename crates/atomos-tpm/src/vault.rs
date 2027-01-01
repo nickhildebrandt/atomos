@@ -212,16 +212,18 @@ pub fn put(place: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     written(place, bytes).map_err(|why| unput(place, why))
 }
 
-/// A file of the vault's that was not put whole at its place on an ESP:
-/// the file named, and what the file system said under it.
-#[derive(Debug, thiserror::Error)]
-#[error("{} was not put whole on its ESP", place.display())]
-pub struct Unput {
-    /// The file's place.
-    pub place: PathBuf,
-    /// What the file system said.
-    #[source]
-    pub why: std::io::Error,
+atomos_error::error! {
+    /// A file of the vault's that was not put whole at its place on an ESP:
+    /// the file named, and what the file system said under it.
+    #[error("{} was not put whole on its ESP", place.display())]
+    #[derive(Debug)]
+    pub struct Unput {
+        /// The file's place.
+        pub place: PathBuf,
+        /// What the file system said.
+        #[source]
+        pub why: std::io::Error,
+    }
 }
 
 /// `why`, the file system's answer at `place`, as an error of its kind that
@@ -268,21 +270,23 @@ fn written(place: &Path, bytes: &[u8]) -> Result<(), std::io::Error> {
     replacement.commit()
 }
 
-/// Why a place of the boot set lacks a seal that reads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Lack {
-    /// Nothing is there.
-    #[error("it keeps no seal")]
-    Absent,
-    /// The file could not be read.
-    #[error("its seal could not be read ({0})")]
-    Unread(String),
-    /// The file is larger than any seal.
-    #[error("its seal is larger than {LARGEST} bytes, which no seal is")]
-    Large,
-    /// The file is not a seal's framing.
-    #[error("its seal is damaged: {0}")]
-    Damaged(String),
+atomos_error::error! {
+    /// Why a place of the boot set lacks a seal that reads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Lack {
+        /// Nothing is there.
+        #[error("it keeps no seal")]
+        Absent,
+        /// The file could not be read.
+        #[error("its seal could not be read ({0})")]
+        Unread(String),
+        /// The file is larger than any seal.
+        #[error("its seal is larger than {LARGEST} bytes, which no seal is")]
+        Large,
+        /// The file is not a seal's framing.
+        #[error("its seal is damaged: {0}")]
+        Damaged(String),
+    }
 }
 
 /// What the places of the boot set keep: each seal that reads, in the

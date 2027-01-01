@@ -49,87 +49,91 @@ use atomos_error::said;
 
 use crate::authenticode;
 
-/// What could not be signed, or believed as a signer.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A certificate or a key that is not one a firmware verifies.
-    #[error("secure boot: {what}: {why}")]
-    Unusable {
-        /// Which, and what of it.
-        what: &'static str,
-        /// What the reader said.
-        why: String,
-    },
+atomos_error::error! {
+    /// What could not be signed, or believed as a signer.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A certificate or a key that is not one a firmware verifies.
+        #[error("secure boot: {what}: {why}")]
+        Unusable {
+            /// Which, and what of it.
+            what: &'static str,
+            /// What the reader said.
+            why: String,
+        },
 
-    /// No certificate to believe.
-    #[error("secure boot: no certificate is named to believe a signature by")]
-    Nobody,
+        /// No certificate to believe.
+        #[error("secure boot: no certificate is named to believe a signature by")]
+        Nobody,
 
-    /// The image could not be read or signed.
-    #[error(transparent)]
-    Image(#[from] authenticode::Error),
+        /// The image could not be read or signed.
+        #[error(transparent)]
+        Image(#[from] authenticode::Error),
 
-    /// A signature a signer answered that this certificate's key did not
-    /// make of what it was asked to sign: never laid into what is signed.
-    #[error(
-        "secure boot: the signature answered for {what} was not made with the key of the \
-         certificate {signer}"
-    )]
-    Unbelieved {
-        /// What was signed: a UKI, a module.
-        what: &'static str,
-        /// The certificate, by its SHA-256.
-        signer: String,
-    },
+        /// A signature a signer answered that this certificate's key did not
+        /// make of what it was asked to sign: never laid into what is signed.
+        #[error(
+            "secure boot: the signature answered for {what} was not made with the key of the \
+             certificate {signer}"
+        )]
+        Unbelieved {
+            /// What was signed: a UKI, a module.
+            what: &'static str,
+            /// The certificate, by its SHA-256.
+            signer: String,
+        },
 
-    /// The `SignedData` could not be written: the key would not sign.
-    #[error("secure boot: the signature could not be written")]
-    Unwritten(#[from] cms::Unwritten),
+        /// The `SignedData` could not be written: the key would not sign.
+        #[error("secure boot: the signature could not be written")]
+        Unwritten(#[from] cms::Unwritten),
+    }
 }
 
-/// Why an image is not one a certificate believed signed: each way an
-/// image can fail it, told apart for whoever is told (roadmap M8.51).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unvouched {
-    /// It carries no signature.
-    #[error("it carries no signature")]
-    Unsigned,
+atomos_error::error! {
+    /// Why an image is not one a certificate believed signed: each way an
+    /// image can fail it, told apart for whoever is told (roadmap M8.51).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unvouched {
+        /// It carries no signature.
+        #[error("it carries no signature")]
+        Unsigned,
 
-    /// It is no PE image whose headers describe it, or its certificate
-    /// table is not one a signature is kept in.
-    #[error("it is no image a signature covers: {0}")]
-    NotAnImage(String),
+        /// It is no PE image whose headers describe it, or its certificate
+        /// table is not one a signature is kept in.
+        #[error("it is no image a signature covers: {0}")]
+        NotAnImage(String),
 
-    /// Its signature names none of the certificates believed.
-    #[error("it is signed by a certificate other than {believed}")]
-    Foreign {
-        /// The certificates believed, by their SHA-256.
-        believed: String,
-    },
+        /// Its signature names none of the certificates believed.
+        #[error("it is signed by a certificate other than {believed}")]
+        Foreign {
+            /// The certificates believed, by their SHA-256.
+            believed: String,
+        },
 
-    /// Its signature names a certificate believed, and is not the one
-    /// atomos makes over the image's bytes: changed after it was signed,
-    /// or signed otherwise than atomos signs.
-    #[error(
-        "its signature names the certificate {signer} and is not the one atomos makes over the \
-         image's bytes: the image was changed after it was signed, or signed otherwise than \
-         atomos signs"
-    )]
-    Changed {
-        /// The certificate, by its SHA-256.
-        signer: String,
-    },
+        /// Its signature names a certificate believed, and is not the one
+        /// atomos makes over the image's bytes: changed after it was signed,
+        /// or signed otherwise than atomos signs.
+        #[error(
+            "its signature names the certificate {signer} and is not the one atomos makes over the \
+             image's bytes: the image was changed after it was signed, or signed otherwise than \
+             atomos signs"
+        )]
+        Changed {
+            /// The certificate, by its SHA-256.
+            signer: String,
+        },
 
-    /// Its signature names a certificate believed and was not made with that
-    /// certificate's key.
-    #[error(
-        "its signature names the certificate {signer} and was not made with that certificate's \
-         key"
-    )]
-    Forged {
-        /// The certificate, by its SHA-256.
-        signer: String,
-    },
+        /// Its signature names a certificate believed and was not made with that
+        /// certificate's key.
+        #[error(
+            "its signature names the certificate {signer} and was not made with that certificate's \
+             key"
+        )]
+        Forged {
+            /// The certificate, by its SHA-256.
+            signer: String,
+        },
+    }
 }
 
 /// A certificate, as a `SignedData` names its signer by it: the certificate

@@ -139,14 +139,16 @@ fn escapes_are_unit_names(line: &str) -> bool {
     })
 }
 
-/// What a line of a preset file could not be read as.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Unread {
-    /// The line, counted from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// What a line of a preset file could not be read as.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The line, counted from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 /// Read one preset file's rules, in their order.
@@ -237,52 +239,57 @@ pub struct Presets {
     files: Vec<String>,
 }
 
-/// What reading an image's presets, or applying them, could not do.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A preset file this reader cannot read as systemd does.
-    #[error("{file}")]
-    Unread {
-        /// The file, as the image has it.
-        file: String,
-        /// The line, and why.
-        source: Unread,
-    },
-    /// A unit file systemd loads nothing of, whose `[Install]` it cannot
-    /// read.
-    #[error("{file}")]
-    Unit {
-        /// The unit's file, as the image has it.
-        file: String,
-        /// Where in it, and why.
-        source: atomos_unit_file::Refused,
-    },
-    /// A unit enabled whose links this reader cannot make as systemd
-    /// would.
-    #[error("{unit}: {why}")]
-    Unlinkable {
-        /// The unit.
-        unit: String,
-        /// Why.
-        why: String,
-    },
-    /// A preset that is a link to another file, which systemd would follow
-    /// and this reader does not: a mask is the one link a preset may be.
-    #[error("{file} is a link to {target}: a preset is a file, or a mask of one")]
-    Linked {
-        /// The link, as the image has it.
-        file: String,
-        /// What it points at.
-        target: String,
-    },
-    /// The image refused a link.
-    #[error("{doing}")]
-    Tree {
-        /// What was being done, naming the link.
-        doing: String,
-        /// The image's refusal.
-        source: crate::rootfs::Error,
-    },
+atomos_error::error! {
+    /// What reading an image's presets, or applying them, could not do.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A preset file this reader cannot read as systemd does.
+        #[error("{file}")]
+        Unread {
+            /// The file, as the image has it.
+            file: String,
+            /// The line, and why.
+            #[source]
+            source: Unread,
+        },
+        /// A unit file systemd loads nothing of, whose `[Install]` it cannot
+        /// read.
+        #[error("{file}")]
+        Unit {
+            /// The unit's file, as the image has it.
+            file: String,
+            /// Where in it, and why.
+            #[source]
+            source: atomos_unit_file::Refused,
+        },
+        /// A unit enabled whose links this reader cannot make as systemd
+        /// would.
+        #[error("{unit}: {why}")]
+        Unlinkable {
+            /// The unit.
+            unit: String,
+            /// Why.
+            why: String,
+        },
+        /// A preset that is a link to another file, which systemd would follow
+        /// and this reader does not: a mask is the one link a preset may be.
+        #[error("{file} is a link to {target}: a preset is a file, or a mask of one")]
+        Linked {
+            /// The link, as the image has it.
+            file: String,
+            /// What it points at.
+            target: String,
+        },
+        /// The image refused a link.
+        #[error("{doing}")]
+        Tree {
+            /// What was being done, naming the link.
+            doing: String,
+            /// The image's refusal.
+            #[source]
+            source: crate::rootfs::Error,
+        },
+    }
 }
 
 impl Presets {

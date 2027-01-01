@@ -59,41 +59,43 @@ impl Sink {
     }
 }
 
-/// Why a bell could not ring.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `GStreamer` could not be started.
-    #[error("GStreamer could not be started")]
-    Started(#[source] glib::Error),
-    /// The resource holds no such sound.
-    #[error("the Clocks have no sound {file}")]
-    Unknown {
-        /// The sound's file.
-        file: String,
-        /// GIO's lookup.
-        #[source]
-        source: glib::Error,
-    },
-    /// The pipeline's description was refused.
-    #[error("the bell's pipeline could not be made")]
-    Pipeline(#[source] glib::Error),
-    /// The pipeline made is not the one described: no source named
-    /// `sound`, or no bus.
-    #[error("the bell's pipeline has no {part}")]
-    Incomplete {
-        /// What it lacks.
-        part: &'static str,
-    },
-    /// Its bus could not be watched.
-    #[error("the bell's pipeline could not be watched")]
-    Watched(#[source] glib::BoolError),
-    /// The pipeline would not play.
-    #[error("the bell's pipeline would not play")]
-    Playing(#[source] gstreamer::StateChangeError),
-    /// The pipeline failed as it played: the sound did not decode, or the
-    /// sink went away.
-    #[error("the bell's sound failed as it played")]
-    Played(#[source] glib::Error),
+atomos_error::error! {
+    /// Why a bell could not ring.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `GStreamer` could not be started.
+        #[error("GStreamer could not be started")]
+        Started(#[source] glib::Error),
+        /// The resource holds no such sound.
+        #[error("the Clocks have no sound {file}")]
+        Unknown {
+            /// The sound's file.
+            file: String,
+            /// GIO's lookup.
+            #[source]
+            source: glib::Error,
+        },
+        /// The pipeline's description was refused.
+        #[error("the bell's pipeline could not be made")]
+        Pipeline(#[source] glib::Error),
+        /// The pipeline made is not the one described: no source named
+        /// `sound`, or no bus.
+        #[error("the bell's pipeline has no {part}")]
+        Incomplete {
+            /// What it lacks.
+            part: &'static str,
+        },
+        /// Its bus could not be watched.
+        #[error("the bell's pipeline could not be watched")]
+        Watched(#[source] glib::BoolError),
+        /// The pipeline would not play.
+        #[error("the bell's pipeline would not play")]
+        Playing(#[source] gstreamer::StateChangeError),
+        /// The pipeline failed as it played: the sound did not decode, or the
+        /// sink went away.
+        #[error("the bell's sound failed as it played")]
+        Played(#[source] glib::Error),
+    }
 }
 
 /// Where a fading bell's loudness starts, on the cubic volume scale: a

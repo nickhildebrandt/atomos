@@ -56,59 +56,61 @@ const VERSION_2: (&str, &str) = ("Git-Protocol", "version=2");
 /// The media type of a request to `git-upload-pack`.
 const REQUEST: &str = "application/x-git-upload-pack-request";
 
-/// Why an object could not be walked to or fetched.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The host was not asked, or its answer was not taken: the fetcher's
-    /// reason, the protocol's refusal among them, each naming what was
-    /// asked.
-    #[error(transparent)]
-    Unfetched(#[from] Unfetched),
-    /// The repository names no such tag.
-    #[error("{repository} names no tag {tag}")]
-    NoTag {
-        /// The repository.
-        repository: String,
-        /// The tag.
-        tag: String,
-    },
-    /// The tag names another commit than its module pins.
-    #[error("{repository}'s tag {tag} names the commit {found}, and its module pins {pinned}")]
-    Moved {
-        /// The repository.
-        repository: String,
-        /// The tag.
-        tag: String,
-        /// The commit it names.
-        found: String,
-        /// The commit the module pins.
-        pinned: String,
-    },
-    /// A name on the path is no entry of its tree, or not of the kind it is
-    /// to be.
-    #[error("{path}, at {commit}: {at} is {what}")]
-    Path {
-        /// The path.
-        path: String,
-        /// The commit.
-        commit: String,
-        /// The part of the path.
-        at: String,
-        /// What it is.
-        what: &'static str,
-    },
-    /// The path's file is another object than its module pins.
-    #[error("{path}, at {commit}, is the object {found}, and its module pins {pinned}")]
-    Object {
-        /// The path.
-        path: String,
-        /// The commit.
-        commit: String,
-        /// The object the tree names.
-        found: String,
-        /// The object the module pins.
-        pinned: String,
-    },
+atomos_error::error! {
+    /// Why an object could not be walked to or fetched.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The host was not asked, or its answer was not taken: the fetcher's
+        /// reason, the protocol's refusal among them, each naming what was
+        /// asked.
+        #[error(transparent)]
+        Unfetched(#[from] Unfetched),
+        /// The repository names no such tag.
+        #[error("{repository} names no tag {tag}")]
+        NoTag {
+            /// The repository.
+            repository: String,
+            /// The tag.
+            tag: String,
+        },
+        /// The tag names another commit than its module pins.
+        #[error("{repository}'s tag {tag} names the commit {found}, and its module pins {pinned}")]
+        Moved {
+            /// The repository.
+            repository: String,
+            /// The tag.
+            tag: String,
+            /// The commit it names.
+            found: String,
+            /// The commit the module pins.
+            pinned: String,
+        },
+        /// A name on the path is no entry of its tree, or not of the kind it is
+        /// to be.
+        #[error("{path}, at {commit}: {at} is {what}")]
+        Path {
+            /// The path.
+            path: String,
+            /// The commit.
+            commit: String,
+            /// The part of the path.
+            at: String,
+            /// What it is.
+            what: &'static str,
+        },
+        /// The path's file is another object than its module pins.
+        #[error("{path}, at {commit}, is the object {found}, and its module pins {pinned}")]
+        Object {
+            /// The path.
+            path: String,
+            /// The commit.
+            commit: String,
+            /// The object the tree names.
+            found: String,
+            /// The object the module pins.
+            pinned: String,
+        },
+    }
 }
 
 /// `object` of `repository`, walked to from its tag through `fetcher`:

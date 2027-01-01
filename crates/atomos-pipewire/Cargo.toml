@@ -19,6 +19,7 @@ fuzzing-only = ["harness"]
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The `default` metadata's values, `{"name": ...}`, read and written by
 # the one JSON (decision 0007).
 atomos-json = { workspace = true }
@@ -30,11 +31,8 @@ atomos-syscall-process = { workspace = true }
 # A client's permissions on an object, PipeWire's bits as its own
 # permission.h names them.
 bitflags = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The timeouts a test waits by (§5d rule 35), the daemon's shallow runtime
 # directory (§5d rule 31) and the programs it runs.
 atomos-testkit = { workspace = true }

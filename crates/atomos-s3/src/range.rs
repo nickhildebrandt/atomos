@@ -50,33 +50,37 @@ pub enum Range {
     },
 }
 
-/// Why a `Range` value is not one range S3 serves: the service answers
-/// the whole object for each.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// More bytes than [`LONGEST`].
-    #[error("the range is longer than the {LONGEST} bytes a range may be")]
-    Long,
-    /// A unit other than `bytes`.
-    #[error("the range is not counted in bytes")]
-    Unit,
-    /// More than one range: S3 serves one.
-    #[error("the value asks for more than one range, and S3 serves one")]
-    Several,
-    /// No range at all, or one that does not read as RFC 9110 section 14.1.1
-    /// writes it -- a first position after the last among them.
-    #[error("the value is no range of bytes as RFC 9110 writes one")]
-    Malformed,
+atomos_error::error! {
+    /// Why a `Range` value is not one range S3 serves: the service answers
+    /// the whole object for each.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// More bytes than [`LONGEST`].
+        #[error("the range is longer than the {LONGEST} bytes a range may be")]
+        Long,
+        /// A unit other than `bytes`.
+        #[error("the range is not counted in bytes")]
+        Unit,
+        /// More than one range: S3 serves one.
+        #[error("the value asks for more than one range, and S3 serves one")]
+        Several,
+        /// No range at all, or one that does not read as RFC 9110 section 14.1.1
+        /// writes it -- a first position after the last among them.
+        #[error("the value is no range of bytes as RFC 9110 writes one")]
+        Malformed,
+    }
 }
 
-/// A range the object's bytes cannot satisfy: answered `416` with
-/// `InvalidRange`, the `Content-Range` saying the object's length
-/// ([`Unsatisfiable::content_range`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the range asks for no byte of an object of {length} bytes")]
-pub struct Unsatisfiable {
-    /// The object's length.
-    pub length: u64,
+atomos_error::error! {
+    /// A range the object's bytes cannot satisfy: answered `416` with
+    /// `InvalidRange`, the `Content-Range` saying the object's length
+    /// ([`Unsatisfiable::content_range`]).
+    #[error("the range asks for no byte of an object of {length} bytes")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unsatisfiable {
+        /// The object's length.
+        pub length: u64,
+    }
 }
 
 impl Unsatisfiable {

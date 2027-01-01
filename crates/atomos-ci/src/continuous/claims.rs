@@ -280,26 +280,28 @@ pub fn alive(process: Process) -> Option<u32> {
     (Process::running(process.id) == Some(process)).then_some(owner)
 }
 
-/// Why the job could not yield or go on.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The claims could not be read.
-    #[error("the claims in {} could not be read", path.display())]
-    Claims {
-        /// The directory.
-        path: PathBuf,
-        /// What the file system answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The service manager could not be asked, or refused.
-    #[error("{program} failed: {said}")]
-    Manager {
-        /// What was asked.
-        program: String,
-        /// What it said, or why it could not be asked.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why the job could not yield or go on.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The claims could not be read.
+        #[error("the claims in {} could not be read", path.display())]
+        Claims {
+            /// The directory.
+            path: PathBuf,
+            /// What the file system answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The service manager could not be asked, or refused.
+        #[error("{program} failed: {said}")]
+        Manager {
+            /// What was asked.
+            program: String,
+            /// What it said, or why it could not be asked.
+            said: String,
+        },
+    }
 }
 
 /// `program` run, `environment` given, and held to succeed: what it said.

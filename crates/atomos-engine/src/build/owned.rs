@@ -36,32 +36,30 @@ use crate::manifest::{Copied, Downloaded, Laid};
 /// count said for the rest.
 const NAMED: usize = 10;
 
-/// Why the finished tree's programs are not each one component of its
-/// bill.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// dpkg's database does not say whose each file is.
-    #[error("the image's dpkg database does not say whose each of its files is")]
-    Database(#[source] Box<crate::tooling::Refusal>),
-    /// ELF files no package, nothing atomos laid, no copy and no download
-    /// names: programs no bill would name.
-    #[error(
-        "{count} ELF file(s) or kernel module(s) of the image belong to no package, to nothing atomos laid, to no \
-         copy and to no download, and no bill of materials would name them: {named}. A step \
-         lays a program in a package, as atomos's own, by a copy of the configuration's, or as \
-         a download it lays (`Step::laying`)",
-        count = .0.len(),
-        named = said(.0)
-    )]
-    Unowned(Vec<String>),
-    /// ELF files two of them claim: one program the bill would name twice.
-    #[error(
-        "{count} ELF file(s) or kernel module(s) of the image are claimed twice, and the bill of materials would \
-         name each twice: {named}",
-        count = .0.len(),
-        named = said(.0)
-    )]
-    Twice(Vec<String>),
+atomos_error::error! {
+    /// Why the finished tree's programs are not each one component of its
+    /// bill.
+    #[derive(Debug)]
+    pub enum Error {
+        /// dpkg's database does not say whose each file is.
+        #[error("the image's dpkg database does not say whose each of its files is")]
+        Database(#[source] Box<crate::tooling::Refusal>),
+        /// ELF files no package, nothing atomos laid, no copy and no download
+        /// names: programs no bill would name.
+        #[error(
+            "{count} ELF file(s) or kernel module(s) of the image belong to no package, to nothing atomos laid, to no \
+             copy and to no download, and no bill of materials would name them: {named}. A step \
+             lays a program in a package, as atomos's own, by a copy of the configuration's, or as \
+             a download it lays (`Step::laying`)", count = .0.len(), named = said(.0)
+        )]
+        Unowned(Vec<String>),
+        /// ELF files two of them claim: one program the bill would name twice.
+        #[error(
+            "{count} ELF file(s) or kernel module(s) of the image are claimed twice, and the bill of materials would \
+             name each twice: {named}", count = .0.len(), named = said(.0)
+        )]
+        Twice(Vec<String>),
+    }
 }
 
 /// The first [`NAMED`] of `places`, and how many more.

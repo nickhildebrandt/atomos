@@ -17,7 +17,7 @@ kind = "own"
 [dependencies]
 # Each record's CRC-32C, by the one checksum leaf of atomos (decision 0234).
 atomos-checksum = { workspace = true }
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

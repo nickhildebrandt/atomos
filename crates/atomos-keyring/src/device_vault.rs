@@ -100,95 +100,97 @@ pub enum Place {
     Memory,
 }
 
-/// Why the device vault is refused at this start, every entry of it with
-/// it: what is said, at the error level as its own catalogue message
-/// ([`Refusal::message`]), and what each give and keep that reaches it is
-/// refused with (D-20261225-0413-3). Each says the console is the way in
-/// while the SSH server is held.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// Its file is not there, and its pool's record does not hold it
-    /// planned: made before, and lost. No backup puts it back: a device
-    /// vault is never sent and never put back (D-20261230-0900), and what an
-    /// earlier image sent of it is never restored; a new install plans a new
-    /// one on its new pool.
-    #[error(
-        "the device vault at {} is not there, and its pool's record does not hold it planned: \
-         made before, what it kept -- this machine's SSH host key, its router pair's \
-         certificates -- is lost, and no new one is made in its place (D-20261225-0413-3). The \
-         SSH server and what takes its keys from the device vault are held, everything else \
-         runs, and the machine is reached at its console. No backup puts it back; installing the \
-         machine anew makes a new one",
-        path.display()
-    )]
-    Lost {
-        /// The file.
-        path: PathBuf,
-    },
-    /// Its pool's record holds it planned, and its file could not be made
-    /// at this start: the next start makes it, as the record still holds it
-    /// planned.
-    #[error(
-        "the device vault at {} could not be made at this start ({why}): nothing was ever kept \
-         in it, and its pool's record still holds it planned, so the next start makes it. The \
-         SSH server and what takes its keys from the device vault are held, everything else \
-         runs, and the machine is reached at its console",
-        path.display()
-    )]
-    NotMade {
-        /// The file.
-        path: PathBuf,
-        /// Why it was not made.
-        why: String,
-    },
-    /// The directory configured for it is not on its pool at this start --
-    /// the pool not imported, or its dataset not mounted: not open, and
-    /// never kept in memory in its place. Nothing is lost by it.
-    #[error(
-        "the device vault's directory {} is not on its pool -- the pool is not imported, or \
-         the dataset not mounted -- so the device vault is not open, and none is kept in \
-         memory in its place (D-20261225-0413-3). The SSH server and what takes its keys from \
-         the device vault are held, everything else runs, and the machine is reached at its \
-         console. Bring the pool back and start the machine again",
-        directory.display()
-    )]
-    NotOpen {
-        /// The directory.
-        directory: PathBuf,
-    },
-    /// Its file is not there, and nothing said what its pool's record
-    /// holds of it by the time the gate asked: the unit that reads the
-    /// record did not run, ran out of time, could not read it or could not
-    /// reach the keyring. Never taken for lost, which only the record's
-    /// word says: nothing is made, and nothing is given up.
-    #[error(
-        "the device vault at {} is not there, and this machine's storage gave no answer about \
-         it: {RECORD_UNIT}, which reads its pool's record, told the keyring nothing -- its \
-         journal says why. Nothing is made, and nothing is taken for lost. The SSH server and \
-         what takes its keys from the device vault are held, everything else runs, and the \
-         machine is reached at its console. Mend what that journal names and start the \
-         machine again; restore nothing over the device vault before it is known",
-        path.display()
-    )]
-    NotKnown {
-        /// The file.
-        path: PathBuf,
-    },
-    /// Its file is there, on its pool, and did not open as it was placed:
-    /// another vault's, changed, unreadable, or holding a name the vault
-    /// holds too. Nothing is made in its place.
-    #[error(
-        "the device vault at {} did not open ({why}): nothing is made in its place, and \
-         nothing of it is lost. The SSH server and what takes its keys from the device vault \
-         are held, everything else runs, and the machine is reached at its console",
-        path.display()
-    )]
-    Unopened {
-        /// The file.
-        path: PathBuf,
-        /// Why, said whole.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why the device vault is refused at this start, every entry of it with
+    /// it: what is said, at the error level as its own catalogue message
+    /// ([`Refusal::message`]), and what each give and keep that reaches it is
+    /// refused with (D-20261225-0413-3). Each says the console is the way in
+    /// while the SSH server is held.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// Its file is not there, and its pool's record does not hold it
+        /// planned: made before, and lost. No backup puts it back: a device
+        /// vault is never sent and never put back (D-20261230-0900), and what an
+        /// earlier image sent of it is never restored; a new install plans a new
+        /// one on its new pool.
+        #[error(
+            "the device vault at {} is not there, and its pool's record does not hold it planned: \
+             made before, what it kept -- this machine's SSH host key, its router pair's \
+             certificates -- is lost, and no new one is made in its place (D-20261225-0413-3). The \
+             SSH server and what takes its keys from the device vault are held, everything else \
+             runs, and the machine is reached at its console. No backup puts it back; installing the \
+             machine anew makes a new one",
+            path.display()
+        )]
+        Lost {
+            /// The file.
+            path: PathBuf,
+        },
+        /// Its pool's record holds it planned, and its file could not be made
+        /// at this start: the next start makes it, as the record still holds it
+        /// planned.
+        #[error(
+            "the device vault at {} could not be made at this start ({why}): nothing was ever kept \
+             in it, and its pool's record still holds it planned, so the next start makes it. The \
+             SSH server and what takes its keys from the device vault are held, everything else \
+             runs, and the machine is reached at its console",
+            path.display()
+        )]
+        NotMade {
+            /// The file.
+            path: PathBuf,
+            /// Why it was not made.
+            why: String,
+        },
+        /// The directory configured for it is not on its pool at this start --
+        /// the pool not imported, or its dataset not mounted: not open, and
+        /// never kept in memory in its place. Nothing is lost by it.
+        #[error(
+            "the device vault's directory {} is not on its pool -- the pool is not imported, or \
+             the dataset not mounted -- so the device vault is not open, and none is kept in \
+             memory in its place (D-20261225-0413-3). The SSH server and what takes its keys from \
+             the device vault are held, everything else runs, and the machine is reached at its \
+             console. Bring the pool back and start the machine again",
+            directory.display()
+        )]
+        NotOpen {
+            /// The directory.
+            directory: PathBuf,
+        },
+        /// Its file is not there, and nothing said what its pool's record
+        /// holds of it by the time the gate asked: the unit that reads the
+        /// record did not run, ran out of time, could not read it or could not
+        /// reach the keyring. Never taken for lost, which only the record's
+        /// word says: nothing is made, and nothing is given up.
+        #[error(
+            "the device vault at {} is not there, and this machine's storage gave no answer about \
+             it: {RECORD_UNIT}, which reads its pool's record, told the keyring nothing -- its \
+             journal says why. Nothing is made, and nothing is taken for lost. The SSH server and \
+             what takes its keys from the device vault are held, everything else runs, and the \
+             machine is reached at its console. Mend what that journal names and start the \
+             machine again; restore nothing over the device vault before it is known",
+            path.display()
+        )]
+        NotKnown {
+            /// The file.
+            path: PathBuf,
+        },
+        /// Its file is there, on its pool, and did not open as it was placed:
+        /// another vault's, changed, unreadable, or holding a name the vault
+        /// holds too. Nothing is made in its place.
+        #[error(
+            "the device vault at {} did not open ({why}): nothing is made in its place, and \
+             nothing of it is lost. The SSH server and what takes its keys from the device vault \
+             are held, everything else runs, and the machine is reached at its console",
+            path.display()
+        )]
+        Unopened {
+            /// The file.
+            path: PathBuf,
+            /// Why, said whole.
+            why: String,
+        },
+    }
 }
 
 impl Refusal {
@@ -207,97 +209,99 @@ impl Refusal {
     }
 }
 
-/// Why the device vault was not opened, or did not keep what it was given
-/// -- or, for [`Failure::Unflushed`] and [`Failure::Unmarked`] after a keep,
-/// kept it with something left undone ([`Failure::is_kept`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// Its file could not be read or written.
-    #[error("the device vault at {}", path.display())]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It did not open, or could not be made.
-    #[error("the device vault at {}", path.display())]
-    Vault {
-        /// The file.
-        path: PathBuf,
-        /// What the vault said.
-        #[source]
-        source: atomos_vault::Error,
-    },
-    /// Its file is written -- holding what a keep was given, or made where
-    /// its pool's record planned it -- and the directory it is in could
-    /// not be synced to the disk ([`Unflushed`], as the one writer says
-    /// it): a crash before the system syncs it may undo the change. Where it
-    /// is made, said beside the vault made rather than failing it.
-    #[error(
-        "the device vault at {} is written, and its directory could not be flushed to the \
-         disk: a crash before the system flushes it may undo that",
-        path.display()
-    )]
-    Unflushed {
-        /// The file.
-        path: PathBuf,
-        /// What the writer said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It holds the entry, and the entry's mark could not be made: a unit's
-    /// condition is told it is not held until the keyring starts again.
-    /// When it opens, it is not opened then.
-    #[error("{name} is kept, and its mark at {} could not be made", path.display())]
-    Unmarked {
-        /// The entry.
-        name: String,
-        /// The mark.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A name is in both halves, which one of them must give up.
-    #[error(
-        "{names} {verb} both in the vault this image was built with and in this machine's \
-         device vault, and a name is in one half or the other (Q-128): take it out of the \
-         vault the configuration is built with",
-        names = names.join(", "),
-        verb = if names.len() == 1 { "is" } else { "are" },
-    )]
-    BothHalves {
-        /// The names.
-        names: Vec<String>,
-    },
-    /// Its file is not there, and the start has not yet said whether its
-    /// pool's record holds it planned: nothing is kept in it, nor given
-    /// from it, before.
-    #[error(
-        "the device vault at {} is not there, and this start has not yet said whether its \
-         pool's record holds it planned, where alone it is made",
-        path.display()
-    )]
-    Undecided {
-        /// The file.
-        path: PathBuf,
-    },
-    /// Its pool's mount has not yet ended at this start, and it is not
-    /// placed: nothing is kept in it, nor given from it, before.
-    #[error(
-        "the device vault in {} is not placed yet: it is opened once its pool's mount has \
-         ended, and asked for after that",
-        directory.display()
-    )]
-    Unplaced {
-        /// The directory configured for it.
-        directory: PathBuf,
-    },
-    /// It is refused at this start.
-    #[error(transparent)]
-    Refused(#[from] Refusal),
+atomos_error::error! {
+    /// Why the device vault was not opened, or did not keep what it was given
+    /// -- or, for [`Failure::Unflushed`] and [`Failure::Unmarked`] after a keep,
+    /// kept it with something left undone ([`Failure::is_kept`]).
+    #[derive(Debug)]
+    pub enum Failure {
+        /// Its file could not be read or written.
+        #[error("the device vault at {}", path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It did not open, or could not be made.
+        #[error("the device vault at {}", path.display())]
+        Vault {
+            /// The file.
+            path: PathBuf,
+            /// What the vault said.
+            #[source]
+            source: atomos_vault::Error,
+        },
+        /// Its file is written -- holding what a keep was given, or made where
+        /// its pool's record planned it -- and the directory it is in could
+        /// not be synced to the disk ([`Unflushed`], as the one writer says
+        /// it): a crash before the system syncs it may undo the change. Where it
+        /// is made, said beside the vault made rather than failing it.
+        #[error(
+            "the device vault at {} is written, and its directory could not be flushed to the \
+             disk: a crash before the system flushes it may undo that",
+            path.display()
+        )]
+        Unflushed {
+            /// The file.
+            path: PathBuf,
+            /// What the writer said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It holds the entry, and the entry's mark could not be made: a unit's
+        /// condition is told it is not held until the keyring starts again.
+        /// When it opens, it is not opened then.
+        #[error("{name} is kept, and its mark at {} could not be made", path.display())]
+        Unmarked {
+            /// The entry.
+            name: String,
+            /// The mark.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A name is in both halves, which one of them must give up.
+        #[error(
+            "{names} {verb} both in the vault this image was built with and in this machine's \
+             device vault, and a name is in one half or the other (Q-128): take it out of the \
+             vault the configuration is built with",
+            names = names.join(", "),
+            verb = if names.len() == 1 { "is" } else { "are" },
+        )]
+        BothHalves {
+            /// The names.
+            names: Vec<String>,
+        },
+        /// Its file is not there, and the start has not yet said whether its
+        /// pool's record holds it planned: nothing is kept in it, nor given
+        /// from it, before.
+        #[error(
+            "the device vault at {} is not there, and this start has not yet said whether its \
+             pool's record holds it planned, where alone it is made",
+            path.display()
+        )]
+        Undecided {
+            /// The file.
+            path: PathBuf,
+        },
+        /// Its pool's mount has not yet ended at this start, and it is not
+        /// placed: nothing is kept in it, nor given from it, before.
+        #[error(
+            "the device vault in {} is not placed yet: it is opened once its pool's mount has \
+             ended, and asked for after that",
+            directory.display()
+        )]
+        Unplaced {
+            /// The directory configured for it.
+            directory: PathBuf,
+        },
+        /// It is refused at this start.
+        #[error(transparent)]
+        Refused(#[from] Refusal),
+    }
 }
 
 impl Failure {

@@ -68,58 +68,62 @@ pub fn name(file: &str) -> Option<&str> {
     (first && rest).then_some(stem)
 }
 
-/// Why a text is no module's configuration p11-kit reads as it is written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Error {
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong there.
-    pub why: Refusal,
+atomos_error::error! {
+    /// Why a text is no module's configuration p11-kit reads as it is written.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, from 1.
+        pub line: usize,
+        /// What is wrong there.
+        pub why: Refusal,
+    }
 }
 
-/// What is wrong with a line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A line without a colon, which fails the loading of every module
-    /// (`lexer.c:183-189`).
-    #[error("invalid field line: no colon")]
-    NoColon,
-    /// A section, which p11-kit refuses in a module's file (`conf.c:164-167`).
-    #[error("unexpected section header")]
-    Section,
-    /// A PEM block, which p11-kit refuses in a module's file (`conf.c:160-163`).
-    #[error("unexpected pem block")]
-    Pem,
-    /// A yes-or-no key with another value, which p11-kit reads as its
-    /// default (`conf.c:521-529`).
-    #[error("{key}: {value:?} is neither yes nor no")]
-    Boolean {
-        /// The key.
-        key: String,
-        /// Its value.
-        value: String,
-    },
-    /// A `#` after a blank in a value, which p11-kit reads as the value's.
-    #[error("{0}: a # in its value, which is the value's; comments begin a line")]
-    Comment(String),
-    /// An empty `module`, which p11-kit loads as its module directory
-    /// (`modules.c:653`).
-    #[error("module: an empty value")]
-    EmptyModule,
-    /// A key a second time, of which p11-kit reads the last (`conf.c:155`).
-    #[error("{0} a second time")]
-    Twice(String),
-    /// Both `enable-in` and `disable-in`, of which p11-kit reads the first
-    /// (`modules.c:610-617`).
-    #[error("both enable-in and disable-in")]
-    Both,
-    /// A key with no name.
-    #[error("a key with no name")]
-    NoName,
-    /// A NUL, after which p11-kit reads nothing of the line.
-    #[error("a NUL, after which p11-kit reads nothing of the line")]
-    Nul,
+atomos_error::error! {
+    /// What is wrong with a line.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A line without a colon, which fails the loading of every module
+        /// (`lexer.c:183-189`).
+        #[error("invalid field line: no colon")]
+        NoColon,
+        /// A section, which p11-kit refuses in a module's file (`conf.c:164-167`).
+        #[error("unexpected section header")]
+        Section,
+        /// A PEM block, which p11-kit refuses in a module's file (`conf.c:160-163`).
+        #[error("unexpected pem block")]
+        Pem,
+        /// A yes-or-no key with another value, which p11-kit reads as its
+        /// default (`conf.c:521-529`).
+        #[error("{key}: {value:?} is neither yes nor no")]
+        Boolean {
+            /// The key.
+            key: String,
+            /// Its value.
+            value: String,
+        },
+        /// A `#` after a blank in a value, which p11-kit reads as the value's.
+        #[error("{0}: a # in its value, which is the value's; comments begin a line")]
+        Comment(String),
+        /// An empty `module`, which p11-kit loads as its module directory
+        /// (`modules.c:653`).
+        #[error("module: an empty value")]
+        EmptyModule,
+        /// A key a second time, of which p11-kit reads the last (`conf.c:155`).
+        #[error("{0} a second time")]
+        Twice(String),
+        /// Both `enable-in` and `disable-in`, of which p11-kit reads the first
+        /// (`modules.c:610-617`).
+        #[error("both enable-in and disable-in")]
+        Both,
+        /// A key with no name.
+        #[error("a key with no name")]
+        NoName,
+        /// A NUL, after which p11-kit reads nothing of the line.
+        #[error("a NUL, after which p11-kit reads nothing of the line")]
+        Nul,
+    }
 }
 
 /// A module's configuration, `text`.

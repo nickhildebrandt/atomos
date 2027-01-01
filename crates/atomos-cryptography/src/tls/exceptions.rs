@@ -50,15 +50,17 @@ pub struct Exceptions {
     mirrors: BTreeMap<String, Allowance>,
 }
 
-/// A line of [`EXCEPTIONS`] that is no exception: its number, from one,
-/// and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Unread {
-    /// The line's number, the first one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// A line of [`EXCEPTIONS`] that is no exception: its number, from one,
+    /// and why.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The line's number, the first one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 impl Exceptions {

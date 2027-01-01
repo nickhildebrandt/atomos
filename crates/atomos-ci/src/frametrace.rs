@@ -189,12 +189,14 @@ fn ran(task: Task, output: &Output) -> Result<u8, command::Error> {
     }
 }
 
-/// Why a recorder's rehearsal could not say its steps.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-enum Unrehearsed {
-    /// The tracefs named is no directory.
-    #[error("no tracefs at {}", .0.display())]
-    Tracefs(PathBuf),
+atomos_error::error! {
+    /// Why a recorder's rehearsal could not say its steps.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Unrehearsed {
+        /// The tracefs named is no directory.
+        #[error("no tracefs at {}", .0.display())]
+        Tracefs(PathBuf),
+    }
 }
 
 /// What `task` would do, a recorder's step said and not taken (`trace

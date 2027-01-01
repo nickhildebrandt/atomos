@@ -50,11 +50,13 @@ pub enum Record {
     Now(Leap),
 }
 
-/// A field that holds no datum of the record its message names: a value
-/// the steerer never writes, or a message that is no record's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no record of the clock's, which says a step or the clock's status")]
-pub struct Unrecorded;
+atomos_error::error! {
+    /// A field that holds no datum of the record its message names: a value
+    /// the steerer never writes, or a message that is no record's.
+    #[error("no record of the clock's, which says a step or the clock's status")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unrecorded;
+}
 
 impl Record {
     /// The record an entry of `message` holds, `value` the field

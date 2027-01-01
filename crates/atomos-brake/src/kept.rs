@@ -109,19 +109,21 @@ impl fmt::Display for Entry {
     }
 }
 
-/// A line that does not read as an entry.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "line {number} is no entry a version keeps, `<kind> <name>` with the kind one of \
-     database_cluster, database, key_value_store, bucket, volume and mount, a database's name \
-     `<cluster>/<database>` and a mount's `<workload>/<volume>`, each line once, in order and \
-     ended: {line:?}"
-)]
-pub struct Error {
-    /// Its number, counted from one.
-    pub number: usize,
-    /// What it says.
-    pub line: String,
+atomos_error::error! {
+    /// A line that does not read as an entry.
+    #[error(
+        "line {number} is no entry a version keeps, `<kind> <name>` with the kind one of \
+         database_cluster, database, key_value_store, bucket, volume and mount, a database's name \
+         `<cluster>/<database>` and a mount's `<workload>/<volume>`, each line once, in order and \
+         ended: {line:?}"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// Its number, counted from one.
+        pub number: usize,
+        /// What it says.
+        pub line: String,
+    }
 }
 
 /// The entries a version keeps, a set.

@@ -197,87 +197,91 @@ fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper, journal: &mut
     let _ = stream.write_all(answer.as_bytes());
 }
 
-/// Why what a unit handed over was not kept.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// Who asked was refused before anything else was asked of it: not
-    /// named, or gone, or its group not read.
-    #[error(transparent)]
-    Untold(#[from] atomos_peer::Refusal),
-    /// A process in no unit.
-    #[error("process {pid} of user {uid} asked, and is in no unit of the system's manager")]
-    Unitless {
-        /// The process, as numbered while it was judged.
-        pid: u32,
-        /// Its user.
-        uid: u32,
-    },
-    /// Nothing could be read.
-    #[error("{unit} handed nothing over: {why}")]
-    Nothing {
-        /// The unit.
-        unit: String,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// No line break after a name.
-    #[error("{unit} handed over no name")]
-    Unnamed {
-        /// The unit.
-        unit: String,
-    },
-    /// A name that is no text.
-    #[error("{unit} handed over a name that is no text")]
-    NotText {
-        /// The unit.
-        unit: String,
-    },
-    /// More than an entry kept may be.
-    #[error("{unit} handed over more than {MOST} bytes for {entry}")]
-    TooMuch {
-        /// The unit.
-        unit: String,
-        /// The entry.
-        entry: String,
-    },
-    /// An entry the table does not let the unit keep.
-    #[error("{unit} may not keep {entry}")]
-    Forbidden {
-        /// The unit.
-        unit: String,
-        /// The entry.
-        entry: String,
-    },
-    /// An entry in the vault the image carries.
-    #[error(
-        "{entry} is in the vault this image was built with, and a name is in one half or the \
-         other (Q-128)"
-    )]
-    InTheVault {
-        /// The entry.
-        entry: String,
-    },
-    /// An entry kept already.
-    #[error("{entry} is kept already, and what is kept is never replaced")]
-    KeptAlready {
-        /// The entry.
-        entry: String,
-    },
-    /// The device vault did not take it; said with every cause under it.
-    #[error("{}", atomos_error::said(why))]
-    Unkept {
-        /// What the device vault said.
-        why: crate::device_vault::Failure,
-    },
+atomos_error::error! {
+    /// Why what a unit handed over was not kept.
+    #[derive(Debug)]
+    enum Error {
+        /// Who asked was refused before anything else was asked of it: not
+        /// named, or gone, or its group not read.
+        #[error(transparent)]
+        Untold(#[from] atomos_peer::Refusal),
+        /// A process in no unit.
+        #[error("process {pid} of user {uid} asked, and is in no unit of the system's manager")]
+        Unitless {
+            /// The process, as numbered while it was judged.
+            pid: u32,
+            /// Its user.
+            uid: u32,
+        },
+        /// Nothing could be read.
+        #[error("{unit} handed nothing over: {why}")]
+        Nothing {
+            /// The unit.
+            unit: String,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// No line break after a name.
+        #[error("{unit} handed over no name")]
+        Unnamed {
+            /// The unit.
+            unit: String,
+        },
+        /// A name that is no text.
+        #[error("{unit} handed over a name that is no text")]
+        NotText {
+            /// The unit.
+            unit: String,
+        },
+        /// More than an entry kept may be.
+        #[error("{unit} handed over more than {MOST} bytes for {entry}")]
+        TooMuch {
+            /// The unit.
+            unit: String,
+            /// The entry.
+            entry: String,
+        },
+        /// An entry the table does not let the unit keep.
+        #[error("{unit} may not keep {entry}")]
+        Forbidden {
+            /// The unit.
+            unit: String,
+            /// The entry.
+            entry: String,
+        },
+        /// An entry in the vault the image carries.
+        #[error(
+            "{entry} is in the vault this image was built with, and a name is in one half or the \
+             other (Q-128)"
+        )]
+        InTheVault {
+            /// The entry.
+            entry: String,
+        },
+        /// An entry kept already.
+        #[error("{entry} is kept already, and what is kept is never replaced")]
+        KeptAlready {
+            /// The entry.
+            entry: String,
+        },
+        /// The device vault did not take it; said with every cause under it.
+        #[error("{}", atomos_error::said(why))]
+        Unkept {
+            /// What the device vault said.
+            why: crate::device_vault::Failure,
+        },
+    }
 }
 
-/// What the keyring answered a unit that handed it something to keep: it was
-/// refused, and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{why}")]
-pub struct Refused {
-    /// Why, as the keyring said it.
-    pub why: String,
+atomos_error::error! {
+    /// What the keyring answered a unit that handed it something to keep: it was
+    /// refused, and why.
+    #[error("{why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refused {
+        /// Why, as the keyring said it.
+        pub why: String,
+    }
 }
 
 /// Keeps what the unit on the other end of `stream` hands over, and says

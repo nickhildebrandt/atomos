@@ -159,12 +159,14 @@ impl fmt::Display for Why {
     }
 }
 
-/// Why a page is no TAXII 2.1 envelope.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("what was fetched is no TAXII 2.1 envelope: {why}")]
-pub struct Error {
-    /// What the JSON reader said.
-    pub why: String,
+atomos_error::error! {
+    /// Why a page is no TAXII 2.1 envelope.
+    #[error("what was fetched is no TAXII 2.1 envelope: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What the JSON reader said.
+        pub why: String,
+    }
 }
 
 /// The shortest prefix of an IPv4 network an indicator may name: a `/12`,

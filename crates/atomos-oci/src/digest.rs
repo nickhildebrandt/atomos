@@ -20,31 +20,33 @@ pub struct Digest {
     bytes: [u8; 32],
 }
 
-/// Why a digest or a blob was refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A digest that is not one.
-    #[error("{written:?} is not a digest: {why}")]
-    NotADigest {
-        /// What was written.
-        written: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a digest or a blob was refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A digest that is not one.
+        #[error("{written:?} is not a digest: {why}")]
+        NotADigest {
+            /// What was written.
+            written: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// The bytes are not the bytes that were asked for.
-    ///
-    /// Deliberately says nothing about what they *are*: the useful fact is
-    /// that they are not what was expected, and printing the digest of
-    /// unverified bytes invites somebody to trust it.
-    #[error(
-        "the blob {expected} does not hash to its own name, so either the registry sent \
-         something else or the download was corrupted. Nothing from it is used"
-    )]
-    Mismatch {
-        /// What was asked for.
-        expected: String,
-    },
+        /// The bytes are not the bytes that were asked for.
+        ///
+        /// Deliberately says nothing about what they *are*: the useful fact is
+        /// that they are not what was expected, and printing the digest of
+        /// unverified bytes invites somebody to trust it.
+        #[error(
+            "the blob {expected} does not hash to its own name, so either the registry sent \
+             something else or the download was corrupted. Nothing from it is used"
+        )]
+        Mismatch {
+            /// What was asked for.
+            expected: String,
+        },
+    }
 }
 
 impl Digest {

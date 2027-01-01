@@ -6,18 +6,20 @@
 
 use std::fmt;
 
-/// What makes a line no entry of group(5).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The line breaks: an entry is one line.
-    #[error("an entry of group(5) is one line, and this one holds a line break")]
-    LineBreak,
-    /// Not four fields.
-    #[error("an entry of group(5) has four fields separated by colons, and this one has {0}")]
-    Fields(usize),
-    /// The group id is no decimal number of 32 bits.
-    #[error("the group id {0:?} is no decimal number of 32 bits")]
-    Gid(String),
+atomos_error::error! {
+    /// What makes a line no entry of group(5).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The line breaks: an entry is one line.
+        #[error("an entry of group(5) is one line, and this one holds a line break")]
+        LineBreak,
+        /// Not four fields.
+        #[error("an entry of group(5) has four fields separated by colons, and this one has {0}")]
+        Fields(usize),
+        /// The group id is no decimal number of 32 bits.
+        #[error("the group id {0:?} is no decimal number of 32 bits")]
+        Gid(String),
+    }
 }
 
 /// An entry of group(5), its fields borrowed from the line. Its `Debug`

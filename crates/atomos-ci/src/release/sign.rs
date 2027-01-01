@@ -137,104 +137,108 @@ pub const LONGEST_FILE: u64 = 1 << 20;
 /// How often the lane looks for the answer.
 const LOOK: Duration = Duration::from_millis(100);
 
-/// Why a release is not signed: a refusal, never a failure of the program.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// A build's file could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A build's file is longer than any list or statement.
-    #[error("{} is longer than {LONGEST_FILE} bytes, which no list or statement is", path.display())]
-    Oversized {
-        /// It.
-        path: PathBuf,
-    },
-    /// Two lists compared differ, or one is not a list.
-    #[error(transparent)]
-    Disagreement(#[from] Disagreement),
-    /// The release build's list is not one.
-    #[error("{}'s SHA256SUMS is not a list of sums", Side::Release)]
-    List {
-        /// Why.
-        #[source]
-        why: Malformed,
-    },
-    /// A build's statement is not one.
-    #[error("{side}'s statement is not an in-toto statement of this form")]
-    Statement {
-        /// Whose.
-        side: Side,
-        /// Why, and where, without what it held.
-        #[source]
-        source: Unparsed,
-    },
-    /// A statement does not attest its list.
-    #[error(transparent)]
-    Unattested(#[from] Unattested),
-    /// The commit is not signed yet.
-    #[error(transparent)]
-    Held(#[from] Held),
-    /// The request names no commit as Git does.
-    #[error("the request names no commit")]
-    NoCommit,
-    /// A half of the key was not opened for the seam.
-    #[error(
-        "no {credential} in the credentials directory: the release key is opened from its encrypted credential for the signer's unit alone"
-    )]
-    Unopened {
-        /// The credential.
-        credential: &'static str,
-    },
-    /// `openssl` did not sign or verify.
-    #[error("openssl did not {what}: {said}")]
-    Openssl {
-        /// Sign, or verify which half.
-        what: String,
-        /// What it said.
-        said: String,
-    },
-    /// The seam refused, and why.
-    #[error("the signer refused: {0}")]
-    Seam(String),
-    /// The seam did not answer in time.
-    #[error("the signer did not answer within {} s: is its path unit running?", ANSWER_WITHIN.as_secs())]
-    Unanswered,
-    /// The seam answered with another file than the lane wrote itself.
-    #[error(
-        "the signer's answer holds another {0} than the one the lane writes from the same inputs"
-    )]
-    Another(String),
+atomos_error::error! {
+    /// Why a release is not signed: a refusal, never a failure of the program.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// A build's file could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A build's file is longer than any list or statement.
+        #[error("{} is longer than {LONGEST_FILE} bytes, which no list or statement is", path.display())]
+        Oversized {
+            /// It.
+            path: PathBuf,
+        },
+        /// Two lists compared differ, or one is not a list.
+        #[error(transparent)]
+        Disagreement(#[from] Disagreement),
+        /// The release build's list is not one.
+        #[error("{}'s SHA256SUMS is not a list of sums", Side::Release)]
+        List {
+            /// Why.
+            #[source]
+            why: Malformed,
+        },
+        /// A build's statement is not one.
+        #[error("{side}'s statement is not an in-toto statement of this form")]
+        Statement {
+            /// Whose.
+            side: Side,
+            /// Why, and where, without what it held.
+            #[source]
+            source: Unparsed,
+        },
+        /// A statement does not attest its list.
+        #[error(transparent)]
+        Unattested(#[from] Unattested),
+        /// The commit is not signed yet.
+        #[error(transparent)]
+        Held(#[from] Held),
+        /// The request names no commit as Git does.
+        #[error("the request names no commit")]
+        NoCommit,
+        /// A half of the key was not opened for the seam.
+        #[error(
+            "no {credential} in the credentials directory: the release key is opened from its encrypted credential for the signer's unit alone"
+        )]
+        Unopened {
+            /// The credential.
+            credential: &'static str,
+        },
+        /// `openssl` did not sign or verify.
+        #[error("openssl did not {what}: {said}")]
+        Openssl {
+            /// Sign, or verify which half.
+            what: String,
+            /// What it said.
+            said: String,
+        },
+        /// The seam refused, and why.
+        #[error("the signer refused: {0}")]
+        Seam(String),
+        /// The seam did not answer in time.
+        #[error("the signer did not answer within {} s: is its path unit running?", ANSWER_WITHIN.as_secs())]
+        Unanswered,
+        /// The seam answered with another file than the lane wrote itself.
+        #[error(
+            "the signer's answer holds another {0} than the one the lane writes from the same inputs"
+        )]
+        Another(String),
+    }
 }
 
-/// What a step of the release could not do itself: a file of the exchange
-/// not written, a program not started.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or directory could not be made, moved or removed.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Git could not answer.
-    #[error(transparent)]
-    Git(#[from] repository::Error),
-    /// A program could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] atomos_syscall_process::supervision::Error),
-    /// What the commit makes the release's version and lock list could not
-    /// be read from the repository.
-    #[error("the commit's version and lock list could not be read")]
-    Source(#[source] crate::release::build::Error),
+atomos_error::error! {
+    /// What a step of the release could not do itself: a file of the exchange
+    /// not written, a program not started.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or directory could not be made, moved or removed.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Git could not answer.
+        #[error(transparent)]
+        Git(#[from] repository::Error),
+        /// A program could not be started or waited for.
+        #[error(transparent)]
+        Program(#[from] atomos_syscall_process::supervision::Error),
+        /// What the commit makes the release's version and lock list could not
+        /// be read from the repository.
+        #[error("the commit's version and lock list could not be read")]
+        Source(#[source] crate::release::build::Error),
+    }
 }
 
 /// What became of a release.

@@ -208,12 +208,14 @@ pub enum Icon {
     Storm,
 }
 
-/// A code of no symbol's form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{code:?} is no symbol's form")]
-pub struct Malformed {
-    /// The code, its first [`LONGEST`] characters.
-    pub code: String,
+atomos_error::error! {
+    /// A code of no symbol's form.
+    #[error("{code:?} is no symbol's form")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The code, its first [`LONGEST`] characters.
+        pub code: String,
+    }
 }
 
 /// A symbol as MET sends it: one of its 41 conditions and, where the

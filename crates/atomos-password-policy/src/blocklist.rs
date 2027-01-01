@@ -124,74 +124,78 @@ pub struct Blocklist<'bytes> {
     bits: u64,
 }
 
-/// Why a file is no list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// It does not begin with [`MAGIC`], or ends within its header.
-    #[error("the file is no list of compromised passwords: it does not begin as one")]
-    NotAList,
-    /// Its bytes are not those its SHA-256 was taken of.
-    #[error("the list of compromised passwords is changed: its SHA-256 is not the one it holds")]
-    Changed,
-    /// A parameter outside what a list can have.
-    #[error(
-        "the list of compromised passwords says it holds passwords of {shortest} characters and \
-         more in 2^{bucket_bits} buckets coded with parameter {rice}, which no list does"
-    )]
-    Parameters {
-        /// The fewest characters it says.
-        shortest: u16,
-        /// The bits of its buckets.
-        bucket_bits: u8,
-        /// Its Rice parameter.
-        rice: u8,
-    },
-    /// Its length is not what its header makes it.
-    #[error("the list is {length} bytes long, and its header makes it {expected}")]
-    Length {
-        /// Its length.
-        length: usize,
-        /// The length its header makes.
-        expected: usize,
-    },
-    /// A bucket starts elsewhere than the one before it ends, or ends
-    /// before it starts or after the codes.
-    #[error("bucket {bucket} of the list starts or ends out of order")]
-    Bucket {
-        /// The bucket.
-        bucket: usize,
-    },
-    /// A bucket's codes do not decode to fingerprints within it.
-    #[error("bucket {bucket} of the list does not decode")]
-    Code {
-        /// The bucket.
-        bucket: usize,
-    },
-    /// The bits after the last code, to the end of their byte, are not
-    /// zero.
-    #[error("the list's last byte holds bits after its last code")]
-    Padding,
-    /// The buckets hold another number of fingerprints than the header.
-    #[error("the list says it holds {count} passwords, and its buckets hold {held}")]
-    Count {
-        /// The number it says.
-        count: usize,
-        /// The number its buckets hold.
-        held: usize,
-    },
+atomos_error::error! {
+    /// Why a file is no list.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// It does not begin with [`MAGIC`], or ends within its header.
+        #[error("the file is no list of compromised passwords: it does not begin as one")]
+        NotAList,
+        /// Its bytes are not those its SHA-256 was taken of.
+        #[error("the list of compromised passwords is changed: its SHA-256 is not the one it holds")]
+        Changed,
+        /// A parameter outside what a list can have.
+        #[error(
+            "the list of compromised passwords says it holds passwords of {shortest} characters and \
+             more in 2^{bucket_bits} buckets coded with parameter {rice}, which no list does"
+        )]
+        Parameters {
+            /// The fewest characters it says.
+            shortest: u16,
+            /// The bits of its buckets.
+            bucket_bits: u8,
+            /// Its Rice parameter.
+            rice: u8,
+        },
+        /// Its length is not what its header makes it.
+        #[error("the list is {length} bytes long, and its header makes it {expected}")]
+        Length {
+            /// Its length.
+            length: usize,
+            /// The length its header makes.
+            expected: usize,
+        },
+        /// A bucket starts elsewhere than the one before it ends, or ends
+        /// before it starts or after the codes.
+        #[error("bucket {bucket} of the list starts or ends out of order")]
+        Bucket {
+            /// The bucket.
+            bucket: usize,
+        },
+        /// A bucket's codes do not decode to fingerprints within it.
+        #[error("bucket {bucket} of the list does not decode")]
+        Code {
+            /// The bucket.
+            bucket: usize,
+        },
+        /// The bits after the last code, to the end of their byte, are not
+        /// zero.
+        #[error("the list's last byte holds bits after its last code")]
+        Padding,
+        /// The buckets hold another number of fingerprints than the header.
+        #[error("the list says it holds {count} passwords, and its buckets hold {held}")]
+        Count {
+            /// The number it says.
+            count: usize,
+            /// The number its buckets hold.
+            held: usize,
+        },
+    }
 }
 
-/// Why no list is built: the fewest characters asked of its passwords
-/// is one no list holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a list of compromised passwords holds those of {FLOOR} to {STANDARD_MINIMUM} characters and \
-     more, not of {shortest}: no policy takes a password shorter than {FLOOR}, and a policy of \
-     more than {STANDARD_MINIMUM} is judged by the list of {STANDARD_MINIMUM}"
-)]
-pub struct ShortestOutOfRange {
-    /// The fewest characters asked for.
-    pub shortest: u16,
+atomos_error::error! {
+    /// Why no list is built: the fewest characters asked of its passwords
+    /// is one no list holds.
+    #[error(
+        "a list of compromised passwords holds those of {FLOOR} to {STANDARD_MINIMUM} characters and \
+         more, not of {shortest}: no policy takes a password shorter than {FLOOR}, and a policy of \
+         more than {STANDARD_MINIMUM} is judged by the list of {STANDARD_MINIMUM}"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct ShortestOutOfRange {
+        /// The fewest characters asked for.
+        pub shortest: u16,
+    }
 }
 
 /// The little-endian number of `N` bytes at `at`; `at` is within `bytes`,

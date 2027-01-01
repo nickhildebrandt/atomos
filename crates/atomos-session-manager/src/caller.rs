@@ -52,33 +52,35 @@ pub fn panel_unit() -> String {
     session_part(atomos_programs::SHELL.name, PANEL)
 }
 
-/// Why a caller may not ask the machine's actions.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The call names no sender: the bus always names one.
-    #[error("the call names no sender")]
-    NoSender,
-    /// The bus did not say who the sender is, or handed no pidfd of its
-    /// process.
-    #[error("the bus did not say who {sender} is")]
-    Untold {
-        /// The sender.
-        sender: String,
-        /// What failed.
-        #[source]
-        source: connection::Error,
-    },
-    /// The sender is not admitted: no process of the shell's top bar's
-    /// unit, of another user than the session's person, or its place
-    /// could not be read.
-    #[error("{sender} may not ask")]
-    Unadmitted {
-        /// The sender.
-        sender: String,
-        /// Why.
-        #[source]
-        source: Refusal,
-    },
+atomos_error::error! {
+    /// Why a caller may not ask the machine's actions.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The call names no sender: the bus always names one.
+        #[error("the call names no sender")]
+        NoSender,
+        /// The bus did not say who the sender is, or handed no pidfd of its
+        /// process.
+        #[error("the bus did not say who {sender} is")]
+        Untold {
+            /// The sender.
+            sender: String,
+            /// What failed.
+            #[source]
+            source: connection::Error,
+        },
+        /// The sender is not admitted: no process of the shell's top bar's
+        /// unit, of another user than the session's person, or its place
+        /// could not be read.
+        #[error("{sender} may not ask")]
+        Unadmitted {
+            /// The sender.
+            sender: String,
+            /// Why.
+            #[source]
+            source: Refusal,
+        },
+    }
 }
 
 /// Whether the sender of `call` may ask the machine's actions: asked of the

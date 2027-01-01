@@ -15,6 +15,7 @@ domain = "network"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A call's parameters and a reply's, as JSON.
 atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
@@ -29,7 +30,6 @@ atomos-terminal-text = { workspace = true }
 # The protocol: the interface's description, a call and a reply (decision
 # 0136).
 atomos-varlink = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by; the pinned varlinkctl the

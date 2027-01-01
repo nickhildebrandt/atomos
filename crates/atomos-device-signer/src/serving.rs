@@ -370,40 +370,42 @@ fn read<C: Clock>(connection: &mut Answered<C>) -> Result<Request, Error> {
     Ok(Request::read(&record)?)
 }
 
-/// Why a request or the image's admissions could not be read, or an answer
-/// not given.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The connection brought no record.
-    #[error("nothing could be received")]
-    Unreceived(#[source] std::io::Error),
-    /// Its record is no request of the protocol.
-    #[error(transparent)]
-    Unread(#[from] atomos_signer::protocol::Unread),
-    /// The answer is no record of the protocol.
-    #[error("the answer is no record of the protocol")]
-    Unencoded(#[source] atomos_signer::protocol::Unread),
-    /// The caller was gone, or took nothing in time.
-    #[error("the caller did not take it")]
-    Unsent(#[source] std::io::Error),
-    /// The image's admissions could not be read.
-    #[error("{} could not be read", path.display())]
-    Unopened {
-        /// Where they are kept.
-        path: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// The image's admissions are no list of admissions.
-    #[error("{} is no list of admissions", path.display())]
-    Unlisted {
-        /// Where they are kept.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: atomos_signer::admission::Refused,
-    },
+atomos_error::error! {
+    /// Why a request or the image's admissions could not be read, or an answer
+    /// not given.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The connection brought no record.
+        #[error("nothing could be received")]
+        Unreceived(#[source] std::io::Error),
+        /// Its record is no request of the protocol.
+        #[error(transparent)]
+        Unread(#[from] atomos_signer::protocol::Unread),
+        /// The answer is no record of the protocol.
+        #[error("the answer is no record of the protocol")]
+        Unencoded(#[source] atomos_signer::protocol::Unread),
+        /// The caller was gone, or took nothing in time.
+        #[error("the caller did not take it")]
+        Unsent(#[source] std::io::Error),
+        /// The image's admissions could not be read.
+        #[error("{} could not be read", path.display())]
+        Unopened {
+            /// Where they are kept.
+            path: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// The image's admissions are no list of admissions.
+        #[error("{} is no list of admissions", path.display())]
+        Unlisted {
+            /// Where they are kept.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: atomos_signer::admission::Refused,
+        },
+    }
 }
 
 /// The admissions the image keeps at `path`, where it keeps any.

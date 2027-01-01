@@ -46,15 +46,17 @@ pub struct Steering {
     offset: u8,
 }
 
-/// A steering refused: more threads than a byte names, or an offset past
-/// the longest connection ID.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{threads} threads cannot be steered by the byte at offset {offset} of a connection ID")]
-pub struct Unsteerable {
-    /// The threads asked for.
-    pub threads: usize,
-    /// The offset asked for.
-    pub offset: usize,
+atomos_error::error! {
+    /// A steering refused: more threads than a byte names, or an offset past
+    /// the longest connection ID.
+    #[error("{threads} threads cannot be steered by the byte at offset {offset} of a connection ID")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unsteerable {
+        /// The threads asked for.
+        pub threads: usize,
+        /// The offset asked for.
+        pub offset: usize,
+    }
 }
 
 impl Steering {

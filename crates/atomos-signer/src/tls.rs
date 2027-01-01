@@ -48,58 +48,60 @@ pub struct Signed {
     pub content: Vec<u8>,
 }
 
-/// Why a holder refuses to sign.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The request is no TLS key's operation.
-    #[error("{0} is no operation of a TLS key: a TLS key signs its CertificateVerify alone")]
-    Untls(Operation),
-    /// The key is of another purpose than the operation's.
-    #[error(
-        "{asked} was asked of a key of {key}: a key signs for its own purpose alone, a server's \
-         never a client's CertificateVerify"
-    )]
-    Purpose {
-        /// The key's purpose.
-        key: &'static str,
-        /// The operation asked.
-        asked: Operation,
-    },
-    /// TLS 1.2 toward a server no declared exception names.
-    #[error(
-        "TLS 1.2's client CertificateVerify toward {server} is signed only under a declared \
-         exception, and none is declared for it: the project's cryptographic_exceptions, \
-         `server: {server}` with `allows: tls_1_2` (Q-412), written to \
-         /etc/atomos/cryptographic-exceptions"
-    )]
-    Unexcepted {
-        /// The server.
-        server: String,
-    },
-    /// TLS 1.2 toward a server whose certificate, in the handshake signed,
-    /// does not name the server asked: the exception is held to the server
-    /// the handshake shows, never to the name an asker gives.
-    #[error(
-        "TLS 1.2's client CertificateVerify was asked toward {server}, and the handshake it signs \
-         carries the certificate of {names:?}: an exception holds for the server the handshake \
-         shows alone"
-    )]
-    Unnamed {
-        /// The server asked.
-        server: String,
-        /// The DNS names of the server's certificate in the handshake.
-        names: Vec<String>,
-    },
-    /// The server's certificate in TLS 1.2's messages is no certificate
-    /// whose names can be read.
-    #[error(
-        "the server's certificate in the handshake is none whose DNS names can be read: no \
-         X.509 certificate, or a name with a byte no dNSName holds"
-    )]
-    Uncertified,
-    /// TLS 1.2's messages are no client's handshake.
-    #[error(transparent)]
-    Unformed(#[from] Unformed),
+atomos_error::error! {
+    /// Why a holder refuses to sign.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// The request is no TLS key's operation.
+        #[error("{0} is no operation of a TLS key: a TLS key signs its CertificateVerify alone")]
+        Untls(Operation),
+        /// The key is of another purpose than the operation's.
+        #[error(
+            "{asked} was asked of a key of {key}: a key signs for its own purpose alone, a server's \
+             never a client's CertificateVerify"
+        )]
+        Purpose {
+            /// The key's purpose.
+            key: &'static str,
+            /// The operation asked.
+            asked: Operation,
+        },
+        /// TLS 1.2 toward a server no declared exception names.
+        #[error(
+            "TLS 1.2's client CertificateVerify toward {server} is signed only under a declared \
+             exception, and none is declared for it: the project's cryptographic_exceptions, \
+             `server: {server}` with `allows: tls_1_2` (Q-412), written to \
+             /etc/atomos/cryptographic-exceptions"
+        )]
+        Unexcepted {
+            /// The server.
+            server: String,
+        },
+        /// TLS 1.2 toward a server whose certificate, in the handshake signed,
+        /// does not name the server asked: the exception is held to the server
+        /// the handshake shows, never to the name an asker gives.
+        #[error(
+            "TLS 1.2's client CertificateVerify was asked toward {server}, and the handshake it signs \
+             carries the certificate of {names:?}: an exception holds for the server the handshake \
+             shows alone"
+        )]
+        Unnamed {
+            /// The server asked.
+            server: String,
+            /// The DNS names of the server's certificate in the handshake.
+            names: Vec<String>,
+        },
+        /// The server's certificate in TLS 1.2's messages is no certificate
+        /// whose names can be read.
+        #[error(
+            "the server's certificate in the handshake is none whose DNS names can be read: no \
+             X.509 certificate, or a name with a byte no dNSName holds"
+        )]
+        Uncertified,
+        /// TLS 1.2's messages are no client's handshake.
+        #[error(transparent)]
+        Unformed(#[from] Unformed),
+    }
 }
 
 /// What the key of `purpose` signs for `request`, its TLS 1.3 signatures

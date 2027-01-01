@@ -65,17 +65,19 @@ pub const SOFTWARE: u8 = command_line::SOFTWARE.status;
 /// ([`command_line::LOGIN_SOCKET`]), as a word.
 pub const LOGIN_SOCKET: &str = "--login-socket";
 
-/// Why the command line names no path of the login daemon's socket the
-/// greeter connects to: its tree requires the option and its path, so
-/// only a path that is no absolute one is left to refuse here.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum CommandLine {
-    /// No [`LOGIN_SOCKET`], which the tree's reading never gives.
-    #[error("no {} PATH names the login daemon's socket", LOGIN_SOCKET)]
-    NoLoginSocket,
-    /// A path that is not absolute.
-    #[error("{} needs an absolute path, not \"{}\"", LOGIN_SOCKET, .0.display())]
-    RelativePath(PathBuf),
+atomos_error::error! {
+    /// Why the command line names no path of the login daemon's socket the
+    /// greeter connects to: its tree requires the option and its path, so
+    /// only a path that is no absolute one is left to refuse here.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum CommandLine {
+        /// No [`LOGIN_SOCKET`], which the tree's reading never gives.
+        #[error("no {} PATH names the login daemon's socket", LOGIN_SOCKET)]
+        NoLoginSocket,
+        /// A path that is not absolute.
+        #[error("{} needs an absolute path, not \"{}\"", LOGIN_SOCKET, .0.display())]
+        RelativePath(PathBuf),
+    }
 }
 
 /// The path of the login daemon's socket `invocation` names: an absolute

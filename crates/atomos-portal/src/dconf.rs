@@ -55,41 +55,43 @@ use crate::gvdb;
 /// bound on what a file costs to read.
 pub const LARGEST: u64 = 16 << 20;
 
-/// Why the person's settings could not be read. A file is named as dconf
-/// names it, never by a path below the person's home, which the journal
-/// does not hold (CONTRIBUTING §12d): see [`File`].
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A source of a kind dconf has and the portal does not read.
-    #[error("the dconf profile names {0:?}, a kind of database the portal does not read")]
-    Unsupported(String),
-    /// A database's name that is no file's name.
-    #[error("the dconf profile names the database {0:?}, which is no file's name")]
-    Name(String),
-    /// A file that could not be read.
-    #[error("{file} could not be read")]
-    Unreadable {
-        /// The file.
-        file: File,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file larger than [`LARGEST`].
-    #[error("{file} is larger than a dconf file is")]
-    TooLarge {
-        /// The file.
-        file: File,
-    },
-    /// A database that is no GVDB file.
-    #[error("the dconf database {database} is damaged")]
-    Damaged {
-        /// The database, by its source.
-        database: Source,
-        /// Why.
-        #[source]
-        source: gvdb::Error,
-    },
+atomos_error::error! {
+    /// Why the person's settings could not be read. A file is named as dconf
+    /// names it, never by a path below the person's home, which the journal
+    /// does not hold (CONTRIBUTING §12d): see [`File`].
+    #[derive(Debug)]
+    pub enum Error {
+        /// A source of a kind dconf has and the portal does not read.
+        #[error("the dconf profile names {0:?}, a kind of database the portal does not read")]
+        Unsupported(String),
+        /// A database's name that is no file's name.
+        #[error("the dconf profile names the database {0:?}, which is no file's name")]
+        Name(String),
+        /// A file that could not be read.
+        #[error("{file} could not be read")]
+        Unreadable {
+            /// The file.
+            file: File,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file larger than [`LARGEST`].
+        #[error("{file} is larger than a dconf file is")]
+        TooLarge {
+            /// The file.
+            file: File,
+        },
+        /// A database that is no GVDB file.
+        #[error("the dconf database {database} is damaged")]
+        Damaged {
+            /// The database, by its source.
+            database: Source,
+            /// Why.
+            #[source]
+            source: gvdb::Error,
+        },
+    }
 }
 
 /// A file of dconf's, as an error names it: a profile the system lays by

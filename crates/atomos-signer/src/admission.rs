@@ -152,38 +152,40 @@ impl Admissions {
     }
 }
 
-/// Why a list of admissions is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// It is larger than any.
-    #[error("a list of {0} bytes, more than the {LARGEST} any is")]
-    Large(usize),
-    /// A line is not a unit and an operation.
-    #[error("line {0} is not a unit and an operation, one space between")]
-    Line(usize),
-    /// A unit is no service's name.
-    #[error("{0:?} is no service's name systemd takes")]
-    Unit(String),
-    /// An operation is none of the signer's.
-    #[error("{0:?} is none of the signer's operations")]
-    Operation(String),
-    /// An operation that makes a key is admitted to another unit than
-    /// Setup's installation unit.
-    #[error(
-        "{unit} is admitted to {operation}, which makes a key: only {INSTALLATION} makes keys, at the installation"
-    )]
-    Create {
-        /// The unit.
-        unit: String,
-        /// The operation.
-        operation: Operation,
-    },
-    /// A line is out of order, or says what one before said.
-    #[error("line {0} is out of order or said twice, which no build writes")]
-    Order(usize),
-    /// The last line has no end.
-    #[error("the last line has no end")]
-    Unterminated,
+atomos_error::error! {
+    /// Why a list of admissions is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// It is larger than any.
+        #[error("a list of {0} bytes, more than the {LARGEST} any is")]
+        Large(usize),
+        /// A line is not a unit and an operation.
+        #[error("line {0} is not a unit and an operation, one space between")]
+        Line(usize),
+        /// A unit is no service's name.
+        #[error("{0:?} is no service's name systemd takes")]
+        Unit(String),
+        /// An operation is none of the signer's.
+        #[error("{0:?} is none of the signer's operations")]
+        Operation(String),
+        /// An operation that makes a key is admitted to another unit than
+        /// Setup's installation unit.
+        #[error(
+            "{unit} is admitted to {operation}, which makes a key: only {INSTALLATION} makes keys, at the installation"
+        )]
+        Create {
+            /// The unit.
+            unit: String,
+            /// The operation.
+            operation: Operation,
+        },
+        /// A line is out of order, or says what one before said.
+        #[error("line {0} is out of order or said twice, which no build writes")]
+        Order(usize),
+        /// The last line has no end.
+        #[error("the last line has no end")]
+        Unterminated,
+    }
 }
 
 #[cfg(test)]

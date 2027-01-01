@@ -17,7 +17,6 @@
 use std::io;
 
 use bytes::{Buf, BufMut, Bytes, BytesMut};
-use thiserror::Error;
 
 use crate::{
     ConnectionId, MAX_CID_SIZE,
@@ -1000,33 +999,35 @@ pub enum LongType {
     ZeroRtt,
 }
 
-/// A packet whose header could not be read: it is dropped (RFC 9000
-/// section 12.2).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Error)]
-pub enum Undecoded {
-    /// Packet uses a QUIC version that is not supported
-    #[error("the packet's QUIC version 0x{version:08x} is not one this endpoint speaks")]
-    UnsupportedVersion {
-        /// Source Connection ID
-        src_cid: ConnectionId,
-        /// Destination Connection ID
-        dst_cid: ConnectionId,
-        /// The version that was unsupported
-        version: u32,
-    },
-    /// The packet header is invalid
-    #[error("the packet's header breaks RFC 9000 section 17: {0}")]
-    InvalidHeader(&'static str),
-    /// The datagram ends inside a packet's header, or before the payload
-    /// its header gives a length.
-    #[error("the datagram ends {at} bytes into a packet, inside its {what}")]
-    Short {
-        /// Where the datagram ends, counted from the packet's first byte:
-        /// the datagram's length for its first packet.
-        at: usize,
-        /// The field of the packet it ends inside.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// A packet whose header could not be read: it is dropped (RFC 9000
+    /// section 12.2).
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Undecoded {
+        /// Packet uses a QUIC version that is not supported
+        #[error("the packet's QUIC version 0x{version:08x} is not one this endpoint speaks")]
+        UnsupportedVersion {
+            /// Source Connection ID
+            src_cid: ConnectionId,
+            /// Destination Connection ID
+            dst_cid: ConnectionId,
+            /// The version that was unsupported
+            version: u32,
+        },
+        /// The packet header is invalid
+        #[error("the packet's header breaks RFC 9000 section 17: {0}")]
+        InvalidHeader(&'static str),
+        /// The datagram ends inside a packet's header, or before the payload
+        /// its header gives a length.
+        #[error("the datagram ends {at} bytes into a packet, inside its {what}")]
+        Short {
+            /// Where the datagram ends, counted from the packet's first byte:
+            /// the datagram's length for its first packet.
+            at: usize,
+            /// The field of the packet it ends inside.
+            what: &'static str,
+        },
+    }
 }
 
 /// The bit of a first byte that says a header is long (RFC 9000 section

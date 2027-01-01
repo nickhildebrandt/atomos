@@ -231,92 +231,94 @@ pub struct Piece<'a> {
     pub bytes: Cow<'a, [u8]>,
 }
 
-/// Why a filesystem could not be written.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A name that FAT cannot hold without inventing something.
-    #[error(
-        "{name:?} in {path:?} is not a name this writer will put on a FAT filesystem: {why}. \
-         Firmware looks for an exact path, and a name that was quietly shortened is a machine \
-         that does not boot"
-    )]
-    Name {
-        /// The whole path.
-        path: String,
-        /// The component that is wrong.
-        name: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a filesystem could not be written.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// A name that FAT cannot hold without inventing something.
+        #[error(
+            "{name:?} in {path:?} is not a name this writer will put on a FAT filesystem: {why}. \
+             Firmware looks for an exact path, and a name that was quietly shortened is a machine \
+             that does not boot"
+        )]
+        Name {
+            /// The whole path.
+            path: String,
+            /// The component that is wrong.
+            name: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// Two files, or a file and a directory, under one name.
-    #[error("{path:?} is asked for twice, or is both a file and a directory")]
-    Twice {
-        /// The path.
-        path: String,
-    },
+        /// Two files, or a file and a directory, under one name.
+        #[error("{path:?} is asked for twice, or is both a file and a directory")]
+        Twice {
+            /// The path.
+            path: String,
+        },
 
-    /// A volume whose count of clusters is not its kind's.
-    #[error(
-        "a volume of {sectors} sector(s) holds {clusters} cluster(s), and {} has {} to {} -- \
-         which is why an EFI partition has a floor rather than being as small as what is on it",
-        kind.word(),
-        kind.fewest_clusters(),
-        kind.most_clusters()
-    )]
-    Clusters {
-        /// The kind asked for, or the one its size gives.
-        kind: Kind,
-        /// How many sectors the volume has.
-        sectors: u32,
-        /// How many clusters that leaves.
-        clusters: u32,
-    },
+        /// A volume whose count of clusters is not its kind's.
+        #[error(
+            "a volume of {sectors} sector(s) holds {clusters} cluster(s), and {} has {} to {} -- \
+             which is why an EFI partition has a floor rather than being as small as what is on it",
+            kind.word(),
+            kind.fewest_clusters(),
+            kind.most_clusters()
+        )]
+        Clusters {
+            /// The kind asked for, or the one its size gives.
+            kind: Kind,
+            /// How many sectors the volume has.
+            sectors: u32,
+            /// How many clusters that leaves.
+            clusters: u32,
+        },
 
-    /// A cluster FAT does not have: no power of two sectors, or larger than
-    /// 32 KiB.
-    #[error(
-        "clusters of {bytes} bytes on sectors of {sector}: FAT's cluster is a power of two \
-         sectors of at most 32 KiB"
-    )]
-    Cluster {
-        /// The cluster asked for.
-        bytes: u32,
-        /// The sector, in bytes.
-        sector: u32,
-    },
+        /// A cluster FAT does not have: no power of two sectors, or larger than
+        /// 32 KiB.
+        #[error(
+            "clusters of {bytes} bytes on sectors of {sector}: FAT's cluster is a power of two \
+             sectors of at most 32 KiB"
+        )]
+        Cluster {
+            /// The cluster asked for.
+            bytes: u32,
+            /// The sector, in bytes.
+            sector: u32,
+        },
 
-    /// The volume is too small for what is on it.
-    #[error(
-        "a volume of {sectors} sector(s) holds {clusters} cluster(s), and what is to go on it \
-         needs {needed}"
-    )]
-    Full {
-        /// How many sectors the volume has.
-        sectors: u32,
-        /// How many clusters that leaves.
-        clusters: u32,
-        /// How many the contents need.
-        needed: u32,
-    },
+        /// The volume is too small for what is on it.
+        #[error(
+            "a volume of {sectors} sector(s) holds {clusters} cluster(s), and what is to go on it \
+             needs {needed}"
+        )]
+        Full {
+            /// How many sectors the volume has.
+            sectors: u32,
+            /// How many clusters that leaves.
+            clusters: u32,
+            /// How many the contents need.
+            needed: u32,
+        },
 
-    /// A directory of more entries than FAT lets one have.
-    #[error(
-        "a directory's names take {entries} entries, and FAT lets a directory have at most 65536"
-    )]
-    Crowded {
-        /// The entries its names take.
-        entries: usize,
-    },
+        /// A directory of more entries than FAT lets one have.
+        #[error(
+            "a directory's names take {entries} entries, and FAT lets a directory have at most 65536"
+        )]
+        Crowded {
+            /// The entries its names take.
+            entries: usize,
+        },
 
-    /// More names in a FAT12 or FAT16 root than its region holds.
-    #[error("the root directory holds {most} entries, and its names take {entries}")]
-    RootFull {
-        /// The entries its names take.
-        entries: usize,
-        /// The most it holds.
-        most: u32,
-    },
+        /// More names in a FAT12 or FAT16 root than its region holds.
+        #[error("the root directory holds {most} entries, and its names take {entries}")]
+        RootFull {
+            /// The entries its names take.
+            entries: usize,
+            /// The most it holds.
+            most: u32,
+        },
+    }
 }
 
 /// How many sectors are kept before the first FAT32 table: thirty-two, the

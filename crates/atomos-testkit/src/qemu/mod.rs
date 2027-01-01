@@ -82,36 +82,38 @@ pub use said::{DAEMON, Said, TRANSCRIPT, Transcript};
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace, workspace_holding};
 
-/// Why a machine could not be stopped as it was asked: by its power button
-/// ([`Machine::power_off`]), or by QEMU's `quit` ([`Machine::quit`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Unstopped {
-    /// QEMU could not be asked.
-    #[error(transparent)]
-    Unasked(#[from] monitor::Error),
-    /// The machine still ran when its time was up.
-    #[error("the machine did not stop within {patience:?} of its power button")]
-    Running {
-        /// How long it had.
-        patience: Duration,
-    },
-    /// QEMU, told to quit, still ran when its time was up.
-    #[error("QEMU did not end within {patience:?} of its quit")]
-    Unended {
-        /// How long it had.
-        patience: Duration,
-    },
-    /// QEMU, told to quit, ended otherwise than with its status 0: it
-    /// failed, killed or aborted, as it read the command or after it, and
-    /// what it was to write to its disks may never have been written.
-    #[error("QEMU, told to quit, ended with {status}")]
-    Failed {
-        /// How it ended.
-        status: std::process::ExitStatus,
-    },
-    /// QEMU's end could not be waited for.
-    #[error("QEMU's end could not be waited for")]
-    Unfollowed(#[from] atomos_syscall_process::Errno),
+atomos_error::error! {
+    /// Why a machine could not be stopped as it was asked: by its power button
+    /// ([`Machine::power_off`]), or by QEMU's `quit` ([`Machine::quit`]).
+    #[derive(Debug)]
+    pub enum Unstopped {
+        /// QEMU could not be asked.
+        #[error(transparent)]
+        Unasked(#[from] monitor::Error),
+        /// The machine still ran when its time was up.
+        #[error("the machine did not stop within {patience:?} of its power button")]
+        Running {
+            /// How long it had.
+            patience: Duration,
+        },
+        /// QEMU, told to quit, still ran when its time was up.
+        #[error("QEMU did not end within {patience:?} of its quit")]
+        Unended {
+            /// How long it had.
+            patience: Duration,
+        },
+        /// QEMU, told to quit, ended otherwise than with its status 0: it
+        /// failed, killed or aborted, as it read the command or after it, and
+        /// what it was to write to its disks may never have been written.
+        #[error("QEMU, told to quit, ended with {status}")]
+        Failed {
+            /// How it ended.
+            status: std::process::ExitStatus,
+        },
+        /// QEMU's end could not be waited for.
+        #[error("QEMU's end could not be waited for")]
+        Unfollowed(#[from] atomos_syscall_process::Errno),
+    }
 }
 
 /// The firmware a machine starts in: Debian's OVMF built for Secure Boot,
@@ -1609,11 +1611,13 @@ impl launch::Waiting for Bounded {
     }
 }
 
-/// How a program overran its bound ([`crate::run::Overrun`]), as a
-/// launch's patience is spent.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-struct Overran(crate::run::Overrun);
+atomos_error::error! {
+    /// How a program overran its bound ([`crate::run::Overrun`]), as a
+    /// launch's patience is spent.
+    #[error("{0}")]
+    #[derive(Debug)]
+    struct Overran(crate::run::Overrun);
+}
 
 /// The TPM of the machine of `workspace`, manufactured as a PC's is
 /// ([`atomos_qemu::tpm`]) the first time and kept there, as the machine's
@@ -1943,21 +1947,23 @@ fn broken_as_said(line: &str, id: &str) -> Result<(), Unplanned> {
     }
 }
 
-/// A claim the daemon said broken without the outcome its breaker plans
-/// ([`broken_as_said`]).
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the daemon said {line:?}: a claim broken is said with the outcome its breaker plans, \
-     `TESTD broke {id} <outcome>`, the outcome one of {words}",
-    words = atomos_test_world::answer::Outcome::ALL
-        .map(atomos_test_world::answer::Outcome::word)
-        .join(", ")
-)]
-struct Unplanned {
-    /// The daemon's line, as it said it.
-    line: String,
-    /// The claim broken.
-    id: String,
+atomos_error::error! {
+    /// A claim the daemon said broken without the outcome its breaker plans
+    /// ([`broken_as_said`]).
+    #[error(
+        "the daemon said {line:?}: a claim broken is said with the outcome its breaker plans, \
+         `TESTD broke {id} <outcome>`, the outcome one of {words}",
+        words = atomos_test_world::answer::Outcome::ALL
+            .map(atomos_test_world::answer::Outcome::word)
+            .join(", ")
+    )]
+    #[derive(Debug, PartialEq, Eq)]
+    struct Unplanned {
+        /// The daemon's line, as it said it.
+        line: String,
+        /// The claim broken.
+        id: String,
+    }
 }
 
 /// The daemon's answer to `woken` in `said`, its line whole.

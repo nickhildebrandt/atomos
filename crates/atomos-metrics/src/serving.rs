@@ -26,21 +26,23 @@ pub const CALL: usize = 4096;
 /// systemd's providers answer an errno.
 pub const SYSTEM: &str = "io.systemd.System";
 
-/// Why a connection ended other than by its reader.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its stream failed.
-    #[error("the connection failed")]
-    Io(#[from] std::io::Error),
-    /// A call longer than [`CALL`].
-    #[error("a call is longer than {CALL} bytes")]
-    Long,
-    /// A message that is no call.
-    #[error("a message is no call")]
-    Message(#[from] atomos_varlink::message::Error),
-    /// A reply where a call was awaited.
-    #[error("a reply came where a call was awaited")]
-    Unexpected,
+atomos_error::error! {
+    /// Why a connection ended other than by its reader.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its stream failed.
+        #[error("the connection failed")]
+        Io(#[from] std::io::Error),
+        /// A call longer than [`CALL`].
+        #[error("a call is longer than {CALL} bytes")]
+        Long,
+        /// A message that is no call.
+        #[error("a message is no call")]
+        Message(#[from] atomos_varlink::message::Error),
+        /// A reply where a call was awaited.
+        #[error("a reply came where a call was awaited")]
+        Unexpected,
+    }
 }
 
 impl atomos_error::Sided for Error {

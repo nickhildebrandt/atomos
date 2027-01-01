@@ -23,7 +23,6 @@ atomos-json = { workspace = true }
 # A TAP test point's YAML diagnostic block, read as YAML 1.2 by atomos's
 # one reader of it.
 atomos-yaml = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The SHA-256 CTRF's own examples are pinned by (decision 0074).

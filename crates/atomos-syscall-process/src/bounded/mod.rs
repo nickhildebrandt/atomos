@@ -30,26 +30,29 @@ use std::path::{Path, PathBuf};
 /// which most of what is read fits in.
 const FIRST: usize = 4096;
 
-/// What a bounded read could not give.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The source holds more than the bound: what it held was read to one
-    /// byte past the bound, and no further.
-    #[error("{} holds more than the {most} bytes it is read to", Shown(.place.as_deref()))]
-    Longer {
-        /// The file read, where it was read by its path.
-        place: Option<PathBuf>,
-        /// The bound.
-        most: u64,
-    },
-    /// The source could not be opened or read.
-    #[error("{} could not be read", Shown(.place.as_deref()))]
-    Unread {
-        /// The file read, where it was read by its path.
-        place: Option<PathBuf>,
-        /// What the system answered.
-        source: io::Error,
-    },
+atomos_error::error! {
+    /// What a bounded read could not give.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The source holds more than the bound: what it held was read to one
+        /// byte past the bound, and no further.
+        #[error("{} holds more than the {most} bytes it is read to", Shown(place.as_deref()))]
+        Longer {
+            /// The file read, where it was read by its path.
+            place: Option<PathBuf>,
+            /// The bound.
+            most: u64,
+        },
+        /// The source could not be opened or read.
+        #[error("{} could not be read", Shown(place.as_deref()))]
+        Unread {
+            /// The file read, where it was read by its path.
+            place: Option<PathBuf>,
+            /// What the system answered.
+            #[source]
+            source: io::Error,
+        },
+    }
 }
 
 impl Error {
@@ -87,19 +90,21 @@ impl From<Error> for io::Error {
     }
 }
 
-/// What a bounded read of text could not give: what [`read`] refuses, or
-/// bytes that are no text.
-#[derive(Debug, thiserror::Error)]
-pub enum Unreadable {
-    /// The bytes could not be read to their bound ([`Error`]).
-    #[error(transparent)]
-    Read(#[from] Error),
-    /// The source held no more than the bound, but is no UTF-8 text.
-    #[error("{} is no UTF-8 text", Shown(.place.as_deref()))]
-    NoText {
-        /// The file read, where it was read by its path.
-        place: Option<PathBuf>,
-    },
+atomos_error::error! {
+    /// What a bounded read of text could not give: what [`read`] refuses, or
+    /// bytes that are no text.
+    #[derive(Debug)]
+    pub enum Unreadable {
+        /// The bytes could not be read to their bound ([`Error`]).
+        #[error(transparent)]
+        Read(#[from] Error),
+        /// The source held no more than the bound, but is no UTF-8 text.
+        #[error("{} is no UTF-8 text", Shown(place.as_deref()))]
+        NoText {
+            /// The file read, where it was read by its path.
+            place: Option<PathBuf>,
+        },
+    }
 }
 
 impl Unreadable {

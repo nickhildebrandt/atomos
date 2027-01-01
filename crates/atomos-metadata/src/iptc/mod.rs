@@ -18,81 +18,83 @@ mod text;
 
 pub mod resources;
 
-/// What breaks the reading or the writing of a stream or a section of
-/// image resources, and where.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A byte where a dataset must start that is not the tag marker, and
-    /// not zero padding running to the end.
-    #[error("the byte at {at} is no IIM tag marker")]
-    Marker {
-        /// The byte's offset.
-        at: usize,
-    },
-    /// A dataset whose header, length or value runs past the end.
-    #[error("the IIM dataset at byte {at} runs past the end")]
-    Dataset {
-        /// The offset of its tag marker.
-        at: usize,
-    },
-    /// An extended dataset whose length is held in no bytes, or in more
-    /// than eight.
-    #[error("the IIM dataset at byte {at} holds its length in {count} bytes, outside 1 to 8")]
-    LengthCount {
-        /// The offset of its tag marker.
-        at: usize,
-        /// The count of bytes it gives.
-        count: u16,
-    },
-    /// A value longer than IIM 4.2 allows its dataset, which is refused
-    /// rather than cut.
-    #[error(
-        "the IIM dataset {record}:{number:02} ({name}) would hold {length} bytes, past its maximum of {maximum}"
-    )]
-    Long {
-        /// The dataset's record.
-        record: u8,
-        /// The dataset's number.
-        number: u8,
-        /// The dataset's name in IIM 4.2.
-        name: &'static str,
-        /// The value's length in bytes.
-        length: usize,
-        /// The most bytes IIM 4.2 allows it.
-        maximum: usize,
-    },
-    /// An image resource block whose signature is none of
-    /// [`resources::SIGNATURES`].
-    #[error("the image resource at byte {at} has no signature known")]
-    Signature {
-        /// The block's offset.
-        at: usize,
-    },
-    /// An image resource block whose name, size or data runs past the end.
-    #[error("the image resource at byte {at} runs past the end")]
-    Resource {
-        /// The block's offset.
-        at: usize,
-    },
-    /// A resource name longer than a Pascal string's 255 bytes.
-    #[error(
-        "the image resource {id:#06x} has a name of {length} bytes, past a Pascal string's 255"
-    )]
-    Name {
-        /// The resource's id.
-        id: u16,
-        /// The name's length in bytes.
-        length: usize,
-    },
-    /// Resource data longer than its four-byte size can say.
-    #[error("the image resource {id:#06x} has more data than four bytes count")]
-    Size {
-        /// The resource's id.
-        id: u16,
-    },
-    /// The cryptography library refused to compute MD5, in its words.
-    #[error("the MD5 digest of the IIM was refused: {0}")]
-    Digest(String),
+atomos_error::error! {
+    /// What breaks the reading or the writing of a stream or a section of
+    /// image resources, and where.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A byte where a dataset must start that is not the tag marker, and
+        /// not zero padding running to the end.
+        #[error("the byte at {at} is no IIM tag marker")]
+        Marker {
+            /// The byte's offset.
+            at: usize,
+        },
+        /// A dataset whose header, length or value runs past the end.
+        #[error("the IIM dataset at byte {at} runs past the end")]
+        Dataset {
+            /// The offset of its tag marker.
+            at: usize,
+        },
+        /// An extended dataset whose length is held in no bytes, or in more
+        /// than eight.
+        #[error("the IIM dataset at byte {at} holds its length in {count} bytes, outside 1 to 8")]
+        LengthCount {
+            /// The offset of its tag marker.
+            at: usize,
+            /// The count of bytes it gives.
+            count: u16,
+        },
+        /// A value longer than IIM 4.2 allows its dataset, which is refused
+        /// rather than cut.
+        #[error(
+            "the IIM dataset {record}:{number:02} ({name}) would hold {length} bytes, past its maximum of {maximum}"
+        )]
+        Long {
+            /// The dataset's record.
+            record: u8,
+            /// The dataset's number.
+            number: u8,
+            /// The dataset's name in IIM 4.2.
+            name: &'static str,
+            /// The value's length in bytes.
+            length: usize,
+            /// The most bytes IIM 4.2 allows it.
+            maximum: usize,
+        },
+        /// An image resource block whose signature is none of
+        /// [`resources::SIGNATURES`].
+        #[error("the image resource at byte {at} has no signature known")]
+        Signature {
+            /// The block's offset.
+            at: usize,
+        },
+        /// An image resource block whose name, size or data runs past the end.
+        #[error("the image resource at byte {at} runs past the end")]
+        Resource {
+            /// The block's offset.
+            at: usize,
+        },
+        /// A resource name longer than a Pascal string's 255 bytes.
+        #[error(
+            "the image resource {id:#06x} has a name of {length} bytes, past a Pascal string's 255"
+        )]
+        Name {
+            /// The resource's id.
+            id: u16,
+            /// The name's length in bytes.
+            length: usize,
+        },
+        /// Resource data longer than its four-byte size can say.
+        #[error("the image resource {id:#06x} has more data than four bytes count")]
+        Size {
+            /// The resource's id.
+            id: u16,
+        },
+        /// The cryptography library refused to compute MD5, in its words.
+        #[error("the MD5 digest of the IIM was refused: {0}")]
+        Digest(String),
+    }
 }
 
 /// Which dataset: its record (1 the envelope, 2 the application record)

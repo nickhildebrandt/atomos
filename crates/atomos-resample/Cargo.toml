@@ -15,7 +15,7 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The workspace's one seeded stream, which a raster's pixels are drawn

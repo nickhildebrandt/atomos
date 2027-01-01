@@ -166,22 +166,24 @@ impl Socket {
     }
 }
 
-/// What came from the kernel, or did not, that is no answer to a request.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A datagram longer than the room it was read into.
-    #[error("a socket diagnostics datagram of {0} bytes, longer than the room it was read into")]
-    Cut(usize),
-    /// Nothing more came, and the answer had not ended.
-    #[error("the answer to socket diagnostics request {0} ended without its end")]
-    Unended(u32),
-    /// The listener the diagnostics were proven by is not found listening:
-    /// a kernel without TCP's diagnostics, or no listener there.
-    #[error(
-        "the kernel's socket diagnostics do not find {0} listening: no TCP diagnostics \
-         (tcp_diag), or nothing listens there"
-    )]
-    Unproven(SocketAddr),
+atomos_error::error! {
+    /// What came from the kernel, or did not, that is no answer to a request.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A datagram longer than the room it was read into.
+        #[error("a socket diagnostics datagram of {0} bytes, longer than the room it was read into")]
+        Cut(usize),
+        /// Nothing more came, and the answer had not ended.
+        #[error("the answer to socket diagnostics request {0} ended without its end")]
+        Unended(u32),
+        /// The listener the diagnostics were proven by is not found listening:
+        /// a kernel without TCP's diagnostics, or no listener there.
+        #[error(
+            "the kernel's socket diagnostics do not find {0} listening: no TCP diagnostics \
+             (tcp_diag), or nothing listens there"
+        )]
+        Unproven(SocketAddr),
+    }
 }
 
 /// The sockets of `transport` bound to `port` in this process's network

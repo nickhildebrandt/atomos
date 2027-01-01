@@ -44,35 +44,39 @@ impl std::fmt::Debug for CollectionKey {
     }
 }
 
-/// Why a generation of a collection's key was not made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// No key could be drawn.
-    #[error("no collection key could be drawn")]
-    Drawn(#[source] random::Unmade),
-    /// A recipient the roster names is no device it knows.
-    #[error("the roster names {device} as a recipient and knows no such device")]
-    Unknown {
-        /// The device.
-        device: DeviceId,
-    },
-    /// A wrap or the commitment could not be made.
-    #[error("the collection key could not be wrapped")]
-    Wrapped(#[source] Refused),
+atomos_error::error! {
+    /// Why a generation of a collection's key was not made.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// No key could be drawn.
+        #[error("no collection key could be drawn")]
+        Drawn(#[source] random::Unmade),
+        /// A recipient the roster names is no device it knows.
+        #[error("the roster names {device} as a recipient and knows no such device")]
+        Unknown {
+            /// The device.
+            device: DeviceId,
+        },
+        /// A wrap or the commitment could not be made.
+        #[error("the collection key could not be wrapped")]
+        Wrapped(#[source] Refused),
+    }
 }
 
-/// Why a device holds no key of a generation's entry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unopened {
-    /// The entry holds no wrap to the device.
-    #[error("the generation's key is wrapped to every recipient but this device")]
-    NotWrapped,
-    /// Its wrap does not open for the device.
-    #[error("the generation's wrap to this device does not open")]
-    Shut,
-    /// The key it opened is not the one the entry commits to.
-    #[error("the key this device opened is not the one the generation commits to")]
-    Uncommitted,
+atomos_error::error! {
+    /// Why a device holds no key of a generation's entry.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unopened {
+        /// The entry holds no wrap to the device.
+        #[error("the generation's key is wrapped to every recipient but this device")]
+        NotWrapped,
+        /// Its wrap does not open for the device.
+        #[error("the generation's wrap to this device does not open")]
+        Shut,
+        /// The key it opened is not the one the entry commits to.
+        #[error("the key this device opened is not the one the generation commits to")]
+        Uncommitted,
+    }
 }
 
 impl CollectionKey {

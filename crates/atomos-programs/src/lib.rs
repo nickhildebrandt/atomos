@@ -85,7 +85,7 @@
 //!
 //! The crate depends on nothing but two leaves: the namespace, on nothing,
 //! which an app's identifier in the table is built from (decision 0319),
-//! and the one reader of command lines, on thiserror alone, by which the
+//! and the one reader of command lines, on atomos-error alone, by which the
 //! build's words are read -- so that every program may link it -- the
 //! atomos Desktop's GPL crates too (CONTRIBUTING §11: an Apache crate may be
 //! combined into a GPL work).

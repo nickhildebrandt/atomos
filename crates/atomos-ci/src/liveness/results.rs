@@ -246,18 +246,20 @@ pub struct Landed {
     pub at: Timestamp,
 }
 
-/// Why the line of the watch's checkout could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unlined {
-    /// Git could not be asked.
-    #[error("git could not be asked for the first-parent line of HEAD")]
-    Git(#[source] atomos_syscall_process::supervision::Error),
-    /// Git refused.
-    #[error("git refused to say the first-parent line of HEAD: {0}")]
-    Refused(String),
-    /// An entry that is no commit's name and time: it, as Git said it.
-    #[error("{0:?} is no commit's name and time")]
-    Entry(String),
+atomos_error::error! {
+    /// Why the line of the watch's checkout could not be read.
+    #[derive(Debug)]
+    pub enum Unlined {
+        /// Git could not be asked.
+        #[error("git could not be asked for the first-parent line of HEAD")]
+        Git(#[source] atomos_syscall_process::supervision::Error),
+        /// Git refused.
+        #[error("git refused to say the first-parent line of HEAD: {0}")]
+        Refused(String),
+        /// An entry that is no commit's name and time: it, as Git said it.
+        #[error("{0:?} is no commit's name and time")]
+        Entry(String),
+    }
 }
 
 /// The line `git log --first-parent --format='%H %ct'` says: a commit's

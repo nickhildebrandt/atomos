@@ -305,47 +305,52 @@ pub struct Manner {
     pub silent: bool,
 }
 
-/// Why a device could not be stood up, or not moved, given another key or
-/// its port kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Unstarted {
-    /// No key or certificate could be made for its name.
-    #[error("no key or certificate could be made for {name}")]
-    Uncertified {
-        /// The name it was to be certified for.
-        name: String,
-        /// What the policy's server said.
-        source: tls::Error,
-    },
-    /// Its address could not be listened on.
-    #[error("{address} could not be listened on")]
-    Unbound {
-        /// The address it was told.
-        address: SocketAddr,
-        /// What the kernel said.
-        source: std::io::Error,
-    },
-    /// It is served over IPP over USB, which is at no address.
-    #[error("a device on IPP over USB is at no address, so not at {address} either")]
-    OverUsb {
-        /// The address it was told.
-        address: SocketAddr,
-    },
-    /// It speaks no TLS -- plain HTTP, or IPP over USB -- so it presents no
-    /// key, and no other in its place.
-    #[error("a device that speaks no TLS presents no key, so no other either")]
-    Plain,
-    /// Its port could not be kept once it was gone ([`port::Kept`]).
-    #[error("the port of {address} could not be kept")]
-    Unkept {
-        /// Where it listened.
-        address: SocketAddr,
-        /// What the kernel said.
-        source: std::io::Error,
-    },
-    /// It is served over IPP over USB, which has no port to keep.
-    #[error("a device on IPP over USB has no port to keep")]
-    Portless,
+atomos_error::error! {
+    /// Why a device could not be stood up, or not moved, given another key or
+    /// its port kept.
+    #[derive(Debug)]
+    pub enum Unstarted {
+        /// No key or certificate could be made for its name.
+        #[error("no key or certificate could be made for {name}")]
+        Uncertified {
+            /// The name it was to be certified for.
+            name: String,
+            /// What the policy's server said.
+            #[source]
+            source: tls::Error,
+        },
+        /// Its address could not be listened on.
+        #[error("{address} could not be listened on")]
+        Unbound {
+            /// The address it was told.
+            address: SocketAddr,
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It is served over IPP over USB, which is at no address.
+        #[error("a device on IPP over USB is at no address, so not at {address} either")]
+        OverUsb {
+            /// The address it was told.
+            address: SocketAddr,
+        },
+        /// It speaks no TLS -- plain HTTP, or IPP over USB -- so it presents no
+        /// key, and no other in its place.
+        #[error("a device that speaks no TLS presents no key, so no other either")]
+        Plain,
+        /// Its port could not be kept once it was gone ([`port::Kept`]).
+        #[error("the port of {address} could not be kept")]
+        Unkept {
+            /// Where it listened.
+            address: SocketAddr,
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It is served over IPP over USB, which has no port to keep.
+        #[error("a device on IPP over USB has no port to keep")]
+        Portless,
+    }
 }
 
 impl Unstarted {
@@ -729,28 +734,30 @@ impl<S> Log<S> {
     }
 }
 
-/// No request beyond those already read came within a log's wait
-/// ([`Log::after`]), and the device still stands: what was waited for, and
-/// what came instead.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "no request beyond the first {beyond} came within {} ms; heard: {}; refused by the server \
-     itself: {}",
-    .within.as_millis(),
-    listed(.heard),
-    listed(.refused)
-)]
-pub struct Unheard {
-    /// The requests read before the wait.
-    pub beyond: usize,
-    /// How long it waited.
-    pub within: Duration,
-    /// Every request the device heard, as [`DeviceServer::requests`] says
-    /// them.
-    pub heard: Vec<String>,
-    /// Every request its server refused itself, as
-    /// [`DeviceServer::refused`] says them.
-    pub refused: Vec<String>,
+atomos_error::error! {
+    /// No request beyond those already read came within a log's wait
+    /// ([`Log::after`]), and the device still stands: what was waited for, and
+    /// what came instead.
+    #[error(
+        "no request beyond the first {beyond} came within {} ms; heard: {}; refused by the server \
+         itself: {}",
+        within.as_millis(),
+        listed(heard),
+        listed(refused)
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unheard {
+        /// The requests read before the wait.
+        pub beyond: usize,
+        /// How long it waited.
+        pub within: Duration,
+        /// Every request the device heard, as [`DeviceServer::requests`] says
+        /// them.
+        pub heard: Vec<String>,
+        /// Every request its server refused itself, as
+        /// [`DeviceServer::refused`] says them.
+        pub refused: Vec<String>,
+    }
 }
 
 /// The requests `all` names, one after another, or that there were none.

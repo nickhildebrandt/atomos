@@ -15,11 +15,11 @@ domain = "build"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The typed model of the policy atomos writes, which the compiler takes
 # and whose values the base is, its one CIL text the base's golden and
 # secilc's input (D-20261229-2247; roadmap M4.311).
 atomos-selinux-policy = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The line kernel's release, whose classes and initial security
@@ -28,8 +28,6 @@ atomos-base-line = { workspace = true }
 # The SHA-256 of the text the oracle was handed, by the one cryptography
 # library, and written as hexadecimal by the one codec.
 atomos-cryptography = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 atomos-hexadecimal = { workspace = true }
 # The cases handed to the oracle and the base's print held as goldens,
 # blessed by ATOMOS_BLESS=1 alone (§5d rule 32), and the configuration

@@ -139,17 +139,19 @@ pub struct Process {
     pub arguments: Vec<String>,
 }
 
-/// Why what the kernel said of a process could not be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// The status is longer than [`MAX_STATUS`].
-    #[error("the process's status is longer than {MAX_STATUS} bytes")]
-    TooLong,
-    /// The status has no `Uid:` line of four user IDs, as the one reader
-    /// of a process's users reads it (`atomos_peer::status`): the line
-    /// missing, or not as the kernel writes it.
-    #[error("the process's status names no user")]
-    NoUser(#[from] atomos_peer::status::Error),
+atomos_error::error! {
+    /// Why what the kernel said of a process could not be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// The status is longer than [`MAX_STATUS`].
+        #[error("the process's status is longer than {MAX_STATUS} bytes")]
+        TooLong,
+        /// The status has no `Uid:` line of four user IDs, as the one reader
+        /// of a process's users reads it (`atomos_peer::status`): the line
+        /// missing, or not as the kernel writes it.
+        #[error("the process's status names no user")]
+        NoUser(#[from] atomos_peer::status::Error),
+    }
 }
 
 /// What of the arguments `start`, the first [`MAX_ARGUMENTS`] bytes of

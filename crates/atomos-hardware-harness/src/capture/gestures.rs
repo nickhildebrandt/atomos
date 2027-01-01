@@ -425,15 +425,17 @@ fn wall_microseconds() -> i64 {
         })
 }
 
-/// Why a node's stream ended before the recording did.
-#[derive(Debug, thiserror::Error)]
-pub enum Ended {
-    /// A read found the node at its end.
-    #[error("the node is at its end")]
-    AtItsEnd,
-    /// A read was refused: the device gone, or the node no device's.
-    #[error("a read was refused")]
-    Refused(#[source] Errno),
+atomos_error::error! {
+    /// Why a node's stream ended before the recording did.
+    #[derive(Debug)]
+    pub enum Ended {
+        /// A read found the node at its end.
+        #[error("the node is at its end")]
+        AtItsEnd,
+        /// A read was refused: the device gone, or the node no device's.
+        #[error("a read was refused")]
+        Refused(#[source] Errno),
+    }
 }
 
 /// What a read of a node that returned `read` makes of its stream: the

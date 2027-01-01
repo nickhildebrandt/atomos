@@ -160,248 +160,250 @@ pub struct Object {
 /// The section LLVM keeps a program's coverage counters in, on ELF.
 pub const COUNTERS: &str = "__llvm_prf_cnts";
 
-/// Why bytes are not a program or a library for this machine that this
-/// can read: each a sentence about "it", for a message that names the
-/// file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer bytes than ELF's identification.
-    #[error("it is too short to be a binary")]
-    Short,
-    /// No ELF magic.
-    #[error("it is not an ELF binary")]
-    NotElf,
-    /// A 32-bit binary.
-    #[error("it is not a 64-bit binary")]
-    Not64Bit,
-    /// A big-endian binary.
-    #[error("it is not a little-endian binary")]
-    BigEndian,
-    /// A relocatable object file, which the loader loads not ([`read`] and
-    /// every reader of a program or a library).
-    #[error("it is not a program: an object file")]
-    NotProgram,
-    /// A core dump, or a file of another type, which no reader of this
-    /// crate reads.
-    #[error("it is not an object file, a program or a library: a core dump, or of another type")]
-    NotObject,
-    /// The file is shorter than its file header's 64 bytes, whatever the
-    /// class or machine of what it holds of one.
-    #[error("its header stops in the middle")]
-    HeaderCut,
-    /// A binary for another machine.
-    #[error("it is not a binary for x86-64")]
-    NotX86_64,
-    /// Of another type than a relocatable object file ([`relocatable`]).
-    #[error("it is not a relocatable object file")]
-    NotRelocatable,
-    /// Of another version of ELF than its one, `EV_CURRENT` (1), in its
-    /// identification or its header ([`relocatable`]).
-    #[error("it is not of ELF's version 1")]
-    NotCurrentVersion,
-    /// For another machine than the one asked for ([`relocatable`]).
-    #[error("it is not for the machine asked for")]
-    OtherMachine,
-    /// The program headers point past the file.
-    #[error("its program headers are outside the file")]
-    HeadersOutside,
-    /// Program headers of another size than ELF64's, which neither the
-    /// kernel nor the loader reads.
-    #[error("its program headers are not 56 bytes each")]
-    HeaderSize,
-    /// The interpreter's name points past the file.
-    #[error("its interpreter's name is outside the file")]
-    InterpreterOutside,
-    /// The interpreter is named by a relative path, or not in UTF-8.
-    #[error("its interpreter is not named by an absolute path")]
-    InterpreterRelative,
-    /// The dynamic section points past the file.
-    #[error("its dynamic section is outside the file")]
-    DynamicOutside,
-    /// Names are asked for, and no table holds them.
-    #[error("it names libraries, versions or symbols and has no table of their names")]
-    NamesMissing,
-    /// The table of names is in no segment that is loaded.
-    #[error("its table of names is in no segment it loads")]
-    NamesUnloaded,
-    /// The table of names points past the file.
-    #[error("its table of names is outside the file")]
-    NamesOutside,
-    /// A library, its own name or a directory it searches is not named by
-    /// a name its table holds, or a library or its own name by something
-    /// that is not a file's name.
-    #[error("a library it needs, its own name or a directory it searches is not named properly")]
-    LibraryUnnamed,
-    /// The section headers point past the file ([`section()`],
-    /// [`measured`], [`comments`]).
-    #[error("its section headers are outside the file")]
-    SectionsOutside,
-    /// The names of its sections point past the file ([`section()`],
-    /// [`measured`], [`comments`]).
-    #[error("the names of its sections are outside the file")]
-    SectionNamesOutside,
-    /// Section headers of another size than ELF64's ([`section()`],
-    /// [`measured`], [`comments`]).
-    #[error("its section headers are not 64 bytes each")]
-    SectionHeaderSize,
-    /// Section headers that place a dynamic table elsewhere than its
-    /// program headers do ([`interface()`]): a linker, which reads the
-    /// first, and this reader, which reads the second, would read two
-    /// interfaces of it.
-    #[error(
-        "its section headers place its dynamic section, symbols, names or versions elsewhere than \
-         its program headers do"
-    )]
-    ViewsApart,
-    /// The section asked for, or of an object read whole a section,
-    /// says its bytes lie past the file ([`section()`], [`relocatable`]).
-    #[error("the bytes of a section of it are outside the file")]
-    SectionOutside,
-    /// The property note points past the file ([`hardening`]).
-    #[error("its property note is outside the file")]
-    PropertiesOutside,
-    /// The property note says a length past its own end ([`hardening`]).
-    #[error("its property note stops in the middle")]
-    PropertiesCut,
-    /// A segment of notes points past the file ([`dlopen()`]).
-    #[error("its notes are outside the file")]
-    NotesOutside,
-    /// A note says a length past its segment's end ([`dlopen()`]).
-    #[error("a note of it stops in the middle")]
-    NotesCut,
-    /// A dlopen note's description is no list of libraries ([`dlopen()`]).
-    #[error("its dlopen note is no list of libraries")]
-    DlopenMalformed(#[source] Malformed),
-    /// Symbols of another size than ELF64's ([`symbols()`]).
-    #[error("its symbols are not 24 bytes each")]
-    SymbolSize,
-    /// A symbol table without a hash table, which alone says how many
-    /// symbols it holds ([`symbols()`]).
-    #[error("it has symbols and no hash table that counts them")]
-    SymbolsUncounted,
-    /// The hash table is outside what it loads ([`symbols()`]).
-    #[error("its hash table is outside what it loads")]
-    HashOutside,
-    /// The symbol table is outside what it loads ([`symbols()`]).
-    #[error("its symbol table is outside what it loads")]
-    SymbolsOutside,
-    /// A symbol or a version without a name its table holds
-    /// ([`symbols()`]).
-    #[error("a symbol or a version of it has no name its table holds")]
-    SymbolUnnamed,
-    /// The tables of versions are outside what it loads ([`symbols()`]).
-    #[error("its tables of versions are outside what it loads")]
-    VersionsOutside,
-    /// A symbol names a version its tables do not hold ([`symbols()`]).
-    #[error("a symbol of it names a version its tables do not hold")]
-    VersionUnknown,
-    /// Its `.comment` section points past the file ([`comments`]).
-    #[error("its comment section is outside the file")]
-    CommentOutside,
-    /// A string of its `.comment` section is not UTF-8 ([`comments`]).
-    #[error("its comment section holds a string that is not UTF-8")]
-    CommentNotText,
-    /// Its debugging information cannot be read whole ([`variadic()`]).
-    #[error("its debugging information cannot be read")]
-    Debug(#[source] Unread),
-    /// A section of its debugging information is compressed
-    /// (`SHF_COMPRESSED`), which [`variadic()`] does not read.
-    #[error("its debugging information is compressed")]
-    DebugCompressed,
-    /// A relocation of an object's debugging information cannot be
-    /// applied ([`variadic()`]).
-    #[error("a relocation of its debugging information cannot be applied")]
-    DebugRelocation,
-    /// Two sections of one name of the debugging information
-    /// [`variadic()`] reads, one of which would stand for the other.
-    #[error("its debugging information has two sections of one name")]
-    DebugTwice,
-    /// Code that no debugging information describes, whose variadic
-    /// functions [`variadic()`] cannot tell.
-    #[error("it has code that no debugging information describes")]
-    Undescribed,
-    /// Its section `.go.buildinfo` does not begin with Go's magic
-    /// ([`go_build`]).
-    #[error("its Go build information does not begin with Go's magic")]
-    GoMagic,
-    /// Its Go build information ends before its header of 32 bytes does
-    /// ([`go_build`]).
-    #[error("its Go build information's header stops in the middle")]
-    GoHeaderCut,
-    /// Its Go build information is of the form Go wrote before 1.18, two
-    /// pointers into the program's data, which this reader does not follow
-    /// ([`go_build`]).
-    #[error(
-        "its Go build information is of a Go before 1.18, whose build information lies behind \
-         pointers, which this reader does not follow"
-    )]
-    GoPointers,
-    /// A length in its Go build information says more bytes than the
-    /// section holds after it, or its own bytes end before it does
-    /// ([`go_build`]).
-    #[error("a length in its Go build information runs past the section")]
-    GoLengthOutside,
-    /// A length in its Go build information is past 64 bits ([`go_build`]).
-    #[error("a length in its Go build information is past 64 bits")]
-    GoLengthOverflow,
-    /// Its Go build information names no Go release ([`go_build`]).
-    #[error("its Go build information names no Go release")]
-    GoVersionMissing,
-    /// The Go release its build information names is not UTF-8
-    /// ([`go_build`]).
-    #[error("the Go release its build information names is not UTF-8")]
-    GoVersionNotText,
-    /// The module lines of its Go build information are not UTF-8
-    /// ([`go_build`]).
-    #[error("the module lines of its Go build information are not UTF-8")]
-    GoModulesNotText,
-    /// A module line of its Go build information is none Go writes
-    /// ([`go_build`]).
-    #[error("line {line} of its Go build information is none Go writes")]
-    GoLineUnknown {
-        /// The line's number, the first 1.
-        line: usize,
-    },
-    /// A replacement in its Go build information follows no line of a
-    /// module, `mod` or `dep`, it could replace ([`go_build`]).
-    #[error(
-        "line {line} of its Go build information replaces no module: no mod or dep line is just \
-         before it"
-    )]
-    GoReplacementAlone {
-        /// The line's number, the first 1.
-        line: usize,
-    },
-    /// A setting of its Go build information is no `key=value` Go writes,
-    /// a key or a value quoted as Go quotes a string ([`go_build`],
-    /// [`go::read_listed`]).
-    #[error(
-        "line {line} of its Go build information holds a setting that is no KEY=VALUE Go \
-         writes, a key or value quoted as Go quotes a string"
-    )]
-    GoSettingUnread {
-        /// The line's number, the first 1.
-        line: usize,
-    },
-    /// A line of what `go version -m` lists, without a tab before it, is
-    /// no program's own line, `<file>: <its Go>` ([`go::read_listed`]).
-    #[error("line {line} of the Go programs listed is no program's line, <file>: <its Go>")]
-    GoListedProgram {
-        /// The line's number, the first 1.
-        line: usize,
-    },
-    /// A module line of what `go version -m` lists comes before any
-    /// program's own line ([`go::read_listed`]).
-    #[error("line {line} of the Go programs listed is a module line before its program's line")]
-    GoListedBefore {
-        /// The line's number, the first 1.
-        line: usize,
-    },
-    /// The segment a program without the section `.go.buildinfo` is
-    /// searched for Go's build information in lies past the file
-    /// ([`go_build`]).
-    #[error("its segment of data, where Go's build information lies, is outside the file")]
-    GoSegmentOutside,
+atomos_error::error! {
+    /// Why bytes are not a program or a library for this machine that this
+    /// can read: each a sentence about "it", for a message that names the
+    /// file.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer bytes than ELF's identification.
+        #[error("it is too short to be a binary")]
+        Short,
+        /// No ELF magic.
+        #[error("it is not an ELF binary")]
+        NotElf,
+        /// A 32-bit binary.
+        #[error("it is not a 64-bit binary")]
+        Not64Bit,
+        /// A big-endian binary.
+        #[error("it is not a little-endian binary")]
+        BigEndian,
+        /// A relocatable object file, which the loader loads not ([`read`] and
+        /// every reader of a program or a library).
+        #[error("it is not a program: an object file")]
+        NotProgram,
+        /// A core dump, or a file of another type, which no reader of this
+        /// crate reads.
+        #[error("it is not an object file, a program or a library: a core dump, or of another type")]
+        NotObject,
+        /// The file is shorter than its file header's 64 bytes, whatever the
+        /// class or machine of what it holds of one.
+        #[error("its header stops in the middle")]
+        HeaderCut,
+        /// A binary for another machine.
+        #[error("it is not a binary for x86-64")]
+        NotX86_64,
+        /// Of another type than a relocatable object file ([`relocatable`]).
+        #[error("it is not a relocatable object file")]
+        NotRelocatable,
+        /// Of another version of ELF than its one, `EV_CURRENT` (1), in its
+        /// identification or its header ([`relocatable`]).
+        #[error("it is not of ELF's version 1")]
+        NotCurrentVersion,
+        /// For another machine than the one asked for ([`relocatable`]).
+        #[error("it is not for the machine asked for")]
+        OtherMachine,
+        /// The program headers point past the file.
+        #[error("its program headers are outside the file")]
+        HeadersOutside,
+        /// Program headers of another size than ELF64's, which neither the
+        /// kernel nor the loader reads.
+        #[error("its program headers are not 56 bytes each")]
+        HeaderSize,
+        /// The interpreter's name points past the file.
+        #[error("its interpreter's name is outside the file")]
+        InterpreterOutside,
+        /// The interpreter is named by a relative path, or not in UTF-8.
+        #[error("its interpreter is not named by an absolute path")]
+        InterpreterRelative,
+        /// The dynamic section points past the file.
+        #[error("its dynamic section is outside the file")]
+        DynamicOutside,
+        /// Names are asked for, and no table holds them.
+        #[error("it names libraries, versions or symbols and has no table of their names")]
+        NamesMissing,
+        /// The table of names is in no segment that is loaded.
+        #[error("its table of names is in no segment it loads")]
+        NamesUnloaded,
+        /// The table of names points past the file.
+        #[error("its table of names is outside the file")]
+        NamesOutside,
+        /// A library, its own name or a directory it searches is not named by
+        /// a name its table holds, or a library or its own name by something
+        /// that is not a file's name.
+        #[error("a library it needs, its own name or a directory it searches is not named properly")]
+        LibraryUnnamed,
+        /// The section headers point past the file ([`section()`],
+        /// [`measured`], [`comments`]).
+        #[error("its section headers are outside the file")]
+        SectionsOutside,
+        /// The names of its sections point past the file ([`section()`],
+        /// [`measured`], [`comments`]).
+        #[error("the names of its sections are outside the file")]
+        SectionNamesOutside,
+        /// Section headers of another size than ELF64's ([`section()`],
+        /// [`measured`], [`comments`]).
+        #[error("its section headers are not 64 bytes each")]
+        SectionHeaderSize,
+        /// Section headers that place a dynamic table elsewhere than its
+        /// program headers do ([`interface()`]): a linker, which reads the
+        /// first, and this reader, which reads the second, would read two
+        /// interfaces of it.
+        #[error(
+            "its section headers place its dynamic section, symbols, names or versions elsewhere than \
+             its program headers do"
+        )]
+        ViewsApart,
+        /// The section asked for, or of an object read whole a section,
+        /// says its bytes lie past the file ([`section()`], [`relocatable`]).
+        #[error("the bytes of a section of it are outside the file")]
+        SectionOutside,
+        /// The property note points past the file ([`hardening`]).
+        #[error("its property note is outside the file")]
+        PropertiesOutside,
+        /// The property note says a length past its own end ([`hardening`]).
+        #[error("its property note stops in the middle")]
+        PropertiesCut,
+        /// A segment of notes points past the file ([`dlopen()`]).
+        #[error("its notes are outside the file")]
+        NotesOutside,
+        /// A note says a length past its segment's end ([`dlopen()`]).
+        #[error("a note of it stops in the middle")]
+        NotesCut,
+        /// A dlopen note's description is no list of libraries ([`dlopen()`]).
+        #[error("its dlopen note is no list of libraries")]
+        DlopenMalformed(#[source] Malformed),
+        /// Symbols of another size than ELF64's ([`symbols()`]).
+        #[error("its symbols are not 24 bytes each")]
+        SymbolSize,
+        /// A symbol table without a hash table, which alone says how many
+        /// symbols it holds ([`symbols()`]).
+        #[error("it has symbols and no hash table that counts them")]
+        SymbolsUncounted,
+        /// The hash table is outside what it loads ([`symbols()`]).
+        #[error("its hash table is outside what it loads")]
+        HashOutside,
+        /// The symbol table is outside what it loads ([`symbols()`]).
+        #[error("its symbol table is outside what it loads")]
+        SymbolsOutside,
+        /// A symbol or a version without a name its table holds
+        /// ([`symbols()`]).
+        #[error("a symbol or a version of it has no name its table holds")]
+        SymbolUnnamed,
+        /// The tables of versions are outside what it loads ([`symbols()`]).
+        #[error("its tables of versions are outside what it loads")]
+        VersionsOutside,
+        /// A symbol names a version its tables do not hold ([`symbols()`]).
+        #[error("a symbol of it names a version its tables do not hold")]
+        VersionUnknown,
+        /// Its `.comment` section points past the file ([`comments`]).
+        #[error("its comment section is outside the file")]
+        CommentOutside,
+        /// A string of its `.comment` section is not UTF-8 ([`comments`]).
+        #[error("its comment section holds a string that is not UTF-8")]
+        CommentNotText,
+        /// Its debugging information cannot be read whole ([`variadic()`]).
+        #[error("its debugging information cannot be read")]
+        Debug(#[source] Unread),
+        /// A section of its debugging information is compressed
+        /// (`SHF_COMPRESSED`), which [`variadic()`] does not read.
+        #[error("its debugging information is compressed")]
+        DebugCompressed,
+        /// A relocation of an object's debugging information cannot be
+        /// applied ([`variadic()`]).
+        #[error("a relocation of its debugging information cannot be applied")]
+        DebugRelocation,
+        /// Two sections of one name of the debugging information
+        /// [`variadic()`] reads, one of which would stand for the other.
+        #[error("its debugging information has two sections of one name")]
+        DebugTwice,
+        /// Code that no debugging information describes, whose variadic
+        /// functions [`variadic()`] cannot tell.
+        #[error("it has code that no debugging information describes")]
+        Undescribed,
+        /// Its section `.go.buildinfo` does not begin with Go's magic
+        /// ([`go_build`]).
+        #[error("its Go build information does not begin with Go's magic")]
+        GoMagic,
+        /// Its Go build information ends before its header of 32 bytes does
+        /// ([`go_build`]).
+        #[error("its Go build information's header stops in the middle")]
+        GoHeaderCut,
+        /// Its Go build information is of the form Go wrote before 1.18, two
+        /// pointers into the program's data, which this reader does not follow
+        /// ([`go_build`]).
+        #[error(
+            "its Go build information is of a Go before 1.18, whose build information lies behind \
+             pointers, which this reader does not follow"
+        )]
+        GoPointers,
+        /// A length in its Go build information says more bytes than the
+        /// section holds after it, or its own bytes end before it does
+        /// ([`go_build`]).
+        #[error("a length in its Go build information runs past the section")]
+        GoLengthOutside,
+        /// A length in its Go build information is past 64 bits ([`go_build`]).
+        #[error("a length in its Go build information is past 64 bits")]
+        GoLengthOverflow,
+        /// Its Go build information names no Go release ([`go_build`]).
+        #[error("its Go build information names no Go release")]
+        GoVersionMissing,
+        /// The Go release its build information names is not UTF-8
+        /// ([`go_build`]).
+        #[error("the Go release its build information names is not UTF-8")]
+        GoVersionNotText,
+        /// The module lines of its Go build information are not UTF-8
+        /// ([`go_build`]).
+        #[error("the module lines of its Go build information are not UTF-8")]
+        GoModulesNotText,
+        /// A module line of its Go build information is none Go writes
+        /// ([`go_build`]).
+        #[error("line {line} of its Go build information is none Go writes")]
+        GoLineUnknown {
+            /// The line's number, the first 1.
+            line: usize,
+        },
+        /// A replacement in its Go build information follows no line of a
+        /// module, `mod` or `dep`, it could replace ([`go_build`]).
+        #[error(
+            "line {line} of its Go build information replaces no module: no mod or dep line is just \
+             before it"
+        )]
+        GoReplacementAlone {
+            /// The line's number, the first 1.
+            line: usize,
+        },
+        /// A setting of its Go build information is no `key=value` Go writes,
+        /// a key or a value quoted as Go quotes a string ([`go_build`],
+        /// [`go::read_listed`]).
+        #[error(
+            "line {line} of its Go build information holds a setting that is no KEY=VALUE Go \
+             writes, a key or value quoted as Go quotes a string"
+        )]
+        GoSettingUnread {
+            /// The line's number, the first 1.
+            line: usize,
+        },
+        /// A line of what `go version -m` lists, without a tab before it, is
+        /// no program's own line, `<file>: <its Go>` ([`go::read_listed`]).
+        #[error("line {line} of the Go programs listed is no program's line, <file>: <its Go>")]
+        GoListedProgram {
+            /// The line's number, the first 1.
+            line: usize,
+        },
+        /// A module line of what `go version -m` lists comes before any
+        /// program's own line ([`go::read_listed`]).
+        #[error("line {line} of the Go programs listed is a module line before its program's line")]
+        GoListedBefore {
+            /// The line's number, the first 1.
+            line: usize,
+        },
+        /// The segment a program without the section `.go.buildinfo` is
+        /// searched for Go's build information in lies past the file
+        /// ([`go_build`]).
+        #[error("its segment of data, where Go's build information lies, is outside the file")]
+        GoSegmentOutside,
+    }
 }
 
 impl Error {

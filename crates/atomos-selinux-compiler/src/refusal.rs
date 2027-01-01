@@ -162,231 +162,232 @@ impl fmt::Display for Violation {
     }
 }
 
-/// One thing a policy holds that CIL would not compile, or that breaks
-/// one of its own neverallows.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
-pub enum Refusal {
-    /// A name no statement declares where it is named.
-    #[error(
-        "`{name}` is no {wanted} the policy declares, named by {by}: declare it, or name \
-         one it declares",
-        wanted = wanted.word()
-    )]
-    Undeclared {
-        /// The name.
-        name: Name,
-        /// What the place takes.
-        wanted: Wanted,
-        /// The statement that names it.
-        by: Origin,
-    },
-    /// A type attribute named where only a type may stand.
-    #[error("`{name}` is a type attribute, named by {by} where a type must stand: name a type")]
-    AttributeForType {
-        /// The attribute.
-        name: Name,
-        /// The statement that names it.
-        by: Origin,
-    },
-    /// A type named where only a type attribute may stand: the attribute
-    /// `typeattributeset` gives members.
-    #[error(
-        "`{name}` is a type, named by {by} where a type attribute must stand: name an attribute"
-    )]
-    TypeForAttribute {
-        /// The type.
-        name: Name,
-        /// The statement that names it.
-        by: Origin,
-    },
-    /// A name declared twice in one of CIL's symbol tables: as a type
-    /// and as an attribute, or as two values of one kind.
-    #[error("`{name}` is declared by {first} and again by {second}: declare it once")]
-    Redeclared {
-        /// The name.
-        name: Name,
-        /// The first declaration.
-        first: Origin,
-        /// The second, which differs.
-        second: Origin,
-    },
-    /// An order stated by two statements.
-    #[error("the {order} is stated by {first} and again by {second}: state it once", order = order.word())]
-    OrderTwice {
-        /// Which order.
-        order: Order,
-        /// The first statement.
-        first: Origin,
-        /// The second.
-        second: Origin,
-    },
-    /// A declared name its order leaves out, or an order that is missing.
-    #[error(
-        "the {wanted} `{name}` is in no {order}: name it in the {order}",
-        wanted = order.orders().word(),
-        order = order.word()
-    )]
-    Unordered {
-        /// Which order.
-        order: Order,
-        /// The name it leaves out.
-        name: Name,
-    },
-    /// A permission its class does not have.
-    #[error(
-        "`{permission}` is no permission of the class `{class}`, named by {by}: name one of \
-         its own or of its common"
-    )]
-    NotOfClass {
-        /// The permission.
-        permission: Name,
-        /// The class.
-        class: Name,
-        /// The statement that names it.
-        by: Origin,
-    },
-    /// A class whose own and common permissions are more than an access
-    /// vector's bits.
-    #[error(
-        "the class `{class}` has {count} permissions of its own and of its common together: \
-         at most 32"
-    )]
-    Permissions {
-        /// The class.
-        class: Name,
-        /// Its own and its common's, counted together.
-        count: usize,
-    },
-    /// Attributes that are members of one another, round.
-    #[error(
-        "the type attributes {} hold one another round: take one membership away",
-        names(.0)
-    )]
-    Cycle(Vec<Name>),
-    /// A context whose role its user may not hold.
-    #[error("the role `{role}` is no role of the user `{user}`, in {by}: give the user the role")]
-    RoleOfUser {
-        /// The user.
-        user: Name,
-        /// The role.
-        role: Name,
-        /// The statement whose context it is.
-        by: Origin,
-    },
-    /// A context whose type its role may not hold.
-    #[error("the type `{kind}` is no type of the role `{role}`, in {by}: give the role the type")]
-    TypeOfRole {
-        /// The role.
-        role: Name,
-        /// The type.
-        kind: Name,
-        /// The statement whose context it is.
-        by: Origin,
-    },
-    /// A user with no default level or no range: a policy is MLS.
-    #[error(
-        "the user `{user}` has no {missing}: state its `userlevel` and its `userrange`",
-        missing = if *level { "default level" } else { "range" }
-    )]
-    Unlevelled {
-        /// The user.
-        user: Name,
-        /// Whether its default level is what it lacks; else its range.
-        level: bool,
-    },
-    /// A category in a level whose sensitivity may not hold it.
-    #[error(
-        "the category `{category}` is no category the sensitivity `{sensitivity}` may hold, \
-         in {by}: give it to the sensitivity by `sensitivitycategory`, or take it from the level"
-    )]
-    CategoryOfSensitivity {
-        /// The category.
-        category: Name,
-        /// The sensitivity.
-        sensitivity: Name,
-        /// The statement whose level it is.
-        by: Origin,
-    },
-    /// A run of categories backwards in the category order.
-    #[error(
-        "the categories `{first}` to `{last}` run backwards in the category order, in {by}: \
-         name the earlier first"
-    )]
-    Backwards {
-        /// The run's first category.
-        first: Name,
-        /// Its last.
-        last: Name,
-        /// The statement that names the run.
-        by: Origin,
-    },
-    /// A range whose high level does not dominate its low.
-    #[error(
-        "a range in {by} has a high level that does not dominate its low: raise the high \
-         level, or lower the low"
-    )]
-    Undominated {
-        /// The statement whose range it is.
-        by: Origin,
-    },
-    /// A context's range, or a default level, outside its user's range.
-    #[error(
-        "{by} reaches outside the range of the user `{user}`: keep it inside, or widen the \
-         user's range"
-    )]
-    OutsideUser {
-        /// The user.
-        user: Name,
-        /// The statement.
-        by: Origin,
-    },
-    /// A policy whose rules grant nothing: the kernel's table of rules
-    /// would be empty.
-    #[error(
-        "the policy's rules reach no pair of types: grant at least one access by an `allow` \
-         whose source and target hold types"
-    )]
-    NoRule,
-    /// A permission a class holds of its own and of its common.
-    #[error("the class `{class}` holds `{permission}` of its own and of its common: hold it once")]
-    PermissionTwice {
-        /// The class.
-        class: Name,
-        /// The permission.
-        permission: Name,
-    },
-    /// A policy with no initial security identifier.
-    #[error("the policy declares no initial security identifier: declare at least the kernel's")]
-    NoSid,
-    /// Two transitions that reach one source type, target type and class
-    /// -- and object name -- and give it different types or ranges.
-    #[error(
-        "{first} and {second} give `{domain}` on `{target}` for the class `{class}`{named} \
-         different {given}: keep one of them",
-        named = object_named(object.as_ref()),
-        given = if *range { "ranges" } else { "types" }
-    )]
-    Conflicting {
-        /// The first transition.
-        first: Origin,
-        /// The second, which gives otherwise.
-        second: Origin,
-        /// The first source type where they meet: the domain that
-        /// creates, or execs. (A field `source` is an error's cause to
-        /// `thiserror`.)
-        domain: Name,
-        /// Its target type there.
-        target: Name,
-        /// The class.
-        class: Name,
-        /// The new object's name, for transitions by name.
-        object: Option<ObjectName>,
-        /// Whether they are range transitions; else type transitions.
-        range: bool,
-    },
-    /// A grant a neverallow forbids.
-    #[error("{0}")]
-    NeverAllowed(Violation),
+atomos_error::error! {
+    /// One thing a policy holds that CIL would not compile, or that breaks
+    /// one of its own neverallows.
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Refusal {
+        /// A name no statement declares where it is named.
+        #[error(
+            "`{name}` is no {wanted} the policy declares, named by {by}: declare it, or name \
+             one it declares",
+            wanted = wanted.word()
+        )]
+        Undeclared {
+            /// The name.
+            name: Name,
+            /// What the place takes.
+            wanted: Wanted,
+            /// The statement that names it.
+            by: Origin,
+        },
+        /// A type attribute named where only a type may stand.
+        #[error("`{name}` is a type attribute, named by {by} where a type must stand: name a type")]
+        AttributeForType {
+            /// The attribute.
+            name: Name,
+            /// The statement that names it.
+            by: Origin,
+        },
+        /// A type named where only a type attribute may stand: the attribute
+        /// `typeattributeset` gives members.
+        #[error(
+            "`{name}` is a type, named by {by} where a type attribute must stand: name an attribute"
+        )]
+        TypeForAttribute {
+            /// The type.
+            name: Name,
+            /// The statement that names it.
+            by: Origin,
+        },
+        /// A name declared twice in one of CIL's symbol tables: as a type
+        /// and as an attribute, or as two values of one kind.
+        #[error("`{name}` is declared by {first} and again by {second}: declare it once")]
+        Redeclared {
+            /// The name.
+            name: Name,
+            /// The first declaration.
+            first: Origin,
+            /// The second, which differs.
+            second: Origin,
+        },
+        /// An order stated by two statements.
+        #[error("the {order} is stated by {first} and again by {second}: state it once", order = order.word())]
+        OrderTwice {
+            /// Which order.
+            order: Order,
+            /// The first statement.
+            first: Origin,
+            /// The second.
+            second: Origin,
+        },
+        /// A declared name its order leaves out, or an order that is missing.
+        #[error(
+            "the {wanted} `{name}` is in no {order}: name it in the {order}",
+            wanted = order.orders().word(),
+            order = order.word()
+        )]
+        Unordered {
+            /// Which order.
+            order: Order,
+            /// The name it leaves out.
+            name: Name,
+        },
+        /// A permission its class does not have.
+        #[error(
+            "`{permission}` is no permission of the class `{class}`, named by {by}: name one of \
+             its own or of its common"
+        )]
+        NotOfClass {
+            /// The permission.
+            permission: Name,
+            /// The class.
+            class: Name,
+            /// The statement that names it.
+            by: Origin,
+        },
+        /// A class whose own and common permissions are more than an access
+        /// vector's bits.
+        #[error(
+            "the class `{class}` has {count} permissions of its own and of its common together: \
+             at most 32"
+        )]
+        Permissions {
+            /// The class.
+            class: Name,
+            /// Its own and its common's, counted together.
+            count: usize,
+        },
+        /// Attributes that are members of one another, round.
+        #[error(
+            "the type attributes {} hold one another round: take one membership away", names(.0)
+        )]
+        Cycle(Vec<Name>),
+        /// A context whose role its user may not hold.
+        #[error("the role `{role}` is no role of the user `{user}`, in {by}: give the user the role")]
+        RoleOfUser {
+            /// The user.
+            user: Name,
+            /// The role.
+            role: Name,
+            /// The statement whose context it is.
+            by: Origin,
+        },
+        /// A context whose type its role may not hold.
+        #[error("the type `{kind}` is no type of the role `{role}`, in {by}: give the role the type")]
+        TypeOfRole {
+            /// The role.
+            role: Name,
+            /// The type.
+            kind: Name,
+            /// The statement whose context it is.
+            by: Origin,
+        },
+        /// A user with no default level or no range: a policy is MLS.
+        #[error(
+            "the user `{user}` has no {missing}: state its `userlevel` and its `userrange`",
+            missing = if *level { "default level" } else { "range" }
+        )]
+        Unlevelled {
+            /// The user.
+            user: Name,
+            /// Whether its default level is what it lacks; else its range.
+            level: bool,
+        },
+        /// A category in a level whose sensitivity may not hold it.
+        #[error(
+            "the category `{category}` is no category the sensitivity `{sensitivity}` may hold, \
+             in {by}: give it to the sensitivity by `sensitivitycategory`, or take it from the level"
+        )]
+        CategoryOfSensitivity {
+            /// The category.
+            category: Name,
+            /// The sensitivity.
+            sensitivity: Name,
+            /// The statement whose level it is.
+            by: Origin,
+        },
+        /// A run of categories backwards in the category order.
+        #[error(
+            "the categories `{first}` to `{last}` run backwards in the category order, in {by}: \
+             name the earlier first"
+        )]
+        Backwards {
+            /// The run's first category.
+            first: Name,
+            /// Its last.
+            last: Name,
+            /// The statement that names the run.
+            by: Origin,
+        },
+        /// A range whose high level does not dominate its low.
+        #[error(
+            "a range in {by} has a high level that does not dominate its low: raise the high \
+             level, or lower the low"
+        )]
+        Undominated {
+            /// The statement whose range it is.
+            by: Origin,
+        },
+        /// A context's range, or a default level, outside its user's range.
+        #[error(
+            "{by} reaches outside the range of the user `{user}`: keep it inside, or widen the \
+             user's range"
+        )]
+        OutsideUser {
+            /// The user.
+            user: Name,
+            /// The statement.
+            by: Origin,
+        },
+        /// A policy whose rules grant nothing: the kernel's table of rules
+        /// would be empty.
+        #[error(
+            "the policy's rules reach no pair of types: grant at least one access by an `allow` \
+             whose source and target hold types"
+        )]
+        NoRule,
+        /// A permission a class holds of its own and of its common.
+        #[error("the class `{class}` holds `{permission}` of its own and of its common: hold it once")]
+        PermissionTwice {
+            /// The class.
+            class: Name,
+            /// The permission.
+            permission: Name,
+        },
+        /// A policy with no initial security identifier.
+        #[error("the policy declares no initial security identifier: declare at least the kernel's")]
+        NoSid,
+        /// Two transitions that reach one source type, target type and class
+        /// -- and object name -- and give it different types or ranges.
+        #[error(
+            "{first} and {second} give `{domain}` on `{target}` for the class `{class}`{named} \
+             different {given}: keep one of them",
+            named = object_named(object.as_ref()),
+            given = if *range { "ranges" } else { "types" }
+        )]
+        Conflicting {
+            /// The first transition.
+            first: Origin,
+            /// The second, which gives otherwise.
+            second: Origin,
+            /// The first source type where they meet: the domain that
+            /// creates, or execs. (A field `source` is an error's cause to
+            /// `thiserror`.)
+            domain: Name,
+            /// Its target type there.
+            target: Name,
+            /// The class.
+            class: Name,
+            /// The new object's name, for transitions by name.
+            object: Option<ObjectName>,
+            /// Whether they are range transitions; else type transitions.
+            range: bool,
+        },
+        /// A grant a neverallow forbids.
+        #[error("{0}")]
+        NeverAllowed(Violation),
+    }
 }
 
 /// The names, as a refusal lists them.
@@ -400,11 +401,13 @@ fn object_named(object: Option<&ObjectName>) -> String {
     object.map_or_default(|object| format!(" by the name \"{}\"", object.text()))
 }
 
-/// Everything a policy is refused for, at least one refusal, in their
-/// order: a build names all it found, not the first alone.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}", listed(.0))]
-pub struct Refusals(Vec<Refusal>);
+atomos_error::error! {
+    /// Everything a policy is refused for, at least one refusal, in their
+    /// order: a build names all it found, not the first alone.
+    #[error("{}", listed(.0))]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refusals(Vec<Refusal>);
+}
 
 impl Refusals {
     /// The refusals, sorted; none is no refusal at all.

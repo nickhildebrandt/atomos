@@ -41,29 +41,31 @@ pub struct Scored {
     pub score: u8,
 }
 
-/// Why a vector gives no score.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It does not begin with a version of CVSS scored here.
-    #[error("`{0}` is no CVSS vector of version 3.0, 3.1 or 4.0")]
-    Version(String),
-    /// A part of it is no metric of its version.
-    #[error("the vector names `{0}`, which is no metric of its version")]
-    Metric(String),
-    /// A metric's value is none of the metric's.
-    #[error("the vector gives {metric} the value `{value}`, which is none of its values")]
-    Value {
-        /// The metric.
-        metric: &'static str,
-        /// The value given.
-        value: String,
-    },
-    /// A metric is given twice.
-    #[error("the vector gives {0} twice")]
-    Repeated(&'static str),
-    /// A base metric is not given.
-    #[error("the vector gives no {0}, which every vector of its version gives")]
-    Missing(&'static str),
+atomos_error::error! {
+    /// Why a vector gives no score.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It does not begin with a version of CVSS scored here.
+        #[error("`{0}` is no CVSS vector of version 3.0, 3.1 or 4.0")]
+        Version(String),
+        /// A part of it is no metric of its version.
+        #[error("the vector names `{0}`, which is no metric of its version")]
+        Metric(String),
+        /// A metric's value is none of the metric's.
+        #[error("the vector gives {metric} the value `{value}`, which is none of its values")]
+        Value {
+            /// The metric.
+            metric: &'static str,
+            /// The value given.
+            value: String,
+        },
+        /// A metric is given twice.
+        #[error("the vector gives {0} twice")]
+        Repeated(&'static str),
+        /// A base metric is not given.
+        #[error("the vector gives no {0}, which every vector of its version gives")]
+        Missing(&'static str),
+    }
 }
 
 /// The score of `vector`.

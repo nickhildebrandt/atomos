@@ -62,7 +62,6 @@ atomos-syscall-process = { workspace = true }
 # A device's own unlock key, the vault's master key wrapped under it and
 # its escrow, which the device's installation makes (D-20261224-0120).
 atomos-vault = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The policy of PCR 11 the build signs, which the moment's first step is

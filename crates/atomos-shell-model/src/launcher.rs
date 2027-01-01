@@ -90,76 +90,78 @@ pub const TOLD: usize = ENTRIES;
 /// it is long before a hundred more.
 pub const PENDING: usize = 64;
 
-/// Why an update was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The `app_uri` was not `application://<id>.desktop`.
-    #[error("{uri:?} names no application: it is not application://<desktop id>")]
-    Uri {
-        /// What it was, cut to [`ID_BYTES`].
-        uri: String,
-    },
-    /// The sender was no bus name: empty, or longer than [`SENDER_BYTES`].
-    #[error("{sender:?} is no bus name: a name has 1 to {SENDER_BYTES} bytes")]
-    Sender {
-        /// What it was, cut to [`SENDER_BYTES`].
-        sender: String,
-    },
-    /// A property had another type than the API's.
-    #[error("the property {key:?} has the wrong type")]
-    Type {
-        /// The property's name.
-        key: String,
-    },
-    /// The progress was not a number.
-    #[error("the progress is not a number")]
-    NotANumber,
-    /// The entries held are at their bound, and this one is new.
-    #[error("{ENTRIES} entries are held already")]
-    Full,
-    /// The sender's updates that wait for it to be told are at their bound.
-    #[error("{sender} waits to be told with {PENDING} updates")]
-    Waiting {
-        /// The sender's bus name.
-        sender: String,
-    },
-    /// The senders being told are at their bound.
-    #[error("{sender} is not asked about: {ASKING} senders are being told")]
-    Crowded {
-        /// The sender's bus name.
-        sender: String,
-    },
-    /// The senders being told whose first update names the same entry are
-    /// at their bound.
-    #[error("{sender} is not asked about: {ASKING_PER_APP} senders that name {id} are being told")]
-    CrowdedApp {
-        /// The sender's bus name.
-        sender: String,
-        /// The desktop identifier their first updates name.
-        id: String,
-    },
-    /// The entry is another app's than the one the sender runs as.
-    #[error("{sender} runs as {app}, and {uri:?} is another app's entry")]
-    AnotherApp {
-        /// The sender's bus name.
-        sender: String,
-        /// The app it runs as.
-        app: String,
-        /// The entry's URI.
-        uri: String,
-    },
-    /// The sender runs as no app: only an app's own unit sets its entry.
-    #[error("{sender} runs as no app, and only an app sets its entry")]
-    NoApp {
-        /// The sender's bus name.
-        sender: String,
-    },
-    /// Who the sender is could not be told.
-    #[error("who {sender} is could not be told")]
-    Untold {
-        /// The sender's bus name.
-        sender: String,
-    },
+atomos_error::error! {
+    /// Why an update was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// The `app_uri` was not `application://<id>.desktop`.
+        #[error("{uri:?} names no application: it is not application://<desktop id>")]
+        Uri {
+            /// What it was, cut to [`ID_BYTES`].
+            uri: String,
+        },
+        /// The sender was no bus name: empty, or longer than [`SENDER_BYTES`].
+        #[error("{sender:?} is no bus name: a name has 1 to {SENDER_BYTES} bytes")]
+        Sender {
+            /// What it was, cut to [`SENDER_BYTES`].
+            sender: String,
+        },
+        /// A property had another type than the API's.
+        #[error("the property {key:?} has the wrong type")]
+        Type {
+            /// The property's name.
+            key: String,
+        },
+        /// The progress was not a number.
+        #[error("the progress is not a number")]
+        NotANumber,
+        /// The entries held are at their bound, and this one is new.
+        #[error("{ENTRIES} entries are held already")]
+        Full,
+        /// The sender's updates that wait for it to be told are at their bound.
+        #[error("{sender} waits to be told with {PENDING} updates")]
+        Waiting {
+            /// The sender's bus name.
+            sender: String,
+        },
+        /// The senders being told are at their bound.
+        #[error("{sender} is not asked about: {ASKING} senders are being told")]
+        Crowded {
+            /// The sender's bus name.
+            sender: String,
+        },
+        /// The senders being told whose first update names the same entry are
+        /// at their bound.
+        #[error("{sender} is not asked about: {ASKING_PER_APP} senders that name {id} are being told")]
+        CrowdedApp {
+            /// The sender's bus name.
+            sender: String,
+            /// The desktop identifier their first updates name.
+            id: String,
+        },
+        /// The entry is another app's than the one the sender runs as.
+        #[error("{sender} runs as {app}, and {uri:?} is another app's entry")]
+        AnotherApp {
+            /// The sender's bus name.
+            sender: String,
+            /// The app it runs as.
+            app: String,
+            /// The entry's URI.
+            uri: String,
+        },
+        /// The sender runs as no app: only an app's own unit sets its entry.
+        #[error("{sender} runs as no app, and only an app sets its entry")]
+        NoApp {
+            /// The sender's bus name.
+            sender: String,
+        },
+        /// Who the sender is could not be told.
+        #[error("who {sender} is could not be told")]
+        Untold {
+            /// The sender's bus name.
+            sender: String,
+        },
+    }
 }
 
 /// Who a sender is, as the bus and the kernel tell it.

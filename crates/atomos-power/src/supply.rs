@@ -206,38 +206,40 @@ pub struct Source {
     pub control: Control,
 }
 
-/// Why a `uevent` file could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Longer than any the kernel writes.
-    #[error("it is {0} bytes long, and the kernel writes none longer than {LONGEST}")]
-    TooLong(usize),
-    /// A line that is no `KEY=value`.
-    #[error("line {0} is no KEY=value")]
-    Malformed(usize),
-    /// A value that is no text.
-    #[error("the value of {0} is no UTF-8 text")]
-    NotText(String),
-    /// A number that does not read.
-    #[error("the value of {key} is no number: \"{value}\"")]
-    Number {
-        /// The key.
-        key: String,
-        /// Its value.
-        value: String,
-    },
-    /// No `POWER_SUPPLY_TYPE`, which every supply has.
-    #[error("it says no POWER_SUPPLY_TYPE")]
-    Untyped,
-    /// A word the kernel does not name for the file's values: none in
-    /// brackets among several, or one the kernel does not write.
-    #[error("\"{word}\" is no value of {file} the kernel names")]
-    Word {
-        /// The file.
-        file: &'static str,
-        /// What it says.
-        word: String,
-    },
+atomos_error::error! {
+    /// Why a `uevent` file could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Longer than any the kernel writes.
+        #[error("it is {0} bytes long, and the kernel writes none longer than {LONGEST}")]
+        TooLong(usize),
+        /// A line that is no `KEY=value`.
+        #[error("line {0} is no KEY=value")]
+        Malformed(usize),
+        /// A value that is no text.
+        #[error("the value of {0} is no UTF-8 text")]
+        NotText(String),
+        /// A number that does not read.
+        #[error("the value of {key} is no number: \"{value}\"")]
+        Number {
+            /// The key.
+            key: String,
+            /// Its value.
+            value: String,
+        },
+        /// No `POWER_SUPPLY_TYPE`, which every supply has.
+        #[error("it says no POWER_SUPPLY_TYPE")]
+        Untyped,
+        /// A word the kernel does not name for the file's values: none in
+        /// brackets among several, or one the kernel does not write.
+        #[error("\"{word}\" is no value of {file} the kernel names")]
+        Word {
+            /// The file.
+            file: &'static str,
+            /// What it says.
+            word: String,
+        },
+    }
 }
 
 /// The value of `key`, which is text.
@@ -657,23 +659,25 @@ pub(crate) fn share(now: u128, full: u128) -> Option<u8> {
     u8::try_from(percent).ok()
 }
 
-/// A supply the reading passed over, and why.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The file could not be read.
-    #[error("the power supply {0} could not be read")]
-    Io(String, #[source] std::io::Error),
-    /// It could not be understood.
-    #[error("the power supply {0} could not be understood")]
-    Malformed(String, #[source] Error),
-    /// A file of its charge control could not be read: the supply is read
-    /// without that part.
-    #[error("the charge control {1} of the power supply {0} could not be read")]
-    ControlIo(String, &'static str, #[source] std::io::Error),
-    /// A file of its charge control could not be understood: the supply
-    /// is read without that part.
-    #[error("the charge control {1} of the power supply {0} could not be understood")]
-    ControlMalformed(String, &'static str, #[source] Error),
+atomos_error::error! {
+    /// A supply the reading passed over, and why.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The file could not be read.
+        #[error("the power supply {0} could not be read")]
+        Io(String, #[source] std::io::Error),
+        /// It could not be understood.
+        #[error("the power supply {0} could not be understood")]
+        Malformed(String, #[source] Error),
+        /// A file of its charge control could not be read: the supply is read
+        /// without that part.
+        #[error("the charge control {1} of the power supply {0} could not be read")]
+        ControlIo(String, &'static str, #[source] std::io::Error),
+        /// A file of its charge control could not be understood: the supply
+        /// is read without that part.
+        #[error("the charge control {1} of the power supply {0} could not be understood")]
+        ControlMalformed(String, &'static str, #[source] Error),
+    }
 }
 
 impl fmt::Display for Supply {

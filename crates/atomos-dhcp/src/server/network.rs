@@ -87,50 +87,52 @@ pub struct Told {
     pub encrypted_resolvers: Vec<dnr::Instance>,
 }
 
-/// Why a declared network cannot be served.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A prefix shorter than [`SHORTEST_PREFIX`] or longer than
-    /// [`LONGEST_PREFIX`].
-    #[error(
-        "a prefix of {0} bits, where a served network's is {SHORTEST_PREFIX} to {LONGEST_PREFIX}"
-    )]
-    Prefix(u8),
-    /// The server's own address is the network's, its broadcast address,
-    /// or no unicast address.
-    #[error("the server's own address {0} is no host's address of its network")]
-    Own(Ipv4Addr),
-    /// The range runs backwards.
-    #[error("the range runs backwards, from {first} to {last}")]
-    Backwards {
-        /// Its first address.
-        first: Ipv4Addr,
-        /// Its last.
-        last: Ipv4Addr,
-    },
-    /// An address of the range is outside the network, or its network's or
-    /// broadcast address.
-    #[error("the range's address {0} is no host's address of the server's network")]
-    Outside(Ipv4Addr),
-    /// The range holds the server's own address.
-    #[error("the range holds the server's own address {0}")]
-    HoldsOwn(Ipv4Addr),
-    /// A name server is no unicast address.
-    #[error("the name server {0} is no unicast address")]
-    NameServer(Ipv4Addr),
-    /// More name servers than a client takes (`crate::lease::MOST`).
-    #[error("{0} name servers, more than a client takes")]
-    NameServers(usize),
-    /// Encrypted resolvers beside name servers the network names: a client
-    /// pointed at the site's resolvers is not told to use the router's.
-    #[error("encrypted resolvers beside the name servers the network names")]
-    EncryptedBesideNamed,
-    /// A lease shorter than a client holds one (`crate::lease::SHORTEST`),
-    /// or longer than its option says.
-    #[error(
-        "a lease of {0:?}, where a client holds one 20 s at least and an option says 136 years at most"
-    )]
-    Lease(Duration),
+atomos_error::error! {
+    /// Why a declared network cannot be served.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A prefix shorter than [`SHORTEST_PREFIX`] or longer than
+        /// [`LONGEST_PREFIX`].
+        #[error(
+            "a prefix of {0} bits, where a served network's is {SHORTEST_PREFIX} to {LONGEST_PREFIX}"
+        )]
+        Prefix(u8),
+        /// The server's own address is the network's, its broadcast address,
+        /// or no unicast address.
+        #[error("the server's own address {0} is no host's address of its network")]
+        Own(Ipv4Addr),
+        /// The range runs backwards.
+        #[error("the range runs backwards, from {first} to {last}")]
+        Backwards {
+            /// Its first address.
+            first: Ipv4Addr,
+            /// Its last.
+            last: Ipv4Addr,
+        },
+        /// An address of the range is outside the network, or its network's or
+        /// broadcast address.
+        #[error("the range's address {0} is no host's address of the server's network")]
+        Outside(Ipv4Addr),
+        /// The range holds the server's own address.
+        #[error("the range holds the server's own address {0}")]
+        HoldsOwn(Ipv4Addr),
+        /// A name server is no unicast address.
+        #[error("the name server {0} is no unicast address")]
+        NameServer(Ipv4Addr),
+        /// More name servers than a client takes (`crate::lease::MOST`).
+        #[error("{0} name servers, more than a client takes")]
+        NameServers(usize),
+        /// Encrypted resolvers beside name servers the network names: a client
+        /// pointed at the site's resolvers is not told to use the router's.
+        #[error("encrypted resolvers beside the name servers the network names")]
+        EncryptedBesideNamed,
+        /// A lease shorter than a client holds one (`crate::lease::SHORTEST`),
+        /// or longer than its option says.
+        #[error(
+            "a lease of {0:?}, where a client holds one 20 s at least and an option says 136 years at most"
+        )]
+        Lease(Duration),
+    }
 }
 
 /// The addresses of a range: `first` to `last`, both counted.

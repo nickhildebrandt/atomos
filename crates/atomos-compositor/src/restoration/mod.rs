@@ -277,51 +277,53 @@ pub struct Claimed {
     pub layout: Option<Layout>,
 }
 
-/// Why a record was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// More bytes than any record [`Record::write`] writes.
-    #[error("{0} bytes, more than a record's {MOST_BYTES}")]
-    TooLong(usize),
-    /// No JSON of a record's shape.
-    #[error("not a record of windows' layouts")]
-    Shape(#[source] atomos_json::Error),
-    /// More identities than are kept.
-    #[error("{0} identities, more than the {MOST_IDENTITIES} kept")]
-    TooManyIdentities(usize),
-    /// An identity named twice.
-    #[error("an identity named twice: {0:?}")]
-    Twice(Identity),
-    /// An identity with more slots than are kept, or none.
-    #[error("{count} slots of {identity:?}, where 1 to {MOST_SLOTS} are kept")]
-    Slots {
-        /// The identity.
-        identity: Identity,
-        /// How many slots it had.
-        count: usize,
-    },
-    /// A name empty or longer than [`LONGEST_NAME`].
-    #[error("a name empty or longer than {LONGEST_NAME} bytes in {0:?}")]
-    Name(Identity),
-    /// More identities of one application than are kept.
-    #[error("{count} identities of {app_id:?}, more than the {MOST_OF_ONE_APPLICATION} kept")]
-    OfOneApplication {
-        /// The application's id.
-        app_id: String,
-        /// How many identities of it there were.
-        count: usize,
-    },
-    /// A scene naming a window past the bounds.
-    #[error("the scene names a window past its bounds: {0:?}")]
-    Scene(Identity),
-    /// A scene naming more windows open than are kept.
-    #[error("the scene names {0} windows open, more than the {most} kept", most = MOST_IDENTITIES * MOST_SLOTS)]
-    OpenWindows(usize),
-    /// A layout past a bound.
-    #[error(
-        "a layout of {0:?} past its bounds: a name longer than {LONGEST_NAME} bytes, a place farther than {FARTHEST} or a side outside 1 to {FARTHEST}"
-    )]
-    Layout(Identity),
+atomos_error::error! {
+    /// Why a record was not read.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// More bytes than any record [`Record::write`] writes.
+        #[error("{0} bytes, more than a record's {MOST_BYTES}")]
+        TooLong(usize),
+        /// No JSON of a record's shape.
+        #[error("not a record of windows' layouts")]
+        Shape(#[source] atomos_json::Error),
+        /// More identities than are kept.
+        #[error("{0} identities, more than the {MOST_IDENTITIES} kept")]
+        TooManyIdentities(usize),
+        /// An identity named twice.
+        #[error("an identity named twice: {0:?}")]
+        Twice(Identity),
+        /// An identity with more slots than are kept, or none.
+        #[error("{count} slots of {identity:?}, where 1 to {MOST_SLOTS} are kept")]
+        Slots {
+            /// The identity.
+            identity: Identity,
+            /// How many slots it had.
+            count: usize,
+        },
+        /// A name empty or longer than [`LONGEST_NAME`].
+        #[error("a name empty or longer than {LONGEST_NAME} bytes in {0:?}")]
+        Name(Identity),
+        /// More identities of one application than are kept.
+        #[error("{count} identities of {app_id:?}, more than the {MOST_OF_ONE_APPLICATION} kept")]
+        OfOneApplication {
+            /// The application's id.
+            app_id: String,
+            /// How many identities of it there were.
+            count: usize,
+        },
+        /// A scene naming a window past the bounds.
+        #[error("the scene names a window past its bounds: {0:?}")]
+        Scene(Identity),
+        /// A scene naming more windows open than are kept.
+        #[error("the scene names {0} windows open, more than the {most} kept", .0, most = MOST_IDENTITIES * MOST_SLOTS)]
+        OpenWindows(usize),
+        /// A layout past a bound.
+        #[error(
+            "a layout of {0:?} past its bounds: a name longer than {LONGEST_NAME} bytes, a place farther than {FARTHEST} or a side outside 1 to {FARTHEST}"
+        )]
+        Layout(Identity),
+    }
 }
 
 /// A window of an identity, by its slot.

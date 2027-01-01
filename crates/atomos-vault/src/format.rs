@@ -43,201 +43,203 @@ pub(crate) const SEPARATOR: char = '\t';
 /// How long a name may be.
 const LONGEST_NAME: usize = 64;
 
-/// What can go wrong with a vault.
-///
-/// Every variant says what was expected and what was found, because the person
-/// reading it is holding a file they cannot open and has no other way to find
-/// out why (§6).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The passphrase does not open this vault.
-    #[error(
-        "this passphrase does not open the vault. Nothing here says whether the passphrase or \
-         the file is wrong, because the vault cannot tell the difference either"
-    )]
-    Passphrase,
+atomos_error::error! {
+    /// What can go wrong with a vault.
+    ///
+    /// Every variant says what was expected and what was found, because the person
+    /// reading it is holding a file they cannot open and has no other way to find
+    /// out why (§6).
+    #[derive(Debug)]
+    pub enum Error {
+        /// The passphrase does not open this vault.
+        #[error(
+            "this passphrase does not open the vault. Nothing here says whether the passphrase or \
+             the file is wrong, because the vault cannot tell the difference either"
+        )]
+        Passphrase,
 
-    /// The unlock key -- the TPM's, or the one a passphrase gave already --
-    /// does not open this vault.
-    #[error(
-        "the unlock key does not open the vault: it was sealed or derived for another vault, or \
-         the file was changed since, which the vault cannot tell apart"
-    )]
-    Unlock,
+        /// The unlock key -- the TPM's, or the one a passphrase gave already --
+        /// does not open this vault.
+        #[error(
+            "the unlock key does not open the vault: it was sealed or derived for another vault, or \
+             the file was changed since, which the vault cannot tell apart"
+        )]
+        Unlock,
 
-    /// The vault's master key a device keeps does not open with the
-    /// device's own unlock key -- the one its TPM keeps, or the one its key
-    /// wrap holds (D-20261224-0120).
-    #[error(
-        "the vault's master key this device keeps does not open with this device's own unlock \
-         key: its installation was cut short, or its files are another installation's. Install \
-         it again with atomos Setup, or recover its key from the escrow"
-    )]
-    DeviceMaster,
+        /// The vault's master key a device keeps does not open with the
+        /// device's own unlock key -- the one its TPM keeps, or the one its key
+        /// wrap holds (D-20261224-0120).
+        #[error(
+            "the vault's master key this device keeps does not open with this device's own unlock \
+             key: its installation was cut short, or its files are another installation's. Install \
+             it again with atomos Setup, or recover its key from the escrow"
+        )]
+        DeviceMaster,
 
-    /// The passphrase gives the image's unlock key, which opens the vault
-    /// the image carries, and no key wrap the device keeps opens with it to
-    /// a key its master wrap opens with (D-20261224-0120): the passphrase
-    /// is right, and the device's files are not whole.
-    #[error(
-        "the passphrase is this image's, and no key wrap this device keeps opens with it to a key \
-         its master wrap opens with: its installation was cut short, or its files were changed \
-         or are another installation's. Install it again with atomos Setup, or recover its key \
-         from the escrow"
-    )]
-    DeviceKey,
+        /// The passphrase gives the image's unlock key, which opens the vault
+        /// the image carries, and no key wrap the device keeps opens with it to
+        /// a key its master wrap opens with (D-20261224-0120): the passphrase
+        /// is right, and the device's files are not whole.
+        #[error(
+            "the passphrase is this image's, and no key wrap this device keeps opens with it to a key \
+             its master wrap opens with: its installation was cut short, or its files were changed \
+             or are another installation's. Install it again with atomos Setup, or recover its key \
+             from the escrow"
+        )]
+        DeviceKey,
 
-    /// The passphrase gives the image's unlock key, which opens the vault
-    /// the image carries, and none of the key wraps the device keeps opens
-    /// with it (D-20261224-0120). Two causes look alike, as a key wrap opens
-    /// only with the key it was made under and a changed one opens with
-    /// none: a vault made anew since the device was installed -- under
-    /// another salt, so another image's key -- or key wraps that were
-    /// changed. Each has its way back (decision 0258 as amended 2026-12-27).
-    #[error(
-        "the passphrase is this image's, and none of the key wraps this device keeps opens with \
-         it: either the vault was made anew since the device was installed -- the version before \
-         opens it, and a vault made anew reaches the device by installing it again \
-         (D-20261224-0123) -- or the key wraps on its ESPs were changed -- install it again with \
-         atomos Setup, or recover its key from the escrow"
-    )]
-    KeyWrapsUnopened,
+        /// The passphrase gives the image's unlock key, which opens the vault
+        /// the image carries, and none of the key wraps the device keeps opens
+        /// with it (D-20261224-0120). Two causes look alike, as a key wrap opens
+        /// only with the key it was made under and a changed one opens with
+        /// none: a vault made anew since the device was installed -- under
+        /// another salt, so another image's key -- or key wraps that were
+        /// changed. Each has its way back (decision 0258 as amended 2026-12-27).
+        #[error(
+            "the passphrase is this image's, and none of the key wraps this device keeps opens with \
+             it: either the vault was made anew since the device was installed -- the version before \
+             opens it, and a vault made anew reaches the device by installing it again \
+             (D-20261224-0123) -- or the key wraps on its ESPs were changed -- install it again with \
+             atomos Setup, or recover its key from the escrow"
+        )]
+        KeyWrapsUnopened,
 
-    /// The vault an image carries is sealed under another master key than
-    /// the one a device was installed with (D-20261224-0120).
-    #[error(
-        "the vault this version carries is sealed under another master key than the one this \
-         device was installed with: its entries open with nothing it keeps. A vault made anew \
-         reaches an installed device only by installing it again, until a new master key is \
-         wrapped to each device (D-20261224-0123)"
-    )]
-    AnotherMaster,
+        /// The vault an image carries is sealed under another master key than
+        /// the one a device was installed with (D-20261224-0120).
+        #[error(
+            "the vault this version carries is sealed under another master key than the one this \
+             device was installed with: its entries open with nothing it keeps. A vault made anew \
+             reaches an installed device only by installing it again, until a new master key is \
+             wrapped to each device (D-20261224-0123)"
+        )]
+        AnotherMaster,
 
-    /// The file is not a vault, or is not all there.
-    #[error("this is not a vault that can be read: {what}")]
-    Damaged {
-        /// What about it.
-        what: String,
-    },
+        /// The file is not a vault, or is not all there.
+        #[error("this is not a vault that can be read: {what}")]
+        Damaged {
+            /// What about it.
+            what: String,
+        },
 
-    /// A vault sealed under a passphrase where a project's vault is read: the
-    /// form a project's vault had before decision 0057, which is not read
-    /// (decision 0082). Told apart from damage, for it is none.
-    #[error(
-        "this is a vault sealed under a passphrase, the form a project's vault had before \
-         decision 0057, and a project's vault is not read in it -- no form of an atomos before \
-         is (decision 0082): move it away, make the project's vault anew with `atomos vault \
-         init`, and set its entries again"
-    )]
-    PassphraseForm,
+        /// A vault sealed under a passphrase where a project's vault is read: the
+        /// form a project's vault had before decision 0057, which is not read
+        /// (decision 0082). Told apart from damage, for it is none.
+        #[error(
+            "this is a vault sealed under a passphrase, the form a project's vault had before \
+             decision 0057, and a project's vault is not read in it -- no form of an atomos before \
+             is (decision 0082): move it away, make the project's vault anew with `atomos vault \
+             init`, and set its entries again"
+        )]
+        PassphraseForm,
 
-    /// A key derivation nobody should accept.
-    #[error(
-        "the key derivation asks for m={}, t={}, p={}, and the floor is m={}, t={}, p={}. \
-         Below it a stolen vault is a vault somebody opens, so this is refused rather than \
-         warned about (decision 0001)",
-        asked.memory(), asked.passes(), asked.lanes(),
-        Cost::FLOOR.memory(), Cost::FLOOR.passes(), Cost::FLOOR.lanes()
-    )]
-    Weak {
-        /// What the header asked for, or the caller.
-        asked: Cost,
-    },
+        /// A key derivation nobody should accept.
+        #[error(
+            "the key derivation asks for m={}, t={}, p={}, and the floor is m={}, t={}, p={}. \
+             Below it a stolen vault is a vault somebody opens, so this is refused rather than \
+             warned about (decision 0001)",
+            asked.memory(), asked.passes(), asked.lanes(),
+            Cost::FLOOR.memory(), Cost::FLOOR.passes(), Cost::FLOOR.lanes()
+        )]
+        Weak {
+            /// What the header asked for, or the caller.
+            asked: Cost,
+        },
 
-    /// A key derivation no machine finishes.
-    #[error(
-        "the key derivation asks for m={}, t={}, p={}, and the most this project derives with \
-         is m={}, t={}, p={}. The cost is read before anything in the vault can be checked, so \
-         a damaged or rewritten header would otherwise hold the command for hours rather than \
-         fail",
-        asked.memory(), asked.passes(), asked.lanes(),
-        Cost::CEILING.memory(), Cost::CEILING.passes(), Cost::CEILING.lanes()
-    )]
-    Excessive {
-        /// What the header asked for, or the caller.
-        asked: Cost,
-    },
+        /// A key derivation no machine finishes.
+        #[error(
+            "the key derivation asks for m={}, t={}, p={}, and the most this project derives with \
+             is m={}, t={}, p={}. The cost is read before anything in the vault can be checked, so \
+             a damaged or rewritten header would otherwise hold the command for hours rather than \
+             fail",
+            asked.memory(), asked.passes(), asked.lanes(),
+            Cost::CEILING.memory(), Cost::CEILING.passes(), Cost::CEILING.lanes()
+        )]
+        Excessive {
+            /// What the header asked for, or the caller.
+            asked: Cost,
+        },
 
-    /// A name a vault cannot hold.
-    #[error(
-        "{name:?} is not a usable entry name: {why}. A name is 1 to {LONGEST_NAME} characters \
-         of a-z, 0-9, underscore and hyphen -- it is written in YAML as `vault:<name>` and it \
-         is stored in the clear, so it is a name and not a sentence"
-    )]
-    Name {
-        /// The name as it was given.
-        name: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+        /// A name a vault cannot hold.
+        #[error(
+            "{name:?} is not a usable entry name: {why}. A name is 1 to {LONGEST_NAME} characters \
+             of a-z, 0-9, underscore and hyphen -- it is written in YAML as `vault:<name>` and it \
+             is stored in the clear, so it is a name and not a sentence"
+        )]
+        Name {
+            /// The name as it was given.
+            name: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// The file is not what its seal was made over.
-    #[error(
-        "the vault does not match its own seal: a line in it was changed, added, taken away, or \
-         put back from another version of the file. Nothing in it is used, because which line \
-         is not what it says cannot be told. Restore the vault from a copy that opens, or set \
-         the entries again in a new one (Q-100)"
-    )]
-    Unsealed,
+        /// The file is not what its seal was made over.
+        #[error(
+            "the vault does not match its own seal: a line in it was changed, added, taken away, or \
+             put back from another version of the file. Nothing in it is used, because which line \
+             is not what it says cannot be told. Restore the vault from a copy that opens, or set \
+             the entries again in a new one (Q-100)"
+        )]
+        Unsealed,
 
-    /// A device vault the key it was given does not open: another unlock
-    /// key made it -- another device's, or another vault's (Q-128).
-    #[error(
-        "this device vault does not open with this machine's unlock key: its key comes from \
-         that key, and another one made it -- another device's, or another vault's. Nothing in it \
-         is used"
-    )]
-    Foreign,
+        /// A device vault the key it was given does not open: another unlock
+        /// key made it -- another device's, or another vault's (Q-128).
+        #[error(
+            "this device vault does not open with this machine's unlock key: its key comes from \
+             that key, and another one made it -- another device's, or another vault's. Nothing in it \
+             is used"
+        )]
+        Foreign,
 
-    /// A project's vault that is not encrypted to the key it was opened
-    /// with (decision 0057).
-    #[error(
-        "this vault is not encrypted to the key {fingerprint}: an administrator admits its \
-         holder with `atomos admin add`, which encrypts the vault to it"
-    )]
-    Recipient {
-        /// The key's fingerprint.
-        fingerprint: String,
-    },
+        /// A project's vault that is not encrypted to the key it was opened
+        /// with (decision 0057).
+        #[error(
+            "this vault is not encrypted to the key {fingerprint}: an administrator admits its \
+             holder with `atomos admin add`, which encrypts the vault to it"
+        )]
+        Recipient {
+            /// The key's fingerprint.
+            fingerprint: String,
+        },
 
-    /// A device key's escrow that is not wrapped to the key it was opened
-    /// with (D-20261224-0120).
-    #[error(
-        "the escrow of the device key {device} is not wrapped to the key {fingerprint}: it opens \
-         with the key of a recipient it names, the project's recovery key (Q-486)"
-    )]
-    Escrowed {
-        /// The fingerprint of the key it was opened with.
-        fingerprint: String,
-        /// The fingerprint of the device's key it keeps.
-        device: String,
-    },
+        /// A device key's escrow that is not wrapped to the key it was opened
+        /// with (D-20261224-0120).
+        #[error(
+            "the escrow of the device key {device} is not wrapped to the key {fingerprint}: it opens \
+             with the key of a recipient it names, the project's recovery key (Q-486)"
+        )]
+        Escrowed {
+            /// The fingerprint of the key it was opened with.
+            fingerprint: String,
+            /// The fingerprint of the device's key it keeps.
+            device: String,
+        },
 
-    /// No such entry.
-    #[error("the vault holds no entry called {name:?}")]
-    Missing {
-        /// The name that was asked for.
-        name: String,
-    },
+        /// No such entry.
+        #[error("the vault holds no entry called {name:?}")]
+        Missing {
+            /// The name that was asked for.
+            name: String,
+        },
 
-    /// A step of an entry's generations the model refuses (roadmap
-    /// M5.37): a phase taken out of its order, or before the one before
-    /// it was delivered.
-    #[error("the entry {name:?}: {refusal}")]
-    Rotation {
-        /// The entry.
-        name: String,
-        /// Why: boxed, so that every error of the vault's stays the size
-        /// its other variants give it.
-        refusal: Box<crate::generation::Refusal>,
-    },
+        /// A step of an entry's generations the model refuses (roadmap
+        /// M5.37): a phase taken out of its order, or before the one before
+        /// it was delivered.
+        #[error("the entry {name:?}: {refusal}")]
+        Rotation {
+            /// The entry.
+            name: String,
+            /// Why: boxed, so that every error of the vault's stays the size
+            /// its other variants give it.
+            refusal: Box<crate::generation::Refusal>,
+        },
 
-    /// The machine could not do something this needs.
-    #[error("{what}")]
-    Unusable {
-        /// What it could not do.
-        what: String,
-    },
+        /// The machine could not do something this needs.
+        #[error("{what}")]
+        Unusable {
+            /// What it could not do.
+            what: String,
+        },
+    }
 }
 
 /// A vault as it was read, before anything is opened: its master key as

@@ -98,13 +98,15 @@ pub mod tpm;
 pub mod tpm_credential;
 pub mod tpm_policy;
 
-/// What OpenSSL said when it refused, as its words -- or what this crate
-/// refused before asking it, as the policy's: the one form an error of the
-/// library's leaves this crate in, so that no crate holds an OpenSSL object
-/// it could call.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct Refused(Said);
+atomos_error::error! {
+    /// What OpenSSL said when it refused, as its words -- or what this crate
+    /// refused before asking it, as the policy's: the one form an error of the
+    /// library's leaves this crate in, so that no crate holds an OpenSSL object
+    /// it could call.
+    #[error("{0}")]
+    #[derive(Debug)]
+    pub struct Refused(Said);
+}
 
 /// Who refused, and in whose words.
 #[derive(Debug)]

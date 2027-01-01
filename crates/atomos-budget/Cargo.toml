@@ -15,10 +15,10 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The store's entries by the object numbers a document chooses (roadmap
 # M0.784).
 atomos-lookup = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

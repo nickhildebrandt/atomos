@@ -37,20 +37,22 @@ pub const SEALS: SealFlags = SealFlags::WRITE
     .union(SealFlags::GROW)
     .union(SealFlags::SEAL);
 
-/// The step of [`memfd_sealed`] that failed, and what the kernel answered.
-#[derive(Debug, thiserror::Error)]
-pub enum Unsealed {
-    /// No memory file was made: a name the call cannot take (a NUL in it,
-    /// or longer than 249 bytes), no memory, or no descriptor left.
-    #[error("no memory file was made")]
-    Made(#[source] Errno),
-    /// The bytes were not written into it: what the write answered, no
-    /// memory left for them or a limit of the file's size among it.
-    #[error("the bytes were not written into the memory file")]
-    Written(#[source] io::Error),
-    /// `fcntl(F_ADD_SEALS)` refused the seals.
-    #[error("the memory file was not sealed")]
-    Sealed(#[source] Errno),
+atomos_error::error! {
+    /// The step of [`memfd_sealed`] that failed, and what the kernel answered.
+    #[derive(Debug)]
+    pub enum Unsealed {
+        /// No memory file was made: a name the call cannot take (a NUL in it,
+        /// or longer than 249 bytes), no memory, or no descriptor left.
+        #[error("no memory file was made")]
+        Made(#[source] Errno),
+        /// The bytes were not written into it: what the write answered, no
+        /// memory left for them or a limit of the file's size among it.
+        #[error("the bytes were not written into the memory file")]
+        Written(#[source] io::Error),
+        /// `fcntl(F_ADD_SEALS)` refused the seals.
+        #[error("the memory file was not sealed")]
+        Sealed(#[source] Errno),
+    }
 }
 
 impl From<Unsealed> for io::Error {

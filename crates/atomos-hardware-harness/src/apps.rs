@@ -29,17 +29,19 @@ use crate::memory;
 use crate::session;
 use crate::starts;
 
-/// Why an app was not started anew.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No compositor runs in a person's slice, so no person's session is
-    /// there.
-    #[error("no compositor runs in a person's session")]
-    NoSession,
-    /// The person's manager was not reached, or did not start the app
-    /// anew.
-    #[error(transparent)]
-    Manager(#[from] manager::Error),
+atomos_error::error! {
+    /// Why an app was not started anew.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No compositor runs in a person's slice, so no person's session is
+        /// there.
+        #[error("no compositor runs in a person's session")]
+        NoSession,
+        /// The person's manager was not reached, or did not start the app
+        /// anew.
+        #[error(transparent)]
+        Manager(#[from] manager::Error),
+    }
 }
 
 impl Error {

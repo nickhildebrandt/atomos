@@ -71,40 +71,42 @@ const LOG: usize = 1 << 22;
 /// How many of the log's last lines are said with a refusal.
 const SAID: usize = 12;
 
-/// What the kernel would not do.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The object is none the loader loads.
-    #[error("the ingress program's object is not loaded")]
-    Object(#[source] object::Error),
-    /// The object is not the program's layout.
-    #[error(
-        "the ingress program's object is not the program its layout defines: {0}; only the \
-         object the build compiles from the program's sources is loaded"
-    )]
-    Layout(String),
-    /// A map the kernel would not make, open or write.
-    #[error("the kernel refused the map `{0}`")]
-    Map(&'static str, #[source] Errno),
-    /// The program the kernel would not load, and the verifier's last
-    /// lines.
-    #[error("the kernel refused the program{}", said_log(.1))]
-    Loaded(#[source] Errno, String),
-    /// The program the kernel would not open or say anything of.
-    #[error("the kernel refused the pinned program")]
-    Program(#[source] Errno),
-    /// A run of the program the kernel did not make to its end.
-    #[error(transparent)]
-    Run(runs::Error),
-    /// A link the kernel would not make, open or say anything of.
-    #[error("the kernel refused the program's link on the interface {0}")]
-    Link(u32, #[source] Errno),
-    /// What was not pinned.
-    #[error("{0} was not pinned")]
-    Pin(String, #[source] Errno),
-    /// A pin, or the directory of the links, that the filesystem refused.
-    #[error("{0}")]
-    Pins(String, #[source] std::io::Error),
+atomos_error::error! {
+    /// What the kernel would not do.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The object is none the loader loads.
+        #[error("the ingress program's object is not loaded")]
+        Object(#[source] object::Error),
+        /// The object is not the program's layout.
+        #[error(
+            "the ingress program's object is not the program its layout defines: {0}; only the \
+             object the build compiles from the program's sources is loaded"
+        )]
+        Layout(String),
+        /// A map the kernel would not make, open or write.
+        #[error("the kernel refused the map `{0}`")]
+        Map(&'static str, #[source] Errno),
+        /// The program the kernel would not load, and the verifier's last
+        /// lines.
+        #[error("the kernel refused the program{}", said_log(.1))]
+        Loaded(#[source] Errno, String),
+        /// The program the kernel would not open or say anything of.
+        #[error("the kernel refused the pinned program")]
+        Program(#[source] Errno),
+        /// A run of the program the kernel did not make to its end.
+        #[error(transparent)]
+        Run(runs::Error),
+        /// A link the kernel would not make, open or say anything of.
+        #[error("the kernel refused the program's link on the interface {0}")]
+        Link(u32, #[source] Errno),
+        /// What was not pinned.
+        #[error("{0} was not pinned")]
+        Pin(String, #[source] Errno),
+        /// A pin, or the directory of the links, that the filesystem refused.
+        #[error("{0}")]
+        Pins(String, #[source] std::io::Error),
+    }
 }
 
 /// The verifier's last lines, as a refusal says them: none where it said

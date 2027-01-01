@@ -192,84 +192,88 @@ pub struct Reading {
     pub jobs: Vec<Seen>,
 }
 
-/// Why something a reading asks of its machine could not be had.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{asked} could not be read: {why}")]
-pub struct Unasked {
-    /// What was asked.
-    pub asked: String,
-    /// Why, said.
-    pub why: String,
+atomos_error::error! {
+    /// Why something a reading asks of its machine could not be had.
+    #[error("{asked} could not be read: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unasked {
+        /// What was asked.
+        pub asked: String,
+        /// Why, said.
+        pub why: String,
+    }
 }
 
-/// A reading, a record of a job's runs ([`super::ends`]), or an answer of
-/// systemd's, out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Its head does not declare the form its reader reads.
-    #[error("its head does not declare its form")]
-    Undeclared(#[source] atomos_tsv::Undeclared),
-    /// A line is no row of the form.
-    #[error(transparent)]
-    Row(#[from] atomos_tsv::Refused),
-    /// A column of a row holds no value of its kind.
-    #[error("line {line}: its {column} is no {kind}")]
-    Value {
-        /// The line, from one.
-        line: usize,
-        /// The column.
-        column: &'static str,
-        /// What it should be.
-        kind: &'static str,
-    },
-    /// A row names another machine, moment or code than the first.
-    #[error("line {line} is of another reading than the first row's")]
-    Mixed {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A second row of one job.
-    #[error("line {line} names the job {job} a second time")]
-    Twice {
-        /// The line, from one.
-        line: usize,
-        /// The job.
-        job: String,
-    },
-    /// No row at all: a reading names its machine on every row.
-    #[error("it has no row, so it names no machine")]
-    Empty,
-    /// A block of systemd's answer names no unit.
-    #[error("block {block} of systemd's answer names no unit")]
-    Unnamed {
-        /// The block, from one.
-        block: usize,
-    },
-    /// A block of systemd's answer holds a line that is no property.
-    #[error("block {block} of systemd's answer holds a line that is no property")]
-    Property {
-        /// The block, from one.
-        block: usize,
-    },
-    /// A record's row names a run that is neither its newest nor a good
-    /// one.
-    #[error("line {line}: its run is neither newest nor a good one")]
-    Run {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A record's row names a run a row before named.
-    #[error("line {line}: its run is named a second time")]
-    Again {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A record of a run's start holds no row, or more than one.
-    #[error("it holds {rows} rows, where a run's start is one")]
-    Rows {
-        /// The rows it holds.
-        rows: usize,
-    },
+atomos_error::error! {
+    /// A reading, a record of a job's runs ([`super::ends`]), or an answer of
+    /// systemd's, out of its form.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Its head does not declare the form its reader reads.
+        #[error("its head does not declare its form")]
+        Undeclared(#[source] atomos_tsv::Undeclared),
+        /// A line is no row of the form.
+        #[error(transparent)]
+        Row(#[from] atomos_tsv::Refused),
+        /// A column of a row holds no value of its kind.
+        #[error("line {line}: its {column} is no {kind}")]
+        Value {
+            /// The line, from one.
+            line: usize,
+            /// The column.
+            column: &'static str,
+            /// What it should be.
+            kind: &'static str,
+        },
+        /// A row names another machine, moment or code than the first.
+        #[error("line {line} is of another reading than the first row's")]
+        Mixed {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A second row of one job.
+        #[error("line {line} names the job {job} a second time")]
+        Twice {
+            /// The line, from one.
+            line: usize,
+            /// The job.
+            job: String,
+        },
+        /// No row at all: a reading names its machine on every row.
+        #[error("it has no row, so it names no machine")]
+        Empty,
+        /// A block of systemd's answer names no unit.
+        #[error("block {block} of systemd's answer names no unit")]
+        Unnamed {
+            /// The block, from one.
+            block: usize,
+        },
+        /// A block of systemd's answer holds a line that is no property.
+        #[error("block {block} of systemd's answer holds a line that is no property")]
+        Property {
+            /// The block, from one.
+            block: usize,
+        },
+        /// A record's row names a run that is neither its newest nor a good
+        /// one.
+        #[error("line {line}: its run is neither newest nor a good one")]
+        Run {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A record's row names a run a row before named.
+        #[error("line {line}: its run is named a second time")]
+        Again {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A record of a run's start holds no row, or more than one.
+        #[error("it holds {rows} rows, where a run's start is one")]
+        Rows {
+            /// The rows it holds.
+            rows: usize,
+        },
+    }
 }
 
 /// What a reading asks of its machine: the machine is the place's own, so
@@ -819,33 +823,35 @@ pub fn shown(text: &str) -> Result<BTreeMap<String, Unit>, Malformed> {
     Ok(units)
 }
 
-/// Why a machine's reading could not be taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Untaken {
-    /// The machine could not be asked.
-    #[error(transparent)]
-    Unasked(#[from] Unasked),
-    /// Its name is none a reading may carry.
-    #[error("the machine's name {0:?} is none a reading carries: a host name's label or labels")]
-    Unnamed(String),
-    /// systemd's answer is out of its form.
-    #[error("systemd's answer could not be read")]
-    Answer(#[source] Malformed),
-    /// A job's ends could not be read.
-    #[error(transparent)]
-    Ends(#[from] super::ends::Unread),
-    /// The jobs' own records of results could not be read.
-    #[error("the jobs' records of their results could not be read")]
-    Results(#[from] crate::continuous::results::Error),
-    /// The reading could not be kept.
-    #[error("{} could not be written", path.display())]
-    Written {
-        /// The file or its directory.
-        path: std::path::PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a machine's reading could not be taken.
+    #[derive(Debug)]
+    pub enum Untaken {
+        /// The machine could not be asked.
+        #[error(transparent)]
+        Unasked(#[from] Unasked),
+        /// Its name is none a reading may carry.
+        #[error("the machine's name {0:?} is none a reading carries: a host name's label or labels")]
+        Unnamed(String),
+        /// systemd's answer is out of its form.
+        #[error("systemd's answer could not be read")]
+        Answer(#[source] Malformed),
+        /// A job's ends could not be read.
+        #[error(transparent)]
+        Ends(#[from] super::ends::Unread),
+        /// The jobs' own records of results could not be read.
+        #[error("the jobs' records of their results could not be read")]
+        Results(#[from] crate::continuous::results::Error),
+        /// The reading could not be kept.
+        #[error("{} could not be written", path.display())]
+        Written {
+            /// The file or its directory.
+            path: std::path::PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The reading of `machine` at `now`, the ends its jobs' runs recorded

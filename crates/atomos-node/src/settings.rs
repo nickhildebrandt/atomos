@@ -116,56 +116,60 @@ pub struct Settings {
     pub sources: Vec<String>,
 }
 
-/// Why a settings file is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A file that is no file of settings, or says a setting twice, or
-    /// leaves one out, or says one the shipper is never told.
-    #[error(transparent)]
-    Lines(#[from] atomos_setting_lines::Error),
-    /// A receiver's address that is no `https://` address: another scheme,
-    /// no host, or white space in it.
-    #[error("{to:?} is no https:// address")]
-    Unaddressed {
-        /// What was said.
-        to: String,
-    },
-    /// A root's file that is named by no absolute path.
-    #[error("{root:?} is no absolute path")]
-    Unrooted {
-        /// What was said.
-        root: String,
-    },
-    /// A provider that is no interface's name, or one named twice.
-    #[error("{interface:?} is no interface's name, or is named twice")]
-    Unsourced {
-        /// What was said.
-        interface: String,
-    },
-    /// A coding requests are not sent in: none of `zstd`, `gzip` and
-    /// `identity`, as they are written.
-    #[error("{coding:?} is none of zstd, gzip and identity")]
-    Uncoded {
-        /// What was said.
-        coding: String,
-    },
-    /// A journal's directory that is neither of journald's.
-    #[error("{journal:?} is neither {PERSISTENT} nor {VOLATILE}")]
-    Elsewhere {
-        /// What was said.
-        journal: String,
-    },
+atomos_error::error! {
+    /// Why a settings file is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A file that is no file of settings, or says a setting twice, or
+        /// leaves one out, or says one the shipper is never told.
+        #[error(transparent)]
+        Lines(#[from] atomos_setting_lines::Error),
+        /// A receiver's address that is no `https://` address: another scheme,
+        /// no host, or white space in it.
+        #[error("{to:?} is no https:// address")]
+        Unaddressed {
+            /// What was said.
+            to: String,
+        },
+        /// A root's file that is named by no absolute path.
+        #[error("{root:?} is no absolute path")]
+        Unrooted {
+            /// What was said.
+            root: String,
+        },
+        /// A provider that is no interface's name, or one named twice.
+        #[error("{interface:?} is no interface's name, or is named twice")]
+        Unsourced {
+            /// What was said.
+            interface: String,
+        },
+        /// A coding requests are not sent in: none of `zstd`, `gzip` and
+        /// `identity`, as they are written.
+        #[error("{coding:?} is none of zstd, gzip and identity")]
+        Uncoded {
+            /// What was said.
+            coding: String,
+        },
+        /// A journal's directory that is neither of journald's.
+        #[error("{journal:?} is neither {PERSISTENT} nor {VOLATILE}")]
+        Elsewhere {
+            /// What was said.
+            journal: String,
+        },
+    }
 }
 
-/// What the writer refuses: settings [`Settings::read`] would refuse.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A value no line holds.
-    #[error(transparent)]
-    Line(#[from] atomos_setting_lines::Unwritable),
-    /// Settings the shipper would refuse as it reads them.
-    #[error("the shipper would refuse these settings")]
-    Refused(#[source] Malformed),
+atomos_error::error! {
+    /// What the writer refuses: settings [`Settings::read`] would refuse.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A value no line holds.
+        #[error(transparent)]
+        Line(#[from] atomos_setting_lines::Unwritable),
+        /// Settings the shipper would refuse as it reads them.
+        #[error("the shipper would refuse these settings")]
+        Refused(#[source] Malformed),
+    }
 }
 
 impl Settings {

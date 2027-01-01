@@ -51,24 +51,26 @@ pub struct Request {
     pub users: Vec<u32>,
 }
 
-/// Why a request is refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A text longer than [`TEXT_LIMIT`].
-    #[error("the request's {0} is longer than {TEXT_LIMIT} bytes")]
-    TooLong(&'static str),
-    /// More details than [`DETAILS_LIMIT`].
-    #[error("the request carries more than {DETAILS_LIMIT} details")]
-    TooManyDetails,
-    /// More identities than [`IDENTITY_LIMIT`].
-    #[error("the request offers more than {IDENTITY_LIMIT} identities")]
-    TooManyIdentities,
-    /// A cookie the helper could not be given.
-    #[error("the request's cookie cannot be given to the authentication helper")]
-    Cookie(#[source] Unwritable),
-    /// No identity of a user.
-    #[error("the request offers no user to authenticate as")]
-    NoUser,
+atomos_error::error! {
+    /// Why a request is refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A text longer than [`TEXT_LIMIT`].
+        #[error("the request's {0} is longer than {TEXT_LIMIT} bytes")]
+        TooLong(&'static str),
+        /// More details than [`DETAILS_LIMIT`].
+        #[error("the request carries more than {DETAILS_LIMIT} details")]
+        TooManyDetails,
+        /// More identities than [`IDENTITY_LIMIT`].
+        #[error("the request offers more than {IDENTITY_LIMIT} identities")]
+        TooManyIdentities,
+        /// A cookie the helper could not be given.
+        #[error("the request's cookie cannot be given to the authentication helper")]
+        Cookie(#[source] Unwritable),
+        /// No identity of a user.
+        #[error("the request offers no user to authenticate as")]
+        NoUser,
+    }
 }
 
 impl Request {

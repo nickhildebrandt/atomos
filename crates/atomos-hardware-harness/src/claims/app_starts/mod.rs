@@ -259,18 +259,20 @@ impl Instances for Kernel {
     }
 }
 
-/// Why the recording failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// This instance could not be made.
-    #[error("the tracefs instance {0} could not be made")]
-    Made(String, #[source] std::io::Error),
-    /// This instance could not be taken away.
-    #[error("the tracefs instance {0} could not be taken away")]
-    Removed(String, #[source] std::io::Error),
-    /// A file of tracefs could not be written or read.
-    #[error(transparent)]
-    Machine(#[from] machine::Error),
+atomos_error::error! {
+    /// Why the recording failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// This instance could not be made.
+        #[error("the tracefs instance {0} could not be made")]
+        Made(String, #[source] std::io::Error),
+        /// This instance could not be taken away.
+        #[error("the tracefs instance {0} could not be taken away")]
+        Removed(String, #[source] std::io::Error),
+        /// A file of tracefs could not be written or read.
+        #[error(transparent)]
+        Machine(#[from] machine::Error),
+    }
 }
 
 /// The name the kernel lists `probe` by -- a line of `kprobe_events`, as
@@ -559,21 +561,23 @@ fn window_shown(
         })
 }
 
-/// Why a start's reading refused it.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// Its recording failed.
-    #[error(transparent)]
-    Recording(#[from] Error),
-    /// Its window was not seen.
-    #[error(transparent)]
-    Unseen(#[from] Unseen),
-    /// The person's manager did not say its spawn.
-    #[error(transparent)]
-    Spawn(#[from] manager::Error),
-    /// The major page faults of this process were not read.
-    #[error("process {0}'s major page faults were not read, so its start's cache is not known")]
-    Faults(u32),
+atomos_error::error! {
+    /// Why a start's reading refused it.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// Its recording failed.
+        #[error(transparent)]
+        Recording(#[from] Error),
+        /// Its window was not seen.
+        #[error(transparent)]
+        Unseen(#[from] Unseen),
+        /// The person's manager did not say its spawn.
+        #[error(transparent)]
+        Spawn(#[from] manager::Error),
+        /// The major page faults of this process were not read.
+        #[error("process {0}'s major page faults were not read, so its start's cache is not known")]
+        Faults(u32),
+    }
 }
 
 /// The first presentation of a window of the process `pid` that `entry`

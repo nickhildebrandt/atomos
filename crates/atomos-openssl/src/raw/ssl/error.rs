@@ -15,49 +15,51 @@ use crate::raw::sys as ffi;
 use crate::ssl::SslRef;
 use crate::x509::X509VerifyResult;
 
-/// What an operation on a TLS session met instead of its result.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The peer closed the session (its `close_notify`): no more data comes.
-    #[error("the TLS session was closed by its peer")]
-    Closed,
-    /// The session waits to read from its stream, which would have
-    /// blocked; the operation is repeated once the stream is readable.
-    #[error("the TLS session waits to read from its stream")]
-    WantRead(#[source] Option<io::Error>),
-    /// The session waits to write to its stream, which would have blocked;
-    /// the operation is repeated once the stream is writable.
-    #[error("the TLS session waits to write to its stream")]
-    WantWrite(#[source] Option<io::Error>),
-    /// The session's asynchronous job waits for a forwarded key's holder
-    /// (`SSL_ERROR_WANT_ASYNC`): the operation is repeated once a
-    /// descriptor of `SslRef::asynchronous_descriptors` is readable.
-    #[error("the TLS session waits for the holder of its key")]
-    WantAsync,
-    /// The session's asynchronous job is paused on another thread, the one
-    /// thread it can be resumed on (OS-13): the step is made there.
-    #[error("the TLS session's job is paused on another thread, the one it is resumed on")]
-    Moved,
-    /// The stream ended before the session did: no `close_notify` came
-    /// from the peer, so what was read may be cut short -- RFC 9846 section
-    /// 6.1's truncation. OpenSSL's errors say it
-    /// (`SSL_R_UNEXPECTED_EOF_WHILE_READING`).
-    #[error("the stream of the TLS session ended without the peer's close_notify")]
-    Truncated(#[source] ErrorStack),
-    /// The stream failed: by the error under it, or, without one, by
-    /// taking nothing that was written.
-    #[error("the stream of the TLS session failed")]
-    Stream(#[source] Option<io::Error>),
-    /// OpenSSL refused: the protocol or a check failed, as its errors say.
-    #[error("OpenSSL refused the TLS session")]
-    Refused(#[source] ErrorStack),
-    /// The system failed under the session, as OpenSSL's errors say (a
-    /// failure OpenSSL met itself, not through the stream).
-    #[error("the system failed under the TLS session")]
-    System(#[source] ErrorStack),
-    /// An outcome `SSL_get_error` does not answer for the calls made here.
-    #[error("OpenSSL answered the TLS session with outcome {0}, which these calls do not have")]
-    Unexpected(c_int),
+atomos_error::error! {
+    /// What an operation on a TLS session met instead of its result.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The peer closed the session (its `close_notify`): no more data comes.
+        #[error("the TLS session was closed by its peer")]
+        Closed,
+        /// The session waits to read from its stream, which would have
+        /// blocked; the operation is repeated once the stream is readable.
+        #[error("the TLS session waits to read from its stream")]
+        WantRead(#[source] Option<io::Error>),
+        /// The session waits to write to its stream, which would have blocked;
+        /// the operation is repeated once the stream is writable.
+        #[error("the TLS session waits to write to its stream")]
+        WantWrite(#[source] Option<io::Error>),
+        /// The session's asynchronous job waits for a forwarded key's holder
+        /// (`SSL_ERROR_WANT_ASYNC`): the operation is repeated once a
+        /// descriptor of `SslRef::asynchronous_descriptors` is readable.
+        #[error("the TLS session waits for the holder of its key")]
+        WantAsync,
+        /// The session's asynchronous job is paused on another thread, the one
+        /// thread it can be resumed on (OS-13): the step is made there.
+        #[error("the TLS session's job is paused on another thread, the one it is resumed on")]
+        Moved,
+        /// The stream ended before the session did: no `close_notify` came
+        /// from the peer, so what was read may be cut short -- RFC 9846 section
+        /// 6.1's truncation. OpenSSL's errors say it
+        /// (`SSL_R_UNEXPECTED_EOF_WHILE_READING`).
+        #[error("the stream of the TLS session ended without the peer's close_notify")]
+        Truncated(#[source] ErrorStack),
+        /// The stream failed: by the error under it, or, without one, by
+        /// taking nothing that was written.
+        #[error("the stream of the TLS session failed")]
+        Stream(#[source] Option<io::Error>),
+        /// OpenSSL refused: the protocol or a check failed, as its errors say.
+        #[error("OpenSSL refused the TLS session")]
+        Refused(#[source] ErrorStack),
+        /// The system failed under the session, as OpenSSL's errors say (a
+        /// failure OpenSSL met itself, not through the stream).
+        #[error("the system failed under the TLS session")]
+        System(#[source] ErrorStack),
+        /// An outcome `SSL_get_error` does not answer for the calls made here.
+        #[error("OpenSSL answered the TLS session with outcome {0}, which these calls do not have")]
+        Unexpected(c_int),
+    }
 }
 
 impl Error {
@@ -160,19 +162,28 @@ fn truncation(queued: &ErrorStack) -> bool {
     })
 }
 
-/// A handshake that did not finish.
-#[derive(Debug, thiserror::Error)]
-pub enum Unfinished<S> {
-    /// The session could not be set up: OpenSSL refused to make it.
-    #[error("the TLS session could not be set up")]
-    SetupFailure(#[source] ErrorStack),
-    /// The handshake failed, and the session with it.
-    #[error("the TLS handshake failed")]
-    Failure(#[source] crate::ssl::MidHandshakeSslStream<S>),
-    /// The handshake waits for its stream, which would have blocked; never
-    /// returned for a blocking stream.
-    #[error("the TLS handshake was interrupted")]
-    WouldBlock(#[source] crate::ssl::MidHandshakeSslStream<S>),
+atomos_error::error! {
+    /// A handshake that did not finish.
+    #[derive(Debug)]
+    pub enum Unfinished<S> {
+        /// The session could not be set up: OpenSSL refused to make it.
+        SetupFailure(#[source] ErrorStack),
+        /// The handshake failed, and the session with it.
+        Failure(#[source] crate::ssl::MidHandshakeSslStream<S>),
+        /// The handshake waits for its stream, which would have blocked; never
+        /// returned for a blocking stream.
+        WouldBlock(#[source] crate::ssl::MidHandshakeSslStream<S>),
+    }
+}
+
+impl<S> std::fmt::Display for Unfinished<S> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::SetupFailure(..) => formatter.write_str("the TLS session could not be set up"),
+            Self::Failure(..) => formatter.write_str("the TLS handshake failed"),
+            Self::WouldBlock(..) => formatter.write_str("the TLS handshake was interrupted"),
+        }
+    }
 }
 
 /// The verification's verdict on the peer's certificate where it refused

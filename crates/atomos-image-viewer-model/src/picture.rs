@@ -23,28 +23,30 @@ pub const MOST_PIXELS: u64 = 1 << 28;
 /// The bytes of one pixel.
 pub const CHANNELS: usize = 4;
 
-/// Why a picture could not be made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A side is zero, longer than [`LONGEST_SIDE`], or the area is above
-    /// [`MOST_PIXELS`].
-    #[error("a picture of {width} by {height} pixels is outside the bounds")]
-    Size {
-        /// The width asked for.
-        width: u32,
-        /// The height asked for.
-        height: u32,
-    },
-    /// The pixels are not `width * height * 4` bytes.
-    #[error("{length} bytes are not the pixels of a picture of {width} by {height}")]
-    Length {
-        /// The bytes handed over.
-        length: usize,
-        /// The width asked for.
-        width: u32,
-        /// The height asked for.
-        height: u32,
-    },
+atomos_error::error! {
+    /// Why a picture could not be made.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A side is zero, longer than [`LONGEST_SIDE`], or the area is above
+        /// [`MOST_PIXELS`].
+        #[error("a picture of {width} by {height} pixels is outside the bounds")]
+        Size {
+            /// The width asked for.
+            width: u32,
+            /// The height asked for.
+            height: u32,
+        },
+        /// The pixels are not `width * height * 4` bytes.
+        #[error("{length} bytes are not the pixels of a picture of {width} by {height}")]
+        Length {
+            /// The bytes handed over.
+            length: usize,
+            /// The width asked for.
+            width: u32,
+            /// The height asked for.
+            height: u32,
+        },
+    }
 }
 
 /// A picture: its size and its pixels.

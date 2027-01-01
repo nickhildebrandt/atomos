@@ -48,14 +48,16 @@ impl Default for Threads {
     }
 }
 
-/// A person who holds as many threads as they may.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("user {uid} holds {most} threads at realtime already")]
-pub struct Full {
-    /// The person's user.
-    pub uid: u32,
-    /// The most they may.
-    pub most: usize,
+atomos_error::error! {
+    /// A person who holds as many threads as they may.
+    #[error("user {uid} holds {most} threads at realtime already")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Full {
+        /// The person's user.
+        pub uid: u32,
+        /// The most they may.
+        pub most: usize,
+    }
 }
 
 /// The threads each person holds at realtime, of one asker: each one's

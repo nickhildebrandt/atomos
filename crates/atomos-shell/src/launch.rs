@@ -18,34 +18,36 @@
 
 use atomos_activation::Request;
 
-/// Why an app could not be started.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No desktop entry has the identifier.
-    #[error("no desktop entry {id}")]
-    Entry {
-        /// The desktop identifier.
-        id: String,
-    },
-    /// The entry does not say `DBusActivatable=true`, or its identifier is
-    /// no well-known name: no launcher of the desktop starts it.
-    #[error("the desktop entry {id} is not D-Bus activatable")]
-    Activatable {
-        /// The desktop identifier.
-        id: String,
-    },
-    /// The session bus has not been reached.
-    #[error("the session bus has not been reached")]
-    Bus,
-    /// The app could not be started, or refused.
-    #[error("{name} did not come up")]
-    Activate {
-        /// The app's name on the bus.
-        name: String,
-        /// The bus's reason.
-        #[source]
-        source: glib::Error,
-    },
+atomos_error::error! {
+    /// Why an app could not be started.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No desktop entry has the identifier.
+        #[error("no desktop entry {id}")]
+        Entry {
+            /// The desktop identifier.
+            id: String,
+        },
+        /// The entry does not say `DBusActivatable=true`, or its identifier is
+        /// no well-known name: no launcher of the desktop starts it.
+        #[error("the desktop entry {id} is not D-Bus activatable")]
+        Activatable {
+            /// The desktop identifier.
+            id: String,
+        },
+        /// The session bus has not been reached.
+        #[error("the session bus has not been reached")]
+        Bus,
+        /// The app could not be started, or refused.
+        #[error("{name} did not come up")]
+        Activate {
+            /// The app's name on the bus.
+            name: String,
+            /// The bus's reason.
+            #[source]
+            source: glib::Error,
+        },
+    }
 }
 
 /// Asks the app named `name` on `bus` to come up, handed the activation

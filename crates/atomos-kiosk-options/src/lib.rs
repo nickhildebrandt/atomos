@@ -45,13 +45,15 @@ pub struct Chord {
     function: u8,
 }
 
-/// Why a text was refused as a chord: it is not written as [`Chord`]'s
-/// `Display` writes one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{written:?} is not {}", Chord::EXPECTED)]
-pub struct Malformed {
-    /// The text refused.
-    pub written: String,
+atomos_error::error! {
+    /// Why a text was refused as a chord: it is not written as [`Chord`]'s
+    /// `Display` writes one.
+    #[error("{written:?} is not {}", Chord::EXPECTED)]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The text refused.
+        pub written: String,
+    }
 }
 
 impl Chord {

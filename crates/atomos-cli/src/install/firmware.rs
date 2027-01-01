@@ -23,7 +23,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_image::gpt::Guid;
 use atomos_image::{boot_order, load_option, signature_list};
 use atomos_installer::firmware::boot_entry::BootEntries;
@@ -181,7 +181,7 @@ pub(super) fn secure_boot(variables: &Variables, certificate: &Path) -> Result<S
     }) {
         return Ok(SecureBoot::Trusted(certificate.to_path_buf()));
     }
-    anyhow::bail!(
+    Err(Error::message(format!(
         "Secure Boot is on in this machine's firmware, and its db does not hold the project's db \
          certificate, {}: the firmware would refuse atomos's boot loader and start the next \
          entry, the other system's. Enrol the certificate in db -- in the firmware's setup, its \
@@ -189,7 +189,7 @@ pub(super) fn secure_boot(variables: &Variables, certificate: &Path) -> Result<S
          enrolment of its own yet (roadmap M8.5) -- or turn Secure Boot off, and install again; \
          nothing has been written",
         certificate.display()
-    )
+    )))
 }
 
 #[cfg(test)]
@@ -320,7 +320,7 @@ mod tests {
         .certificate()
         .to_vec();
         let variables = Variables::at(at);
-        let said = |error: anyhow::Error| atomos_error::said(error.as_ref());
+        let said = |error: atomos_error::Error| atomos_error::said(error.as_ref());
         // Off: no variable, or nought.
         assert_eq!(
             secure_boot(&variables, &certificate).expect("off"),

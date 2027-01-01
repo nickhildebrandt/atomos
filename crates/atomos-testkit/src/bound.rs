@@ -63,13 +63,15 @@ pub fn holds<T: Debug, E: Error>(
 mod tests {
     use super::holds;
 
-    /// The one error of the stand-in fetcher.
-    #[derive(Debug, thiserror::Error)]
-    enum Refused {
-        #[error("too long")]
-        Oversized,
-        #[error("unread")]
-        Other,
+    atomos_error::error! {
+        /// The one error of the stand-in fetcher.
+        #[derive(Debug)]
+        enum Refused {
+            #[error("too long")]
+            Oversized,
+            #[error("unread")]
+            Other,
+        }
     }
 
     /// The shape's own boundaries (the bound, a byte past it): a fetcher

@@ -130,16 +130,18 @@ impl Default for Watch {
     }
 }
 
-/// Why nothing guards the grants: the canary or its watchdog could not be
-/// scheduled as they must be, and no thread is granted.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unguarded {
-    /// The canary's nice value could not be set.
-    #[error("the canary could not be set to nice {CANARY_NICE}")]
-    Canary(#[source] Errno),
-    /// The watchdog's realtime scheduling could not be set.
-    #[error("the watchdog could not be set to SCHED_FIFO at priority {}", MOST_PRIORITY + 1)]
-    Watchdog(#[source] Errno),
+atomos_error::error! {
+    /// Why nothing guards the grants: the canary or its watchdog could not be
+    /// scheduled as they must be, and no thread is granted.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unguarded {
+        /// The canary's nice value could not be set.
+        #[error("the canary could not be set to nice {CANARY_NICE}")]
+        Canary(#[source] Errno),
+        /// The watchdog's realtime scheduling could not be set.
+        #[error("the watchdog could not be set to SCHED_FIFO at priority {}", MOST_PRIORITY + 1)]
+        Watchdog(#[source] Errno),
+    }
 }
 
 /// When the canary was last heard: nanoseconds after its start, which

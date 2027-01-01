@@ -48,24 +48,26 @@ impl Meminfo {
     }
 }
 
-/// Why the bytes are no account of the memory the kernel writes. Its words
-/// name the line, not the file: the bytes may come from another root than
-/// this machine's `/proc`, so the caller, which read them, names the file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line is not a name, a colon and an amount, or its size is more
-    /// bytes than 64 bits count.
-    #[error("line {line} is not a name, a colon and an amount as the kernel writes one")]
-    Malformed {
-        /// The line, counted from 1.
-        line: usize,
-    },
-    /// A line names what a line before it named.
-    #[error("line {line} names what a line before it named")]
-    Repeated {
-        /// The line, counted from 1.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why the bytes are no account of the memory the kernel writes. Its words
+    /// name the line, not the file: the bytes may come from another root than
+    /// this machine's `/proc`, so the caller, which read them, names the file.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A line is not a name, a colon and an amount, or its size is more
+        /// bytes than 64 bits count.
+        #[error("line {line} is not a name, a colon and an amount as the kernel writes one")]
+        Malformed {
+            /// The line, counted from 1.
+            line: usize,
+        },
+        /// A line names what a line before it named.
+        #[error("line {line} names what a line before it named")]
+        Repeated {
+            /// The line, counted from 1.
+            line: usize,
+        },
+    }
 }
 
 /// The account `input` -- the bytes of `/proc/meminfo` -- gives.

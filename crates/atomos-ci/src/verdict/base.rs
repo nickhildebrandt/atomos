@@ -636,115 +636,117 @@ impl Evidence {
     }
 }
 
-/// Why the base gave no answer on a red -- it was not asked, or could not
-/// answer: the red stays the change's.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Unanswered {
-    /// The program's start names no package directory under the
-    /// repository: neither what the change reaches of it nor its program on
-    /// the base can be said.
-    #[error("its start names no package directory under {}", .root.display())]
-    NoPackage {
-        /// The repository.
-        root: PathBuf,
-    },
-    /// A cause the change's runs failed of names no site: nothing to tell
-    /// it from another failure by.
-    #[error(
-        "it failed of a cause that names no site, {cause:?}, which no run on the base can be matched with"
-    )]
-    Causeless {
-        /// The cause.
-        cause: String,
-    },
-    /// The program's start names no package the workspace has.
-    #[error("its start names no package of the workspace: {package:?}")]
-    Unknown {
-        /// The package it names, empty where it names none.
-        package: String,
-    },
-    /// The judging's share of the job's deadline was spent before the base
-    /// was asked.
-    #[error("the judging's share of the job's deadline was spent before the base was asked")]
-    Spent,
-    /// What changed since the base could not be said.
-    #[error("what changed since the base could not be said")]
-    Changed(#[source] Arc<crate::repository::Error>),
-    /// The workspace's graph could not be read.
-    #[error("the workspace's graph could not be read")]
-    Graph(#[source] Arc<crate::deps::metadata::Error>),
-    /// The change moves a file that says how a build is made
-    /// ([`BUILD_MAKERS`]).
-    #[error("the change moves {maker}, so the base built here would not be its own build")]
-    Maker {
-        /// The file.
-        maker: String,
-    },
-    /// The job's place could not be made.
-    #[error("the base's place {} could not be made", .place.display())]
-    Unmade {
-        /// The place.
-        place: PathBuf,
-        /// Why.
-        #[source]
-        source: Arc<std::io::Error>,
-    },
-    /// The job's place could not be locked.
-    #[error("the base's place {} could not be locked", .place.display())]
-    Unlocked {
-        /// The place.
-        place: PathBuf,
-        /// Why.
-        #[source]
-        source: Arc<std::io::Error>,
-    },
-    /// Another run of the job holds its place.
-    #[error("another run judges on the base's place {}", .place.display())]
-    Held {
-        /// The place.
-        place: PathBuf,
-    },
-    /// The base could not be laid out.
-    #[error("the base {commit} could not be laid out")]
-    Unlaid {
-        /// The base's commit.
-        commit: String,
-        /// Why.
-        #[source]
-        source: Arc<crate::repository::Error>,
-    },
-    /// The crate's test programs could not be built on the base.
-    #[error("the base's {krate} could not be built, cargo's first error {first:?}")]
-    Unbuilt {
-        /// The crate, by its directory's name.
-        krate: String,
-        /// The first line of cargo's errors that says one.
-        first: String,
-        /// Why.
-        #[source]
-        source: Arc<crate::flakes::Error>,
-    },
-    /// The program's start names no target of its crate, by which its
-    /// program on the base is found.
-    #[error("its start names no target of its crate, by which its program on the base is found")]
-    Untargeted,
-    /// The base builds no program that stands for the change's.
-    #[error("the base builds no program of {directory} of the target {target}")]
-    NoProgram {
-        /// The crate's directory.
-        directory: String,
-        /// The program's target.
-        target: Target,
-    },
-    /// The base's runs could not be kept.
-    #[error("its runs on the base could not be kept in {}", .capture.display())]
-    Unkept {
-        /// Where they were to be kept.
-        capture: PathBuf,
-        /// Why.
-        #[source]
-        source: Arc<std::io::Error>,
-    },
+atomos_error::error! {
+    /// Why the base gave no answer on a red -- it was not asked, or could not
+    /// answer: the red stays the change's.
+    #[derive(Debug, Clone)]
+    pub enum Unanswered {
+        /// The program's start names no package directory under the
+        /// repository: neither what the change reaches of it nor its program on
+        /// the base can be said.
+        #[error("its start names no package directory under {}", root.display())]
+        NoPackage {
+            /// The repository.
+            root: PathBuf,
+        },
+        /// A cause the change's runs failed of names no site: nothing to tell
+        /// it from another failure by.
+        #[error(
+            "it failed of a cause that names no site, {cause:?}, which no run on the base can be matched with"
+        )]
+        Causeless {
+            /// The cause.
+            cause: String,
+        },
+        /// The program's start names no package the workspace has.
+        #[error("its start names no package of the workspace: {package:?}")]
+        Unknown {
+            /// The package it names, empty where it names none.
+            package: String,
+        },
+        /// The judging's share of the job's deadline was spent before the base
+        /// was asked.
+        #[error("the judging's share of the job's deadline was spent before the base was asked")]
+        Spent,
+        /// What changed since the base could not be said.
+        #[error("what changed since the base could not be said")]
+        Changed(#[source] Arc<crate::repository::Error>),
+        /// The workspace's graph could not be read.
+        #[error("the workspace's graph could not be read")]
+        Graph(#[source] Arc<crate::deps::metadata::Error>),
+        /// The change moves a file that says how a build is made
+        /// ([`BUILD_MAKERS`]).
+        #[error("the change moves {maker}, so the base built here would not be its own build")]
+        Maker {
+            /// The file.
+            maker: String,
+        },
+        /// The job's place could not be made.
+        #[error("the base's place {} could not be made", place.display())]
+        Unmade {
+            /// The place.
+            place: PathBuf,
+            /// Why.
+            #[source]
+            source: Arc<std::io::Error>,
+        },
+        /// The job's place could not be locked.
+        #[error("the base's place {} could not be locked", place.display())]
+        Unlocked {
+            /// The place.
+            place: PathBuf,
+            /// Why.
+            #[source]
+            source: Arc<std::io::Error>,
+        },
+        /// Another run of the job holds its place.
+        #[error("another run judges on the base's place {}", place.display())]
+        Held {
+            /// The place.
+            place: PathBuf,
+        },
+        /// The base could not be laid out.
+        #[error("the base {commit} could not be laid out")]
+        Unlaid {
+            /// The base's commit.
+            commit: String,
+            /// Why.
+            #[source]
+            source: Arc<crate::repository::Error>,
+        },
+        /// The crate's test programs could not be built on the base.
+        #[error("the base's {krate} could not be built, cargo's first error {first:?}")]
+        Unbuilt {
+            /// The crate, by its directory's name.
+            krate: String,
+            /// The first line of cargo's errors that says one.
+            first: String,
+            /// Why.
+            #[source]
+            source: Arc<crate::flakes::Error>,
+        },
+        /// The program's start names no target of its crate, by which its
+        /// program on the base is found.
+        #[error("its start names no target of its crate, by which its program on the base is found")]
+        Untargeted,
+        /// The base builds no program that stands for the change's.
+        #[error("the base builds no program of {directory} of the target {target}")]
+        NoProgram {
+            /// The crate's directory.
+            directory: String,
+            /// The program's target.
+            target: Target,
+        },
+        /// The base's runs could not be kept.
+        #[error("its runs on the base could not be kept in {}", capture.display())]
+        Unkept {
+            /// Where they were to be kept.
+            capture: PathBuf,
+            /// Why.
+            #[source]
+            source: Arc<std::io::Error>,
+        },
+    }
 }
 
 /// The base of one judging: laid out, built and asked as its failed tests

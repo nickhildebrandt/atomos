@@ -29,15 +29,17 @@ pub const MOST_KEYS: usize = 1024;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Keys(BTreeMap<String, Fingerprint>);
 
-/// A file of keys that does not read: the line, counted from one, and what
-/// is wrong with it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of the scanners' keys: {why}")]
-pub struct Malformed {
-    /// The line.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// A file of keys that does not read: the line, counted from one, and what
+    /// is wrong with it.
+    #[error("line {line} of the scanners' keys: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The line.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 /// The keys `input` holds, as [`Keys::text`] writes them.
@@ -116,27 +118,29 @@ pub struct Store {
     writing: Mutex<()>,
 }
 
-/// Why the keys could not be read or kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read or written.
-    #[error("the scanners' keys at {path}", path = file.display())]
-    File {
-        /// The file.
-        file: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file does not read.
-    #[error("the scanners' keys at {path} do not read", path = file.display())]
-    Malformed {
-        /// The file.
-        file: PathBuf,
-        /// Where and why.
-        #[source]
-        source: Malformed,
-    },
+atomos_error::error! {
+    /// Why the keys could not be read or kept.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read or written.
+        #[error("the scanners' keys at {path}", path = file.display())]
+        File {
+            /// The file.
+            file: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file does not read.
+        #[error("the scanners' keys at {path} do not read", path = file.display())]
+        Malformed {
+            /// The file.
+            file: PathBuf,
+            /// Where and why.
+            #[source]
+            source: Malformed,
+        },
+    }
 }
 
 /// Where the service keeps the keys on a machine.

@@ -144,49 +144,55 @@ const INTROSPECTABLE: &str = atomos_dbus::specified::INTROSPECTABLE.word();
 /// The standard interface of a connection's liveness, as text.
 const PEER: &str = atomos_dbus::specified::PEER.word();
 
-/// Why the interfaces could not be served, or stopped.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus failed.
-    #[error("the session's bus failed")]
-    Bus(#[from] connection::Error),
-    /// The system bus, where the person's manager is anchored, failed.
-    #[error("the system bus failed")]
-    System(#[source] connection::Error),
-    /// A message could not be made.
-    #[error("a message could not be made")]
-    Message(#[from] message::Error),
-    /// A question to the person's service manager could not be made.
-    #[error("a question to the person's service manager could not be made")]
-    Manager(#[from] atomos_systemd_client::Error),
-    /// Another connection holds the name.
-    #[error("{NAME} is held by another connection (RequestName answered {answer})")]
-    Taken {
-        /// What `RequestName` answered.
-        answer: u32,
-    },
+atomos_error::error! {
+    /// Why the interfaces could not be served, or stopped.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus failed.
+        #[error("the session's bus failed")]
+        Bus(#[from] connection::Error),
+        /// The system bus, where the person's manager is anchored, failed.
+        #[error("the system bus failed")]
+        System(#[source] connection::Error),
+        /// A message could not be made.
+        #[error("a message could not be made")]
+        Message(#[from] message::Error),
+        /// A question to the person's service manager could not be made.
+        #[error("a question to the person's service manager could not be made")]
+        Manager(#[from] atomos_systemd_client::Error),
+        /// Another connection holds the name.
+        #[error("{NAME} is held by another connection (RequestName answered {answer})")]
+        Taken {
+            /// What `RequestName` answered.
+            answer: u32,
+        },
+    }
 }
 
-/// Why the interfaces opened on their own thread are not served.
-#[derive(Debug, thiserror::Error)]
-enum Unserved {
-    /// They could not be opened.
-    #[error(transparent)]
-    Unopened(Error),
-    /// The loop did not take them.
-    #[error("the loop did not take them")]
-    Registered(#[source] session::Error),
+atomos_error::error! {
+    /// Why the interfaces opened on their own thread are not served.
+    #[derive(Debug)]
+    enum Unserved {
+        /// They could not be opened.
+        #[error(transparent)]
+        Unopened(Error),
+        /// The loop did not take them.
+        #[error("the loop did not take them")]
+        Registered(#[source] session::Error),
+    }
 }
 
-/// Why a call judged was answered with no picture.
-#[derive(Debug, thiserror::Error)]
-enum Unanswered {
-    /// The capture was refused or failed.
-    #[error(transparent)]
-    Taken(capture::Error),
-    /// The picture taken could not be handed over.
-    #[error(transparent)]
-    Handed(screenshot::Unanswerable),
+atomos_error::error! {
+    /// Why a call judged was answered with no picture.
+    #[derive(Debug)]
+    enum Unanswered {
+        /// The capture was refused or failed.
+        #[error(transparent)]
+        Taken(capture::Error),
+        /// The picture taken could not be handed over.
+        #[error(transparent)]
+        Handed(screenshot::Unanswerable),
+    }
 }
 
 impl Unanswered {

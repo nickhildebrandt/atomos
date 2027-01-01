@@ -226,209 +226,211 @@ pub const fn mebibytes(count: u64) -> NonZeroU64 {
     }
 }
 
-/// Why a machine cannot be told to QEMU, or a value of its record not be
-/// made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A device is bound to a slot that is not one of the first bus's for
-    /// devices.
-    #[error(
-        "{device} is bound to slot {slot:#04x}, and a device can be bound to slots \
-         {FIRST_SLOT:#04x} to {LAST_SLOT:#04x} of the first bus"
-    )]
-    Outside {
-        /// The device.
-        device: Device,
-        /// The slot.
-        slot: u8,
-    },
-    /// Two devices are bound to one slot.
-    #[error("{first} and {second} are both bound to slot {slot:#04x}")]
-    Shared {
-        /// The device bound first.
-        first: Device,
-        /// The device bound to it again.
-        second: Device,
-        /// The slot.
-        slot: u8,
-    },
-    /// A SATA disk or a USB stick bound to a slot, which is on a port of
-    /// its controller's.
-    #[error(
-        "disk {disk} is bound to slot {slot:#04x}, and a SATA disk or a USB stick is on a port \
-         of its controller, in no slot"
-    )]
-    Unslotted {
-        /// The disk, by its place among the machine's.
-        disk: usize,
-        /// The slot.
-        slot: u8,
-    },
-    /// No slot is left for a device.
-    #[error("every slot of the first bus is taken, and {device} needs one")]
-    Full {
-        /// The device.
-        device: Device,
-    },
-    /// More SATA disks than the chipset has ports.
-    #[error("the machine has {disks} SATA disks, and its chipset has {SATA_PORTS} ports")]
-    Ports {
-        /// How many it has.
-        disks: usize,
-    },
-    /// More USB sticks than the xHCI controller has USB 2 ports.
-    #[error("the machine has {disks} USB sticks, and its xHCI controller has {USB_PORTS} ports")]
-    UsbPorts {
-        /// How many it has.
-        disks: usize,
-    },
-    /// An `NVMe` disk without a serial, which QEMU refuses.
-    #[error("disk {disk} is an NVMe disk without a serial, and every NVMe disk has one")]
-    Unnumbered {
-        /// The disk, by its place among the machine's.
-        disk: usize,
-    },
-    /// A logical block QEMU takes for no disk: not a power of two from 512
-    /// bytes to 32 KiB.
-    #[error(
-        "disk {disk} answers in blocks of {block} bytes, and QEMU takes a power of two from 512 \
-         to 32768"
-    )]
-    Block {
-        /// The disk, by its place among the machine's.
-        disk: usize,
-        /// The block it was said to answer in.
-        block: u32,
-    },
-    /// A physical block QEMU takes for no disk: not a power of two, or
-    /// above 32 KiB. One not above the logical block is that block.
-    #[error(
-        "disk {disk} says it writes blocks of {physical} bytes whole, and QEMU takes a power of \
-         two to 32768"
-    )]
-    Physical {
-        /// The disk, by its place among the machine's.
-        disk: usize,
-        /// The physical block it was said to have.
-        physical: u32,
-    },
-    /// A SATA disk of larger blocks, which QEMU's SATA disks never answer
-    /// in.
-    #[error(
-        "disk {disk} is a SATA disk of {block}-byte sectors, and QEMU's SATA disks answer in \
-         512: put it on virtio or NVMe"
-    )]
-    LargeSectors {
-        /// The disk, by its place among the machine's.
-        disk: usize,
-        /// The block it was said to answer in.
-        block: u32,
-    },
-    /// A directory of larger blocks: QEMU serves one as a FAT of 512-byte
-    /// sectors, which a disk of others would not read.
-    #[error(
-        "disk {disk} is a directory of {block}-byte sectors, and QEMU serves a directory as a \
-         FAT of 512-byte sectors"
-    )]
-    DirectorySectors {
-        /// The disk, by its place among the machine's.
-        disk: usize,
-        /// The block it was said to answer in.
-        block: u32,
-    },
-    /// A recorded disk on SATA or `NVMe`, whose devices in QEMU take a
-    /// write the guest sent with Force Unit Access and hand it to the block
-    /// layer as a plain write, with no flush after it (measured on QEMU
-    /// 10.0.13, roadmap M0.136): a record beneath them would lose the
-    /// moment that write was made durable. virtio and USB disks offer the
-    /// guest no FUA, so that it flushes after the write, and SCSI's device
-    /// flushes after it itself: each records what the guest made durable.
-    #[error(
-        "disk {disk} is recorded on {bus:?}, whose device in QEMU drops a write's Force Unit \
-         Access before its record: record it on virtio, USB or SCSI"
-    )]
-    RecordedUnfaithfully {
-        /// The disk, by its place among the machine's.
-        disk: usize,
-        /// The bus it is on.
-        bus: Bus,
-    },
-    /// Monitors told a screen other than a virtio GPU's: QEMU tells the
-    /// size of a monitor to a virtio GPU alone.
-    #[error(
-        "the machine's screen is {display:?}, and monitors are told a virtio GPU alone: \
-         its screen is Display::VirtioVga"
-    )]
-    MonitorsNeedVirtioGpu {
-        /// The screen it has.
-        display: Display,
-    },
-    /// A virtio GPU given no monitor, or more than it has heads.
-    #[error("the machine's virtio GPU is given {count} monitors, and it has 1 to {HEADS} heads")]
-    HeadCount {
-        /// How many it was given.
-        count: usize,
-    },
-    /// A socket that cannot be told by its name in the machine's directory.
-    #[error(transparent)]
-    Socket(#[from] Unaddressed),
-    /// A path that is no UTF-8.
-    #[error(
-        "{} is no UTF-8, and QEMU is told every path as text: a path told with its bytes \
-         replaced would be another",
-        .path.display()
-    )]
-    NotUnicode {
-        /// The path.
-        path: PathBuf,
-    },
-    /// A hardware address that is not six lowercase hexadecimal pairs.
-    #[error(
-        "{address:?} is no hardware address: six pairs of lowercase hexadecimal digits, \
-         separated by colons"
-    )]
-    HardwareAddress {
-        /// What was given.
-        address: String,
-    },
-    /// A serial number a disk could not answer with whole.
-    #[error(
-        "{serial:?} is no disk's serial number: 1 to {SERIAL_NUMBER_LENGTH} bytes, none of them \
-         a NUL"
-    )]
-    SerialNumber {
-        /// What was given.
-        serial: String,
-    },
-    /// A moment a real-time clock cannot be set to.
-    #[error(
-        "{moment:?} is no moment a machine's clock starts at: a date from 1970 on and a time \
-         of it in UTC, to the second, as `2026-12-18T09:00:00`"
-    )]
-    Moment {
-        /// What was given.
-        moment: String,
-    },
-    /// The name of a file handed to the firmware, too long or no name.
-    #[error(
-        "{name:?} is no name a file is handed to the firmware under: 1 to {} bytes, no `/`",
-        HANDED_PATH_LENGTH - HANDED_UNDER.len()
-    )]
-    HandedName {
-        /// The name.
-        name: String,
-    },
-    /// The name of a credential handed through the firmware configuration,
-    /// too long for it or no name.
-    #[error(
-        "{name:?} is no name a credential is handed through the firmware configuration under: \
-         1 to {} bytes, no `/`",
-        HANDED_PATH_LENGTH - CREDENTIALS_UNDER.len()
-    )]
-    CredentialName {
-        /// The name.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a machine cannot be told to QEMU, or a value of its record not be
+    /// made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A device is bound to a slot that is not one of the first bus's for
+        /// devices.
+        #[error(
+            "{device} is bound to slot {slot:#04x}, and a device can be bound to slots \
+             {FIRST_SLOT:#04x} to {LAST_SLOT:#04x} of the first bus"
+        )]
+        Outside {
+            /// The device.
+            device: Device,
+            /// The slot.
+            slot: u8,
+        },
+        /// Two devices are bound to one slot.
+        #[error("{first} and {second} are both bound to slot {slot:#04x}")]
+        Shared {
+            /// The device bound first.
+            first: Device,
+            /// The device bound to it again.
+            second: Device,
+            /// The slot.
+            slot: u8,
+        },
+        /// A SATA disk or a USB stick bound to a slot, which is on a port of
+        /// its controller's.
+        #[error(
+            "disk {disk} is bound to slot {slot:#04x}, and a SATA disk or a USB stick is on a port \
+             of its controller, in no slot"
+        )]
+        Unslotted {
+            /// The disk, by its place among the machine's.
+            disk: usize,
+            /// The slot.
+            slot: u8,
+        },
+        /// No slot is left for a device.
+        #[error("every slot of the first bus is taken, and {device} needs one")]
+        Full {
+            /// The device.
+            device: Device,
+        },
+        /// More SATA disks than the chipset has ports.
+        #[error("the machine has {disks} SATA disks, and its chipset has {SATA_PORTS} ports")]
+        Ports {
+            /// How many it has.
+            disks: usize,
+        },
+        /// More USB sticks than the xHCI controller has USB 2 ports.
+        #[error("the machine has {disks} USB sticks, and its xHCI controller has {USB_PORTS} ports")]
+        UsbPorts {
+            /// How many it has.
+            disks: usize,
+        },
+        /// An `NVMe` disk without a serial, which QEMU refuses.
+        #[error("disk {disk} is an NVMe disk without a serial, and every NVMe disk has one")]
+        Unnumbered {
+            /// The disk, by its place among the machine's.
+            disk: usize,
+        },
+        /// A logical block QEMU takes for no disk: not a power of two from 512
+        /// bytes to 32 KiB.
+        #[error(
+            "disk {disk} answers in blocks of {block} bytes, and QEMU takes a power of two from 512 \
+             to 32768"
+        )]
+        Block {
+            /// The disk, by its place among the machine's.
+            disk: usize,
+            /// The block it was said to answer in.
+            block: u32,
+        },
+        /// A physical block QEMU takes for no disk: not a power of two, or
+        /// above 32 KiB. One not above the logical block is that block.
+        #[error(
+            "disk {disk} says it writes blocks of {physical} bytes whole, and QEMU takes a power of \
+             two to 32768"
+        )]
+        Physical {
+            /// The disk, by its place among the machine's.
+            disk: usize,
+            /// The physical block it was said to have.
+            physical: u32,
+        },
+        /// A SATA disk of larger blocks, which QEMU's SATA disks never answer
+        /// in.
+        #[error(
+            "disk {disk} is a SATA disk of {block}-byte sectors, and QEMU's SATA disks answer in \
+             512: put it on virtio or NVMe"
+        )]
+        LargeSectors {
+            /// The disk, by its place among the machine's.
+            disk: usize,
+            /// The block it was said to answer in.
+            block: u32,
+        },
+        /// A directory of larger blocks: QEMU serves one as a FAT of 512-byte
+        /// sectors, which a disk of others would not read.
+        #[error(
+            "disk {disk} is a directory of {block}-byte sectors, and QEMU serves a directory as a \
+             FAT of 512-byte sectors"
+        )]
+        DirectorySectors {
+            /// The disk, by its place among the machine's.
+            disk: usize,
+            /// The block it was said to answer in.
+            block: u32,
+        },
+        /// A recorded disk on SATA or `NVMe`, whose devices in QEMU take a
+        /// write the guest sent with Force Unit Access and hand it to the block
+        /// layer as a plain write, with no flush after it (measured on QEMU
+        /// 10.0.13, roadmap M0.136): a record beneath them would lose the
+        /// moment that write was made durable. virtio and USB disks offer the
+        /// guest no FUA, so that it flushes after the write, and SCSI's device
+        /// flushes after it itself: each records what the guest made durable.
+        #[error(
+            "disk {disk} is recorded on {bus:?}, whose device in QEMU drops a write's Force Unit \
+             Access before its record: record it on virtio, USB or SCSI"
+        )]
+        RecordedUnfaithfully {
+            /// The disk, by its place among the machine's.
+            disk: usize,
+            /// The bus it is on.
+            bus: Bus,
+        },
+        /// Monitors told a screen other than a virtio GPU's: QEMU tells the
+        /// size of a monitor to a virtio GPU alone.
+        #[error(
+            "the machine's screen is {display:?}, and monitors are told a virtio GPU alone: \
+             its screen is Display::VirtioVga"
+        )]
+        MonitorsNeedVirtioGpu {
+            /// The screen it has.
+            display: Display,
+        },
+        /// A virtio GPU given no monitor, or more than it has heads.
+        #[error("the machine's virtio GPU is given {count} monitors, and it has 1 to {HEADS} heads")]
+        HeadCount {
+            /// How many it was given.
+            count: usize,
+        },
+        /// A socket that cannot be told by its name in the machine's directory.
+        #[error(transparent)]
+        Socket(#[from] Unaddressed),
+        /// A path that is no UTF-8.
+        #[error(
+            "{} is no UTF-8, and QEMU is told every path as text: a path told with its bytes \
+             replaced would be another",
+            path.display()
+        )]
+        NotUnicode {
+            /// The path.
+            path: PathBuf,
+        },
+        /// A hardware address that is not six lowercase hexadecimal pairs.
+        #[error(
+            "{address:?} is no hardware address: six pairs of lowercase hexadecimal digits, \
+             separated by colons"
+        )]
+        HardwareAddress {
+            /// What was given.
+            address: String,
+        },
+        /// A serial number a disk could not answer with whole.
+        #[error(
+            "{serial:?} is no disk's serial number: 1 to {SERIAL_NUMBER_LENGTH} bytes, none of them \
+             a NUL"
+        )]
+        SerialNumber {
+            /// What was given.
+            serial: String,
+        },
+        /// A moment a real-time clock cannot be set to.
+        #[error(
+            "{moment:?} is no moment a machine's clock starts at: a date from 1970 on and a time \
+             of it in UTC, to the second, as `2026-12-18T09:00:00`"
+        )]
+        Moment {
+            /// What was given.
+            moment: String,
+        },
+        /// The name of a file handed to the firmware, too long or no name.
+        #[error(
+            "{name:?} is no name a file is handed to the firmware under: 1 to {} bytes, no `/`",
+            HANDED_PATH_LENGTH - HANDED_UNDER.len()
+        )]
+        HandedName {
+            /// The name.
+            name: String,
+        },
+        /// The name of a credential handed through the firmware configuration,
+        /// too long for it or no name.
+        #[error(
+            "{name:?} is no name a credential is handed through the firmware configuration under: \
+             1 to {} bytes, no `/`",
+            HANDED_PATH_LENGTH - CREDENTIALS_UNDER.len()
+        )]
+        CredentialName {
+            /// The name.
+            name: String,
+        },
+    }
 }
 
 /// A machine: every field a property of the PC, told to QEMU by

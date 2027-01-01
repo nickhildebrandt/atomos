@@ -274,17 +274,19 @@ pub fn behind_warning(
     })
 }
 
-/// Why the bytes a place served are not the file its path names.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A file named by its hash, served as other bytes.
-    #[error("its SHA-256 is {found}, not the {named} it is named by")]
-    OtherBytes {
-        /// The SHA-256 of the bytes served, in hex.
-        found: String,
-        /// The SHA-256 its path names.
-        named: String,
-    },
+atomos_error::error! {
+    /// Why the bytes a place served are not the file its path names.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A file named by its hash, served as other bytes.
+        #[error("its SHA-256 is {found}, not the {named} it is named by")]
+        OtherBytes {
+            /// The SHA-256 of the bytes served, in hex.
+            found: String,
+            /// The SHA-256 its path names.
+            named: String,
+        },
+    }
 }
 
 /// Whether `bytes` are the file at `path` where its path names its hash --

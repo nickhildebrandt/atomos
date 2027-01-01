@@ -467,28 +467,30 @@ fn run_on(arguments: &[&str], picture: Option<&std::fs::File>) -> (Option<String
     (said, probe.ended())
 }
 
-/// Why a helper's answer stopped short of its last message.
-#[derive(Debug, thiserror::Error)]
-enum Short {
-    /// The helper ended first, as `status` says, having used
-    /// `processor_nanoseconds` of processor time on all its threads: its
-    /// filter's end, its processor limit's (`SIGKILL`, soft and hard
-    /// alike), or its own.
-    #[error(
-        "the helper ended ({status:?}) after {processor_nanoseconds} ns of processor time on all \
-         its threads"
-    )]
-    Ended {
-        status: ChildStatus,
-        processor_nanoseconds: u64,
-    },
-    /// Its own time passed the strictest timeout without a word: it hangs
-    /// (CONTRIBUTING.md §5d rule 35).
-    #[error("the helper hangs: {0}")]
-    Overran(Overrun),
-    /// What came could not be received, or was no message.
-    #[error("what came was unreadable: {0}")]
-    Unreadable(String),
+atomos_error::error! {
+    /// Why a helper's answer stopped short of its last message.
+    #[derive(Debug)]
+    enum Short {
+        /// The helper ended first, as `status` says, having used
+        /// `processor_nanoseconds` of processor time on all its threads: its
+        /// filter's end, its processor limit's (`SIGKILL`, soft and hard
+        /// alike), or its own.
+        #[error(
+            "the helper ended ({status:?}) after {processor_nanoseconds} ns of processor time on all \
+             its threads"
+        )]
+        Ended {
+            status: ChildStatus,
+            processor_nanoseconds: u64,
+        },
+        /// Its own time passed the strictest timeout without a word: it hangs
+        /// (CONTRIBUTING.md §5d rule 35).
+        #[error("the helper hangs: {0}")]
+        Overran(Overrun),
+        /// What came could not be received, or was no message.
+        #[error("what came was unreadable: {0}")]
+        Unreadable(String),
+    }
 }
 
 /// What came first: something to read on `channel`, or the end of `helper`,

@@ -156,18 +156,20 @@ where
     }
 }
 
-/// Why the early key was not derived.
-#[derive(Debug, thiserror::Error)]
-pub enum Unopened {
-    /// Asking for the passphrase failed.
-    #[error("the passphrase could not be asked for")]
-    Asking(#[source] std::io::Error),
-    /// Asking was given up: nobody will type it.
-    #[error("asking for the passphrase was given up, and nothing derives the early key without it")]
-    Withdrawn,
-    /// The vault the early key is derived beside does not open.
-    #[error("the vault the early key is derived beside does not open")]
-    Vault(#[source] atomos_vault::Error),
+atomos_error::error! {
+    /// Why the early key was not derived.
+    #[derive(Debug)]
+    pub enum Unopened {
+        /// Asking for the passphrase failed.
+        #[error("the passphrase could not be asked for")]
+        Asking(#[source] std::io::Error),
+        /// Asking was given up: nobody will type it.
+        #[error("asking for the passphrase was given up, and nothing derives the early key without it")]
+        Withdrawn,
+        /// The vault the early key is derived beside does not open.
+        #[error("the vault the early key is derived beside does not open")]
+        Vault(#[source] atomos_vault::Error),
+    }
 }
 
 /// What the early unit holds, and gives each once.
@@ -326,58 +328,60 @@ impl Held {
     }
 }
 
-/// Why something was not given.
-#[derive(Debug, thiserror::Error)]
-enum Refused {
-    /// Who asked was refused before anything else was asked of it: not
-    /// named, or gone, or its group not read.
-    #[error(transparent)]
-    Untold(#[from] atomos_peer::Refusal),
-    /// Asked as another user.
-    #[error("process {pid} of user {user} asked, and only user {expected} is given anything")]
-    Stranger {
-        /// The process, as numbered while it was judged.
-        pid: u32,
-        /// Its user.
-        user: u32,
-        /// Who is.
-        expected: u32,
-    },
-    /// The name its end has names another unit, or what is not held.
-    #[error("process {pid} in {within} asked for {asked:?}, which is not that unit's to have")]
-    Elsewhere {
-        /// The process, as numbered while it was judged.
-        pid: u32,
-        /// The unit it is in.
-        within: String,
-        /// What its end's name asked for.
-        asked: String,
-    },
-    /// Asked by a process in no unit this gives anything.
-    #[error(
-        "process {pid} in {} asked, and only {KEY_UNIT} and {KEYRING_UNIT} are given anything",
-        within.as_deref().unwrap_or("no unit of the system's manager")
-    )]
-    Nobody {
-        /// The process, as numbered while it was judged.
-        pid: u32,
-        /// The unit it is in.
-        within: Option<String>,
-    },
-    /// Its share was given already, or was never held.
-    #[error("{unit} asked again, and what is its was given once already, or is not held")]
-    Given {
-        /// The unit.
-        unit: String,
-    },
-    /// It did not take it.
-    #[error("{unit} did not take what it asked for: {why}")]
-    Untaken {
-        /// The unit.
-        unit: String,
-        /// What the system said.
-        why: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why something was not given.
+    #[derive(Debug)]
+    enum Refused {
+        /// Who asked was refused before anything else was asked of it: not
+        /// named, or gone, or its group not read.
+        #[error(transparent)]
+        Untold(#[from] atomos_peer::Refusal),
+        /// Asked as another user.
+        #[error("process {pid} of user {user} asked, and only user {expected} is given anything")]
+        Stranger {
+            /// The process, as numbered while it was judged.
+            pid: u32,
+            /// Its user.
+            user: u32,
+            /// Who is.
+            expected: u32,
+        },
+        /// The name its end has names another unit, or what is not held.
+        #[error("process {pid} in {within} asked for {asked:?}, which is not that unit's to have")]
+        Elsewhere {
+            /// The process, as numbered while it was judged.
+            pid: u32,
+            /// The unit it is in.
+            within: String,
+            /// What its end's name asked for.
+            asked: String,
+        },
+        /// Asked by a process in no unit this gives anything.
+        #[error(
+            "process {pid} in {} asked, and only {KEY_UNIT} and {KEYRING_UNIT} are given anything",
+            within.as_deref().unwrap_or("no unit of the system's manager")
+        )]
+        Nobody {
+            /// The process, as numbered while it was judged.
+            pid: u32,
+            /// The unit it is in.
+            within: Option<String>,
+        },
+        /// Its share was given already, or was never held.
+        #[error("{unit} asked again, and what is its was given once already, or is not held")]
+        Given {
+            /// The unit.
+            unit: String,
+        },
+        /// It did not take it.
+        #[error("{unit} did not take what it asked for: {why}")]
+        Untaken {
+            /// The unit.
+            unit: String,
+            /// What the system said.
+            why: std::io::Error,
+        },
+    }
 }
 
 /// Gives the unit on the other end of `stream` its share, and says so.

@@ -94,59 +94,61 @@ struct Halves<'a> {
     mount: (&'a Path, i64, Mounting<'a>),
 }
 
-/// Why a half did not hold.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error("mapping <directory> <partition>")]
-    Usage,
-    #[error("{0} could not be listed")]
-    Unlisted(PathBuf, #[source] std::io::Error),
-    #[error("{0} holds no regular file")]
-    Empty(PathBuf),
-    #[error("{0} holds one regular file, none left to copy up")]
-    Lone(PathBuf),
-    #[error("{0} could not be read")]
-    Unread(PathBuf, #[source] std::io::Error),
-    #[error("{0} was not mapped")]
-    Unmapped(PathBuf, #[source] mapping::Error),
-    #[error("{0} is not the bytes it was to be: {1} wanted, {2} found")]
-    Unequal(PathBuf, usize, usize),
-    #[error("{0} could not be copied up")]
-    Uncopied(PathBuf, #[source] std::io::Error),
-    #[error("{0} could not be given to another user, or back to root")]
-    Ungiven(PathBuf, #[source] std::io::Error),
-    #[error("{0}'s owner and mode could not be read")]
-    Unstated(PathBuf, #[source] std::io::Error),
-    #[error("{0} could be changed by another than root: owned by {1}, of the mode {2:o}")]
-    Unguarded(PathBuf, u32, u32),
-    #[error("{0} could not be made")]
-    Unmade(PathBuf, #[source] std::io::Error),
-    #[error("{0}")]
-    Unrun(String),
-    #[error("the partition was not mounted: {0}")]
-    Unmounted(String),
-    #[error("{0} could not be unmounted: {1}")]
-    Stuck(PathBuf, String),
-    #[error("{0} was mapped, though it was to be read: it says {1}")]
-    Mapped(PathBuf, String),
-    #[error("{0} was refused, but for another reason than the one it was to be")]
-    Otherwise(PathBuf, #[source] mapping::Error),
-    #[error("{0}'s file system could not be asked")]
-    Unasked(PathBuf, #[source] atomos_syscall_process::Errno),
-    #[error("{0} is on a file system of the kind {1:#x}, not the squashfs mounted")]
-    Elsewhere(PathBuf, i64),
-    #[error("{0} could not be taken away")]
-    Kept(PathBuf, #[source] std::io::Error),
-    #[error("{}; the other halves held: {held}", atomos_error::said(.failed.as_ref()))]
-    Half {
-        /// The first half that failed: said first, so that a line cut
-        /// short keeps it.
-        failed: Box<Error>,
-        /// What the halves that held said.
-        held: String,
-    },
-    #[error("what was found could not be written")]
-    Unsaid(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a half did not hold.
+    #[derive(Debug)]
+    enum Error {
+        #[error("mapping <directory> <partition>")]
+        Usage,
+        #[error("{0} could not be listed", .0.display())]
+        Unlisted(PathBuf, #[source] std::io::Error),
+        #[error("{0} holds no regular file", .0.display())]
+        Empty(PathBuf),
+        #[error("{0} holds one regular file, none left to copy up", .0.display())]
+        Lone(PathBuf),
+        #[error("{0} could not be read", .0.display())]
+        Unread(PathBuf, #[source] std::io::Error),
+        #[error("{0} was not mapped", .0.display())]
+        Unmapped(PathBuf, #[source] mapping::Error),
+        #[error("{0} is not the bytes it was to be: {1} wanted, {2} found", .0.display(), .1, .2)]
+        Unequal(PathBuf, usize, usize),
+        #[error("{0} could not be copied up", .0.display())]
+        Uncopied(PathBuf, #[source] std::io::Error),
+        #[error("{0} could not be given to another user, or back to root", .0.display())]
+        Ungiven(PathBuf, #[source] std::io::Error),
+        #[error("{0}'s owner and mode could not be read", .0.display())]
+        Unstated(PathBuf, #[source] std::io::Error),
+        #[error("{0} could be changed by another than root: owned by {1}, of the mode {2:o}", .0.display(), .1, .2)]
+        Unguarded(PathBuf, u32, u32),
+        #[error("{0} could not be made", .0.display())]
+        Unmade(PathBuf, #[source] std::io::Error),
+        #[error("{0}")]
+        Unrun(String),
+        #[error("the partition was not mounted: {0}")]
+        Unmounted(String),
+        #[error("{0} could not be unmounted: {1}", .0.display(), .1)]
+        Stuck(PathBuf, String),
+        #[error("{0} was mapped, though it was to be read: it says {1}", .0.display(), .1)]
+        Mapped(PathBuf, String),
+        #[error("{0} was refused, but for another reason than the one it was to be", .0.display())]
+        Otherwise(PathBuf, #[source] mapping::Error),
+        #[error("{0}'s file system could not be asked", .0.display())]
+        Unasked(PathBuf, #[source] atomos_syscall_process::Errno),
+        #[error("{0} is on a file system of the kind {1:#x}, not the squashfs mounted", .0.display(), .1)]
+        Elsewhere(PathBuf, i64),
+        #[error("{0} could not be taken away", .0.display())]
+        Kept(PathBuf, #[source] std::io::Error),
+        #[error("{}; the other halves held: {held}", atomos_error::said(failed.as_ref()))]
+        Half {
+            /// The first half that failed: said first, so that a line cut
+            /// short keeps it.
+            failed: Box<Error>,
+            /// What the halves that held said.
+            held: String,
+        },
+        #[error("what was found could not be written")]
+        Unsaid(#[source] std::io::Error),
+    }
 }
 
 /// `mapping <directory> <partition>`, run: what each half found, written

@@ -41,18 +41,20 @@ impl Mutant {
     }
 }
 
-/// A line that names no mutant, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misread {
-    /// No `: ` between the place and the mutation.
-    #[error("line {0} names no place before `: ` and a mutation after it")]
-    NoMutation(usize),
-    /// A place that is not `<file>:<line>:<column>`.
-    #[error("line {0} names its place otherwise than <file>:<line>:<column>")]
-    NoPlace(usize),
-    /// A line or a column that is no whole number from one.
-    #[error("line {0} names a line or a column that is no whole number from one")]
-    NoNumber(usize),
+atomos_error::error! {
+    /// A line that names no mutant, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misread {
+        /// No `: ` between the place and the mutation.
+        #[error("line {0} names no place before `: ` and a mutation after it")]
+        NoMutation(usize),
+        /// A place that is not `<file>:<line>:<column>`.
+        #[error("line {0} names its place otherwise than <file>:<line>:<column>")]
+        NoPlace(usize),
+        /// A line or a column that is no whole number from one.
+        #[error("line {0} names a line or a column that is no whole number from one")]
+        NoNumber(usize),
+    }
 }
 
 /// The mutants a list of a run names, in its order; an empty line is none.

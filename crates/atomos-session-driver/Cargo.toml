@@ -18,6 +18,7 @@ kind = "own"
 # The observation's events and their one reader, beside the compositor's
 # writer of them (D-20261227-1526-4).
 atomos-compositor-interface = { workspace = true }
+atomos-error = { workspace = true }
 # The call that asks for the observation, its parameters a JSON object.
 atomos-json = { workspace = true }
 # uinput's requests, the one place atomos makes them (§3, decision 0125),
@@ -28,7 +29,6 @@ atomos-syscall-process = { workspace = true }
 # The observation's Varlink client, every wait bounded by its deadline
 # (decision 0136).
 atomos-varlink = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The categories every wait of a test is bounded by (§5d rule 35).

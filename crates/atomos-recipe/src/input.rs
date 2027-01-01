@@ -77,15 +77,17 @@ struct RawInput {
     verified_in: Citations,
 }
 
-/// Why an input or a recipe's inputs as written are not.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Undeclared {
-    /// None, or both, of the ways an input is used.
-    #[error("an input is one of link or run -- exactly one")]
-    NotOneUse,
-    /// One recipe named twice.
-    #[error("{0} is an input twice: an input is named once, with the one way its build uses it")]
-    Twice(String),
+atomos_error::error! {
+    /// Why an input or a recipe's inputs as written are not.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Undeclared {
+        /// None, or both, of the ways an input is used.
+        #[error("an input is one of link or run -- exactly one")]
+        NotOneUse,
+        /// One recipe named twice.
+        #[error("{0} is an input twice: an input is named once, with the one way its build uses it")]
+        Twice(String),
+    }
 }
 
 impl TryFrom<RawInput> for Input {

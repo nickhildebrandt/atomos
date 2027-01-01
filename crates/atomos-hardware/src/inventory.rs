@@ -180,60 +180,62 @@ impl Default for Inventory {
     }
 }
 
-/// Why a machine's hardware was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// A file or directory of the kernel's that could not be read.
-    #[error("{} cannot be read", path.display())]
-    File {
-        /// Where.
-        path: PathBuf,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A variable of the firmware's that could not be read
-    /// ([`atomos_uefi_variables`]).
-    #[error(transparent)]
-    Variable(#[from] atomos_uefi_variables::Error),
-    /// What the kernel wrote there is not what the kernel writes.
-    #[error("{} says {said:?}, which is not what the kernel writes there", path.display())]
-    Malformed {
-        /// Where.
-        path: PathBuf,
-        /// What it says.
-        said: String,
-    },
-    /// An SMBIOS structure the firmware handed over that is no whole
-    /// Memory Device ([`crate::smbios`]).
-    #[error("{} is no memory device as SMBIOS describes one", path.display())]
-    MemoryDevice {
-        /// Where.
-        path: PathBuf,
-        /// Why not.
-        #[source]
-        source: crate::smbios::Error,
-    },
-    /// A Secure Boot variable whose data is no run of signature lists
-    /// ([`crate::signatures`]).
-    #[error("{} holds no signature lists as UEFI lays them out", path.display())]
-    SignatureLists {
-        /// Where.
-        path: PathBuf,
-        /// Why not.
-        #[source]
-        source: crate::signatures::Error,
-    },
-    /// A part whose key or a value is longer than a record of the parts
-    /// writes one ([`crate::parts`]).
-    #[error("{} says more of a part than a record of the parts writes", path.display())]
-    Oversized {
-        /// Where.
-        path: PathBuf,
-        /// Which part.
-        #[source]
-        source: crate::parts::Oversized,
-    },
+atomos_error::error! {
+    /// Why a machine's hardware was not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// A file or directory of the kernel's that could not be read.
+        #[error("{} cannot be read", path.display())]
+        File {
+            /// Where.
+            path: PathBuf,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A variable of the firmware's that could not be read
+        /// ([`atomos_uefi_variables`]).
+        #[error(transparent)]
+        Variable(#[from] atomos_uefi_variables::Error),
+        /// What the kernel wrote there is not what the kernel writes.
+        #[error("{} says {said:?}, which is not what the kernel writes there", path.display())]
+        Malformed {
+            /// Where.
+            path: PathBuf,
+            /// What it says.
+            said: String,
+        },
+        /// An SMBIOS structure the firmware handed over that is no whole
+        /// Memory Device ([`crate::smbios`]).
+        #[error("{} is no memory device as SMBIOS describes one", path.display())]
+        MemoryDevice {
+            /// Where.
+            path: PathBuf,
+            /// Why not.
+            #[source]
+            source: crate::smbios::Error,
+        },
+        /// A Secure Boot variable whose data is no run of signature lists
+        /// ([`crate::signatures`]).
+        #[error("{} holds no signature lists as UEFI lays them out", path.display())]
+        SignatureLists {
+            /// Where.
+            path: PathBuf,
+            /// Why not.
+            #[source]
+            source: crate::signatures::Error,
+        },
+        /// A part whose key or a value is longer than a record of the parts
+        /// writes one ([`crate::parts`]).
+        #[error("{} says more of a part than a record of the parts writes", path.display())]
+        Oversized {
+            /// Where.
+            path: PathBuf,
+            /// Which part.
+            #[source]
+            source: crate::parts::Oversized,
+        },
+    }
 }
 
 impl Unread {
@@ -577,17 +579,19 @@ pub(crate) fn recordable(why: &str) -> Box<str> {
     unfielded(&field(why)).unwrap_or_default().into_boxed_str()
 }
 
-/// Why a recorded inventory does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is not the one expected there.
-    #[error("line {line} of the hardware's record is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
+atomos_error::error! {
+    /// Why a recorded inventory does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is not the one expected there.
+        #[error("line {line} of the hardware's record is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: &'static str,
+        },
+    }
 }
 
 /// The longest record read: a line a disk and a port, and a machine with a

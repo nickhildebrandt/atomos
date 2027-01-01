@@ -24,11 +24,11 @@ atomos-archive-methods = { features = ["deflate"], workspace = true }
 # trailer, a protocol's checksum: each under the name the cryptography
 # standard of 2026-12-13 gives it.
 atomos-cryptography = { workspace = true }
+# A refused answer, an error of the crate's own.
+atomos-error = { workspace = true }
 # An object's name written and read as Git spells it, forty lower-case
 # hexadecimal digits.
 atomos-hexadecimal = { workspace = true }
-# A refused answer, an error of the crate's own.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The objects' zlib streams the tests' packs carry, written by the one

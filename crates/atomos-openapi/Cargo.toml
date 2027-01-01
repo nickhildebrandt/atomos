@@ -27,8 +27,6 @@ atomos-json = { workspace = true }
 # A document read through a visitor of the crate's own that refuses a
 # member named twice (I-JSON, RFC 7493).
 serde = { workspace = true }
-# A refusal and a malformed text, each an error of the crate's own.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

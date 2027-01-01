@@ -39,22 +39,24 @@ pub(crate) const DOTS: Message =
 /// A name longer than a file's may be (new in the port).
 pub(crate) const LONG: Message = Message::new("The name is too long");
 
-/// Why a name cannot be a recording's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
-pub enum Refusal {
-    /// It is empty.
-    #[error("the name is empty")]
-    Empty,
-    /// It holds a slash, which separates directories, or a zero byte,
-    /// which ends a path for the kernel.
-    #[error("the name holds {0:?}, which no file name may")]
-    Character(char),
-    /// It is `.` or `..`, which name directories.
-    #[error("the name is a directory's own")]
-    Dots,
-    /// It is longer than [`LONGEST`] bytes.
-    #[error("the name is longer than {LONGEST} bytes")]
-    Long,
+atomos_error::error! {
+    /// Why a name cannot be a recording's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Refusal {
+        /// It is empty.
+        #[error("the name is empty")]
+        Empty,
+        /// It holds a slash, which separates directories, or a zero byte,
+        /// which ends a path for the kernel.
+        #[error("the name holds {0:?}, which no file name may")]
+        Character(char),
+        /// It is `.` or `..`, which name directories.
+        #[error("the name is a directory's own")]
+        Dots,
+        /// It is longer than [`LONGEST`] bytes.
+        #[error("the name is longer than {LONGEST} bytes")]
+        Long,
+    }
 }
 
 impl Refusal {

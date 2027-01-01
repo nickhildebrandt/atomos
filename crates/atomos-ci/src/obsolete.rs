@@ -46,28 +46,30 @@ pub const VARIABLE: &str = "ATOMOS_CI_LEFT_OUT";
 /// row's name, a tab, the test's full name.
 pub const ROWS_VARIABLE: &str = "ATOMOS_CI_LEFT_OUT_ROWS";
 
-/// Why the list or what it is judged by could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Git could not say the index, a tree or the list's history.
-    #[error("the repository could not be read")]
-    Repository(#[from] repository::Error),
-    /// The change has no base to judge the list against.
-    #[error("the change has no base to compare with")]
-    Baseless(#[from] base::Baseless),
-    /// The index holds no list: it moved, or the tree is not the
-    /// repository's.
-    #[error("{LIST} is not in the index: a list the run reads is never taken as empty")]
-    Absent,
-    /// The repository's history is cut: no row's first commit can be known.
-    #[error(
-        "the repository is shallow: a row's first commit cannot be read from a cut history -- \
-         fetch it whole (git fetch --unshallow)"
-    )]
-    Shallow,
-    /// Rows of the list do not read.
-    #[error("{LIST} does not read: {}", .0.join("; "))]
-    Unread(Vec<String>),
+atomos_error::error! {
+    /// Why the list or what it is judged by could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Git could not say the index, a tree or the list's history.
+        #[error("the repository could not be read")]
+        Repository(#[from] repository::Error),
+        /// The change has no base to judge the list against.
+        #[error("the change has no base to compare with")]
+        Baseless(#[from] base::Baseless),
+        /// The index holds no list: it moved, or the tree is not the
+        /// repository's.
+        #[error("{LIST} is not in the index: a list the run reads is never taken as empty")]
+        Absent,
+        /// The repository's history is cut: no row's first commit can be known.
+        #[error(
+            "the repository is shallow: a row's first commit cannot be read from a cut history -- \
+             fetch it whole (git fetch --unshallow)"
+        )]
+        Shallow,
+        /// Rows of the list do not read.
+        #[error("{LIST} does not read: {}", .0.join("; "))]
+        Unread(Vec<String>),
+    }
 }
 
 /// The list's rows and the facts they are judged by.

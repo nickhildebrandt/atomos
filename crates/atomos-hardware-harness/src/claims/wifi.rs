@@ -59,21 +59,23 @@ pub const ANSWER: Duration = Duration::from_secs(2);
 /// The key managements of SAE's, as the supplicant names them.
 pub const SAE: [&str; 4] = ["SAE", "SAE-EXT-KEY", "FT-SAE", "FT-SAE-EXT-KEY"];
 
-/// Why an interface was not asked.
-#[derive(Debug, thiserror::Error)]
-enum Unasked {
-    /// The supplicant does not know the interface, or did not answer.
-    #[error("wpa_supplicant gave no object for it")]
-    Object(#[source] connection::Error),
-    /// The object's key management could not be read.
-    #[error("its CurrentAuthMode was not read")]
-    Mode(#[source] connection::Error),
-    /// The question could not be made.
-    #[error("the question to wpa_supplicant could not be made")]
-    Made(#[from] atomos_dbus::message::Error),
-    /// An answer of another shape than the method's.
-    #[error("wpa_supplicant answered {0} with no {1}")]
-    Shape(&'static str, &'static str),
+atomos_error::error! {
+    /// Why an interface was not asked.
+    #[derive(Debug)]
+    enum Unasked {
+        /// The supplicant does not know the interface, or did not answer.
+        #[error("wpa_supplicant gave no object for it")]
+        Object(#[source] connection::Error),
+        /// The object's key management could not be read.
+        #[error("its CurrentAuthMode was not read")]
+        Mode(#[source] connection::Error),
+        /// The question could not be made.
+        #[error("the question to wpa_supplicant could not be made")]
+        Made(#[from] atomos_dbus::message::Error),
+        /// An answer of another shape than the method's.
+        #[error("wpa_supplicant answered {0} with no {1}")]
+        Shape(&'static str, &'static str),
+    }
 }
 
 /// The machine's wireless interfaces, by their names.

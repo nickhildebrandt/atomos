@@ -246,12 +246,14 @@ pub enum Shown {
     Active,
 }
 
-/// A word that names no [`Shown`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{word}\" names no choice of whose processes are shown: all, user or active")]
-pub struct Unknown {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word that names no [`Shown`].
+    #[error("\"{word}\" names no choice of whose processes are shown: all, user or active")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The word.
+        pub word: String,
+    }
 }
 
 impl Shown {
@@ -494,12 +496,14 @@ impl Column {
     }
 }
 
-/// A word that names no [`Column`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{word}\" names no column of the processes")]
-pub struct UnknownColumn {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word that names no [`Column`].
+    #[error("\"{word}\" names no column of the processes")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UnknownColumn {
+        /// The word.
+        pub word: String,
+    }
 }
 
 impl FromStr for Column {

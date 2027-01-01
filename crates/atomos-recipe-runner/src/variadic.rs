@@ -41,51 +41,53 @@ use atomos_recipe::plan::DESTINATION;
 
 use super::debug::{Object, objects};
 
-/// Why a build's programs and libraries were refused or could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The destination could not be walked, or a file read.
-    #[error("{} could not be read", path.display())]
-    Io {
-        /// The path.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A file is no program, library or object the reader of ELF reads,
-    /// its debugging information cannot be read whole, or it has code
-    /// that none describes.
-    #[error("{file} could not be read for its variadic functions")]
-    Unread {
-        /// The file, below the destination; a member of a static library
-        /// as `<library>(<member>)`.
-        file: String,
-        /// What the reader of ELF said.
-        #[source]
-        cause: atomos_elf::Error,
-    },
-    /// A static library's members cannot be read.
-    #[error("{file} could not be read as a static library")]
-    Archive {
-        /// The file, below the destination.
-        file: String,
-        /// What the reader of `ar` said.
-        #[source]
-        cause: ar::Error,
-    },
-    /// Variadic functions LLVM compiled with a prologue that probes the
-    /// stack in a loop, each by its file, its name and its entry.
-    #[error(
-        "variadic functions LLVM compiled with a prologue that probes the stack in a loop, \
-         which read their floating-point arguments as zero (measurement 0584): {}; the recipe is \
-         built by GCC",
-        exposed.join(", ")
-    )]
-    Exposed {
-        /// Each function, as `<file>: <name> at <entry>`.
-        exposed: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why a build's programs and libraries were refused or could not be read.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The destination could not be walked, or a file read.
+        #[error("{} could not be read", path.display())]
+        Io {
+            /// The path.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A file is no program, library or object the reader of ELF reads,
+        /// its debugging information cannot be read whole, or it has code
+        /// that none describes.
+        #[error("{file} could not be read for its variadic functions")]
+        Unread {
+            /// The file, below the destination; a member of a static library
+            /// as `<library>(<member>)`.
+            file: String,
+            /// What the reader of ELF said.
+            #[source]
+            cause: atomos_elf::Error,
+        },
+        /// A static library's members cannot be read.
+        #[error("{file} could not be read as a static library")]
+        Archive {
+            /// The file, below the destination.
+            file: String,
+            /// What the reader of `ar` said.
+            #[source]
+            cause: ar::Error,
+        },
+        /// Variadic functions LLVM compiled with a prologue that probes the
+        /// stack in a loop, each by its file, its name and its entry.
+        #[error(
+            "variadic functions LLVM compiled with a prologue that probes the stack in a loop, \
+             which read their floating-point arguments as zero (measurement 0584): {}; the recipe is \
+             built by GCC",
+            exposed.join(", ")
+        )]
+        Exposed {
+            /// Each function, as `<file>: <name> at <entry>`.
+            exposed: Vec<String>,
+        },
+    }
 }
 
 /// Every program, library and object below the destination in `root`, and

@@ -226,38 +226,40 @@ pub trait Files {
     fn on_quorum(&self) -> OnQuorum;
 }
 
-/// Why the administrator's side could not answer the writer to its verdict.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What the writer said could not be read.
-    #[error("reading what the machine's writer asks")]
-    Asked(#[source] std::io::Error),
-    /// The connection ended before the writer told its verdict.
-    #[error(
-        "the connection to the machine's writer ended before it said whether it wrote the \
-         version: the machine, or the way to it, stopped -- what it wrote in part it clears"
-    )]
-    Ended,
-    /// The writer asked for something that is not this version's.
-    #[error(
-        "the machine's writer asked for {asked:?}, which is not a file of {version}: nothing \
-         more is handed over"
-    )]
-    Unasked {
-        /// What it asked for.
-        asked: String,
-        /// The version pushed.
-        version: String,
-    },
-    /// A file could not be read, or handed over.
-    #[error("handing {file} over to the machine's writer")]
-    Handing {
-        /// The file.
-        file: String,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the administrator's side could not answer the writer to its verdict.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What the writer said could not be read.
+        #[error("reading what the machine's writer asks")]
+        Asked(#[source] std::io::Error),
+        /// The connection ended before the writer told its verdict.
+        #[error(
+            "the connection to the machine's writer ended before it said whether it wrote the \
+             version: the machine, or the way to it, stopped -- what it wrote in part it clears"
+        )]
+        Ended,
+        /// The writer asked for something that is not this version's.
+        #[error(
+            "the machine's writer asked for {asked:?}, which is not a file of {version}: nothing \
+             more is handed over"
+        )]
+        Unasked {
+            /// What it asked for.
+            asked: String,
+            /// The version pushed.
+            version: String,
+        },
+        /// A file could not be read, or handed over.
+        #[error("handing {file} over to the machine's writer")]
+        Handing {
+            /// The file.
+            file: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// A connection read through a buffer and written straight to: one
@@ -350,22 +352,24 @@ pub fn answered(
     }
 }
 
-/// Why the receiver stopped carrying a push before the writer's verdict.
-#[derive(Debug, thiserror::Error)]
-pub enum Unrelayed {
-    /// The writer said nothing more, or what it said could not be read.
-    #[error("the writer said nothing more")]
-    Writer(#[source] std::io::Error),
-    /// The writer said a line that is neither a question nor a verdict.
-    #[error("the writer said {said:?}, which is neither a file asked for nor a verdict")]
-    Unsaid {
-        /// What it said, its first bytes.
-        said: String,
-    },
-    /// The administrator's command went before it handed a file over
-    /// whole, or could not be told what the writer said.
-    #[error("the administrator's command went")]
-    Administrator(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the receiver stopped carrying a push before the writer's verdict.
+    #[derive(Debug)]
+    pub enum Unrelayed {
+        /// The writer said nothing more, or what it said could not be read.
+        #[error("the writer said nothing more")]
+        Writer(#[source] std::io::Error),
+        /// The writer said a line that is neither a question nor a verdict.
+        #[error("the writer said {said:?}, which is neither a file asked for nor a verdict")]
+        Unsaid {
+            /// What it said, its first bytes.
+            said: String,
+        },
+        /// The administrator's command went before it handed a file over
+        /// whole, or could not be told what the writer said.
+        #[error("the administrator's command went")]
+        Administrator(#[source] std::io::Error),
+    }
 }
 
 /// What the receiver carries between `writer` -- the free slot's writer,

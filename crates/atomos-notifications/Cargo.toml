@@ -83,7 +83,6 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The version GetServerInformation and --version say (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The one catalogue, whose entries are the messages the tests find the

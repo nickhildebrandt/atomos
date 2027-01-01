@@ -58,56 +58,58 @@ const LZ4: u8 = 1 << 1;
 /// largest with it, to measure what unpacking holds.
 pub(crate) const ZSTD: u8 = 1 << 2;
 
-/// Why one field of an entry could not be read, where the entry is read
-/// without it: said in [`Entry::unread`].
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// Larger than any field is read.
-    #[error("a field of {size} bytes, which is not read")]
-    Oversized {
-        /// Its size, as its object says it.
-        size: u64,
-    },
-    /// Larger than what is left of what one entry's fields are read to.
-    #[error(
-        "a field of {size} bytes, past the {ENTRY_LARGEST} bytes the fields of one entry are \
-         read to, which is not read"
-    )]
-    PastTheEntry {
-        /// Its size, as its object says it.
-        size: u64,
-    },
-    /// Its object breaks the format.
-    #[error("a field whose object is not as the format says")]
-    Broken(#[source] Broken),
-    /// Compressed with LZ4, which nothing here unpacks.
-    #[error("a field compressed with LZ4, which nothing here unpacks")]
-    Lz4,
-    /// Compressed by more than one algorithm at once, which journald never
-    /// writes.
-    #[error("a field compressed as {flags:#b}, which is none")]
-    Compressions {
-        /// The object's compression flags.
-        flags: u8,
-    },
-    /// Compressed, and does not unpack.
-    #[error("a compressed field that does not unpack")]
-    Unpacked(#[source] std::io::Error),
-    /// Unpacked to more than any field is read to.
-    #[error("a field unpacked to more than {LARGEST} bytes, which is not read")]
-    UnpackedOversized,
-    /// Unpacked past what one entry's fields are read to.
-    #[error(
-        "a field unpacked past the {ENTRY_LARGEST} bytes the fields of one entry are read to, \
-         which is not read"
-    )]
-    UnpackedPastTheEntry,
-    /// No `=` between its name and its value.
-    #[error("a field with no `=` in it")]
-    Unnamed,
-    /// A name that is not text.
-    #[error("a field whose name is not text")]
-    NameNotText,
+atomos_error::error! {
+    /// Why one field of an entry could not be read, where the entry is read
+    /// without it: said in [`Entry::unread`].
+    #[derive(Debug)]
+    pub enum Unread {
+        /// Larger than any field is read.
+        #[error("a field of {size} bytes, which is not read")]
+        Oversized {
+            /// Its size, as its object says it.
+            size: u64,
+        },
+        /// Larger than what is left of what one entry's fields are read to.
+        #[error(
+            "a field of {size} bytes, past the {ENTRY_LARGEST} bytes the fields of one entry are \
+             read to, which is not read"
+        )]
+        PastTheEntry {
+            /// Its size, as its object says it.
+            size: u64,
+        },
+        /// Its object breaks the format.
+        #[error("a field whose object is not as the format says")]
+        Broken(#[source] Broken),
+        /// Compressed with LZ4, which nothing here unpacks.
+        #[error("a field compressed with LZ4, which nothing here unpacks")]
+        Lz4,
+        /// Compressed by more than one algorithm at once, which journald never
+        /// writes.
+        #[error("a field compressed as {flags:#b}, which is none")]
+        Compressions {
+            /// The object's compression flags.
+            flags: u8,
+        },
+        /// Compressed, and does not unpack.
+        #[error("a compressed field that does not unpack")]
+        Unpacked(#[source] std::io::Error),
+        /// Unpacked to more than any field is read to.
+        #[error("a field unpacked to more than {LARGEST} bytes, which is not read")]
+        UnpackedOversized,
+        /// Unpacked past what one entry's fields are read to.
+        #[error(
+            "a field unpacked past the {ENTRY_LARGEST} bytes the fields of one entry are read to, \
+             which is not read"
+        )]
+        UnpackedPastTheEntry,
+        /// No `=` between its name and its value.
+        #[error("a field with no `=` in it")]
+        Unnamed,
+        /// A name that is not text.
+        #[error("a field whose name is not text")]
+        NameNotText,
+    }
 }
 
 /// The identity journald gives a file when it makes it (`file_id`),

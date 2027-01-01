@@ -117,36 +117,38 @@ impl From<atomos_archive_methods::Zstd> for Coding {
     }
 }
 
-/// Why a field of the codings was not taken.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A field that is not its grammar.
-    #[error("the {field} field is not a list of codings as RFC 9110 section {section} writes one")]
-    Malformed {
-        /// The field.
-        field: &'static str,
-        /// The section of RFC 9110 that writes it.
-        section: &'static str,
-    },
-    /// A body coded in a coding atomos does not decode.
-    #[error("the body is coded in {name:?}, which is no coding atomos decodes")]
-    Unknown {
-        /// The coding's name, as it was written.
-        name: String,
-    },
-    /// A body coded in a coding atomos decodes, which its reader did not
-    /// accept.
-    #[error("the body is coded in {coding}, which was not accepted")]
-    Unaccepted {
-        /// The coding.
-        coding: Coding,
-    },
-    /// A body coded more than once.
-    #[error("the body is coded {count} times over, and is decoded only where it is coded once")]
-    Stacked {
-        /// How many codings it names.
-        count: usize,
-    },
+atomos_error::error! {
+    /// Why a field of the codings was not taken.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A field that is not its grammar.
+        #[error("the {field} field is not a list of codings as RFC 9110 section {section} writes one")]
+        Malformed {
+            /// The field.
+            field: &'static str,
+            /// The section of RFC 9110 that writes it.
+            section: &'static str,
+        },
+        /// A body coded in a coding atomos does not decode.
+        #[error("the body is coded in {name:?}, which is no coding atomos decodes")]
+        Unknown {
+            /// The coding's name, as it was written.
+            name: String,
+        },
+        /// A body coded in a coding atomos decodes, which its reader did not
+        /// accept.
+        #[error("the body is coded in {coding}, which was not accepted")]
+        Unaccepted {
+            /// The coding.
+            coding: Coding,
+        },
+        /// A body coded more than once.
+        #[error("the body is coded {count} times over, and is decoded only where it is coded once")]
+        Stacked {
+            /// How many codings it names.
+            count: usize,
+        },
+    }
 }
 
 /// The codings a body's `Content-Encoding` says were applied to it, in

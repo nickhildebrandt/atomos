@@ -56,57 +56,59 @@ use crate::launch::{self, Helper, Owned, Program};
 use crate::notify::{self, Answer};
 use crate::system_calls;
 
-/// A trace that could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The thread the helper is started from could not be put under the
-    /// tracer's filter.
-    #[error("the tracer's filter could not be installed")]
-    Filter(#[source] Errno),
-    /// The helper's descriptors could not be copied for the thread that
-    /// starts it.
-    #[error("the traced helper's descriptors could not be copied")]
-    Copied(#[source] std::io::Error),
-    /// The helper could not be started.
-    #[error("the traced helper could not be started")]
-    Start(#[source] launch::Error),
-    /// The listener could not be read.
-    #[error("the tracer could not receive the helper's calls")]
-    Listen(#[source] Errno),
-    /// A thread of the tracer's ended by a panic.
-    #[error("a thread of the tracer's ended by a panic")]
-    Panicked,
-    /// A process the helper started was still under the tracer's filter
-    /// when the wait for the trace ran out: the trace may not be whole. The
-    /// process is left running, untraced -- each call it makes under the
-    /// filter now fails with `ENOSYS` -- and is its caller's to end.
-    #[error("a process the helper started was still traced {within:?} after the helper ended")]
-    Lingering {
-        /// How long it was waited for.
-        within: Duration,
-    },
-    /// The helper made a call no name is known for: of another
-    /// architecture, x32's ABI, or a kernel newer than 6.12's.
-    #[error("the helper made the call numbered {number}, which Linux 6.12 does not name on x86-64")]
-    Unnamed {
-        /// Its number.
-        number: i32,
-    },
-    /// The helper, once confined, gave memory a protection its own filter
-    /// would end it at -- one that makes memory it can run, or one its
-    /// programs were not measured to give (REQ-PERM-293): no list is made
-    /// from its trace.
-    #[error(
-        "the helper gave memory the protection {protection:#x} by `{}` once confined, which its \
-         filter refuses",
-        .call.word()
-    )]
-    Runnable {
-        /// The call that gave it.
-        call: SystemCall,
-        /// Its third argument.
-        protection: u64,
-    },
+atomos_error::error! {
+    /// A trace that could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The thread the helper is started from could not be put under the
+        /// tracer's filter.
+        #[error("the tracer's filter could not be installed")]
+        Filter(#[source] Errno),
+        /// The helper's descriptors could not be copied for the thread that
+        /// starts it.
+        #[error("the traced helper's descriptors could not be copied")]
+        Copied(#[source] std::io::Error),
+        /// The helper could not be started.
+        #[error("the traced helper could not be started")]
+        Start(#[source] launch::Error),
+        /// The listener could not be read.
+        #[error("the tracer could not receive the helper's calls")]
+        Listen(#[source] Errno),
+        /// A thread of the tracer's ended by a panic.
+        #[error("a thread of the tracer's ended by a panic")]
+        Panicked,
+        /// A process the helper started was still under the tracer's filter
+        /// when the wait for the trace ran out: the trace may not be whole. The
+        /// process is left running, untraced -- each call it makes under the
+        /// filter now fails with `ENOSYS` -- and is its caller's to end.
+        #[error("a process the helper started was still traced {within:?} after the helper ended")]
+        Lingering {
+            /// How long it was waited for.
+            within: Duration,
+        },
+        /// The helper made a call no name is known for: of another
+        /// architecture, x32's ABI, or a kernel newer than 6.12's.
+        #[error("the helper made the call numbered {number}, which Linux 6.12 does not name on x86-64")]
+        Unnamed {
+            /// Its number.
+            number: i32,
+        },
+        /// The helper, once confined, gave memory a protection its own filter
+        /// would end it at -- one that makes memory it can run, or one its
+        /// programs were not measured to give (REQ-PERM-293): no list is made
+        /// from its trace.
+        #[error(
+            "the helper gave memory the protection {protection:#x} by `{}` once confined, which its \
+             filter refuses",
+            call.word()
+        )]
+        Runnable {
+            /// The call that gave it.
+            call: SystemCall,
+            /// Its third argument.
+            protection: u64,
+        },
+    }
 }
 
 /// The calls the listening thread has room for before it starts: a

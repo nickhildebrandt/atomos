@@ -150,7 +150,6 @@ name = "variants_booted"
 required-features = ["qemu"]
 
 [dependencies]
-anyhow = { workspace = true }
 # A moment of the backup's, the name its snapshots and bookmarks have,
 # which a restore order names its moments by (Q-454).
 atomos-backup-moment = { workspace = true }
@@ -390,10 +389,6 @@ jiff = { workspace = true }
 # `atomos doctor --json`: the answer's envelope, the command's own, around
 # what atomos-hardware says of the machine (decision 0099).
 serde = { features = ["derive"], workspace = true }
-# A typed error a caller tells apart where one is the product's answer, the
-# register lost among them (D-20261225-0413-3), as every library's is
-# (CONTRIBUTING §6).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The object path an app's name makes, which the QEMU desktop test asks

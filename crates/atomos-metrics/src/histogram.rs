@@ -55,45 +55,47 @@ pub const COUNT: &str = "Count";
 /// The member the sum of its observations is named with.
 pub const SUM: &str = "Sum";
 
-/// Why bounds or counts are no histogram.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Problem {
-    /// No bound: a histogram of one bucket is a count.
-    #[error("a histogram has no bound")]
-    Boundless,
-    /// More than [`BOUNDS`] bounds.
-    #[error("a histogram has more than {BOUNDS} bounds")]
-    Many,
-    /// A bound that is no finite number.
-    #[error("bound {at} of a histogram is no finite number")]
-    Infinite {
-        /// Its place, counted from 0.
-        at: usize,
-    },
-    /// A bound below zero, or the zero below it.
-    #[error("bound {at} of a histogram is below zero")]
-    Negative {
-        /// Its place, counted from 0.
-        at: usize,
-    },
-    /// A bound not above the one before it.
-    #[error("bound {at} of a histogram is not above the bound before it")]
-    Unordered {
-        /// Its place, counted from 0.
-        at: usize,
-    },
-    /// Counts of another number of buckets than the bounds make: one a
-    /// bound, and one beyond them all.
-    #[error("{found} counts are given for the {expected} buckets of a histogram")]
-    Counts {
-        /// The buckets.
-        expected: usize,
-        /// The counts.
-        found: usize,
-    },
-    /// More observations than an `i64` counts.
-    #[error("a histogram counts more observations than 2^63 - 1")]
-    Overflow,
+atomos_error::error! {
+    /// Why bounds or counts are no histogram.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Problem {
+        /// No bound: a histogram of one bucket is a count.
+        #[error("a histogram has no bound")]
+        Boundless,
+        /// More than [`BOUNDS`] bounds.
+        #[error("a histogram has more than {BOUNDS} bounds")]
+        Many,
+        /// A bound that is no finite number.
+        #[error("bound {at} of a histogram is no finite number")]
+        Infinite {
+            /// Its place, counted from 0.
+            at: usize,
+        },
+        /// A bound below zero, or the zero below it.
+        #[error("bound {at} of a histogram is below zero")]
+        Negative {
+            /// Its place, counted from 0.
+            at: usize,
+        },
+        /// A bound not above the one before it.
+        #[error("bound {at} of a histogram is not above the bound before it")]
+        Unordered {
+            /// Its place, counted from 0.
+            at: usize,
+        },
+        /// Counts of another number of buckets than the bounds make: one a
+        /// bound, and one beyond them all.
+        #[error("{found} counts are given for the {expected} buckets of a histogram")]
+        Counts {
+            /// The buckets.
+            expected: usize,
+            /// The counts.
+            found: usize,
+        },
+        /// More observations than an `i64` counts.
+        #[error("a histogram counts more observations than 2^63 - 1")]
+        Overflow,
+    }
 }
 
 /// Whether `bounds` are a histogram's: one at least, at most [`BOUNDS`],

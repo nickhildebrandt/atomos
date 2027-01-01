@@ -299,63 +299,65 @@ pub(crate) const INTENDED: u16 = 0x0101;
 /// The kind of atomos's `Boot####` entry.
 pub(crate) const BOOT: u16 = 0x0102;
 
-/// Why an entry's value is not one of its kind.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Longer than its kind's bound.
-    #[error("{what} of {length} bytes is longer than its {most}")]
-    Long {
-        /// What it is.
-        what: &'static str,
-        /// Its length.
-        length: usize,
-        /// Its bound.
-        most: usize,
-    },
-    /// Its value ended before its kind's fields.
-    #[error("{what} ends before its fields")]
-    Short {
-        /// What it is.
-        what: &'static str,
-    },
-    /// Bytes past its kind's fields.
-    #[error("{what} holds {extra} bytes past its fields")]
-    Trailing {
-        /// What it is.
-        what: &'static str,
-        /// How many.
-        extra: usize,
-    },
-    /// A path that is no path of the volume as atomos's FAT writers write
-    /// one.
-    #[error(
-        "the intended path {path:?} is no path of the volume: names of one to 255 ASCII letters, \
-         digits, '.', '_', '+' and '-', none beginning or ending with a dot, apart by '/', 255 \
-         bytes at most"
-    )]
-    Path {
-        /// The path, as read (lossily, where it is no UTF-8).
-        path: String,
-    },
-    /// A text that is no UTF-8.
-    #[error("{what} is no UTF-8")]
-    Text {
-        /// What it is.
-        what: &'static str,
-    },
-    /// A count's flag that is neither of its two.
-    #[error("an intended file's count is flagged {flag}, neither 0 nor 1")]
-    Count {
-        /// The flag.
-        flag: u8,
-    },
-    /// An entry put as of a kind not known whose kind is known: written,
-    /// every reader would read it as that kind.
-    #[error("an entry of the kind {kind:#06x} is put as unknown, and that kind is known")]
-    Known {
-        /// The kind.
-        kind: u16,
-    },
+atomos_error::error! {
+    /// Why an entry's value is not one of its kind.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Longer than its kind's bound.
+        #[error("{what} of {length} bytes is longer than its {most}")]
+        Long {
+            /// What it is.
+            what: &'static str,
+            /// Its length.
+            length: usize,
+            /// Its bound.
+            most: usize,
+        },
+        /// Its value ended before its kind's fields.
+        #[error("{what} ends before its fields")]
+        Short {
+            /// What it is.
+            what: &'static str,
+        },
+        /// Bytes past its kind's fields.
+        #[error("{what} holds {extra} bytes past its fields")]
+        Trailing {
+            /// What it is.
+            what: &'static str,
+            /// How many.
+            extra: usize,
+        },
+        /// A path that is no path of the volume as atomos's FAT writers write
+        /// one.
+        #[error(
+            "the intended path {path:?} is no path of the volume: names of one to 255 ASCII letters, \
+             digits, '.', '_', '+' and '-', none beginning or ending with a dot, apart by '/', 255 \
+             bytes at most"
+        )]
+        Path {
+            /// The path, as read (lossily, where it is no UTF-8).
+            path: String,
+        },
+        /// A text that is no UTF-8.
+        #[error("{what} is no UTF-8")]
+        Text {
+            /// What it is.
+            what: &'static str,
+        },
+        /// A count's flag that is neither of its two.
+        #[error("an intended file's count is flagged {flag}, neither 0 nor 1")]
+        Count {
+            /// The flag.
+            flag: u8,
+        },
+        /// An entry put as of a kind not known whose kind is known: written,
+        /// every reader would read it as that kind.
+        #[error("an entry of the kind {kind:#06x} is put as unknown, and that kind is known")]
+        Known {
+            /// The kind.
+            kind: u16,
+        },
+    }
 }
 
 /// A little reader of an entry's value, field by field.

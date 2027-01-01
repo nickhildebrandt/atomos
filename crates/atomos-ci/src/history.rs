@@ -300,11 +300,13 @@ pub fn fields(bytes: &[u8]) -> Vec<Fields<'_>> {
         .collect()
 }
 
-/// A field that is neither [`UNSAID`] nor what its column holds: its line
-/// is passed over.
-#[derive(Debug, thiserror::Error)]
-#[error("the field is neither unsaid nor of its column")]
-struct Unread;
+atomos_error::error! {
+    /// A field that is neither [`UNSAID`] nor what its column holds: its line
+    /// is passed over.
+    #[error("the field is neither unsaid nor of its column")]
+    #[derive(Debug)]
+    struct Unread;
+}
 
 /// A field that may say nothing, `field`, as `read` reads it: none where it
 /// is [`UNSAID`].
@@ -582,31 +584,33 @@ impl Places {
     }
 }
 
-/// Why a history could not be read or kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file is there and could not be read.
-    #[error("the history {} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file could not be written.
-    #[error("the history {} could not be written", path.display())]
-    Write {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// `ATOMOS_CI_HISTORY` is not set, and no state directory of the
-    /// user's is known.
-    #[error("no place for the history: ATOMOS_CI_HISTORY is not set")]
-    Homeless(#[source] atomos_directories::Error),
+atomos_error::error! {
+    /// Why a history could not be read or kept.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file is there and could not be read.
+        #[error("the history {} could not be read", path.display())]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file could not be written.
+        #[error("the history {} could not be written", path.display())]
+        Write {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// `ATOMOS_CI_HISTORY` is not set, and no state directory of the
+        /// user's is known.
+        #[error("no place for the history: ATOMOS_CI_HISTORY is not set")]
+        Homeless(#[source] atomos_directories::Error),
+    }
 }
 
 #[cfg(test)]

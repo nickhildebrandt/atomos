@@ -785,14 +785,111 @@ fn syntax_tree(path: &str, bytes: &[u8]) -> Result<syn::File, Unreadable> {
     } else {
         syn::parse2(tokens)
     };
-    parsed.map_err(|why| {
+    let mut file = parsed.map_err(|why| {
         let start = why.span().start();
         refused(format!(
             "line {}, column {}: {why}",
             start.line,
             start.column + 1
         ))
-    })
+    })?;
+    laid_out(&mut file.items, path.starts_with(ERROR_CRATE));
+    Ok(file)
+}
+
+/// The crate whose own files name its macro of error types `crate::error`.
+const ERROR_CRATE: &str = "crates/atomos-error/";
+
+/// Each type a file declares inside `atomos_error::error!` -- the one way
+/// an error's type is made (§5d rule 22) -- laid in `items` as the struct or
+/// the enum it is, its `#[error(...)]`, `#[source]` and `#[from]` marks
+/// with it, so that every rule reads it as it reads any other item: at
+/// the top of a file, in a module, and in the body of a function, a
+/// method or a trait's provided method. `own` is whether the file is
+/// atomos-error's, which names the macro `crate::error`. A macro whose
+/// tokens are no item stays as it is: the compiler refuses it.
+fn laid_out(items: &mut [syn::Item], own: bool) {
+    for item in items {
+        lay_out(item, own);
+    }
+}
+
+/// One item of [`laid_out`], and the items inside it.
+fn lay_out(item: &mut syn::Item, own: bool) {
+    match item {
+        syn::Item::Macro(invocation) if declares_error(&invocation.mac.path, own) => {
+            if let Ok(declared) = syn::parse2::<syn::Item>(invocation.mac.tokens.clone()) {
+                let attributes = std::mem::take(&mut invocation.attrs);
+                *item = attributed(declared, attributes);
+            }
+        }
+        syn::Item::Mod(module) => {
+            if let Some((_, items)) = &mut module.content {
+                laid_out(items, own);
+            }
+        }
+        syn::Item::Fn(function) => laid_out_in(&mut function.block, own),
+        syn::Item::Impl(implementation) => {
+            for inner in &mut implementation.items {
+                if let syn::ImplItem::Fn(method) = inner {
+                    laid_out_in(&mut method.block, own);
+                }
+            }
+        }
+        syn::Item::Trait(declaration) => {
+            for inner in &mut declaration.items {
+                if let syn::TraitItem::Fn(method) = inner
+                    && let Some(block) = &mut method.default
+                {
+                    laid_out_in(block, own);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The statements of `block`, each type declared in `atomos_error::error!`
+/// among them laid out as [`laid_out`] lays one.
+fn laid_out_in(block: &mut syn::Block, own: bool) {
+    for statement in &mut block.stmts {
+        match statement {
+            syn::Stmt::Item(item) => lay_out(item, own),
+            syn::Stmt::Macro(invocation) if declares_error(&invocation.mac.path, own) => {
+                if let Ok(declared) = syn::parse2::<syn::Item>(invocation.mac.tokens.clone()) {
+                    let attributes = std::mem::take(&mut invocation.attrs);
+                    *statement = syn::Stmt::Item(attributed(declared, attributes));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// `declared`, the item a declaration of the error macro holds, with the
+/// attributes written on the macro's invocation before its own -- a
+/// `#[cfg(test)]` the item is compiled under among them. A struct and an
+/// enum hold them; the macro declares nothing else.
+fn attributed(mut declared: syn::Item, attributes: Vec<syn::Attribute>) -> syn::Item {
+    let own = match &mut declared {
+        syn::Item::Struct(declaration) => &mut declaration.attrs,
+        syn::Item::Enum(declaration) => &mut declaration.attrs,
+        _ => return declared,
+    };
+    own.splice(0..0, attributes);
+    declared
+}
+
+/// Whether `path`, a macro's, names `atomos_error::error`, or
+/// `crate::error` in atomos-error's own files.
+fn declares_error(path: &syn::Path, own: bool) -> bool {
+    let names: Vec<String> = path
+        .segments
+        .iter()
+        .map(|segment| segment.ident.to_string())
+        .collect();
+    matches!(names.as_slice(), [first, last]
+        if last == "error" && (first == "atomos_error" || (own && first == "crate")))
 }
 
 /// Where a file's tokens first go past what a rule reads, and which bound.
@@ -1410,6 +1507,128 @@ mod tests {
             assert_eq!(readings(text), [false; 3]);
             assert_eq!(running(crate::Reads::Text, "\u{a7}0"), [false; 3]);
         });
+    }
+
+    /// Verifies: REQ-CI-42 (a rule reads every item a file declares).
+    /// Technique: partition over the places a type is declared in
+    /// `atomos_error::error!` -- a file's top, a module, a function, a
+    /// method, a trait's provided method, a statement -- and over what is
+    /// not one: another macro, `crate::error` outside atomos-error, tokens
+    /// that are no item. Oracle: specification -- each declared type is the
+    /// item it declares, its marks with it; anything else stays a macro.
+    #[test]
+    fn a_type_declared_in_the_error_macro_is_read_as_its_item() {
+        let declared = "atomos_error::error! {\n    /// Why.\n    #[derive(Debug)]\n    pub enum E {\n        #[error(\"x\")]\n        A,\n    }\n}\n";
+        let text = format!(
+            "{declared}mod m {{ {declared} }}\nfn f() {{ {declared} }}\n\
+             impl S {{ fn g() {{ {declared} }} }}\ntrait T {{ fn h() {{ {declared} }} fn i(); }}\n\
+             mod n;\nfn j() {{ let _ = 1; }}\nother::error! {{ struct O; }}\n\
+             crate::error! {{ struct C; }}\natomos_error::error! {{ 1 + }}\n\
+             atomos_error::error! {{ fn k() {{}} }}\n\
+             fn l() {{ atomos_error::error! {{ 1 + }} }}\nuse std::fmt;\n"
+        );
+        let file = read("crates/a/src/lib.rs", text.as_bytes(), "\u{a7}0").expect("Rust");
+        let shown: Vec<String> = file
+            .items
+            .iter()
+            .map(|item| match item {
+                syn::Item::Enum(declared) => format!(
+                    "enum {} {}",
+                    declared.ident,
+                    declared.variants[0].attrs[0].path().is_ident("error")
+                ),
+                syn::Item::Mod(module) => format!(
+                    "mod {}",
+                    module.content.as_ref().map_or(0, |(_, items)| {
+                        items
+                            .iter()
+                            .filter(|item| matches!(item, syn::Item::Enum(_)))
+                            .count()
+                    })
+                ),
+                syn::Item::Fn(function) => format!(
+                    "fn {}",
+                    function
+                        .block
+                        .stmts
+                        .iter()
+                        .filter(|statement| matches!(
+                            statement,
+                            syn::Stmt::Item(syn::Item::Enum(_))
+                        ))
+                        .count()
+                ),
+                syn::Item::Impl(implementation) => format!(
+                    "impl {}",
+                    implementation.items.iter().any(|inner| matches!(
+                        inner,
+                        syn::ImplItem::Fn(method)
+                            if matches!(method.block.stmts[0], syn::Stmt::Item(syn::Item::Enum(_)))
+                    ))
+                ),
+                syn::Item::Trait(declaration) => format!(
+                    "trait {}",
+                    declaration.items.iter().any(|inner| matches!(
+                        inner,
+                        syn::TraitItem::Fn(method)
+                            if method.default.as_ref().is_some_and(|block| matches!(
+                                block.stmts[0],
+                                syn::Stmt::Item(syn::Item::Enum(_))
+                            ))
+                    ))
+                ),
+                syn::Item::Macro(invocation) => {
+                    format!("macro {}", invocation.mac.path.segments[0].ident)
+                }
+                _ => "other".to_owned(),
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                "enum E true",
+                "mod 1",
+                "fn 1",
+                "impl true",
+                "trait true",
+                "mod 0",
+                "fn 0",
+                "macro other",
+                "macro crate",
+                "macro atomos_error",
+                "fn 0",
+                "fn 0",
+                "other"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-42. Technique: example, atomos-error's own
+    /// invocation beside an item that is none. Oracle: specification --
+    /// atomos-error names its own macro `crate::error`, and the attributes
+    /// on an invocation, a `cfg` among them, are the item's, before its own.
+    #[test]
+    fn atomos_error_s_own_declaration_is_its_item_with_the_invocation_s_attributes() {
+        let own = read(
+            "crates/atomos-error/src/lib.rs",
+            b"#[cfg(test)]\ncrate::error! { #[error(\"x\")] #[derive(Debug)] struct C; }\n\
+              use c::D;\n",
+            "\u{a7}0",
+        )
+        .expect("Rust");
+        let paths: Vec<Vec<String>> = own
+            .items
+            .iter()
+            .map(|item| match item {
+                syn::Item::Struct(declared) => declared
+                    .attrs
+                    .iter()
+                    .map(|attribute| attribute.path().segments[0].ident.to_string())
+                    .collect(),
+                _ => vec!["other".to_owned()],
+            })
+            .collect();
+        assert_eq!(paths, [vec!["cfg", "error", "derive"], vec!["other"]]);
     }
 
     /// Verifies: REQ-CI-42. Technique: state transition (outside a run, in

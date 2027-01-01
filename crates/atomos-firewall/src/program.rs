@@ -98,54 +98,56 @@ impl Places {
     }
 }
 
-/// Why the program cannot serve.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What systemd handed in could not be taken.
-    #[error(transparent)]
-    Inherited(#[from] NotTaken),
-    /// systemd handed two descriptors under one name.
-    #[error("systemd handed more than one descriptor named {0}")]
-    Twice(String),
-    /// systemd named no configuration directory.
-    #[error(
-        "systemd named no configuration directory (CONFIGURATION_DIRECTORY): the owner is started \
-         by its unit"
-    )]
-    Unconfigured,
-    /// The build's declaration could not be read.
-    #[error("the build's declaration {} could not be read", .0.display())]
-    Unread(PathBuf, #[source] io::Error),
-    /// The build's declaration is not one.
-    #[error("the build's declaration {} is none", .0.display())]
-    Declaration(PathBuf, #[source] file::Error),
-    /// The image's accounts could not be read.
-    #[error("the image's accounts {} could not be read", .0.display())]
-    Passwd(PathBuf, #[source] io::Error),
-    /// The table could not be taken.
-    #[error("the table could not be taken")]
-    Taken(#[source] Failed),
-    /// systemd handed no listening socket.
-    #[error("systemd handed no socket named {LISTENING}: the owner is started by its socket unit")]
-    NoSocket,
-    /// What systemd handed is not the listening socket.
-    #[error("systemd's socket {LISTENING} is not the owner's")]
-    Handed(#[source] Handed),
-    /// The kernel's announcements could not be listened to or read.
-    #[error("the kernel's announcements of nf_tables could not be listened to")]
-    Announcements(#[source] Errno),
-    /// The serving loop failed.
-    #[error(transparent)]
-    Loop(#[from] atomos_serving::Error),
-    /// The serving loop ended with no stop signal and no failure said.
-    #[error("the owner's loop ended with no stop asked")]
-    Ended,
-    /// A descriptor could not be duplicated for the loop.
-    #[error("a descriptor of the owner could not be waited for")]
-    Duplicated(#[source] io::Error),
-    /// The socket could not be made not to wait.
-    #[error("the owner's socket of de.ts13.atomos.Firewall could not be made not to wait")]
-    Socket(#[source] io::Error),
+atomos_error::error! {
+    /// Why the program cannot serve.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What systemd handed in could not be taken.
+        #[error(transparent)]
+        Inherited(#[from] NotTaken),
+        /// systemd handed two descriptors under one name.
+        #[error("systemd handed more than one descriptor named {0}")]
+        Twice(String),
+        /// systemd named no configuration directory.
+        #[error(
+            "systemd named no configuration directory (CONFIGURATION_DIRECTORY): the owner is started \
+             by its unit"
+        )]
+        Unconfigured,
+        /// The build's declaration could not be read.
+        #[error("the build's declaration {} could not be read", .0.display())]
+        Unread(PathBuf, #[source] io::Error),
+        /// The build's declaration is not one.
+        #[error("the build's declaration {} is none", .0.display())]
+        Declaration(PathBuf, #[source] file::Error),
+        /// The image's accounts could not be read.
+        #[error("the image's accounts {} could not be read", .0.display())]
+        Passwd(PathBuf, #[source] io::Error),
+        /// The table could not be taken.
+        #[error("the table could not be taken")]
+        Taken(#[source] Failed),
+        /// systemd handed no listening socket.
+        #[error("systemd handed no socket named {LISTENING}: the owner is started by its socket unit")]
+        NoSocket,
+        /// What systemd handed is not the listening socket.
+        #[error("systemd's socket {LISTENING} is not the owner's")]
+        Handed(#[source] Handed),
+        /// The kernel's announcements could not be listened to or read.
+        #[error("the kernel's announcements of nf_tables could not be listened to")]
+        Announcements(#[source] Errno),
+        /// The serving loop failed.
+        #[error(transparent)]
+        Loop(#[from] atomos_serving::Error),
+        /// The serving loop ended with no stop signal and no failure said.
+        #[error("the owner's loop ended with no stop asked")]
+        Ended,
+        /// A descriptor could not be duplicated for the loop.
+        #[error("a descriptor of the owner could not be waited for")]
+        Duplicated(#[source] io::Error),
+        /// The socket could not be made not to wait.
+        #[error("the owner's socket of de.ts13.atomos.Firewall could not be made not to wait")]
+        Socket(#[source] io::Error),
+    }
 }
 
 /// Where the program is told what systemd keeps: the notification socket
@@ -173,15 +175,17 @@ impl Store {
     }
 }
 
-/// Why the owner's socket was not handed to systemd to keep.
-#[derive(Debug, thiserror::Error)]
-pub enum NotKept {
-    /// No store was named (`NOTIFY_SOCKET`).
-    #[error("no store of systemd's was there to keep it (NOTIFY_SOCKET)")]
-    NoStore,
-    /// The socket could not be sent to the store.
-    #[error("it could not be sent to systemd's store")]
-    Unsent(#[source] io::Error),
+atomos_error::error! {
+    /// Why the owner's socket was not handed to systemd to keep.
+    #[derive(Debug)]
+    pub enum NotKept {
+        /// No store was named (`NOTIFY_SOCKET`).
+        #[error("no store of systemd's was there to keep it (NOTIFY_SOCKET)")]
+        NoStore,
+        /// The socket could not be sent to the store.
+        #[error("it could not be sent to systemd's store")]
+        Unsent(#[source] io::Error),
+    }
 }
 
 /// The file at `path`, at most `longest` bytes and one more, which the

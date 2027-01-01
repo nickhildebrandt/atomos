@@ -272,12 +272,14 @@ impl FromStr for Class {
     }
 }
 
-/// A word that names no class.
-#[derive(Debug, thiserror::Error)]
-#[error("{written:?} is no class of the velocity brake")]
-pub struct Unknown {
-    /// What was written.
-    pub written: String,
+atomos_error::error! {
+    /// A word that names no class.
+    #[error("{written:?} is no class of the velocity brake")]
+    #[derive(Debug)]
+    pub struct Unknown {
+        /// What was written.
+        pub written: String,
+    }
 }
 
 /// A component that makes an act take effect, and so counts it: what the

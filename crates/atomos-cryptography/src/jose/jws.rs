@@ -255,14 +255,16 @@ pub trait Signer {
     fn sign(&self, input: &[u8]) -> Result<Signature, Unsigning>;
 }
 
-/// Why a key's holder did not sign, in its words: what went wrong -- a
-/// TPM gone, a key refused -- and never what it was handed to sign, which
-/// a JWS's payload may make a secret's (§6, a secret's causes).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{why}")]
-pub struct Unsigning {
-    /// What went wrong, naming nothing it was handed.
-    pub why: String,
+atomos_error::error! {
+    /// Why a key's holder did not sign, in its words: what went wrong -- a
+    /// TPM gone, a key refused -- and never what it was handed to sign, which
+    /// a JWS's payload may make a secret's (§6, a secret's causes).
+    #[error("{why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unsigning {
+        /// What went wrong, naming nothing it was handed.
+        pub why: String,
+    }
 }
 
 impl From<crate::Refused> for Unsigning {
@@ -275,30 +277,32 @@ impl From<crate::Refused> for Unsigning {
     }
 }
 
-/// Why a JWS could not be signed or given its MAC.
-#[derive(Debug, thiserror::Error)]
-pub enum Unsigned {
-    /// The header's members are no JSON object, or name `alg` or `crit`,
-    /// which JOSE writes itself.
-    #[error("the header's members are no JSON object without `alg` and `crit`")]
-    Members,
-    /// The signer did not sign.
-    #[error("the key did not sign")]
-    Signer(#[source] Unsigning),
-    /// The signer gave an integer longer than its curve's.
-    #[error("the key's signature holds an integer longer than its curve's")]
-    Integer,
-    /// The MAC's key is shorter than SHA-256's output, which RFC 7518
-    /// section 3.2 refuses: its length in bytes.
-    #[error("the MAC's key is {0} bytes, fewer than HS256's 32")]
-    Short(usize),
-    /// The MAC's key is of another digest than HS256's SHA-256: one a
-    /// protocol fixes ([`mac::Key::over`]).
-    #[error("the MAC's key is over another digest than HS256's SHA-256")]
-    Digest,
-    /// OpenSSL would not MAC.
-    #[error("the MAC could not be made")]
-    Mac(#[source] mac::Refused),
+atomos_error::error! {
+    /// Why a JWS could not be signed or given its MAC.
+    #[derive(Debug)]
+    pub enum Unsigned {
+        /// The header's members are no JSON object, or name `alg` or `crit`,
+        /// which JOSE writes itself.
+        #[error("the header's members are no JSON object without `alg` and `crit`")]
+        Members,
+        /// The signer did not sign.
+        #[error("the key did not sign")]
+        Signer(#[source] Unsigning),
+        /// The signer gave an integer longer than its curve's.
+        #[error("the key's signature holds an integer longer than its curve's")]
+        Integer,
+        /// The MAC's key is shorter than SHA-256's output, which RFC 7518
+        /// section 3.2 refuses: its length in bytes.
+        #[error("the MAC's key is {0} bytes, fewer than HS256's 32")]
+        Short(usize),
+        /// The MAC's key is of another digest than HS256's SHA-256: one a
+        /// protocol fixes ([`mac::Key::over`]).
+        #[error("the MAC's key is over another digest than HS256's SHA-256")]
+        Digest,
+        /// OpenSSL would not MAC.
+        #[error("the MAC could not be made")]
+        Mac(#[source] mac::Refused),
+    }
 }
 
 /// The protected header of `algorithm` and `members`, in base64url: every

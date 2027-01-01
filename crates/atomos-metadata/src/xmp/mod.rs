@@ -213,183 +213,185 @@ impl PartialEq for Packet {
 
 impl Eq for Packet {}
 
-/// Why a packet was refused, or could not be split or joined; where the
-/// packet's document has a place for it, that place.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What atomos's XML reader refuses -- no well-formed XML, or XML past
-    /// the reader's bounds or that it does not read; it says where and why.
-    #[error("in the XMP packet")]
-    Xml(#[source] atomos_xml::Error),
-    /// A root element that is neither `x:xmpmeta` holding one `rdf:RDF`
-    /// nor `rdf:RDF`.
-    #[error(
-        "the XMP packet's element at {at} is neither x:xmpmeta holding one rdf:RDF nor rdf:RDF"
-    )]
-    Root {
-        /// Where the element starts.
-        at: Location,
-    },
-    /// An element where RDF takes a node: an `rdf:Description`, or in a
-    /// property an array.
-    #[error("the element `{name}` at {at} stands where RDF takes an rdf:Description or an array")]
-    Node {
-        /// Where the element starts.
-        at: Location,
-        /// Its local name.
-        name: String,
-    },
-    /// Text beside elements: in a property element with children, or in
-    /// RDF's own elements.
-    #[error("the element at {at} holds text beside its elements")]
-    Mixed {
-        /// Where the element starts.
-        at: Location,
-    },
-    /// A property element of more than one element inside it.
-    #[error("the property element at {at} holds more than one element")]
-    Children {
-        /// Where the element starts.
-        at: Location,
-    },
-    /// An `rdf:li` outside an array.
-    #[error("the rdf:li at {at} stands outside an array")]
-    Item {
-        /// Where the element starts.
-        at: Location,
-    },
-    /// An element in an array that is no `rdf:li`.
-    #[error("the element `{name}` at {at} stands in an array, where only rdf:li may")]
-    Unlisted {
-        /// Where the element starts.
-        at: Location,
-        /// Its local name.
-        name: String,
-    },
-    /// An attribute of RDF's or XML's namespace that XMP does not take
-    /// where it stands: `rdf:ID`, `rdf:nodeID`, `rdf:datatype`, a
-    /// `rdf:parseType` other than `Resource`, `xml:space`.
-    #[error("the attribute `{name}` of the element at {at} is none XMP takes there")]
-    Attribute {
-        /// Where its element starts.
-        at: Location,
-        /// Its local name.
-        name: String,
-    },
-    /// A property, or an attribute standing for one, in no namespace.
-    #[error("the property `{name}` at {at} is in no namespace")]
-    Unqualified {
-        /// Where its element starts.
-        at: Location,
-        /// Its local name.
-        name: String,
-    },
-    /// A property named in RDF's or XML's own namespace, or with a name
-    /// XML writes no element with.
-    #[error("the property `{name}` at {at} is named in RDF's or XML's namespace, or is no name")]
-    Reserved {
-        /// Where its element starts.
-        at: Location,
-        /// Its local name.
-        name: String,
-    },
-    /// A namespace whose URI the writer could not write as it was read.
-    #[error("the namespace `{uri}` of the element at {at} holds a character written only escaped")]
-    Namespace {
-        /// Where its element starts.
-        at: Location,
-        /// The URI.
-        uri: String,
-    },
-    /// A property element of two forms at once: `rdf:resource` beside
-    /// content or fields, `rdf:parseType` beside fields, fields beside
-    /// content.
-    #[error("the property element at {at} joins forms RDF keeps apart")]
-    Combined {
-        /// Where the element starts.
-        at: Location,
-    },
-    /// A qualified value (Part 1, section 7.8) whose `rdf:value` carries
-    /// qualifiers of its own, or a language beside the property's.
-    #[error("the qualified value at {at} gives its rdf:value qualifiers or a language of its own")]
-    Valued {
-        /// Where the property element starts.
-        at: Location,
-    },
-    /// A name given twice at one level: two top-level properties, two
-    /// fields of a structure or two qualifiers.
-    #[error("the property `{name}` at {at} is given twice")]
-    Twice {
-        /// Where the second starts.
-        at: Location,
-        /// Its namespace's URI and local name.
-        name: String,
-    },
-    /// Two `rdf:Description`s about different subjects.
-    #[error("the rdf:Description at {at} is about `{about}`, another subject than the packet's")]
-    About {
-        /// Where it starts.
-        at: Location,
-        /// Its subject.
-        about: String,
-    },
-    /// A value nested deeper than [`DEEPEST`].
-    #[error("the value at {at} nests deeper than the {limit} levels a value may")]
-    Deep {
-        /// Where its element starts.
-        at: Location,
-        /// The bound.
-        limit: usize,
-    },
-    /// More names than [`MOST_NAMES`].
-    #[error("the XMP packet names more than the {limit} properties it may")]
-    Crowded {
-        /// The bound.
-        limit: usize,
-    },
-    /// A standard packet that does not fit its limit even with every
-    /// property but `xmpNote:HasExtendedXMP` moved to the extension.
-    #[error("the standard XMP does not fit in {limit} bytes with every property moved out")]
-    Unsplittable {
-        /// The limit.
-        limit: usize,
-    },
-    /// MD5 could not be computed.
-    #[error("the MD5 of the Extended XMP could not be computed")]
-    Digest(#[source] atomos_cryptography::Refused),
-    /// A standard packet that does not name the extension's GUID.
-    #[error("the standard XMP names the extension `{named}`, and the one given is `{given}`")]
-    Unnamed {
-        /// The GUID its `xmpNote:HasExtendedXMP` names, empty for none.
-        named: String,
-        /// The GUID given.
-        given: String,
-    },
-    /// An extension whose MD5 is not its GUID.
-    #[error("the Extended XMP's MD5 is {digest}, where its GUID is `{guid}`")]
-    Checksum {
-        /// The GUID it was given with.
-        guid: String,
-        /// Its MD5, as a GUID is written.
-        digest: String,
-    },
-    /// An extension that is no packet that reads.
-    #[error("the Extended XMP is no packet that reads")]
-    Extension(#[source] Box<Error>),
-    /// An extension about another subject than its standard packet.
-    #[error("the Extended XMP is about `{extension}`, and its standard XMP about `{standard}`")]
-    Subject {
-        /// The standard packet's subject.
-        standard: String,
-        /// The extension's.
-        extension: String,
-    },
-    /// An extension that gives a property its standard packet has.
-    #[error("the Extended XMP gives `{name}`, which its standard XMP has")]
-    Overlap {
-        /// Its namespace's URI and local name.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a packet was refused, or could not be split or joined; where the
+    /// packet's document has a place for it, that place.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What atomos's XML reader refuses -- no well-formed XML, or XML past
+        /// the reader's bounds or that it does not read; it says where and why.
+        #[error("in the XMP packet")]
+        Xml(#[source] atomos_xml::Error),
+        /// A root element that is neither `x:xmpmeta` holding one `rdf:RDF`
+        /// nor `rdf:RDF`.
+        #[error(
+            "the XMP packet's element at {at} is neither x:xmpmeta holding one rdf:RDF nor rdf:RDF"
+        )]
+        Root {
+            /// Where the element starts.
+            at: Location,
+        },
+        /// An element where RDF takes a node: an `rdf:Description`, or in a
+        /// property an array.
+        #[error("the element `{name}` at {at} stands where RDF takes an rdf:Description or an array")]
+        Node {
+            /// Where the element starts.
+            at: Location,
+            /// Its local name.
+            name: String,
+        },
+        /// Text beside elements: in a property element with children, or in
+        /// RDF's own elements.
+        #[error("the element at {at} holds text beside its elements")]
+        Mixed {
+            /// Where the element starts.
+            at: Location,
+        },
+        /// A property element of more than one element inside it.
+        #[error("the property element at {at} holds more than one element")]
+        Children {
+            /// Where the element starts.
+            at: Location,
+        },
+        /// An `rdf:li` outside an array.
+        #[error("the rdf:li at {at} stands outside an array")]
+        Item {
+            /// Where the element starts.
+            at: Location,
+        },
+        /// An element in an array that is no `rdf:li`.
+        #[error("the element `{name}` at {at} stands in an array, where only rdf:li may")]
+        Unlisted {
+            /// Where the element starts.
+            at: Location,
+            /// Its local name.
+            name: String,
+        },
+        /// An attribute of RDF's or XML's namespace that XMP does not take
+        /// where it stands: `rdf:ID`, `rdf:nodeID`, `rdf:datatype`, a
+        /// `rdf:parseType` other than `Resource`, `xml:space`.
+        #[error("the attribute `{name}` of the element at {at} is none XMP takes there")]
+        Attribute {
+            /// Where its element starts.
+            at: Location,
+            /// Its local name.
+            name: String,
+        },
+        /// A property, or an attribute standing for one, in no namespace.
+        #[error("the property `{name}` at {at} is in no namespace")]
+        Unqualified {
+            /// Where its element starts.
+            at: Location,
+            /// Its local name.
+            name: String,
+        },
+        /// A property named in RDF's or XML's own namespace, or with a name
+        /// XML writes no element with.
+        #[error("the property `{name}` at {at} is named in RDF's or XML's namespace, or is no name")]
+        Reserved {
+            /// Where its element starts.
+            at: Location,
+            /// Its local name.
+            name: String,
+        },
+        /// A namespace whose URI the writer could not write as it was read.
+        #[error("the namespace `{uri}` of the element at {at} holds a character written only escaped")]
+        Namespace {
+            /// Where its element starts.
+            at: Location,
+            /// The URI.
+            uri: String,
+        },
+        /// A property element of two forms at once: `rdf:resource` beside
+        /// content or fields, `rdf:parseType` beside fields, fields beside
+        /// content.
+        #[error("the property element at {at} joins forms RDF keeps apart")]
+        Combined {
+            /// Where the element starts.
+            at: Location,
+        },
+        /// A qualified value (Part 1, section 7.8) whose `rdf:value` carries
+        /// qualifiers of its own, or a language beside the property's.
+        #[error("the qualified value at {at} gives its rdf:value qualifiers or a language of its own")]
+        Valued {
+            /// Where the property element starts.
+            at: Location,
+        },
+        /// A name given twice at one level: two top-level properties, two
+        /// fields of a structure or two qualifiers.
+        #[error("the property `{name}` at {at} is given twice")]
+        Twice {
+            /// Where the second starts.
+            at: Location,
+            /// Its namespace's URI and local name.
+            name: String,
+        },
+        /// Two `rdf:Description`s about different subjects.
+        #[error("the rdf:Description at {at} is about `{about}`, another subject than the packet's")]
+        About {
+            /// Where it starts.
+            at: Location,
+            /// Its subject.
+            about: String,
+        },
+        /// A value nested deeper than [`DEEPEST`].
+        #[error("the value at {at} nests deeper than the {limit} levels a value may")]
+        Deep {
+            /// Where its element starts.
+            at: Location,
+            /// The bound.
+            limit: usize,
+        },
+        /// More names than [`MOST_NAMES`].
+        #[error("the XMP packet names more than the {limit} properties it may")]
+        Crowded {
+            /// The bound.
+            limit: usize,
+        },
+        /// A standard packet that does not fit its limit even with every
+        /// property but `xmpNote:HasExtendedXMP` moved to the extension.
+        #[error("the standard XMP does not fit in {limit} bytes with every property moved out")]
+        Unsplittable {
+            /// The limit.
+            limit: usize,
+        },
+        /// MD5 could not be computed.
+        #[error("the MD5 of the Extended XMP could not be computed")]
+        Digest(#[source] atomos_cryptography::Refused),
+        /// A standard packet that does not name the extension's GUID.
+        #[error("the standard XMP names the extension `{named}`, and the one given is `{given}`")]
+        Unnamed {
+            /// The GUID its `xmpNote:HasExtendedXMP` names, empty for none.
+            named: String,
+            /// The GUID given.
+            given: String,
+        },
+        /// An extension whose MD5 is not its GUID.
+        #[error("the Extended XMP's MD5 is {digest}, where its GUID is `{guid}`")]
+        Checksum {
+            /// The GUID it was given with.
+            guid: String,
+            /// Its MD5, as a GUID is written.
+            digest: String,
+        },
+        /// An extension that is no packet that reads.
+        #[error("the Extended XMP is no packet that reads")]
+        Extension(#[source] Box<Error>),
+        /// An extension about another subject than its standard packet.
+        #[error("the Extended XMP is about `{extension}`, and its standard XMP about `{standard}`")]
+        Subject {
+            /// The standard packet's subject.
+            standard: String,
+            /// The extension's.
+            extension: String,
+        },
+        /// An extension that gives a property its standard packet has.
+        #[error("the Extended XMP gives `{name}`, which its standard XMP has")]
+        Overlap {
+            /// Its namespace's URI and local name.
+            name: String,
+        },
+    }
 }
 
 impl Name {

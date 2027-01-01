@@ -135,72 +135,74 @@ impl Node<'_> {
     }
 }
 
-/// What can go wrong.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A path an image cannot carry.
-    #[error("squashfs: {path:?} is not a usable path: {why}")]
-    Path {
-        /// The path as given.
-        path: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// What can go wrong.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A path an image cannot carry.
+        #[error("squashfs: {path:?} is not a usable path: {why}")]
+        Path {
+            /// The path as given.
+            path: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// Two nodes at one path.
-    #[error("squashfs: {0:?} was added twice; the second would silently win")]
-    Duplicate(String),
+        /// Two nodes at one path.
+        #[error("squashfs: {0:?} was added twice; the second would silently win")]
+        Duplicate(String),
 
-    /// A hard link to something that is not there, or is not a file.
-    #[error("squashfs: {link:?} is a hard link to {target:?}, which {why}")]
-    Link {
-        /// The link.
-        link: String,
-        /// What it names.
-        target: String,
-        /// Why that does not work.
-        why: &'static str,
-    },
+        /// A hard link to something that is not there, or is not a file.
+        #[error("squashfs: {link:?} is a hard link to {target:?}, which {why}")]
+        Link {
+            /// The link.
+            link: String,
+            /// What it names.
+            target: String,
+            /// Why that does not work.
+            why: &'static str,
+        },
 
-    /// A symlink whose target is longer than Linux holds.
-    #[error(
-        "squashfs: {path:?} is a link to a target of {length} bytes, and Linux holds one to 4095"
-    )]
-    LongLink {
-        /// The link.
-        path: String,
-        /// How long its target is.
-        length: usize,
-    },
+        /// A symlink whose target is longer than Linux holds.
+        #[error(
+            "squashfs: {path:?} is a link to a target of {length} bytes, and Linux holds one to 4095"
+        )]
+        LongLink {
+            /// The link.
+            path: String,
+            /// How long its target is.
+            length: usize,
+        },
 
-    /// More owners than the id table can index.
-    #[error("squashfs: {0}")]
-    Owners(Undescribable),
+        /// More owners than the id table can index.
+        #[error("squashfs: {0}")]
+        Owners(Undescribable),
 
-    /// Extended attributes the attribute table cannot describe.
-    #[error("squashfs: {path}: {why}")]
-    Attributes {
-        /// The node that carries them.
-        path: String,
-        /// What the table cannot describe.
-        why: Undescribable,
-    },
+        /// Extended attributes the attribute table cannot describe.
+        #[error("squashfs: {path}: {why}")]
+        Attributes {
+            /// The node that carries them.
+            path: String,
+            /// What the table cannot describe.
+            why: Undescribable,
+        },
 
-    /// A name a directory listing cannot hold.
-    #[error("squashfs: {0}")]
-    Unnameable(Unnameable),
+        /// A name a directory listing cannot hold.
+        #[error("squashfs: {0}")]
+        Unnameable(Unnameable),
 
-    /// The compressor refused.
-    #[error("squashfs: {0}")]
-    Uncompressed(Uncompressed),
+        /// The compressor refused.
+        #[error("squashfs: {0}")]
+        Uncompressed(Uncompressed),
 
-    /// A thread compressing blocks ended without a result.
-    #[error("squashfs: a compression thread stopped without saying why")]
-    Stopped,
+        /// A thread compressing blocks ended without a result.
+        #[error("squashfs: a compression thread stopped without saying why")]
+        Stopped,
 
-    /// Writing out failed.
-    #[error("squashfs: writing the image")]
-    Io(#[from] std::io::Error),
+        /// Writing out failed.
+        #[error("squashfs: writing the image")]
+        Io(#[from] std::io::Error),
+    }
 }
 
 /// A tree waiting to be written.

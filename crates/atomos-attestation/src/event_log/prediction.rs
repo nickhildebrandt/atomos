@@ -232,238 +232,240 @@ pub struct Change {
     pub content: Vec<u8>,
 }
 
-/// Why no value of PCR 7 after a change can be predicted from a log.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A PCR the prediction reads was not held to the TPM's value when the
-    /// log was verified: PCR 7, whose events it folds, or PCR 2 or 4,
-    /// whose components a change of dbx may revoke.
-    #[error("PCR {pcr} was not held to the TPM's value: the log's events of it are its word alone")]
-    Unverified {
-        /// The PCR.
-        pcr: u32,
-    },
-    /// The change names one variable twice.
-    #[error("the change replaces {} twice", .database.word())]
-    Repeated {
-        /// The variable.
-        database: Database,
-    },
-    /// The log holds no measurement of a changed variable in PCR 7.
-    #[error(
-        "the log holds no measurement of {} in PCR 7, so where its new content is measured is not \
-         known",
-        .database.word()
-    )]
-    Unmeasured {
-        /// The variable.
-        database: Database,
-    },
-    /// The log measures a variable twice in PCR 7: the firmware measured
-    /// it again after it changed during the start (PFP section 3.3.4.8),
-    /// and which measurement the next start keeps is not known.
-    #[error("event {event} measures {} a second time in PCR 7", .database.word())]
-    Remeasured {
-        /// The variable.
-        database: Database,
-        /// The second event.
-        event: usize,
-    },
-    /// An event of PCR 7 the prediction measures anew or reads holds no
-    /// variable as the PFP measures one: its data are no
-    /// `UEFI_VARIABLE_DATA`. (That its digest is of its data, [`Log::verify`]
-    /// held.)
-    #[error(
-        "event {event} of PCR 7 holds no variable as the PFP measures one: what the firmware \
-         measures in its place is not known"
-    )]
-    Unrecomputable {
-        /// The event.
-        event: usize,
-    },
-    /// A signature database, as the log measured it or as the change gives
-    /// it, is no run of signature lists.
-    #[error(
-        "{} is no run of EFI_SIGNATURE_LISTs: {}",
-        .database.word(),
-        if *.measured { "as the log measured it" } else { "as the change gives it" }
-    )]
-    Unreadable {
-        /// The variable.
-        database: Database,
-        /// Whether its content in the log, rather than the change's.
-        measured: bool,
-    },
-    /// The change sets a PK where there is none, or takes it away: the
-    /// firmware leaves or enters setup mode, and Secure Boot's state and
-    /// every authority change with it.
-    #[error(
-        "the change {} PK: the firmware changes its mode, and what PCR 7 then measures is no log's \
-         of this start",
-        if *.set { "sets a" } else { "takes away the" }
-    )]
-    ModeChange {
-        /// Whether it sets one, rather than takes it away.
-        set: bool,
-    },
-    /// An authority the log measured is in no list of db as the log
-    /// measured db.
-    #[error("event {event} measures an authority that db, as the log measured it, does not hold")]
-    AuthorityUnknown {
-        /// The authority's event.
-        event: usize,
-    },
-    /// The change takes out of db the entry that verified a component.
-    #[error(
-        "the change takes the entry of event {event} out of db: the component it verified is \
-         verified by another entry or by none at the next start"
-    )]
-    AuthorityLeaves {
-        /// The authority's event.
-        event: usize,
-    },
-    /// The change alters what the firmware tries before the entry that
-    /// verified a component: puts an entry there, or, where a digest
-    /// verified it, alters db's certificates at all -- edk2 ends its search
-    /// at the first certificate that verifies, measured or not, even one
-    /// dbx revokes by its to-be-signed part's digest.
-    #[error(
-        "the change alters what the firmware tries in db before the entry of event {event}: \
-         another entry may verify that component instead"
-    )]
-    AuthorityPreceded {
-        /// The authority's event.
-        event: usize,
-    },
-    /// The change puts into dbx a component the firmware verified, or the
-    /// entry that verified one: the next start does not start it.
-    #[error(
-        "the change puts what event {event} measured into dbx: the firmware refuses it at the \
-         next start"
-    )]
-    Revoked {
-        /// The event.
-        event: usize,
-    },
-    /// The change alters, under Secure Boot, an entry whose effect the log
-    /// does not show: puts into dbx or takes out of it an entry other than
-    /// an image's SHA-256 digest -- a certificate, a certificate's digest,
-    /// an image's digest of another algorithm, which revoke through chains
-    /// and digests the log does not measure -- or puts into db a digest of
-    /// another algorithm than SHA-256, which edk2 holds an unsigned image
-    /// to under each algorithm and measures where it matches.
-    #[error(
-        "the change alters {} by an entry other than a certificate of db or an image's SHA-256 \
-         digest: what it verifies or revokes, the log does not say",
-        .database.word()
-    )]
-    Unjudged {
-        /// The variable.
-        database: Database,
-    },
-    /// The change lets the firmware start more under Secure Boot -- puts an
-    /// entry into db, or takes one out of dbx -- and the caller does not
-    /// vouch that the next start loads only what this one did
-    /// ([`Components::Vouched`]): a component the firmware refused at this
-    /// start, which no log of it measured, may start and be measured.
-    #[error(
-        "the change lets {} allow more than it did: what the next start loads beyond what this one \
-         loaded is not known",
-        .database.word()
-    )]
-    Widened {
-        /// The variable.
-        database: Database,
-    },
-    /// The firmware verified a component under Secure Boot, and the log
-    /// measured no entry of db as its authority: the log is no firmware's
-    /// that measures as the PFP says, and what the change does to the
-    /// next start's authorities is not known.
-    #[error(
-        "event {event} measured a component the firmware verified, and the log measures no entry \
-         of db that verified one"
-    )]
-    Unauthorized {
-        /// The component's event.
-        event: usize,
-    },
-    /// The change puts into db the SHA-256 digest of a component the
-    /// firmware loaded, which db did not hold: edk2 measures each entry of
-    /// db that holds an unsigned image's digest, of every algorithm, so the
-    /// next start may measure it as one more authority.
-    #[error(
-        "the change puts into db the digest of the component of event {event}: the firmware may \
-         measure it as an authority as well"
-    )]
-    AuthorityAdded {
-        /// The component's event.
-        event: usize,
-    },
-    /// The log measures an authority of another verifier than the
-    /// firmware's db -- shim's own certificate or `MokList`, which shim
-    /// searches in an order of its own.
-    #[error(
-        "event {event} measures an authority of another verifier than the firmware's db, whose \
-         search a change of db or dbx may alter"
-    )]
-    Foreign {
-        /// The authority's event.
-        event: usize,
-    },
-    /// The log measures one entry of db twice as an authority: edk2
-    /// measures each entry once, so another verifier measured it, in a
-    /// search the prediction does not hold.
-    #[error("event {event} measures an entry of db a second time as an authority")]
-    AuthorityRepeated {
-        /// The second event.
-        event: usize,
-    },
-    /// An event of PCR 7 is of a type its digest does not bind to its
-    /// data -- no variable, authority, SPDM event, separator of 0 or all
-    /// ones, or action of text -- or an SPDM event whose data name another
-    /// variable than `devdb`. No digest covers an event's type, and where
-    /// the digest is not of the data either, or the data are not what the
-    /// type says, the event may be a variable of the policy, or an
-    /// authority, whose type, or type and data, were replaced.
-    #[error(
-        "event {event} of PCR 7 is of a type its digest does not bind to its data, or its data \
-         are not what its type says: it may be a variable of the policy or an authority, \
-         relabelled"
-    )]
-    Unbelieved {
-        /// The event.
-        event: usize,
-    },
-    /// PCR 7 holds the separator's error form: the firmware could not make
-    /// a measurement and capped the PCRs 0 to 7 with the value 1 (PFP
-    /// section 3.3.2.2), so PCR 7 records no policy that can be judged.
-    #[error(
-        "event {event} of PCR 7 is the firmware's measurement error, the separator's error form \
-         (PFP section 3.3.2.2): the firmware could not measure, and PCR 7 records no policy"
-    )]
-    MeasurementError {
-        /// The separator.
-        event: usize,
-    },
-    /// The log measures no `SecureBoot` in PCR 7, which every firmware
-    /// that measures as the PFP says does: whether the firmware verified
-    /// what it started is not proven, and is not taken to be so.
-    #[error(
-        "the log measures no SecureBoot in PCR 7: whether the firmware verified what it started is \
-         not proven"
-    )]
-    SecureBootUnmeasured,
-    /// An event leaves `SecureBoot`'s state unproven: a second measurement
-    /// of it, a value other than 0 or 1, or an authority measured where it
-    /// was 0, which no firmware that verifies nothing measures.
-    #[error(
-        "event {event} leaves SecureBoot unproven: a second measurement of it, a value other than \
-         0 or 1, or an authority where it was 0"
-    )]
-    SecureBootUnproven {
-        /// The event.
-        event: usize,
-    },
+atomos_error::error! {
+    /// Why no value of PCR 7 after a change can be predicted from a log.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A PCR the prediction reads was not held to the TPM's value when the
+        /// log was verified: PCR 7, whose events it folds, or PCR 2 or 4,
+        /// whose components a change of dbx may revoke.
+        #[error("PCR {pcr} was not held to the TPM's value: the log's events of it are its word alone")]
+        Unverified {
+            /// The PCR.
+            pcr: u32,
+        },
+        /// The change names one variable twice.
+        #[error("the change replaces {} twice", database.word())]
+        Repeated {
+            /// The variable.
+            database: Database,
+        },
+        /// The log holds no measurement of a changed variable in PCR 7.
+        #[error(
+            "the log holds no measurement of {} in PCR 7, so where its new content is measured is not \
+             known",
+            database.word()
+        )]
+        Unmeasured {
+            /// The variable.
+            database: Database,
+        },
+        /// The log measures a variable twice in PCR 7: the firmware measured
+        /// it again after it changed during the start (PFP section 3.3.4.8),
+        /// and which measurement the next start keeps is not known.
+        #[error("event {event} measures {} a second time in PCR 7", database.word())]
+        Remeasured {
+            /// The variable.
+            database: Database,
+            /// The second event.
+            event: usize,
+        },
+        /// An event of PCR 7 the prediction measures anew or reads holds no
+        /// variable as the PFP measures one: its data are no
+        /// `UEFI_VARIABLE_DATA`. (That its digest is of its data, [`Log::verify`]
+        /// held.)
+        #[error(
+            "event {event} of PCR 7 holds no variable as the PFP measures one: what the firmware \
+             measures in its place is not known"
+        )]
+        Unrecomputable {
+            /// The event.
+            event: usize,
+        },
+        /// A signature database, as the log measured it or as the change gives
+        /// it, is no run of signature lists.
+        #[error(
+            "{} is no run of EFI_SIGNATURE_LISTs: {}",
+            database.word(),
+            if *measured { "as the log measured it" } else { "as the change gives it" }
+        )]
+        Unreadable {
+            /// The variable.
+            database: Database,
+            /// Whether its content in the log, rather than the change's.
+            measured: bool,
+        },
+        /// The change sets a PK where there is none, or takes it away: the
+        /// firmware leaves or enters setup mode, and Secure Boot's state and
+        /// every authority change with it.
+        #[error(
+            "the change {} PK: the firmware changes its mode, and what PCR 7 then measures is no log's \
+             of this start",
+            if *set { "sets a" } else { "takes away the" }
+        )]
+        ModeChange {
+            /// Whether it sets one, rather than takes it away.
+            set: bool,
+        },
+        /// An authority the log measured is in no list of db as the log
+        /// measured db.
+        #[error("event {event} measures an authority that db, as the log measured it, does not hold")]
+        AuthorityUnknown {
+            /// The authority's event.
+            event: usize,
+        },
+        /// The change takes out of db the entry that verified a component.
+        #[error(
+            "the change takes the entry of event {event} out of db: the component it verified is \
+             verified by another entry or by none at the next start"
+        )]
+        AuthorityLeaves {
+            /// The authority's event.
+            event: usize,
+        },
+        /// The change alters what the firmware tries before the entry that
+        /// verified a component: puts an entry there, or, where a digest
+        /// verified it, alters db's certificates at all -- edk2 ends its search
+        /// at the first certificate that verifies, measured or not, even one
+        /// dbx revokes by its to-be-signed part's digest.
+        #[error(
+            "the change alters what the firmware tries in db before the entry of event {event}: \
+             another entry may verify that component instead"
+        )]
+        AuthorityPreceded {
+            /// The authority's event.
+            event: usize,
+        },
+        /// The change puts into dbx a component the firmware verified, or the
+        /// entry that verified one: the next start does not start it.
+        #[error(
+            "the change puts what event {event} measured into dbx: the firmware refuses it at the \
+             next start"
+        )]
+        Revoked {
+            /// The event.
+            event: usize,
+        },
+        /// The change alters, under Secure Boot, an entry whose effect the log
+        /// does not show: puts into dbx or takes out of it an entry other than
+        /// an image's SHA-256 digest -- a certificate, a certificate's digest,
+        /// an image's digest of another algorithm, which revoke through chains
+        /// and digests the log does not measure -- or puts into db a digest of
+        /// another algorithm than SHA-256, which edk2 holds an unsigned image
+        /// to under each algorithm and measures where it matches.
+        #[error(
+            "the change alters {} by an entry other than a certificate of db or an image's SHA-256 \
+             digest: what it verifies or revokes, the log does not say",
+            database.word()
+        )]
+        Unjudged {
+            /// The variable.
+            database: Database,
+        },
+        /// The change lets the firmware start more under Secure Boot -- puts an
+        /// entry into db, or takes one out of dbx -- and the caller does not
+        /// vouch that the next start loads only what this one did
+        /// ([`Components::Vouched`]): a component the firmware refused at this
+        /// start, which no log of it measured, may start and be measured.
+        #[error(
+            "the change lets {} allow more than it did: what the next start loads beyond what this one \
+             loaded is not known",
+            database.word()
+        )]
+        Widened {
+            /// The variable.
+            database: Database,
+        },
+        /// The firmware verified a component under Secure Boot, and the log
+        /// measured no entry of db as its authority: the log is no firmware's
+        /// that measures as the PFP says, and what the change does to the
+        /// next start's authorities is not known.
+        #[error(
+            "event {event} measured a component the firmware verified, and the log measures no entry \
+             of db that verified one"
+        )]
+        Unauthorized {
+            /// The component's event.
+            event: usize,
+        },
+        /// The change puts into db the SHA-256 digest of a component the
+        /// firmware loaded, which db did not hold: edk2 measures each entry of
+        /// db that holds an unsigned image's digest, of every algorithm, so the
+        /// next start may measure it as one more authority.
+        #[error(
+            "the change puts into db the digest of the component of event {event}: the firmware may \
+             measure it as an authority as well"
+        )]
+        AuthorityAdded {
+            /// The component's event.
+            event: usize,
+        },
+        /// The log measures an authority of another verifier than the
+        /// firmware's db -- shim's own certificate or `MokList`, which shim
+        /// searches in an order of its own.
+        #[error(
+            "event {event} measures an authority of another verifier than the firmware's db, whose \
+             search a change of db or dbx may alter"
+        )]
+        Foreign {
+            /// The authority's event.
+            event: usize,
+        },
+        /// The log measures one entry of db twice as an authority: edk2
+        /// measures each entry once, so another verifier measured it, in a
+        /// search the prediction does not hold.
+        #[error("event {event} measures an entry of db a second time as an authority")]
+        AuthorityRepeated {
+            /// The second event.
+            event: usize,
+        },
+        /// An event of PCR 7 is of a type its digest does not bind to its
+        /// data -- no variable, authority, SPDM event, separator of 0 or all
+        /// ones, or action of text -- or an SPDM event whose data name another
+        /// variable than `devdb`. No digest covers an event's type, and where
+        /// the digest is not of the data either, or the data are not what the
+        /// type says, the event may be a variable of the policy, or an
+        /// authority, whose type, or type and data, were replaced.
+        #[error(
+            "event {event} of PCR 7 is of a type its digest does not bind to its data, or its data \
+             are not what its type says: it may be a variable of the policy or an authority, \
+             relabelled"
+        )]
+        Unbelieved {
+            /// The event.
+            event: usize,
+        },
+        /// PCR 7 holds the separator's error form: the firmware could not make
+        /// a measurement and capped the PCRs 0 to 7 with the value 1 (PFP
+        /// section 3.3.2.2), so PCR 7 records no policy that can be judged.
+        #[error(
+            "event {event} of PCR 7 is the firmware's measurement error, the separator's error form \
+             (PFP section 3.3.2.2): the firmware could not measure, and PCR 7 records no policy"
+        )]
+        MeasurementError {
+            /// The separator.
+            event: usize,
+        },
+        /// The log measures no `SecureBoot` in PCR 7, which every firmware
+        /// that measures as the PFP says does: whether the firmware verified
+        /// what it started is not proven, and is not taken to be so.
+        #[error(
+            "the log measures no SecureBoot in PCR 7: whether the firmware verified what it started is \
+             not proven"
+        )]
+        SecureBootUnmeasured,
+        /// An event leaves `SecureBoot`'s state unproven: a second measurement
+        /// of it, a value other than 0 or 1, or an authority measured where it
+        /// was 0, which no firmware that verifies nothing measures.
+        #[error(
+            "event {event} leaves SecureBoot unproven: a second measurement of it, a value other than \
+             0 or 1, or an authority where it was 0"
+        )]
+        SecureBootUnproven {
+            /// The event.
+            event: usize,
+        },
+    }
 }
 
 /// What the caller knows of the components the next start loads, beyond

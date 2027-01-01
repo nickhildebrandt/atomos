@@ -158,11 +158,13 @@ impl FromStr for Hardware {
     }
 }
 
-/// A word that is no hardware address: six bytes, each two hexadecimal
-/// digits, joined by colons.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no hardware address of six bytes, each two hexadecimal digits, joined by colons")]
-pub struct Unhardware(pub String);
+atomos_error::error! {
+    /// A word that is no hardware address: six bytes, each two hexadecimal
+    /// digits, joined by colons.
+    #[error("{0:?} is no hardware address of six bytes, each two hexadecimal digits, joined by colons")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unhardware(pub String);
+}
 
 /// The intended state.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

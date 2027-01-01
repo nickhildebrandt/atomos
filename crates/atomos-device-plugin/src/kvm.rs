@@ -48,26 +48,28 @@ pub enum Presence {
     Absent(Absence),
 }
 
-/// Why the device is not there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Absence {
-    /// Nothing is at the path: the kernel has no KVM.
-    #[error("{PATH} is not there: the kernel has no KVM")]
-    Missing,
-    /// What is at the path could not be looked at.
-    #[error("{PATH} cannot be looked at: {0}")]
-    Unreadable(std::io::ErrorKind),
-    /// What is at the path is no character device.
-    #[error("{PATH} is no character device")]
-    NoCharacterDevice,
-    /// What is at the path is a character device of another number.
-    #[error("{PATH} is the character device {major}:{minor}, not KVM's {MAJOR}:{MINOR}")]
-    OtherDevice {
-        /// Its major.
-        major: u32,
-        /// Its minor.
-        minor: u32,
-    },
+atomos_error::error! {
+    /// Why the device is not there.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Absence {
+        /// Nothing is at the path: the kernel has no KVM.
+        #[error("{PATH} is not there: the kernel has no KVM")]
+        Missing,
+        /// What is at the path could not be looked at.
+        #[error("{PATH} cannot be looked at: {0}")]
+        Unreadable(std::io::ErrorKind),
+        /// What is at the path is no character device.
+        #[error("{PATH} is no character device")]
+        NoCharacterDevice,
+        /// What is at the path is a character device of another number.
+        #[error("{PATH} is the character device {major}:{minor}, not KVM's {MAJOR}:{MINOR}")]
+        OtherDevice {
+            /// Its major.
+            major: u32,
+            /// Its minor.
+            minor: u32,
+        },
+    }
 }
 
 impl Presence {

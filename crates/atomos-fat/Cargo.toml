@@ -15,16 +15,14 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The workspace's one seeded stream, which the crash states' sampled
 # subsets and torn blocks are drawn from (`crash`, §5d rule 28).
 atomos-syscall-process = { workspace = true }
 # The one calendar (decision 0107): which days a month of a stamp has.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The one way a test starts a program, the pinned oracles of decision 0077
 # among them: mtools and fsck.fat, which read what this writes.
 atomos-testkit = { workspace = true }

@@ -26,27 +26,29 @@ use atomos_oci::reference::{Reference, Version};
 
 use crate::store::{Cache, Downloaded, Retention, Undownloaded, Unstored};
 
-/// Why an image could not be had. Each cause says what was being done.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The reference cannot be read.
-    #[error(transparent)]
-    Reference(#[from] atomos_oci::reference::Error),
-    /// The registry could not be talked to.
-    #[error(transparent)]
-    Registry(#[from] atomos_oci::client::Error),
-    /// What came back does not describe an image.
-    #[error(transparent)]
-    Manifest(#[from] atomos_oci::manifest::Error),
-    /// A digest it names is not one.
-    #[error(transparent)]
-    Digest(#[from] atomos_oci::digest::Error),
-    /// A layer cannot be read.
-    #[error(transparent)]
-    Layer(#[from] layer::Error),
-    /// The registry served something atomos does not follow.
-    #[error("{0}")]
-    Unfollowed(&'static str),
+atomos_error::error! {
+    /// Why an image could not be had. Each cause says what was being done.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The reference cannot be read.
+        #[error(transparent)]
+        Reference(#[from] atomos_oci::reference::Error),
+        /// The registry could not be talked to.
+        #[error(transparent)]
+        Registry(#[from] atomos_oci::client::Error),
+        /// What came back does not describe an image.
+        #[error(transparent)]
+        Manifest(#[from] atomos_oci::manifest::Error),
+        /// A digest it names is not one.
+        #[error(transparent)]
+        Digest(#[from] atomos_oci::digest::Error),
+        /// A layer cannot be read.
+        #[error(transparent)]
+        Layer(#[from] layer::Error),
+        /// The registry served something atomos does not follow.
+        #[error("{0}")]
+        Unfollowed(&'static str),
+    }
 }
 
 /// What a reference names now, and the client that asked.

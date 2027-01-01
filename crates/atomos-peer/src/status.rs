@@ -27,15 +27,17 @@ pub struct Uids {
     pub filesystem: u32,
 }
 
-/// Why a status names no users.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No line begins `Uid:`.
-    #[error("the process's status has no Uid line")]
-    Missing,
-    /// The `Uid:` line is not four user IDs, each after a tab.
-    #[error("the process's Uid line is not four user IDs, each a number after a tab")]
-    Malformed,
+atomos_error::error! {
+    /// Why a status names no users.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// No line begins `Uid:`.
+        #[error("the process's status has no Uid line")]
+        Missing,
+        /// The `Uid:` line is not four user IDs, each after a tab.
+        #[error("the process's Uid line is not four user IDs, each a number after a tab")]
+        Malformed,
+    }
 }
 
 /// The users the status `input` says its process runs as.

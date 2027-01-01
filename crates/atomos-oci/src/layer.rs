@@ -156,97 +156,99 @@ pub enum Kind {
     HardLink(String),
 }
 
-/// Why a layer could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bytes are not a gzip stream, or the tar inside is malformed.
-    #[error("reading a layer")]
-    Malformed(#[from] tar::Error),
+atomos_error::error! {
+    /// Why a layer could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bytes are not a gzip stream, or the tar inside is malformed.
+        #[error("reading a layer")]
+        Malformed(#[from] tar::Error),
 
-    /// The image unpacks to more than two gigabytes.
-    #[error(
-        "reading a layer: the image unpacks to more than {} MiB with it, all its layers \
-         together, more than atomos holds in memory for one image",
-        UNPACKED >> 20
-    )]
-    TooLarge,
+        /// The image unpacks to more than two gigabytes.
+        #[error(
+            "reading a layer: the image unpacks to more than {} MiB with it, all its layers \
+             together, more than atomos holds in memory for one image",
+            UNPACKED >> 20
+        )]
+        TooLarge,
 
-    /// A layer the registry says is larger than the image may still unpack to.
-    #[error(
-        "the image names a layer of {} MiB, compressed, which with the layers before it is \
-         more than an image may be ({} MiB, all its layers together, fetched or unpacked). It \
-         was not fetched: something other than the image meant is being offered",
-        size >> 20,
-        UNPACKED >> 20
-    )]
-    Declared {
-        /// The size it gave.
-        size: u64,
-    },
+        /// A layer the registry says is larger than the image may still unpack to.
+        #[error(
+            "the image names a layer of {} MiB, compressed, which with the layers before it is \
+             more than an image may be ({} MiB, all its layers together, fetched or unpacked). It \
+             was not fetched: something other than the image meant is being offered",
+            size >> 20,
+            UNPACKED >> 20
+        )]
+        Declared {
+            /// The size it gave.
+            size: u64,
+        },
 
-    /// The bytes are not gzip-compressed.
-    #[error(
-        "reading a layer: it is not gzip-compressed (it begins {start:02x?}). The images \
-         atomos builds on publish their layers as gzip, and another compression is another \
-         image than the one meant"
-    )]
-    NotGzip {
-        /// Its first bytes, to tell zstd or plain tar from noise.
-        start: Vec<u8>,
-    },
+        /// The bytes are not gzip-compressed.
+        #[error(
+            "reading a layer: it is not gzip-compressed (it begins {start:02x?}). The images \
+             atomos builds on publish their layers as gzip, and another compression is another \
+             image than the one meant"
+        )]
+        NotGzip {
+            /// Its first bytes, to tell zstd or plain tar from noise.
+            start: Vec<u8>,
+        },
 
-    /// A name that leaves the image, or a hard link that does.
-    #[error("the layer contains \"{path}\", which is no member's name")]
-    Unsafe {
-        /// The name as the layer wrote it, its bytes past printable ASCII,
-        /// a quote and a backslash escaped once (`escape_ascii`): no two
-        /// names said alike.
-        path: String,
-        /// What is wrong with it.
-        #[source]
-        refusal: Refusal,
-    },
+        /// A name that leaves the image, or a hard link that does.
+        #[error("the layer contains \"{path}\", which is no member's name")]
+        Unsafe {
+            /// The name as the layer wrote it, its bytes past printable ASCII,
+            /// a quote and a backslash escaped once (`escape_ascii`): no two
+            /// names said alike.
+            path: String,
+            /// What is wrong with it.
+            #[source]
+            refusal: Refusal,
+        },
 
-    /// A name or a link's target that is not text.
-    #[error(
-        "the layer contains a {what} that is not UTF-8, {shown}: read as text it would \
-         change, and two such names could become one file"
-    )]
-    NotText {
-        /// What it was: a name, or a link's target.
-        what: &'static str,
-        /// Its bytes, escaped.
-        shown: String,
-    },
+        /// A name or a link's target that is not text.
+        #[error(
+            "the layer contains a {what} that is not UTF-8, {shown}: read as text it would \
+             change, and two such names could become one file"
+        )]
+        NotText {
+            /// What it was: a name, or a link's target.
+            what: &'static str,
+            /// Its bytes, escaped.
+            shown: String,
+        },
 
-    /// An owner past what a file's owner can be.
-    #[error(
-        "the layer contains {path:?}, owned by {id}, which is past what an owner can be; \
-         taken as it is it would wrap to another owner, and to root at the edge"
-    )]
-    Owner {
-        /// Where it is.
-        path: String,
-        /// The owner as recorded.
-        id: u64,
-    },
+        /// An owner past what a file's owner can be.
+        #[error(
+            "the layer contains {path:?}, owned by {id}, which is past what an owner can be; \
+             taken as it is it would wrap to another owner, and to root at the edge"
+        )]
+        Owner {
+            /// Where it is.
+            path: String,
+            /// The owner as recorded.
+            id: u64,
+        },
 
-    /// Something the image format allows and atomos does not carry.
-    ///
-    /// Device nodes, sockets and FIFOs. The build sandbox cannot create them
-    /// and the squashfs writer cannot describe them, so an image that
-    /// shipped one would be taken quietly missing it.
-    #[error(
-        "the layer contains {path:?}, which is a {kind}. atomos images carry files, \
-         directories and links; the build sandbox cannot create anything else and the \
-         packer cannot describe it"
-    )]
-    Unsupported {
-        /// Where it is.
-        path: String,
-        /// What it is.
-        kind: &'static str,
-    },
+        /// Something the image format allows and atomos does not carry.
+        ///
+        /// Device nodes, sockets and FIFOs. The build sandbox cannot create them
+        /// and the squashfs writer cannot describe them, so an image that
+        /// shipped one would be taken quietly missing it.
+        #[error(
+            "the layer contains {path:?}, which is a {kind}. atomos images carry files, \
+             directories and links; the build sandbox cannot create anything else and the \
+             packer cannot describe it"
+        )]
+        Unsupported {
+            /// Where it is.
+            path: String,
+            /// What it is.
+            kind: &'static str,
+        },
+    }
 }
 
 /// How much of a layer is decoded at a time.

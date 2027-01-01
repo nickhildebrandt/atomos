@@ -151,21 +151,23 @@ pub struct Present {
     pub moment: Moment,
 }
 
-/// Why versions could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// None are offered of the place.
-    #[error("no earlier versions are kept of the place: {0:?}")]
-    Unkept(Unkept),
-    /// The place, its dataset or its snapshots could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// What could not be read.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: Errno,
-    },
+atomos_error::error! {
+    /// Why versions could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// None are offered of the place.
+        #[error("no earlier versions are kept of the place: {0:?}")]
+        Unkept(Unkept),
+        /// The place, its dataset or its snapshots could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// What could not be read.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: Errno,
+        },
+    }
 }
 
 /// The versions of `path` -- a file or a folder, there now or deleted --
@@ -319,23 +321,25 @@ pub struct Replaced {
     pub copied: Outcome,
 }
 
-/// Why [`replace`] stopped.
-#[derive(Debug, thiserror::Error)]
-pub enum Unreplaced {
-    /// The file now could not be put in the trash: nothing was changed.
-    #[error("the file now could not be put in the trash")]
-    Trash(#[source] atomos_trash::Error),
-    /// The file now is in the trash, and the copy of the version stopped.
-    #[error("the file now is in the trash, and the version was not copied whole")]
-    Copy {
-        /// The file now, in the trash, boxed: where it is names its trash
-        /// whole, and the error stays small.
-        trashed: Box<Trashed>,
-        /// What the copy did before it stopped, boxed: a stopped copy
-        /// carries its whole outcome, and the error stays small.
-        #[source]
-        stopped: Box<Stopped>,
-    },
+atomos_error::error! {
+    /// Why [`replace`] stopped.
+    #[derive(Debug)]
+    pub enum Unreplaced {
+        /// The file now could not be put in the trash: nothing was changed.
+        #[error("the file now could not be put in the trash")]
+        Trash(#[source] atomos_trash::Error),
+        /// The file now is in the trash, and the copy of the version stopped.
+        #[error("the file now is in the trash, and the version was not copied whole")]
+        Copy {
+            /// The file now, in the trash, boxed: where it is names its trash
+            /// whole, and the error stays small.
+            trashed: Box<Trashed>,
+            /// What the copy did before it stopped, boxed: a stopped copy
+            /// carries its whole outcome, and the error stays small.
+            #[source]
+            stopped: Box<Stopped>,
+        },
+    }
 }
 
 /// Puts `present` in `trash`, deleted at `deleted`, then copies `version`

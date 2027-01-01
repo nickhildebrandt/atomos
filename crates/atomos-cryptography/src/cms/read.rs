@@ -32,15 +32,17 @@ use crate::der::{
 use crate::key::{Kind, PublicKey};
 use crate::policy::{CMS, CmsProfile, CmsSignature, Digest};
 
-/// Why bytes are no `SignedData` this reader reads, and the byte it
-/// stands at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("not a CMS SignedData atomos reads: byte {at}: {why}")]
-pub struct Error {
-    /// The byte, counted from the start of what was read.
-    pub at: usize,
-    /// What is wrong there.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why bytes are no `SignedData` this reader reads, and the byte it
+    /// stands at.
+    #[error("not a CMS SignedData atomos reads: byte {at}: {why}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        /// The byte, counted from the start of what was read.
+        pub at: usize,
+        /// What is wrong there.
+        pub why: &'static str,
+    }
 }
 
 impl From<Malformed> for Error {
@@ -49,41 +51,43 @@ impl From<Malformed> for Error {
     }
 }
 
-/// Why a signer of a `SignedData` read was not believed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unverified {
-    /// Neither carried nor given: nothing to verify the signature over.
-    #[error("the SignedData carries no content, and none was given to verify it over")]
-    Contentless,
-    /// Carried and given: which one is signed would be a guess.
-    #[error("a content was given for a SignedData that carries its own")]
-    ContentTwice,
-    /// A signature the policy does not verify.
-    #[error("the policy's CMS verifies no {word} signature")]
-    Algorithm {
-        /// The signature, as the policy names it.
-        word: &'static str,
-    },
-    /// The content is not the one the signed attributes name.
-    #[error("the content's digest is not the one the signer's attributes name")]
-    Digest,
-    /// The key is of another algorithm than the signature's.
-    #[error("the key given is not of the signer's algorithm, {word}")]
-    Key {
-        /// The signer's algorithm, as the policy names it.
-        word: &'static str,
-    },
-    /// The signature is not the key's over what the signer signed.
-    #[error("the signature does not verify with the key given")]
-    Signature,
-    /// No signer of the `SignedData` is at the index asked for.
-    #[error("the SignedData has {signers} signers, and none at {index}")]
-    Signer {
-        /// The index asked for.
-        index: usize,
-        /// How many signers it has.
-        signers: usize,
-    },
+atomos_error::error! {
+    /// Why a signer of a `SignedData` read was not believed.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unverified {
+        /// Neither carried nor given: nothing to verify the signature over.
+        #[error("the SignedData carries no content, and none was given to verify it over")]
+        Contentless,
+        /// Carried and given: which one is signed would be a guess.
+        #[error("a content was given for a SignedData that carries its own")]
+        ContentTwice,
+        /// A signature the policy does not verify.
+        #[error("the policy's CMS verifies no {word} signature")]
+        Algorithm {
+            /// The signature, as the policy names it.
+            word: &'static str,
+        },
+        /// The content is not the one the signed attributes name.
+        #[error("the content's digest is not the one the signer's attributes name")]
+        Digest,
+        /// The key is of another algorithm than the signature's.
+        #[error("the key given is not of the signer's algorithm, {word}")]
+        Key {
+            /// The signer's algorithm, as the policy names it.
+            word: &'static str,
+        },
+        /// The signature is not the key's over what the signer signed.
+        #[error("the signature does not verify with the key given")]
+        Signature,
+        /// No signer of the `SignedData` is at the index asked for.
+        #[error("the SignedData has {signers} signers, and none at {index}")]
+        Signer {
+            /// The index asked for.
+            index: usize,
+            /// How many signers it has.
+            signers: usize,
+        },
+    }
 }
 
 /// The key a signer's signature is verified with.

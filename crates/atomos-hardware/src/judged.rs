@@ -238,52 +238,53 @@ pub struct Held {
     pub findings: Vec<Finding>,
 }
 
-/// Why a machine is refused an image (decisions 0099 and 0154).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unmet {
-    /// It falls short of the minimum.
-    #[error(
-        "the machine falls short of what the image needs at the minimum -- {0} -- and it would not run there"
-    )]
-    Minimum(String),
-    /// Its hardware raises held findings -- below the recommended level, or
-    /// of a rule -- the configuration does not acknowledge (decision 0154).
-    /// Its text names what to acknowledge by identifier alone; the lines to
-    /// copy are the command's to lay out from [`Unmet::unacknowledged`], a
-    /// block of their own beneath the text (CONTRIBUTING.md section 6b, "A
-    /// message keeps its shape"): a snippet inside a sentence is wrapped at
-    /// its spaces, and pasted it is another structure.
-    #[error(
-        "the machine's hardware raises what the configuration does not acknowledge -- {} -- \
-         mend it, or acknowledge in the machine's file, each with why this machine is right \
-         anyway: {}",
-        said(.shortfalls, .findings),
-        identifiers(.shortfalls, .findings).join(", ")
-    )]
-    Unacknowledged {
-        /// The shortfalls of the recommended level not acknowledged.
-        shortfalls: Vec<Shortfall>,
-        /// The findings of the rules not acknowledged.
-        findings: Vec<Finding>,
-    },
-    /// The configuration acknowledges a finding of the hardware's this
-    /// machine is known not to raise (decision 0099 as amended 2026-12-24,
-    /// decision 0154): its acknowledgement answers nothing.
-    #[error(
-        "the configuration acknowledges what this machine is known not to raise: {}",
-        .0.iter()
-            .map(|id| format!(
-                "{id:?} is acknowledged, and nothing raises it: take the acknowledgement out"
-            ))
-            .collect::<Vec<_>>()
-            .join("; ")
-    )]
-    Stale(Vec<String>),
-    /// It falls short of the minimum only where a plain sentence says it
-    /// better: its only graphics cards are NVIDIA's (decision 0407). The
-    /// sentence, alone.
-    #[error("{0}")]
-    Told(String),
+atomos_error::error! {
+    /// Why a machine is refused an image (decisions 0099 and 0154).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unmet {
+        /// It falls short of the minimum.
+        #[error(
+            "the machine falls short of what the image needs at the minimum -- {0} -- and it would not run there"
+        )]
+        Minimum(String),
+        /// Its hardware raises held findings -- below the recommended level, or
+        /// of a rule -- the configuration does not acknowledge (decision 0154).
+        /// Its text names what to acknowledge by identifier alone; the lines to
+        /// copy are the command's to lay out from [`Unmet::unacknowledged`], a
+        /// block of their own beneath the text (CONTRIBUTING.md section 6b, "A
+        /// message keeps its shape"): a snippet inside a sentence is wrapped at
+        /// its spaces, and pasted it is another structure.
+        #[error(
+            "the machine's hardware raises what the configuration does not acknowledge -- {} -- \
+             mend it, or acknowledge in the machine's file, each with why this machine is right \
+             anyway: {}",
+            said(shortfalls, findings),
+            identifiers(shortfalls, findings).join(", ")
+        )]
+        Unacknowledged {
+            /// The shortfalls of the recommended level not acknowledged.
+            shortfalls: Vec<Shortfall>,
+            /// The findings of the rules not acknowledged.
+            findings: Vec<Finding>,
+        },
+        /// The configuration acknowledges a finding of the hardware's this
+        /// machine is known not to raise (decision 0099 as amended 2026-12-24,
+        /// decision 0154): its acknowledgement answers nothing.
+        #[error(
+            "the configuration acknowledges what this machine is known not to raise: {}", .0.iter()
+                .map(|id| format!(
+                    "{id:?} is acknowledged, and nothing raises it: take the acknowledgement out"
+                ))
+                .collect::<Vec<_>>()
+                .join("; ")
+        )]
+        Stale(Vec<String>),
+        /// It falls short of the minimum only where a plain sentence says it
+        /// better: its only graphics cards are NVIDIA's (decision 0407). The
+        /// sentence, alone.
+        #[error("{0}")]
+        Told(String),
+    }
 }
 
 impl Unmet {

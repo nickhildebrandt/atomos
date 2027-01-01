@@ -131,52 +131,54 @@ impl Hypervisor {
     }
 }
 
-/// Why a file is not the time service's.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The text is not atomos's YAML, or a value not what its field takes.
-    #[error("{FILE} is not what the time service reads")]
-    Unread(#[from] atomos_yaml::Error),
-    /// A server's name that no server could have.
-    #[error("{FILE}: {name:?} is neither a name nor an IPv4 address a server could have")]
-    Unnamed {
-        /// The name written.
-        name: String,
-    },
-    /// A server named twice, which would vote twice.
-    #[error("{FILE}: {name} is named twice, and would count twice")]
-    Twice {
-        /// The name written the second time.
-        name: String,
-    },
-    /// A date before 1970, which no image was built on.
-    #[error("{FILE}: the image's date {epoch} lies before 1970")]
-    Undated {
-        /// The date written.
-        epoch: i64,
-    },
-    /// Names over TLS of no resolver, or of a root that is no absolute
-    /// path.
-    #[error(
-        "{FILE}: names over TLS need a resolver at least and a root by its absolute path, not \
-         {root:?}"
-    )]
-    Unasked {
-        /// The root written.
-        root: String,
-    },
-    /// A resolver over TLS whose address is none, or whose name no
-    /// certificate could prove.
-    #[error(
-        "{FILE}: the resolver {name:?} at {address:?} is no name and address a resolver over TLS \
-         could have"
-    )]
-    Unresolving {
-        /// The address written.
-        address: String,
-        /// The name written.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a file is not the time service's.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The text is not atomos's YAML, or a value not what its field takes.
+        #[error("{FILE} is not what the time service reads")]
+        Unread(#[from] atomos_yaml::Error),
+        /// A server's name that no server could have.
+        #[error("{FILE}: {name:?} is neither a name nor an IPv4 address a server could have")]
+        Unnamed {
+            /// The name written.
+            name: String,
+        },
+        /// A server named twice, which would vote twice.
+        #[error("{FILE}: {name} is named twice, and would count twice")]
+        Twice {
+            /// The name written the second time.
+            name: String,
+        },
+        /// A date before 1970, which no image was built on.
+        #[error("{FILE}: the image's date {epoch} lies before 1970")]
+        Undated {
+            /// The date written.
+            epoch: i64,
+        },
+        /// Names over TLS of no resolver, or of a root that is no absolute
+        /// path.
+        #[error(
+            "{FILE}: names over TLS need a resolver at least and a root by its absolute path, not \
+             {root:?}"
+        )]
+        Unasked {
+            /// The root written.
+            root: String,
+        },
+        /// A resolver over TLS whose address is none, or whose name no
+        /// certificate could prove.
+        #[error(
+            "{FILE}: the resolver {name:?} at {address:?} is no name and address a resolver over TLS \
+             could have"
+        )]
+        Unresolving {
+            /// The address written.
+            address: String,
+            /// The name written.
+            name: String,
+        },
+    }
 }
 
 impl Configuration {

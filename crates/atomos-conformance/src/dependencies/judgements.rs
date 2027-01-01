@@ -90,21 +90,23 @@ impl fmt::Display for Recommendation {
     }
 }
 
-/// Why a recommendation does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(super) enum Unrecommended {
-    /// A dependency judged to go, left standing.
-    #[error(
-        "is judged `remove` and still stands: a dependency judged removable is removed in the \
-         change that judges it so (roadmap M3.101)"
-    )]
-    Remove,
-    /// A word of no recommendation.
-    #[error(
-        "recommends `{0}`: write keep, watch, update M<milestone>.<item> or replace \
-         M<milestone>.<item>, the row that carries the work"
-    )]
-    Unknown(String),
+atomos_error::error! {
+    /// Why a recommendation does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(super) enum Unrecommended {
+        /// A dependency judged to go, left standing.
+        #[error(
+            "is judged `remove` and still stands: a dependency judged removable is removed in the \
+             change that judges it so (roadmap M3.101)"
+        )]
+        Remove,
+        /// A word of no recommendation.
+        #[error(
+            "recommends `{0}`: write keep, watch, update M<milestone>.<item> or replace \
+             M<milestone>.<item>, the row that carries the work"
+        )]
+        Unknown(String),
+    }
 }
 
 impl Recommendation {

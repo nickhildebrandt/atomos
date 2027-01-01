@@ -15,6 +15,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # Google's listing of Chromium's releases is JSON (`chromiumdash`), read
 # by the workspace's one JSON library, whose error says the kind of a
 # listing's fault in the one wording of JSON's faults (decision 0200).
@@ -24,11 +25,8 @@ atomos-json = { workspace = true }
 jiff = { workspace = true }
 # The listing's entries, read by their fields (`chromiumdash`).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The one configuration every property test runs by: its cases, its seed
 # and where it keeps a failing case (§5d rule 51).
 atomos-testkit = { workspace = true }

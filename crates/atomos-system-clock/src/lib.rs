@@ -145,37 +145,41 @@ pub enum Event {
     Fault(Fault),
 }
 
-/// What a clock could not do; it goes on without it.
-#[derive(Debug, thiserror::Error)]
-pub enum Fault {
-    /// A timer could not be set: what it was set for does not come until
-    /// it is set again.
-    #[error("a clock's timer could not be set")]
-    Arm(#[source] std::io::Error),
-    /// A timer's read failed; it is taken for the time having come, so that
-    /// nothing waits for a timer that will not fire.
-    #[error("a clock's timer could not be read")]
-    Read(#[source] std::io::Error),
-    /// The zone's file is not watched: the zone stays as it is.
-    #[error("the zone of the machine is not watched")]
-    Unwatched(#[source] glib::Error),
-    /// The zone could not be read: the zone stays as it is.
-    #[error("the zone of the machine could not be read")]
-    Zone(#[source] jiff::Error),
-    /// The zone's reader panicked: the zone stays as it is.
-    #[error("the zone of the machine could not be read: its reader panicked")]
-    Panicked,
+atomos_error::error! {
+    /// What a clock could not do; it goes on without it.
+    #[derive(Debug)]
+    pub enum Fault {
+        /// A timer could not be set: what it was set for does not come until
+        /// it is set again.
+        #[error("a clock's timer could not be set")]
+        Arm(#[source] std::io::Error),
+        /// A timer's read failed; it is taken for the time having come, so that
+        /// nothing waits for a timer that will not fire.
+        #[error("a clock's timer could not be read")]
+        Read(#[source] std::io::Error),
+        /// The zone's file is not watched: the zone stays as it is.
+        #[error("the zone of the machine is not watched")]
+        Unwatched(#[source] glib::Error),
+        /// The zone could not be read: the zone stays as it is.
+        #[error("the zone of the machine could not be read")]
+        Zone(#[source] jiff::Error),
+        /// The zone's reader panicked: the zone stays as it is.
+        #[error("the zone of the machine could not be read: its reader panicked")]
+        Panicked,
+    }
 }
 
-/// Why a clock could not be made or read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The kernel refused a timer.
-    #[error("a timer of the kernel could not be made")]
-    Timer(#[source] std::io::Error),
-    /// The kernel would not say the time since boot.
-    #[error("the time since boot could not be read")]
-    Boot(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a clock could not be made or read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The kernel refused a timer.
+        #[error("a timer of the kernel could not be made")]
+        Timer(#[source] std::io::Error),
+        /// The kernel would not say the time since boot.
+        #[error("the time since boot could not be read")]
+        Boot(#[source] std::io::Error),
+    }
 }
 
 /// What is told when something happens.

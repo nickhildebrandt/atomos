@@ -120,72 +120,74 @@ impl Root {
     }
 }
 
-/// Why a content signature is not taken: each check of [`verify`] that
-/// fails, in its order.
-#[derive(Debug, thiserror::Error)]
-pub enum Unverified {
-    /// The chain served is no certificate in PEM, or none at all.
-    #[error("the chain served beside the signature is not read as certificates in PEM")]
-    NoChain(#[source] Refused),
-    /// The chain does not verify to the root at the moment judged: a
-    /// certificate expired or not yet valid, a signature or an authority
-    /// that does not hold, another root.
-    #[error("the signer's chain does not verify to the root it must end at")]
-    Untrusted(#[source] certificate::Unverified),
-    /// The signer's certificate is an authority's: its `basicConstraints`
-    /// says `cA`.
-    #[error(
-        "the signer's certificate {subject:?} is an authority's (basicConstraints cA), which \
-         no content signer's is"
-    )]
-    Authority {
-        /// The certificate's subject, by its common name.
-        subject: String,
-    },
-    /// The signer's certificate names no purpose of code signing, or a
-    /// certificate above it names purposes without it.
-    #[error(
-        "the certificate {subject:?} of the signer's chain is not for code signing \
-         (id-kp-codeSigning), which every content signer's is"
-    )]
-    Purpose {
-        /// The certificate's subject, by its common name.
-        subject: String,
-    },
-    /// The signer's certificate is not the signer's whose documents these
-    /// are.
-    #[error("the signer's certificate is not {signer}'s: it names {names}")]
-    Signer {
-        /// The signer's name the caller expects.
-        signer: String,
-        /// The DNS names its certificate holds.
-        names: Names,
-    },
-    /// The signer's certificate's DNS names are not read: one holds a NUL
-    /// or a byte past 0x7F, which no `dNSName` does (RFC 5280, 4.2.1.6).
-    #[error("the signer's certificate's DNS names cannot be read")]
-    NameUnreadable(#[source] Refused),
-    /// The signer's key is not ECDSA's on P-384.
-    #[error("the signer's key is no ECDSA key on P-384, which every content signature is made by")]
-    Key,
-    /// The signature is not base64url of [`LENGTH`] bytes.
-    #[error(
-        "the signature is not base64url without padding of {LENGTH} bytes, \
-         its r and s on P-384: it is {length} characters"
-    )]
-    Encoding {
-        /// How many characters it is.
-        length: usize,
-    },
-    /// The signature does not verify over the message with the signer's
-    /// key: the message or the signature changed.
-    #[error("the signature does not verify over the message with the signer's key")]
-    Signature,
-    /// The one verification of a signature someone else made did not
-    /// judge it: the key beneath the policy's floor, or refused by
-    /// OpenSSL.
-    #[error("the signature is not judged by the floor of signatures someone else made")]
-    Unverifiable(#[source] Unverifiable),
+atomos_error::error! {
+    /// Why a content signature is not taken: each check of [`verify`] that
+    /// fails, in its order.
+    #[derive(Debug)]
+    pub enum Unverified {
+        /// The chain served is no certificate in PEM, or none at all.
+        #[error("the chain served beside the signature is not read as certificates in PEM")]
+        NoChain(#[source] Refused),
+        /// The chain does not verify to the root at the moment judged: a
+        /// certificate expired or not yet valid, a signature or an authority
+        /// that does not hold, another root.
+        #[error("the signer's chain does not verify to the root it must end at")]
+        Untrusted(#[source] certificate::Unverified),
+        /// The signer's certificate is an authority's: its `basicConstraints`
+        /// says `cA`.
+        #[error(
+            "the signer's certificate {subject:?} is an authority's (basicConstraints cA), which \
+             no content signer's is"
+        )]
+        Authority {
+            /// The certificate's subject, by its common name.
+            subject: String,
+        },
+        /// The signer's certificate names no purpose of code signing, or a
+        /// certificate above it names purposes without it.
+        #[error(
+            "the certificate {subject:?} of the signer's chain is not for code signing \
+             (id-kp-codeSigning), which every content signer's is"
+        )]
+        Purpose {
+            /// The certificate's subject, by its common name.
+            subject: String,
+        },
+        /// The signer's certificate is not the signer's whose documents these
+        /// are.
+        #[error("the signer's certificate is not {signer}'s: it names {names}")]
+        Signer {
+            /// The signer's name the caller expects.
+            signer: String,
+            /// The DNS names its certificate holds.
+            names: Names,
+        },
+        /// The signer's certificate's DNS names are not read: one holds a NUL
+        /// or a byte past 0x7F, which no `dNSName` does (RFC 5280, 4.2.1.6).
+        #[error("the signer's certificate's DNS names cannot be read")]
+        NameUnreadable(#[source] Refused),
+        /// The signer's key is not ECDSA's on P-384.
+        #[error("the signer's key is no ECDSA key on P-384, which every content signature is made by")]
+        Key,
+        /// The signature is not base64url of [`LENGTH`] bytes.
+        #[error(
+            "the signature is not base64url without padding of {LENGTH} bytes, \
+             its r and s on P-384: it is {length} characters"
+        )]
+        Encoding {
+            /// How many characters it is.
+            length: usize,
+        },
+        /// The signature does not verify over the message with the signer's
+        /// key: the message or the signature changed.
+        #[error("the signature does not verify over the message with the signer's key")]
+        Signature,
+        /// The one verification of a signature someone else made did not
+        /// judge it: the key beneath the policy's floor, or refused by
+        /// OpenSSL.
+        #[error("the signature is not judged by the floor of signatures someone else made")]
+        Unverifiable(#[source] Unverifiable),
+    }
 }
 
 /// The DNS names a certificate holds, as a refusal says them.

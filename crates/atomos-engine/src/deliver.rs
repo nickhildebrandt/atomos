@@ -541,163 +541,165 @@ pub fn stub_held(stub: &[u8]) -> Result<(), Error> {
     }
 }
 
-/// What can go wrong turning an image into something bootable.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The image holds no kernel.
-    #[error(
-        "the image holds no kernel under /boot, and a Unified Kernel Image needs one: the \
-         `kernel` module installs it, so an image without one is a build that did not run that \
-         step"
-    )]
-    NoKernel,
+atomos_error::error! {
+    /// What can go wrong turning an image into something bootable.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The image holds no kernel.
+        #[error(
+            "the image holds no kernel under /boot, and a Unified Kernel Image needs one: the \
+             `kernel` module installs it, so an image without one is a build that did not run that \
+             step"
+        )]
+        NoKernel,
 
-    /// The image holds more than one kernel.
-    #[error(
-        "the image holds {} kernels under /boot -- {} -- and a Unified Kernel Image holds \
-         exactly one. The `kernel` module installs Debian's; another came with a package the \
-         configuration names (a linux-image-* or something that depends on one), and that \
-         package is the one to take out",
-        found.len(),
-        found.join(", ")
-    )]
-    Kernels {
-        /// The kernels, by their paths.
-        found: Vec<String>,
-    },
+        /// The image holds more than one kernel.
+        #[error(
+            "the image holds {} kernels under /boot -- {} -- and a Unified Kernel Image holds \
+             exactly one. The `kernel` module installs Debian's; another came with a package the \
+             configuration names (a linux-image-* or something that depends on one), and that \
+             package is the one to take out",
+            found.len(),
+            found.join(", ")
+        )]
+        Kernels {
+            /// The kernels, by their paths.
+            found: Vec<String>,
+        },
 
-    /// Something the image was expected to carry is not in it.
-    #[error("the image has no {what} at {path}: {remedy}")]
-    Missing {
-        /// What was being looked for, in words.
-        what: &'static str,
-        /// Where it was looked for.
-        path: String,
-        /// What to do about it.
-        remedy: &'static str,
-    },
+        /// Something the image was expected to carry is not in it.
+        #[error("the image has no {what} at {path}: {remedy}")]
+        Missing {
+            /// What was being looked for, in words.
+            what: &'static str,
+            /// Where it was looked for.
+            path: String,
+            /// What to do about it.
+            remedy: &'static str,
+        },
 
-    /// The kernel cannot do something this system needs.
-    #[error(
-        "this kernel cannot {need}: its own configuration says {setting} is {found}, and \
-         {version} is the kernel the image installed"
-    )]
-    Kernelless {
-        /// What it cannot do, in words.
-        need: &'static str,
-        /// The setting that says so.
-        setting: String,
-        /// What the setting is, as the kernel's configuration writes it.
-        found: String,
-        /// Which kernel.
-        version: String,
-    },
+        /// The kernel cannot do something this system needs.
+        #[error(
+            "this kernel cannot {need}: its own configuration says {setting} is {found}, and \
+             {version} is the kernel the image installed"
+        )]
+        Kernelless {
+            /// What it cannot do, in words.
+            need: &'static str,
+            /// The setting that says so.
+            setting: String,
+            /// What the setting is, as the kernel's configuration writes it.
+            found: String,
+            /// Which kernel.
+            version: String,
+        },
 
-    /// A file `depmod` wrote for the kernel's modules is not of its form.
-    #[error("{path} is not as depmod writes it: {why}")]
-    Unformed {
-        /// The file, in the image.
-        path: String,
-        /// What is wrong with it, said whole.
-        why: String,
-    },
+        /// A file `depmod` wrote for the kernel's modules is not of its form.
+        #[error("{path} is not as depmod writes it: {why}")]
+        Unformed {
+            /// The file, in the image.
+            path: String,
+            /// What is wrong with it, said whole.
+            why: String,
+        },
 
-    /// A module `atomos-init` loads is one the kernel does not have.
-    #[error(
-        "the kernel {version} has {module} neither as a module nor built in, and atomos-init \
-         loads it from the initramfs: a machine with this kernel stops before its system is \
-         mounted"
-    )]
-    Undriven {
-        /// The module, as `atomos-init` names it.
-        module: String,
-        /// Which kernel.
-        version: String,
-    },
+        /// A module `atomos-init` loads is one the kernel does not have.
+        #[error(
+            "the kernel {version} has {module} neither as a module nor built in, and atomos-init \
+             loads it from the initramfs: a machine with this kernel stops before its system is \
+             mounted"
+        )]
+        Undriven {
+            /// The module, as `atomos-init` names it.
+            module: String,
+            /// Which kernel.
+            version: String,
+        },
 
-    /// A network card's driver among what the initramfs carries.
-    #[error(
-        "the initramfs of kernel {version} would carry {module}, a network card's driver, as what \
-         a module of the boot storage or atomos-init needs. The initramfs has no network: the \
-         system is read from its slot on a disk (decision 0061), and a network up before the \
-         system's firewall is loaded has nothing in front of it, as the firewall and the network \
-         manager that waits for it run in the system alone. A module of the boot storage that \
-         needs a card's driver is none the initramfs carries"
-    )]
-    CardInTheInitramfs {
-        /// The module, by its path below the kernel's module directory.
-        module: String,
-        /// Which kernel.
-        version: String,
-    },
+        /// A network card's driver among what the initramfs carries.
+        #[error(
+            "the initramfs of kernel {version} would carry {module}, a network card's driver, as what \
+             a module of the boot storage or atomos-init needs. The initramfs has no network: the \
+             system is read from its slot on a disk (decision 0061), and a network up before the \
+             system's firewall is loaded has nothing in front of it, as the firewall and the network \
+             manager that waits for it run in the system alone. A module of the boot storage that \
+             needs a card's driver is none the initramfs carries"
+        )]
+        CardInTheInitramfs {
+            /// The module, by its path below the kernel's module directory.
+            module: String,
+            /// Which kernel.
+            version: String,
+        },
 
-    /// A program atomos puts into the image is not one this machine runs.
-    #[error("{program} is not usable: {why}")]
-    Unusable {
-        /// Which program.
-        program: &'static str,
-        /// What is wrong with it.
-        why: atomos_elf::Error,
-    },
+        /// A program atomos puts into the image is not one this machine runs.
+        #[error("{program} is not usable: {why}")]
+        Unusable {
+            /// Which program.
+            program: &'static str,
+            /// What is wrong with it.
+            why: atomos_elf::Error,
+        },
 
-    /// A program atomos puts into the image cannot be started out of it:
-    /// the loader would not find what it needs there, or only the machine
-    /// decides what it loads.
-    #[error("{program} cannot be started out of the image")]
-    Unloadable {
-        /// Which program.
-        program: &'static str,
-        /// Why, as the loader's search says it.
-        #[source]
-        why: atomos_elf::Unmet,
-    },
+        /// A program atomos puts into the image cannot be started out of it:
+        /// the loader would not find what it needs there, or only the machine
+        /// decides what it loads.
+        #[error("{program} cannot be started out of the image")]
+        Unloadable {
+            /// Which program.
+            program: &'static str,
+            /// Why, as the loader's search says it.
+            #[source]
+            why: atomos_elf::Unmet,
+        },
 
-    /// A path a program atomos puts into the image is started or linked by
-    /// goes round the image's symbolic links: a fault of whatever laid
-    /// them, said rather than answered for another file.
-    #[error("the loader or a library {program} needs")]
-    Unresolvable {
-        /// Which program.
-        program: &'static str,
-        /// Why, naming the path and the links.
-        #[source]
-        why: Unresolvable,
-    },
+        /// A path a program atomos puts into the image is started or linked by
+        /// goes round the image's symbolic links: a fault of whatever laid
+        /// them, said rather than answered for another file.
+        #[error("the loader or a library {program} needs")]
+        Unresolvable {
+            /// Which program.
+            program: &'static str,
+            /// Why, naming the path and the links.
+            #[source]
+            why: Unresolvable,
+        },
 
-    /// The archive could not be built.
-    #[error("the initramfs")]
-    Initramfs(#[from] initramfs::Error),
+        /// The archive could not be built.
+        #[error("the initramfs")]
+        Initramfs(#[from] initramfs::Error),
 
-    /// The image could not be assembled.
-    #[error("the unified kernel image")]
-    Uki(#[from] uki::Error),
+        /// The image could not be assembled.
+        #[error("the unified kernel image")]
+        Uki(#[from] uki::Error),
 
-    /// A section every image this atomos builds carries is not in the image.
-    #[error(
-        "the image carries no {0} section, which every image this atomos builds carries: it is \
-         no image this atomos built, and one of an atomos before is not read (decision 0082) -- \
-         build it again with this atomos"
-    )]
-    Unbuilt(&'static str),
+        /// A section every image this atomos builds carries is not in the image.
+        #[error(
+            "the image carries no {0} section, which every image this atomos builds carries: it is \
+             no image this atomos built, and one of an atomos before is not read (decision 0082) -- \
+             build it again with this atomos"
+        )]
+        Unbuilt(&'static str),
 
-    /// The image's PCR policy could not be signed (decision 0065): its
-    /// signer could not be asked, or refused.
-    #[error("the signed PCR policy")]
-    Policy(#[from] crate::signing::Error),
+        /// The image's PCR policy could not be signed (decision 0065): its
+        /// signer could not be asked, or refused.
+        #[error("the signed PCR policy")]
+        Policy(#[from] crate::signing::Error),
 
-    /// The image's stub takes an initrd a boot loader registered before
-    /// it, or names no release ([`stub_held`]).
-    #[error(
-        "the image's stub is {stub}: an image is built on a stub earlier than systemd \
-         {TAKES_A_REGISTERED_INITRD}, for from it on the stub hands the kernel an archive a boot \
-         loader registered, unverified, ahead of the image's own, whose files the dynamic loader \
-         of atomos-init reads before atomos-init runs; a stub of a later release is built on once \
-         it refuses such an archive under Secure Boot"
-    )]
-    TakesARegisteredInitrd {
-        /// What the stub's `.sdmagic` says of it.
-        stub: String,
-    },
+        /// The image's stub takes an initrd a boot loader registered before
+        /// it, or names no release ([`stub_held`]).
+        #[error(
+            "the image's stub is {stub}: an image is built on a stub earlier than systemd \
+             {TAKES_A_REGISTERED_INITRD}, for from it on the stub hands the kernel an archive a boot \
+             loader registered, unverified, ahead of the image's own, whose files the dynamic loader \
+             of atomos-init reads before atomos-init runs; a stub of a later release is built on once \
+             it refuses such an archive under Secure Boot"
+        )]
+        TakesARegisteredInitrd {
+            /// What the stub's `.sdmagic` says of it.
+            stub: String,
+        },
+    }
 }
 
 /// The links a Debian kernel package leaves at the top of the filesystem.

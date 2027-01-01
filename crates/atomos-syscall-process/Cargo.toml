@@ -40,15 +40,15 @@ path = "tests/own.rs"
 # 64 bits of its target's name: the workspace's one FNV-1a (roadmap M0.296),
 # a leaf on nothing.
 atomos-checksum = { workspace = true }
+# Its errors' type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+atomos-error = { workspace = true }
 # The flag sets each call takes, as rustix declares them: `|`, `contains`
 # and the bits the kernel hands back kept whole (decision 0125).
 bitflags = { workspace = true }
 # The C library's declarations: every function, constant and structure a
 # call is made with, glibc's for the build that ships (§3, decision 0125).
 libc = { workspace = true }
-# Its errors' type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
-# built, and nothing in the program.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The one way a test starts a program, atomos_testkit::run::command: no

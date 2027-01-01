@@ -127,15 +127,17 @@ pub const UNWRITTEN: [&str; 2] = ["Dirty", "Writeback"];
 /// Where the kernel says its memory's use.
 pub const MEMINFO: &str = "/proc/meminfo";
 
-/// Why what the kernel had not yet written was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// `/proc/meminfo` could not be read.
-    #[error(transparent)]
-    Machine(#[from] crate::machine::Error),
-    /// It holds no field the harness reads, in kB.
-    #[error("{MEMINFO} holds no {0} in kB")]
-    Missing(&'static str),
+atomos_error::error! {
+    /// Why what the kernel had not yet written was not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// `/proc/meminfo` could not be read.
+        #[error(transparent)]
+        Machine(#[from] crate::machine::Error),
+        /// It holds no field the harness reads, in kB.
+        #[error("{MEMINFO} holds no {0} in kB")]
+        Missing(&'static str),
+    }
 }
 
 /// What the kernel has not yet written to the disks on `machine`, in
@@ -272,25 +274,27 @@ pub struct Closing {
     pub suspend: Suspend,
 }
 
-/// Why a closing was not split.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unsplit {
-    /// The trace does not read.
-    #[error("its trace does not read")]
-    Unread(#[source] trace::Error),
-    /// The trace lost events.
-    #[error("its trace lost {0} events")]
-    Lost(u64),
-    /// The trace holds no mark of the wall clock.
-    #[error("its trace holds no mark of the wall clock")]
-    Unmarked,
-    /// The lid closed before the trace's first mark: the trace holds no
-    /// closing.
-    #[error("its trace began after the lid closed")]
-    Uncovered,
-    /// The trace holds no step the split needs.
-    #[error("its trace holds no {0} after the lid closed")]
-    Missing(&'static str),
+atomos_error::error! {
+    /// Why a closing was not split.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unsplit {
+        /// The trace does not read.
+        #[error("its trace does not read")]
+        Unread(#[source] trace::Error),
+        /// The trace lost events.
+        #[error("its trace lost {0} events")]
+        Lost(u64),
+        /// The trace holds no mark of the wall clock.
+        #[error("its trace holds no mark of the wall clock")]
+        Unmarked,
+        /// The lid closed before the trace's first mark: the trace holds no
+        /// closing.
+        #[error("its trace began after the lid closed")]
+        Uncovered,
+        /// The trace holds no step the split needs.
+        #[error("its trace holds no {0} after the lid closed")]
+        Missing(&'static str),
+    }
 }
 
 /// The closing in the trace `text`, as tracefs wrote it out, split as

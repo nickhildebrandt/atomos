@@ -137,20 +137,23 @@ pub fn asked(invocation: &Invocation, base: Option<String>) -> Result<Asked, Mis
     })
 }
 
-/// Why a job's tests were not judged.
-#[derive(Debug, thiserror::Error)]
-pub enum Unjudged {
-    /// The signals that end a repetition at once could not be noted.
-    #[error("the signals that end the repetitions could not be noted")]
-    Unnoted(#[source] atomos_syscall_process::Errno),
-    /// The verdict could not be written.
-    #[error("the verdict could not be written to {}", path.display())]
-    Unwritten {
-        /// Where it was to be.
-        path: PathBuf,
-        /// Why.
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a job's tests were not judged.
+    #[derive(Debug)]
+    pub enum Unjudged {
+        /// The signals that end a repetition at once could not be noted.
+        #[error("the signals that end the repetitions could not be noted")]
+        Unnoted(#[source] atomos_syscall_process::Errno),
+        /// The verdict could not be written.
+        #[error("the verdict could not be written to {}", path.display())]
+        Unwritten {
+            /// Where it was to be.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// `cargo xtask __verdict`, as `invocation` asks it, said through
@@ -270,20 +273,23 @@ fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
     })
 }
 
-/// Why the quarantine honours no row although rows may be held.
-#[derive(Debug, thiserror::Error)]
-pub enum Unhonoured {
-    /// The change has no base to compare with.
-    #[error(transparent)]
-    Baseless(#[from] crate::base::Baseless),
-    /// The list at the base could not be read.
-    #[error("{LIST} at the base {commit} could not be read")]
-    Unread {
-        /// The base's commit.
-        commit: String,
-        /// Why.
-        source: crate::repository::Error,
-    },
+atomos_error::error! {
+    /// Why the quarantine honours no row although rows may be held.
+    #[derive(Debug)]
+    pub enum Unhonoured {
+        /// The change has no base to compare with.
+        #[error(transparent)]
+        Baseless(#[from] crate::base::Baseless),
+        /// The list at the base could not be read.
+        #[error("{LIST} at the base {commit} could not be read")]
+        Unread {
+            /// The base's commit.
+            commit: String,
+            /// Why.
+            #[source]
+            source: crate::repository::Error,
+        },
+    }
 }
 
 impl Unhonoured {

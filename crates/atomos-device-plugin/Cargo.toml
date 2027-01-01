@@ -15,16 +15,14 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The resource's name, built from the one namespace every name atomos
 # coins is built from (decision 0319).
 atomos-namespace = { workspace = true }
 # A device number's major and minor, as major(3) and minor(3) take them.
 atomos-syscall = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, with its cause, as a person reads it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

@@ -15,7 +15,7 @@ domain = "desktop/apps/files"
 kind = "own"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

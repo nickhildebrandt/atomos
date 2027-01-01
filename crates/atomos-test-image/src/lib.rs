@@ -45,42 +45,44 @@ use atomos_image::uki::{self, Payload, Section};
 
 use crate::fitting::TestFitting;
 
-/// What can go wrong making a test image.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The image it is made from could not be read, or the test image laid
-    /// out.
-    #[error("the image it is made from")]
-    Image(#[from] deliver::Error),
+atomos_error::error! {
+    /// What can go wrong making a test image.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The image it is made from could not be read, or the test image laid
+        /// out.
+        #[error("the image it is made from")]
+        Image(#[from] deliver::Error),
 
-    /// The test's layer could not be written.
-    #[error("the test's layer")]
-    Initramfs(#[from] atomos_image::initramfs::Error),
+        /// The test's layer could not be written.
+        #[error("the test's layer")]
+        Initramfs(#[from] atomos_image::initramfs::Error),
 
-    /// The authority a test image trusts the world's clock by could not be
-    /// made.
-    #[error("a test's parts")]
-    World(#[from] atomos_engine::world::Error),
+        /// The authority a test image trusts the world's clock by could not be
+        /// made.
+        #[error("a test's parts")]
+        World(#[from] atomos_engine::world::Error),
 
-    /// The test's own device on a network of the machine's could not be
-    /// made (Q-251).
-    #[error("the test's own WireGuard device")]
-    Device(#[from] atomos_engine::material::Error),
+        /// The test's own device on a network of the machine's could not be
+        /// made (Q-251).
+        #[error("the test's own WireGuard device")]
+        Device(#[from] atomos_engine::material::Error),
 
-    /// A unit of the test's, or a drop-in it lays over one of the image's,
-    /// that the unit builder refuses (`atomos_modules::systemd::tested`).
-    #[error("a unit of the test's")]
-    Unit(#[from] atomos_modulekit::module::Error),
+        /// A unit of the test's, or a drop-in it lays over one of the image's,
+        /// that the unit builder refuses (`atomos_modules::systemd::tested`).
+        #[error("a unit of the test's")]
+        Unit(#[from] atomos_modulekit::module::Error),
 
-    /// A file a test lays over the root at a place that is none
-    /// ([`fitting::Laid`]).
-    #[error("{path:?} is no place of the root's to lay a test's file at: {why}")]
-    Unplaced {
-        /// The place asked for.
-        path: String,
-        /// Why it is none.
-        why: &'static str,
-    },
+        /// A file a test lays over the root at a place that is none
+        /// ([`fitting::Laid`]).
+        #[error("{path:?} is no place of the root's to lay a test's file at: {why}")]
+        Unplaced {
+            /// The place asked for.
+            path: String,
+            /// Why it is none.
+            why: &'static str,
+        },
+    }
 }
 
 /// The image a test boots, made from the image that ships (Q-184): its

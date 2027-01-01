@@ -67,7 +67,6 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # What it says to --version, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The names the keyring gives its unit's credentials, which its own are

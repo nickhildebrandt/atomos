@@ -15,10 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The place a refusal of the lexer names, its line and column, in the one
 # place type of every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

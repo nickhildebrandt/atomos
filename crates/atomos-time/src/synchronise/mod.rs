@@ -272,20 +272,23 @@ struct Guest {
 /// What a key exchange's thread hands back.
 type Exchanged = (usize, Result<(Agreed, SocketAddr), Unexchanged>);
 
-/// Why a key exchange's thread came back with nothing.
-#[derive(Debug, thiserror::Error)]
-pub enum Unexchanged {
-    /// The server's name has no address.
-    #[error("{name} could not be resolved")]
-    Unresolved {
-        /// The name.
-        name: String,
-        /// Why.
-        source: lookup::Error,
-    },
-    /// No address of it agreed keys.
-    #[error(transparent)]
-    Exchange(#[from] key_exchange::Error),
+atomos_error::error! {
+    /// Why a key exchange's thread came back with nothing.
+    #[derive(Debug)]
+    pub enum Unexchanged {
+        /// The server's name has no address.
+        #[error("{name} could not be resolved")]
+        Unresolved {
+            /// The name.
+            name: String,
+            /// Why.
+            #[source]
+            source: lookup::Error,
+        },
+        /// No address of it agreed keys.
+        #[error(transparent)]
+        Exchange(#[from] key_exchange::Error),
+    }
 }
 
 /// The synchronising process.
@@ -1579,25 +1582,29 @@ pub fn synchronise(
     ExitCode::SUCCESS
 }
 
-/// Why the resolvers asked over TLS cannot be.
-#[derive(Debug, thiserror::Error)]
-pub enum Untrusted {
-    /// The root they are proven against could not be read.
-    #[error("{root}, the root the resolvers over TLS are proven against, could not be read")]
-    Unread {
-        /// The root's file.
-        root: String,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// The root is none OpenSSL takes, or the client could not be made.
-    #[error("no client of the resolvers over TLS trusting {root}")]
-    Unmade {
-        /// The root's file.
-        root: String,
-        /// Why.
-        source: atomos_cryptography::tls::Error,
-    },
+atomos_error::error! {
+    /// Why the resolvers asked over TLS cannot be.
+    #[derive(Debug)]
+    pub enum Untrusted {
+        /// The root they are proven against could not be read.
+        #[error("{root}, the root the resolvers over TLS are proven against, could not be read")]
+        Unread {
+            /// The root's file.
+            root: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The root is none OpenSSL takes, or the client could not be made.
+        #[error("no client of the resolvers over TLS trusting {root}")]
+        Unmade {
+            /// The root's file.
+            root: String,
+            /// Why.
+            #[source]
+            source: atomos_cryptography::tls::Error,
+        },
+    }
 }
 
 /// The resolvers `names` names, on DNS over TLS's port, asked with a client

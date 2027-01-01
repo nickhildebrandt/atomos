@@ -15,32 +15,36 @@ use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::profile::{self, LONGEST_FILE, MOST_PROFILES, Owner, Profile, file_name};
 
-/// Why the profiles' directory could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The directory or a file of it failed.
-    #[error("the profiles' directory failed at {}", profile::file_said(path))]
-    Io {
-        /// What failed.
-        path: PathBuf,
-        /// How.
-        #[source]
-        source: io::Error,
-    },
-    /// The directory holds as many profiles as it may.
-    #[error("the profiles' directory holds {MOST_PROFILES} profiles already")]
-    Full,
+atomos_error::error! {
+    /// Why the profiles' directory could not be read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The directory or a file of it failed.
+        #[error("the profiles' directory failed at {}", profile::file_said(path))]
+        Io {
+            /// What failed.
+            path: PathBuf,
+            /// How.
+            #[source]
+            source: io::Error,
+        },
+        /// The directory holds as many profiles as it may.
+        #[error("the profiles' directory holds {MOST_PROFILES} profiles already")]
+        Full,
+    }
 }
 
-/// Why a kept file holds no profile.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The file could not be read.
-    #[error("the profile's file could not be read")]
-    File(#[source] io::Error),
-    /// What it holds is no profile.
-    #[error(transparent)]
-    Profile(profile::Error),
+atomos_error::error! {
+    /// Why a kept file holds no profile.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The file could not be read.
+        #[error("the profile's file could not be read")]
+        File(#[source] io::Error),
+        /// What it holds is no profile.
+        #[error(transparent)]
+        Profile(profile::Error),
+    }
 }
 
 /// A profile's file, as a listing finds it.

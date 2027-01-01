@@ -73,54 +73,56 @@ impl Image for std::fs::File {
     }
 }
 
-/// Why a disk could not be rebuilt.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The log's data could not be read.
-    #[error("the data of entry {entry} could not be read from the log")]
-    Unread {
-        /// The entry, from 0.
-        entry: usize,
-        /// Why.
-        #[source]
-        cause: io::Error,
-    },
-    /// The image could not be asked or written.
-    #[error("entry {entry} could not be applied to the image")]
-    Unwritten {
-        /// The entry, from 0.
-        entry: usize,
-        /// Why.
-        #[source]
-        cause: io::Error,
-    },
-    /// An entry ends past the disk: the log is of another disk.
-    #[error("entry {entry} ends at byte {end}, past the disk's {length}")]
-    Beyond {
-        /// The entry, from 0.
-        entry: usize,
-        /// The byte it ends at.
-        end: u64,
-        /// The disk's bytes.
-        length: u64,
-    },
-    /// A point before the one the replay has come to: an image is
-    /// rebuilt forward alone.
-    #[error("the replay has applied {applied} entries, and the point asked is at {asked}")]
-    Behind {
-        /// The entries applied.
-        applied: usize,
-        /// The point's.
-        asked: usize,
-    },
-    /// A point past the log's end.
-    #[error("the point asked is at {asked} entries, and the log holds {held}")]
-    Past {
-        /// The point's.
-        asked: usize,
-        /// The log's entries.
-        held: usize,
-    },
+atomos_error::error! {
+    /// Why a disk could not be rebuilt.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The log's data could not be read.
+        #[error("the data of entry {entry} could not be read from the log")]
+        Unread {
+            /// The entry, from 0.
+            entry: usize,
+            /// Why.
+            #[source]
+            cause: io::Error,
+        },
+        /// The image could not be asked or written.
+        #[error("entry {entry} could not be applied to the image")]
+        Unwritten {
+            /// The entry, from 0.
+            entry: usize,
+            /// Why.
+            #[source]
+            cause: io::Error,
+        },
+        /// An entry ends past the disk: the log is of another disk.
+        #[error("entry {entry} ends at byte {end}, past the disk's {length}")]
+        Beyond {
+            /// The entry, from 0.
+            entry: usize,
+            /// The byte it ends at.
+            end: u64,
+            /// The disk's bytes.
+            length: u64,
+        },
+        /// A point before the one the replay has come to: an image is
+        /// rebuilt forward alone.
+        #[error("the replay has applied {applied} entries, and the point asked is at {asked}")]
+        Behind {
+            /// The entries applied.
+            applied: usize,
+            /// The point's.
+            asked: usize,
+        },
+        /// A point past the log's end.
+        #[error("the point asked is at {asked} entries, and the log holds {held}")]
+        Past {
+            /// The point's.
+            asked: usize,
+            /// The log's entries.
+            held: usize,
+        },
+    }
 }
 
 /// A replay of `log` into an image, and how far it has come.

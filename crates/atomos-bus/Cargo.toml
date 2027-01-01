@@ -102,7 +102,6 @@ atomos-systemd-client = { workspace = true }
 atomos-version = { workspace = true }
 # A request's flags, as atomos-dbus's messages take theirs.
 bitflags = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A test's socket read with its timeout through `Uninterrupted`, which a

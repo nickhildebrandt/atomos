@@ -142,103 +142,105 @@ impl Places {
     }
 }
 
-/// Why the preferences could not be opened, or a change not made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The identifier names no directory of a program's.
-    #[error("{0:?} names no program's directory")]
-    Identifier(String),
-    /// The image's settings file is there and could not be read.
-    #[error("the image's settings file {path} could not be read")]
-    ImageUnread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// The image's settings file is no image's: refused whole.
-    #[error("the image's settings file {path} is refused")]
-    ImageRefused {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: image_file::Refused,
-    },
-    /// The person's file is there and could not be read.
-    #[error("the person's preferences {path} could not be read")]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// The person's file could not be set aside.
-    #[error("the person's preferences {path}, unreadable, could not be set aside")]
-    NotSetAside {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// The person's file could not be written: the change is in force and
-    /// written with the next.
-    #[error("the person's preferences {path} could not be written")]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// The values would pass the file's bound.
-    #[error("the person's preferences would pass the file's bound")]
-    TooLarge(#[source] person_file::Unwritten),
-    /// The setting is locked by the project.
-    #[error("the setting {setting} is locked: Set by {holder}")]
-    Locked {
-        /// The setting.
-        setting: &'static str,
-        /// Who holds the lock.
-        holder: Holder,
-    },
-    /// The value is no value of the setting.
-    #[error("the setting {setting} does not take the value")]
-    Refused {
-        /// The setting.
-        setting: &'static str,
-        /// Why.
-        #[source]
-        refused: Refused,
-    },
-    /// The value is the setting's, and the image does not offer it.
-    #[error("the setting {setting} is not offered that value")]
-    NotOffered {
-        /// The setting.
-        setting: &'static str,
-    },
-    /// The lock handed to [`Preferences::write_taken`] is another
-    /// directory's.
-    #[error("the lock handed over is the lock of {directory}, not of these preferences")]
-    ForeignLock {
-        /// The directory the lock is of.
-        directory: PathBuf,
-    },
-    /// The setting has no value: a machine's setting without one.
-    #[error(transparent)]
-    Unresolved(#[from] Unresolved),
-    /// A picture chosen could not be kept.
-    #[error("the picture {path} could not be kept")]
-    Picture {
-        /// The picture chosen.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
+atomos_error::error! {
+    /// Why the preferences could not be opened, or a change not made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The identifier names no directory of a program's.
+        #[error("{0:?} names no program's directory")]
+        Identifier(String),
+        /// The image's settings file is there and could not be read.
+        #[error("the image's settings file {path} could not be read", path = path.display())]
+        ImageUnread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// The image's settings file is no image's: refused whole.
+        #[error("the image's settings file {path} is refused", path = path.display())]
+        ImageRefused {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: image_file::Refused,
+        },
+        /// The person's file is there and could not be read.
+        #[error("the person's preferences {path} could not be read", path = path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// The person's file could not be set aside.
+        #[error("the person's preferences {path}, unreadable, could not be set aside", path = path.display())]
+        NotSetAside {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// The person's file could not be written: the change is in force and
+        /// written with the next.
+        #[error("the person's preferences {path} could not be written", path = path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// The values would pass the file's bound.
+        #[error("the person's preferences would pass the file's bound")]
+        TooLarge(#[source] person_file::Unwritten),
+        /// The setting is locked by the project.
+        #[error("the setting {setting} is locked: Set by {holder}")]
+        Locked {
+            /// The setting.
+            setting: &'static str,
+            /// Who holds the lock.
+            holder: Holder,
+        },
+        /// The value is no value of the setting.
+        #[error("the setting {setting} does not take the value")]
+        Refused {
+            /// The setting.
+            setting: &'static str,
+            /// Why.
+            #[source]
+            refused: Refused,
+        },
+        /// The value is the setting's, and the image does not offer it.
+        #[error("the setting {setting} is not offered that value")]
+        NotOffered {
+            /// The setting.
+            setting: &'static str,
+        },
+        /// The lock handed to [`Preferences::write_taken`] is another
+        /// directory's.
+        #[error("the lock handed over is the lock of {directory}, not of these preferences", directory = directory.display())]
+        ForeignLock {
+            /// The directory the lock is of.
+            directory: PathBuf,
+        },
+        /// The setting has no value: a machine's setting without one.
+        #[error(transparent)]
+        Unresolved(#[from] Unresolved),
+        /// A picture chosen could not be kept.
+        #[error("the picture {path} could not be kept", path = path.display())]
+        Picture {
+            /// The picture chosen.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+    }
 }
 
 /// A change's fate on the disk.

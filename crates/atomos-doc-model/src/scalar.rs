@@ -22,10 +22,12 @@ use crate::element::{Definitions, Element, object};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Count(Integer);
 
-/// An integer below zero, which no count is.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a count below zero")]
-pub struct Negative;
+atomos_error::error! {
+    /// An integer below zero, which no count is.
+    #[error("a count below zero")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Negative;
+}
 
 impl Count {
     /// `count`, where it is 0 or more.
@@ -149,10 +151,12 @@ pub const LANGUAGE_PATTERN: &str = "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Language(String);
 
-/// A text that is no language tag [`is_language_tag`] takes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("not a language tag of BCP 47 (RFC 5646): language[-Script][-REGION]")]
-pub struct NotALanguage;
+atomos_error::error! {
+    /// A text that is no language tag [`is_language_tag`] takes.
+    #[error("not a language tag of BCP 47 (RFC 5646): language[-Script][-REGION]")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NotALanguage;
+}
 
 impl Language {
     /// `tag`, where it is a language tag.
@@ -256,10 +260,12 @@ pub const SHA512_PATTERN: &str = "^[0-9a-f]{128}$";
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Sha512(String);
 
-/// A text that is no SHA-512 digest in small hexadecimal letters.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("not a SHA-512 digest: 128 hexadecimal digits in small letters")]
-pub struct NotADigest;
+atomos_error::error! {
+    /// A text that is no SHA-512 digest in small hexadecimal letters.
+    #[error("not a SHA-512 digest: 128 hexadecimal digits in small letters")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NotADigest;
+}
 
 impl Sha512 {
     /// `digest`, where it is 128 hexadecimal digits in small letters.

@@ -23,53 +23,55 @@ use std::{fmt, io};
 
 pub use write::{Format, Header, Writer};
 
-/// Why a tar archive could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The archive could not be written.
-    #[error("the tar archive could not be written")]
-    Write(#[source] io::Error),
-    /// A member's data could not be read while it was written.
-    #[error("the data of the tar archive's member {name} could not be read")]
-    Data {
-        /// The member.
-        name: String,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// A member's data ended before its size.
-    #[error("the data of the tar archive's member {name} ended after {got} of its {size} bytes")]
-    Short {
-        /// The member.
-        name: String,
-        /// The size its header says.
-        size: u64,
-        /// What its data held.
-        got: u64,
-    },
-    /// A member ustar cannot hold, written as ustar.
-    #[error("the tar archive's member {name} has a {what} ustar cannot hold")]
-    Unholdable {
-        /// The member.
-        name: String,
-        /// What of it.
-        what: &'static str,
-    },
-    /// A kind of member a writer does not write.
-    #[error("the tar archive's member {name} is of a kind a writer does not write")]
-    Unwritable {
-        /// The member.
-        name: String,
-    },
-    /// A regular or contiguous file whose name ends in a slash, which GNU
-    /// tar and libarchive read as a directory and Go's `archive/tar` as a
-    /// file, and `atomos-archive-read`'s reader refuses.
-    #[error("the tar archive's member {name} is a file whose name ends in a slash")]
-    Slashed {
-        /// The member.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a tar archive could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The archive could not be written.
+        #[error("the tar archive could not be written")]
+        Write(#[source] io::Error),
+        /// A member's data could not be read while it was written.
+        #[error("the data of the tar archive's member {name} could not be read")]
+        Data {
+            /// The member.
+            name: String,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// A member's data ended before its size.
+        #[error("the data of the tar archive's member {name} ended after {got} of its {size} bytes")]
+        Short {
+            /// The member.
+            name: String,
+            /// The size its header says.
+            size: u64,
+            /// What its data held.
+            got: u64,
+        },
+        /// A member ustar cannot hold, written as ustar.
+        #[error("the tar archive's member {name} has a {what} ustar cannot hold")]
+        Unholdable {
+            /// The member.
+            name: String,
+            /// What of it.
+            what: &'static str,
+        },
+        /// A kind of member a writer does not write.
+        #[error("the tar archive's member {name} is of a kind a writer does not write")]
+        Unwritable {
+            /// The member.
+            name: String,
+        },
+        /// A regular or contiguous file whose name ends in a slash, which GNU
+        /// tar and libarchive read as a directory and Go's `archive/tar` as a
+        /// file, and `atomos-archive-read`'s reader refuses.
+        #[error("the tar archive's member {name} is a file whose name ends in a slash")]
+        Slashed {
+            /// The member.
+            name: String,
+        },
+    }
 }
 
 /// What kind of file a member is, as its header's type flag says.

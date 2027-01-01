@@ -15,6 +15,8 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# Every refusal an error of the one form (§5d rule 22).
+atomos-error = { workspace = true }
 # A content's bytes written as the rule language's hexadecimal runs by the
 # one hexadecimal codec (decision 0053).
 atomos-hexadecimal = { workspace = true }
@@ -24,8 +26,6 @@ atomos-ip-address = { workspace = true }
 # A refusal's place, line and column, in the one place type every reader
 # of a text format names (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
-# Every refusal an error of the one form (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The vendored ET Open archive's gzip, unpacked by the one bounded decoder
@@ -38,8 +38,6 @@ atomos-archive-methods = { workspace = true }
 atomos-archive-read = { workspace = true }
 # The archive held to its pinned SHA-256 (decision 0074).
 atomos-cryptography = { workspace = true }
-# A test's failure said whole, as every crate says an error (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
