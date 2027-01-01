@@ -13,12 +13,14 @@
 //! thing, so that a client changing its title every frame holds one change,
 //! not one a frame; the glue takes them after each dispatch, input and
 //! frame ([`Desktop::tell_shell`]) into the protocol's state, and the
-//! protocol tells each
-//! component what changed as its connection takes it, in pieces
-//! (`atomos_wayland::shell`). A component that binds while none is bound is
-//! told the whole state ([`Desktop::whole_shell_state`]); from then on the
-//! changes are recorded, until the last is gone. A window is numbered when
-//! it is shown, from 1, and no number is held by two windows at once.
+//! protocol tells each component what changed as its connection takes it,
+//! in pieces (`atomos_wayland::shell`). A component that binds while none
+//! is bound is told the whole state ([`Desktop::whole_shell_state`]); from
+//! then on the changes are recorded, until the last is gone. Behind the
+//! lock the components are told nothing -- no window, no title, no focus
+//! --, and at the unlock the state as it stands then, once. A window is
+//! numbered when it is shown, from 1, and no number is held by two windows
+//! at once.
 //!
 //! The shell's own windows are the toplevels of its components'
 //! connections, each placed by the part its connection's role plays
@@ -532,11 +534,13 @@ impl Desktop {
 
 impl Desktop {
     /// Takes the changes since the last call into the protocol's state, and
-    /// tells each bound
-    /// component its next piece of what it has still to be told, as much
-    /// as its client takes now by `room`'s bytes (`ShellState::tell`);
-    /// nothing while none is bound, so that the changes recorded for
-    /// another reader stay its own.
+    /// tells each bound component its next piece of what it has still to be
+    /// told, as much as its client takes now by `room`'s bytes
+    /// (`ShellState::tell`); nothing while none is bound, so that the
+    /// changes recorded for another reader stay its own. Behind the lock
+    /// nothing is told (`shell_withheld`): the changes are taken all the
+    /// same, the newest state of each alone, and told once the session
+    /// unlocks.
     pub fn tell_shell(&mut self, room: impl FnMut(&ClientId) -> usize) {
         self.tell_close_dialog();
         if !self.shell.is_bound() {
@@ -544,13 +548,36 @@ impl Desktop {
         }
         let changes = self.take_shell_changes();
         self.tell_changes(changes);
-        self.shell.tell(room);
+        if !self.shell_withheld() {
+            self.shell.tell(room);
+        }
+    }
+
+    /// Whether the shell's components are told nothing now: while the session
+    /// is locked, as nothing of the desktop shows (D-20261231-2118-6, roadmap
+    /// M22.819). No window, title or focus, nor anything else of the
+    /// protocol, reaches them -- the top bar, the overview, the switcher and
+    /// the close dialog, the only roles shown it, none of which is drawn
+    /// behind the lock. The lock screen, whose role holds the session lock's
+    /// global alone (`atomos_wayland::access`), reads `ext_session_lock_v1`,
+    /// the seat and the core globals, none of them withheld. What changes
+    /// meanwhile waits in the protocol's state, as for a component that reads
+    /// slowly, its newest state alone: no more than the state's windows and
+    /// those a component knew; at the unlock each component is told it once,
+    /// as it stands then.
+    fn shell_withheld(&self) -> bool {
+        self.is_locked()
     }
 
     /// The clients of the components that have something still to be
-    /// told: the connections whose room the session awaits.
+    /// told: the connections whose room the session awaits; none while
+    /// they are told nothing (`shell_withheld`), so that the loop is not
+    /// woken by the room of a connection it tells nothing.
     #[must_use]
     pub fn shell_waiting(&self) -> Vec<ClientId> {
+        if self.shell_withheld() {
+            return Vec::new();
+        }
         self.shell.waiting()
     }
 

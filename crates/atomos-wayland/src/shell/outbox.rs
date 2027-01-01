@@ -10,14 +10,17 @@
 //! switcher, the close dialog, the captions wanted -- is marked stale in
 //! every component's outbox, and once a component's connection has room,
 //! the next piece tells it the newest state of what is stale, in one order:
-//! the windows by number, then the six values. What a component has
-//! not read yet is never queued, so a component that reads slowly costs
-//! the compositor what the state holds and no more, however much changed:
-//! a window whose title changed a thousand times while it waited is told
-//! once, as it is then. Mosh's State Synchronization Protocol (Winstein and
-//! Balakrishnan, USENIX ATC 2012) keeps a terminal's screen so over a slow
-//! network: the newest state, sent as the reader can take it, never the
-//! frames between.
+//! the windows by number, then the six values. What a component has not
+//! read yet is never queued, so a component that reads slowly, or is told
+//! nothing for hours -- every component while the session is locked --,
+//! costs the compositor what the state holds and no more, however much
+//! changed: a window whose title changed a thousand times while it waited
+//! is told once, as it is then, and a window shown and gone again while it
+//! waited, which it never knew, leaves nothing to tell ([`Outbox::closed`]),
+//! so that the windows stale are only the state's and those it knows.
+//! Mosh's State Synchronization Protocol (Winstein and Balakrishnan, USENIX
+//! ATC 2012) keeps a terminal's screen so over a slow network: the newest
+//! state, sent as the reader can take it, never the frames between.
 //!
 //! One pass over the stale -- windows, values -- may take several pieces,
 //! each [`super::PIECE_BYTES`] at the most. A component bound is told the
@@ -80,7 +83,8 @@ impl State {
 /// One thing of the state that changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Changed {
-    /// The window of this number: shown, changed or gone.
+    /// The window of this number: shown or changed; its going is
+    /// [`Outbox::closed`].
     Window(u32),
     /// The workspaces.
     Workspaces,
@@ -193,6 +197,17 @@ impl Outbox {
             Changed::Switcher => stale.values[3] = true,
             Changed::CloseDialog => stale.values[4] = true,
             Changed::Captions => stale.values[5] = true,
+        }
+    }
+
+    /// The window numbered `window` is gone from the state: stale where
+    /// the component knows it, to be told closed; where it never knew it,
+    /// nothing is left to tell of it, and it is stale no more.
+    pub(super) fn closed(&mut self, window: u32) {
+        if self.windows.contains(&window) {
+            self.stale.windows.insert(window);
+        } else {
+            self.stale.windows.remove(&window);
         }
     }
 
@@ -632,7 +647,7 @@ mod tests {
             "window 2 and done"
         );
         state.windows.remove(&1);
-        outbox.stale(Changed::Window(1));
+        outbox.closed(1);
         assert_eq!(
             lines(&outbox.piece(&state, usize::MAX)),
             ["window 3 \"org.example.App\" \"y\" 0", "done"]
@@ -658,6 +673,35 @@ mod tests {
             ]
         );
         assert_eq!(lines(&outbox.piece(&state, budget)), ["overview 1", "done"]);
+        assert!(!outbox.is_waiting());
+    }
+
+    /// Verifies: R22.36. Technique: state-transition. Oracle: specification.
+    ///
+    /// A component that reads nothing -- every component behind the lock
+    /// -- while a window is shown and gone again unread, a thousand times,
+    /// then a window it knows gone: what is stale is the window it knows
+    /// alone, and all it is told is that window's close.
+    #[test]
+    fn a_component_that_reads_nothing_holds_no_window_it_never_knew() {
+        let mut state = State::new();
+        state.windows.insert(1, titled("known"));
+        let mut outbox = Outbox::whole(&state);
+        let _whole = outbox.piece(&state, usize::MAX);
+        for window in 2..=1001 {
+            state.windows.insert(window, titled("unread"));
+            outbox.stale(Changed::Window(window));
+            state.windows.remove(&window);
+            outbox.closed(window);
+        }
+        assert!(!outbox.is_waiting());
+        state.windows.remove(&1);
+        outbox.closed(1);
+        assert_eq!(outbox.stale.windows, BTreeSet::from([1]));
+        assert_eq!(
+            lines(&outbox.piece(&state, usize::MAX)),
+            ["closed 1", "done"]
+        );
         assert!(!outbox.is_waiting());
     }
 
@@ -909,7 +953,7 @@ mod tests {
                 }
                 Step::Closed(window) => {
                     if state.windows.remove(&window).is_some() {
-                        outbox.stale(Changed::Window(window));
+                        outbox.closed(window);
                     }
                 }
                 Step::Focus(window) => {
@@ -960,6 +1004,11 @@ mod tests {
                 prop_assert!(
                     outbox.windows.contains(window) || outbox.stale.windows.contains(window)
                 );
+            }
+            // Bounded: every window stale is the state's, or one the
+            // component knows, to be told closed.
+            for window in &outbox.stale.windows {
+                prop_assert!(state.windows.contains_key(window) || outbox.windows.contains(window));
             }
             Ok(())
         }

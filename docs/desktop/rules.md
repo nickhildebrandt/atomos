@@ -3347,11 +3347,20 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   and the lock role is granted only in the train that carries the dialog
   too, so that no image locks without its unlock. While any hold is
   there the session is locked to the compositor's policy and to logind:
-  `LockedHint` stays true until the last hold is gone.
+  `LockedHint` stays true until the last hold is gone. *Amended
+  2027-01-01 (D-20261231-2118-6, the coordinator's ruling of 2026-12-31;
+  block lockedshelltitles):* while locked the shell's components are
+  told nothing of the desktop over `atomos_desktop_shell_v1` -- no window
+  shown or gone, no title, no focus, nothing else the protocol carries
+  --, so that the lock hides what is open from the shell's processes
+  too; at the unlock each is told the desktop as it stands then, once,
+  its newest state alone. The lock screen is not shown that protocol: it
+  reads the session lock's global, the seat and the core globals, none of
+  them withheld.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); M22.11; M22.16; M22.109 | in force; not met until M22.11 | security.confidentiality | critical | test: state-transition, decision-table, fault-injection |
+  | [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); M22.11; M22.16; M22.109; M22.819 | in force; not met until M22.11 | security.confidentiality | critical | test: state-transition, decision-table, fault-injection |
 - **R22.37** The compositor never stores selection contents; capture always
   shows its indicator; trusted surfaces are excluded from every capture;
   password, PIN and sensitive fields never reach the input method (SE-25

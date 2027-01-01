@@ -18,6 +18,8 @@ mod bar;
 mod common;
 #[path = "shell/dock.rs"]
 mod dock;
+#[path = "shell/locked.rs"]
+mod locked;
 #[path = "shell/ready.rs"]
 mod ready;
 #[path = "shell/searched.rs"]
