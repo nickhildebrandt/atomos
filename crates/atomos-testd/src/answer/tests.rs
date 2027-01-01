@@ -1829,6 +1829,7 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "bogon-refused",
         "dhcp-flood-withstood",
         "dhcp-alone",
+        "dhcp-given-back",
         "reflected",
         "reflected-under-flood",
         "answered-afar",

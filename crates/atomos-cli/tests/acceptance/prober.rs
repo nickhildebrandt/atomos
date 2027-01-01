@@ -418,6 +418,7 @@ pub(crate) fn the_prober_asked_every_one(
                     | Check::AnswersFor { .. }
                     | Check::DhcpFloodWithstood { .. }
                     | Check::DhcpAlone { .. }
+                    | Check::DhcpGivenBack { .. }
                     | Check::Reflected { .. }
                     | Check::ReflectedUnderFlood { .. }
             )

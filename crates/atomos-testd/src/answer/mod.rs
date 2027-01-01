@@ -889,6 +889,17 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said,
     )))
 }
 
+/// Why DHCP's kinds are asked elsewhere: an address is handed to a client on
+/// a network as it asks for one, a flood of made-up clients is sent there as
+/// an attacker sends it and what it is answered counted, a host on a VLAN
+/// asks as it asks its own server, and a client gives its address back as
+/// it leaves -- what answers is heard on the wire.
+const ASKED_OF_DHCP: &str = "an address is handed to a client on a network as it asks for one, a \
+                             flood of made-up clients is sent there as an attacker sends it and \
+                             what it is answered counted, a host on a VLAN asks as it asks its \
+                             own server, and a client gives its address back as it leaves, what \
+                             answers heard on the wire";
+
 /// What a machine cannot ask about itself.
 ///
 /// Each of these is a real claim and each is checked by something that is not
@@ -940,11 +951,9 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a clock served over NTS is asked as a client on a network asks it, its certificate \
              trusted by roots the operator's devices hold and this machine does not",
         ),
-        "leased" | "not-leased" | "dhcp-flood-withstood" | "dhcp-alone" => Answer::Elsewhere(
-            "an address is handed to a client on a network as it asks for one, a flood of made-up \
-             clients is sent there as an attacker sends it and what it is answered counted, and a \
-             host on a VLAN asks as it asks its own server, what answers heard on the wire",
-        ),
+        "leased" | "not-leased" | "dhcp-flood-withstood" | "dhcp-alone" | "dhcp-given-back" => {
+            Answer::Elsewhere(ASKED_OF_DHCP)
+        }
         "reflected" | "reflected-under-flood" => Answer::Elsewhere(
             "what the reflector passes is announced by a device on one network and heard by a \
              client on another, as they meet, and not read from the reflector's table",

@@ -171,6 +171,60 @@ pub(crate) fn request(
     )
 }
 
+/// A DHCP client's release from `hardware` of the address `leased` it was
+/// acknowledged by the server `server`, whose card is `server_hardware`:
+/// sent as a client in BOUND sends it (RFC 2131, 4.4.6), by unicast to the
+/// server, from the address it gives back, which it names as its own
+/// (`ciaddr`), with the server's identifier and nothing it asks for.
+#[must_use]
+pub(crate) fn release(
+    (hardware, server_hardware): (Address, Address),
+    xid: u32,
+    (leased, server): (Ipv4Addr, Ipv4Addr),
+) -> Vec<u8> {
+    datagram(
+        (server_hardware, hardware),
+        (leased, server),
+        (CLIENT_PORT, SERVER_PORT),
+        &release_message(hardware, xid, (leased, server)),
+    )
+}
+
+/// The DHCP message of a release from `hardware` of `leased`, to the server
+/// `server` ([`release`]): what a client sends in its datagram.
+#[must_use]
+pub(crate) fn release_message(
+    hardware: Address,
+    xid: u32,
+    (leased, server): (Ipv4Addr, Ipv4Addr),
+) -> Vec<u8> {
+    let mut message = Message::new(Kind::Release, xid, HardwareAddress(hardware));
+    message.client_address = leased;
+    message
+        .options
+        .insert(option::SERVER_IDENTIFIER, server.octets().to_vec());
+    message.bytes()
+}
+
+/// A DHCP client's discovery from `hardware`, with the transaction `xid`,
+/// asking for the address `wanted` (option 50, RFC 2132 9.1): a server
+/// offers a free address a client asks for, so the offer says whether it
+/// is free -- and, a discovery alone, takes none.
+#[must_use]
+pub(crate) fn asking_for(hardware: Address, xid: u32, wanted: Ipv4Addr) -> Vec<u8> {
+    datagram(
+        (BROADCAST, hardware),
+        (Ipv4Addr::UNSPECIFIED, Ipv4Addr::BROADCAST),
+        (CLIENT_PORT, SERVER_PORT),
+        &client_message(
+            hardware,
+            xid,
+            Kind::Discover,
+            &[(option::REQUESTED_ADDRESS, wanted)],
+        ),
+    )
+}
+
 /// An ARP request from `hardware`, broadcast: the broadcast every host
 /// sends.
 #[must_use]
@@ -204,6 +258,9 @@ pub(crate) struct Answered {
     pub(crate) address: Ipv4Addr,
     /// The server's identifier (option 54), where it says one.
     pub(crate) server: Option<Ipv4Addr>,
+    /// The hardware address it was sent from: the server's card, which a
+    /// client's release is sent to.
+    pub(crate) from: Address,
 }
 
 /// A DHCP server's answer, where `frame` is one: an IPv4 datagram in an
@@ -231,6 +288,7 @@ pub(crate) fn answered(frame: &[u8]) -> Option<Answered> {
         kind: message.kind,
         address: message.your_address,
         server: message.options.server_identifier().and_then(Result::ok),
+        from: frame.source,
     })
 }
 
@@ -444,9 +502,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ACK, Answered, BROADCAST, MACHINE, SYN, announcement, answered, arp_request, claiming,
-        discovery, from_port, hardware_length, headed, ipv4, made_up, request, segment, sent_from,
-        serviced, tagged, to_a_client, to_a_server, to_port, unicast_discovery,
+        ACK, Answered, BROADCAST, MACHINE, SYN, announcement, answered, arp_request, asking_for,
+        claiming, discovery, from_port, hardware_length, headed, ipv4, made_up, release, request,
+        segment, sent_from, serviced, tagged, to_a_client, to_a_server, to_port, unicast_discovery,
     };
 
     /// The transaction of the offer `frame` is, where it is one.
@@ -695,6 +753,38 @@ mod tests {
     }
 
     #[test]
+    fn a_release_is_unicast_from_the_address_given_back_and_names_it_and_its_server() {
+        // Oracle: RFC 2131, 4.4.6 and table 5 -- a DHCPRELEASE carries the
+        // client's address in `ciaddr`, the server's identifier, and no
+        // address asked for; a client in BOUND unicasts it to the server.
+        let hardware = [0x02, 1, 2, 3, 4, 5];
+        let server_hardware = [0x52, 0x54, 0, 0xa1, 0, 2];
+        let leased = Ipv4Addr::new(10, 30, 0, 100);
+        let server = Ipv4Addr::new(10, 30, 0, 1);
+        let frame = release((hardware, server_hardware), 9, (leased, server));
+        assert_eq!(&frame[..6], &server_hardware);
+        assert_eq!(&frame[6..12], &hardware);
+        assert_eq!(&frame[26..34], &[10, 30, 0, 100, 10, 30, 0, 1]);
+        assert!(to_a_server(&frame));
+        // Op, the broadcast bit unset, `ciaddr` the address given back.
+        assert_eq!(frame[42], 1);
+        assert_eq!(&frame[42 + 10..42 + 12], &[0, 0]);
+        assert_eq!(&frame[42 + 12..42 + 16], &[10, 30, 0, 100]);
+        let options = &frame[42 + 240..];
+        assert_eq!(&options[..10], &[53, 1, 7, 54, 4, 10, 30, 0, 1, 255]);
+        // A discovery asking for the address given back: broadcast, from
+        // nothing, the address asked for by option 50.
+        let asked = asking_for(hardware, 11, leased);
+        assert_eq!(&asked[..6], &BROADCAST);
+        assert_eq!(&asked[26..34], &[0, 0, 0, 0, 255, 255, 255, 255]);
+        assert!(to_a_server(&asked));
+        assert_eq!(
+            &asked[42 + 240..42 + 250],
+            &[53, 1, 1, 50, 4, 10, 30, 0, 100, 255]
+        );
+    }
+
+    #[test]
     fn an_answer_is_read_by_its_transaction_client_type_address_and_server() {
         let mut ack = request(
             [0x02; 6],
@@ -713,6 +803,8 @@ mod tests {
                 kind: Kind::Ack,
                 address: Ipv4Addr::new(10, 30, 0, 100),
                 server: Some(Ipv4Addr::new(10, 30, 0, 1)),
+                // The card it came from: here the request's sender's.
+                from: [0x02; 6],
             })
         );
         assert_eq!(offer_of(&ack), None);

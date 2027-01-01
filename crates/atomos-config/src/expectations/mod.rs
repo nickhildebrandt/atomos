@@ -117,9 +117,9 @@ pub use links::BEYOND as LINK_BEYOND;
 pub use memory::{HUGE_PAGES_ASKED, HUGE_PAGES_IN_FORCE, HUGE_PAGES_SETTING, MEMORY_COMMAND_LINE};
 pub use networks::{
     ASKING, Asking, DIALS_WITH_ITS_PASSWORD, DISPATCHER, DISPATCHER_BUS_NAME,
-    DISPATCHER_NOT_UNPACKED, HELD, KEA_SOCKETS, KEA_SUBNETS, LEASE_NAMES, NAMES_RELOADED,
-    NEVER_GIVEN, PUBLISHED, RELOADED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit,
-    lease_names_file,
+    DISPATCHER_NOT_UNPACKED, HELD, KEA_AUTHORITATIVE, KEA_SOCKETS, KEA_SUBNETS, LEASE_NAMES,
+    NAMES_RELOADED, NEVER_GIVEN, PUBLISHED, RELOADED, kea_configuration, kea_interfaces,
+    kea_subnet_file, kea_unit, lease_names_file,
 };
 pub use origin::{Origin, Unsaid};
 pub use power::POWER_SOCKET;
@@ -767,6 +767,18 @@ pub enum Check {
         from: String,
         /// The network arriving untagged on the same port, which Kea serves.
         served: String,
+    },
+    /// An address given back to the DHCP server of `network` is free
+    /// again: a client there leased an address gives it back as a client
+    /// in BOUND does -- a release unicast from the address to its server
+    /// (RFC 2131, 4.4.6) -- and another client asking for that very
+    /// address by a discovery alone, which takes none, is offered it. A
+    /// release the server does not hear or does not act on leaves the
+    /// address taken until its lease ends, twelve hours on, and a pool
+    /// that fills with them turns new clients away.
+    DhcpGivenBack {
+        /// The network the client asks on, which Kea serves.
+        network: String,
     },
     /// What a device on `announcer` announces of itself by `protocol`
     /// reaches the clients of `listener` through the machine's reflector

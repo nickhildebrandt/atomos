@@ -105,6 +105,7 @@ mod io_uring;
 mod iommu;
 mod isolation;
 mod journal;
+mod leases;
 mod manager;
 mod mapping;
 mod measured;

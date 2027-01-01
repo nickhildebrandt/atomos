@@ -47,18 +47,28 @@ pub(crate) enum Card {
     /// carries untagged (`ingress:dhcp_alone/<network>/<vlan>`,
     /// `dhcp-alone`).
     Tagged,
+    /// The client that asks, after a flood, for each address the flood's
+    /// clients gave back, whether it is free again: by a discovery alone,
+    /// which takes none.
+    Checker,
+    /// The client that is leased an address and gives it back, which
+    /// [`Card::Checker`] then asks for (`ingress:dhcp_given_back/<network>`,
+    /// `dhcp-given-back`).
+    GivingBack,
 }
 
 impl Card {
     /// Every card, each once: the table's, which its test holds.
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Known(Flood::MadeUp),
         Self::Known(Flood::SpoofedSource),
         Self::Known(Flood::DoubleTagged),
         Self::Another,
         Self::Concentrator,
         Self::Tagged,
+        Self::Checker,
+        Self::GivingBack,
     ];
 
     /// Its hardware address: locally administered (IEEE 802, the second
@@ -71,6 +81,8 @@ impl Card {
             Self::Another => [0x02, 0, 0, 0, 0x7e, 0x01],
             Self::Concentrator => [0x02, 0, 0, 0, 0, 0x0a],
             Self::Tagged => [0x02, 0, 0, 0, 0xa1, 0x01],
+            Self::Checker => [0x02, 0, 0, 0, 0xa9, 0x01],
+            Self::GivingBack => [0x02, 0, 0, 0, 0xa9, 0x02],
         }
     }
 
@@ -95,13 +107,24 @@ pub(crate) fn newcomer(drawn: [u8; 2]) -> [u8; 6] {
     [0x02, 0, 0, 0xa7, drawn[0], drawn[1]]
 }
 
+/// Whether `hardware` is a client's the prober makes on a machine's wire:
+/// a fixed one ([`Card`], the name claims' clients), a new client after a
+/// flood ([`newcomer`]) -- all `02:00:00` before their last three bytes --
+/// or a flood's made-up client ([`flooder`]): `a7` in its third byte, its
+/// first locally administered and no group's. Never a machine's card,
+/// which QEMU numbers `52:54:00`: a client machine a test joins to a
+/// network is none of the prober's.
+pub(crate) fn of_the_prober(hardware: [u8; 6]) -> bool {
+    hardware[..3] == [0x02, 0, 0] || (hardware[2] == 0xa7 && hardware[0] & 0x03 == 0x02)
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
     use proptest::prelude::*;
 
-    use super::{Card, flooder, newcomer};
+    use super::{Card, flooder, newcomer, of_the_prober};
     use crate::probe::starvation::Flood;
 
     /// Every fixed address the prober puts on a wire, by its user: the
@@ -176,6 +199,25 @@ mod tests {
         );
     }
 
+    /// Verifies: every fixed address of the prober's is its client's, and
+    /// a machine's card -- QEMU's numbering, another vendor's -- is none.
+    /// Technique: the table, and examples of machines' cards. Oracle: the
+    /// families' rule in the module's head.
+    #[test]
+    fn the_prober_s_clients_are_told_from_a_machine_s_cards() {
+        for (user, fixed) in table() {
+            assert!(of_the_prober(fixed), "{user}");
+        }
+        for card in [
+            [0x52, 0x54, 0, 0x12, 0x34, 0x56],
+            [0x52, 0x54, 0, 0xa7, 0, 1],
+            [0x00, 0x1b, 0xa7, 0, 0, 1],
+            [0x03, 0, 0xa7, 0, 0, 1],
+        ] {
+            assert!(!of_the_prober(card), "{card:02x?}");
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
@@ -189,6 +231,7 @@ mod tests {
             prop_assert_eq!(flood[0] & 0x03, 0x02);
             prop_assert_eq!(&new[..4], &[0x02, 0, 0, 0xa7]);
             prop_assert_ne!(flood, new);
+            prop_assert!(of_the_prober(flood) && of_the_prober(new));
             for (user, fixed) in table() {
                 prop_assert_ne!(fixed, flood, "{}", user);
                 prop_assert_ne!(fixed, new, "{}", user);

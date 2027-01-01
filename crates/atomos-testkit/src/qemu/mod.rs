@@ -25,6 +25,11 @@
 //! is stopped ([`refused_nothing`]) -- or, where a test names it, whose
 //! journal does ([`Machine::judged_by_its_journal`]) -- so that no test
 //! boots a machine unjudged.
+//!
+//! So, at its end, are the leases the prober's clients held round by round,
+//! which its daemon says: a network that holds more in a later round than
+//! in the second fails its test, by its name, the round and both counts
+//! ([`leases`]).
 
 mod refusals;
 mod workspaces;
@@ -40,6 +45,8 @@ mod appended;
 mod power_cut;
 
 mod said;
+
+mod leases;
 
 pub mod probe_data;
 
@@ -1524,18 +1531,22 @@ impl Drop for Machine {
         // beside it the daemon's transcript, which says the records it
         // passed over: its whole records, as a running machine's are read
         // -- a record the stop cut short is no line of the daemon's.
-        if !std::thread::panicking()
-            && let Err(error) = judged_provoking(
-                self.records,
-                (
-                    whole_lines(&self.launched.said()),
-                    said::read(&self.transcript, false).as_str(),
-                ),
-                self.journal.file.as_deref(),
-                (self.provoked, &self.excused),
-            )
-        {
+        if std::thread::panicking() {
+            return;
+        }
+        let transcript = said::read(&self.transcript, false);
+        if let Err(error) = judged_provoking(
+            self.records,
+            (whole_lines(&self.launched.said()), transcript.as_str()),
+            self.journal.file.as_deref(),
+            (self.provoked, &self.excused),
+        ) {
             panic!("{}", atomos_error::said(&error));
+        }
+        // And the leases each network's Kea held, round by round: a pool
+        // that grows fills ([`leases`]).
+        if let Err(filling) = leases::judged(transcript.as_str()) {
+            panic!("{}", atomos_error::said(&filling));
         }
     }
 }

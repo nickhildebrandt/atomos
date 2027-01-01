@@ -759,6 +759,9 @@ fn check(check: &Check) -> Vec<String> {
             two("dhcp-flood-withstood", network, flood.written())
         }
         Check::DhcpAlone { from, served } => two("dhcp-alone", from, served),
+        Check::DhcpGivenBack { network } => {
+            vec!["dhcp-given-back".to_owned(), network.clone()]
+        }
         // What is announced, `-` where nothing is: never a port, so that
         // no announcement is read as none.
         Check::Reflected {

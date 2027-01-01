@@ -3,14 +3,48 @@
 //! A name's claims, asked as a client the machine hands addresses to: a
 //! name the router never gives (`name-refused`), one the first client to
 //! ask for it holds (`name-held`), and one a client keeps while the machine
-//! reloads its resolver (`names-reloaded`) -- each read from its line and
-//! asked from the namespace of the prober's wire on the network it names.
+//! reloads its resolver (`names-reloaded`) -- and an address given back
+//! free again (`dhcp-given-back`), each read from its line and asked from
+//! the namespace of the prober's wire on the network it names.
 
 use std::net::Ipv4Addr;
 
-use super::dhcp::{Runner, Waiter, client, given_within, leased, name_refused};
+use super::dhcp::{
+    Runner, Waiter, client, given_back, given_within, lease_of, leased, left_nothing, name_refused,
+};
+use super::hardware::Card;
 use super::{Prober, Stand};
-use crate::answer::Answer;
+use crate::answer::{Answer, value};
+
+/// The name [`Card::GivingBack`] asks for with its lease: one no claim of a
+/// name asks about.
+const GIVING_BACK: &str = "atomos-given-back";
+
+/// Whether an address given back on the network in `namespace` is free
+/// again: a client of [`Card::GivingBack`]'s address, made afresh, is
+/// leased one, gives it back as a client in BOUND does -- by unicast from
+/// the address to the server that handed it -- and the server, asked for
+/// the very address by a discovery alone, offers it ([`given_back`]); the
+/// client is taken away whatever came of it. Where it held, the address
+/// and its server are its raw answer; a client handed no address is not
+/// asked.
+fn freed(namespace: &str, runner: Runner<'_>) -> Answer {
+    let hardware = Card::GivingBack.written();
+    let (client, made) = client(namespace, &hardware, runner);
+    let (address, server) = match made.and_then(|()| lease_of(&client, GIVING_BACK, runner)) {
+        Ok(lease) => lease,
+        Err(why) => {
+            left_nothing(namespace, &client, runner);
+            return Answer::Failed(format!("not asked: {why}"));
+        }
+    };
+    match given_back(namespace, (&client, &hardware), (address, server), runner) {
+        Ok(()) => Answer::Ok(value(format!(
+            "{address}, given back to {server}, is offered again"
+        ))),
+        Err(why) => Answer::Failed(why),
+    }
+}
 
 /// Whether a client asking DHCP for `name` -- its first label -- on the
 /// network in `namespace`, whose resolver is at `resolver`, from the
@@ -44,9 +78,10 @@ fn name_kept(
 
 impl Prober {
     /// The answer to a name's claim -- `name-refused`, `name-held` or
-    /// `names-reloaded` -- read from its `kind` and `fields` and asked on
-    /// its network as a client the machine hands addresses to there, by
-    /// `doing`: or none where they are none of its lines.
+    /// `names-reloaded` -- or to `dhcp-given-back`, read from its `kind` and
+    /// `fields` and asked on its network as a client the machine hands
+    /// addresses to there, by `doing`: or none where they are none of its
+    /// lines.
     pub(super) fn name_asked(
         &self,
         kind: &str,
@@ -62,6 +97,9 @@ impl Prober {
             }
             ("names-reloaded", [network, name, asking]) => {
                 self.as_a_client(network, |at| name_kept(at, name, asking, doing))
+            }
+            ("dhcp-given-back", [network]) => {
+                self.as_a_client(network, |(namespace, _)| freed(namespace, doing.0))
             }
             _ => return None,
         })
@@ -179,6 +217,93 @@ mod tests {
         assert!(waited.is_empty(), "{waited:?}");
     }
 
+    /// Verifies: `dhcp-given-back` -- a client is leased an address, gives it
+    /// back to the server that handed it, and the server offers it again to
+    /// a discovery asking for it; the client taken away whatever came of it.
+    /// Technique: partition -- offered again, another address offered in
+    /// its place, nothing offered, a client handed no address. Oracle: RFC
+    /// 2131, 4.4.6, and docs/boot/testd.md, the kind's line.
+    #[test]
+    fn an_address_given_back_holds_where_it_is_offered_again_and_fails_where_it_is_not() {
+        let program = crate::probe::itself().expect("the test's own program");
+        let bound = format!("{}/bound", crate::probe::RUN);
+        let asked = |world: &World| super::freed("probe1", &|argv: &[&str]| world.run(argv));
+        let world = World::new(Vec::new());
+        assert_eq!(
+            asked(&world),
+            Answer::Ok(value(
+                "192.0.2.151, given back to 192.0.2.1, is offered again"
+            ))
+        );
+        let taken_away = [
+            "ip -n probe1-ask02000000a902 link del wire".to_owned(),
+            "ip netns del probe1-ask02000000a902".to_owned(),
+            "ip -n probe1 link del ask02000000a902".to_owned(),
+        ];
+        let expected: Vec<String> = taken_away
+            .iter()
+            .cloned()
+            .chain([
+                "ip netns add probe1-ask02000000a902".to_owned(),
+                "ip -n probe1 link add link wire name ask02000000a902 address 02:00:00:00:a9:02 \
+                 type macvlan mode bridge"
+                    .to_owned(),
+                "ip -n probe1 link set ask02000000a902 netns probe1-ask02000000a902".to_owned(),
+                "ip -n probe1-ask02000000a902 link set ask02000000a902 name wire".to_owned(),
+                "ip -n probe1-ask02000000a902 link set wire up".to_owned(),
+                format!(
+                    "ip netns exec probe1-ask02000000a902 busybox udhcpc -i wire -n -q -f -a450 \
+                     -A 10 -t 3 -T 2 -x hostname:atomos-given-back -s {bound}"
+                ),
+                "ip -n probe1-ask02000000a902 -4 -o address show dev wire".to_owned(),
+                format!(
+                    "ip netns exec probe1-ask02000000a902 {program} give-back 02:00:00:00:a9:02 \
+                     192.0.2.151 192.0.2.1"
+                ),
+            ])
+            .chain(taken_away.iter().cloned())
+            .collect();
+        assert_eq!(world.asked(), expected);
+        // Another address offered in its place, or none: the release was
+        // not heard, or not acted on.
+        for (said, why) in [
+            (
+                "offered 192.0.2.160\n",
+                "02:00:00:00:a9:02 gave 192.0.2.151 back to 192.0.2.1, which offered \
+                 192.0.2.160 in its place",
+            ),
+            (
+                "unoffered\n",
+                "02:00:00:00:a9:02 gave 192.0.2.151 back to 192.0.2.1, which offered nothing \
+                 for it",
+            ),
+        ] {
+            let mut world = World::new(Vec::new());
+            world.giving_back = Some(said);
+            assert_eq!(asked(&world), Answer::Failed(why.to_owned()));
+        }
+        // Handed no address: not asked, and the client taken away.
+        let mut world = World::new(Vec::new());
+        world.refusing = Some("udhcpc -i wire");
+        assert!(
+            matches!(
+                &asked(&world),
+                Answer::Failed(why) if why.starts_with("not asked: ip netns exec probe1-ask02000000a902")
+            ),
+            "{:?}",
+            world.asked()
+        );
+        assert_eq!(world.asked()[world.asked().len() - 3..], taken_away);
+        assert!(
+            !world
+                .asked()
+                .iter()
+                .any(|line| line.contains(" give-back ")),
+            "nothing given back: {:?}",
+            world.asked()
+        );
+    }
+
     #[test]
     fn each_name_s_claim_is_read_by_its_kind_and_asked_as_its_line_says() {
         // Requirement: networks:lease_name_never_given, lease_name_held and
@@ -214,6 +339,29 @@ mod tests {
              atomos-reloaded.example.org\n",
         );
         assert!(unread.is_empty(), "{unread:?}");
+        // An address given back, asked on its network as a client there;
+        // a line of another shape is none of these.
+        let world = World::new(Vec::new());
+        let doing: (super::Runner<'_>, super::Waiter<'_>) =
+            (&|argv: &[&str]| world.run(argv), &|_| {});
+        assert_eq!(
+            prober.name_asked("dhcp-given-back", &["private"], doing),
+            Some(Answer::Ok(value(
+                "192.0.2.151, given back to 192.0.2.1, is offered again"
+            )))
+        );
+        assert!(
+            world
+                .asked()
+                .iter()
+                .any(|line| line.starts_with("ip netns add probe0-ask02000000a902")),
+            "{:?}",
+            world.asked()
+        );
+        assert_eq!(
+            prober.name_asked("dhcp-given-back", &["private", "lan"], doing),
+            None
+        );
         // What the router's resolver answers each claim's questions with, in
         // turn, and what the claim comes to.
         let worlds: [(Vec<Vec<&'static str>>, Option<Answer>); 4] = [

@@ -847,6 +847,20 @@ pub(crate) fn hex(hardware: [u8; 6]) -> String {
     bytes.join(":")
 }
 
+/// A hardware address as people write one ([`hex`]) read back: six bytes
+/// in hexadecimal, two digits each, separated by colons -- none otherwise.
+pub(crate) fn hardware_of(written: &str) -> Option<[u8; 6]> {
+    let bytes: Vec<u8> = written
+        .split(':')
+        .map(|byte| {
+            (byte.len() == 2)
+                .then(|| u8::from_str_radix(byte, 16).ok())
+                .flatten()
+        })
+        .collect::<Option<_>>()?;
+    bytes.try_into().ok()
+}
+
 /// `xdp-verdicts`: every scenario's verdicts and records the program's,
 /// and what the flood made, what a frame costs and what a borrowed address
 /// costs its owner ([`borrowed`], its asking paced by `clock`) said beside.
@@ -1060,7 +1074,7 @@ mod tests {
 
     use super::{
         CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
-        hex, most_records, passing, program_shown, refusal_in, scenarios,
+        hardware_of, hex, most_records, passing, program_shown, refusal_in, scenarios,
     };
     use crate::answer::Answer;
     use crate::ingress::borrowed::tests::{counted, offsets};
@@ -1513,6 +1527,16 @@ mod tests {
             ))
         );
         assert_eq!(hex(CLIENT), "02:00:00:00:00:2a");
+        assert_eq!(hardware_of(&hex(CLIENT)), Some(CLIENT));
+        for unread in [
+            "02:00:00:00:00",
+            "02:00:00:00:00:2a:01",
+            "02:00:00:00:00:2",
+            "zz:00:00:00:00:2a",
+            "",
+        ] {
+            assert_eq!(hardware_of(unread), None, "{unread:?}");
+        }
         assert_eq!(
             most_records(Class::Broadcast, Duration::from_millis(500)),
             1_280

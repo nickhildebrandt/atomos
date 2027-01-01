@@ -95,6 +95,7 @@ static ROOT: Command = Command {
         &ASK_PAGE,
         &ASK_HTTPS,
         &ASK_FROM_VLAN,
+        &GIVE_BACK,
         &CARD_RETURNED,
         &XDP_CARRY,
         &GRANT_DEVICE,
@@ -1080,6 +1081,15 @@ pub static ASK_FROM_VLAN: Command = reading_itself(
      them, from the card that carries the port's untagged network, and says what answered.",
 );
 
+/// `give-back WORD...`.
+pub static GIVE_BACK: Command = reading_itself(
+    "give-back",
+    "Give a DHCP lease back and ask for it again",
+    "Gives a client's lease back to its server from the client's own address, as a client \
+     that leaves sends the release, then asks with a discovery alone whether the server offers \
+     the address again, and says what it offered.",
+);
+
 /// `card-returned WORD...`.
 pub static CARD_RETURNED: Command = reading_itself(
     "card-returned",
@@ -1566,6 +1576,10 @@ mod tests {
             &["ask-https"],
         ),
         (&["ask-from-vlan", "wire", "7"], &["ask-from-vlan"]),
+        (
+            &["give-back", "02:00:00:a7:5a:5a", "10.30.0.100", "10.30.0.1"],
+            &["give-back"],
+        ),
         (&["card-returned", "bond0"], &["card-returned"]),
         (&["xdp-carry", "7"], &["xdp-carry"]),
         (&["grant-device", "/dev/sdb", "-1"], &["grant-device"]),

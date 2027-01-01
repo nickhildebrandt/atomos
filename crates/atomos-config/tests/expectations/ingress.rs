@@ -238,6 +238,8 @@ fn the_program_is_claimed_on_every_interface_and_a_flood_where_it_limits_dhcp() 
             "ingress:dhcp_flood/lan",
             "ingress:dhcp_flood_spoofed_source/lan",
             "ingress:dhcp_flood_double_tagged/lan",
+            // An address given back, free again.
+            "ingress:dhcp_given_back/lan",
             // Each unit that holds the program kept on while the machine
             // runs (decision 0086 as amended 2026-12-24).
             "ingress:kept_on/atomos-ingress.service",
@@ -763,6 +765,139 @@ fn each_card_of_a_bond_is_measured_under_its_ceiling_and_runs_once() {
         .filter(|unit| unit.starts_with("atomos-ingress"))
         .collect();
     assert_eq!(running, ["atomos-ingress-clients.service"]);
+}
+
+/// Verifies: every network Kea serves behind the program is claimed to free
+/// an address given back, placed at its range and asked from the prober's
+/// wire there. Technique: example, the router of the ingress project and
+/// the trunks' router bound, against its `ingress:served` claims. Oracle:
+/// RFC 2131, 4.4.6 (a client's release frees its address), and the release
+/// tier's protection run of 2027-01-01, whose voice pool was full by its
+/// ninth round.
+#[test]
+fn every_served_network_is_claimed_to_free_an_address_given_back() {
+    let given_back_and_served = |claims: &[Expectation]| -> (Vec<String>, Vec<String>) {
+        let of = |prefix: &str| -> Vec<String> {
+            claims
+                .iter()
+                .filter_map(|claim| claim.id.strip_prefix(prefix).map(str::to_owned))
+                .collect()
+        };
+        (of("ingress:dhcp_given_back/"), of("ingress:served/"))
+    };
+    for claims in [
+        claims_on(PROJECT, ROUTER),
+        atomos_config::expectations::derive(&trunks_router(true)),
+    ] {
+        let (given_back, served) = given_back_and_served(&claims);
+        assert_ne!(served, Vec::<String>::new());
+        assert_eq!(given_back, served);
+    }
+    let claims = claims_on(PROJECT, ROUTER);
+    let lan = claim(&claims, "ingress:dhcp_given_back/lan");
+    assert_eq!(
+        lan.check,
+        Check::DhcpGivenBack {
+            network: "lan".to_owned()
+        }
+    );
+    assert_eq!(lan.level, Level::Four);
+    assert_eq!(lan.origin.field(), "networks.dhcp");
+}
+
+/// Verifies: the breaker of an address given back makes the network's Kea
+/// drop every release it hears, and its mend puts back what it changed.
+/// Technique: scenario, the breaker's own words run over a stand-in of the
+/// Kea's configuration -- its file and `/run` under a directory of the
+/// test's, `systemctl` a script that says what it was asked. Oracle: Kea
+/// 2.6's manual, 8.2.14 (a class named `DROP` drops its packets as they are
+/// read) and 8.2.1 (`pkt4.msgtype`, RFC 2132, 9.6: 7 is a release).
+#[test]
+fn an_address_given_back_is_broken_by_kea_dropping_each_release_and_mended_as_it_was() {
+    let claims = claims_on(PROJECT, ROUTER);
+    let Breaker::Commands { breaks, mends } =
+        &claim(&claims, "ingress:dhcp_given_back/lan").breaker
+    else {
+        panic!("a breaker of commands");
+    };
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let (kea, run, tools) = (at.join("kea"), at.join("run"), at.join("bin"));
+    for made in [&kea, &run, &tools] {
+        std::fs::create_dir(made).expect("a directory");
+    }
+    let asked = at.join("asked");
+    atomos_testkit::executable::write(
+        tools.join("systemctl"),
+        format!("#!/bin/sh\necho \"$*\" >> '{}'\n", asked.display()),
+        0o755,
+    );
+    let ran = |script: &str| {
+        let stood_in = script
+            .replace("/etc/kea/", &format!("{}/", kea.display()))
+            .replace("/run/", &format!("{}/", run.display()));
+        let out = atomos_testkit::run::command("sh")
+            .args(["-ec", &stood_in])
+            .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+            .output()
+            .expect("sh runs");
+        assert!(
+            out.status.success(),
+            "{script}\n{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    };
+    // Its lines as the network's Kea is configured, the one the break
+    // edits among them.
+    let written = format!(
+        "{{\n\"Dhcp4\": {{\n    \"valid-lifetime\": 43200,\n    {}\n    \"subnet4\": [ ]\n}}\n}}\n",
+        atomos_config::expectations::KEA_AUTHORITATIVE
+    );
+    let configuration = kea.join("kea-dhcp4-lan.conf");
+    std::fs::write(&configuration, &written).expect("the configuration");
+    ran(breaks);
+    let broken = std::fs::read_to_string(&configuration).expect("the configuration");
+    assert_eq!(
+        broken,
+        written.replace(
+            "    \"authoritative\": true,",
+            "    \"client-classes\": [ { \"name\": \"DROP\", \"test\": \"pkt4.msgtype == 7\" } ], \
+             \"authoritative\": true,"
+        )
+    );
+    ran(mends);
+    assert_eq!(
+        std::fs::read_to_string(&configuration).expect("the configuration"),
+        written
+    );
+    assert_eq!(
+        std::fs::read_dir(&run).expect("/run").count(),
+        0,
+        "nothing left under /run"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&asked).expect("systemctl asked"),
+        "try-restart atomos-kea@lan.service\ntry-restart atomos-kea@lan.service\n"
+    );
+    // A configuration without the line refuses the break, and changes
+    // nothing that runs.
+    std::fs::write(&configuration, "{}\n").expect("the configuration");
+    let stood_in = breaks
+        .replace("/etc/kea/", &format!("{}/", kea.display()))
+        .replace("/run/", &format!("{}/", run.display()));
+    let refused = atomos_testkit::run::command("sh")
+        .args(["-ec", &stood_in])
+        .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+        .output()
+        .expect("sh runs");
+    assert!(!refused.status.success());
+    assert_eq!(
+        std::fs::read_to_string(&asked)
+            .expect("systemctl asked")
+            .lines()
+            .count(),
+        2
+    );
 }
 
 #[test]
@@ -1324,7 +1459,8 @@ fn a_machine_that_serves_one_network_is_claimed_no_restart_of_its_kea() {
             "ingress:dhcp_held_back/lan",
             "ingress:dhcp_flood/lan",
             "ingress:dhcp_flood_spoofed_source/lan",
-            "ingress:dhcp_flood_double_tagged/lan"
+            "ingress:dhcp_flood_double_tagged/lan",
+            "ingress:dhcp_given_back/lan"
         ]
     );
 }

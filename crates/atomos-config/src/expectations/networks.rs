@@ -1985,6 +1985,12 @@ pub fn kea_configuration(network: &str) -> String {
 pub const KEA_SOCKETS: &str =
     "\"service-sockets-require-all\": true, \"service-sockets-max-retries\": 0";
 
+/// What [`kea_configuration`]'s file says of its server being the one of
+/// its network, a line of its own: where the breaker of
+/// `ingress:dhcp_given_back/<network>` puts the class that drops every
+/// release before it, and holds its edit to it.
+pub const KEA_AUTHORITATIVE: &str = "\"authoritative\": true,";
+
 /// How the interface list of the configuration of the Kea of `network`
 /// reads, as [`kea_configuration`]'s file writes it: the breakers that
 /// change it hold their edit to it.

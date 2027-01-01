@@ -75,8 +75,8 @@
 //! [decision 0047]: ../../../docs/decisions/0047-k3s-and-the-cluster-stack.md
 
 use atomos_config::expectations::{
-    KEA_SOCKETS, NEVER_GIVEN, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit,
-    lease_names_file,
+    KEA_AUTHORITATIVE, KEA_SOCKETS, NEVER_GIVEN, kea_configuration, kea_interfaces,
+    kea_subnet_file, kea_unit, lease_names_file,
 };
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
@@ -651,7 +651,7 @@ fn configuration(network: &str, failover: Option<&Failover>) -> String {
          \x20   }},\n\
          \x20   # The one server of this network: a client asking for an address that is\n\
          \x20   # not its own here is told so at once.\n\
-         \x20   \"authoritative\": true,\n\
+         \x20   {KEA_AUTHORITATIVE}\n\
          \x20   # Twelve hours, renewed at half of it and rebound at seven eighths.\n\
          \x20   \"valid-lifetime\": {LEASE},\n\
          \x20   \"calculate-tee-times\": true,\n\

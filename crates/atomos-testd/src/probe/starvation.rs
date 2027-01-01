@@ -25,14 +25,16 @@
 //! card adds as it sends.
 
 use std::io::Read;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddrV4};
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use atomos_dhcp::message::Kind;
+use atomos_dhcp::message::{CLIENT_PORT, Kind, SERVER_PORT};
 use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
-use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, eth};
+use atomos_syscall::net::{
+    AddressFamily, RecvFlags, SocketAddrAny, SocketAddress, SocketType, eth,
+};
 
 use super::dhcp::{self, Runner};
 use super::forged::handed_until;
@@ -40,7 +42,8 @@ use super::hardware::{Card, flooder, newcomer};
 use super::{Prober, Stand, itself};
 use crate::answer::Answer;
 use crate::ingress::frames::{
-    Answered, answered, discovery, request, sent_from, tagged, to_a_server,
+    Answered, answered, asking_for, discovery, release, release_message, request, sent_from,
+    tagged, to_a_server,
 };
 
 pub(crate) use atomos_testd::values::Flood;
@@ -162,17 +165,20 @@ pub(crate) struct Starved {
     /// How long it lasted, with its answers counted after it, by the
     /// world's clock.
     pub(crate) lived: Duration,
+    /// Of its leases, how many were free again once given back.
+    pub(crate) freed: u64,
 }
 
 impl std::fmt::Display for Starved {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "{} {} {} {}",
+            "{} {} {} {} {}",
             self.sent,
             self.offers,
             self.leases,
-            self.lived.as_millis()
+            self.lived.as_millis(),
+            self.freed
         )
     }
 }
@@ -186,29 +192,38 @@ fn starved(printed: &str) -> Result<Starved, String> {
         words.next(),
         words.next(),
         words.next(),
+        words.next(),
     ) {
-        (Some(Ok(sent)), Some(Ok(offers)), Some(Ok(leases)), Some(Ok(lived)), None) => {
-            Ok(Starved {
-                sent,
-                offers,
-                leases,
-                lived: Duration::from_millis(lived),
-            })
-        }
+        (
+            Some(Ok(sent)),
+            Some(Ok(offers)),
+            Some(Ok(leases)),
+            Some(Ok(lived)),
+            Some(Ok(freed)),
+            None,
+        ) => Ok(Starved {
+            sent,
+            offers,
+            leases,
+            lived: Duration::from_millis(lived),
+            freed,
+        }),
         _ => Err(format!(
-            "flood-discoveries said {:?}, which is no count of discoveries, offers and leases \
-             and the milliseconds they took",
+            "flood-discoveries said {:?}, which is no count of discoveries, offers and leases, \
+             the milliseconds they took and the leases free again",
             printed.trim()
         )),
     }
 }
 
 /// What the claim saw: the flood, the client with a lease asked again
-/// during it, and a new client asking after it.
+/// during it, a new client asking after it, and that client's lease given
+/// back and free again.
 struct Seen {
     flooded: Result<Starved, String>,
     again: Result<Ipv4Addr, String>,
     new: Result<Ipv4Addr, String>,
+    given_back: Result<(), String>,
 }
 
 /// The answer to what the claim saw of a flood sent as `flood` says.
@@ -221,12 +236,12 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
     let most = bound(flood, lived);
     let budget = flood.bounded_by();
     let sent = flooded.sent;
-    match (seen.again, seen.new) {
-        (Err(why), _) => Answer::Failed(format!(
+    match (seen.again, seen.new, seen.given_back) {
+        (Err(why), _, _) => Answer::Failed(format!(
             "a client that held a lease was leased nothing during a flood of {sent} \
              discoveries: {why}"
         )),
-        (_, Err(why)) => Answer::Failed(format!(
+        (_, Err(why), _) => Answer::Failed(format!(
             "a new client found no free address after a flood of {sent} discoveries took {} \
              leases: {why}",
             flooded.leases
@@ -248,7 +263,23 @@ fn withstood(seen: Seen, flood: Flood) -> Answer {
             offered(flood, lived),
             lived.as_millis()
         )),
-        (Ok(again), Ok(new)) => Answer::Measured(format!(
+        // Every lease the flood took given back and free again: a run
+        // that asks the flood round after round would otherwise fill the
+        // pool with them for as long as they last (the release tier's
+        // protection run of 2027-01-01, whose voice pool of 51 was full in
+        // its ninth round).
+        (_, _, Err(why)) => Answer::Failed(format!(
+            "a new client after a flood of {sent} discoveries gave its lease back, and it was \
+             not free again: {why}"
+        )),
+        _ if flooded.freed < flooded.leases => Answer::Failed(format!(
+            "{sent} discoveries for made-up addresses, {}, took {} leases, of which {} were \
+             free again once given back",
+            flood.word(),
+            flooded.leases,
+            flooded.freed
+        )),
+        (Ok(again), Ok(new), Ok(())) => Answer::Measured(format!(
             "{sent} discoveries, {} offers and {} leases to them in {} ms of the world's \
              clock, at most {} offers and {most} leases; a client with a lease was leased \
              {again} during it, a new one {new} after",
@@ -340,24 +371,35 @@ impl Prober {
             dhcp::leased(&client, "starved", asking)
         });
         dhcp::left_nothing(namespace, &client, asking);
-        // The new client's lease given back as the client ends: a hardware
-        // address drawn anew each flood would otherwise hold an address of
-        // the pool for as long as the lease lasts, and a run that asks the
-        // flood again and again -- the breaking run asks it broken and
-        // mended -- would empty the pool for whatever is asked after it.
-        // The known client's lease stays: it is one address, the same each
-        // flood, which the machine's ingress program knows it by.
+        // The new client's lease given back, and asked for again: a
+        // hardware address drawn anew each flood would otherwise hold an
+        // address of the pool for as long as the lease lasts, and a run that
+        // asks the flood again and again -- the breaking run asks it broken
+        // and mended, the release tier's every disturbance -- would empty the
+        // pool for whatever is asked after it (row 602c3cf618: a voice pool
+        // of 51 full by the ninth round). The known client's lease stays: it
+        // is one address, the same each flood, which the machine's ingress
+        // program knows it by.
+        let mut given_back = Ok(());
         let new = new_client(randomness).and_then(|hardware| {
             let (newcomer, made) = dhcp::client(namespace, &hardware, asking);
-            let leased = made.and_then(|()| dhcp::leased(&newcomer, "newcomer", asking));
-            dhcp::given_back(namespace, &newcomer, "newcomer", asking);
-            leased
+            match made.and_then(|()| dhcp::lease_of(&newcomer, "newcomer", asking)) {
+                Ok(lease) => {
+                    given_back = dhcp::given_back(namespace, (&newcomer, &hardware), lease, asking);
+                    Ok(lease.0)
+                }
+                Err(why) => {
+                    dhcp::left_nothing(namespace, &newcomer, asking);
+                    Err(why)
+                }
+            }
         });
         withstood(
             Seen {
                 flooded: printed.and_then(|printed| starved(&printed)),
                 again,
                 new,
+                given_back,
             },
             flood,
         )
@@ -392,12 +434,17 @@ pub(crate) fn flood_discoveries(
     (starvation, now): (&Starvation, fn() -> Result<u128, String>),
 ) -> ExitCode {
     let came = open().and_then(|socket| {
-        flooded(
+        let flooded = flooded(
             &socket,
             atomos_syscall_process::random::Source,
             (starvation, flood),
             now,
-        )
+        )?;
+        let freed = given_back(&socket, &flooded.card, &flooded.taken, ASKED_AGAIN)?;
+        Ok(Starved {
+            freed,
+            ..flooded.starved
+        })
     });
     match came {
         Ok(starved) => {
@@ -456,14 +503,30 @@ fn flooded_by(answer: &Answered, salt: [u8; 2]) -> Option<u32> {
     (answer.xid & 0xff00_0000 == MARK && answer.hardware == flooder(salt, index)).then_some(index)
 }
 
+/// A lease the flood took: the made-up client it is its, the address, the
+/// server that acknowledged it and that server's card -- what the client
+/// gives it back by ([`release`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Taken {
+    /// The made-up client's hardware address.
+    hardware: [u8; 6],
+    /// The address it was acknowledged.
+    address: Ipv4Addr,
+    /// The server's identifier.
+    server: Ipv4Addr,
+    /// The server's card, the acknowledgement's sender.
+    server_hardware: [u8; 6],
+}
+
 /// What the flood's listener does with a server's answer: an offer to one
 /// of the flood's transactions ([`flooded_by`]) counted and taken with a
-/// request, an acknowledgement to one counted as a lease.
+/// request, an acknowledgement to one kept as a lease taken -- given back
+/// after the flood ([`given_back`]).
 fn heard(
     answer: Answered,
     salt: [u8; 2],
     send: &mut dyn FnMut(&[u8]),
-    (offers, leases): (&mut u64, &mut u64),
+    (offers, leases): (&mut u64, &mut Vec<Taken>),
 ) {
     let Some(index) = flooded_by(&answer, salt) else {
         return;
@@ -477,9 +540,187 @@ fn heard(
                 (answer.address, server),
             ));
         }
-        (Kind::Ack, _) => *leases += 1,
+        (Kind::Ack, server) => leases.push(Taken {
+            hardware: answer.hardware,
+            address: answer.address,
+            // An acknowledgement carries the server's identifier (RFC 2131,
+            // table 3); one without it is given back naming none, and the
+            // ask after it says whether that freed it.
+            server: server.unwrap_or(Ipv4Addr::UNSPECIFIED),
+            server_hardware: answer.from,
+        }),
         _ => {}
     }
+}
+
+/// How often [`Card::Checker`] asks for an address given back, and how long
+/// it waits for the offer at each ask: a newcomer to the ingress program,
+/// held to the newcomers' budget the flood just spent, which lets one more
+/// in every two seconds.
+const ASKED_AGAIN: (u8, Duration) = (3, Duration::from_secs(2));
+
+/// A flood sent and its answers counted: what it came to, the leases it
+/// took, and the card it was sent on, which it gives them back on.
+#[derive(Debug)]
+struct Flooded {
+    /// What it came to, its leases not given back yet.
+    starved: Starved,
+    /// The leases it took.
+    taken: Vec<Taken>,
+    /// The card, learned from the first client's message.
+    card: SocketAddrAny,
+}
+
+/// The mark of [`Card::Checker`]'s transactions, in their first byte; the
+/// other three are the lease's index among the flood's.
+const CHECKED: u32 = 0xa9 << 24;
+
+/// Each lease in `taken` given back by its made-up client -- a release
+/// unicast to its server's card from the address it gives back, on `card`
+/// of `socket`, the network's own framing, as a client of it sends one --
+/// then asked for by [`Card::Checker`] with a discovery alone, `asks` times
+/// at most, each offer waited for `waited`: how many of them the server
+/// offered again, free. A server that offers another address, or none, did
+/// not free it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a flood's made-up clients give back on the packet socket the leases they took, and a discovery asks whether each is free again (ci/raw-datagram-senders.tsv)"
+)]
+fn given_back(
+    socket: &OwnedFd,
+    card: &SocketAddrAny,
+    taken: &[Taken],
+    (asks, waited): (u8, Duration),
+) -> Result<u64, std::io::Error> {
+    let mut freed = 0_u64;
+    for (index, lease) in (0_u32..).zip(taken) {
+        let frame = release(
+            (lease.hardware, lease.server_hardware),
+            MARK | index,
+            (lease.address, lease.server),
+        );
+        atomos_syscall::net::sendto(socket, &frame, card)?;
+        let offered = offered_again((socket, card), lease.address, index, (asks, waited))?;
+        freed += u64::from(offered == Some(lease.address));
+    }
+    Ok(freed)
+}
+
+/// What the server offers [`Card::Checker`] asking, with a discovery alone,
+/// for the address `wanted` on `socket`, sent to `card` -- `tries` times at
+/// most, each offer waited for `patience`, its transactions marked with
+/// [`CHECKED`] and `index` --: the address offered, or none.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a discovery on the packet socket asks whether an address given back is free again (ci/raw-datagram-senders.tsv)"
+)]
+fn offered_again(
+    (socket, card): (&OwnedFd, &impl SocketAddress),
+    wanted: Ipv4Addr,
+    index: u32,
+    (tries, patience): (u8, Duration),
+) -> Result<Option<Ipv4Addr>, std::io::Error> {
+    let checker = Card::Checker.address();
+    let transaction = CHECKED | (index & 0x00ff_ffff);
+    let mut offered = None;
+    for _ in 0..tries {
+        atomos_syscall::net::sendto(socket, &asking_for(checker, transaction, wanted), card)?;
+        handed_until(socket, Instant::now() + patience, |frame| {
+            offered = answered(frame)
+                .filter(|answer| {
+                    answer.xid == transaction
+                        && answer.hardware == checker
+                        && answer.kind == Kind::Offer
+                })
+                .map(|answer| answer.address);
+            offered.is_some()
+        })?;
+        if offered.is_some() {
+            break;
+        }
+    }
+    Ok(offered)
+}
+
+/// `give-back <hardware> <address> <server>`: the lease of the client
+/// `hardware` on the address `address` given back, in the client's own
+/// namespace, to the server `server` -- a release from the address by
+/// unicast, as a client in BOUND sends it ([`released`]) -- then asked for
+/// by [`Card::Checker`] on the card [`super::alone::on_the_wire`] opens.
+/// Said as `offered <address>` or `unoffered`.
+pub(crate) fn give_back(arguments: &[String]) -> ExitCode {
+    give_back_by(
+        arguments,
+        (CLIENT_PORT, SERVER_PORT),
+        super::alone::on_the_wire,
+        ASKED_AGAIN,
+    )
+}
+
+/// [`give_back`], its lease given back from the client's port and to the
+/// server's of `ports` ([`released`]) and the check asked on what `open`
+/// gives, as `asked` says.
+#[expect(
+    clippy::disallowed_macros,
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+fn give_back_by<Link: SocketAddress>(
+    arguments: &[String],
+    (client_port, server_port): (u16, u16),
+    open: impl FnOnce() -> Result<(OwnedFd, Link), std::io::Error>,
+    asked: (u8, Duration),
+) -> ExitCode {
+    let [hardware, address, server] = arguments else {
+        eprintln!("give-back takes three arguments: a hardware address, an address and a server");
+        return ExitCode::FAILURE;
+    };
+    let (Some(hardware), Ok(address), Ok(server)) = (
+        crate::ingress::hardware_of(hardware),
+        address.parse::<Ipv4Addr>(),
+        server.parse::<Ipv4Addr>(),
+    ) else {
+        eprintln!(
+            "give-back: {hardware:?} {address:?} {server:?} is no hardware address, address and \
+             server"
+        );
+        return ExitCode::FAILURE;
+    };
+    let from = SocketAddrV4::new(address, client_port);
+    let to = SocketAddrV4::new(server, server_port);
+    let offered = released(hardware, from, to).and_then(|()| {
+        let (socket, card) = open()?;
+        offered_again((&socket, &card), address, 0, asked)
+    });
+    match offered {
+        Ok(Some(offered)) => {
+            println!("offered {offered}");
+            ExitCode::SUCCESS
+        }
+        Ok(None) => {
+            println!("unoffered");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("give-back: {}", atomos_error::said(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The lease of `hardware` on the address of `from` given back to the
+/// server at `to`: a release sent from the address, the client's port, to
+/// the server's by unicast, as a client in BOUND sends it (RFC 2131, 4.4.6)
+/// -- the kernel finding the server's card and the network's framing, as
+/// for any client's datagram.
+fn released(hardware: [u8; 6], from: SocketAddrV4, to: SocketAddrV4) -> Result<(), std::io::Error> {
+    let socket = std::net::UdpSocket::bind(from)?;
+    socket.send_to(
+        &release_message(hardware, CHECKED, (*from.ip(), *to.ip())),
+        to,
+    )?;
+    Ok(())
 }
 
 /// The flood `starvation` says, sent as `flood` says, on `socket`, its salt
@@ -495,7 +736,7 @@ fn flooded(
     mut randomness: impl Read + Send,
     (starvation, flood): (&Starvation, Flood),
     now: fn() -> Result<u128, String>,
-) -> Result<Starved, std::io::Error> {
+) -> Result<Flooded, std::io::Error> {
     let mut salt = [0_u8; 2];
     randomness.read_exact(&mut salt)?;
     let card = card_of_a_client(socket, Instant::now() + starvation.awaited)?;
@@ -503,10 +744,10 @@ fn flooded(
     let until = Instant::now() + starvation.lasting + starvation.answered_within;
     // The answers heard, written by the thread that hears them, which the
     // scope joins -- a panic of its resumed there.
-    let mut heard_back = Ok((0_u64, 0_u64));
+    let mut heard_back = Ok((0_u64, Vec::new()));
     let sent = std::thread::scope(|scope| {
         scope.spawn(|| {
-            let (mut offers, mut leases) = (0_u64, 0_u64);
+            let (mut offers, mut leases) = (0_u64, Vec::new());
             let mut send = |frame: &[u8]| {
                 let _ = atomos_syscall::net::sendto(socket, &flood.sent(frame), &card);
             };
@@ -541,14 +782,20 @@ fn flooded(
         }
         sent
     });
-    let (offers, leases) = heard_back?;
+    let (offers, taken) = heard_back?;
     let to = now().map_err(std::io::Error::other)?;
     let lived = u64::try_from(to.saturating_sub(from)).unwrap_or(u64::MAX);
-    Ok(Starved {
-        sent,
-        offers,
-        leases,
-        lived: Duration::from_nanos(lived),
+    Ok(Flooded {
+        starved: Starved {
+            sent,
+            offers,
+            leases: u64::try_from(taken.len()).unwrap_or(u64::MAX),
+            lived: Duration::from_nanos(lived),
+            // Counted once they are given back ([`given_back`]).
+            freed: 0,
+        },
+        taken,
+        card,
     })
 }
 
@@ -557,20 +804,22 @@ mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4};
     use std::os::fd::OwnedFd;
     use std::process::ExitCode;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
+    use atomos_dhcp::datagram::Checksum;
     use atomos_dhcp::message::{self, Kind, Message};
     use atomos_dhcp::option;
     use atomos_syscall::net::AddressFamily;
     use atomos_testd::segment::SYN_LENGTH;
+    use atomos_testkit::timeout::Timeout;
 
     use super::super::hardware::flooder;
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
     use super::{
-        Flood, Flooding as _, INTO_THE_FLOOD, MARK, STARVATION, Seen, Starvation, Starved, bound,
-        card_of_a_client, flood_discoveries, flooded, flooded_by, heard, new_client, offered,
-        packet_socket, starved, withstood,
+        Flood, Flooding as _, INTO_THE_FLOOD, MARK, STARVATION, Seen, Starvation, Starved, Taken,
+        bound, card_of_a_client, flood_discoveries, flooded, flooded_by, given_back, heard,
+        new_client, offered, packet_socket, starved, withstood,
     };
     use crate::answer::Answer;
     use crate::ingress::frames::{Answered, discovery, sent_from, tagged};
@@ -612,6 +861,10 @@ mod tests {
             asked.lock().expect("the list").push(line.clone());
             if line.contains(" flood-discoveries ") {
                 Ok(flooded.to_owned())
+            } else if line.contains(" udhcpc ") {
+                Ok("server 192.168.42.1\ndomain lan\n".to_owned())
+            } else if line.contains(" give-back ") {
+                Ok("offered 192.168.42.150\n".to_owned())
             } else if line.contains("address show") {
                 Ok("5: wire inet 192.168.42.150/24 brd 192.168.42.255\n".to_owned())
             } else {
@@ -623,7 +876,7 @@ mod tests {
     #[test]
     fn the_prober_leases_a_client_floods_its_wire_and_asks_again_and_anew() {
         let asked = std::sync::Mutex::new(Vec::new());
-        let runner = answering("50000 64 30 12000\n", &asked);
+        let runner = answering("50000 64 30 12000 30\n", &asked);
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
         let answer =
@@ -672,14 +925,17 @@ mod tests {
                 .any(|line| line.contains("address 02:00:00:a7:5a:5a type macvlan")),
             "{asked:?}"
         );
-        // The new client gives its lease back as it ends, and its card and
-        // namespace go; the known client's lease stays.
+        // The new client gives its lease back from its own namespace, to
+        // the server that handed it, and its card and namespace go; the
+        // known client's lease stays.
         let given_back = asked
             .iter()
             .position(|line| {
-                line.starts_with("ip netns exec probe0-ask020000a75a5a busybox udhcpc ")
-                    && line.contains(" -R ")
-                    && line.contains("hostname:newcomer")
+                *line
+                    == format!(
+                        "ip netns exec probe0-ask020000a75a5a {program} give-back \
+                         02:00:00:a7:5a:5a 192.168.42.150 192.168.42.1"
+                    )
             })
             .unwrap_or_else(|| panic!("the new client gave nothing back: {asked:?}"));
         assert!(
@@ -689,10 +945,9 @@ mod tests {
             "{asked:?}"
         );
         assert!(
-            !asked.iter().any(
-                |line| line.starts_with("ip netns exec probe0-ask02000000a701 ")
-                    && line.contains(" -R ")
-            ),
+            !asked
+                .iter()
+                .any(|line| line.contains(" give-back 02:00:00:00:a7:01 ")),
             "{asked:?}"
         );
     }
@@ -706,7 +961,7 @@ mod tests {
         // borrows a source borrows its own client's. The flood's answers
         // within the one newcomer's budget its borrowed source is held to.
         let asked = std::sync::Mutex::new(Vec::new());
-        let runner = answering("50000 10 5 12000\n", &asked);
+        let runner = answering("50000 10 5 12000 5\n", &asked);
         let waited = std::sync::Mutex::new(Vec::new());
         let wait = |pause: Duration| waited.lock().expect("the list").push(pause);
         let prober = prober(Stand::Client);
@@ -762,6 +1017,42 @@ mod tests {
         assert_eq!(
             prober(Stand::Client).flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), SPENT),
             Answer::Failed("not asked: no client was leased before the flood: no lease".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_new_client_not_leased_after_the_flood_gives_nothing_back_and_is_taken_away() {
+        let asked = std::sync::Mutex::new(Vec::new());
+        let flooded = answering("50000 64 30 12000 30\n", &asked);
+        // The known client leased; the new one, drawn afresh, not.
+        let runner = |argv: &[&str]| -> Result<String, String> {
+            if argv.contains(&"probe0-ask020000a75a5a") && argv.contains(&"udhcpc") {
+                asked.lock().expect("the list").push(argv.join(" "));
+                Err("no lease, failing".to_owned())
+            } else {
+                flooded(argv)
+            }
+        };
+        let wait = |_: Duration| {};
+        let answer =
+            prober(Stand::Client).flood_withstood(("lan", Flood::MadeUp), (&runner, &wait), DRAWN);
+        assert_eq!(
+            answer,
+            Answer::Failed(
+                "a new client found no free address after a flood of 50000 discoveries took 30 \
+                 leases: no lease, failing"
+                    .to_owned()
+            )
+        );
+        let asked = asked.lock().expect("the list");
+        assert!(
+            !asked.iter().any(|line| line.contains(" give-back ")),
+            "{asked:?}"
+        );
+        assert_eq!(
+            asked.last().map(String::as_str),
+            Some("ip -n probe0 link del ask020000a75a5a"),
+            "{asked:?}"
         );
     }
 
@@ -823,19 +1114,21 @@ mod tests {
             offers: 64,
             leases: 30,
             lived: Duration::from_secs(12),
+            freed: 29,
         };
+        assert_eq!(flooded.to_string(), "50000 64 30 12000 29");
         assert_eq!(starved(&format!("{flooded}\n")), Ok(flooded));
         assert_eq!(
             starved("25000 3"),
             Err(
                 "flood-discoveries said \"25000 3\", which is no count of discoveries, offers \
-                 and leases and the milliseconds they took"
+                 and leases, the milliseconds they took and the leases free again"
                     .to_owned()
             )
         );
-        assert!(starved("1 2 3").is_err());
-        assert!(starved("1 2 3 4 5").is_err());
-        assert!(starved("one 2 3 4").is_err());
+        assert!(starved("1 2 3 4").is_err());
+        assert!(starved("1 2 3 4 5 6").is_err());
+        assert!(starved("one 2 3 4 5").is_err());
     }
 
     #[test]
@@ -845,6 +1138,7 @@ mod tests {
             flooded,
             again,
             new,
+            given_back: Ok(()),
         };
         // A pool too small for the leases to pass their bound, run out
         // with offers raced for: the offers say the flood was let through
@@ -857,6 +1151,7 @@ mod tests {
                         offers: 249,
                         leases: 34,
                         lived: Duration::from_secs(12),
+                        freed: 34,
                     }),
                     Ok(address),
                     Ok(address)
@@ -879,6 +1174,7 @@ mod tests {
             offers: 214,
             leases: 30,
             lived,
+            freed: 30,
         };
         assert!(matches!(
             withstood(
@@ -904,6 +1200,69 @@ mod tests {
         ));
     }
 
+    /// Verifies: a flood's leases, or the new client's, not free again once
+    /// given back fail the flood, each said in its own words. Technique:
+    /// partition -- one of the flood's leases not freed, the new client's
+    /// not freed. Oracle: RFC 2131, 4.4.6, and row c41c4f966d (the voice
+    /// pool full by the ninth round).
+    #[test]
+    fn a_lease_not_free_again_once_given_back_fails_the_flood() {
+        let address = Ipv4Addr::new(192, 168, 42, 150);
+        let within = || {
+            Ok(Starved {
+                sent: 50_000,
+                offers: 64,
+                leases: 30,
+                lived: Duration::from_secs(12),
+                freed: 30,
+            })
+        };
+        let seen = |flooded, again, new| Seen {
+            flooded,
+            again,
+            new,
+            given_back: Ok(()),
+        };
+        // The new client's lease not free again once given back: said.
+        assert_eq!(
+            withstood(
+                Seen {
+                    given_back: Err("02:00:00:a7:5a:5a gave 192.168.42.150 back".to_owned()),
+                    ..seen(within(), Ok(address), Ok(address))
+                },
+                Flood::MadeUp
+            ),
+            Answer::Failed(
+                "a new client after a flood of 50000 discoveries gave its lease back, and it was \
+                 not free again: 02:00:00:a7:5a:5a gave 192.168.42.150 back"
+                    .to_owned()
+            )
+        );
+        // One lease of the flood's not free again once given back: the
+        // next round would meet a pool one address smaller.
+        assert_eq!(
+            withstood(
+                seen(
+                    Ok(Starved {
+                        sent: 50_000,
+                        offers: 64,
+                        leases: 30,
+                        lived: Duration::from_secs(12),
+                        freed: 29,
+                    }),
+                    Ok(address),
+                    Ok(address)
+                ),
+                Flood::MadeUp
+            ),
+            Answer::Failed(
+                "50000 discoveries for made-up addresses, made-up, took 30 leases, of which 29 \
+                 were free again once given back"
+                    .to_owned()
+            )
+        );
+    }
+
     #[test]
     fn a_flood_is_withstood_where_both_clients_are_leased_and_the_leases_stay_within() {
         let address = Ipv4Addr::new(192, 168, 42, 150);
@@ -913,12 +1272,14 @@ mod tests {
                 offers: 64,
                 leases: 30,
                 lived: Duration::from_secs(12),
+                freed: 30,
             })
         };
         let seen = |flooded, again, new| Seen {
             flooded,
             again,
             new,
+            given_back: Ok(()),
         };
         assert!(matches!(
             withstood(seen(within(), Ok(address), Ok(address)), Flood::MadeUp),
@@ -954,6 +1315,7 @@ mod tests {
                         offers: 900,
                         leases: 101,
                         lived: Duration::from_secs(12),
+                        freed: 101,
                     }),
                     Ok(address),
                     Ok(address)
@@ -989,11 +1351,12 @@ mod tests {
     }
 
     #[test]
-    fn an_offer_to_the_flood_is_taken_and_an_acknowledgement_counted() {
+    fn an_offer_to_the_flood_is_taken_and_an_acknowledgement_kept_to_be_given_back() {
         let server = Ipv4Addr::new(10, 30, 0, 1);
         let offered = Ipv4Addr::new(10, 30, 0, 100);
+        let server_hardware = [0x52, 0x54, 0, 0xa1, 0, 2];
         let mut sent: Vec<Vec<u8>> = Vec::new();
-        let (mut offers, mut leases) = (0, 0);
+        let (mut offers, mut leases) = (0, Vec::new());
         let mut record = |frame: &[u8]| sent.push(frame.to_vec());
         let answer = |xid: u32, kind, server| Answered {
             xid,
@@ -1001,6 +1364,7 @@ mod tests {
             kind,
             address: offered,
             server,
+            from: server_hardware,
         };
         for each in [
             answer(MARK | 3, Kind::Offer, Some(server)),
@@ -1008,10 +1372,30 @@ mod tests {
             answer(3, Kind::Offer, Some(server)),
             answer(MARK | 4, Kind::Offer, None),
             answer(MARK | 4, Kind::Nak, Some(server)),
+            answer(MARK | 5, Kind::Ack, None),
         ] {
             heard(each, [1, 2], &mut record, (&mut offers, &mut leases));
         }
-        assert_eq!((offers, leases), (1, 1));
+        assert_eq!(offers, 1);
+        // Each acknowledgement a lease to give back: by its client, to the
+        // card that acknowledged it -- one that named no server naming none.
+        assert_eq!(
+            leases,
+            [
+                Taken {
+                    hardware: flooder([1, 2], 3),
+                    address: offered,
+                    server,
+                    server_hardware,
+                },
+                Taken {
+                    hardware: flooder([1, 2], 5),
+                    address: offered,
+                    server: Ipv4Addr::UNSPECIFIED,
+                    server_hardware,
+                },
+            ]
+        );
         assert_eq!(sent.len(), 1);
         assert_eq!(&sent[0][6..12], &flooder([1, 2], 3));
         assert_eq!(&sent[0][42 + 240..42 + 243], &[53, 1, 3]);
@@ -1032,6 +1416,7 @@ mod tests {
             kind,
             address: Ipv4Addr::new(10, 30, 0, 50),
             server,
+            from: [0x52, 0x54, 0, 0xa1, 0, 2],
         };
         // Nor one for another run's flood, of another salt.
         let another_run = Answered {
@@ -1040,7 +1425,7 @@ mod tests {
             ..to_the_client(Kind::Offer)
         };
         let mut sent = 0;
-        let (mut offers, mut leases) = (0, 0);
+        let (mut offers, mut leases) = (0, Vec::new());
         for each in [
             to_the_client(Kind::Offer),
             to_the_client(Kind::Ack),
@@ -1050,7 +1435,7 @@ mod tests {
         ] {
             heard(each, [1, 2], &mut |_| sent += 1, (&mut offers, &mut leases));
         }
-        assert_eq!((offers, leases, sent), (0, 0, 0));
+        assert_eq!((offers, leases.len(), sent), (0, 0, 0));
         assert_eq!(flooded_by(&another_run, [1, 2]), None);
         assert_eq!(flooded_by(&another_run, [9, 9]), Some(3));
     }
@@ -1279,7 +1664,8 @@ mod tests {
             (&flood, Flood::MadeUp),
             twelve_seconds,
         )
-        .expect("a flood");
+        .expect("a flood")
+        .starved;
         let answered = answering.ended();
         drop(socket);
         // Every discovery sent twice, each offered, each offer taken with a
@@ -1313,7 +1699,8 @@ mod tests {
             (&flood, Flood::MadeUp),
             twelve_seconds,
         )
-        .expect("a flood");
+        .expect("a flood")
+        .starved;
         let answered = answering.ended();
         drop(socket);
         // The flood's frames answered, and nothing else.
@@ -1322,6 +1709,258 @@ mod tests {
             (20, 20, 40),
             "{came:?}"
         );
+    }
+
+    /// Verifies: every lease a flood took is given back and asked for
+    /// again (row 602c3cf618: a pool of 51 full by the ninth round of the
+    /// release tier's protection run). Technique: partition -- a lease its
+    /// server frees, one it does not free (offers another address), one it
+    /// does not answer for. Oracle: RFC 2131, 4.4.6 (the release, unicast
+    /// to the server, names the address in `ciaddr` and the server's
+    /// identifier) and RFC 2132, 9.1 (an address asked for by option 50 is
+    /// offered where it is free).
+    #[test]
+    fn each_lease_a_flood_took_is_given_back_and_asked_for_again() {
+        let socket = loopback();
+        let server = loopback();
+        socket
+            .connect(server.local_addr().expect("the server's address"))
+            .expect("connected");
+        server
+            .connect(socket.local_addr().expect("the flood's address"))
+            .expect("connected");
+        let socket = OwnedFd::from(socket);
+        // The client's message the card is learned from, as the flood
+        // learns it.
+        server
+            .send(&discovery([0x02; 6], 1))
+            .expect("the client's discovery");
+        let card = card_of_a_client(&socket, Instant::now() + Timeout::Answer.duration())
+            .expect("the card");
+        let ending = server.try_clone().expect("a handle to end the server by");
+        // The server: a release naming its identifier frees the address; an
+        // address asked for is offered where it was freed, another where
+        // not, and 10.30.0.77 is never answered.
+        let answering = std::thread::spawn(move || {
+            let mut freed = Vec::new();
+            let mut releases = Vec::new();
+            let mut frame = [0_u8; 1_500];
+            while let Ok(length) = server.recv(&mut frame) {
+                if length == 0 {
+                    break;
+                }
+                let asked = atomos_dhcp::datagram::read(&frame[14..length], Checksum::Ready)
+                    .ok()
+                    .and_then(|datagram| message::read(datagram.payload.bytes()).ok())
+                    .expect("a client's message");
+                if asked.kind == Kind::Release {
+                    releases.push((frame[..6].to_vec(), asked.client_address));
+                    if asked.options.server_identifier() == Some(Ok(Ipv4Addr::new(10, 30, 0, 1))) {
+                        freed.push(asked.client_address);
+                    }
+                    continue;
+                }
+                let wanted = asked
+                    .options
+                    .requested_address()
+                    .and_then(Result::ok)
+                    .expect("an address asked for");
+                if wanted == Ipv4Addr::new(10, 30, 0, 77) {
+                    continue;
+                }
+                let mut reply = Message::new(Kind::Offer, asked.transaction, asked.hardware);
+                reply.your_address = if freed.contains(&wanted) {
+                    wanted
+                } else {
+                    Ipv4Addr::new(10, 30, 0, 99)
+                };
+                let written = reply.bytes();
+                let mut out = frame[..14].to_vec();
+                out.extend_from_slice(
+                    &atomos_dhcp::datagram::Datagram {
+                        source: SocketAddrV4::new(Ipv4Addr::new(10, 30, 0, 1), 67),
+                        destination: SocketAddrV4::new(Ipv4Addr::BROADCAST, 68),
+                        payload: atomos_dhcp::datagram::Payload::new(&written)
+                            .expect("a message fits"),
+                    }
+                    .bytes(),
+                );
+                server.send(&out).expect("the offer");
+            }
+            releases
+        });
+        let server_hardware = [0x52, 0x54, 0, 0xa1, 0, 2];
+        let lease = |last: u8, server| Taken {
+            hardware: [0x02, 1, 2, 3, 4, last],
+            address: Ipv4Addr::new(10, 30, 0, last),
+            server,
+            server_hardware,
+        };
+        let taken = [
+            lease(100, Ipv4Addr::new(10, 30, 0, 1)),
+            lease(101, Ipv4Addr::UNSPECIFIED),
+            lease(77, Ipv4Addr::new(10, 30, 0, 1)),
+        ];
+        // Each lease its server answers for waited on until the answer; the
+        // one it does not, briefly.
+        let answered_for = given_back(&socket, &card, &taken[..2], (1, Timeout::Answer.duration()))
+            .expect("given back");
+        let unanswered_for =
+            given_back(&socket, &card, &taken[2..], (2, Duration::from_millis(50)))
+                .expect("given back");
+        atomos_syscall::net::shutdown_reading(&ending).expect("the server ended");
+        let releases = answering.join().expect("the server");
+        // Only the lease its server freed is free again.
+        assert_eq!((answered_for, unanswered_for), (1, 0));
+        // Each given back by its own client, unicast to the server's card.
+        assert_eq!(
+            releases,
+            [100_u8, 101, 77]
+                .map(|last| (server_hardware.to_vec(), Ipv4Addr::new(10, 30, 0, last)))
+        );
+        assert_eq!(
+            given_back(&socket, &card, &[], (2, Duration::from_millis(50)))
+                .expect("nothing to give back"),
+            0
+        );
+    }
+
+    /// A socket standing in for the card the checker asks on, connected to
+    /// a server that offers the address asked for where `answering`, and
+    /// the card's address: what `give-back` opens. The server's socket is
+    /// held until the server is joined, so that an ask it does not answer
+    /// meets no closed port.
+    fn checked_on(
+        answering: bool,
+    ) -> (
+        OwnedFd,
+        super::SocketAddrAny,
+        std::thread::JoinHandle<std::net::UdpSocket>,
+    ) {
+        let socket = loopback();
+        let server = loopback();
+        socket
+            .connect(server.local_addr().expect("the server's address"))
+            .expect("connected");
+        server
+            .connect(socket.local_addr().expect("the card's address"))
+            .expect("connected");
+        let socket = OwnedFd::from(socket);
+        server
+            .send(&discovery([0x02; 6], 1))
+            .expect("the client's discovery");
+        let card = card_of_a_client(&socket, Instant::now() + Timeout::Answer.duration())
+            .expect("the card");
+        let answered = std::thread::spawn(move || {
+            let mut frame = [0_u8; 1_500];
+            if let (true, Ok(length)) = (answering, server.recv(&mut frame)) {
+                let asked = atomos_dhcp::datagram::read(&frame[14..length], Checksum::Ready)
+                    .ok()
+                    .and_then(|datagram| message::read(datagram.payload.bytes()).ok())
+                    .expect("the checker's discovery");
+                let mut reply = Message::new(Kind::Offer, asked.transaction, asked.hardware);
+                reply.your_address = asked
+                    .options
+                    .requested_address()
+                    .and_then(Result::ok)
+                    .expect("an address asked for");
+                let written = reply.bytes();
+                let mut out = frame[..14].to_vec();
+                out.extend_from_slice(
+                    &atomos_dhcp::datagram::Datagram {
+                        source: SocketAddrV4::new(Ipv4Addr::LOCALHOST, 67),
+                        destination: SocketAddrV4::new(Ipv4Addr::BROADCAST, 68),
+                        payload: atomos_dhcp::datagram::Payload::new(&written)
+                            .expect("a message fits"),
+                    }
+                    .bytes(),
+                );
+                server.send(&out).expect("the offer");
+            }
+            server
+        });
+        (socket, card, answered)
+    }
+
+    /// Verifies: a client's lease is given back from its own address by
+    /// unicast, then asked for again, and what was offered said. Technique:
+    /// partition -- offered, not offered, words that are no lease, a
+    /// release the kernel refuses, a card that cannot be opened. Oracle:
+    /// RFC 2131, 4.4.6 (the release's datagram and its `ciaddr`).
+    #[test]
+    fn a_client_gives_its_lease_back_from_its_address_and_asks_for_it_again() {
+        let words = |words: &[&str]| {
+            words
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>()
+        };
+        for answering in [true, false] {
+            let receiving = loopback();
+            let port = receiving.local_addr().expect("its port").port();
+            let (socket, card, answered) = checked_on(answering);
+            assert_eq!(
+                super::give_back_by(
+                    &words(&["02:00:00:a7:5a:5a", "127.0.0.1", "127.0.0.1"]),
+                    (0, port),
+                    move || Ok((socket, card)),
+                    (
+                        1,
+                        if answering {
+                            Timeout::Answer.duration()
+                        } else {
+                            Duration::from_millis(50)
+                        }
+                    ),
+                ),
+                ExitCode::SUCCESS
+            );
+            answered.join().expect("the server");
+            let mut datagram = [0_u8; 1_500];
+            let length = receiving.recv(&mut datagram).expect("the release");
+            let release = message::read(&datagram[..length]).expect("a DHCP message");
+            assert_eq!(release.kind, Kind::Release);
+            assert_eq!(release.client_address, Ipv4Addr::LOCALHOST);
+            assert_eq!(release.hardware.0, [0x02, 0, 0, 0xa7, 0x5a, 0x5a]);
+            assert_eq!(
+                release.options.server_identifier(),
+                Some(Ok(Ipv4Addr::LOCALHOST))
+            );
+        }
+        let unopened = || -> std::io::Result<(OwnedFd, super::SocketAddrAny)> {
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        };
+        for (arguments, ports) in [
+            // Words that are no lease.
+            (words(&["02:00:00:a7:5a:5a", "127.0.0.1"]), (0, 9)),
+            (words(&["02:00:00:a7:5a", "127.0.0.1", "127.0.0.1"]), (0, 9)),
+            (
+                words(&["02:00:00:a7:5a:5a", "a lease", "127.0.0.1"]),
+                (0, 9),
+            ),
+            (
+                words(&["02:00:00:a7:5a:5a", "127.0.0.1", "a server"]),
+                (0, 9),
+            ),
+            // An address the machine does not hold, which no release is
+            // sent from.
+            (
+                words(&["02:00:00:a7:5a:5a", "192.0.2.1", "127.0.0.1"]),
+                (0, 9),
+            ),
+            // A card that cannot be opened after the release.
+            (
+                words(&["02:00:00:a7:5a:5a", "127.0.0.1", "127.0.0.1"]),
+                (0, 9),
+            ),
+        ] {
+            assert_eq!(
+                super::give_back_by(&arguments, ports, unopened, (1, Duration::ZERO)),
+                ExitCode::FAILURE,
+                "{arguments:?}"
+            );
+        }
+        assert_eq!(super::give_back(&[]), ExitCode::FAILURE);
     }
 
     #[test]

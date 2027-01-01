@@ -2211,7 +2211,7 @@ mod tests {
             (&Moved::new(), &crate::taken::Watch::own_hardware()),
             ask,
             in_full_counted,
-            None,
+            &Vec::new,
             &say,
         );
         assert_eq!((held, failed), (vec![false], 1));

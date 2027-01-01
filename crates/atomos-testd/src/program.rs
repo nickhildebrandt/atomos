@@ -18,10 +18,10 @@ use crate::answer::Asking;
 use crate::{
     alone, answer, asked, attacks, breaking, claim, confinement, credentials, devices, dhcp, dns,
     draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring,
-    journal, manager, mapping, measured, memory, network_state, nts, opened_beneath, opening, page,
-    page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded, resolver,
-    rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd, taken, threads,
-    tls, tracked, transcript, units, unsynchronised, usurped, way, woken, written,
+    journal, leases, manager, mapping, measured, memory, network_state, nts, opened_beneath,
+    opening, page, page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded,
+    resolver, rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd,
+    taken, threads, tls, tracked, transcript, units, unsynchronised, usurped, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -171,7 +171,12 @@ fn verify(path: &str) -> ExitCode {
             attacks.asking(fixtures::asked),
         ),
         units::in_full,
-        (under_test && !deferred).then_some(&measuring),
+        &|| {
+            let reading = (under_test && !deferred).then_some(&measuring);
+            let mut lines = reading.map_or_default(measured::Measuring::said);
+            lines.extend(leases::said_now());
+            lines
+        },
         &say,
     );
     // The journal on the console again, where the round took it off for its
@@ -280,7 +285,7 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
                 (&Monotonic, taken::Watch::machine()),
                 fixtures::asked,
                 units::in_full,
-                None,
+                &leases::said_now,
                 &|said: &str| line.transcript.say(said),
             );
         }
@@ -854,6 +859,9 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // host on the VLAN sends them, from the card that carries the
         // port's untagged network, and what answers them (roadmap M5.270).
         "ask-from-vlan" => probe::alone::asked_from_vlan(&rest),
+        // A client's lease given back from its own address, and asked for
+        // again by a discovery alone (row 602c3cf618).
+        "give-back" => probe::starvation::give_back(&rest),
         // A desktop's rest traced by the kernel, its wakeups and frames
         // (roadmap M22.456).
         "trace-rest" => rest_trace::trace_rest(&rest, &mut std::io::stdout()),
@@ -1000,7 +1008,7 @@ fn first_round(
     (clock, watch): (&impl atomos_monotonic::Clock, &taken::Watch),
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
     in_full: InFull,
-    measuring: Option<&measured::Measuring>,
+    ending: Ending<'_>,
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
     if unasked {
@@ -1013,10 +1021,15 @@ fn first_round(
         (clock, watch),
         ask,
         in_full,
-        measuring,
+        ending,
         say,
     )
 }
+
+/// What a round says just before its summary, read as the round ends: what
+/// coming up took, where it is measured ([`measured`]), and the leases each
+/// network's Kea holds ([`leases`]).
+type Ending<'a> = &'a dyn Fn() -> Vec<String>;
 
 /// A final answer as it is told, where it is told with more than its asks
 /// read -- what a unit said, with a failure of its run
@@ -1036,9 +1049,10 @@ type InFull = fn(&claim::Claim, &answer::Answer) -> Option<answer::Answer>;
 /// round of their own, after every other claim -- asked where `attacking`,
 /// each said to be that round's where not. What the machine's host took
 /// while each was asked is read by `watch`, and said first where it failed
-/// ([`taken`]). Where `measuring` is given, what
-/// coming up took is said just before the summary, its readiness read once
-/// every claim is answered ([`measured`]). Each line is said by `say`: the
+/// ([`taken`]). What `ending` reads as every claim is answered is said just
+/// before the summary: what coming up took, where it is measured
+/// ([`measured`]), and the leases each network's Kea holds ([`leases`]).
+/// Each line is said by `say`: the
 /// daemon's standard output, a test's list in tests. Which claims held, and
 /// how many did not pass: failed, or not judged.
 pub(crate) fn round(
@@ -1047,7 +1061,7 @@ pub(crate) fn round(
     (clock, watch): (&impl atomos_monotonic::Clock, &taken::Watch),
     ask: impl Fn(&claim::Claim, &Asking) -> answer::Answer,
     in_full: InFull,
-    measuring: Option<&measured::Measuring>,
+    ending: Ending<'_>,
     say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
     // One asking, the round's: a claim that runs a unit is answered by its
@@ -1165,7 +1179,7 @@ pub(crate) fn round(
         count("elsewhere"),
         count("unbuilt")
     );
-    for line in measuring.map_or_default(measured::Measuring::said) {
+    for line in ending() {
         say(&line);
     }
     say(&summary);
@@ -1561,7 +1575,7 @@ pub(crate) mod tests {
             (&clock, &own_hardware()),
             ask,
             as_it_is,
-            None,
+            &Vec::new,
             &|_: &str| {},
         );
         (held, failed, asked.into_inner(), clock.now() - started)
@@ -1599,7 +1613,7 @@ pub(crate) mod tests {
             (&clock, &own_hardware()),
             ask,
             as_it_is,
-            None,
+            &Vec::new,
             &say,
         );
         let took: Vec<Option<u64>> = said
@@ -1643,7 +1657,7 @@ pub(crate) mod tests {
                 _ => Answer::Failed("why".to_owned()),
             },
             as_it_is,
-            None,
+            &Vec::new,
             &say,
         );
         let lines: Vec<atomos_test_world::answer::Answer> = said
@@ -1699,19 +1713,25 @@ pub(crate) mod tests {
             (&clock, &own_hardware()),
             |_: &crate::claim::Claim, _: &Asking| Answer::Ok(crate::answer::content("")),
             as_it_is,
-            Some(&measuring),
+            &|| {
+                let mut lines = measuring.said();
+                lines.push("TESTD leases voice 3 kept".to_owned());
+                lines
+            },
             &say,
         );
         assert_eq!((held, failed), (vec![true], 0));
         let said = said.into_inner();
-        assert_eq!(said.len(), 3, "{said:?}");
+        assert_eq!(said.len(), 4, "{said:?}");
         assert!(said[0].starts_with("TESTD ok checks:it"), "{said:?}");
         assert!(
             said[1].starts_with("TESTD measured nothing\t") && said[1].contains("proc/stat"),
             "the readings just before the summary: {said:?}"
         );
+        // The leases each network's Kea holds, read as the round ends.
+        assert_eq!(said[2], "TESTD leases voice 3 kept", "{said:?}");
         assert_eq!(
-            said[2], "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged",
+            said[3], "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged",
             "{said:?}"
         );
     }
@@ -1842,7 +1862,7 @@ pub(crate) mod tests {
                 (&clock, &own_hardware()),
                 ask,
                 as_it_is,
-                None,
+                &Vec::new,
                 &say,
             );
             let took = clock.now() - begun;
@@ -1944,7 +1964,7 @@ pub(crate) mod tests {
             (&clock, &own_hardware()),
             ask,
             as_it_is,
-            None,
+            &Vec::new,
             &|_: &str| {},
         );
         assert_eq!((held, failed), (vec![false], 1));
@@ -1957,7 +1977,7 @@ pub(crate) mod tests {
             (&clock, &own_hardware()),
             ask,
             as_it_is,
-            None,
+            &Vec::new,
             &|_: &str| {},
         );
         assert_eq!((asks.get(), runs.get()), ((1 + again) * 2, 2));
@@ -2048,6 +2068,7 @@ pub(crate) mod tests {
             &["manager-reached"],
             &["manager-out-of-reach", "x"],
             &["ask-from-vlan"],
+            &["give-back"],
             &["trace-rest"],
             &["weighed"],
             &["grant-device"],

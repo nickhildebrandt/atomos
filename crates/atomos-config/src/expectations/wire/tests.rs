@@ -1550,6 +1550,16 @@ fn a_vlan_s_host_asking_the_port_s_network_is_the_vlan_and_then_the_network() {
 }
 
 #[test]
+fn an_address_given_back_is_asked_for_on_its_network() {
+    assert!(
+        write(&[claim(Check::DhcpGivenBack {
+            network: "voice".to_owned(),
+        })])
+        .ends_with("\tdhcp-given-back\tvoice\n")
+    );
+}
+
+#[test]
 fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
     let port = crate::schema::firewall::Port::tcp(443);
     let line = |check: Check| write(&[claim(check)]);
@@ -2267,6 +2277,9 @@ fn met_from_outside() -> Vec<Check> {
         Check::DhcpAlone {
             from: String::new(),
             served: String::new(),
+        },
+        Check::DhcpGivenBack {
+            network: String::new(),
         },
         Check::BogonRefused {
             network: String::new(),

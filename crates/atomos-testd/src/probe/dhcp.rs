@@ -35,11 +35,6 @@ enum Exchange {
     /// to the router's resolver timed out after the router's reboot, its
     /// SYN-ACKs sent to the flood claim's client).
     Taken,
-    /// The address the client holds asked for again and given back (`-R`)
-    /// as the client ends: probed as [`Exchange::Taken`] probes one, since
-    /// the client asks for none by name and may be handed another, which it
-    /// holds until it gives it back.
-    GivenBack,
 }
 
 /// How long a client of the prober's listens for another card's answer to
@@ -85,7 +80,7 @@ fn exchanged(
 ) -> Vec<String> {
     let script = match exchange {
         Exchange::Said => "handed.sh",
-        Exchange::Taken | Exchange::GivenBack => "bound",
+        Exchange::Taken => "bound",
     };
     let mut argv: Vec<String> = [
         "ip", "netns", "exec", namespace, "busybox", "udhcpc", "-i", "wire", "-n", "-q", "-f",
@@ -98,9 +93,6 @@ fn exchanged(
             "-A".to_owned(),
             DECLINED_FOR.as_secs().to_string(),
         ]);
-    }
-    if exchange == Exchange::GivenBack {
-        argv.push("-R".to_owned());
     }
     argv.extend([
         "-t".to_owned(),
@@ -452,7 +444,34 @@ fn taken_away(namespace: &str, own: &str, (there, beside): (&str, &str), runner:
 /// The address `client` is handed asking for the name `label`, which it
 /// then holds.
 pub(super) fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result<Ipv4Addr, String> {
-    runner(&words(&exchanged(
+    exchanged_for(client, label, runner).map(|(_, address)| address)
+}
+
+/// The lease `client` is handed asking for the name `label`, which it then
+/// holds: the address, and the server that handed it, as its script says it
+/// ([`BOUND`]) -- what it gives the lease back to ([`given_back`]).
+pub(super) fn lease_of(
+    client: &Client,
+    label: &str,
+    runner: Runner<'_>,
+) -> Result<(Ipv4Addr, Ipv4Addr), String> {
+    let (said, address) = exchanged_for(client, label, runner)?;
+    let server = said
+        .lines()
+        .find_map(|line| line.strip_prefix("server "))
+        .and_then(|server| server.trim().parse().ok())
+        .ok_or_else(|| format!("{} was handed {address} by no server it named", client.made))?;
+    Ok((address, server))
+}
+
+/// What the client said of the exchange [`leased`] asks, and the address
+/// its card then holds.
+fn exchanged_for(
+    client: &Client,
+    label: &str,
+    runner: Runner<'_>,
+) -> Result<(String, Ipv4Addr), String> {
+    let said = runner(&words(&exchanged(
         &client.namespace,
         Exchange::Taken,
         (3, 2),
@@ -475,6 +494,7 @@ pub(super) fn leased(client: &Client, label: &str, runner: Runner<'_>) -> Result
         .nth(1)
         .and_then(|address| address.split('/').next())
         .and_then(|address| address.parse().ok())
+        .map(|address| (said, address))
         .ok_or_else(|| format!("{} was handed no address", client.made))
 }
 
@@ -596,16 +616,44 @@ pub(super) fn defended_on_the_wire(
     Ok(Some(own))
 }
 
-/// The lease of `client` given back, asked for again first as a client
-/// gives back what it holds -- and the client taken away.
-pub(super) fn given_back(namespace: &str, client: &Client, label: &str, runner: Runner<'_>) {
-    let _ = runner(&words(&exchanged(
-        &client.namespace,
-        Exchange::GivenBack,
-        (3, 2),
-        Some(label),
-    )));
+/// The lease `lease` -- an address and its server -- of `client`, whose
+/// card's hardware address is `hardware`, given back from the client's own
+/// address by unicast and asked for again by a discovery alone (`give-back`,
+/// this daemon again, in the client's namespace), and the client taken
+/// away: whether the server offered the address again. busybox's release
+/// on exit (`-R`) never reached the wire in the release tier's protection
+/// run of 2027-01-01, whose voice pool was full by its ninth round.
+pub(super) fn given_back(
+    namespace: &str,
+    (client, hardware): (&Client, &str),
+    (address, server): (Ipv4Addr, Ipv4Addr),
+    runner: Runner<'_>,
+) -> Result<(), String> {
+    let (address, server) = (address.to_string(), server.to_string());
+    let gave = itself().and_then(|program| {
+        runner(&[
+            "ip",
+            "netns",
+            "exec",
+            &client.namespace,
+            &program,
+            "give-back",
+            hardware,
+            &address,
+            &server,
+        ])
+    });
     left_nothing(namespace, client, runner);
+    let said = gave.map_err(|why| format!("{hardware} could not give {address} back: {why}"))?;
+    match said.split_whitespace().collect::<Vec<_>>()[..] {
+        ["offered", offered] if offered == address => Ok(()),
+        ["offered", offered] => Err(format!(
+            "{hardware} gave {address} back to {server}, which offered {offered} in its place"
+        )),
+        _ => Err(format!(
+            "{hardware} gave {address} back to {server}, which offered nothing for it"
+        )),
+    }
 }
 
 /// The addresses the resolver at `resolver` answers `name` with, asked from
@@ -655,26 +703,48 @@ pub(super) fn name_refused(
         (runner, wait),
         &mut asked,
     );
-    for client in &asked {
-        given_back(namespace, client, label, runner);
+    let mut kept = Vec::new();
+    for (client, hardware, lease) in &asked {
+        match lease {
+            Some(lease) => {
+                if let Err(why) = given_back(namespace, (client, hardware), *lease, runner) {
+                    kept.push(why);
+                }
+            }
+            None => left_nothing(namespace, client, runner),
+        }
     }
-    answer
+    // A lease not given back fills the pool by one for as long as it
+    // lasts: said, where nothing else failed.
+    match answer {
+        Answer::Failed(why) => Answer::Failed(why),
+        _ if !kept.is_empty() => Answer::Failed(format!(
+            "a lease of the name's clients was not given back: {}",
+            kept.join("; ")
+        )),
+        answer => answer,
+    }
 }
 
-/// [`name_refused`]'s asking, each client it made put in `asked`.
+/// A client [`refused_to`] made: it, its hardware address, and the lease it
+/// took -- its address and its server's --, if it took one.
+type Asked = (Client, String, Option<(Ipv4Addr, Ipv4Addr)>);
+
+/// [`name_refused`]'s asking, each client it made put in `asked`, with its
+/// hardware address and the lease it took.
 fn refused_to(
     (namespace, resolver): (&str, Ipv4Addr),
     (name, label): (&str, &str),
     asking: &[&str],
     (runner, wait): (Runner<'_>, Waiter<'_>),
-    asked: &mut Vec<Client>,
+    asked: &mut Vec<Asked>,
 ) -> Answer {
     let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
     let mut ask = |hardware: &str| {
         let (client, made) = client(namespace, hardware, runner);
-        let leased = made.and_then(|()| leased(&client, label, runner));
-        asked.push(client);
-        leased
+        let leased = made.and_then(|()| lease_of(&client, label, runner));
+        asked.push((client, hardware.to_owned(), leased.as_ref().ok().copied()));
+        leased.map(|(address, _)| address)
     };
     let (holding, [last]) = asking.split_at(asking.len().saturating_sub(1)) else {
         return unasked(format!("{asking:?} is no hardware address to ask from"));
@@ -1104,9 +1174,9 @@ pub(super) mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        ASKED_EVERY, BOUND, Exchange, HANDED_TO, Lease, NAMED_WITHIN, defended_beside,
-        defended_on_the_wire, exchanged, exchanged_within, handed_within, heard, name_refused,
-        range_of, scripts, server_in, told_apart,
+        ASKED_EVERY, BOUND, Client, Exchange, HANDED_TO, Lease, NAMED_WITHIN, defended_beside,
+        defended_on_the_wire, exchanged, exchanged_within, handed_within, heard, lease_of,
+        name_refused, range_of, scripts, server_in, told_apart,
     };
     use crate::answer::{Answer, output_within, value};
 
@@ -1227,6 +1297,9 @@ pub(super) mod tests {
         asked: std::cell::RefCell<Vec<String>>,
         answers: Vec<Vec<&'static str>>,
         pub(in crate::probe) refusing: Option<&'static str>,
+        /// What `give-back` says, where not the address it gave back
+        /// offered again.
+        pub(in crate::probe) giving_back: Option<&'static str>,
     }
 
     impl World {
@@ -1235,6 +1308,7 @@ pub(super) mod tests {
                 asked: std::cell::RefCell::new(Vec::new()),
                 answers,
                 refusing: None,
+                giving_back: None,
             }
         }
 
@@ -1273,6 +1347,14 @@ pub(super) mod tests {
                         .unwrap_or_default();
                     Ok(dug_out(name, &answered))
                 }
+                // busybox's client says the server that handed its lease, as
+                // its script writes it.
+                _ if line.contains(" udhcpc ") => {
+                    Ok("server 192.0.2.1\ndomain lan.example.org\n".to_owned())
+                }
+                [.., "give-back", _, address, _] => Ok(self
+                    .giving_back
+                    .map_or_else(|| format!("offered {address}\n"), ToOwned::to_owned)),
                 _ => Ok(String::new()),
             }
         }
@@ -1313,6 +1395,7 @@ pub(super) mod tests {
         );
         assert_eq!(waited, [NAMED_WITHIN]);
         let bound = format!("{}/bound", super::RUN);
+        let program = super::itself().expect("the test's own program");
         assert_eq!(
             world.asked(),
             [
@@ -1333,7 +1416,7 @@ pub(super) mod tests {
                 "ip netns exec probe1 dig +time=2 +tries=2 @192.0.2.1 wpad.lan.example.org A"
                     .to_owned(),
                 format!(
-                    "ip netns exec probe1-ask020000004e02 busybox udhcpc -i wire -n -q -f -a450 -A 10 -R -t 3 -T 2 -x hostname:wpad -s {bound}"
+                    "ip netns exec probe1-ask020000004e02 {program} give-back {SECOND} 192.0.2.151 192.0.2.1"
                 ),
                 "ip -n probe1-ask020000004e02 link del wire".to_owned(),
                 "ip netns del probe1-ask020000004e02".to_owned(),
@@ -1353,6 +1436,83 @@ pub(super) mod tests {
         );
     }
 
+    /// Verifies: a lease a name claim's client took is given back and free
+    /// again, or the claim says it (row 602c3cf618). Technique: partition
+    /// over what `give-back` says -- another address offered, none, or it
+    /// could not run -- beside a claim that failed already. Oracle: RFC
+    /// 2132, 9.1 (an address asked for is offered where it is free).
+    #[test]
+    fn a_name_claim_s_lease_not_free_again_after_it_is_given_back_fails_the_claim() {
+        for (giving_back, refusing, said) in [
+            (
+                Some("offered 192.0.2.160\n"),
+                None,
+                "02:00:00:00:4e:02 gave 192.0.2.151 back to 192.0.2.1, which offered 192.0.2.160 \
+                 in its place",
+            ),
+            (
+                Some("unoffered\n"),
+                None,
+                "02:00:00:00:4e:02 gave 192.0.2.151 back to 192.0.2.1, which offered nothing for \
+                 it",
+            ),
+            (
+                None,
+                Some(" give-back "),
+                "02:00:00:00:4e:02 could not give 192.0.2.151 back: ",
+            ),
+        ] {
+            let mut world = World::new(vec![vec!["192.0.2.80"]]);
+            world.giving_back = giving_back;
+            world.refusing = refusing;
+            let (answer, _) = asked_of(&world, "wpad.lan.example.org", &[SECOND]);
+            let Answer::Failed(why) = answer else {
+                panic!("{answer:?}");
+            };
+            assert!(
+                why.starts_with(&format!(
+                    "a lease of the name's clients was not given back: {said}"
+                )),
+                "{why}"
+            );
+            // The client taken away all the same.
+            assert!(
+                world.asked().ends_with(&[
+                    "ip netns del probe1-ask020000004e02".to_owned(),
+                    "ip -n probe1 link del ask020000004e02".to_owned()
+                ]),
+                "{:?}",
+                world.asked()
+            );
+        }
+        // A claim that failed already says its own failure.
+        let mut world = World::new(vec![vec!["192.0.2.80", "192.0.2.151"]]);
+        world.giving_back = Some("unoffered\n");
+        let (answer, _) = asked_of(&world, "wpad.lan.example.org", &[SECOND]);
+        assert!(
+            matches!(&answer, Answer::Failed(why) if why.starts_with("wpad.lan.example.org is given")),
+            "{answer:?}"
+        );
+        // A client handed an address by no server it named gives nothing
+        // back: it is taken away, and the claim is not asked.
+        let world = World::new(vec![vec!["192.0.2.80"]]);
+        let client = Client {
+            namespace: "probe1-ask020000004e02".to_owned(),
+            made: "ask020000004e02".to_owned(),
+        };
+        let unnamed = |argv: &[&str]| -> Result<String, String> {
+            if argv.contains(&"udhcpc") {
+                Ok(String::new())
+            } else {
+                world.run(argv)
+            }
+        };
+        assert_eq!(
+            lease_of(&client, "wpad", &unnamed),
+            Err("ask020000004e02 was handed 192.0.2.151 by no server it named".to_owned())
+        );
+    }
+
     #[test]
     fn a_name_held_is_kept_by_the_first_client_to_ask_and_not_given_to_the_second() {
         // The first client given the name, asked again each second until it
@@ -1367,7 +1527,10 @@ pub(super) mod tests {
         );
         assert_eq!(waited, [ASKED_EVERY, NAMED_WITHIN]);
         let asked = world.asked();
-        let given_back: Vec<&String> = asked.iter().filter(|line| line.contains(" -R ")).collect();
+        let given_back: Vec<&String> = asked
+            .iter()
+            .filter(|line| line.contains(" give-back "))
+            .collect();
         assert_eq!(given_back.len(), 2, "both leases given back: {asked:?}");
         assert!(
             asked
@@ -2185,36 +2348,6 @@ pub(super) mod tests {
                 "2",
                 "-s",
                 &format!("{run}/handed.sh"),
-            ]
-        );
-        // Given back: an address asked for again -- probed, since it may be
-        // another than the one the client holds -- and released as the
-        // client ends.
-        assert_eq!(
-            exchanged(
-                "probe1-ask020000004e02",
-                Exchange::GivenBack,
-                (3, 2),
-                Some("wpad"),
-            )[6..],
-            [
-                "-i",
-                "wire",
-                "-n",
-                "-q",
-                "-f",
-                "-a450",
-                "-A",
-                "10",
-                "-R",
-                "-t",
-                "3",
-                "-T",
-                "2",
-                "-x",
-                "hostname:wpad",
-                "-s",
-                &format!("{run}/bound"),
             ]
         );
     }

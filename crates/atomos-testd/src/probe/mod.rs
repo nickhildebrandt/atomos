@@ -33,7 +33,7 @@ mod connecting;
 pub(crate) mod crossing;
 mod dhcp;
 pub(crate) mod forged;
-mod hardware;
+pub(crate) mod hardware;
 mod layout;
 pub(crate) mod lookup;
 mod names;
@@ -970,7 +970,7 @@ impl Prober {
             ("apart", [network]) => self.apart(network),
             ("dhcp-flood-withstood", [network, manner]) => self.flooded(network, manner),
             ("dhcp-alone", [from, served]) => self.heard_alone((from, served), &run),
-            (kind @ ("name-refused" | "name-held" | "names-reloaded"), _) => {
+            (kind @ ("name-refused" | "name-held" | "names-reloaded" | "dhcp-given-back"), _) => {
                 return self.name_asked(kind, fields, dhcp::SYSTEM);
             }
             ("exposed", [network, on, ports]) => self.scanned((network, on), ports, should, afresh),

@@ -139,6 +139,18 @@
 //!   port's packet sockets and before the VLAN's interface and any link
 //!   above the port, a copy of each without its tag handed to the port
 //!   again, the message itself passed on tagged.
+//! - `ingress:dhcp_given_back/<network>`, for each network Kea serves: an
+//!   address given back is free again -- a client leased an address gives
+//!   it back as a client in BOUND does, a release unicast from the address
+//!   to its server past the ingress program, and another client asking for
+//!   that very address by a discovery alone, which takes none, is offered
+//!   it. A release lost leaves the address taken for its lease's twelve
+//!   hours, and a pool filled with them turns new clients away (the release
+//!   tier's protection run of 2027-01-01, whose voice pool was full by its
+//!   ninth round). Broken by the network's Kea dropping every release it
+//!   hears (its `DROP` class, of `pkt4.msgtype == 7`), its configuration
+//!   kept under `/run` and that Kea started again; mended by the
+//!   configuration put back and the Kea started again.
 //!
 //! A card of a bond plugged in again while the machine runs is no claim's:
 //! that its own unit judges it for the bond's networks as it comes back --
@@ -165,7 +177,9 @@ use atomos_ingress_definition::layout::{LINKS, PINS};
 use atomos_ingress_definition::leases;
 use atomos_ingress_definition::units::{PROGRAM, instance, network_words, upholding};
 
-use super::networks::{KEA_SOCKETS, kea_configuration, kea_interfaces, kea_unit};
+use super::networks::{
+    KEA_AUTHORITATIVE, KEA_SOCKETS, kea_configuration, kea_interfaces, kea_unit,
+};
 use super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, quoted};
 use crate::schema::Config;
 use crate::schema::networks::{Dhcp, Network};
@@ -238,7 +252,53 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(remade(config, &served, &every));
     out.extend(floods(config, &served, &attachments));
     out.extend(alone(&served, &attachments));
+    out.extend(given_back(&served));
     out
+}
+
+/// Each network of `served` claimed to free an address given back, placed
+/// at its range, broken by its Kea dropping every release ([`unreleased`]).
+fn given_back(served: &[(&Network, &Dhcp)]) -> Vec<Expectation> {
+    served
+        .iter()
+        .map(|(network, dhcp)| Expectation {
+            id: format!("ingress:dhcp_given_back/{}", network.name.value),
+            level: Level::Four,
+            origin: Origin::placed("networks.dhcp", &dhcp.range),
+            check: Check::DhcpGivenBack {
+                network: network.name.value.clone(),
+            },
+            breaker: unreleased(&network.name.value),
+        })
+        .collect()
+}
+
+/// The Kea of `name` dropping every release it hears: a class of Kea's own
+/// name, `DROP`, whose packets Kea drops as it reads them, of every message
+/// whose type is a release (`pkt4.msgtype == 7`), put in its configuration
+/// before the line that makes it its network's one server
+/// ([`KEA_AUTHORITATIVE`]),
+/// which is kept under `/run` apart from what [`unserved`] keeps, and the
+/// Kea started again where it runs -- one whose interface is not there
+/// waits for a device that never comes, and is not started. Mended by the
+/// configuration put back and the Kea started again as well, which reads
+/// the leases it kept from its file.
+fn unreleased(name: &str) -> Breaker {
+    let configuration = quoted(&kea_configuration(name));
+    let kept = quoted(&format!("/run/atomos-unreleased-kea-{name}.conf"));
+    let unit = quoted(&kea_unit(name));
+    let dropping = r#""client-classes": [ { "name": "DROP", "test": "pkt4.msgtype == 7" } ],"#;
+    Breaker::Commands {
+        breaks: format!(
+            "cp -p {configuration} {kept} && sed -i {} {configuration} && grep -qF {} \
+             {configuration} && systemctl try-restart {unit}",
+            quoted(&format!(
+                "s/{KEA_AUTHORITATIVE}/{dropping} {KEA_AUTHORITATIVE}/"
+            )),
+            quoted(dropping),
+        ),
+        mends: format!("mv {kept} {configuration} && systemctl try-restart {unit}"),
+    }
 }
 
 /// Each network of `attachments` the program limits DHCP on: one this

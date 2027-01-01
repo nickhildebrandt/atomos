@@ -428,7 +428,20 @@ found as the VLAN's interface's lower one; mended by the ingress queueing
 discipline taken away. Measured in namespaces with the port's network on
 a `passthru` link: broken, that network's Kea offered its address to a
 discovery sent on the VLAN beside the VLAN's own; mended, the VLAN's
-alone -- the topology atomos builds for such a port. What tells the two last floods apart from the first --
+alone -- the topology atomos builds for such a port. For
+`ingress:dhcp_given_back/<n>`, the network's Kea dropping every release it
+hears -- a class of Kea's own name, `DROP`, whose packets Kea drops as it
+reads them, of every message whose type is a release
+(`pkt4.msgtype == 7`), put before the line that makes it the network's one
+server -- its configuration kept under `/run` and the Kea started again
+where it runs; mended by the configuration put back and the Kea started
+again, which reads the leases it kept. The claim asks from a client of
+the prober's that is leased an address, gives it back by unicast from
+the address as a client in BOUND does, past the program, and asks for
+the address again by a discovery alone: a release lost leaves the
+address taken for its lease's twelve hours, and the release tier's
+protection run of 2027-01-01 found the voice pool full by its ninth
+round. What tells the two last floods apart from the first --
 the borrowed source a newcomer, the tag within judged -- the program shows
 frame by frame in `ingress:verdicts`.
 
