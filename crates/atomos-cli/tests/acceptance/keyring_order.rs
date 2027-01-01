@@ -317,3 +317,116 @@ pub(crate) fn ordered(at: &Path, form: &str) {
          {TMPFILES}: {local_waiting:?}"
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::time::Duration;
+
+    use super::{TMPFILES, Unit, held_by_tmpfiles, said_parts, said_text};
+
+    /// Verifies: M0.783 (the keyring's order read from the machine's
+    /// journal). Technique: partition -- a part's line said after the next
+    /// part's name by a process started before that name's, a part's line
+    /// by a later process, a line said before any part was named. Oracle:
+    /// journald's record of a unit whose commands are each a process of
+    /// their own, whose streams it reads apart (systemd.exec(5),
+    /// `StandardOutput=journal`).
+    #[test]
+    fn each_line_is_the_part_named_by_the_latest_process_started_before_its_own() {
+        let said = |pid: u32, text: &str| (pid, text.to_owned());
+        let lines = [
+            said(10, "said before any part"),
+            said(11, "== verify"),
+            said(13, "== stamps"),
+            said(12, "verify's last line, read after the next part's name"),
+            said(14, "a stamp"),
+            said(12, "verify's other line"),
+        ];
+        let part = |name: &str, lines: &[&str]| {
+            (
+                name.to_owned(),
+                lines
+                    .iter()
+                    .map(|line| (*line).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(
+            said_parts(&lines),
+            [
+                part(
+                    "verify",
+                    &[
+                        "verify's last line, read after the next part's name",
+                        "verify's other line"
+                    ]
+                ),
+                part("stamps", &["a stamp"]),
+            ]
+        );
+        assert_eq!(said_parts(&[]), Vec::<(String, Vec<String>)>::new());
+    }
+
+    /// Verifies: M0.783. Technique: example. Oracle: journalctl's short
+    /// output, `<identifier>[<pid>]: <message>`.
+    #[test]
+    fn the_lines_are_said_as_a_console_says_them() {
+        assert_eq!(
+            said_text(&[(7, "== said".to_owned()), (8, "a line".to_owned())]),
+            "keyring-order[7]: == said\nkeyring-order[8]: a line\n"
+        );
+        assert_eq!(said_text(&[]), "");
+    }
+
+    /// Verifies: M0.783 (how long systemd-tmpfiles-setup held the keyring
+    /// beyond its other orders). Technique: partition -- not ordered after
+    /// it, ordered after it beside an order ready before its start, one
+    /// ready only after its start, one not stamped, one not known. Oracle:
+    /// systemd.unit(5), `After=`: a unit starts once every unit it is
+    /// ordered after is ready.
+    #[test]
+    fn the_keyring_is_held_by_tmpfiles_beyond_its_other_orders_ready_before_it_starts() {
+        let seconds = |count: u64| Duration::from_secs(count);
+        let after = |units: &[&str]| Unit {
+            after: units.iter().map(|unit| (*unit).to_owned()).collect(),
+            ..Unit::default()
+        };
+        let ready_at = |count| Unit {
+            active: Some(seconds(count)),
+            ..Unit::default()
+        };
+        let units: BTreeMap<String, Unit> = [
+            ("early.service".to_owned(), ready_at(2)),
+            ("late.service".to_owned(), ready_at(7)),
+            ("unstamped.service".to_owned(), Unit::default()),
+        ]
+        .into();
+        let starting = seconds(5);
+        assert_eq!(
+            held_by_tmpfiles(&after(&["early.service"]), &units, starting),
+            None
+        );
+        assert_eq!(
+            held_by_tmpfiles(
+                &after(&[
+                    TMPFILES,
+                    "early.service",
+                    "late.service",
+                    "unstamped.service"
+                ]),
+                &units,
+                starting
+            ),
+            Some(seconds(3))
+        );
+        assert_eq!(
+            held_by_tmpfiles(
+                &after(&[TMPFILES, "late.service", "unknown.service"]),
+                &units,
+                starting
+            ),
+            Some(starting)
+        );
+    }
+}
