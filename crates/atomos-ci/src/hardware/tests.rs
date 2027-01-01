@@ -266,6 +266,20 @@ fn the_workspaces_claims_are_asked_by_their_words_and_wait_for_quiet() {
     }
 }
 
+/// The dmabuf claim (roadmap M22.5) is asked by the harness's word for it
+/// and, reading only the Calculator the person opened, neither acts in the
+/// session nor starts an app anew.
+#[test]
+fn the_dmabuf_claim_is_asked_by_its_word_and_starts_nothing() {
+    assert!(CLAIMS.contains(&"dmabuf"));
+    assert!(!super::acts_in_the_session(&["dmabuf"]));
+    assert!(!super::starts_apps_anew(&["dmabuf"]));
+    match verify("--host laptop --harness /p dmabuf") {
+        Read::Task(Task::Run(run)) => assert_eq!(run.claim, "dmabuf"),
+        other => panic!("{other:?}"),
+    }
+}
+
 /// A resize claim is given its runs at their cost, not two seconds a
 /// sample: seventy seconds a run, ten where `--samples` says nothing,
 /// and fifteen minutes besides; `--within` still says it alone.

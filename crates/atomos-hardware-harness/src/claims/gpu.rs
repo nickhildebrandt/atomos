@@ -30,7 +30,7 @@ use std::time::Duration;
 use crate::command::Settings;
 use crate::injection::{self, Hardware, Pointing};
 use crate::machine::Machine;
-use crate::pace::Wall;
+use crate::pace::{Pace, Wall};
 use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
@@ -106,6 +106,24 @@ pub struct Client {
     pub engines: BTreeMap<String, u64>,
     /// `drm-cycles-<name>`, cycles busy, by the engine's name.
     pub cycles: BTreeMap<String, u64>,
+    /// `drm-shared-<region>`, in bytes, by the memory region's name: the
+    /// client's buffers shared with another file -- held by a second
+    /// handle, or exported as a DMA-BUF (the kernel's
+    /// `drm_gem_object_is_shared_for_memory_stats`).
+    pub shared: BTreeMap<String, u64>,
+}
+
+/// A size as `drm-usage-stats` writes one: bytes, or a number of KiB or
+/// MiB (`drm_print_memory_stats`).
+fn size(value: &str) -> Option<u64> {
+    let (number, unit) = value.split_once(' ').unwrap_or((value, ""));
+    let unit = match unit {
+        "" => 1,
+        "KiB" => 1 << 10,
+        "MiB" => 1 << 20,
+        _ => return None,
+    };
+    number.parse::<u64>().ok()?.checked_mul(unit)
 }
 
 /// A DRM descriptor's fdinfo read: its client's usage.
@@ -119,6 +137,7 @@ pub fn read(text: &str) -> Result<Client, Error> {
     let mut device = None;
     let mut engines = BTreeMap::new();
     let mut cycles = BTreeMap::new();
+    let mut shared = BTreeMap::new();
     for (index, line) in text.lines().enumerate() {
         let Some((key, value)) = line.split_once(':') else {
             continue;
@@ -138,6 +157,10 @@ pub fn read(text: &str) -> Result<Client, Error> {
                         engine.to_owned(),
                         value.parse::<u64>().map_err(|_| malformed())?,
                     );
+                    continue;
+                }
+                if let Some(region) = key.strip_prefix("drm-shared-") {
+                    shared.insert(region.to_owned(), size(value).ok_or_else(malformed)?);
                     continue;
                 }
                 let Some(engine) = key.strip_prefix("drm-engine-") else {
@@ -160,6 +183,7 @@ pub fn read(text: &str) -> Result<Client, Error> {
         device,
         engines,
         cycles,
+        shared,
     })
 }
 
@@ -241,6 +265,101 @@ pub fn grown(before: &BTreeMap<u64, Client>, after: &BTreeMap<u64, Client>) -> G
         }
     }
     grown
+}
+
+/// What one process's own DRM clients say of its drawing, read once: the
+/// one reader of whether an app drew on a GPU, for `app-memory` and
+/// `dmabuf` alike.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Drawing {
+    /// Its clients of a GPU's driver, each once by its id: a software
+    /// device's ([`SOFTWARE_DRIVERS`]) is none.
+    pub clients: BTreeMap<u64, Client>,
+    /// The DRM nodes its descriptors name, sorted.
+    pub nodes: Vec<String>,
+}
+
+impl Drawing {
+    /// The drawing of the process `pid` of `machine`.
+    #[must_use]
+    pub fn of(machine: &Machine, pid: u32) -> Self {
+        let (mut clients, nodes) = clients(machine, &[pid]);
+        clients.retain(|_, client| !SOFTWARE_DRIVERS.contains(&client.driver.as_str()));
+        Self { clients, nodes }
+    }
+
+    /// What its GPUs' render engines ran for it, since its clients were
+    /// opened.
+    #[must_use]
+    pub fn work(&self) -> Grown {
+        grown(&BTreeMap::new(), &self.clients)
+    }
+
+    /// Whether a GPU's render engine ran any work for it: it drew on the
+    /// GPU.
+    #[must_use]
+    pub fn drew(&self) -> bool {
+        self.work() != Grown::default()
+    }
+
+    /// The bytes of its GPU buffers it shares with another file, over every
+    /// region of every client: on Wayland, the buffers it exported as
+    /// DMA-BUFs and its compositor took. Shared memory a `wl_shm` pool
+    /// holds is no GPU buffer, and never counted here.
+    #[must_use]
+    pub fn shared(&self) -> u64 {
+        self.clients
+            .values()
+            .flat_map(|client| client.shared.values())
+            .fold(0, |sum, bytes| sum.saturating_add(*bytes))
+    }
+
+    /// The PCI devices its GPU clients are of, each once, sorted.
+    #[must_use]
+    pub fn devices(&self) -> Vec<String> {
+        let mut devices: Vec<String> = self
+            .clients
+            .values()
+            .filter_map(|client| client.device.clone())
+            .collect();
+        devices.sort();
+        devices.dedup();
+        devices
+    }
+
+    /// The nodes it holds, as a sentence says them.
+    #[must_use]
+    pub fn held(&self) -> String {
+        if self.nodes.is_empty() {
+            "no DRM node".to_owned()
+        } else {
+            self.nodes.join(", ")
+        }
+    }
+}
+
+/// The drawing of `machine`'s process `pid`, read every `look` until
+/// `until` holds of it or `within` has passed since the first reading, the
+/// time `pace`'s: the last reading, and whether `until` held of it. No
+/// event says that a process drew, so its count is looked at.
+pub fn awaited(
+    machine: &Machine,
+    pace: &mut impl Pace,
+    pid: u32,
+    (within, look): (Duration, Duration),
+    until: impl Fn(&Drawing) -> bool,
+) -> (Drawing, bool) {
+    let began = pace.now();
+    loop {
+        let drawing = Drawing::of(machine, pid);
+        if until(&drawing) {
+            return (drawing, true);
+        }
+        if u128::try_from(pace.now().saturating_sub(began)).unwrap_or(0) > within.as_nanos() {
+            return (drawing, false);
+        }
+        pace.pause(look);
+    }
 }
 
 /// The claim asked of the machine.
@@ -403,7 +522,9 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Client, Error, Grown, clients, grown, measured, read, render, run};
+    use super::{
+        Client, Drawing, Error, Grown, awaited, clients, grown, measured, read, render, run,
+    };
     use crate::command::Settings;
     use crate::injection::{self, Device, Drive, Pointing};
     use crate::machine::Machine;
@@ -764,6 +885,138 @@ mod tests {
                 "this driver's render engine is not known to the claim: what the compositor drew on is not read"
             )
         );
+    }
+
+    /// Verifies: the buffers a client shares are read in each size the
+    /// kernel writes, by region, and a size of no such form is refused.
+    /// Technique: partition (bytes, KiB, MiB, another unit, no number).
+    /// Oracle: drm-usage-stats.rst's `drm-shared-<region>` and
+    /// `drm_print_memory_stats`.
+    #[test]
+    fn the_buffers_a_client_shares_are_read_in_each_size_the_kernel_writes() {
+        let client = read(
+            "drm-driver:\tamdgpu\ndrm-client-id:\t2\ndrm-shared-gtt:\t3 KiB\n\
+             drm-shared-vram:\t5 MiB\ndrm-shared-cpu:\t0\ndrm-total-vram:\t9 MiB\n",
+        )
+        .expect("a client");
+        assert_eq!(
+            client.shared,
+            [
+                ("cpu".to_owned(), 0),
+                ("gtt".to_owned(), 3 << 10),
+                ("vram".to_owned(), 5 << 20),
+            ]
+            .into()
+        );
+        for size in ["7 GiB", "many", "3 KiB more", "18446744073709551615 KiB"] {
+            assert_eq!(
+                read(&format!(
+                    "drm-driver:\ti915\ndrm-client-id:\t1\ndrm-shared-system0:\t{size}\n"
+                )),
+                Err(Error::Malformed {
+                    line: 3,
+                    key: "drm-shared-system0".to_owned()
+                }),
+                "{size}"
+            );
+        }
+    }
+
+    /// A clock that moves by each pause, and the fdinfo of the client of
+    /// the machine's process 2999 written anew at `drawn_at` pauses: its
+    /// render engine run and a mebibyte shared.
+    struct Lookout<'a> {
+        machine: &'a Machine,
+        now: i64,
+        pauses: u32,
+        drawn_at: u32,
+    }
+
+    impl crate::pace::Pace for Lookout<'_> {
+        fn now(&mut self) -> i64 {
+            self.now
+        }
+
+        fn pause(&mut self, duration: Duration) {
+            self.now += i64::try_from(duration.as_nanos()).expect("a pause");
+            self.pauses += 1;
+            if self.pauses == self.drawn_at {
+                for descriptor in ["20", "21"] {
+                    self.machine
+                        .write(
+                            &format!("/proc/2999/fdinfo/{descriptor}"),
+                            &i915(4, 300).replace(
+                                "drm-total-system0:\t64676 KiB\n",
+                                "drm-total-system0:\t64676 KiB\ndrm-shared-system0:\t1 MiB\n",
+                            ),
+                        )
+                        .expect("written");
+                }
+            }
+        }
+    }
+
+    /// Verifies: a process's drawing is read from its own clients of a
+    /// GPU's driver -- the work their render engines ran, the buffers they
+    /// share, their devices and nodes -- and waited for until it holds or
+    /// its time has passed. Technique: state transition (no work, work
+    /// unshared, work shared; a software device beside the GPU). Oracle:
+    /// drm-usage-stats.rst.
+    #[test]
+    fn a_process_s_drawing_is_read_from_its_own_gpu_clients_and_waited_for() {
+        let (_directory, machine) = machine(0);
+        // A software device beside the GPU is none of its drawing.
+        std::os::unix::fs::symlink("/dev/dri/card1", machine.path("/proc/2999/fd/22"))
+            .expect("linked");
+        machine
+            .write(
+                "/proc/2999/fdinfo/22",
+                "drm-driver:\tsimpledrm\ndrm-client-id:\t9\ndrm-shared-system0:\t4 KiB\n",
+            )
+            .expect("written");
+        let still = Drawing::of(&machine, 2999);
+        assert_eq!(still.clients.keys().copied().collect::<Vec<_>>(), [4]);
+        assert_eq!(still.nodes, ["/dev/dri/card0", "/dev/dri/card1"]);
+        assert_eq!(still.held(), "/dev/dri/card0, /dev/dri/card1");
+        assert_eq!(still.devices(), ["0000:00:02.0"]);
+        assert!(!still.drew());
+        assert_eq!(still.shared(), 0);
+        assert_eq!(Drawing::default().held(), "no DRM node");
+        assert_eq!(Drawing::default().devices(), Vec::<String>::new());
+        // Drawn and shared at the third look.
+        let mut pace = Lookout {
+            machine: &machine,
+            now: 0,
+            pauses: 0,
+            drawn_at: 2,
+        };
+        let within = (
+            crate::claims::app_memory::DRAWN_WITHIN,
+            crate::claims::app_memory::LOOK,
+        );
+        let (drawing, held) = awaited(&machine, &mut pace, 2999, within, |drawing| {
+            drawing.drew() && drawing.shared() > 0
+        });
+        assert!(held);
+        assert_eq!(pace.pauses, 2);
+        assert_eq!(
+            drawing.work(),
+            Grown {
+                nanoseconds: 300,
+                cycles: 0
+            }
+        );
+        assert_eq!(drawing.shared(), 1 << 20);
+        // Never within the time: the last reading, which did not hold.
+        let mut pace = Lookout {
+            machine: &machine,
+            now: 0,
+            pauses: 0,
+            drawn_at: 0,
+        };
+        let (_, held) = awaited(&machine, &mut pace, 2999, within, |_| false);
+        assert!(!held);
+        assert_eq!(pace.pauses, 301);
     }
 
     proptest! {

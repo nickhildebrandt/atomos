@@ -464,16 +464,11 @@ pub fn person(machine: &Machine) -> Option<Person> {
         if !atomos_accounts::person::Rule::Systemd.counts(uid) {
             return None;
         }
-        let environment = std::fs::read(machine.path(&format!("/proc/{pid}/environ"))).ok()?;
-        let told = environment
-            .split(|byte| *byte == 0)
-            .find_map(|entry| entry.strip_prefix(b"HOME="))
-            .map(|home| std::str::from_utf8(home).ok().map(str::to_owned));
-        let home = match told {
-            Some(home) => home,
-            None => home_of(machine, uid),
-        }
-        .filter(|home| home.starts_with('/'))?;
+        let environment = crate::session::environment(machine, pid)?;
+        let home = crate::session::variable(&environment, "HOME")
+            .map(str::to_owned)
+            .or_else(|| home_of(machine, uid))
+            .filter(|home| home.starts_with('/'))?;
         Some(Person {
             pid,
             uid,

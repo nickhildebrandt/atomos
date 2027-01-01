@@ -123,7 +123,8 @@ atomos-mounts = { workspace = true }
 atomos-namespace = { workspace = true }
 # The journal's files, read by the one reader of their format, the
 # shipper's (decision 0095): the compositor's lines of how it draws, for
-# the `renderer` claim, and its word that it took a device the harness
+# the `renderer` claim, and whether it serves DMA-BUF buffers, for
+# `dmabuf`, and its word that it took a device the harness
 # made, before the device is played (decision 0263). It links Debian's
 # liblzma and libzstd, which journald's compressed fields need, as every
 # machine running Debian 13 has them (decision 0263).
