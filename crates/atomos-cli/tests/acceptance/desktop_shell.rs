@@ -33,7 +33,8 @@ use std::time::{Duration, Instant};
 use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
-    COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_SHELL_PART_ENDED, COMPOSITOR_SHELL_PART_SERVED,
+    COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_REVEALED_BY_A_CLIENT, COMPOSITOR_SHELL_PART_ENDED,
+    COMPOSITOR_SHELL_PART_SERVED,
 };
 use atomos_journal::message::session_manager::SESSION_END_ALLOWANCE_UNKNOWN;
 use atomos_journal::message::shell::{SHELL_POWER_MENU_ENTRIES, SHELL_SETTINGS_NOT_OWN};
@@ -1981,7 +1982,9 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
 /// answer comes, long before it could rest again; `WatchdogUSec` shows it
 /// watched after the stop -- systemd reads what it is told before what it
 /// is asked (`EVENT_PRIORITY_NOTIFY` above `EVENT_PRIORITY_IPC`,
-/// src/core/manager.h). What comes of the restart is not asked here: what
+/// src/core/manager.h). What comes of the restart is only waited for
+/// ([`session_back`]), as the test stops the machine next, and a unit
+/// stopped before it said it is ready has failed (`Type=notify`); what
 /// the session does after a crash waits for the owner's answer on one
 /// restart form for the whole session (nick-bericht M2). A wait of liveness
 /// alone, the watchdog's time and [`Timeout::Answer`]: how soon systemd's
@@ -2063,6 +2066,44 @@ pub(crate) fn a_stalled_compositor_is_found_by_its_watchdog(port: u16, root: &Pa
         timed_out - since,
         failed - timed_out,
         scheduled - failed
+    );
+    session_back(port, root, scheduled);
+}
+
+/// The session whose restart was scheduled at `scheduled`, on the machine's
+/// clock, back: systemd says its unit started, and each of the shell's
+/// parts and the clipboard history, and the compositor that a client's
+/// surface is drawn -- the panel's, the session's first picture.
+fn session_back(port: u16, root: &Path, scheduled: f64) {
+    let started = |unit: &str, since: f64| {
+        said_in_the_journal(
+            port,
+            root,
+            since,
+            &format!("Started {unit} - "),
+            Timeout::Start.duration(),
+        )
+    };
+    let session = started(
+        &format!("{}.service", atomos_config::schema::desktop::SESSION),
+        scheduled,
+    );
+    for part in atomos_programs::SHELL_PARTS {
+        let _ = started(&unit(part), session);
+    }
+    let _ = started("atomos-clipboard-history.service", session);
+    let drawn = entry_in_the_journal(
+        port,
+        root,
+        session,
+        (&[&COMPOSITOR_REVEALED_BY_A_CLIENT], ""),
+        Timeout::Start.duration(),
+    );
+    println!(
+        "{READ} the session back: its unit started {:.3} s after its restart was scheduled, its \
+         first picture drawn {:.3} s after that",
+        session - scheduled,
+        drawn - session
     );
 }
 
