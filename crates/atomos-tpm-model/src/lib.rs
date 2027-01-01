@@ -119,6 +119,13 @@ pub enum NvIndex {
     RecordAnchor = 0x01A7_000A,
     /// The count the record's anchor was begun at, recorded beside it.
     RecordBegun = 0x01A7_000B,
+    /// The sites' agreement member's anchor (decision 0081, amended
+    /// 2026-12-31; D-20261229-2152-7): how often the member's etcd state was
+    /// kept past a start, a counter -- a member whose state is behind it
+    /// lost what it voted on and never starts.
+    MemberAnchor = 0x01A7_000E,
+    /// The count the member's anchor was begun at, recorded beside it.
+    MemberBegun = 0x01A7_000F,
 }
 
 /// A handle of atomos's that no [`NvIndex`] takes: one a TPM laid before
@@ -181,7 +188,8 @@ impl Reserved {
 }
 
 impl NvIndex {
-    /// Every index, in the order of their handles.
+    /// Every index atomos Setup defines on every machine, in the order of
+    /// their handles: not the [`Self::SEAT`]'s.
     pub const ALL: [Self; 7] = [
         Self::Minimum,
         Self::Proven,
@@ -192,6 +200,12 @@ impl NvIndex {
         Self::RecordBegun,
     ];
 
+    /// The sites' agreement member's two, in the order of their handles:
+    /// defined on a machine that holds a seat of the group alone, never on
+    /// every machine (simpler-r55 E1) -- a laptop's TPM keeps no index of a
+    /// group it is no member of.
+    pub const SEAT: [Self; 2] = [Self::MemberAnchor, Self::MemberBegun];
+
     /// Its handle.
     #[must_use]
     pub const fn handle(self) -> u32 {
@@ -201,7 +215,10 @@ impl NvIndex {
     /// The index at `handle`; none where atomos defines none there.
     #[must_use]
     pub fn at(handle: u32) -> Option<Self> {
-        Self::ALL.into_iter().find(|index| index.handle() == handle)
+        Self::ALL
+            .into_iter()
+            .chain(Self::SEAT)
+            .find(|index| index.handle() == handle)
     }
 
     /// What it is, as a sentence names it.
@@ -215,13 +232,17 @@ impl NvIndex {
             Self::Vouched => "the record of the latest time the machine vouches for",
             Self::RecordAnchor => "the machine record's anchor",
             Self::RecordBegun => "the record of the count the machine record's anchor was begun at",
+            Self::MemberAnchor => "the sites' agreement member's anchor",
+            Self::MemberBegun => {
+                "the record of the count the sites' agreement member's anchor was begun at"
+            }
         }
     }
 
     /// Its attributes as it is defined, `TPMA_NV_WRITTEN` aside.
     ///
-    /// - A counter -- the minimum, the ledger anchor --
-    ///   counted and read by its own empty authorization value, so that no
+    /// - A counter -- the minimum, the ledger anchor, the record's and the
+    ///   member's anchors -- counted and read by its own empty authorization value, so that no
     ///   hierarchy's is needed to raise it and nothing lowers it; no
     ///   dictionary-attack lockout. Not `TPMA_NV_ORDERLY`, whose count a TPM
     ///   keeps in RAM and, after a shutdown it was not told of, moves on by
@@ -235,11 +256,13 @@ impl NvIndex {
     pub const fn attributes(self) -> u32 {
         use attribute::{AUTHREAD, AUTHWRITE, COUNTER, NO_DA, POLICYWRITE};
         match self {
-            Self::Minimum | Self::LedgerAnchor | Self::RecordAnchor => {
+            Self::Minimum | Self::LedgerAnchor | Self::RecordAnchor | Self::MemberAnchor => {
                 AUTHWRITE | COUNTER | AUTHREAD | NO_DA
             }
             Self::Proven => POLICYWRITE | AUTHREAD | NO_DA,
-            Self::AnchorBegun | Self::Vouched | Self::RecordBegun => AUTHWRITE | AUTHREAD | NO_DA,
+            Self::AnchorBegun | Self::Vouched | Self::RecordBegun | Self::MemberBegun => {
+                AUTHWRITE | AUTHREAD | NO_DA
+            }
         }
     }
 
@@ -294,6 +317,8 @@ pub enum Counter {
     LedgerAnchor,
     /// [`NvIndex::RecordAnchor`].
     RecordAnchor,
+    /// [`NvIndex::MemberAnchor`].
+    MemberAnchor,
 }
 
 impl Counter {
@@ -304,6 +329,7 @@ impl Counter {
             Self::Minimum => NvIndex::Minimum,
             Self::LedgerAnchor => NvIndex::LedgerAnchor,
             Self::RecordAnchor => NvIndex::RecordAnchor,
+            Self::MemberAnchor => NvIndex::MemberAnchor,
         }
     }
 }
@@ -320,6 +346,8 @@ pub enum Record {
     Vouched,
     /// [`NvIndex::RecordBegun`].
     RecordBegun,
+    /// [`NvIndex::MemberBegun`].
+    MemberBegun,
 }
 
 impl Record {
@@ -331,6 +359,7 @@ impl Record {
             Self::AnchorBegun => NvIndex::AnchorBegun,
             Self::Vouched => NvIndex::Vouched,
             Self::RecordBegun => NvIndex::RecordBegun,
+            Self::MemberBegun => NvIndex::MemberBegun,
         }
     }
 }
@@ -405,17 +434,27 @@ mod tests {
     /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
     #[test]
     fn every_index_is_at_its_own_handle_in_the_owner_s_range_and_found_there() {
-        for index in NvIndex::ALL {
+        for index in NvIndex::ALL.into_iter().chain(NvIndex::SEAT) {
             assert!(index.public(&[], false).owners(), "{index}");
             assert_eq!(NvIndex::at(index.handle()), Some(index));
             assert_eq!(index.handle() & 0xFFFF_0000, 0x01A7_0000, "{index}");
         }
-        let mut handles: Vec<u32> = NvIndex::ALL.iter().map(|index| index.handle()).collect();
+        let mut handles: Vec<u32> = NvIndex::ALL
+            .iter()
+            .chain(&NvIndex::SEAT)
+            .map(|index| index.handle())
+            .collect();
         handles.dedup();
         assert_eq!(
             handles.len(),
-            NvIndex::ALL.len(),
-            "ALL holds each once, in order"
+            NvIndex::ALL.len() + NvIndex::SEAT.len(),
+            "ALL and SEAT hold each once, in order"
+        );
+        // The seat's are none of every machine's.
+        assert!(
+            NvIndex::SEAT
+                .iter()
+                .all(|seat| !NvIndex::ALL.contains(seat))
         );
         assert!(handles.is_sorted());
         // A handle atomos does not define is none of its indices.
@@ -462,6 +501,7 @@ mod tests {
             NvIndex::Minimum,
             NvIndex::LedgerAnchor,
             NvIndex::RecordAnchor,
+            NvIndex::MemberAnchor,
         ] {
             assert_eq!(counter.attributes(), 0x0204_0014, "{counter}");
             assert!(counter.counter() && !counter.policed(), "{counter}");
@@ -471,7 +511,12 @@ mod tests {
         assert!(!NvIndex::Proven.counter() && NvIndex::Proven.policed());
         // Each anchor's begin and the time vouched for:
         // authwrite|authread|no_da, ordinary.
-        for record in [NvIndex::AnchorBegun, NvIndex::Vouched, NvIndex::RecordBegun] {
+        for record in [
+            NvIndex::AnchorBegun,
+            NvIndex::Vouched,
+            NvIndex::RecordBegun,
+            NvIndex::MemberBegun,
+        ] {
             assert_eq!(record.attributes(), 0x0204_0004, "{record}");
             assert!(!record.counter() && !record.policed(), "{record}");
         }
@@ -480,6 +525,7 @@ mod tests {
             Counter::Minimum,
             Counter::LedgerAnchor,
             Counter::RecordAnchor,
+            Counter::MemberAnchor,
         ] {
             assert!(counter.index().counter(), "{counter:?}");
         }
@@ -488,16 +534,21 @@ mod tests {
             Record::AnchorBegun,
             Record::Vouched,
             Record::RecordBegun,
+            Record::MemberBegun,
         ] {
             assert!(!record.index().counter(), "{record:?}");
         }
         assert_eq!(
-            NvIndex::ALL.iter().filter(|index| index.counter()).count(),
-            3,
+            NvIndex::ALL
+                .iter()
+                .chain(&NvIndex::SEAT)
+                .filter(|index| index.counter())
+                .count(),
+            4,
             "every counter is a Counter"
         );
         // None is orderly (bit 26) or deleted by policy (bit 10).
-        for index in NvIndex::ALL {
+        for index in NvIndex::ALL.into_iter().chain(NvIndex::SEAT) {
             assert_eq!(index.attributes() & ((1 << 26) | (1 << 10)), 0, "{index}");
         }
     }
@@ -555,7 +606,7 @@ mod tests {
             NvIndex::Minimum.to_string(),
             "the minimum version's counter, 0x01a70001"
         );
-        for index in NvIndex::ALL {
+        for index in NvIndex::ALL.into_iter().chain(NvIndex::SEAT) {
             assert!(
                 index
                     .to_string()
@@ -593,6 +644,7 @@ mod tests {
             .collect();
         let typed: Vec<(u32, String)> = NvIndex::ALL
             .iter()
+            .chain(&NvIndex::SEAT)
             .map(|index| (index.handle(), format!("{index:?}")))
             .collect();
         assert_eq!(rows, typed);
