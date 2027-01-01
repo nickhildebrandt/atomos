@@ -815,6 +815,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`settingsd-logind-moved`](#settingsd-logind-moved) | `atomos-settingsd` | logind's name moved on the system bus |
 | [`settingsd-inhibitors-changed`](#settingsd-inhibitors-changed) | `atomos-settingsd` | Inhibitors hold back the session's idleness or sleep |
 | [`settingsd-lid-moved`](#settingsd-lid-moved) | `atomos-settingsd` | The lid closed or opened |
+| [`settingsd-lock-heard`](#settingsd-lock-heard) | `atomos-settingsd` | The compositor said whether the session is locked |
+| [`settingsd-lock-unknown`](#settingsd-lock-unknown) | `atomos-settingsd` | Whether the session is locked is not known |
 | [`settingsd-machine-woke`](#settingsd-machine-woke) | `atomos-settingsd` | The machine woke, and the absence is counted again |
 | [`settingsd-power-state-passed-over`](#settingsd-power-state-passed-over) | `atomos-settingsd` | A state of the power service was passed over |
 | [`settingsd-power-subscribed-again`](#settingsd-power-subscribed-again) | `atomos-settingsd` | The settings daemon subscribed to the power service again |
@@ -10877,6 +10879,30 @@ logind told the settings daemon that the machine's lid closed or opened; the ent
 ### What to do
 
 Nothing.
+
+## settingsd-lock-heard
+
+**The compositor said whether the session is locked.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=e50a6fb9025f4bb8acba89ed12fe5520`
+
+### What it says
+
+The settings daemon takes whether the session is locked from the compositor alone -- its interface de.ts13.atomos.Compositor.Lock, its holder judged as the leader of the person's desktop session -- and never from logind's LockedHint, which the session's owner may set. It heard the compositor at the start or as the compositor's name changed hands; the entry says the lock and the compositor's connection.
+
+### What to do
+
+Nothing.
+
+## settingsd-lock-unknown
+
+**Whether the session is locked is not known.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=b4bd5ed94bcd4b3c99f332d4484375f7`
+
+### What it says
+
+Nobody holds the compositor's name on the session's bus, or its holder is not the leader of the person's desktop session, or it did not answer: the settings daemon does not know whether the session is locked. Bluetooth is held as locked until it knows -- nothing pairs --, and the idle lock and the lid lock run as for an unlocked session. The entry says why.
+
+### What to do
+
+Where the compositor ended, the session ends with it. A holder refused is a program of the person's that took the compositor's name: `busctl --user status de.ts13.atomos.Compositor` names it.
 
 ## settingsd-machine-woke
 

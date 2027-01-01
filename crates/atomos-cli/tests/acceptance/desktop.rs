@@ -46,7 +46,7 @@ use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, SLEEPS, logged_in, logged_in_as};
 use super::memory_budgets;
 use super::vm::{changed_in_its_project, looked_up_as_recommended};
-use crate::common::fixtures::edited;
+use crate::common::fixtures::{edited, session_acknowledged};
 
 /// The longest the screen may be black at the compositor's mode set, on
 /// QEMU's standard VGA alone: `bochs-drm` sets a mode by enabling the
@@ -484,6 +484,7 @@ fn a_desktop_project_with(
         )
     });
     looked_up_as_recommended(at);
+    session_acknowledged(at, "bounded.atomos.yaml");
     configuration
 }
 
