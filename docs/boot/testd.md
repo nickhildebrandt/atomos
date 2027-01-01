@@ -5,10 +5,14 @@ build derived from the configuration, answers the ones a machine can answer
 about itself, and says plainly which ones it cannot.
 
 It is in test images only. A shipped image contains neither this binary nor
-anything that talks to it ([§5](../../CONTRIBUTING.md)), which is also why it
-is the one program here that runs without the hardening baseline: a checker
-confined to what the hardening allows it to see would be answering a different
-question from the one it was asked.
+anything that talks to it ([§5](../../CONTRIBUTING.md)), which is also why its
+unit is the test's own case of the unit builder's (`atomos_modules::systemd::tested`,
+roadmap M3.259) and lifts the walls of the hardening baseline that would hide
+the machine from it, each with its reason in the unit: a checker confined to
+what the hardening allows it to see would be answering a different question
+from the one it was asked. It keeps the rest of the baseline, and only the
+capabilities and address families the kernel recorded it using over the
+acceptance tier's claims (measurement 0574).
 
 ## Why it exists
 

@@ -6227,6 +6227,7 @@ dependencies = [
  "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-modules",
  "atomos-program-manifest",
  "atomos-settings",
  "atomos-test-handed",

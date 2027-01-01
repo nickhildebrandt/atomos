@@ -401,14 +401,63 @@ pub(crate) fn every_watched_unit_rests(port: u16, root: &Path) {
 }
 
 /// The system manager's jobs under way on the machine reached through
-/// `port` as root by `root`'s key, as `systemctl list-jobs` says them: one
-/// waiting keeps the manager's timer of its progress going. Asked after a
-/// rest, not between two: each login is a session the login manager's
-/// clients hear of.
-pub(crate) fn jobs(port: u16, root: &Path) -> Vec<String> {
-    let (ran, jobs) = logged_in_as("root", port, root, "systemctl list-jobs --no-pager");
+/// `port` as root by `root`'s key, as `systemctl list-jobs` says them, and
+/// their count as the manager keeps it (`systemctl show -p NJobs`): one
+/// under way keeps the manager's timer of its progress going, which wakes
+/// PID 1 twice a second (roadmap M0.466); and the chain of the boot's
+/// units `systemd-analyze critical-chain` says, which it refuses for a
+/// boot not finished (speed-r15). Asked after a rest, not between two:
+/// each login is a session the login manager's clients hear of.
+pub(crate) fn jobs(port: u16, root: &Path) -> (Vec<String>, String, String) {
+    let (ran, jobs) = logged_in_as(
+        "root",
+        port,
+        root,
+        "systemctl list-jobs --no-pager && systemctl show --property=NJobs \
+         && { systemd-analyze critical-chain --no-pager 2>&1 || true; }",
+    );
     assert!(ran, "the system manager's jobs could not be read:\n{jobs}");
-    jobs.lines().map(str::to_owned).collect()
+    let lines: Vec<&str> = jobs.lines().collect();
+    let at = lines
+        .iter()
+        .position(|line| line.starts_with("NJobs="))
+        .unwrap_or_else(|| panic!("the manager's count of its jobs was not said:\n{jobs}"));
+    (
+        lines[..at].iter().map(|line| (*line).to_owned()).collect(),
+        lines[at].to_owned(),
+        lines[at + 1..].join("\n"),
+    )
+}
+
+/// Holds the machine reached through `port` as root by `root`'s key
+/// started and at rest after `rest`, said as `said`: no job of the system
+/// manager's under way ([`jobs`]) -- the test daemon's unit serves
+/// (`Type=exec`), and so its start ended once it ran; a oneshot's start job
+/// would stay under way for the machine's whole life, systemd's timer of
+/// the jobs in progress waking PID 1 twice a second (roadmap M0.466) --;
+/// and so the boot finished, which systemd's chain of it says: the target
+/// the machine started, reached at its moment (speed-r15); and PID 1 woken
+/// in the rest by no timer of its own of under a second
+/// ([`Rest::manager_s_short_timers`]).
+pub(crate) fn started_at_rest(port: u16, root: &Path, rest: &Rest, said: &str) {
+    let (listed, count, chain) = jobs(port, root);
+    for job in &listed {
+        println!("RESTED {said}: job {job}");
+    }
+    assert_eq!(
+        (listed.as_slice(), count.as_str()),
+        (&["No jobs running.".to_owned()][..], "NJobs=0"),
+        "the system manager's jobs under way at rest"
+    );
+    assert!(
+        chain.lines().any(|line| line.contains(".target @")),
+        "the boot's chain was not said:\n{chain}"
+    );
+    assert_eq!(
+        rest.manager_s_short_timers(),
+        Vec::<String>::new(),
+        "PID 1 woken at rest by a timer of its own of under a second"
+    );
 }
 
 /// The compositor's run on the machine reached through `port` as root by
@@ -945,6 +994,30 @@ impl Rest {
         u64::from((1..=REST_ARMED_MS.div_ceil(1000)).contains(&(before % 60)))
     }
 
+    /// The wakeups of the system's manager, PID 1, in the rest by a timer
+    /// of its own (`timerfd_tmrproc`) the trace saw it arm for under a
+    /// second, each said: what systemd's timer of the jobs in progress is,
+    /// re-armed every half second while a job is under way (roadmap
+    /// M0.466; measured 495 to 499 ms at a desktop in QEMU, speed-r14). No
+    /// unit's period of its own is that short.
+    pub(crate) fn manager_s_short_timers(&self) -> Vec<String> {
+        self.wakeups
+            .iter()
+            .filter(|(tid, source)| {
+                *tid == 1
+                    && matches!(
+                        source,
+                        Waker::Timer {
+                            function,
+                            armed_by: Some(1),
+                            after_ms: Some(ms),
+                        } if function == "timerfd_tmrproc" && *ms < 1000
+                    )
+            })
+            .map(|(_, source)| self.said(source))
+            .collect()
+    }
+
     /// The wakeups of `class` an hour, at the rest's rate.
     pub(crate) fn an_hour(&self, class: Class) -> u64 {
         let count = self
@@ -1208,6 +1281,39 @@ TRACE
 
     /// The bar of [`one_turn_with`], as the rest names it.
     const PANEL: &str = "(atomos-shell-panel.service)";
+
+    /// Verifies the judgment of the manager's timer of its jobs in
+    /// progress: a timerfd PID 1 arms for half a second wakes it, and is
+    /// said; one armed for a second, and one another task armed, are not
+    /// (roadmap M0.466). Technique: partition. Oracle: systemd's
+    /// `manager_dispatch_jobs_in_progress`, re-armed every 500 ms while a
+    /// job is under way.
+    #[test]
+    fn pid_1_woken_by_its_own_timer_of_half_a_second_is_said_and_by_a_long_one_not() {
+        let manager = |armed_for: f64, armed_by: &str| {
+            let nanos = |seconds: f64| format!("{:.0}", seconds * 1e9);
+            let expires = 100.4 + armed_for;
+            one_turn_with(&format!(
+                " {armed_by}      [000] .....   100.400000: hrtimer_start: hrtimer=00000000ab function=timerfd_tmrproc expires={} softexpires={} mode=ABS
+          <idle>-0       [000] d.h1.   {expires:.6}: hrtimer_expire_entry: hrtimer=00000000ab function=timerfd_tmrproc now={}
+          <idle>-0       [000] d.h2.   {:.6}: sched_waking: comm=systemd pid=1 prio=120 target_cpu=000
+          <idle>-0       [000] d.h1.   {:.6}: hrtimer_expire_exit: hrtimer=00000000ab
+",
+                nanos(expires),
+                nanos(expires),
+                nanos(expires),
+                expires + 0.000_001,
+                expires + 0.000_002,
+            ))
+            .manager_s_short_timers()
+        };
+        assert_eq!(
+            manager(0.497, "systemd-1"),
+            vec!["timer timerfd_tmrproc armed by systemd (gone) systemd for 497 ms".to_owned()]
+        );
+        assert_eq!(manager(1.0, "systemd-1"), Vec::<String>::new());
+        assert_eq!(manager(0.497, "atomos-shell-10"), Vec::<String>::new());
+    }
 
     #[test]
     fn the_compositor_woken_by_the_bar_s_commit_and_its_flip_is_within_its_causes() {

@@ -24,13 +24,14 @@
 //!   no source outside the unit module renders a unit through the typed
 //!   form (`atomos_unit_file::written::Unit`, or the module `written`
 //!   itself), while a line or a part of it may be named anywhere -- but the
-//!   excepted: the test daemon's unit, in a test image's own layer, which
-//!   the baseline would stop from answering what it is asked; and the
-//!   claims' breakers, which lay a drop-in over a unit on a machine under
-//!   test for a moment and take it away again (Q-230); and the CI's
+//!   excepted: the claims' breakers, which lay a drop-in over a unit on a
+//!   machine under test for a moment and take it away again (Q-230); the
+//!   delivery's drop-in of a measured image (roadmap M0.101); and the CI's
 //!   scheduled jobs' units, user units of the CI's own machines that no
 //!   image carries, which the driver's module of the jobs' units renders
-//!   through the typed form from the jobs' one definition. Each exception
+//!   through the typed form from the jobs' one definition. A test image's
+//!   own units are the unit module's too, rendered in its case for the
+//!   test's units (`systemd::tested`, roadmap M3.259). Each exception
 //!   still writes a section or renders a unit, or it leaves the list.
 //! - [`SWITCHES`]: no name or string of the product's code is a switch to
 //!   relax hardening -- `disable_hardening`, `skip_hardening` and
@@ -81,15 +82,13 @@ const OWN_SOURCE: &str = "crates/atomos-conformance/src/hardening.rs";
 
 /// The sources but the unit module that write units: the claims' breakers;
 /// the delivery's drop-in that tells every atomos unit its record on a
-/// measured image's share (roadmap M0.101); the test daemon's, in a test
-/// image's own layer, which the test fitting writes (roadmap M3.259); and
-/// the CI's scheduled jobs', user units of the CI's own machines that no
-/// image carries, rendered through the typed form by the driver's module
-/// of the jobs' units (roadmap M0.707).
+/// measured image's share (roadmap M0.101); and the CI's scheduled jobs',
+/// user units of the CI's own machines that no image carries, rendered
+/// through the typed form by the driver's module of the jobs' units
+/// (roadmap M0.707).
 const EXCEPTED: &[&str] = &[
     "crates/atomos-config/src/expectations/unit_files.rs",
     "crates/atomos-engine/src/deliver.rs",
-    "crates/atomos-test-image/src/layer.rs",
     "crates/atomos-ci/src/job_units.rs",
 ];
 
@@ -429,8 +428,8 @@ fn unit_writers(tree: &Tree) -> Vec<Finding> {
                         } else {
                             format!(
                                 "writes a unit's [{name}] section itself (\u{a7}5a): a unit goes \
-                                 through systemd::install, a packaged unit's conditions through \
-                                 systemd::condition"
+                                 through systemd::install, a test's through systemd::tested, a \
+                                 packaged unit's conditions through systemd::condition"
                             )
                         },
                     )
@@ -441,7 +440,8 @@ fn unit_writers(tree: &Tree) -> Vec<Finding> {
                         lexeme.line,
                         lexeme.column,
                         "renders a unit through atomos-unit-file's typed form itself \
-                         (\u{a7}5a): a unit goes through systemd::install"
+                         (\u{a7}5a): a unit goes through systemd::install, a test's through \
+                         systemd::tested"
                             .to_owned(),
                     )
                 }))
@@ -742,10 +742,10 @@ pub(crate) const BASELINE: Rule = Rule {
     }],
 };
 
-/// A source of the unit module, and the four exceptions, each writing a
+/// A source of the unit module, and the three exceptions, each writing a
 /// section or rendering a unit: what [`UNIT_WRITERS`]' cases are laid
 /// beside.
-pub(crate) const EXCEPTIONS: [(&str, &str); 5] = [
+pub(crate) const EXCEPTIONS: [(&str, &str); 4] = [
     (
         "crates/atomos-modules/src/systemd/timer.rs",
         "use atomos_unit_file::written::{Part, Unit};\n\
@@ -761,10 +761,6 @@ pub(crate) const EXCEPTIONS: [(&str, &str); 5] = [
         "pub const TOLD: &str = \"[Service]\\nEnvironment=LLVM_PROFILE_FILE=x\\n\";\n",
     ),
     (
-        "crates/atomos-test-image/src/layer.rs",
-        "pub const UNIT: &str = \"[Unit]\\n\\\n    Description=testd\\n\";\n",
-    ),
-    (
         "crates/atomos-ci/src/job_units.rs",
         "use atomos_unit_file::written::{Part, Unit, Unsayable};\n\
          pub fn service() -> Result<String, Unsayable> {\n    let mut unit = Unit::new();\n    \
@@ -777,7 +773,7 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
     id: UNIT_WRITERS_ID,
     paragraph: "\u{a7}12 one unit writer",
     holds: "no source writes a unit's section as a string, and none but the unit module renders \
-            a unit through atomos-unit-file's typed form, but the four named exceptions",
+            a unit through atomos-unit-file's typed form, but the three named exceptions",
     // A construction (decision 0279): the unit module is the one writer,
     // and this holds every other source to it -- the rule part of a mixed
     // check (measurement 0182). The typed form of a unit is
@@ -802,7 +798,6 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
                 EXCEPTIONS[3],
-                EXCEPTIONS[4],
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "pub const UNIT: &str = r\"\n[Unit]\nDescription=x\n\";\n",
@@ -817,7 +812,6 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
                 EXCEPTIONS[3],
-                EXCEPTIONS[4],
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "pub const UNIT: &str = \"[Socket]\\nListenStream=80\\n\";\n",
@@ -832,7 +826,6 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
                 EXCEPTIONS[3],
-                EXCEPTIONS[4],
                 (
                     "crates/atomos-alpha/src/unit.rs",
                     "fn f(when: &str) -> String { format!(\"[Install]\\n\\n  [Timer]  \\n{when}\") }\n",
@@ -847,7 +840,6 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
                 EXCEPTIONS[3],
-                EXCEPTIONS[4],
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "pub const UNIT: &str = \"[Service]",
@@ -865,13 +857,12 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                     "pub fn deliver() {}\n#[cfg(test)]\nmod tests { const U: &str = \"[Unit]\"; }\n",
                 ),
                 EXCEPTIONS[3],
-                EXCEPTIONS[4],
             ],
             links: &[],
         },
         Case {
             name: "an exception gone",
-            files: &[EXCEPTIONS[0], EXCEPTIONS[2], EXCEPTIONS[3], EXCEPTIONS[4]],
+            files: &[EXCEPTIONS[0], EXCEPTIONS[2], EXCEPTIONS[3]],
             links: &[],
         },
         Case {
@@ -881,7 +872,6 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
                 EXCEPTIONS[3],
-                EXCEPTIONS[4],
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "use atomos_unit_file::written::Unit;\nuse atomos_unit_file::{written, UnitFile};\n\
@@ -901,10 +891,24 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[1],
                 EXCEPTIONS[2],
                 EXCEPTIONS[3],
-                EXCEPTIONS[4],
                 (
                     "crates/atomos-modules/src/systemd/user.rs",
                     "pub fn f(user: &str) -> String {\n    format!(\"[Service]\\nUser={user}\\n\")\n}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the test's layer writing its daemon's unit without the unit builder",
+            files: &[
+                EXCEPTIONS[0],
+                EXCEPTIONS[1],
+                EXCEPTIONS[2],
+                EXCEPTIONS[3],
+                (
+                    "crates/atomos-test-image/src/layer.rs",
+                    "pub fn daemon() -> String {\n    \
+                     format!(\"[Unit]\\nDescription=testd\\n\\n[Service]\\nType=exec\\n\")\n}\n",
                 ),
             ],
             links: &[],
@@ -917,7 +921,6 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
             EXCEPTIONS[1],
             EXCEPTIONS[2],
             EXCEPTIONS[3],
-            EXCEPTIONS[4],
             (
                 "crates/atomos-alpha/src/lib.rs",
                 "//! A unit's \"[Service]\\n\" is the unit module's.\n\
@@ -1167,8 +1170,9 @@ mod tests {
             said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[0].tree()),
             [
                 "crates/atomos-alpha/src/lib.rs:1:24: writes a unit's [Unit] section itself \
-                 (\u{a7}5a): a unit goes through systemd::install, a packaged unit's conditions \
-                 through systemd::condition (C-HARDENING-2, \u{a7}12 one unit writer)"
+                 (\u{a7}5a): a unit goes through systemd::install, a test's through \
+                 systemd::tested, a packaged unit's conditions through systemd::condition \
+                 (C-HARDENING-2, \u{a7}12 one unit writer)"
             ]
         );
         let timer: Vec<String> = (UNIT_WRITERS.check)(&UNIT_WRITERS.breakers[2].tree())
@@ -1212,8 +1216,8 @@ mod tests {
         let typed = |line: usize| {
             format!(
                 "crates/atomos-alpha/src/lib.rs:{line}:{}: renders a unit through atomos-unit-file's \
-                 typed form itself (\u{a7}5a): a unit goes through systemd::install \
-                 (C-HARDENING-2, \u{a7}12 one unit writer)",
+                 typed form itself (\u{a7}5a): a unit goes through systemd::install, a test's \
+                 through systemd::tested (C-HARDENING-2, \u{a7}12 one unit writer)",
                 // The last line names it inside a function's body.
                 if line == 9 { 10 } else { 5 }
             )
@@ -1228,6 +1232,20 @@ mod tests {
                 "crates/atomos-modules/src/systemd/user.rs:2:13: writes a unit's [Service] section \
                  by hand (\u{a7}5a): the unit module writes every unit through atomos-unit-file's \
                  typed form, its text by text_or_refusal (C-HARDENING-2, \u{a7}12 one unit writer)"
+            ]
+        );
+        // The test's layer is no exception: a unit it writes itself is
+        // found at its string, by its first section (roadmap M3.259).
+        let layer: Vec<String> = (UNIT_WRITERS.check)(&UNIT_WRITERS.breakers[8].tree())
+            .into_iter()
+            .map(|finding| format!("{}:{}: {}", finding.path, finding.line, finding.message))
+            .collect();
+        assert_eq!(
+            layer,
+            [
+                "crates/atomos-test-image/src/layer.rs:2: writes a unit's [Unit] section itself \
+                 (\u{a7}5a): a unit goes through systemd::install, a test's through \
+                 systemd::tested, a packaged unit's conditions through systemd::condition"
             ]
         );
     }

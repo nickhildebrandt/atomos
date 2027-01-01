@@ -556,7 +556,7 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
     // watchdogatrest).
     use acceptance::desktop_wakeups::{
         COMPOSITOR, Class, a_watched_unit_s_rest, compositor_run, drops_said,
-        every_watched_unit_rests, jobs, periods_said, rested,
+        every_watched_unit_rests, periods_said, rested, started_at_rest,
     };
 
     let at = workspace();
@@ -577,9 +577,10 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
         before,
         "the compositor's run ended in a rest longer than its watchdog's time"
     );
-    for job in jobs(port, &root) {
-        println!("RESTED no app: job {job}");
-    }
+    // No job of the manager's under way once the machine has started, its
+    // boot's chain said, and PID 1 woken by no short timer of its own
+    // (roadmap M0.466).
+    started_at_rest(port, &root, &empty, "no app");
     // The drops the compositor's frame record said in the rest, which its
     // looks at each are matched to.
     let drops = drops_said(port, &root, &empty);
