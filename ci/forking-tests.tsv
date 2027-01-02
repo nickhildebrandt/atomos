@@ -1221,13 +1221,6 @@ atomos-feeds	test/version	the_program_asked_anything_but_what_its_units_ask_says
 atomos-feeds	test/version	the_program_says_its_version_and_the_commit_it_was_built_from	-	starts atomos-feeds
 atomos-files	test/window	*	-	a harness = false target (atomos-test-harness), its tests one after another in its one process; starts atomos-files, setpriv
 atomos-files-model	test/thumbnail	what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started	-	starts atomos-files-thumbnailer
-atomos-files-thumbnailer	test/confined	*	-	a harness = false target (atomos-test-harness), its tests one after another in its one process; starts this test program
-atomos-files-thumbnailer	test/thumbnails	a_corrupt_image_or_another_format_is_refused_and_the_parent_goes_on	-	starts atomos-files-thumbnailer, helper, true
-atomos-files-thumbnailer	test/thumbnails	a_helper_running_as_its_asker_goes_is_ended_and_waited_for	-	starts a program, refused by the testkit in a shared process (train b9's lay, 2026-12-30)
-atomos-files-thumbnailer	test/thumbnails	a_helper_that_ends_before_it_answers_is_said_with_how_it_ended	-	starts install
-atomos-files-thumbnailer	test/thumbnails	a_helper_that_has_not_answered_by_the_deadline_is_ended	-	starts install
-atomos-files-thumbnailer	test/thumbnails	an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused	-	starts install
-atomos-files-thumbnailer	test/version	the_program_says_its_version_and_the_commit_it_was_built_from	-	starts atomos-files-thumbnailer
 atomos-forecasts	lib/atomos_forecasts	program::tests::a_connection_whose_process_ended_is_admitted_as_its_user_s	-	starts this test program
 atomos-forecasts	test/handed	a_hand_over_that_cannot_be_taken_is_said_and_ends_the_program	-	starts a program, refused by the testkit in a shared process (train b3's fold, 2026-12-29)
 atomos-forecasts	test/memory	as_many_fetches_of_the_largest_answer_at_once_as_answered_stay_under_the_unit_s_memory_ceiling	-	starts this test program
@@ -1674,6 +1667,23 @@ atomos-peer	test/placed	a_process_that_ended_is_not_placed_though_its_file_says_
 atomos-peer	test/placed	a_process_that_ended_is_not_the_system_unit_its_file_says	-	starts this test program
 atomos-picture	lib/atomos_picture	client::tests::a_request_that_cannot_be_sent_is_said_and_the_helper_is_kept	-	starts atomos-picture-loader, sleep
 atomos-picture-loader	test/confined	*	-	a harness = false target (atomos-test-harness), its tests one after another in its one process; starts install, this test program
+atomos-picture-loader	test/scanned	a_48_bit_a4_page_at_1200_dpi_is_refused_by_its_count_and_the_app_goes_on	-	starts atomos-picture-loader
+atomos-picture-loader	test/scanned	a_grey_jpeg_of_another_profile_is_colour_managed_and_written_from_its_pixels	-	starts atomos-picture-loader
+atomos-picture-loader	test/scanned	a_page_declared_one_row_high_at_one_bit_a_sample_decodes_whole	-	starts atomos-picture-loader
+atomos-picture-loader	test/scanned	a_page_of_another_format_than_its_media_type_names_is_said_to_be_so	-	starts atomos-picture-loader
+atomos-picture-loader	test/scanned	a_page_past_a_bound_cut_short_or_broken_is_refused_and_the_app_goes_on	-	starts atomos-picture-loader
+atomos-picture-loader	test/scanned	a_page_saved_as_png_decodes_to_the_page_as_shown_and_says_its_resolution	-	starts atomos-picture-loader
+atomos-picture-loader	test/scanned	every_page_decodes_to_what_the_app_decoded_itself_and_so_does_its_preview	-	starts atomos-picture-loader
+atomos-picture-loader	test/scanned	the_attack_s_picture_as_a_page_is_refused_by_its_count_and_the_app_goes_on	-	starts atomos-picture-loader
+atomos-picture-loader	test/thumbnails	a_picture_past_files_s_bound_is_refused_and_its_helper_holds_less_than_it	-	starts atomos-picture-loader, this test program
+atomos-picture-loader	test/thumbnails	a_picture_the_helper_refuses_is_said_with_its_kind_and_the_caller_goes_on	-	starts atomos-picture-loader
+atomos-picture-loader	test/thumbnails	a_picture_within_files_s_bound_is_counted_within_it_and_one_past_it_is_refused	-	starts atomos-picture-loader
+atomos-picture-loader	test/thumbnails	a_profile_inflating_past_its_bound_costs_files_s_helper_at_most_twice_the_bound	-	starts atomos-picture-loader, this test program
+atomos-picture-loader	test/thumbnails	a_profile_naming_one_table_for_every_entry_is_dropped_within_files_s_wait	-	starts atomos-picture-loader, this test program
+atomos-picture-loader	test/thumbnails	a_profile_s_bytes_are_counted_before_it_is_read_and_refuse_a_picture_at_files_s_bound	-	starts atomos-picture-loader
+atomos-picture-loader	test/thumbnails	a_thumbnail_is_the_frame_the_viewer_asks_for_in_its_box_turned_alike	-	starts atomos-picture-loader
+atomos-picture-loader	test/thumbnails	a_thumbnail_shows_each_exif_orientation_as_its_picture_is_shown	-	starts atomos-picture-loader
+atomos-picture-loader	test/thumbnails	a_thumbnail_turns_a_photo_as_its_xmp_orientation_says_where_exif_names_none	-	starts atomos-picture-loader
 atomos-picture-loader	test/version	the_program_says_its_version_and_the_commit_it_was_built_from	-	starts atomos-picture-loader
 atomos-pipewire	test/daemon	a_client_given_no_read_on_a_node_loses_sight_of_it_and_sees_it_again_once_given	-	starts setpriv
 atomos-pipewire	test/daemon	a_client_on_the_restricted_socket_sees_nothing_until_the_manager_grants_it	-	starts setpriv
