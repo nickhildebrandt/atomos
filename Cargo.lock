@@ -109,7 +109,6 @@ dependencies = [
  "atomos-error",
  "atomos-testkit",
  "proptest",
- "thiserror",
 ]
 
 [[package]]
