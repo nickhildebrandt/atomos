@@ -199,6 +199,10 @@ to https://telemetry.office.example.com:4318
 root /usr/local/share/ca-certificates/atomos-instance.crt
 coding zstd
 journal /run/log/journal
+withheld NetworkManager.service wpa_supplicant.service
+withheld_identifiers NetworkManager wpa_supplicant
+withheld_kernel learnt
+withheld_firewall atomos-blocked atomos-forged atomos-in-the-clear
 == /etc/atomos/telemetry-security  file, 0644, 0:0
 # Written by atomos: where atomos-node ships the security events to, and where it reads the journal (telemetry.security.to).
 # Changes here are replaced on the next build; change the configuration instead.

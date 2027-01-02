@@ -128,7 +128,7 @@ use crate::departure::Record;
 use crate::enumeration::{Enumeration, Presence};
 use crate::hosting::{self, Engines, Machine};
 use crate::intended::awaited;
-use crate::kernel::{Addressed, Kernel};
+use crate::kernel::{Addressed, Kernel, Worded};
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
 use crate::netlink::devices::DeviceFamilies;
 use crate::netlink::netfilter::protection;
@@ -531,7 +531,7 @@ impl Said {
         let refused = pass
             .failed
             .iter()
-            .map(|(action, error)| ((action.to_string(), said(error)), action))
+            .map(|(action, error)| ((action.whole().to_string(), said(error)), action))
             .collect::<BTreeMap<_, _>>();
         for (key, action) in &refused {
             let words = &key.1;
@@ -558,7 +558,7 @@ impl Said {
                     | Conflict::Address(_)
                     | Conflict::Duplicate(_) => None,
                 };
-                (conflict.to_string(), (link, conflict))
+                (conflict.whole().to_string(), (link, conflict))
             })
             .collect::<BTreeMap<_, _>>();
         for (words, (link, conflict)) in &conflicts {
@@ -568,7 +568,7 @@ impl Said {
                 say(
                     journal,
                     (Priority::Warning, &NETWORK_MANAGER_CONFLICT),
-                    format!("{conflict:#}"),
+                    conflict.to_string(),
                     &fields,
                 );
             }
@@ -577,7 +577,7 @@ impl Said {
         let waiting = pass
             .waiting
             .iter()
-            .map(|waiting| (waiting.to_string(), waiting))
+            .map(|waiting| (waiting.whole().to_string(), waiting))
             .collect::<BTreeMap<_, _>>();
         for (words, waiting) in &waiting {
             if !self.waiting.contains(words) {
@@ -586,7 +586,7 @@ impl Said {
                 say(
                     journal,
                     (Priority::Notice, &NETWORK_MANAGER_WAITING),
-                    format!("waiting for {waiting:#}"),
+                    format!("waiting for {waiting}"),
                     &fields,
                 );
             }
@@ -622,14 +622,14 @@ impl Said {
         for action in &pass.applied {
             // Kept by its words with its addresses, which tell one write
             // from another; said without them, each in a field.
-            let words = action.to_string();
+            let words = action.whole().to_string();
             let mut fields = placed.fields(action.subject(), Some(action.phase()));
             fields.extend(address_fields(action.addressed()));
             let repeated =
                 !made.insert(words.clone()) || taken_back && self.written.contains(&words);
             if repeated {
                 let again = self.again.entry(words).or_insert(Again {
-                    said: format!("{action:#}"),
+                    said: action.to_string(),
                     count: 0,
                     fields: Vec::new(),
                     at: now,
@@ -646,7 +646,7 @@ impl Said {
             say(
                 journal,
                 (Priority::Info, &NETWORK_MANAGER_WRITTEN),
-                format!("{action:#}"),
+                action.to_string(),
                 &fields,
             );
         }
@@ -733,7 +733,7 @@ impl Said {
             say(
                 journal,
                 (Priority::Warning, &NETWORK_MANAGER_DEPARTED),
-                format!("{departure:#}"),
+                departure.to_string(),
                 &fields,
             );
         }
@@ -743,7 +743,7 @@ impl Said {
             say(
                 journal,
                 (Priority::Notice, &NETWORK_MANAGER_DEPARTURE_ENDED),
-                format!("{ended:#}"),
+                ended.to_string(),
                 &fields,
             );
         }

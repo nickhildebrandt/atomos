@@ -770,6 +770,114 @@ messages! {
         finding: None,
     };
 
+    /// A wireless card joined a network.
+    NETWORK_MANAGER_WIFI_JOINED = {
+        id: "network-manager-wifi-joined",
+        message_id: 0xd037_3491_8ff2_44a1_99b0_aaf9_7d54_1efa,
+        kind: Information,
+        category: Build,
+        title: "A wireless card joined a network",
+        explanation: "The wireless card ATOMOS_LINK names joined a network: its keys are agreed, \
+                      and traffic may flow. The entry says how the network is secured, never \
+                      which network it is -- neither its name nor its access point's address, \
+                      in its text or in any field: a network a card joined says where the \
+                      machine, and the person with it, was (decision 0160).",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A wireless card moved to another access point of its network.
+    NETWORK_MANAGER_WIFI_ROAMED = {
+        id: "network-manager-wifi-roamed",
+        message_id: 0x719b_66f5_8ecf_4db8_b3af_40f2_5b0a_1099,
+        kind: Information,
+        category: Build,
+        title: "A wireless card moved to another access point of its network",
+        explanation: "The wireless card ATOMOS_LINK names moved to another access point of the \
+                      network it had joined, and kept its address there. Neither the network \
+                      nor either access point is named (decision 0160).",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A wireless card lost its network.
+    NETWORK_MANAGER_WIFI_LOST = {
+        id: "network-manager-wifi-lost",
+        message_id: 0x0870_8fa2_73de_488e_a937_b5db_c74a_5e2b,
+        kind: Operational,
+        category: Reliability,
+        title: "A wireless card lost its network",
+        explanation: "The wireless card ATOMOS_LINK names was disconnected from the network it \
+                      had joined for longer than a short disconnection's grace: the network is \
+                      lost, and looked for again. The network is not named (decision 0160).",
+        remedy: "Where it recurs, move nearer to the network's access points, or ask whoever \
+                 runs the network.",
+        finding: None,
+    };
+
+    /// A wireless card's radio is off.
+    NETWORK_MANAGER_WIFI_RADIO_OFF = {
+        id: "network-manager-wifi-radio-off",
+        message_id: 0xf54d_d580_fbb6_4cb8_b100_adb5_fa70_db71,
+        kind: Operational,
+        category: Reliability,
+        title: "A wireless card's radio is off",
+        explanation: "The radio of the wireless card ATOMOS_LINK names is switched off, by a \
+                      key, a switch or a setting: it joins nothing until it is on again.",
+        remedy: "Switch the radio on where the card is to join a network.",
+        finding: None,
+    };
+
+    /// A network a wireless card is to join asks for a passphrase, and
+    /// none is known.
+    NETWORK_MANAGER_WIFI_PASSPHRASE_NEEDED = {
+        id: "network-manager-wifi-passphrase-needed",
+        message_id: 0x8f07_0589_3e87_49b4_8cad_c784_253e_3748,
+        kind: Operational,
+        category: Security,
+        title: "A network a wireless card is to join asks for a passphrase, and none is known",
+        explanation: "The network the wireless card ATOMOS_LINK names is to join asks for a \
+                      passphrase, and its profile holds none: it is not joined until one is \
+                      given. The network is not named (decision 0160).",
+        remedy: "Give the network's passphrase.",
+        finding: None,
+    };
+
+    /// A network a wireless card is to join refused its passphrase.
+    NETWORK_MANAGER_WIFI_PASSPHRASE_REFUSED = {
+        id: "network-manager-wifi-passphrase-refused",
+        message_id: 0xe525_a8cd_baf7_44a5_aa44_c69e_d46a_ef52,
+        kind: Operational,
+        category: Security,
+        title: "A network a wireless card is to join refused its passphrase",
+        explanation: "The network the wireless card ATOMOS_LINK names is to join refused the \
+                      passphrase its profile holds twice in a row: a new one is needed. It is \
+                      tried again after a wait that doubles, until a new one is given. The \
+                      network is not named (decision 0160).",
+        remedy: "Give the network's passphrase anew.",
+        finding: None,
+    };
+
+    /// A network a wireless card is to join cannot be joined as its
+    /// profile asks.
+    NETWORK_MANAGER_WIFI_UNJOINABLE = {
+        id: "network-manager-wifi-unjoinable",
+        message_id: 0x8518_716d_12dc_40b5_8ab8_fee8_f8c6_8597,
+        kind: Operational,
+        category: Reliability,
+        title: "A network a wireless card is to join cannot be joined",
+        explanation: "The network the wireless card ATOMOS_LINK names is to join cannot be \
+                      joined as its profile asks, and the entry says why -- among the \
+                      reasons, its security is one atomos refuses, it authenticates by IEEE \
+                      802.1X, it offers no SAE where SAE alone joins it, it asks for no \
+                      passphrase where its profile holds one, no access point of it is in range, \
+                      or it was not joined within a minute of being asked. It is said once until \
+                      the reason changes. The network is not named (decision 0160).",
+        remedy: "Read the reason: a network that offers only what atomos refuses is to be \
+                 secured anew by whoever runs it.",
+        finding: None,
+    };
+
     /// The Network Manager was started wrongly or cannot start.
     NETWORK_MANAGER_START_REFUSED = {
         id: "network-manager-start-refused",

@@ -171,6 +171,53 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     lifted: &[],
 };
 
+/// The supplicant's own verbosity one step down from Debian's, where it
+/// says no place (decision 0160; REQ-OBSERVE-394): at its info level, which
+/// Debian's unit leaves it at, `wpa_supplicant` says the name of every
+/// network it joins, its access point's address and the country it is told
+/// -- `SME: Trying to authenticate with <access point> (SSID='<name>' ...)`,
+/// `CTRL-EVENT-CONNECTED`, `CTRL-EVENT-REGDOM-CHANGE ... alpha2=<country>`
+/// -- into the machine's journal, at syslog's notice, where the machine and
+/// its person were. Measured on a simulated radio joining, leaving and
+/// joining again (leasequiet, 2027-01-01): every line of it that said a
+/// place was of that level, and what it says from a warning up -- a control
+/// socket it could not take away -- none. `-q` is its own switch for that:
+/// its command as Debian's unit writes it (wpasupplicant 2:2.10-24,
+/// `tests/fixtures/units/wpa_supplicant.service`), with it.
+pub(crate) const SUPPLICANT_QUIET: systemd::Changed<'static> = systemd::Changed {
+    unit: atomos_config::schema::hardware::SUPPLICANT_UNIT,
+    slice: None,
+    name: "30-atomos-no-place",
+    because: &[
+        "wpa_supplicant says where it joins -- a network's name, its access point's",
+        "address, the country -- at its info level; one step down it says its warnings",
+        "and errors alone, none of which names a place (decision 0160).",
+    ],
+    description: None,
+    requires: &[],
+    after: &[],
+    start: &[
+        "/usr/sbin/wpa_supplicant",
+        "-u",
+        "-s",
+        "-q",
+        "-O",
+        "DIR=/run/wpa_supplicant GROUP=netdev",
+    ],
+    then: &[],
+    stop: &[],
+    credentials: &[],
+    environment: &[],
+    groups: &[],
+    bound_to: &[],
+    wants: &[],
+    part_of: &[],
+    start_before: &[],
+    reloaded: &[],
+    reload_cleared: false,
+    logs: None,
+};
+
 /// Where the system bus is told who may hold the supplicant's name and who
 /// may call it: atomos's policy for the name, the one the bus reads.
 pub const SUPPLICANT_POLICY: &str = "/etc/dbus-1/system.d/atomos-wpa-supplicant.conf";
@@ -726,6 +773,7 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
             logs: None,
         },
     )?;
+    systemd::change(build.image, &SUPPLICANT_QUIET)?;
     // Its own user, which its hardening runs it as with the two capabilities
     // it keeps, given the name on the bus; its group stays Debian's
     // `netdev`, its control sockets'.

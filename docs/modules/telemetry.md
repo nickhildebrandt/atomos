@@ -23,19 +23,24 @@ What the build writes for it:
 - **Its settings**, `/etc/atomos/telemetry`, by the program's own writer: the
   receiver, the file of the one authority the receiver is taken by -- the
   project's root, which the [`trust`](trust.md) module puts there, for a
-  receiver under the project's domain, under the key `root`; for one
-  outside it, the authority the project names, `telemetry.authority`,
-  written to `/etc/atomos/telemetry-authority.pem`, under the key
-  `authority` -- the coding each request is sent in, `coding`: Zstandard
-  to the project's own stores, which each store's release decodes -- the
-  build refuses where one does not (VictoriaMetrics v1.158.0 and
-  VictoriaLogs v1.40.0, read in their source) -- gzip, the one coding
-  every receiver of OTLP's takes, to one outside the domain (measurement
-  0455) -- and the directory journald keeps the journal in -- on the pool
-  where the machine keeps it there, in memory otherwise. Names only. A line
-  ends at its line feed alone, as the writer ends it, and a line that holds
-  a control character -- a carriage return among them -- is refused there,
-  so that the program never reads an address other than the build wrote it.
+  receiver under the project's domain, under the key `root`; for one outside
+  it, the authority the project names, `telemetry.authority`, written to
+  `/etc/atomos/telemetry-authority.pem`, under the key `authority` -- the
+  coding each request is sent in, `coding`: Zstandard to the project's own
+  stores, which each store's release decodes -- the build refuses where one
+  does not (VictoriaMetrics v1.158.0 and VictoriaLogs v1.40.0, read in their
+  source) -- gzip, the one coding every receiver of OTLP's takes, to one
+  outside the domain (measurement 0455) -- and the directory journald keeps the
+  journal in -- on the pool where the machine keeps it there, in memory
+  otherwise -- and, on a machine that learns its networks, the units and the
+  program names whose lines stay on it, `withheld` and `withheld_identifiers`,
+  `withheld_kernel learnt` for the kernel's lines below a warning, its martian
+  lines and its crash records, and `withheld_firewall` for the words the
+  firewall's lines in the kernel's log begin with (below) -- in the journal's
+  settings alone. Names only. A line ends at its line feed alone, as the writer
+  ends it, and a line that holds a control character -- a carriage return among
+  them -- is refused there, so that the program never reads an address other
+  than the build wrote it.
 - **Its unit**, `atomos-node-journal.service`, through
   [`systemd-unit`](systemd-unit.md): an account of its own, `atomos-node`, in
   the journal's group, the journal's directory read-only beside what the
@@ -196,6 +201,46 @@ Decided here and not offered:
   lines and the audit records carry no session's account, so one that
   names a person's program -- a crash, an out-of-memory kill -- is shipped
   as the system's event it is.
+- **Where a person was stays on the machine.** On a machine that learns
+  networks -- an address handed to it by a network's DHCP or a provider's
+  session, or a desktop from which a person joins networks nobody named; never
+  a machine that provides a network other than a WireGuard tunnel alone, a
+  router, by a way out on a wire, which keeps what the project configured (the
+  coordinator's ruling of 2027-01-01 on leasequiet's review), though a router's
+  way out by a WLAN it joins, a travel router's, is learnt (ruling 2, 17:56) --
+  no line of a program that manages its networks in another's words leaves it,
+  at any level: NetworkManager and `wpa_supplicant` say the name of a joined
+  WLAN, its access point's address, a lease's address, its router and its name
+  servers in their own text, which tells where the machine, and the person with
+  it, was (decision 0160). The build names their units and the names they say
+  their lines as in the shipper's settings (`withheld`,
+  `withheld_identifiers`), from the one list of the programs that manage
+  networks -- a line NetworkManager writes as it ends carries its name alone; a
+  line with a small field that could not be read stays too. What atomos's own
+  Network Manager says -- on no image but the test world's until M21.27 --
+  leaves as any entry of atomos's does; that is sound as its texts say no
+  address -- what it learnt stands in fields classed as a person's
+  (foldtrainb4p3's mend, on cut 8) -- once the shipper refuses such fields,
+  which the block personalstays brings. A machine whose every address the
+  project wrote withholds nothing. Nor do the kernel's lines below a warning
+  leave a machine that learns networks (`withheld_kernel learnt`): its wireless
+  stack says the address of each access point it authenticates with, associates
+  with and leaves at `info`, in its own text and with no field that tells such
+  a line apart, and a driver may say one in words of its own -- so by priority,
+  not by the text (the coordinator, 2027-01-01). A warning or worse from the
+  kernel -- a crash, a failing disk -- still leaves, but not its martian lines
+  (`martian source ... on dev ...` and the frame's `ll header:`), which name a
+  visited network's addresses, nor the firewall's lines in its log
+  (`withheld_firewall`, by the words they begin with,
+  `atomos_config::filtering::FIREWALL_SAID`: `atomos-forged`, `atomos-blocked`,
+  `atomos-in-the-clear`), which say a packet's addresses and its frame's
+  link-layer header at a warning as a martian line does -- how many there were
+  the firewall's named counters keep --, nor the crash records systemd-pstore
+  keeps of it, which hold the crashed boot's kernel log at every level: the
+  shipper says once that one lies on the machine, without a word of it (the
+  coordinator, 2027-01-01, 14:30). On a machine whose networks the project
+  wrote or runs all of these leave as before. The security events' shipper
+  withholds nothing: an event of its table is said by the services that act.
 - **At least once.** A batch the receiver took whose cursor a crash kept from
   being written is sent again; each record carries `log.record.uid`, the
   entry's sequence and number, so a receiver knows it for one.
@@ -423,6 +468,7 @@ severity mapping, and journald's file format as systemd documents it
 | --- | --- | --- |
 | Security | The machine's certificate a credential the keyring gives the unit | No file on the machine holds the key, and no other unit can ask for it |
 | Security | A person's entries only from a warning up | What people do stays on the machine; what is wrong with it leaves |
+| Security | On a machine that learns networks -- never a router, a machine that provides a network other than a WireGuard tunnel alone, by a way out on a wire --, no line of NetworkManager's or `wpa_supplicant`'s, at any level, and none of the kernel's below a warning, no martian line, no line of the firewall's and no crash record | Their text names the networks a person joined and the leases they were handed: where the person was |
 | Security | The receiver taken by one authority alone -- the project's root, or the one the project names for a receiver outside its domain -- not the machine's store; never by an address | A certificate any other authority issued for the receiver's name would be shown every machine's journal, and one a stolen intermediate signed for an address would too |
 | Stability | One entry's fields read to one bound, each item charged its header; the unit's memory held to a round's at its largest | A forged file's entry naming a field a million times reads 64 MiB, not gigabytes, and the shipper stays within its ceiling |
 | Stability | The journal is the buffer, the cursor written atomically and moved only past what was answered or passed over: a 2xx, a 400, a single entry too large, entries the selection keeps or that never mend | Nothing is lost while the receiver is away, and nothing is kept twice on the machine |
@@ -499,28 +545,45 @@ a machine of a project whose receiver is the harness's, on the host, named
 by its name under the project's domain and certified by the project's CA
 for that name -- the test image names it at the host for the shipper's unit
 alone (`/usr/lib/atomos/test-world/hosts`), as a guest on QEMU's user
-network has no resolver that knows the project's names. First
-the receiver asks for another project's certificates and refuses the
-machine's, taking nothing; then it shows the test world's certificate --
-an authority the test image's drop-in puts where the shipper's OpenSSL
-would look -- and admits the project's clients, and the shipper ends the
-handshake, sending nothing; then it shows the project's certificate again,
-asks for the project's on the same port and takes the journal from its
-first entry; then it goes away for 40 s while
-the machine writes on (its cable pulled for 3 s), and comes back. The
-machine's journal, read back as root, is held to what arrived: every entry
-the shipper's own selection lets leave the machine taken exactly once, none
-it keeps, none the journal does not hold. Measured on the build VM
-(2026-12-20): refused 9.5 s after QEMU started, booted after 69 s, the
+network has no resolver that knows the project's names. First the receiver
+asks for another project's certificates and refuses the machine's, taking
+nothing; then it shows the test world's certificate -- an authority the
+test image's drop-in puts where the shipper's OpenSSL would look -- and
+admits the project's clients, and the shipper ends the handshake, sending
+nothing; then it shows the project's certificate again, asks for the
+project's on the same port and takes the journal from its first entry; then
+it goes away for 40 s while the machine writes on (its cable pulled for 3
+s), and comes back. The machine's journal, read back as root, is held to
+what arrived: every entry the shipper's own selection lets leave the
+machine taken exactly once, none it keeps, none the journal does not hold.
+And where the machine was stays on it (REQ-OBSERVE-394): it joins a WLAN
+the test stands for, as `atomos test` stands for one -- an access point on
+a simulated radio beside the machine's, bridged to a wire the test gives
+it, on which QEMU's DHCP stands for a network of its own, `10.213.47.0/24`
+--, named `Leasequiet Harbour Cafe`. Read from the journal the machine
+hands out by the harness's port, no shell, the test image's own daemon's
+lines aside (it answers the claims and stands for the access point; no
+image that ships carries it), its lines name the WLAN's name, its access
+point's address and the lease there, and its lease and router on its wire,
+each of which the selection that withholds nothing -- the breaker -- would
+send; no line names the WLAN's router or name server. Once the receiver has
+taken the journal past the last of them, no record taken names any of them,
+nor the WLAN's router or name server, but sshd's lines of a login on the
+wire, which the block personalstays keeps. Measured on atomos-build5 on a
+WLAN (2027-01-02): booted after 83.4 s, 30 lines of the machine's journal
+naming where it was, each kept on it; the journal caught up 13.8 s after
+the receiver came back, 1059 entries taken, 874 kept on the machine,
+300.3 s for the test. Measured on the build VM before the machine joined a
+WLAN (2026-12-20): refused 9.5 s after QEMU started, booted after 69 s, the
 journal caught up 18 s after the receiver came back, 1381 entries taken,
 164.8 s for the test. With the receiver taken by one authority alone and
 named by its name (atomos-build11, 2026-12-23, on the code of index tree
-`3a1a444b6723`; what changed after it -- the check of a named authority
-and its claim -- concerns a receiver outside the domain, which this test
-does not name): refused 17.0 s after QEMU
-started, the world's receiver refused twice within 2.0 s and nothing sent
-to it, booted after 93.5 s, caught up 9.5 s after the receiver came back,
-1386 entries taken, 232.6 s for the test.
+`3a1a444b6723`; what changed after it -- the check of a named authority and
+its claim -- concerns a receiver outside the domain, which this test does
+not name): refused 17.0 s after QEMU started, the world's receiver refused
+twice within 2.0 s and nothing sent to it, booted after 93.5 s, caught up
+9.5 s after the receiver came back, 1386 entries taken, 232.6 s for the
+test.
 
 Then the machine's metrics (roadmap M7.2): the brake's families
 (`LedgerEntries`, `ClockAnchored`, `Enforced` among them) taken by the same

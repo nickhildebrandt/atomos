@@ -21,6 +21,7 @@ use atomos_http::coding::Coding;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_node::program::MEMORY;
+use atomos_node::selection::Withheld;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, SECURITY_FILE, Settings, VOLATILE};
 
 use common::files::{line, text};
@@ -119,6 +120,17 @@ fn what_the_build_writes_is_what_the_program_reads() {
                 coding: Coding::Zstd,
                 journal: journal.to_owned(),
                 sources: Vec::new(),
+                // Its address handed by the network's DHCP: a machine that
+                // learns networks, whose network programs' lines stay.
+                withheld: Withheld::of(
+                    [
+                        "NetworkManager.service".to_owned(),
+                        "wpa_supplicant.service".to_owned(),
+                    ],
+                    ["NetworkManager".to_owned(), "wpa_supplicant".to_owned()],
+                )
+                .and_the_kernel()
+                .and_the_firewall(atomos_config::filtering::FIREWALL_SAID.map(str::to_owned),),
             }
         );
         // Every setting is the program's own writer's, under atomos's
@@ -129,6 +141,33 @@ fn what_the_build_writes_is_what_the_program_reads() {
             written.ends_with(&read.written().expect("written")),
             "{written}"
         );
+    }
+}
+
+/// Verifies: REQ-OBSERVE-394. Technique: partition. Oracle:
+/// specification -- a machine whose every network the project wrote, its
+/// address fixed, learns none, nor does a router, a machine that provides
+/// a network other than a `WireGuard` tunnel alone, whose way out its
+/// provider hands it on a wire (the coordinator's ruling of 2027-01-01,
+/// leasequiet's review, decision 2 (b)); and their settings withhold no
+/// unit: their network programs' lines leave them as every system's do.
+#[test]
+fn a_machine_whose_networks_the_project_wrote_withholds_nothing() {
+    let project = PROJECT.replace(
+        "internet: outbound\n",
+        "internet: outbound\n    range: 192.168.1.0/24\n",
+    );
+    let fixed = (
+        project.as_str(),
+        "networks:\n  - network: lan\n    address: 192.168.1.5\n    gateway: \
+         192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\nvault:\n  unlock: \
+         passphrase\n",
+    );
+    for case in [fixed, SETS_FILLED] {
+        let image = common::build_case(case, &Recording::default());
+        let read = Settings::read(text(&image, FILE).as_bytes()).expect("the settings");
+        assert_eq!(read.withheld, Withheld::default(), "{}", case.1);
+        assert!(!text(&image, FILE).contains("withheld"), "{}", case.1);
     }
 }
 
@@ -505,6 +544,10 @@ fn a_security_receiver_is_shipped_to_by_a_unit_of_its_own_beside_the_journal_s()
                 coding: Coding::Gzip,
                 journal: journal.to_owned(),
                 sources: Vec::new(),
+                // A security event is no line of a program that manages a
+                // network: nothing withheld here, though the machine learns
+                // its network and its journal's settings withhold.
+                withheld: Withheld::default(),
             }
         );
         // The journal's shipper is as it was.
@@ -720,6 +763,14 @@ fn a_step_without_what_it_names_is_refused() {
         ),
         "{said}"
     );
+    // Every input the planner writes, none of them naming anything.
+    let whole = step
+        .with("entry", "telemetry_desk")
+        .with("sources", "")
+        .with("withheld", "")
+        .with("withheld_identifiers", "")
+        .with("withheld_kernel", "")
+        .with("withheld_firewall", "");
     // The settings' directory a link: refused rather than followed, its
     // file named.
     let mut linked = common::image();
@@ -731,13 +782,7 @@ fn a_step_without_what_it_names_is_refused() {
         written: &written,
     };
     let refused = atomos_modules::telemetry::Telemetry
-        .run(
-            &step
-                .clone()
-                .with("entry", "telemetry_desk")
-                .with("sources", ""),
-            &mut build,
-        )
+        .run(&whole, &mut build)
         .expect_err("a link");
     let said = atomos_error::said(&refused);
     assert!(said.contains(FILE), "{said}");
@@ -753,7 +798,6 @@ fn a_step_without_what_it_names_is_refused() {
         .image
         .link("/etc/atomos/credentials.d", "../../run/credentials")
         .expect("a link");
-    let whole = step.with("entry", "telemetry_desk").with("sources", "");
     let refused = atomos_modules::telemetry::Telemetry
         .run(&whole, &mut build)
         .expect_err("a link");
@@ -778,6 +822,97 @@ fn a_step_without_what_it_names_is_refused() {
     let said = atomos_error::said(&refused);
     assert!(said.contains(FILE), "{said}");
     assert!(!image.exists(&format!("/etc/systemd/system/{UNIT}")));
+}
+
+/// Error guessing on a step the planner does not write: each input naming
+/// what of the journal stays on the machine missing in turn, and a word of
+/// the kernel's lines no planner says.
+#[test]
+fn a_step_without_what_it_withholds_is_refused() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Legacy as _;
+    use atomos_modulekit::step::Step;
+    let sandbox = Recording::default();
+    let mut image = common::image();
+    let written = atomos_modulekit::written::Written::default();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &written,
+    };
+    let step = Step::new(
+        atomos_modules::telemetry::ID,
+        "Ship the journal",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("to", "https://telemetry.office.example.com")
+    .with("journal", VOLATILE);
+    // No programs withheld said, not even none: refused, named.
+    let refused = atomos_modules::telemetry::Telemetry
+        .run(
+            &step
+                .clone()
+                .with("entry", "telemetry_desk")
+                .with("sources", ""),
+            &mut build,
+        )
+        .expect_err("no units withheld");
+    let said = atomos_error::said(&refused);
+    assert!(said.contains("a step with no withheld in it"), "{said}");
+    let refused = atomos_modules::telemetry::Telemetry
+        .run(
+            &step
+                .clone()
+                .with("entry", "telemetry_desk")
+                .with("sources", "")
+                .with("withheld", ""),
+            &mut build,
+        )
+        .expect_err("no names withheld");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("a step with no withheld_identifiers in it"),
+        "{said}"
+    );
+    let named = step
+        .clone()
+        .with("entry", "telemetry_desk")
+        .with("sources", "")
+        .with("withheld", "")
+        .with("withheld_identifiers", "");
+    let refused = atomos_modules::telemetry::Telemetry
+        .run(&named, &mut build)
+        .expect_err("nothing said of the kernel");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("a step with no withheld_kernel in it"),
+        "{said}"
+    );
+    // A word of the kernel's lines the planner never says: refused, named.
+    let refused = atomos_modules::telemetry::Telemetry
+        .run(
+            &named.clone().with("withheld_kernel", "everything"),
+            &mut build,
+        )
+        .expect_err("no such word");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains(
+            "a step saying \"everything\" of the kernel's lines, which the planner does not \
+             produce"
+        ),
+        "{said}"
+    );
+    // Nothing said of the firewall's lines, not even none: refused, named.
+    let refused = atomos_modules::telemetry::Telemetry
+        .run(&named.with("withheld_kernel", ""), &mut build)
+        .expect_err("nothing said of the firewall");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("a step with no withheld_firewall in it"),
+        "{said}"
+    );
 }
 
 /// Verifies: M4.9, decision 0411. Technique: model equality with the

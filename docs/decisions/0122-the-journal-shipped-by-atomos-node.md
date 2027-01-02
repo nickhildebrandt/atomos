@@ -14,7 +14,8 @@ verifier this record names is gone; the shipper is the format's one reader
 (the metrics over the same client, certificate and receiver); the
 coordinator's ruling of 2026-12-27 on the review of the block otlpcompress
 (§5: a 400 in no encoding of OTLP's is a fault of the path, its batch
-passed over) · **Amended
+passed over); the coordinator's brief leasequiet, 2027-01-01 (where a
+person was stays on the machine, see the amendment at the end) · **Amended
 2026-12-23**: journald removes nothing by age; `atomos-time retain-journal`
 does ([decision 0295](0295-the-journal-kept-by-the-clock-as-set.md))
 
@@ -292,3 +293,47 @@ clock as the time service set it, so a receiver away for less than
 `journal.keep` loses nothing to age -- except where 0295 says otherwise: a
 machine that serves time judges by the stamps, and a file that cannot be
 read goes by the moment its name says.
+
+### 2027-01-01: where a person was stays on the machine
+
+A machine that learns networks -- an address handed to it by a network's
+DHCP or a provider's session, or a desktop session from which a person
+joins networks nobody named (`Config::learns_networks`); never a machine
+that provides a network other than a WireGuard tunnel alone, a router, by
+a way out on a wire, which keeps what the project configured (the
+coordinator's ruling on leasequiet's review, 2027-01-01), though a
+router's way out by a WLAN it joins is learnt as a laptop's is: it goes
+where the router is carried (the coordinator's ruling 2, 17:56) -- runs
+programs that manage them in another's words: NetworkManager and
+`wpa_supplicant` write the name of a joined WLAN, its access point's
+address, a lease's address, its router and its name servers into their own
+text, at every level. Point 3's line by the person's account does not
+catch them: they run as the system's accounts. On such a machine the build
+names their units and the names they say their lines as in the shipper's
+settings (`withheld`, `withheld_identifiers`, from the one list of the
+programs that manage networks,
+`atomos_config::withheld::NETWORK_PROGRAMS`) -- a line NetworkManager
+writes as it ends carries its name alone -- and no line of theirs leaves
+it, at any level, nor a line with a small field that could not be read,
+which could have named one (REQ-OBSERVE-394; [decision
+0160](0160-three-retention-classes.md): a person's data is in no log that
+leaves; the coordinator's brief leasequiet, 2027-01-01). atomos's own
+Network Manager, on no image but the test world's until M21.27, is listed
+as atomos's and its lines are not withheld: its texts say no address, what
+it learnt standing in fields of their own, classed as a person's
+(D-20261231-0708; the block foldtrainb4p3's mend, on cut 8), and that is
+sound once the shipper refuses such fields (the block personalstays). Nor
+does a line of the kernel's below a warning leave such a machine
+(`withheld_kernel learnt`): its wireless stack says each access point's
+address at `info`, in its own text, with no field that tells such a line
+apart, and a driver may say one in its own words; by priority, not by the
+text, the coordinator ruled on leasequiet's measurement (2027-01-01). A
+warning or worse still leaves, but not a martian line, which names a
+visited network's addresses, nor a line of the firewall's in the kernel's
+log (`withheld_firewall`, by the words they begin with), which says a
+packet's addresses and its frame's header as a martian line does, nor a
+crash record systemd-pstore keeps, which holds the crashed boot's kernel
+log: the shipper says once that one lies on the machine, without its text
+(the coordinator, 2027-01-01, 14:30). The security events' shipper
+withholds nothing. A machine whose every address the project wrote learns
+nothing a person's place could be read from, and withholds nothing.

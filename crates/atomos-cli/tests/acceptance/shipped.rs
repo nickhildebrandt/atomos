@@ -10,8 +10,10 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use atomos_node::journal::file::Entry;
 use atomos_node::otlp::{self, Record, Request, Value};
 use atomos_node::records::{UID, uid};
+use atomos_node::selection::{Withheld, shipped};
 use atomos_qemu::machine::{Card, Network};
 use atomos_testkit::qemu::{Machine, Said, booted_from, card, credential, described, plain};
 use atomos_testkit::received::Received;
@@ -19,11 +21,12 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::building::{
-    built_answering, enrolled_firmware, its_raw_disk, laying, setup_credential, started_from,
+    aired_afresh, built_answering, enrolled_firmware, its_raw_disk, laying, setup_credential,
+    started_from,
 };
 use super::kept::{machine_vault, vault_secret, with_ssh_forwarded};
 use super::login::logged_in_as;
-use super::vaulted::{PASSPHRASE, admitted};
+use super::vaulted::{PASSPHRASE, admitted, atomos_stored};
 use crate::common::fixtures::edited;
 
 /// The project of a virtual machine whose vault opens at boot and which
@@ -61,8 +64,8 @@ const IDENTIFIER: &str = "SYSLOG_IDENTIFIER";
 /// The program the shipper says its own lines as.
 const SHIPPER: &str = "atomos-node";
 
-/// When, after the receiver went away, the machine's cable is pulled for
-/// [`PULLED`]: a line NetworkManager writes while the receiver is away.
+/// When, after the receiver went away, root logs in -- which the system
+/// says -- and the machine's cable is pulled for [`PULLED`].
 const PULLED_AFTER: Duration = Duration::from_secs(10);
 
 /// How long the cable stays pulled.
@@ -129,11 +132,14 @@ pub(crate) struct Built {
 
 /// The fixture's project in `at`, shipping to the receiver's name at
 /// `port` -- the test's own, on the host -- with an administrator
-/// admitted, built: the build
-/// makes the project's vault, its CA root and the machine's
-/// certificate, which it keeps beside the project's keys, public.
-pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
-    built_shipping(at, port, None)
+/// admitted, the machine joining a WLAN besides, which the test stands for
+/// ([`WLAN`]) -- its project names it with its name and the passphrase its
+/// vault holds, its site the country its radio is told, and its file binds
+/// it to its radio ([`shipping_started_on_a_wlan`]) --, built: the build
+/// makes the project's vault, its CA root and the machine's certificate,
+/// which it keeps beside the project's keys, public.
+pub(crate) fn shipping_built_on_a_wlan(at: &Path, port: u16) -> Built {
+    built_shipping(at, port, None, true)
 }
 
 /// The same, the project naming a security receiver as well, at
@@ -141,12 +147,12 @@ pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
 /// its finding `receiver-outside-retention` acknowledged as `atomos
 /// validate` says it to copy.
 pub(crate) fn securing_built(at: &Path, port: u16, security: u16) -> Built {
-    built_shipping(at, port, Some(security))
+    built_shipping(at, port, Some(security), false)
 }
 
-/// [`shipping_built`] and [`securing_built`]: the security receiver at
-/// `security` where it is one.
-fn built_shipping(at: &Path, port: u16, security: Option<u16>) -> Built {
+/// [`shipping_built_on_a_wlan`] and [`securing_built`]: the security
+/// receiver at `security` where it is one, and the WLAN where `wlan`.
+fn built_shipping(at: &Path, port: u16, security: Option<u16>, wlan: bool) -> Built {
     std::fs::create_dir_all(at).expect("a directory for the project");
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(SHIPPED);
     let project = std::fs::read_to_string(fixture.join(atomos_config::project::FILE))
@@ -154,18 +160,47 @@ fn built_shipping(at: &Path, port: u16, security: Option<u16>) -> Built {
     let secured = security.map_or_else(String::new, |security| {
         format!("  security:\n    to: https://{SIEM}:{security}\n")
     });
-    std::fs::write(
-        at.join(atomos_config::project::FILE),
-        edited(
-            &project,
-            &format!("  to: {NAMED}\n"),
-            &format!("  to: https://{RECEIVER}:{port}\n{secured}"),
-        ),
-    )
-    .expect("the project");
+    let project = edited(
+        &project,
+        &format!("  to: {NAMED}\n"),
+        &format!("  to: https://{RECEIVER}:{port}\n{secured}"),
+    );
+    let own = std::fs::read_to_string(fixture.join(MACHINE)).expect("the machine's file");
+    let (project, own) = if wlan {
+        (
+            edited(
+                &edited(
+                    &project,
+                    "    timezone: UTC\n",
+                    "    timezone: UTC\n    country: DE\n",
+                ),
+                "    internet: none\n",
+                &format!(
+                    "    internet: none\n  - name: {WLAN}\n    internet: none\n    wifi:\n      \
+                     ssid: {SSID}\n      passphrase: vault:{WLAN}-wifi\n"
+                ),
+            ),
+            edited(
+                &own,
+                "    tagged: false\n",
+                &format!(
+                    "    tagged: false\n  - network: {WLAN}\n    socket: {RADIO}\n\nhardware: [wifi]\n"
+                ),
+            ),
+        )
+    } else {
+        (project, own)
+    };
+    std::fs::write(at.join(atomos_config::project::FILE), project).expect("the project");
     let machine = at.join(MACHINE);
-    std::fs::copy(fixture.join(MACHINE), &machine).expect("the machine");
+    std::fs::write(&machine, own).expect("the machine");
     admitted(at.as_os_str());
+    if wlan {
+        atomos_stored(
+            (machine.as_os_str(), &format!("{WLAN}-wifi")),
+            WLAN_PASSPHRASE,
+        );
+    }
     if security.is_some() {
         crate::common::administrator::acknowledging(
             at,
@@ -223,12 +258,11 @@ fn built_shipping(at: &Path, port: u16, security: Option<u16>) -> Built {
     }
 }
 
-/// The shipping machine built in `at` ([`shipping_built`] or
-/// [`securing_built`], which left `built`), its test image laying `laid`
-/// over its root at boot where there is anything to lay ([`laying`]),
-/// started on QEMU's user network -- where the host is its receivers -- in
-/// 2 GiB, with its sshd forwarded: the machine, and the host's port of its
-/// sshd.
+/// The shipping machine built in `at` ([`securing_built`], which left
+/// `built`), its test image laying `laid` over its root at boot where there
+/// is anything to lay ([`laying`]), started on QEMU's user network -- where
+/// the host is its receivers -- in 2 GiB, with its sshd forwarded: the
+/// machine, and the host's port of its sshd.
 pub(crate) fn shipping_started(
     at: &Path,
     built: &Built,
@@ -237,6 +271,24 @@ pub(crate) fn shipping_started(
     if !laid.is_empty() {
         laying(at, &at.join(MACHINE), laid);
     }
+    booted_on_its_networks(at, built, None)
+}
+
+/// The shipping machine built in `at` on a WLAN ([`shipping_built_on_a_wlan`],
+/// which left `built`), started as [`shipping_started`] starts it, its test
+/// image fitted with the WLAN's access point ([`aired`]) -- the test's own,
+/// on a simulated radio beside the machine's, bridged to the wire the test
+/// gives it, on which QEMU's DHCP stands for the network's
+/// ([`wlan_network`]).
+pub(crate) fn shipping_started_on_a_wlan(at: &Path, built: &Built) -> (Machine, u16) {
+    aired_afresh(at, &at.join(MACHINE), &[aired()]);
+    booted_on_its_networks(at, built, Some(&card(WIRE, Some(0x11), wlan_network())))
+}
+
+/// The shipping machine built in `at`, which left `built`, started on
+/// QEMU's user network with its sshd forwarded, the access point's wire
+/// beside it where it is one.
+fn booted_on_its_networks(at: &Path, built: &Built, wire: Option<&Card>) -> (Machine, u16) {
     with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
@@ -244,7 +296,9 @@ pub(crate) fn shipping_started(
             &atomos_qemu::machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(at))],
-                cards: vec![shipped_card(network)],
+                cards: std::iter::once(shipped_card(network))
+                    .chain(wire.cloned())
+                    .collect(),
                 // Beside its passphrase, the image's key the stand-in for
                 // atomos Setup installs its vault with at the first start
                 // (D-20261224-0120).
@@ -430,18 +484,22 @@ pub(crate) fn refused_within(
     started.elapsed()
 }
 
-/// The receiver `received` away, `machine` writing on
-/// meanwhile -- its cable pulled and plugged in again, which
-/// NetworkManager says, and the shipper's own warning -- and back on its
-/// port, `taken` the records it had taken before: once the shipper says it
-/// takes the journal again, what the machine wrote while it was away is
-/// among what was taken after. Answers how long it was away, and how long
-/// after it was back the shipper said it takes the journal again.
+/// The receiver `received` away, `machine` writing on meanwhile -- root's
+/// login through `port` with `key`, which the system says (NetworkManager's
+/// word of the cable pulled and plugged in again stays on a machine that
+/// learns its network, REQ-OBSERVE-394), and the shipper's own warning --
+/// and back on its port, `taken` the records it had taken before: once the
+/// shipper says it takes the journal again, what the machine wrote while it
+/// was away is among what was taken after. Answers how long it was away,
+/// and how long after it was back the shipper said it takes the journal
+/// again. Root is waited for until `machine` lets it in, first.
 pub(crate) fn away_and_back(
     received: &mut Received,
     machine: &Machine,
     taken: usize,
+    (port, key): (u16, &Path),
 ) -> (Duration, Duration) {
+    super::vm::root_logs_in(machine, port, key);
     let away_at = SystemTime::now();
     received.away();
     #[expect(
@@ -449,6 +507,12 @@ pub(crate) fn away_and_back(
         reason = "debt (ci/pauses.tsv): ten seconds with the receiver away before the cable is pulled, for the shipper to be refused and warn while it is away; the event it should wait on instead: the receiver's refusal of the shipper's connection and the shipper's warning after it -- a condition variable atomos_testkit::received signals as it records a refusal, and the serial log's IN_MODIFY"
     )]
     std::thread::sleep(PULLED_AFTER);
+    // Root's login, which the system says.
+    let (logged_in, said) = logged_in_as("root", port, key, "true");
+    assert!(
+        logged_in,
+        "root was not let in while the receiver was away: {said}"
+    );
     machine.cable(0, false).expect("the cable pulled");
     #[expect(
         clippy::disallowed_methods,
@@ -533,16 +597,246 @@ fn said_since(records: &[Record], since: SystemTime) -> String {
     out
 }
 
+/// The address QEMU's user network hands the machine by DHCP on its wire,
+/// the first of its leases (QEMU's `dhcpstart`): what the machine learns on
+/// `lan`, beside the WLAN's ([`WLAN_LEASE`]).
+const LEASE: &str = "10.0.2.15";
+
+/// The WLAN the shipping machine joins where a test has it learn one, by
+/// its name in the project: somebody else's, which the internet is not on.
+const WLAN: &str = "cafe";
+
+/// The name its access point broadcasts: what no line of the machine's
+/// says but of what it learnt.
+const SSID: &str = "Leasequiet Harbour Cafe";
+
+/// What the access point lets in with, which the project's vault holds for
+/// the network.
+const WLAN_PASSPHRASE: &str = "the harbour cafe's passphrase";
+
+/// The radio the machine's file binds the WLAN to, by its hardware address,
+/// which the test's simulated radio takes on.
+const RADIO: &str = "3c:22:fb:5a:10:01";
+
+/// The card the test gives the machine for the access point's wire, which
+/// the access point the test stands for takes for its own.
+const WIRE: &str = "52:54:00:00:0b:02";
+
+/// The network QEMU stands for on the access point's wire, of an address no
+/// other network of the test has: its DHCP hands the machine
+/// [`WLAN_LEASE`], its router is [`WLAN_GATEWAY`] and its name server
+/// [`WLAN_NAME_SERVER`] (QEMU's `net/slirp.c`).
+fn wlan_network() -> Network {
+    Network::User {
+        forwards: Vec::new(),
+        address: atomos_qemu::machine::StaticAddress::new([10, 213, 47, 1].into(), 24),
+    }
+}
+
+/// The lease the WLAN's DHCP hands the machine: the sixteenth address of
+/// [`wlan_network`].
+const WLAN_LEASE: &str = "10.213.47.15";
+
+/// The WLAN's router: its second address.
+const WLAN_GATEWAY: &str = "10.213.47.2";
+
+/// The WLAN's name server: its third address.
+const WLAN_NAME_SERVER: &str = "10.213.47.3";
+
+/// The access point's address (its BSSID): the test's second simulated
+/// radio's, which it stands on the air with.
+fn access_point() -> String {
+    atomos_test_image::fitting::simulated_radio(1)
+}
+
+/// The WLAN the test stands for, as the test image is fitted with it.
+fn aired() -> atomos_test_image::fitting::Aired<'static> {
+    atomos_test_image::fitting::Aired {
+        network: WLAN,
+        port: Some(RADIO),
+        ssid: SSID,
+        passphrase: WLAN_PASSPHRASE,
+        wire: WIRE,
+    }
+}
+
+/// The programs that manage the shipping machine's networks in another's
+/// words, by their units and their names, as its build names them: the
+/// machine learns its networks, whose addresses DHCP hands it.
+const WITHHELD: [(&str, &str); 2] = [
+    ("NetworkManager.service", "NetworkManager"),
+    ("wpa_supplicant.service", "wpa_supplicant"),
+];
+
+/// What the shipping machine's settings keep on it: the programs of
+/// [`WITHHELD`], the kernel's lines below a warning, its martian lines, its
+/// crash records and the firewall's lines -- those of a machine that
+/// learns its networks, as the build writes them (atomos-modules' tests
+/// hold the build to it).
+fn learnt() -> Withheld {
+    Withheld::of(
+        WITHHELD.map(|(unit, _)| unit.to_owned()),
+        WITHHELD.map(|(_, name)| name.to_owned()),
+    )
+    .and_the_kernel()
+    .and_the_firewall(atomos_config::filtering::FIREWALL_SAID.map(str::to_owned))
+}
+
+/// The router QEMU stands for on `lan`: its second address, which is the
+/// host's, where the receiver stands too.
+const GATEWAY: &str = "10.0.2.2";
+
+/// The programs whose lines may name the machine's addresses on `lan` and
+/// its router there, each with its carrier: sshd says the addresses of a
+/// login's connection at `info` and `VERBOSE`, as the system's -- the block
+/// personalstays keeps a login's addresses on the machine (the
+/// coordinator's ruling of 2027-01-01, 13:40). Nothing of the WLAN is
+/// among what they could name: the test logs in by `lan` alone.
+const NAMING_THE_LAN: [(&str, &str); 2] =
+    [("sshd", "personalstays"), ("sshd-session", "personalstays")];
+
+/// The name the test image's own daemon says its lines under -- as it
+/// answers the claims, and as the access point it stands for
+/// (`atomos-test-radios.service`), which say the WLAN's name and the
+/// machine's leases as they stand it up and test it: no image that ships
+/// carries either. By its name, which a line of its stream always carries,
+/// not its slice, which journald reads from the process as the line arrives
+/// and may not find (the claim's second run, 2027-01-01).
+const THE_TEST_S: &str = "atomos-testd";
+
+/// Where the machine was stays on it (decision 0160, REQ-OBSERVE-394): it
+/// joined the WLAN the test stands for, named [`SSID`], by the access
+/// point [`access_point`], and took [`WLAN_LEASE`] there; and it took
+/// [`LEASE`] on `lan` by [`GATEWAY`]. Read from the journal `machine` hands
+/// out as journald writes it (docs/boot/testd.md), by the harness's port,
+/// no shell, the test image's own units aside ([`THE_TEST_S`]): lines name
+/// each of them, each of which today's selection, which withholds nothing,
+/// would send -- the breaker, judged by that very function -- and the
+/// machine's selection keeps, but sshd's on `lan` ([`NAMING_THE_LAN`]); and
+/// once `received` has taken the journal past the last of them, no record
+/// it took names any of them, nor the WLAN's router [`WLAN_GATEWAY`] or its
+/// name server [`WLAN_NAME_SERVER`] -- which no line of the machine's
+/// names --, in its text or any attribute, but sshd's of `lan`'s. Answers
+/// how many lines of the machine's named where it was.
+pub(crate) fn where_it_was_stays_on_it(received: &Received, machine: &Machine) -> usize {
+    let bssid = access_point();
+    let learnt_there = [SSID, bssid.as_str(), WLAN_LEASE];
+    let on_lan = [LEASE, GATEWAY];
+    let entries: Vec<Entry> = atomos_journal_export::forwarded(&machine.journal())
+        .into_iter()
+        .map(|exported| Entry {
+            sequence: [0; 16],
+            seqnum: 0,
+            realtime: exported
+                .text("__REALTIME_TIMESTAMP")
+                .and_then(|realtime| realtime.parse().ok())
+                .unwrap_or_default(),
+            monotonic: exported.since_the_boot().unwrap_or_default(),
+            boot_id: [0; 16],
+            fields: exported
+                .fields
+                .into_iter()
+                .filter(|field| !field.name.starts_with(b"__"))
+                .map(|field| {
+                    (
+                        String::from_utf8_lossy(&field.name).into_owned(),
+                        field.value,
+                    )
+                })
+                .collect(),
+            unread: Vec::new(),
+        })
+        .filter(|entry| entry.field(IDENTIFIER) != Some(THE_TEST_S.as_bytes()))
+        .collect();
+    let names = |entry: &Entry, place: &str| {
+        entry
+            .fields
+            .iter()
+            .any(|(_, value)| String::from_utf8_lossy(value).contains(place))
+    };
+    let sshd_s = |identifier: Option<&[u8]>| {
+        NAMING_THE_LAN
+            .iter()
+            .any(|(program, _)| identifier == Some(program.as_bytes()))
+    };
+    let mut last = 0;
+    let mut naming = 0;
+    for place in learnt_there.into_iter().chain(on_lan) {
+        let said: Vec<&Entry> = entries.iter().filter(|entry| names(entry, place)).collect();
+        assert!(
+            said.iter()
+                .any(|entry| shipped(entry, &Withheld::default())),
+            "no line of the machine's journal that today's selection sends names {place:?}"
+        );
+        for entry in &said {
+            assert!(
+                !shipped(entry, &learnt())
+                    || (on_lan.contains(&place) && sshd_s(entry.field(IDENTIFIER))),
+                "{place:?}: {entry:?}"
+            );
+        }
+        last = said.iter().map(|entry| entry.realtime).fold(last, u64::max);
+        naming += said.len();
+    }
+    // Taken past the last of them: the shipper sends the journal in its
+    // order, so that what it would have sent of them it had.
+    let (records, _) = taken_until(
+        received,
+        machine,
+        Timeout::Boot.duration(),
+        (
+            "the journal taken past where the machine was",
+            |records: &[Record]| {
+                records
+                    .iter()
+                    .any(|record| record.observed_time_unix_nano > last.saturating_mul(1000))
+            },
+        ),
+    );
+    for record in records
+        .iter()
+        .filter(|record| attribute(record, IDENTIFIER) != Some(THE_TEST_S))
+    {
+        let carried = sshd_s(attribute(record, IDENTIFIER).map(str::as_bytes));
+        for place in learnt_there
+            .into_iter()
+            .chain([WLAN_GATEWAY, WLAN_NAME_SERVER])
+        {
+            assert!(
+                !record_names(record, place),
+                "a record names {place:?}: {record:?}"
+            );
+        }
+        for place in on_lan {
+            assert!(
+                carried || !record_names(record, place),
+                "a record names {place:?}: {record:?}"
+            );
+        }
+    }
+    naming
+}
+
+/// Whether `record` holds `text`: in its body, or in any attribute.
+fn record_names(record: &Record, text: &str) -> bool {
+    let holds = |value: &Value| match value {
+        Value::String(said) => said.contains(text),
+        Value::Bytes(said) => String::from_utf8_lossy(said).contains(text),
+        Value::Int(_) => false,
+    };
+    holds(&record.body) || record.attributes.iter().any(|(_, value)| holds(value))
+}
+
 /// The machine's journal as it holds it, read as root through `port` with
 /// `key`: each of journald's files in its directory -- in memory, under the
-/// machine's ID, where the shipper reads it -- each entry by its name, and
-/// whether the shipper's own selection lets it leave the machine. An entry
-/// journald is still writing at the end of a file is not among them.
-fn journal_held(port: u16, key: &Path) -> BTreeMap<String, bool> {
+/// machine's ID, where the shipper reads it -- each entry in the order the
+/// files are listed. An entry journald is still writing at the end of a
+/// file is not among them.
+fn journal_entries(port: u16, key: &Path) -> Vec<Entry> {
     let directory = "/run/log/journal/$(cat /etc/machine-id)";
-    let (listed, names) = super::login::logged_in_as("root", port, key, &format!("ls {directory}"));
+    let (listed, names) = logged_in_as("root", port, key, &format!("ls {directory}"));
     assert!(listed, "the journal's directory was not listed: {names}");
-    let mut held = BTreeMap::new();
+    let mut entries = Vec::new();
     for name in names
         .split_whitespace()
         .filter(|name| name.ends_with(".journal"))
@@ -561,10 +855,20 @@ fn journal_held(port: u16, key: &Path) -> BTreeMap<String, bool> {
             let Ok(entry) = file.entry(index) else {
                 break;
             };
-            held.insert(uid(&entry), atomos_node::selection::shipped(&entry));
+            entries.push(entry);
         }
     }
-    held
+    entries
+}
+
+/// The machine's journal as it holds it ([`journal_entries`]), each entry
+/// by its name, and whether the shipper's own selection lets it leave the
+/// machine, as the build tells it ([`learnt`]).
+fn journal_held(port: u16, key: &Path) -> BTreeMap<String, bool> {
+    journal_entries(port, key)
+        .iter()
+        .map(|entry| (uid(entry), shipped(entry, &learnt())))
+        .collect()
 }
 
 /// What `received` took held to the machine's journal, read as root

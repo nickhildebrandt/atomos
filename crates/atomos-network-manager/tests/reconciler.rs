@@ -22,7 +22,7 @@ use atomos_netlink::route::{
 };
 use atomos_network_manager::departure::Held;
 use atomos_network_manager::intended::{Facts, IntendedRoute, intended};
-use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL};
+use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL, Worded};
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::{Asked, Conflict, Missing, Reconciler, compare};
 use atomos_network_plan::{Link, LinkKind};
@@ -148,7 +148,7 @@ fn every_link_is_brought_up_only_once_it_is_protected() {
         !fake
             .asked
             .iter()
-            .any(|action| action.to_string() == "setting lan_b up")
+            .any(|action| action.whole().to_string() == "setting lan_b up")
     );
     // No write was refused on the way: each came when it could be taken.
     assert_eq!(pass.failed.len(), 0);
@@ -198,7 +198,7 @@ fn what_atomos_did_not_make_is_never_touched() {
         !fake
             .asked
             .iter()
-            .any(|action| action.to_string().contains("docker0")),
+            .any(|action| action.whole().to_string().contains("docker0")),
         "{:?}",
         fake.asked
     );
@@ -219,7 +219,7 @@ fn a_declared_link_keeps_its_index_across_passes_and_restarts() {
     assert_eq!(
         pass.applied
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         ["taking the address 192.168.20.1/24 away from iot"]
     );
@@ -300,7 +300,7 @@ fn a_refused_write_blocks_its_link_for_the_pass() {
     assert_eq!(pass.failed.len(), 1);
     let (action, error) = &pass.failed[0];
     assert_eq!(
-        action.to_string(),
+        action.whole().to_string(),
         "adding the address 192.168.10.1/24 to lan"
     );
     assert_eq!(
@@ -314,7 +314,9 @@ fn a_refused_write_blocks_its_link_for_the_pass() {
     assert_eq!(
         fake.asked
             .iter()
-            .filter(|action| action.to_string() == "adding the address 192.168.10.1/24 to lan")
+            .filter(
+                |action| action.whole().to_string() == "adding the address 192.168.10.1/24 to lan"
+            )
             .count(),
         1,
         "a refused write is asked once a pass"
@@ -425,7 +427,7 @@ fn a_link_of_another_kind_under_a_declared_name_is_left_as_it_is() {
     assert_eq!(
         pass.waiting
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "lab_port for its master lab",
@@ -480,7 +482,7 @@ fn a_link_on_a_link_that_is_not_there_waits_for_it() {
         assert!(
             pass.waiting
                 .iter()
-                .any(|found| found.to_string() == waiting),
+                .any(|found| found.whole().to_string() == waiting),
             "{waiting}: {:?}",
             pass.waiting
         );
@@ -642,7 +644,7 @@ fn a_changed_router_replaces_atomos_s_route_at_once() {
     assert_eq!(
         pass.applied
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         ["replacing the route to 0.0.0.0/0 in table 1001 by uplink"]
     );
@@ -688,7 +690,7 @@ fn an_address_another_node_holds_too_is_a_conflict() {
     assert_eq!(pass.conflicts, [Conflict::Duplicate(failed)]);
     assert_eq!(pass.applied, Vec::new(), "left as it is");
     assert_eq!(
-        Conflict::Duplicate(failed).to_string(),
+        Conflict::Duplicate(failed).whole().to_string(),
         format!(
             "the address 192.168.10.1/24 on the link of index {lan} is held by another node of \
              its network too, as duplicate address detection found, and is not used; it is left \
@@ -774,7 +776,7 @@ fn every_link_of_the_plan_has_its_ipv4_settings_before_it_is_up() {
         .asked
         .iter()
         .filter(|action| matches!(action, Action::Configure { .. }))
-        .map(ToString::to_string)
+        .map(|one| one.whole().to_string())
         .collect::<Vec<_>>();
     assert!(
         told.iter().all(|words| CARDS
@@ -874,7 +876,7 @@ fn a_restart_that_kept_nothing_keeps_a_lease_s_objects_until_its_engine_tells_it
     let mut words = gone
         .applied
         .iter()
-        .map(ToString::to_string)
+        .map(|one| one.whole().to_string())
         .collect::<Vec<_>>();
     words.sort();
     assert_eq!(
@@ -920,7 +922,7 @@ fn a_lost_lease_takes_its_address_and_route_once_adopted() {
     let mut words = pass
         .applied
         .iter()
-        .map(ToString::to_string)
+        .map(|one| one.whole().to_string())
         .collect::<Vec<_>>();
     words.sort();
     assert_eq!(
@@ -970,7 +972,7 @@ fn a_member_leaves_its_master_and_a_tunnel_s_writer_brings_it_up() {
     assert_eq!(
         pass.applied
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "taking lab_port out of its master",
@@ -1016,7 +1018,7 @@ fn a_port_whose_bridge_is_not_there_waits_down_and_joins_it_down() {
     assert!(
         pass.applied
             .iter()
-            .any(|action| action.to_string() == "setting lab_port down")
+            .any(|action| action.whole().to_string() == "setting lab_port down")
     );
 }
 
@@ -1078,22 +1080,23 @@ fn the_journal_says_each_write_and_conflict_in_words() {
             name: "iot".to_owned(),
             found: KernelKind::Dummy,
         }
+        .whole()
         .to_string(),
         "the link iot is declared, and the kernel has a link of that name of another kind or on \
          another link (Dummy); it is left as it is, never made again"
     );
     assert_eq!(
-        Conflict::Route(route).to_string(),
+        Conflict::Route(route).whole().to_string(),
         "the route to 198.51.100.0/24 in table 254 of metric 10 is intended, and another made \
          one under the same key (protocol 4); it is left as it is"
     );
     assert_eq!(
-        Conflict::Rule(rule).to_string(),
+        Conflict::Rule(rule).whole().to_string(),
         "the IPv6 rule of priority 1001 is intended, and another made one like it (protocol 0); \
          it is left as it is"
     );
     assert_eq!(
-        Action::DeleteRule(rule).to_string(),
+        Action::DeleteRule(rule).whole().to_string(),
         "taking away the rule of priority 1001"
     );
 }
@@ -1115,12 +1118,8 @@ fn what_is_gone_already_is_as_good_as_taken_away() {
     assert!(pass.converged, "{pass:?}");
     assert_eq!(pass.failed.len(), 0);
     assert_eq!(pass.applied, Vec::new());
-    assert!(
-        fake.asked
-            .iter()
-            .any(|action| action.to_string()
-                == "taking away the route to 192.0.2.0/24 in table 1003")
-    );
+    assert!(fake.asked.iter().any(|action| action.whole().to_string()
+        == "taking away the route to 192.0.2.0/24 in table 1003"));
 }
 
 #[test]
@@ -1139,7 +1138,7 @@ fn an_ipv6_address_at_another_length_is_atomos_s_to_replace_and_another_s_to_lea
     assert_eq!(
         pass.applied
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "taking the address 2001:db8:5::1/64 away from lab",
@@ -1165,7 +1164,7 @@ fn an_ipv6_address_at_another_length_is_atomos_s_to_replace_and_another_s_to_lea
         })]
     );
     assert_eq!(
-        pass.conflicts[0].to_string(),
+        pass.conflicts[0].whole().to_string(),
         format!(
             "the address 2001:db8:5::1 is intended at another length on the link of index {lab}, \
              which holds it as another added it (protocol 0); it is left as it is"

@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_catalogue::Severity;
-use atomos_ip_address::Family;
+use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::route::{
     Congestion, InetSetting, KernelKind, KernelRoute, ObservedRule, UNICAST,
 };
@@ -29,9 +29,10 @@ use atomos_network_manager::departure::{
     Departed, Departure, Ending, Held, Incarnation, Planned, Record, Waiting,
 };
 use atomos_network_manager::intended::{
-    Facts, Intended, IntendedRadio, IntendedSetting, Lease, intended,
+    Facts, Intended, IntendedAddress, IntendedRadio, IntendedRoute, IntendedSetting, Lease,
+    intended,
 };
-use atomos_network_manager::kernel::{Action, MAIN};
+use atomos_network_manager::kernel::{Action, MAIN, Worded};
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::{Asked, Finding, Holding, Pass, Reconciler, compare};
 use atomos_network_manager::wifi::rfkill::Kind;
@@ -131,7 +132,7 @@ fn lan_route(fake: &Fake, protocol: u8) -> KernelRoute {
 fn roots(departures: &[Record]) -> Vec<String> {
     departures
         .iter()
-        .map(|departure| departure.root.0.to_string())
+        .map(|departure| departure.root.0.whole().to_string())
         .collect()
 }
 
@@ -163,7 +164,7 @@ fn an_address_taken_away_by_hand_is_said_once_with_the_routes_it_took_and_never_
     // with it, which is one departure with it (Q-338).
     assert_eq!(roots(&pass.begun), ["the address 192.168.10.1/24 on lan"]);
     assert_eq!(
-        pass.begun[0].to_string(),
+        pass.begun[0].whole().to_string(),
         "the address 192.168.10.1/24 on lan departs from the plan by another's hand, and is left \
          as it is until the service starts again: the address 192.168.10.1/24 on lan is to be \
          there, and is gone; the route to 198.51.100.0/24 in table 254 of metric 10 by lan \
@@ -180,7 +181,7 @@ fn an_address_taken_away_by_hand_is_said_once_with_the_routes_it_took_and_never_
     assert_eq!(
         pass.applied
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "adding the address 192.168.10.1/24 to lan",
@@ -200,7 +201,7 @@ fn a_link_set_down_by_hand_is_one_departure_that_names_the_routes_it_took() {
         departure
             .departed
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         ["the link lan is to be up, and is down"]
     );
@@ -209,7 +210,7 @@ fn a_link_set_down_by_hand_is_one_departure_that_names_the_routes_it_took() {
         ["the route to 198.51.100.0/24 for its link lan"]
     );
     assert_eq!(
-        departure.to_string(),
+        departure.whole().to_string(),
         "the link lan departs from the plan by another's hand, and is left as it is until the \
          service starts again: the link lan is to be up, and is down; waiting with it: the route \
          to 198.51.100.0/24 for its link lan"
@@ -225,7 +226,7 @@ fn a_link_set_down_by_hand_is_one_departure_that_names_the_routes_it_took() {
     assert_eq!(
         pass.applied
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         ["adding the route to 198.51.100.0/24 in table 254 by lan"]
     );
@@ -234,7 +235,7 @@ fn a_link_set_down_by_hand_is_one_departure_that_names_the_routes_it_took() {
     assert_eq!(pass.ended.len(), 1);
     assert_eq!(pass.ended[0].ending, Ending::Matched);
     assert_eq!(
-        pass.ended[0].to_string(),
+        pass.ended[0].whole().to_string(),
         "the link lan no longer departs from the plan: the kernel holds it as planned again"
     );
     quiet(&mut fake, &mut reconciler, 2);
@@ -253,7 +254,7 @@ fn a_tunnel_its_writer_takes_down_and_up_again_gets_its_route_written_again() {
         assert_eq!(
             pass.applied
                 .iter()
-                .map(ToString::to_string)
+                .map(|one| one.whole().to_string())
                 .collect::<Vec<_>>(),
             route
         );
@@ -282,7 +283,7 @@ fn a_bond_taken_away_by_hand_is_never_made_again_and_takes_what_is_on_it() {
         pass.begun[0]
             .departed
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "the link lan is to be there, and is gone",
@@ -318,11 +319,15 @@ fn a_bond_taken_away_by_hand_is_never_made_again_and_takes_what_is_on_it() {
     assert!(pass.converged, "{pass:?}");
     assert_eq!(pass.ended[0].ending, Ending::Gone);
     assert_eq!(
-        pass.ended[0].to_string(),
+        pass.ended[0].whole().to_string(),
         "the link lan no longer departs from the plan: the kernel object it was held on is gone, \
          and what takes its place is written as planned"
     );
-    let applied: Vec<String> = pass.applied.iter().map(ToString::to_string).collect();
+    let applied: Vec<String> = pass
+        .applied
+        .iter()
+        .map(|one| one.whole().to_string())
+        .collect();
     for written in [
         "making lan_a a member of lan",
         "making the VLAN device of id 20 iot",
@@ -353,7 +358,11 @@ fn a_route_and_a_rule_taken_away_by_hand_are_departures_of_their_own() {
         .pass(&mut fake, &wanted())
         .expect("a pass");
     assert!(pass.converged);
-    let applied: Vec<String> = pass.applied.iter().map(ToString::to_string).collect();
+    let applied: Vec<String> = pass
+        .applied
+        .iter()
+        .map(|one| one.whole().to_string())
+        .collect();
     assert_eq!(
         applied,
         [
@@ -377,7 +386,7 @@ fn a_route_another_put_in_the_place_of_one_held_is_a_departure_never_a_replaceme
     let pass = after_change(&mut fake, &mut reconciler);
     assert!(pass.conflicts.is_empty(), "{:?}", pass.conflicts);
     assert_eq!(
-        pass.begun[0].departed[0].to_string(),
+        pass.begun[0].departed[0].whole().to_string(),
         "the route to 198.51.100.0/24 in table 254 of metric 10 by lan through 192.168.10.254 is \
          to be there, and is made by another (protocol 4)"
     );
@@ -406,7 +415,7 @@ fn links_changed_by_hand_are_left_as_they_are_and_the_model_says_so() {
         .departures
         .iter()
         .flat_map(|departure| &departure.departed)
-        .map(ToString::to_string)
+        .map(|one| one.whole().to_string())
         .collect();
     assert_eq!(
         words,
@@ -475,7 +484,11 @@ fn a_card_plugged_in_again_is_another_and_written_as_planned() {
     let pass = looked(&mut fake, &mut reconciler, &wanted());
     assert!(pass.converged, "{pass:?}");
     assert_eq!(pass.begun, Vec::new());
-    let applied: Vec<String> = pass.applied.iter().map(ToString::to_string).collect();
+    let applied: Vec<String> = pass
+        .applied
+        .iter()
+        .map(|one| one.whole().to_string())
+        .collect();
     for written in [
         "making the macvlan link probe",
         "setting uplink up",
@@ -522,13 +535,13 @@ fn a_new_intent_is_written_beside_a_departure_and_ends_it() {
     assert_eq!(
         pass.applied
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         ["adding the route to 0.0.0.0/0 in table 1001 by uplink"]
     );
     assert_eq!(pass.ended[0].ending, Ending::Unplanned);
     assert_eq!(
-        pass.ended[0].to_string(),
+        pass.ended[0].whole().to_string(),
         "the route to 0.0.0.0/0 in table 1001 of metric 100 by uplink through 203.0.113.1 no \
          longer departs from the plan: the plan no longer holds it"
     );
@@ -546,7 +559,10 @@ fn a_lease_lost_and_learnt_again_is_written_never_taken_for_a_departure() {
             .find(|address| address.local == leased)
             .expect("the lease's address"),
     );
-    assert_eq!(planned.to_string(), "the address 203.0.113.10/24 on uplink");
+    assert_eq!(
+        planned.whole().to_string(),
+        "the address 203.0.113.10/24 on uplink"
+    );
     assert!(reconciler.held().contains_key(&planned));
     // The lease lost: its address is taken away as the plan no longer
     // holds it, and its record goes with it -- a lease of the same address
@@ -565,7 +581,8 @@ fn a_lease_lost_and_learnt_again_is_written_never_taken_for_a_departure() {
     assert!(
         pass.applied
             .iter()
-            .any(|action| action.to_string() == "adding the address 203.0.113.10/24 to uplink"),
+            .any(|action| action.whole().to_string()
+                == "adding the address 203.0.113.10/24 to uplink"),
         "{:?}",
         pass.applied
     );
@@ -600,7 +617,7 @@ fn what_another_put_in_the_place_of_an_address_a_route_or_a_rule_held_is_a_depar
         .departures
         .iter()
         .flat_map(|departure| &departure.departed)
-        .map(ToString::to_string)
+        .map(|one| one.whole().to_string())
         .collect();
     assert_eq!(
         words,
@@ -643,7 +660,7 @@ fn what_atomos_s_own_number_marks_changed_by_hand_is_a_departure_too() {
         .departures
         .iter()
         .flat_map(|departure| &departure.departed)
-        .map(ToString::to_string)
+        .map(|one| one.whole().to_string())
         .collect();
     assert_eq!(
         words,
@@ -697,7 +714,7 @@ fn a_lease_renewed_at_another_address_keeps_the_routes_the_pass_s_own_writes_too
     assert_eq!(
         pass.applied
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "taking the address 203.0.113.10/24 away from uplink",
@@ -772,7 +789,7 @@ fn a_link_set_down_and_up_again_before_a_pass_gets_what_its_down_took_written_ag
     assert_eq!(
         pass.applied
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "adding the address 2001:db8:5::1/64 to lab",
@@ -793,7 +810,7 @@ fn a_link_set_down_and_up_again_before_a_pass_gets_what_its_down_took_written_ag
         pass.begun[0]
             .departed
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "the address 2001:db8:5::1/64 on lab is to be there, and is gone",
@@ -819,7 +836,7 @@ fn a_bond_made_again_by_hand_as_a_bridge_is_a_departure_never_a_conflict() {
     let pass = after_change(&mut fake, &mut reconciler);
     assert_eq!(pass.conflicts, Vec::new());
     assert_eq!(
-        pass.begun[0].departed[0].to_string(),
+        pass.begun[0].departed[0].whole().to_string(),
         "the link lan is to be there, and is made again as another (Bridge { vlan_filtering: \
          Some(false), link_local_learning: Some(true) })"
     );
@@ -958,10 +975,10 @@ proptest! {
             down.retain(|index| still.contains(index));
             for begun in &pass.begun {
                 // Begun once: never while it is open.
-                prop_assert!(open.insert(begun.root.0.to_string()), "{} begun twice", begun.root.0);
+                prop_assert!(open.insert(begun.root.0.whole().to_string()), "{} begun twice", begun.root.0);
             }
             for ended in &pass.ended {
-                prop_assert!(open.remove(&ended.departure.root.0.to_string()));
+                prop_assert!(open.remove(&ended.departure.root.0.whole().to_string()));
             }
             let roots: BTreeSet<String> = roots(&pass.departures).into_iter().collect();
             prop_assert_eq!(&roots, &open);
@@ -1057,7 +1074,7 @@ fn a_way_out_s_congestion_control_is_written_until_held_and_a_change_by_hand_is_
     assert_eq!(
         fake.asked[asked..]
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "replacing the route to 0.0.0.0/0 in table 1001 by uplink with the congestion control \
@@ -1093,7 +1110,7 @@ fn a_way_out_s_congestion_control_is_written_until_held_and_a_change_by_hand_is_
         pass.begun
             .iter()
             .flat_map(|departure| &departure.departed)
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "the route to 0.0.0.0/0 in table 1001 of metric 100 by uplink through 203.0.113.1 \
@@ -1124,7 +1141,7 @@ fn a_way_out_s_congestion_control_is_written_until_held_and_a_change_by_hand_is_
         pass.begun
             .iter()
             .flat_map(|departure| &departure.departed)
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "the route to 0.0.0.0/0 in table 1001 of metric 100 by uplink through 203.0.113.1 \
@@ -1147,7 +1164,7 @@ fn a_congestion_control_the_kernel_cannot_load_leaves_a_way_out_its_default_rout
     let defaults = |asked: &[Action]| {
         asked
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .filter(|words| words.contains("0.0.0.0/0 in table 1001"))
             .collect::<Vec<_>>()
     };
@@ -1221,7 +1238,7 @@ fn a_congestion_control_the_kernel_cannot_load_leaves_a_way_out_its_default_rout
     assert_eq!(
         pass.failed
             .iter()
-            .map(|(action, error)| (action.to_string(), error.invalid()))
+            .map(|(action, error)| (action.whole().to_string(), error.invalid()))
             .collect::<Vec<_>>(),
         [(
             "adding the route to 0.0.0.0/0 in table 1001 by uplink with the congestion control bbr"
@@ -1333,4 +1350,92 @@ fn what_departed_is_the_machine_s_one_type_of_deviation() {
     let deviation = gone.deviation(since);
     assert_eq!(deviation.wanted, Some(Value::Name("there".to_owned())));
     assert_eq!(deviation.is, None);
+}
+
+/// Verifies: REQ-OBSERVE-394 (the deviation's part, coretech-r148's
+/// finding 1 as left to leasequiet). Technique: equivalence partitioning,
+/// with a breaker. Oracle: specification -- a departed address learnt on
+/// another's network, and a route another replaced through its own router,
+/// are each the machine's deviation named by their kind and their link,
+/// with neither the address, the route's destination nor either router in
+/// any of its words; their whole words, which the reconciler keeps, name
+/// them all -- the breaker: what the deviation said before.
+#[test]
+fn a_departed_address_or_route_is_a_deviation_that_names_no_address() {
+    let since = Timestamp::from_second(1_798_293_720).expect("a moment");
+    let local = Prefix::new(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 10)), 24).expect("a prefix");
+    let address = Departed {
+        planned: Planned::Address(IntendedAddress {
+            link: name("uplink"),
+            local,
+        }),
+        incarnation: Incarnation::default(),
+        on: Some(name("uplink")),
+        departure: Departure::Gone,
+    };
+    let route = Departed {
+        planned: Planned::Route(IntendedRoute {
+            destination: Prefix::new(IpAddr::V4(Ipv4Addr::new(198, 51, 100, 0)), 24)
+                .expect("a prefix"),
+            gateway: Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1))),
+            link: name("uplink"),
+            table: 1001,
+            metric: 100,
+            congestion: None,
+        }),
+        incarnation: Incarnation::default(),
+        on: Some(name("uplink")),
+        departure: Departure::Replaced {
+            gateway: Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 254))),
+            link: Some("uplink".to_owned()),
+            kind: UNICAST,
+            congestion: None,
+            controlled: false,
+        },
+    };
+    let addresses = [
+        "203.0.113.10",
+        "198.51.100.0",
+        "203.0.113.1",
+        "203.0.113.254",
+    ];
+    let named = |value: &Option<Value>| match value {
+        Some(Value::Name(name)) => name.clone(),
+        None => String::new(),
+        Some(other) => panic!("no name: {other:?}"),
+    };
+    let address_deviation = address.deviation(since);
+    assert_eq!(address_deviation.subject.name, "an address on uplink");
+    let route_deviation = route.deviation(since);
+    assert_eq!(
+        route_deviation.subject.name,
+        "a route in table 1001 of metric 100 by uplink"
+    );
+    assert_eq!(
+        named(&route_deviation.is),
+        format!("replaced by one through a router by uplink of type {UNICAST}")
+    );
+    for deviation in [&address_deviation, &route_deviation] {
+        assert_eq!(deviation.subject.kind, SubjectKind::Network);
+        let said = format!(
+            "{} {} {}",
+            deviation.subject.name,
+            named(&deviation.wanted),
+            named(&deviation.is)
+        );
+        for one in addresses {
+            assert!(!said.contains(one), "{one} in {said}");
+        }
+    }
+    // Their text, too, names none of them.
+    for departed in [&address, &route] {
+        let said = departed.to_string();
+        assert!(addresses.iter().all(|one| !said.contains(one)), "{said}");
+    }
+    // The breaker: their whole words, what the deviation was named by
+    // before, name the address, the destination and both routers.
+    let whole = format!("{} {}", address.whole(), route.whole());
+    for one in addresses {
+        assert!(whole.contains(one), "{one} not in {whole}");
+    }
 }

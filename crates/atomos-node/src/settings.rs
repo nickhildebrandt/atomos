@@ -20,7 +20,22 @@
 //! coding zstd
 //! journal /var/log/journal
 //! sources de.ts13.atomos.Brake de.ts13.atomos.FeedsSets
+//! withheld NetworkManager.service wpa_supplicant.service
+//! withheld_identifiers NetworkManager wpa_supplicant
+//! withheld_kernel learnt
+//! withheld_firewall atomos-blocked atomos-forged atomos-in-the-clear
 //! ```
+//!
+//! On a machine that learns networks, the programs whose every line stays
+//! on it: the programs that manage its networks in words that are not
+//! atomos's (`atomos_config::withheld::of`,
+//! [`crate::selection::Withheld`]), by their units, `withheld`, and by the
+//! names they say their lines under, `withheld_identifiers`; the kernel's
+//! lines below a warning, its martian lines and its crash records,
+//! `withheld_kernel learnt`, the one value that line takes; and the
+//! firewall's lines in the kernel's log, by the words they begin with,
+//! `withheld_firewall` (`atomos_config::withheld::firewall`). None
+//! elsewhere, and none of these lines is written.
 //!
 //! A receiver outside the project's domain is named by its authority's
 //! file under the key `authority` instead of `root`: it is no server of
@@ -37,6 +52,8 @@
 //! credential the keyring gives the unit ([`CREDENTIAL`]).
 
 use atomos_http::coding::Coding;
+
+use crate::selection::Withheld;
 
 /// Where the settings of the journal's shipper are.
 pub const FILE: &str = "/etc/atomos/telemetry";
@@ -114,6 +131,11 @@ pub struct Settings {
     /// its interface, its socket in `/run/systemd/report/`. None where the
     /// machine runs no provider, and the line is not written.
     pub sources: Vec<String>,
+    /// The programs whose every line stays on the machine, by their units
+    /// and their names: on a machine that learns networks, the programs
+    /// that manage them in another's words. None elsewhere, and neither
+    /// line is written.
+    pub withheld: Withheld,
 }
 
 /// Why a settings file is not one.
@@ -155,6 +177,77 @@ pub enum Malformed {
         /// What was said.
         journal: String,
     },
+    /// A withheld unit that is no service's name, or one named twice.
+    #[error("{unit:?} is no service's name, or is named twice")]
+    Unwithheld {
+        /// What was said.
+        unit: String,
+    },
+    /// A withheld program's name that is none a program says its lines
+    /// under, or one named twice.
+    #[error("{identifier:?} is no program's name, or is named twice")]
+    Unidentified {
+        /// What was said.
+        identifier: String,
+    },
+    /// A word of which of the kernel's lines stay that is not
+    /// [`KERNEL_LEARNT`].
+    #[error("{said:?} says no lines of the kernel: the one word is {KERNEL_LEARNT:?}")]
+    Unkernelled {
+        /// What was said.
+        said: String,
+    },
+    /// A word the firewall's withheld lines begin with that is not a name
+    /// (letters, digits and `-_.`, at least one), or one named twice.
+    #[error("{word:?} is not a name of letters, digits and \"-_.\", or is named twice")]
+    Unworded {
+        /// What was said.
+        word: String,
+    },
+}
+
+/// The one value of `withheld_kernel`: the kernel's lines below a warning,
+/// its martian lines and its crash records stay on the machine, as a
+/// machine that learns networks keeps them.
+pub const KERNEL_LEARNT: &str = "learnt";
+
+/// Whether `unit` is a service's name as systemd writes one
+/// (`systemd.unit(5)`): a name of the letters, digits and `:-_.\@` it
+/// allows, ending in `.service`, with something before it.
+fn is_service(unit: &str) -> bool {
+    unit.strip_suffix(".service").is_some_and(|name| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b":-_.\\@".contains(&byte))
+    })
+}
+
+/// Whether `identifier` is a name a program says its lines under
+/// (`SYSLOG_IDENTIFIER`), as the network programs say theirs: letters,
+/// digits and `-_.`, at least one.
+fn is_identifier(identifier: &str) -> bool {
+    !identifier.is_empty()
+        && identifier
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+}
+
+/// The words of `line`, a space between each, each `valid` and none named
+/// twice: `refused` the first that is not. None where there is no line.
+fn words(
+    line: Option<&str>,
+    valid: fn(&str) -> bool,
+    refused: fn(String) -> Malformed,
+) -> Result<Vec<String>, Malformed> {
+    let mut words: Vec<String> = Vec::new();
+    for word in line.map(|line| line.split(' ')).into_iter().flatten() {
+        if !valid(word) || words.iter().any(|named| named == word) {
+            return Err(refused(word.to_owned()));
+        }
+        words.push(word.to_owned());
+    }
+    Ok(words)
 }
 
 /// What the writer refuses: settings [`Settings::read`] would refuse.
@@ -201,6 +294,18 @@ impl Settings {
         let sources = lines
             .optional("sources")?
             .map(|setting| setting.value.to_owned());
+        let withheld = lines
+            .optional("withheld")?
+            .map(|setting| setting.value.to_owned());
+        let identifiers = lines
+            .optional("withheld_identifiers")?
+            .map(|setting| setting.value.to_owned());
+        let kernel = lines
+            .optional("withheld_kernel")?
+            .map(|setting| setting.value.to_owned());
+        let firewall = lines
+            .optional("withheld_firewall")?
+            .map(|setting| setting.value.to_owned());
         lines.end()?;
         if !to.starts_with("https://")
             || to.len() == "https://".len()
@@ -234,6 +339,22 @@ impl Settings {
                 interfaces.push(interface.to_owned());
             }
         }
+        let units = words(withheld.as_deref(), is_service, |unit| {
+            Malformed::Unwithheld { unit }
+        })?;
+        let names = words(identifiers.as_deref(), is_identifier, |identifier| {
+            Malformed::Unidentified { identifier }
+        })?;
+        let firewall = words(firewall.as_deref(), is_identifier, |word| {
+            Malformed::Unworded { word }
+        })?;
+        let withheld = Withheld::of(units, names);
+        let withheld = match kernel {
+            None => withheld,
+            Some(said) if said == KERNEL_LEARNT => withheld.and_the_kernel(),
+            Some(said) => return Err(Malformed::Unkernelled { said }),
+        };
+        let withheld = withheld.and_the_firewall(firewall);
         Ok(Self {
             to,
             root,
@@ -241,6 +362,7 @@ impl Settings {
             coding,
             journal,
             sources: interfaces,
+            withheld,
         })
     }
 
@@ -262,6 +384,21 @@ impl Settings {
             .setting("journal", &self.journal)?;
         if !self.sources.is_empty() {
             writer.setting("sources", &self.sources.join(" "))?;
+        }
+        let units = self.withheld.units().collect::<Vec<_>>();
+        if !units.is_empty() {
+            writer.setting("withheld", &units.join(" "))?;
+        }
+        let identifiers = self.withheld.identifiers().collect::<Vec<_>>();
+        if !identifiers.is_empty() {
+            writer.setting("withheld_identifiers", &identifiers.join(" "))?;
+        }
+        if self.withheld.kernel() {
+            writer.setting("withheld_kernel", KERNEL_LEARNT)?;
+        }
+        let words = self.withheld.firewall().collect::<Vec<_>>();
+        if !words.is_empty() {
+            writer.setting("withheld_firewall", &words.join(" "))?;
         }
         let text = writer.finish();
         Self::read(text.as_bytes()).map_err(Unwritable::Refused)?;
@@ -287,7 +424,8 @@ impl Settings {
 mod tests {
     use atomos_setting_lines::Error as Lines;
 
-    use super::{Coding, Malformed, PERSISTENT, Settings, Unwritable, VOLATILE};
+    use super::{Coding, KERNEL_LEARNT, Malformed, PERSISTENT, Settings, Unwritable, VOLATILE};
+    use crate::selection::Withheld;
 
     /// Where a machine of a project keeps the project's root (the `trust`
     /// module), as the build names it.
@@ -309,11 +447,30 @@ mod tests {
                     "de.ts13.atomos.Brake".to_owned(),
                     "io.systemd.Manager".to_owned(),
                 ],
+                withheld: Withheld::of(
+                    [
+                        "wpa_supplicant.service".to_owned(),
+                        "NetworkManager.service".to_owned(),
+                    ],
+                    ["wpa_supplicant".to_owned(), "NetworkManager".to_owned()],
+                )
+                .and_the_kernel()
+                .and_the_firewall(["atomos-forged".to_owned(), "atomos-blocked".to_owned()]),
             };
             let written = settings.written().expect("written");
             assert_eq!(Settings::read(written.as_bytes()), Ok(settings.clone()));
             assert!(
                 written.contains(&format!("\ncoding {}\n", coding.word())),
+                "{written}"
+            );
+            // The units and the names each in one order, whatever order
+            // they were named in.
+            assert!(
+                written.ends_with(
+                    "\nwithheld NetworkManager.service wpa_supplicant.service\n\
+                     withheld_identifiers NetworkManager wpa_supplicant\nwithheld_kernel \
+                     learnt\nwithheld_firewall atomos-blocked atomos-forged\n"
+                ),
                 "{written}"
             );
             assert_eq!(
@@ -324,13 +481,15 @@ mod tests {
                 settings.metrics(),
                 "https://telemetry.example.org:4318/insert/opentelemetry/v1/metrics"
             );
-            // No provider: no line, and none read.
+            // No provider and nothing withheld: no line, and none read.
             let unsourced = Settings {
                 sources: Vec::new(),
+                withheld: Withheld::default(),
                 ..settings
             };
             let written = unsourced.written().expect("written");
             assert!(!written.contains("sources"));
+            assert!(!written.contains("withheld"));
             assert_eq!(Settings::read(written.as_bytes()), Ok(unsourced.clone()));
             // A receiver outside the domain: its authority, so named.
             let outside = Settings {
@@ -385,6 +544,7 @@ mod tests {
             coding: Coding::Zstd,
             journal: PERSISTENT.to_owned(),
             sources: Vec::new(),
+            withheld: Withheld::default(),
         };
         assert!(matches!(unwritable.written(), Err(Unwritable::Line(_))));
     }
@@ -402,6 +562,7 @@ mod tests {
             coding: Coding::Zstd,
             journal: journal.to_owned(),
             sources: Vec::new(),
+            withheld: Withheld::default(),
         };
         for (unwritable, refused) in [
             (
@@ -605,19 +766,176 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SETTINGLINES-7, REQ-OBSERVE-394. Technique:
+    /// partition. Oracle: specification -- a withheld unit that is no
+    /// service's name, or one named twice, is refused as the shipper's own;
+    /// a service's name of every character systemd allows is read.
+    #[test]
+    fn a_withheld_unit_that_is_no_service_s_name_is_refused() {
+        let text = |units: &str| {
+            format!(
+                "to https://a\nroot /r\ncoding zstd\njournal /var/log/journal\nwithheld {units}\n"
+            )
+        };
+        for unit in [
+            "a.service a.service",
+            ".service",
+            "NetworkManager",
+            "a.socket",
+            "a b.service",
+            "a/b.service",
+            "a\u{e9}.service",
+        ] {
+            let refused = Settings::read(text(unit).as_bytes());
+            let Err(Malformed::Unwithheld { unit: named }) = &refused else {
+                panic!("{unit:?}: {refused:?}");
+            };
+            assert_eq!(
+                atomos_error::said(&Malformed::Unwithheld {
+                    unit: named.clone()
+                }),
+                format!("{named:?} is no service's name, or is named twice")
+            );
+        }
+        let read =
+            Settings::read(text("a:b-c_d.e\\x2d@f.service wpa_supplicant.service").as_bytes())
+                .expect("read");
+        assert_eq!(
+            read.withheld.units().collect::<Vec<_>>(),
+            ["a:b-c_d.e\\x2d@f.service", "wpa_supplicant.service"]
+        );
+        assert_eq!(read.withheld.identifiers().count(), 0);
+    }
+
+    /// Verifies: REQ-SETTINGLINES-7, REQ-OBSERVE-394. Technique:
+    /// partition. Oracle: specification -- a withheld program's name that
+    /// is none a program says its lines under, or one named twice, is
+    /// refused as the shipper's own; a name of letters, digits and `-_.` is
+    /// read, without a unit beside it.
+    #[test]
+    fn a_withheld_name_that_is_no_program_s_is_refused() {
+        let text = |names: &str| {
+            format!(
+                "to https://a\nroot /r\ncoding zstd\njournal /var/log/journal\n\
+                 withheld_identifiers {names}\n"
+            )
+        };
+        for name in ["a a", "a/b", "a=b", "a:b", "a\u{e9}"] {
+            let refused = Settings::read(text(name).as_bytes());
+            let Err(Malformed::Unidentified { identifier: named }) = &refused else {
+                panic!("{name:?}: {refused:?}");
+            };
+            assert_eq!(
+                atomos_error::said(&Malformed::Unidentified {
+                    identifier: named.clone()
+                }),
+                format!("{named:?} is no program's name, or is named twice")
+            );
+        }
+        let read =
+            Settings::read(text("Network-Manager_1.52 wpa_supplicant").as_bytes()).expect("read");
+        assert_eq!(
+            read.withheld.identifiers().collect::<Vec<_>>(),
+            ["Network-Manager_1.52", "wpa_supplicant"]
+        );
+        assert_eq!(read.withheld.units().count(), 0);
+    }
+
+    /// Verifies: REQ-OBSERVE-394. Technique: partition. Oracle:
+    /// specification -- `withheld_kernel` takes its one word, which keeps
+    /// the kernel's lines below a warning, its martian lines and its crash
+    /// records, and refuses any other, naming it and the one word; without
+    /// the line the kernel's lines go by the rest of the selection.
+    #[test]
+    fn the_kernel_s_lines_are_withheld_by_one_word_alone() {
+        let lines = "to https://a\nroot /r\ncoding zstd\njournal /var/log/journal\n";
+        let read =
+            |kernel: &str| Settings::read(format!("{lines}withheld_kernel {kernel}\n").as_bytes());
+        let kept = read(KERNEL_LEARNT).expect("read");
+        assert!(kept.withheld.kernel() && !kept.withheld.is_empty());
+        for said in ["yes", "below-notice", "Below-warning", "learnt learnt"] {
+            let refused = read(said);
+            assert_eq!(
+                refused,
+                Err(Malformed::Unkernelled {
+                    said: said.to_owned()
+                }),
+                "{said}"
+            );
+            let Err(why) = refused else {
+                unreachable!("refused above");
+            };
+            assert_eq!(
+                atomos_error::said(&why),
+                format!("{said:?} says no lines of the kernel: the one word is \"learnt\"")
+            );
+        }
+        let none = Settings::read(lines.as_bytes()).expect("read");
+        assert!(!none.withheld.kernel() && none.withheld.is_empty());
+    }
+
+    /// Verifies: REQ-SETTINGLINES-7, REQ-OBSERVE-394. Technique:
+    /// partition. Oracle: specification -- `withheld_firewall` takes the
+    /// words the firewall's lines begin with, each once, and refuses a word
+    /// that is not a name (letters, digits and `-_.`, at least one), or one
+    /// named twice, naming it; without the line no line of the firewall's is
+    /// withheld.
+    #[test]
+    fn the_firewall_s_lines_are_withheld_by_their_words() {
+        let lines = "to https://a\nroot /r\ncoding zstd\njournal /var/log/journal\n";
+        let read =
+            |words: &str| Settings::read(format!("{lines}withheld_firewall {words}\n").as_bytes());
+        let kept = read("atomos-in-the-clear atomos-forged").expect("read");
+        assert_eq!(
+            kept.withheld.firewall().collect::<Vec<_>>(),
+            ["atomos-forged", "atomos-in-the-clear"]
+        );
+        assert!(!kept.withheld.kernel() && !kept.withheld.is_empty());
+        for (said, word) in [
+            ("atomos-forged atomos-forged", "atomos-forged"),
+            ("atomos-forged: x", "atomos-forged:"),
+            ("a b\u{e9}", "b\u{e9}"),
+            ("a  b", ""),
+        ] {
+            let refused = read(said);
+            assert_eq!(
+                refused,
+                Err(Malformed::Unworded {
+                    word: word.to_owned()
+                }),
+                "{said}"
+            );
+            let Err(why) = refused else {
+                unreachable!("refused above");
+            };
+            assert_eq!(
+                atomos_error::said(&why),
+                format!("{word:?} is not a name of letters, digits and \"-_.\", or is named twice")
+            );
+        }
+        let none = Settings::read(lines.as_bytes()).expect("read");
+        assert_eq!(none.withheld.firewall().count(), 0);
+    }
+
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: REQ-SETTINGLINES-7. Technique: property. Oracle:
-        /// relation -- any receiver's address, any root's path and either
-        /// journal, written as the build writes them, read back as
-        /// themselves.
+        /// Verifies: REQ-SETTINGLINES-7, REQ-OBSERVE-394. Technique:
+        /// property. Oracle: relation -- any receiver's address, any root's
+        /// path, either journal, any programs withheld, by unit and by
+        /// name, and any words of the firewall's, written as the build
+        /// writes them, read back as themselves.
         #[test]
         fn any_settings_written_read_back_as_themselves(
             host in "[a-z0-9][-a-z0-9.:/@%]{0,40}",
             root in "/[^\\p{Cc} ]{0,40}",
             persistent in proptest::bool::ANY,
             outside in proptest::bool::ANY,
+            units in proptest::collection::btree_set("[A-Za-z0-9:_.@-]{1,12}\\.service", 0..4),
+            names in proptest::collection::btree_set("[A-Za-z0-9_.-]{1,12}", 0..4),
+            kernel in proptest::bool::ANY,
+            words in proptest::collection::btree_set("[A-Za-z0-9_.-]{1,12}", 0..4),
         ) {
+            let withheld = Withheld::of(units, names).and_the_firewall(words);
             let settings = Settings {
                 to: format!("https://{host}"),
                 root,
@@ -625,6 +943,7 @@ mod tests {
                 coding: Coding::Zstd,
                 journal: if persistent { PERSISTENT } else { VOLATILE }.to_owned(),
                 sources: Vec::new(),
+                withheld: if kernel { withheld.and_the_kernel() } else { withheld },
             };
             let written = settings.written().expect("written");
             proptest::prop_assert_eq!(Settings::read(written.as_bytes()), Ok(settings));
@@ -651,6 +970,7 @@ mod tests {
                 coding: Coding::Zstd,
                 journal: journal.to_owned(),
                 sources: Vec::new(),
+                withheld: Withheld::default(),
             };
             let by_hand = format!(
                 "to {}\nroot {}\ncoding zstd\njournal {}\n",

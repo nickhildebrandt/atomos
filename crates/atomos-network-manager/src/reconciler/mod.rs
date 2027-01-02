@@ -70,7 +70,7 @@ use crate::departure::{
     Departed, Departure, Ended, Ending, Held, Incarnation, Planned, Record, Waiting,
 };
 use crate::intended::{Intended, IntendedLink, IntendedRoute, Offload};
-use crate::kernel::{Action, Addressed, Devices, Kernel, Made, Subject};
+use crate::kernel::{Action, Addressed, Devices, Kernel, Made, Subject, Worded};
 use crate::netlink::Error;
 use crate::wifi::rfkill;
 use objects::{Look, Object, Place, Pruned};
@@ -137,25 +137,35 @@ pub enum Conflict {
     Duplicate(KernelAddress),
 }
 
-/// A conflict in words: with the addresses it names, or -- in the
-/// alternate form, `{:#}`, which the journal's text is written in --
-/// without them ([`Conflict::addressed`]).
+/// A conflict in words, without the addresses it names ([`Worded`]).
 impl fmt::Display for Conflict {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.worded(formatter, false)
+    }
+}
+
+/// A conflict in words: with the addresses it names where whole, which
+/// the journal says in fields otherwise ([`Conflict::addressed`]).
+impl Worded for Conflict {
+    fn worded(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+        addressed: bool,
+    ) -> Result<(), fmt::Error> {
         match self {
-            Self::Route(route) if formatter.alternate() => write!(
+            Self::Route(route) if !addressed => write!(
                 formatter,
                 "a route in table {} of metric {} is intended, and another made one under the \
                  same key (protocol {}); it is left as it is",
                 route.table, route.metric, route.protocol
             ),
-            Self::Address(address) if formatter.alternate() => write!(
+            Self::Address(address) if !addressed => write!(
                 formatter,
                 "an address is intended at another length on the link of index {}, which holds \
                  it as another added it (protocol {}); it is left as it is",
                 address.link, address.protocol
             ),
-            Self::Duplicate(address) if formatter.alternate() => write!(
+            Self::Duplicate(address) if !addressed => write!(
                 formatter,
                 "an address on the link of index {} is held by another node of its network too, \
                  as duplicate address detection found, and is not used; it is left as it is",
@@ -643,7 +653,7 @@ impl<'a> Round<'a> {
             words,
         };
         if self.gone.contains(link.word()) {
-            self.absent.push(format!("{waiting:#}"));
+            self.absent.push(waiting.to_string());
         } else {
             self.waiting.push(waiting);
         }

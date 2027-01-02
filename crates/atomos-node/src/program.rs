@@ -53,7 +53,7 @@ use crate::journal::cursor::Cursor;
 use crate::journal::file::ENTRY_LARGEST;
 use crate::journal::{Bound, Journal};
 use crate::records::{self, Machine};
-use crate::selection::Selection;
+use crate::selection::{Selection, Withheld};
 use crate::settings::{self, RENEWED_WITHIN, Settings};
 use crate::shipping::{self, Backoff, Outcome};
 use crate::watching::Watch;
@@ -313,6 +313,13 @@ pub struct Shipper<R> {
     /// Whether its end was said near: once, from [`RENEWED_WITHIN`] days
     /// before it.
     pub ending_said: bool,
+    /// The units whose every line stays on the machine, as its settings
+    /// name them: none, until they are read.
+    pub withheld: Withheld,
+    /// The crash records of the kernel's kept on the machine that were said
+    /// to lie there, each by its name ([`records::uid`]), so that each is
+    /// said once.
+    pub crash_records: BTreeSet<String>,
 }
 
 /// A day, in seconds.
@@ -426,6 +433,8 @@ impl<R: Receiver> Shipper<R> {
             passed: BTreeSet::new(),
             ends: None,
             ending_said: false,
+            withheld: Withheld::default(),
+            crash_records: BTreeSet::new(),
         }
     }
 
@@ -481,15 +490,35 @@ impl<R: Receiver> Shipper<R> {
         }
         self.unreadable = unreadable;
         let selection = self.selection;
+        let kept = std::cell::RefCell::new(Vec::new());
         let batch = self.journal.after_within(
             &self.cursor,
             Bound {
                 entries: self.most,
                 bytes: self.budget,
             },
-            &|entry| selection.admits(entry),
+            &|entry| {
+                let admitted = selection.admits(entry, &self.withheld);
+                if !admitted && self.withheld.keeps_a_crash_record(entry) {
+                    kept.borrow_mut().push(records::uid(entry));
+                }
+                admitted
+            },
             alive,
         );
+        // A crash record kept on the machine is said to lie there, once,
+        // without a word of its text: the crashed boot's kernel log, which
+        // names the networks it joined (the coordinator, 2027-01-01).
+        for name in kept.into_inner() {
+            if self.crash_records.insert(name) {
+                say(
+                    out,
+                    Priority::Warning,
+                    "a crash record of the kernel lies on the machine, kept from the receiver \
+                     as the machine learns networks: journalctl SYSLOG_IDENTIFIER=systemd-pstore",
+                );
+            }
+        }
         // What a batch passed over or waits for is said once while it
         // lasts: a batch the receiver did not take is read again, and an
         // entry journald is still writing is waited for, round after round.
@@ -1045,6 +1074,7 @@ pub fn shipper(
     };
     let mut shipper = Shipper::selecting(context.selection, https, machine, &directory, kept, out);
     shipper.ends = Some(ends);
+    shipper.withheld = settings.withheld;
     Ok((shipper, directory))
 }
 
@@ -1098,7 +1128,7 @@ mod tests {
     use crate::journal::file::ZSTD;
     use crate::otlp;
     use crate::records::Machine;
-    use crate::selection::Selection;
+    use crate::selection::{Selection, Withheld};
     use crate::shipping::Outcome;
 
     /// A receiver that answers as it is told, and keeps what it was sent.
@@ -1246,6 +1276,44 @@ mod tests {
             std::fs::read_to_string(state.path().join(Selection::Security.cursor())).expect("kept");
         assert_eq!(kept.lines().count(), 2, "{kept}");
         assert!(!state.path().join(Selection::Journal.cursor()).exists());
+    }
+
+    /// Verifies: REQ-OBSERVE-394. Technique: partition. Oracle: the
+    /// coordinator's ruling of 2027-01-01 -- a crash record of the kernel's
+    /// that stays on the machine is not sent, and the shipper says once of
+    /// each that it lies there, without its text; where nothing is withheld, the
+    /// breaker, it is sent and nothing is said. The fixtures hold no crash
+    /// record: `init.scope`'s entries stand for one.
+    #[test]
+    fn a_crash_record_kept_on_the_machine_is_said_once_to_lie_there() {
+        let (held, state) = journal(&[("system@a.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(held.path(), state.path(), Vec::new());
+        shipper.withheld = Withheld::of([], [])
+            .and_the_kernel()
+            .crash_records_of("init.scope");
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Idle);
+        let lies = "a crash record of the kernel lies on the machine";
+        // Once for each record kept, the fixture's three.
+        assert!(!shipper.crash_records.is_empty());
+        assert_eq!(
+            said.matches(lies).count(),
+            shipper.crash_records.len(),
+            "{said}"
+        );
+        assert!(!said.contains("init.scope"), "{said}");
+        // Read again from the start: each is said once only.
+        shipper.cursor = crate::journal::cursor::Cursor::default();
+        let (_, said) = round(&mut shipper);
+        assert!(!said.contains(lies), "{said}");
+        // Today's selection sends them, and says nothing of them.
+        let (files, kept) = journal(&[("system@a.journal", ARCHIVED)]);
+        let (mut today, _) = shipping(files.path(), kept.path(), Vec::new());
+        let (_, said) = round(&mut today);
+        assert!(!said.contains(lies), "{said}");
+        assert!(
+            records(&today).iter().sum::<usize>() > records(&shipper).first().copied().unwrap_or(0)
+        );
     }
 
     #[test]
@@ -1930,7 +1998,8 @@ mod tests {
         std::fs::write(
             at.join("telemetry"),
             format!(
-                "to {to}\n{key} {}\ncoding zstd\njournal /var/log/journal\n",
+                "to {to}\n{key} {}\ncoding zstd\njournal /var/log/journal\n\
+                 withheld NetworkManager.service\n",
                 at.join("root.pem").display()
             ),
         )
@@ -2029,6 +2098,10 @@ mod tests {
         let mut out = Vec::new();
         let (shipper, directory) = shipper(&context, &mut out, unchecked()).expect("a shipper");
         assert_eq!(shipper.receiver.url, "https://localhost:1/v1/logs");
+        assert_eq!(
+            shipper.withheld.units().collect::<Vec<_>>(),
+            ["NetworkManager.service"]
+        );
         assert_eq!(
             directory,
             PathBuf::from("/var/log/journal/0123456789abcdef0123456789abcdef")

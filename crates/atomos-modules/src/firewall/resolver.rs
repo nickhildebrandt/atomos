@@ -70,9 +70,10 @@ pub(super) fn walled(config: &Config) -> Walled {
     let _ = writeln!(
         rules,
         "\t\t{asker}meta l4proto {{ tcp, udp }} th dport 53 limit rate 10/second burst 20 \
-         packets log prefix \"{}\" level warn\n\
+         packets log prefix \"{} {}: \" level warn\n\
          \t\t{asker}meta l4proto {{ tcp, udp }} th dport 53 counter name \"{}\" drop",
         filtering::IN_THE_CLEAR_SAID,
+        atomos_config::schema::dns::RESOLVER_UNIT,
         filtering::ASKED_IN_THE_CLEAR
     );
     Walled {

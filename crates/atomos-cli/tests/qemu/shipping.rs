@@ -6,10 +6,12 @@
 //! clients alone, refusing one another authority certified though its
 //! store trusts that authority, taken from its first entry by the project's
 //! own receiver, and taken whole after the receiver went away and came
-//! back -- and its metrics (roadmap M7.2): the brake's families, read from
-//! its provider by `io.systemd.Metrics`, taken by the same receiver, and a
-//! provider whose replies are no reading said as a finding, nothing of it
-//! shipped.
+//! back, where it was staying on it -- the WLAN it joined, which the test
+//! stands for, its access point, the lease and the router there, and its
+//! lease on its wire (roadmap M7.140, REQ-OBSERVE-394) -- and its metrics
+//! (roadmap M7.2): the brake's families, read from its provider by
+//! `io.systemd.Metrics`, taken by the same receiver, and a provider whose
+//! replies are no reading said as a finding, nothing of it shipped.
 
 use std::num::NonZeroU64;
 use std::path::Path;
@@ -35,7 +37,8 @@ use crate::acceptance::shipped::{
     RESUMED, WAITED, another_project_s_root, as_the_journal_holds, attribute, away_and_back,
     certified_by_the_world, each_runs_confined, every_record_is_an_event_of,
     every_request_names_the_machine, integer_attribute, refused_within, securing_built,
-    shipper_said, shipping_built, shipping_started, taken_until,
+    shipper_said, shipping_built_on_a_wlan, shipping_started, shipping_started_on_a_wlan,
+    taken_until, where_it_was_stays_on_it,
 };
 
 /// The memory the shipping machine is given, in mebibytes.
@@ -69,12 +72,12 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     let elsewhere = another_project_s_root();
     let mut received =
         Received::start(world.as_bytes(), world_key.as_bytes(), elsewhere.as_bytes());
-    let built = shipping_built(&at, received.address().port());
+    let built = shipping_built_on_a_wlan(&at, received.address().port());
     let (certificate, key) = &built.receiver;
     received.asking(certificate.as_bytes(), key.as_bytes(), elsewhere.as_bytes());
 
     let booting = std::time::Instant::now();
-    let (machine, port) = shipping_started(&at, &built, &[]);
+    let (machine, port) = shipping_started_on_a_wlan(&at, &built);
 
     // Refused: the machine shows a certificate no root of the receiver's
     // issued, and the receiver takes nothing -- until it asks for one of
@@ -135,12 +138,17 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     it_said_it_waited_before_it_was_taken(&before);
     every_request_names_the_machine(&received);
 
-    let (away, caught_up) = away_and_back(&mut received, &machine, before.len());
+    let root_key = at.join("keys/ssh-root");
+    let (away, caught_up) = away_and_back(&mut received, &machine, before.len(), (port, &root_key));
     // Every entry the journal holds that the shipper's own selection lets
     // leave the machine, taken exactly once -- read as root, by the key the
     // build made it (Q-178).
-    let root_key = at.join("keys/ssh-root");
     let (taken, kept) = as_the_journal_holds(&received, &machine, port, &root_key);
+    // Where it was stays on it: the WLAN it joined, its access point, the
+    // lease and the router there, and its lease on its wire -- each said
+    // by lines of its journal that today's selection would send, and named
+    // by no record taken (decision 0160, REQ-OBSERVE-394).
+    let learnt = where_it_was_stays_on_it(&received, &machine);
 
     metered_and_broken(&received, &machine, port, &root_key);
     every_request_coded(&received);
@@ -149,7 +157,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
          refusing the world's receiver {refusing_after:?} after it stood; booted after \
          {booted_after:?}; taken {taken_after:?} after its summary; away \
          {away:?}, caught up {caught_up:?} after it was back; {taken} entries taken, \
-         {kept} kept on the machine"
+         {kept} kept on the machine; {learnt} lines naming where it was"
     );
 }
 

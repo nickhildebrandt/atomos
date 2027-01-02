@@ -47,6 +47,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(filesystem(config));
     out.extend(redundancy(config));
     out.push(journal(config));
+    out.extend(withheld(config));
     out.push(detail(config));
     out.extend(memory(config));
     out.push(proprietary(config));
@@ -1206,6 +1207,45 @@ fn journal(config: &Config) -> Decision {
             because: format!("no pool is declared, so it is lost at every boot; {how_long}"),
         },
     }
+}
+
+/// What of the journal a machine that ships it keeps on it (decision 0122
+/// as amended 2027-01-01, REQ-OBSERVE-394): where it learns its networks,
+/// the lines of the programs that manage them in another's words, which
+/// say where it was ([`crate::withheld::of`]), the kernel's below a
+/// warning, its martian lines and its crash records
+/// ([`crate::withheld::kernel`]), and the firewall's in the kernel's log
+/// ([`crate::withheld::firewall`]). A machine that ships nothing, or learns
+/// nothing, withholds nothing.
+fn withheld(config: &Config) -> Option<Decision> {
+    if !config.ships_its_journal() {
+        return None;
+    }
+    let programs = crate::withheld::of(config);
+    if programs.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = programs.iter().map(|program| program.identifier).collect();
+    let learnt = match config.learnt_network() {
+        Some(network) => format!(
+            "the network {} hands it its address, and no machine of the project runs it",
+            network.name.value
+        ),
+        None => "a person joins networks from its desktop session".to_owned(),
+    };
+    Some(Decision {
+        about: "shipped journal",
+        decided: format!(
+            "no line of {} leaves the machine, nor a line of the kernel's below a warning, a \
+             martian line of its, a line of the firewall's in the kernel's log or a crash record \
+             of its",
+            names.join(" or ")
+        ),
+        because: format!(
+            "{learnt}, and what a machine learns of a network says where it was -- and where a \
+             person goes with it, where the person was"
+        ),
+    })
 }
 
 /// How much the machine's programs say (decision 0352): what somebody needs

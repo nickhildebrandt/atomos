@@ -261,6 +261,43 @@ fn no_rule_names_an_address() {
     assert!(!baseline.contains("192.168.10"), "{baseline}");
 }
 
+/// Verifies: REQ-OBSERVE-394. Technique: partition. Oracle: specification
+/// -- every line the firewall says in the kernel's log begins with one of
+/// the words the journal's shipper is told of
+/// (`atomos_config::filtering::FIREWALL_SAID`), and a space: the office's
+/// gateway, whose ruleset says each kind, a handshake begun past an
+/// opening's guard, a connection to an address a threat feed lists and a
+/// question its resolver would have asked in the clear.
+#[test]
+fn every_line_the_firewall_says_begins_with_a_word_the_shipper_is_told_of() {
+    let ruleset = rules(&common::built_example("office/gw01.atomos.yaml").image);
+    let said: Vec<&str> = ruleset
+        .split("log prefix \"")
+        .skip(1)
+        .map(|rest| rest.split_once('"').map_or(rest, |(prefix, _)| prefix))
+        .collect();
+    let words: std::collections::BTreeSet<&str> = said
+        .iter()
+        .map(|prefix| {
+            let (word, _) = prefix
+                .split_once(' ')
+                .unwrap_or_else(|| panic!("{prefix:?} says no word before a space"));
+            assert!(
+                atomos_config::filtering::FIREWALL_SAID.contains(&word),
+                "{prefix:?}"
+            );
+            word
+        })
+        .collect();
+    assert_eq!(
+        words,
+        atomos_config::filtering::FIREWALL_SAID
+            .into_iter()
+            .collect(),
+        "{said:?}"
+    );
+}
+
 #[test]
 fn icmp_from_outside_is_an_absence_rather_than_a_rule() {
     let sandbox = Recording::default();

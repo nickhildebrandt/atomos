@@ -34,6 +34,16 @@
 //! not heard of is asked for before the station hears of the join: the
 //! station reports a join with the access point it is.
 //!
+//! **What it says.** Each report of the station's is said to the journal as
+//! it is made, once, in atomos's words and about the card alone
+//! ([`LINK`]): that it joined a network and how that is secured, moved to
+//! another access point, lost its network, had its radio switched off, or
+//! that a network it is to join asks for a passphrase, refused one or
+//! cannot be joined, and why. Never which network: neither its name nor an
+//! access point's address stands in the text or in any field, a person's
+//! field included -- a network a card joined says where the machine, and
+//! the person with it, was (decision 0160, REQ-OBSERVE-394).
+//!
 //! The station's host -- the per-link engine process the reconciler starts
 //! and hands its facts to -- is roadmap M21.6's; this is what it runs for a
 //! card.
@@ -41,9 +51,15 @@
 use std::io;
 use std::time::Duration;
 
+use atomos_catalogue::Entry;
 use atomos_cryptography::derive::Underived;
 use atomos_cryptography::random::Unavailable;
 use atomos_journal::Priority;
+use atomos_journal::message::network_manager::{
+    NETWORK_MANAGER_WIFI_JOINED, NETWORK_MANAGER_WIFI_LOST, NETWORK_MANAGER_WIFI_PASSPHRASE_NEEDED,
+    NETWORK_MANAGER_WIFI_PASSPHRASE_REFUSED, NETWORK_MANAGER_WIFI_RADIO_OFF,
+    NETWORK_MANAGER_WIFI_ROAMED, NETWORK_MANAGER_WIFI_UNJOINABLE,
+};
 use atomos_secret::Bytes;
 use atomos_syscall::time::{self, ClockId};
 
@@ -439,10 +455,29 @@ impl Driver {
         Ok(again.up)
     }
 
-    /// What the station asked made, each command after the address it is
-    /// made from, and a random one after a network was left: its reports
-    /// handed on.
+    /// What the station asked made ([`Self::make`]), and its reports said
+    /// to `journal` ([`told`]) and handed on.
     fn made(
+        &mut self,
+        asked: (Vec<Command>, Vec<Report>),
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<Vec<Report>, Error> {
+        let reports = self.make(asked, journal)?;
+        for report in &reports {
+            let (priority, message, text) = told(report);
+            say(
+                journal,
+                (priority, message),
+                text,
+                &[(LINK, self.card.clone())],
+            );
+        }
+        Ok(reports)
+    }
+
+    /// What the station asked made, each command after the address it is
+    /// made from, and a random one after a network was left: its reports.
+    fn make(
         &mut self,
         (commands, reports): (Vec<Command>, Vec<Report>),
         journal: &mut dyn atomos_journal::Journal,
@@ -479,6 +514,54 @@ impl Driver {
             self.readdress(address, journal)?;
         }
         Ok(reports)
+    }
+}
+
+/// What `report` is said as, in atomos's words: its priority, its message
+/// and its text, which names no network -- neither its name nor an access
+/// point's address -- and what somebody needs of a failure whole.
+fn told(report: &Report) -> (Priority, &'static Entry, String) {
+    match report {
+        Report::Joined { security, .. } => (
+            Priority::Info,
+            &NETWORK_MANAGER_WIFI_JOINED,
+            format!("the card joined a network, secured as {}", security.word()),
+        ),
+        Report::Roamed { .. } => (
+            Priority::Info,
+            &NETWORK_MANAGER_WIFI_ROAMED,
+            "the card moved to another access point of its network".to_owned(),
+        ),
+        Report::Lost => (
+            Priority::Notice,
+            &NETWORK_MANAGER_WIFI_LOST,
+            "the card lost its network".to_owned(),
+        ),
+        Report::Disabled => (
+            Priority::Notice,
+            &NETWORK_MANAGER_WIFI_RADIO_OFF,
+            "the card's radio is off: it joins nothing until it is on".to_owned(),
+        ),
+        Report::PassphraseNeeded { .. } => (
+            Priority::Notice,
+            &NETWORK_MANAGER_WIFI_PASSPHRASE_NEEDED,
+            "the network the card is to join asks for a passphrase, and none is known".to_owned(),
+        ),
+        Report::PassphraseRefused { .. } => (
+            Priority::Warning,
+            &NETWORK_MANAGER_WIFI_PASSPHRASE_REFUSED,
+            "the network the card is to join refused its passphrase twice in a row: a new one is \
+             needed"
+                .to_owned(),
+        ),
+        Report::Unjoinable { why, .. } => (
+            Priority::Warning,
+            &NETWORK_MANAGER_WIFI_UNJOINABLE,
+            format!(
+                "the network the card is to join cannot be joined: {}",
+                atomos_error::said(why)
+            ),
+        ),
     }
 }
 

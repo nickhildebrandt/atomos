@@ -37,7 +37,7 @@ use atomos_netlink::route::{Congestion, KernelKind, Observed};
 use atomos_network_manager::control::REFUSED;
 use atomos_network_manager::enumeration::{Controller, Enumeration};
 use atomos_network_manager::hosting::{Engines, FIRST_RESTART, PACE};
-use atomos_network_manager::kernel::{Action as Write, Devices, Kernel, Regulatory};
+use atomos_network_manager::kernel::{Action as Write, Devices, Kernel, Regulatory, Worded};
 use atomos_network_manager::model::{self, HISTORY, Model, Object};
 use atomos_network_manager::netlink::Error;
 use atomos_network_manager::profile::layer::{Change, Layer};
@@ -1625,7 +1625,7 @@ fn a_link_heard_down_and_found_up_again_gets_what_its_down_took_written_again() 
     assert_eq!(
         fake.asked[asked..]
             .iter()
-            .map(ToString::to_string)
+            .map(|one| one.whole().to_string())
             .collect::<Vec<_>>(),
         [
             "adding the address 2001:db8:5::1/64 to lab",
@@ -2088,6 +2088,71 @@ impl Around {
         assert_eq!(answer.reply.error, None, "{:?}", answer.reply);
         journal
     }
+}
+
+/// Verifies: REQ-OBSERVE-394 (decision 0160: a lease learnt on another's
+/// network says where the machine, and the person with it, was) and brief
+/// leasequiet's item 3 (a failure somebody needs said in atomos's own
+/// words). Technique: state transition -- a way out's lease told, then
+/// lost. Oracle: the lease's address and its router, which the facts
+/// carry: in no entry's text, each only in a field written personal; and
+/// the loss said in the Network Manager's words, what it took away by kind
+/// and link.
+#[test]
+fn a_lease_learnt_and_lost_is_said_in_atomos_s_words_its_addresses_in_personal_fields_alone() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    around.ran(&mut fake, 1);
+    let learnt = around.learnt(&mut fake, &uplink_lease(true));
+    let (code, settled) = around.ran(&mut fake, 2);
+    assert_eq!(code, 0);
+    let lost = around.learnt(&mut fake, &uplink_lease(false));
+    let (code, gone) = around.ran(&mut fake, 2);
+    assert_eq!(code, 0);
+    // Learnt: the resolver told, the lease's address and its way out
+    // written; lost: both taken away -- by kind and link alone.
+    assert_eq!(
+        format!("{learnt}{settled}").lines().collect::<Vec<_>>(),
+        [
+            "<5>[network-manager-resolver-told] uplink up again; the resolver forgot what it \
+             learnt while the way was gone",
+            "<6>[network-manager-written] adding an address to uplink",
+            "<6>[network-manager-written] adding a route in table 1001 by uplink",
+        ]
+    );
+    assert_eq!(
+        format!("{lost}{gone}").lines().collect::<Vec<_>>(),
+        [
+            "<6>[network-manager-written] taking away a route in table 1001",
+            "<6>[network-manager-written] taking an address away from uplink",
+        ]
+    );
+    // The addresses stand in no text, and in a field only where it is
+    // personal -- where each of them stands.
+    let addresses = ["203.0.113.7", "203.0.113.1"];
+    let mut personal = Vec::new();
+    for entry in &around.recorded.entries {
+        for address in addresses {
+            assert!(!entry.text.contains(address), "{entry:?}");
+        }
+        for (name, value) in &entry.fields {
+            if entry.personal.contains(name) {
+                personal.push((name.as_str(), value.as_str()));
+            } else {
+                for address in addresses {
+                    assert!(!value.contains(address), "{name}: {entry:?}");
+                }
+            }
+        }
+    }
+    assert!(
+        personal.contains(&("ATOMOS_LOCAL_ADDRESS", "203.0.113.7/24")),
+        "{personal:?}"
+    );
+    assert!(
+        personal.contains(&("ATOMOS_PEER_ADDRESS", "203.0.113.1")),
+        "{personal:?}"
+    );
 }
 
 /// Verifies: REQ-UNBOUND-19. Technique: state transition. Oracle:

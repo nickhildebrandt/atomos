@@ -1,0 +1,8 @@
+to https://telemetry.example.org:4318
+root /usr/local/share/ca-certificates/atomos-instance.crt
+coding zstd
+journal /run/log/journal
+withheld NetworkManager.service wpa_supplicant.service
+withheld_identifiers NetworkManager wpa_supplicant
+withheld_kernel learnt
+withheld_firewall atomos-blocked atomos-forged atomos-in-the-clear

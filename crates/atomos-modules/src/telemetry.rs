@@ -35,9 +35,17 @@
 //!   it -- the coding its requests are sent in, Zstandard to the project's
 //!   own stores, where the release of each decodes it and the build refuses
 //!   otherwise, and gzip, which every receiver of OTLP's takes, to one
-//!   outside the domain (roadmap M7.72), and the directory journald keeps
+//!   outside the domain (roadmap M7.72), the directory journald keeps
 //!   the journal in -- on the pool where the machine keeps it there, in
-//!   memory otherwise. Names only, never a secret.
+//!   memory otherwise -- and, on a machine that learns networks, the units
+//!   whose every line stays on it: the programs that manage its networks
+//!   in another's words, from the one list of them
+//!   ([`atomos_config::withheld::of`]; decision 0160), the kernel's
+//!   lines below a warning, martian lines and crash records
+//!   ([`atomos_config::withheld::kernel`]), and the words beginning each
+//!   line of the firewall's in the kernel's log
+//!   ([`atomos_config::withheld::firewall`]) -- in the journal's settings
+//!   alone. Names only, never a secret.
 //! - **Its unit**, through the unit module and so under the baseline every
 //!   unit carries: an account of its own, in the journal's group to read
 //!   journald's files and the directory alone read-only, the internet to
@@ -99,6 +107,7 @@ use atomos_config::schema::telemetry::{
 use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
 use atomos_config::state::{BUFFER, CURSOR};
+use atomos_config::withheld::NetworkProgram;
 use atomos_http::coding::Coding;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -106,8 +115,10 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_node::program::MEMORY;
-use atomos_node::selection::Selection;
-use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, SECURITY_FILE, Settings, VOLATILE};
+use atomos_node::selection::{Selection, Withheld};
+use atomos_node::settings::{
+    CREDENTIAL, FILE, KERNEL_LEARNT, PERSISTENT, SECURITY_FILE, Settings, VOLATILE,
+};
 use atomos_program_manifest::{
     ClockAccess, Directories, Enforcement, Kind, Limits, Network, ProgramManifest, Recovery,
     Restart, Root, Shown, User,
@@ -242,6 +253,76 @@ const RECEIVER_AUTHORITY: &str = "authority";
 /// The input naming the providers of metrics by their interfaces, a space
 /// between each.
 const SOURCES: &str = "sources";
+
+/// The input naming the units whose every line stays on the machine, a
+/// space between each ([`atomos_config::withheld::of`]).
+const WITHHELD: &str = "withheld";
+
+/// The input naming the same programs by the names they say their lines
+/// under, a space between each.
+const WITHHELD_IDENTIFIERS: &str = "withheld_identifiers";
+
+/// The input saying whether the kernel's lines below a warning, its
+/// martian lines and its crash records stay on the machine:
+/// [`KERNEL_LEARNT`] where they do, empty where they go by the rest of the
+/// selection ([`atomos_config::withheld::kernel`]).
+const WITHHELD_KERNEL: &str = "withheld_kernel";
+
+/// The input naming the words the firewall's lines in the kernel's log
+/// begin with whose lines stay on the machine, a space between each
+/// ([`atomos_config::withheld::firewall`]).
+const WITHHELD_FIREWALL: &str = "withheld_firewall";
+
+/// `step` told what of `config`'s journal stays on its machine: the
+/// programs withheld by their units and their names, whether the kernel's
+/// lines are, and the words of the firewall's ([`atomos_config::withheld`]).
+fn withholding(step: Step, config: &Config) -> Step {
+    let withheld = atomos_config::withheld::of(config);
+    let named = |name: fn(&NetworkProgram) -> &'static str| {
+        withheld.iter().map(name).collect::<Vec<_>>().join(" ")
+    };
+    step.with(WITHHELD, named(|program| program.unit))
+        .with(WITHHELD_IDENTIFIERS, named(|program| program.identifier))
+        .with(
+            WITHHELD_KERNEL,
+            if atomos_config::withheld::kernel(config) {
+                KERNEL_LEARNT
+            } else {
+                ""
+            },
+        )
+        .with(
+            WITHHELD_FIREWALL,
+            atomos_config::withheld::firewall(config).join(" "),
+        )
+}
+
+/// What stays on the machine as a step names it ([`withholding`]), each
+/// of its inputs read by `input`.
+fn withheld<'s>(input: &dyn Fn(&str) -> Result<&'s String, Error>) -> Result<Withheld, Error> {
+    let words = |name: &str| {
+        input(name).map(|said| {
+            said.split_whitespace()
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        })
+    };
+    let withheld = Withheld::of(words(WITHHELD)?, words(WITHHELD_IDENTIFIERS)?);
+    let withheld = match input(WITHHELD_KERNEL)?.as_str() {
+        "" => withheld,
+        KERNEL_LEARNT => withheld.and_the_kernel(),
+        said => {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step saying {said:?} of the kernel's lines, which the planner does not \
+                     produce"
+                ),
+            });
+        }
+    };
+    Ok(withheld.and_the_firewall(words(WITHHELD_FIREWALL)?))
+}
 
 /// The input naming the security receiver, where the project names one.
 const SECURITY_TO: &str = "security-to";
@@ -596,6 +677,7 @@ impl Legacy for Telemetry {
                 .collect::<Vec<_>>()
                 .join(" "),
         );
+        step = withholding(step, config);
         if let Some(authority) = &telemetry.value.authority {
             step = step
                 .writes(Place::path(AUTHORITY))
@@ -670,6 +752,9 @@ impl Legacy for Telemetry {
                 })
             })
             .collect::<Result<Vec<Provider>, Error>>()?;
+        // What stays on the machine, in the journal's settings alone: a
+        // security event is no line of a program that manages a network.
+        let withheld = withheld(&input)?;
         // Root's alone, as every part of the table is: the names are nobody
         // else's business. Each of the agent's units is given it.
         let mut given = String::from(
@@ -700,6 +785,10 @@ impl Legacy for Telemetry {
                         .map(|provider| provider.interface.to_owned())
                         .collect(),
                     Selection::Security => Vec::new(),
+                },
+                withheld: match selection {
+                    Selection::Journal => withheld.clone(),
+                    Selection::Security => Withheld::default(),
                 },
             }
             .written()

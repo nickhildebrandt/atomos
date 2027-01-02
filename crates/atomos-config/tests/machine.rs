@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use atomos_config::machine::{Machine, Profile};
 use atomos_config::schema::Config;
 
-use common::projects::{machine, on};
+use common::projects::{machine, named, on};
 
 /// The machine `name` of a project of kiosks on the office's network, as
 /// many as `instances` says: one, named so, or a class, whose devices'
@@ -572,4 +572,234 @@ fn the_cards_a_machine_s_settings_bond_are_counted_where_the_ingress_program_jud
         refused.primary.note,
         "\"n129\": its places run past the 256 the table holds"
     );
+}
+
+/// Verifies: REQ-OBSERVE-394. Technique: partition. Oracle:
+/// specification -- the one list of network programs names each unit once,
+/// the unit of every subsystem that owns a machine's links among them, each
+/// with who writes its lines.
+#[test]
+fn every_subsystem_s_program_is_in_the_one_list_of_network_programs() {
+    use atomos_config::machine::Subsystem;
+    use atomos_config::withheld::{Author, NETWORK_PROGRAMS};
+
+    let units: std::collections::BTreeSet<&str> = NETWORK_PROGRAMS
+        .iter()
+        .map(|program| program.unit)
+        .collect();
+    assert_eq!(units.len(), NETWORK_PROGRAMS.len(), "{NETWORK_PROGRAMS:?}");
+    let identifiers: std::collections::BTreeSet<&str> = NETWORK_PROGRAMS
+        .iter()
+        .map(|program| program.identifier)
+        .collect();
+    assert_eq!(
+        identifiers.len(),
+        NETWORK_PROGRAMS.len(),
+        "{NETWORK_PROGRAMS:?}"
+    );
+    for subsystem in [Subsystem::NetworkManager, Subsystem::AtomosNetworkManager] {
+        assert!(units.contains(subsystem.unit()), "{subsystem:?}");
+    }
+    let author = |unit: &str| {
+        NETWORK_PROGRAMS
+            .iter()
+            .find(|program| program.unit == unit)
+            .map(|program| program.author)
+    };
+    assert_eq!(author("NetworkManager.service"), Some(Author::Another));
+    assert_eq!(author("wpa_supplicant.service"), Some(Author::Another));
+    assert_eq!(
+        author("atomos-network-manager.service"),
+        Some(Author::Atomos)
+    );
+}
+
+/// What a machine that learns networks withholds of the programs that
+/// manage them in another's words: each one's unit and the name it says
+/// its lines as.
+const LEARNT: [(&str, &str); 2] = [
+    ("NetworkManager.service", "NetworkManager"),
+    ("wpa_supplicant.service", "wpa_supplicant"),
+];
+
+/// A club's project: its own network `lan`, which `gw` provides, and the
+/// provider's network `wan`, which no machine of the project runs.
+const CLUB: &str = "name: club\ndomain: home.arpa\nsites:\n  - name: club\n    timezone: \
+                    Europe/Vienna\nnetworks:\n  - name: lan\n    range: 192.168.1.0/24\n    \
+                    vlan: 10\n  - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    \
+                    instances: one\n  - name: desk\n    instances: one\n  - name: roam\n    \
+                    instances: one\n";
+
+/// The club's router: `lan` provided, its way out handed it on `wan`.
+const GW: &str = "networks:\n  - network: lan\n    role: provider\n  - network: wan\n    role: \
+                  consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndns:\n  upstream: \
+                  [9.9.9.9, 149.112.112.112]\n";
+
+/// The club's desk, handed its address by the club's router.
+const DESK: &str = "networks:\n  - network: lan\n    role: consumer\n";
+
+/// The club's roaming machine, handed its address on the provider's network.
+const ROAM: &str = "networks:\n  - network: wan\n    role: consumer\n    address: dhcp\n";
+
+/// What `config` withholds of the programs that manage networks, as
+/// [`LEARNT`] says them -- and, asserted, the kernel's lines below a
+/// warning and the firewall's lines withheld on exactly the machines that
+/// learn networks.
+fn withheld(config: &Config) -> Vec<(&'static str, &'static str)> {
+    assert_eq!(
+        atomos_config::withheld::kernel(config),
+        config.learns_networks()
+    );
+    assert_eq!(
+        atomos_config::withheld::firewall(config),
+        if config.learns_networks() {
+            ["atomos-forged", "atomos-blocked", "atomos-in-the-clear"].as_slice()
+        } else {
+            [].as_slice()
+        }
+    );
+    atomos_config::withheld::of(config)
+        .into_iter()
+        .map(|program| (program.unit, program.identifier))
+        .collect()
+}
+
+/// Verifies: REQ-OBSERVE-394. Technique: partition. Oracle: specification
+/// -- a network a machine provides that is a `WireGuard` tunnel alone makes
+/// it no router, which would learn nothing by its way out on a wire: the
+/// club's roaming machine as the hub of the access `vpn`, handed its way
+/// out on the provider's network, learns there as it does without one, and
+/// withholds what a learning machine does (leasequiet's interdiff review 2,
+/// finding 1). Its pair is the club's router, which provides a network on a
+/// wire and learns nothing: a row of the test below,
+/// `a_machine_that_learns_networks_withholds_its_network_programs_in_another_s_words`.
+#[test]
+fn the_hub_of_a_wireguard_tunnel_alone_learns_where_it_is_handed_its_way_out() {
+    // The access's one peer, its key written: the device's own file, so no
+    // address need say where the hub is reached; the hub's own key is the
+    // vault's, and it answers names on `vpn`, as the router does on `lan`.
+    let vpn = common::wireguard::VPN.replacen(
+        "key: generate",
+        "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        1,
+    );
+    assert_ne!(vpn, common::wireguard::VPN);
+    let tunnelled = CLUB.replacen("machines:\n", &format!("{vpn}machines:\n"), 1);
+    let hub = format!(
+        "{ROAM}  - network: vpn\n    role: provider\nvault:\n  unlock: passphrase\ndns:\n  \
+         upstream: [9.9.9.9, 149.112.112.112]\n"
+    );
+    let every = atomos_config::recommended::every(&tunnelled, &[GW, DESK, &hub])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let hub = named(&every, "roam");
+    let vpn = hub
+        .networks
+        .iter()
+        .find(|network| network.name.value == "vpn")
+        .expect("the hub is on vpn");
+    assert!(hub.is_tunnel(vpn) && hub.provides_a_network());
+    assert!(!hub.provided_in_the_project("wan"));
+    assert_eq!(
+        hub.learnt_network()
+            .map(|network| network.name.value.as_str()),
+        Some("wan")
+    );
+    assert!(hub.learns_networks());
+    assert_eq!(withheld(hub), LEARNT);
+}
+
+/// Verifies: REQ-OBSERVE-394. Technique: partition, decision-table.
+/// Oracle: specification -- a machine learns networks where an address is
+/// handed to it, by a network's DHCP or a provider's session, on a network
+/// no machine of the project runs, or where a person joins networks from a
+/// desktop session; there the programs that manage them in another's words
+/// are withheld, and nowhere else -- never on a router, a machine that
+/// provides a network other than a `WireGuard` tunnel alone, by a way out on
+/// a wire, which keeps what the project configured (the coordinator's
+/// ruling of 2027-01-01 on leasequiet's review, decision 2 (b)), though by
+/// a WLAN it joins it learns (ruling 2, 17:56). The decision's four
+/// conditions -- a desktop session, an address not written, a network the
+/// project runs, a network the machine provides -- each with its pair of
+/// rows that differ in it alone and in the outcome: the desktop by the
+/// fixed machine with and without one; the address by the kiosk and the
+/// fixed machine, neither on a network the project runs; the network the
+/// project runs by the desk and the roaming machine, both handed their
+/// address; the network it provides by the router and the roaming machine,
+/// both handed their address on the provider's network; and the air a
+/// router's way out comes by, by the router and the travel router, whose
+/// way out is a WLAN it joins (the coordinator's ruling 2 of 2027-01-01,
+/// 17:56).
+#[test]
+fn a_machine_that_learns_networks_withholds_its_network_programs_in_another_s_words() {
+    let learnt = LEARNT;
+    // Handed by the office's DHCP, which no machine of the project runs, as
+    // a kiosk's address is.
+    let kiosk = kiosk_of("kiosk01", "one");
+    assert!(kiosk.learns_networks());
+    assert_eq!(withheld(&kiosk), learnt);
+    // Every address written: nothing learnt, nothing withheld.
+    let project = "networks:\n  - name: lab\n    internet: none\n    range: 10.1.0.0/24\n";
+    let fixed = "networks:\n  - network: lab\n    address: 10.1.0.5\n";
+    let written = wired_on(project, fixed);
+    assert!(!written.learns_networks());
+    assert_eq!(withheld(&written), []);
+    // The same machine with a desktop session: a person joins networks
+    // nobody named.
+    let desktop = wired_on(
+        project,
+        &format!(
+            "{fixed}users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n"
+        ),
+    );
+    assert!(desktop.has_a_desktop() && desktop.learns_networks());
+    assert_eq!(withheld(&desktop), learnt);
+    // A desk handed its address by the project's own router learns
+    // nothing; a machine handed its address on the provider's network,
+    // which no machine of the project runs, does; the router, handed its
+    // way out there too, does not: it provides the project's network.
+    let (club, gw, desk, roam) = (CLUB, GW, DESK, ROAM);
+    let every = atomos_config::recommended::every(club, &[gw, desk, roam])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let (router, served, roaming) = (
+        named(&every, "gw"),
+        named(&every, "desk"),
+        named(&every, "roam"),
+    );
+    assert!(served.provided_in_the_project("lan") && !served.learns_networks());
+    assert_eq!(withheld(served), []);
+    assert!(!roaming.provided_in_the_project("wan") && roaming.learns_networks());
+    assert_eq!(withheld(roaming), learnt);
+    assert!(router.provides_a_network() && !router.provided_in_the_project("wan"));
+    assert!(router.learnt_network().is_none() && !router.learns_networks());
+    assert_eq!(withheld(router), []);
+    // The same router, its way out a WLAN it joins, a travel router's: it
+    // learns where it is carried.
+    let aired = club.replace(
+        "    internet: exposed\n",
+        "    internet: exposed\n    wifi:\n      ssid: Harbour Cafe\n      passphrase: \
+         vault:harbour\n",
+    );
+    // Every machine that joins the WLAN says it has a wireless card, and
+    // the roaming one how the vault its passphrase is kept in opens.
+    let aerial = |machine: &str| format!("hardware: [wifi]\n{machine}");
+    let travelling = atomos_config::recommended::every(
+        &aired,
+        &[
+            &aerial(gw),
+            desk,
+            &aerial(&format!("{roam}vault:\n  unlock: passphrase\n")),
+        ],
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let travel = named(&travelling, "gw");
+    assert!(travel.provides_a_network() && !travel.provided_in_the_project("wan"));
+    assert_eq!(
+        travel
+            .learnt_network()
+            .map(|network| network.name.value.as_str()),
+        Some("wan")
+    );
+    assert!(travel.learns_networks());
+    assert_eq!(withheld(travel), learnt);
 }

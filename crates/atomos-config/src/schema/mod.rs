@@ -1185,6 +1185,58 @@ impl Config {
             && self.vault_opened_at_boot().is_some()
     }
 
+    /// Whether a machine of this machine's project runs the network named
+    /// `name`: as the project's machines are assembled, each is told the one
+    /// that runs a network it is on, on the first such network, and the
+    /// others that one runs beside it ([`networks::Network::named_by`]).
+    #[must_use]
+    pub fn provided_in_the_project(&self, name: &str) -> bool {
+        self.networks.iter().any(|network| {
+            network.named_by.as_ref().is_some_and(|runs| {
+                network.name.value == name || runs.also.iter().any(|also| also == name)
+            })
+        })
+    }
+
+    /// Whether this machine learns a network: holds one whose facts neither
+    /// it nor its project wrote -- a lease's address, its router and its
+    /// name servers, handed by the DHCP or the session of a network no
+    /// machine of the project runs -- or joins one nobody named, as a person
+    /// does from a desktop session (layer U, decision 0245). What a machine
+    /// learnt so says where it was, and where a person goes with it, where
+    /// the person was (decision 0160): the programs that manage networks
+    /// keep their lines on such a machine ([`crate::withheld::of`]).
+    #[must_use]
+    pub fn learns_networks(&self) -> bool {
+        self.has_a_desktop() || self.learnt_network().is_some()
+    }
+
+    /// The first network this machine learns its facts on
+    /// ([`Self::learns_networks`]): its address handed by a network no
+    /// machine of the project runs. On a machine that provides a network, a
+    /// router -- not by a `WireGuard` tunnel alone ([`Self::is_tunnel`]) --
+    /// only a WLAN it joins ([`networks::Network::wifi`]): a router stays
+    /// where the project put it, and the way out its provider hands it on
+    /// a wire is its own uplink, which says no place a person went --
+    /// servers and routers keep what the project configured (the
+    /// coordinator's ruling of 2027-01-01 on leasequiet's review, decision 2
+    /// (b)) --; but an uplink it joins by the air goes where it is carried,
+    /// a travel router's to each place's Wi-Fi, and what it learns there
+    /// says where that was (the coordinator's ruling 2 of 2027-01-01, 17:56,
+    /// decision 2 (b)).
+    #[must_use]
+    pub fn learnt_network(&self) -> Option<&networks::Network> {
+        let a_router = self
+            .networks
+            .iter()
+            .any(|network| network.role.value == Role::Provider && !self.is_tunnel(network));
+        self.networks.iter().find(|network| {
+            network.address.value.fixed().is_none()
+                && !self.provided_in_the_project(&network.name.value)
+                && (!a_router || network.wifi.is_some())
+        })
+    }
+
     /// The networks this machine is a client of whose provider keeps their
     /// clients apart (Q-492), each with the provider's address there, which
     /// the project tells it: what `atomos-node observe-isolation` watches

@@ -213,8 +213,7 @@ pub enum Action {
 /// own, written as personal, and never in its text: an address learnt on
 /// another's network, and its router, tell where the machine and its
 /// person are (the coordinator's ruling on coretech-r148's finding 1,
-/// 2027-01-01). A write's text in the alternate form, `{:#}`, says none of
-/// them.
+/// 2027-01-01). A write's text ([`Worded`]) says none of them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Addressed {
     /// The machine's own address it adds or takes away.
@@ -223,6 +222,52 @@ pub struct Addressed {
     pub destination: Option<Prefix>,
     /// The router the route it writes goes through.
     pub gateway: Option<IpAddr>,
+}
+
+/// A write, or an object of the plan, in words -- two ways, so that no text
+/// names an address by chance (coretech's review S1, 2027-01-01). Its
+/// `Display`, which the journal's text and every other text are written
+/// in, names none: each address it is about is said in a field of its own
+/// ([`Addressed`]), written as personal. [`Worded::whole`] says it with its
+/// addresses: what tells one write or one object from another, kept by the
+/// reconciler and read by the tests, and written to no journal.
+pub trait Worded {
+    /// `self` in words: with its addresses where `addressed`, without
+    /// them where not.
+    ///
+    /// # Errors
+    ///
+    /// Where `formatter` refuses what is written.
+    fn worded(&self, formatter: &mut fmt::Formatter<'_>, addressed: bool)
+    -> Result<(), fmt::Error>;
+
+    /// `self` in words with its addresses: never a journal's text.
+    #[must_use]
+    fn whole(&self) -> Whole<'_, Self>
+    where
+        Self: Sized,
+    {
+        Whole(self)
+    }
+}
+
+/// A [`Worded`] in words with its addresses ([`Worded::whole`]).
+#[derive(Debug)]
+pub struct Whole<'a, T>(&'a T);
+
+impl<T: Worded> fmt::Display for Whole<'_, T> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.worded(formatter, true)
+    }
+}
+
+/// `one` in words: with its addresses where `addressed` ([`Worded`]).
+pub(crate) fn in_words<T: Worded + fmt::Display>(one: &T, addressed: bool) -> String {
+    if addressed {
+        one.whole().to_string()
+    } else {
+        one.to_string()
+    }
 }
 
 impl Action {
@@ -370,15 +415,25 @@ impl fmt::Display for Controlled {
     }
 }
 
-/// A write in words: with the addresses it names, or -- in the alternate
-/// form, `{:#}`, which the journal's text is written in -- without them,
-/// each said in a field of its own ([`Addressed`]).
+/// A write in words, without the addresses it names ([`Worded`]).
 impl fmt::Display for Action {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.worded(formatter, false)
+    }
+}
+
+/// A write in words: with the addresses it names where whole, each said in
+/// a field of its own otherwise ([`Addressed`]).
+impl Worded for Action {
     #[expect(
         clippy::too_many_lines,
         reason = "the words of every write the reconciler makes, one arm a kind of write, in one place"
     )]
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn worded(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+        addressed: bool,
+    ) -> Result<(), fmt::Error> {
         match self {
             Self::Create { name, made } => write!(formatter, "making the {made} {name}"),
             Self::Enslave {
@@ -392,7 +447,7 @@ impl fmt::Display for Action {
             Self::Enslave { link, master: None } => {
                 write!(formatter, "taking {} out of its master", link.name)
             }
-            Self::AddAddress { link, .. } if formatter.alternate() => {
+            Self::AddAddress { link, .. } if !addressed => {
                 write!(formatter, "adding an address to {}", link.name)
             }
             Self::AddAddress { link, local } => {
@@ -472,24 +527,24 @@ impl fmt::Display for Action {
                 link.name,
                 if *up { "up" } else { "down" }
             ),
-            Self::AddRoute(route, link) if formatter.alternate() => write!(
+            Self::AddRoute(route, link) if !addressed => write!(
                 formatter,
                 "adding a route in table {} by {}{}",
                 route.table,
                 link.name,
                 Controlled(route.congestion)
             ),
-            Self::ReplaceRoute(route, link) if formatter.alternate() => write!(
+            Self::ReplaceRoute(route, link) if !addressed => write!(
                 formatter,
                 "replacing a route in table {} by {}{}",
                 route.table,
                 link.name,
                 Controlled(route.congestion)
             ),
-            Self::DeleteRoute(route) if formatter.alternate() => {
+            Self::DeleteRoute(route) if !addressed => {
                 write!(formatter, "taking away a route in table {}", route.table)
             }
-            Self::DeleteAddress { link, .. } if formatter.alternate() => {
+            Self::DeleteAddress { link, .. } if !addressed => {
                 write!(formatter, "taking an address away from {}", link.name)
             }
             Self::AddRoute(route, link) => write!(

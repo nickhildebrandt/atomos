@@ -59,7 +59,7 @@ use crate::intended::{
     Intended, IntendedAddress, IntendedFiltering, IntendedLink, IntendedOffload, IntendedPort,
     IntendedRadio, IntendedRoute, IntendedRule, IntendedSetting, IntendedVlans,
 };
-use crate::kernel::{Addressed, Controlled};
+use crate::kernel::{Addressed, Controlled, Worded, in_words};
 use crate::wifi::rfkill;
 
 /// An object of the plan the reconciler writes, each by all of it that is
@@ -99,18 +99,29 @@ pub enum Planned {
     Vlans(IntendedVlans),
 }
 
-/// An object of the plan in words: an address or a route with the
-/// addresses it names, or -- in the alternate form, `{:#}`, which the
-/// journal's text is written in -- without them
-/// ([`crate::kernel::Addressed`]).
+/// An object of the plan in words, without the addresses it names
+/// ([`Worded`]).
 impl fmt::Display for Planned {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.worded(formatter, false)
+    }
+}
+
+/// An object of the plan in words: an address or a route with the
+/// addresses it names where whole, which the journal says in fields
+/// otherwise ([`Addressed`]).
+impl Worded for Planned {
+    fn worded(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+        addressed: bool,
+    ) -> Result<(), fmt::Error> {
         match self {
             Self::Link { name, .. } => write!(formatter, "the link {name}"),
-            Self::Address(address) if formatter.alternate() => {
+            Self::Address(address) if !addressed => {
                 write!(formatter, "an address on {}", address.link)
             }
-            Self::Route(route) if formatter.alternate() => write!(
+            Self::Route(route) if !addressed => write!(
                 formatter,
                 "a route in table {} of metric {} by {}{}",
                 route.table,
@@ -246,10 +257,17 @@ pub struct Departed {
 impl Departed {
     /// The machine's deviation it is (CONTRIBUTING §11e: one type of
     /// deviation), seen `since` then: of the network, named as the object is
-    /// said, what it is to be and what it is in words. A change by hand is
-    /// allowed (D-20261223-0659-5), and what it changes is one machine's
-    /// network: something at stake for one machine's people, medium (Q-338).
-    /// Where the project said it is not known here: no origin.
+    /// said -- its kind and its link, never its addresses, which tell where
+    /// a machine that learnt them is (REQ-OBSERVE-394) --, what it is to be
+    /// and what it is in words, without a router's address. The address
+    /// stays in no field of it: a deviation has none a person's data is
+    /// kept apart in, and `atomos status` and the fleet's metric, its
+    /// consumers, need none; so two objects of one kind departed on one link
+    /// -- two addresses on `uplink` -- are said by one subject. A change by
+    /// hand is allowed (D-20261223-0659-5), and what it changes is one
+    /// machine's network: something at stake for one machine's people,
+    /// medium (Q-338). Where the project said it is not known here: no
+    /// origin.
     #[must_use]
     pub fn deviation(&self, since: Timestamp) -> Deviation {
         Deviation {
@@ -268,11 +286,22 @@ impl Departed {
 
 impl fmt::Display for Departed {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if formatter.alternate() {
-            write!(formatter, "{:#} {:#}", self.planned, self.departure)
-        } else {
-            write!(formatter, "{} {}", self.planned, self.departure)
-        }
+        self.worded(formatter, false)
+    }
+}
+
+impl Worded for Departed {
+    fn worded(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+        addressed: bool,
+    ) -> Result<(), fmt::Error> {
+        write!(
+            formatter,
+            "{} {}",
+            in_words(&self.planned, addressed),
+            in_words(&self.departure, addressed)
+        )
     }
 }
 
@@ -403,10 +432,11 @@ impl Departure {
         }
     }
 
-    /// How the kernel has it, in words; none where it is gone.
+    /// How the kernel has it, in words, naming no address -- a router that
+    /// replaced a route is "a router" --; none where it is gone.
     #[must_use]
     pub fn is(&self) -> Option<String> {
-        self.is_said(true)
+        self.is_said(false)
     }
 
     /// How the kernel has it, in words, with the router of a route that
@@ -492,7 +522,17 @@ const fn switched(on: bool) -> &'static str {
 
 impl fmt::Display for Departure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let is = self.is_said(!formatter.alternate());
+        self.worded(formatter, false)
+    }
+}
+
+impl Worded for Departure {
+    fn worded(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+        addressed: bool,
+    ) -> Result<(), fmt::Error> {
+        let is = self.is_said(addressed);
         write!(
             formatter,
             "is to be {}, and is {}",
@@ -515,11 +555,24 @@ pub struct Waiting {
 
 impl fmt::Display for Waiting {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.worded(formatter, false)
+    }
+}
+
+/// What waits in words: an address or a route by the link it waits for
+/// alone where not whole, everything else -- named by the plan's names --
+/// by its words.
+impl Worded for Waiting {
+    fn worded(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+        addressed: bool,
+    ) -> Result<(), fmt::Error> {
         match &self.planned {
-            Planned::Address(_) if formatter.alternate() => {
+            Planned::Address(_) if !addressed => {
                 write!(formatter, "an address for its link {}", self.on)
             }
-            Planned::Route(_) if formatter.alternate() => {
+            Planned::Route(_) if !addressed => {
                 write!(formatter, "a route for its link {}", self.on)
             }
             _ => formatter.write_str(&self.words),
@@ -568,16 +621,26 @@ impl Record {
 
 impl fmt::Display for Record {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let alternate = formatter.alternate();
-        let said = |item: &dyn fmt::Display| {
-            if alternate {
-                format!("{item:#}")
-            } else {
-                item.to_string()
-            }
-        };
-        let departed: Vec<String> = self.departed.iter().map(|one| said(one)).collect();
-        let taken: Vec<String> = self.taken.iter().map(|one| said(one)).collect();
+        self.worded(formatter, false)
+    }
+}
+
+impl Worded for Record {
+    fn worded(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+        addressed: bool,
+    ) -> Result<(), fmt::Error> {
+        let departed: Vec<String> = self
+            .departed
+            .iter()
+            .map(|one| in_words(one, addressed))
+            .collect();
+        let taken: Vec<String> = self
+            .taken
+            .iter()
+            .map(|one| in_words(one, addressed))
+            .collect();
         let waiting = if taken.is_empty() {
             String::new()
         } else {
@@ -587,7 +650,7 @@ impl fmt::Display for Record {
             formatter,
             "{} departs from the plan by another's hand, and is left as it is until the \
              service starts again: {}{waiting}",
-            said(&self.root.0),
+            in_words(&self.root.0, addressed),
             departed.join("; ")
         )
     }
@@ -630,14 +693,20 @@ pub struct Ended {
 
 impl fmt::Display for Ended {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.worded(formatter, false)
+    }
+}
+
+impl Worded for Ended {
+    fn worded(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+        addressed: bool,
+    ) -> Result<(), fmt::Error> {
         write!(
             formatter,
             "{} no longer departs from the plan: {}",
-            if formatter.alternate() {
-                format!("{:#}", self.departure.root.0)
-            } else {
-                self.departure.root.0.to_string()
-            },
+            in_words(&self.departure.root.0, addressed),
             self.ending
         )
     }

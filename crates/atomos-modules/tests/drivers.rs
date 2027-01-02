@@ -708,6 +708,40 @@ fn the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities() {
     assert!(!image.exists(SUPPLICANT_HARDENING) && !image.exists(SUPPLICANT_POLICY));
 }
 
+/// Verifies: REQ-OBSERVE-394. Technique: partition. Oracle: specification
+/// and Debian's unit -- the supplicant is started as Debian's unit starts
+/// it, one step quieter: the command of the fixture of Debian's unit with
+/// `-q`; and a machine without a wireless card has no such drop-in. That
+/// one step quieter says no network's name, access point or country is
+/// measured on a booted image, not here (roadmap M7.140: of 56 lines while
+/// a Wi-Fi was joined, left and roamed, 42 saying its access point, two
+/// are left, neither saying a place).
+#[test]
+fn the_supplicant_is_started_one_step_quieter_than_debian_starts_it() {
+    const QUIET: &str = "/etc/systemd/system/wpa_supplicant.service.d/30-atomos-no-place.conf";
+
+    let debian = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/units/wpa_supplicant.service"),
+    )
+    .expect("Debian's unit");
+    let started = debian
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))
+        .expect("Debian's command");
+    let (image, _) = build_asking_on(&sited_in("Europe/Vienna"), "hardware: [wifi]\n");
+    let unit = String::from_utf8(image.read(QUIET).expect("the drop-in").to_vec()).expect("text");
+    assert!(
+        unit.contains(&format!(
+            "\nExecStart=\nExecStart={}\n",
+            started.replacen(" -s ", " -s -q ", 1)
+        )),
+        "{unit}"
+    );
+    let (image, _) = build_asking_on(&sited_in("Europe/Berlin"), "hardware: [audio]\n");
+    assert!(!image.exists(QUIET));
+}
+
 // --- Bluetooth -----------------------------------------------------------------
 
 /// BlueZ's two files, as the module writes them.

@@ -136,7 +136,7 @@ mod tunnels;
 use std::fmt::Write as _;
 
 use atomos_config::expectations::Claimed;
-use atomos_config::filtering::{self, PROXIED_WINDOW, WINDOW_SCALE};
+use atomos_config::filtering::{self, BLOCKED_SAID, PROXIED_WINDOW, WINDOW_SCALE};
 use atomos_config::ipv6;
 use atomos_config::layers::Layer;
 use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
@@ -1699,7 +1699,7 @@ fn blocked(config: &Config) -> String {
         let _ = writeln!(
             out,
             "\t\tip daddr @{set} limit rate 10/second burst 20 packets log prefix \
-             \"atomos-blocked {word}: \" level warn\n\
+             \"{BLOCKED_SAID} {word}: \" level warn\n\
              \t\tip daddr @{set} counter name \"dropped.{word}\" drop\n\
              \t\tip saddr @{set} counter name \"refused.{word}\" drop"
         );

@@ -320,9 +320,13 @@ pub fn mapping(entry: &Entry) -> Option<&'static Mapping> {
 /// Whether `entry` goes to the project's security receiver: an event of
 /// [`TABLE`] that leaves the machine at all -- a person's own lines keep
 /// their floor (decision 0122, item 6; [`crate::selection::shipped`]).
+/// Nothing is withheld here: an event of the table is said by the
+/// services that act, never by a program that manages a network or by the
+/// kernel ([`crate::selection::Withheld`]).
 #[must_use]
 pub fn selected(entry: &Entry) -> bool {
-    crate::selection::shipped(entry) && mapping(entry).is_some()
+    crate::selection::shipped(entry, &crate::selection::Withheld::default())
+        && mapping(entry).is_some()
 }
 
 /// OCSF's `severity_id` of a journal's `priority` (syslog's, RFC 5424), by
@@ -650,7 +654,10 @@ mod tests {
             } else {
                 proptest::prop_assert_eq!(got, Vec::new());
             }
-            proptest::prop_assert!(!selected(&said) || crate::selection::shipped(&said));
+            proptest::prop_assert!(
+                !selected(&said)
+                    || crate::selection::shipped(&said, &crate::selection::Withheld::default())
+            );
         }
     }
 }

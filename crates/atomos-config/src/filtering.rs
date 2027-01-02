@@ -348,9 +348,28 @@ pub const RESOLVER_ACCOUNT: &str = "unbound";
 /// server its configuration does not name ([`walled`]).
 pub const ASKED_IN_THE_CLEAR: &str = "clear.unbound";
 
-/// What the kernel's log says of each such question, ten a second at most:
-/// the resolver's unit by its name.
-pub const IN_THE_CLEAR_SAID: &str = "atomos-in-the-clear unbound.service: ";
+/// The word the kernel's log says each such question under, ten a second
+/// at most, before the resolver's unit by its name
+/// ([`crate::schema::dns::RESOLVER_UNIT`]) and the packet's addresses.
+pub const IN_THE_CLEAR_SAID: &str = "atomos-in-the-clear";
+
+/// The word the kernel's log says a handshake begun past an opening's
+/// guard under, before the opening and the packet's addresses: an attack
+/// in the address's name (attack-r9-1).
+pub const FORGED_SAID: &str = "atomos-forged";
+
+/// The word the kernel's log says a new connection to an address a threat
+/// feed lists under, before the feed and the packet's addresses (decision
+/// 0092).
+pub const BLOCKED_SAID: &str = "atomos-blocked";
+
+/// Every word the firewall begins a line of the kernel's log with
+/// (`log prefix`), one for each kind of packet it says: after it the
+/// packet's addresses and the link-layer header of its frame (`SRC=`,
+/// `DST=`, `MAC=`), which on a network the machine learnt name that
+/// network's addresses -- so they stay on a machine that learns networks
+/// ([`crate::withheld::firewall`]).
+pub const FIREWALL_SAID: [&str; 3] = [FORGED_SAID, BLOCKED_SAID, IN_THE_CLEAR_SAID];
 
 /// Where the machine's own resolver may ask in the clear beyond the machine
 /// ([`walled`]).

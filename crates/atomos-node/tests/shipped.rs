@@ -17,6 +17,7 @@ use atomos_node::journal::file::{Entry, File};
 use atomos_node::otlp::{self, Value};
 use atomos_node::program::{CURSOR, Https, LARGEST_REQUEST, Round, Shipper};
 use atomos_node::records::{self, Machine, UID};
+use atomos_node::selection::Withheld;
 use atomos_node::shipping;
 use atomos_pki::authority::{Issued, Root};
 use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
@@ -203,6 +204,54 @@ fn the_journal_reaches_the_receiver_and_nothing_is_lost_while_it_is_away() {
         said.contains("the receiver takes the journal again"),
         "{said}"
     );
+}
+
+/// Verifies: REQ-OBSERVE-394. Technique: scenario. Oracle: specification
+/// -- on the wire: a shipper told to withhold a unit sends the receiver no
+/// entry of it, and every other entry once, the withheld entries counted
+/// shipped, so that the next round sends them neither.
+#[test]
+fn a_withheld_unit_s_entries_never_reach_the_receiver() {
+    let project = Project::made();
+    let received = project.receiver();
+    let journal = tempfile::tempdir().expect("a directory");
+    let state = tempfile::tempdir().expect("a directory");
+    std::fs::write(journal.path().join("system@a.journal"), ARCHIVED).expect("written");
+    let mut shipper = project.shipper(
+        &received,
+        Some(&project.machine),
+        journal.path(),
+        state.path(),
+    );
+    // The fixture's unit stands for a program that manages networks:
+    // PID 1's own, of whose lines only some name it.
+    shipper.withheld = Withheld::of(["init.scope".to_owned()], []);
+    let mut out = Vec::new();
+    assert_eq!(shipper.round(&mut out, (0, 0.0), &mut || {}), Round::Idle);
+    let mut file = File::open(ARCHIVED).expect("a journal");
+    let (withheld, left): (Vec<Entry>, Vec<Entry>) = (0..file.entries())
+        .map(|index| file.entry(index).expect("an entry"))
+        .partition(|entry| entry.field("_SYSTEMD_UNIT") == Some(&b"init.scope"[..]));
+    assert!(
+        !withheld.is_empty() && !left.is_empty(),
+        "{withheld:?} {left:?}"
+    );
+    let name = |entry: &Entry| {
+        format!(
+            "{}-{:016x}",
+            atomos_hexadecimal::encode(entry.sequence),
+            entry.seqnum
+        )
+    };
+    assert_eq!(
+        taken(&received),
+        left.iter().map(name).collect::<Vec<_>>(),
+        "withheld: {:?}",
+        withheld.iter().map(name).collect::<Vec<_>>()
+    );
+    // Counted shipped: the next round sends nothing more.
+    assert_eq!(shipper.round(&mut out, (0, 0.0), &mut || {}), Round::Idle);
+    assert_eq!(taken(&received).len(), left.len());
 }
 
 #[test]

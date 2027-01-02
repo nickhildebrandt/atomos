@@ -641,7 +641,7 @@ pub(crate) fn fitted_for_a_test(
 }
 
 /// What a test image is made again with ([`fitted_as_installed`]).
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 struct FittedWith<'a> {
     /// The files laid over its root at boot
     /// ([`atomos_test_image::fitting::Fitting::Laid`]).
@@ -654,6 +654,9 @@ struct FittedWith<'a> {
     road: Observer,
     /// The exclusive security module its kernel starts.
     module: ExclusiveModule,
+    /// The WLANs whose access points the test stands for
+    /// ([`atomos_test_image::fitting::Aired`]).
+    aired: &'a [atomos_test_image::fitting::Aired<'a>],
 }
 
 impl<'a> FittedWith<'a> {
@@ -666,6 +669,7 @@ impl<'a> FittedWith<'a> {
             installed: None,
             road: Observer::Nobody,
             module: ExclusiveModule::AsShipped,
+            aired: &[],
         }
     }
 }
@@ -674,7 +678,8 @@ impl<'a> FittedWith<'a> {
 /// version `installed` where one is given -- a version the machine was
 /// installed with before the one built came as its update -- and the
 /// version built otherwise; whom the compositor tells what the session
-/// shows; and the exclusive security module its kernel starts ([`FittedWith`]).
+/// shows; the exclusive security module its kernel starts; and the WLANs
+/// whose access points the test stands for ([`FittedWith`]).
 fn fitted_as_installed(
     at: &Path,
     source: &Path,
@@ -684,6 +689,7 @@ fn fitted_as_installed(
         installed,
         road,
         module,
+        aired,
     }: FittedWith<'_>,
 ) -> Vec<u8> {
     // Wherever its vault opens at boot, the test stands in for atomos
@@ -725,6 +731,7 @@ fn fitted_as_installed(
                 laid,
                 road,
                 exclusive_module: module,
+                aired,
                 ..atomos_test_image::fitting::TestFitting::alone(
                     &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
                 )
@@ -741,6 +748,22 @@ fn fitted_as_installed(
 /// test that sets a part of the image aside for itself starts from.
 pub(crate) fn laying(at: &Path, configuration: &Path, laid: &[atomos_test_image::fitting::Laid]) {
     laid_afresh(at, configuration, FittedWith::laying(laid));
+}
+
+/// [`laying`] nothing, the WLANs `aired` stood for by access points of the
+/// test's own, as `atomos test` stands for them
+/// ([`atomos_test_image::fitting::Aired`]): a machine that joins a WLAN,
+/// started by a test of its own.
+pub(crate) fn aired_afresh(
+    at: &Path,
+    configuration: &Path,
+    aired: &[atomos_test_image::fitting::Aired<'_>],
+) {
+    let fitted = FittedWith {
+        aired,
+        ..FittedWith::laying(&[])
+    };
+    laid_afresh(at, configuration, fitted);
 }
 
 /// [`laying`], the test image's kernel starting `SELinux` in `AppArmor`'s

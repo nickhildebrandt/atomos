@@ -30,6 +30,7 @@ use atomos_network_manager::control::Fact;
 use atomos_network_manager::enumeration::{Controller, Enumeration};
 use atomos_network_manager::hosting::Engines;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
+use atomos_network_manager::kernel::Worded;
 use atomos_network_manager::kernel::{Action, Addressed, Kernel, MAIN, Made, PROTOCOL, Subject};
 use atomos_network_manager::model::{
     CauseKind, Delta, Kind as ObjectKind, LinkState, Model, Object,
@@ -390,7 +391,7 @@ fn each_link_s_settings_and_offloads_are_written_before_it_is_up_and_held() {
             let at = |words: &str| {
                 pass.applied
                     .iter()
-                    .position(|action| action.to_string() == words)
+                    .position(|action| action.whole().to_string() == words)
                     .unwrap_or_else(|| panic!("never asked: {words}"))
             };
             let up = at("setting uplink up");
@@ -452,7 +453,7 @@ fn each_link_s_settings_and_offloads_are_written_before_it_is_up_and_held() {
                     .departures
                     .iter()
                     .flat_map(|departure| &departure.departed)
-                    .map(ToString::to_string)
+                    .map(|one| one.whole().to_string())
                     .collect();
                 assert_eq!(
                     departed,
@@ -497,7 +498,7 @@ fn a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again
                 let roots: BTreeSet<String> = pass
                     .departures
                     .iter()
-                    .map(|departure| departure.root.0.to_string())
+                    .map(|departure| departure.root.0.whole().to_string())
                     .collect();
                 assert_eq!(
                     roots,
@@ -522,7 +523,11 @@ fn a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again
             heard(&mut reconciler);
             let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
             assert!(pass.converged, "{pass:?}");
-            let applied: BTreeSet<String> = pass.applied.iter().map(ToString::to_string).collect();
+            let applied: BTreeSet<String> = pass
+                .applied
+                .iter()
+                .map(|one| one.whole().to_string())
+                .collect();
             assert_eq!(
                 applied,
                 BTreeSet::from([
@@ -533,7 +538,7 @@ fn a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again
             let ended: Vec<String> = pass
                 .ended
                 .iter()
-                .map(|ended| ended.departure.root.0.to_string())
+                .map(|ended| ended.departure.root.0.whole().to_string())
                 .collect();
             assert_eq!(ended, ["the link lab"]);
             assert_eq!(pass.departures.len(), 2);
@@ -605,7 +610,11 @@ fn a_link_set_down_and_up_again_before_a_pass_looks_is_heard_and_what_its_down_t
             let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
             assert!(pass.converged, "{pass:?}");
             assert_eq!(pass.departures, Vec::new());
-            let applied: BTreeSet<String> = pass.applied.iter().map(ToString::to_string).collect();
+            let applied: BTreeSet<String> = pass
+                .applied
+                .iter()
+                .map(|one| one.whole().to_string())
+                .collect();
             assert_eq!(
                 applied,
                 BTreeSet::from([
@@ -1734,8 +1743,11 @@ fn a_write_in_the_journal_s_words_names_no_address_and_gives_each_to_its_field()
         ),
     ];
     for (action, said, (local, destination, gateway)) in writes {
+        // Its text, in either form, names no address; its whole words,
+        // which tell it from another write, do.
+        assert_eq!(action.to_string(), said);
         assert_eq!(format!("{action:#}"), said);
-        assert_ne!(action.to_string(), said);
+        assert_ne!(action.whole().to_string(), said);
         assert_eq!(
             action.addressed(),
             Addressed {
@@ -1750,6 +1762,7 @@ fn a_write_in_the_journal_s_words_names_no_address_and_gives_each_to_its_field()
         up: true,
     };
     assert_eq!(format!("{up:#}"), up.to_string());
+    assert_eq!(up.whole().to_string(), up.to_string());
     assert_eq!(up.addressed(), Addressed::default());
 }
 

@@ -264,6 +264,15 @@ What it holds to:
   NetworkManager tells it every network over the bus, and it reads no file
   -- so a second drop-in, `20-atomos-no-reload.conf`, empties
   `ExecReload=`, as the health module's does smartmontools'.
+- **And says no place it joins** (REQ-OBSERVE-394, roadmap M7.140): at
+  Debian's level the supplicant says each network's name, each access
+  point's address and the country it was told, at `notice`, which every
+  system's line leaves the machine at. A third drop-in,
+  `30-atomos-no-place.conf`, starts it as Debian's unit does with `-q`, one
+  step quieter: measured on a booted image while a Wi-Fi was joined, left
+  and roamed, 56 lines fell to two, neither saying a place. Its errors
+  stay. Its lines are withheld from the [shipped journal](telemetry.md)
+  besides, wherever the machine learns its networks.
 - **And called by what drives the radio alone** (decision 0243, point 9,
   amended 2026-12-23): the bus's policy for `fi.w1.wpa_supplicant1` is
   atomos's, whole, in one file,
@@ -429,6 +438,7 @@ records what it is asked:
 | `a_wireless_card_is_told_the_country_the_configuration_implies`, `the_file_says_why_in_the_words_that_derived_the_country`, `nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card`, `the_country_reaches_the_key_only_where_it_decides_something`, `a_step_that_lost_its_country_is_refused` | L1 | `Europe/Vienna` becomes `AT`; the file's header says `atomos_config::country::of`'s reason for a written `country`, a zone one country keeps and one several do; no file without `wifi`; the country and its reason in the key; a wireless step without them refused, nothing installed |
 | `a_step_that_names_something_that_is_not_a_category_is_refused`, `a_step_with_nothing_in_it_says_so`, `a_tree_that_will_not_take_the_packages_says_so` | L1 | The refusals, each naming what was wrong |
 | `the_supplicant_runs_as_a_user_of_its_own_with_two_capabilities` | L1 | Its account has no way in, its unit names the user and the two capabilities its hardening keeps, and its bus policy is held to its golden copy, `tests/golden/drivers/supplicant-policy.txt` (read against dbus-daemon(1)'s grammar and decision 0243): nobody but those named holds, calls or hears it, its user holds the name, NetworkManager as root calls it; nothing of it without a radio |
+| `the_supplicant_is_started_one_step_quieter_than_debian_starts_it` | L1 | REQ-OBSERVE-394: the drop-in's command is Debian's unit's with `-q`; none without a radio. That it then says no place is measured on a booted image (roadmap M7.140) |
 | `tests/apt.rs`, "the one bus policy that names the supplicant is atomos's" | L2 | Over the network, by real dpkg: the wifi image's whole package set -- every package a step of the laptop example's plan installs, NetworkManager and `wpasupplicant` among them -- installed on a root laid from Debian's packages, and its drivers' step run, leave exactly one file among the bus's policies that names `fi.w1.wpa_supplicant1`, atomos's, and the supplicant with its bus activation file arrived. Run by the `mechanism` stage |
 | `bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin`, `bluetooth_takes_bluez_and_no_firmware_package` | L1 | BlueZ alone, PipeWire's plugin only beside `audio`, and no package of firmware |
 | `bluetooth_pairs_only_securely_and_is_visible_only_for_a_while`, `bluetooth_s_daemon_starts_with_a_controller_by_its_name_on_the_bus_and_confined`, `a_tree_that_will_not_take_bluez_s_policy_says_which_file`, `a_bluetooth_step_is_run_from_its_category_s_word` | L1 | Every setting of the policy as bluetoothd reads it; the two links and the drop-in; the refusal naming the file, with nothing after it |

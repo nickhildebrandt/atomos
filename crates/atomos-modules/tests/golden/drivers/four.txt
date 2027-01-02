@@ -69,6 +69,15 @@ atomos-wpa-supplicant:!:::::::
 # the image does not carry, and is cleared.
 [Service]
 ExecReload=
+== /etc/systemd/system/wpa_supplicant.service.d/30-atomos-no-place.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of wpa_supplicant.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# wpa_supplicant says where it joins -- a network's name, its access point's
+# address, the country -- at its info level; one step down it says its warnings
+# and errors alone, none of which names a place (decision 0160).
+[Service]
+ExecStart=
+ExecStart=/usr/sbin/wpa_supplicant -u -s -q -O "DIR=/run/wpa_supplicant GROUP=netdev"
 == /etc/systemd/system/wpa_supplicant.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of wpa_supplicant.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.

@@ -45,7 +45,7 @@ use atomos_network_manager::engine::slot::Slot;
 use atomos_network_manager::hosting::{Engines, Host};
 use atomos_network_manager::intended::Offload;
 use atomos_network_manager::intended::{Card, Facts, Intended, Lease, intended};
-use atomos_network_manager::kernel::{Action, Devices, Kernel, MAIN, Made};
+use atomos_network_manager::kernel::{Action, Devices, Kernel, MAIN, Made, Worded};
 use atomos_network_manager::model::{Kind, Model};
 use atomos_network_manager::netlink::devices::DeviceFamilies;
 use atomos_network_manager::netlink::netfilter::protection;
@@ -866,7 +866,7 @@ impl Fake {
 pub(crate) fn asked_at(fake: &Fake, words: &str) -> usize {
     fake.asked
         .iter()
-        .position(|action| action.to_string() == words)
+        .position(|action| action.whole().to_string() == words)
         .unwrap_or_else(|| panic!("never asked: {words}"))
 }
 
@@ -957,7 +957,7 @@ impl Kernel for Fake {
 
     fn apply(&mut self, action: &Action) -> Result<(), Error> {
         self.asked.push(action.clone());
-        if self.refusing.contains(&action.to_string()) {
+        if self.refusing.contains(&action.whole().to_string()) {
             return Err(refused(action, EIO));
         }
         if let Action::AddRoute(route, _) | Action::ReplaceRoute(route, _) = action

@@ -5,7 +5,8 @@
 //! it: the interface made with its name and driver alone and given its
 //! settings; WPA3-SAE joined with SAE alone and management frames
 //! required, WPA2 with a pre-shared key; a wrong passphrase refused twice,
-//! said once, and the next one tried; a passphrase asked for and given; a
+//! said once, and the next one tried; each report said once in atomos's
+//! words, naming no network; a passphrase asked for and given; a
 //! roam, a roam to an access point not yet seen and a short disconnection
 //! that keep the network; access points seen before the driver came; the
 //! radio off and on; a card whose link is down given its address without
@@ -33,11 +34,19 @@ mod common;
 
 use std::time::{Duration, Instant};
 
+use atomos_catalogue::Entry as Catalogued;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::Priority;
+use atomos_journal::Recording;
+use atomos_journal::message::network_manager::{
+    NETWORK_MANAGER_WIFI, NETWORK_MANAGER_WIFI_JOINED, NETWORK_MANAGER_WIFI_LOST,
+    NETWORK_MANAGER_WIFI_PASSPHRASE_NEEDED, NETWORK_MANAGER_WIFI_PASSPHRASE_REFUSED,
+    NETWORK_MANAGER_WIFI_RADIO_OFF, NETWORK_MANAGER_WIFI_ROAMED, NETWORK_MANAGER_WIFI_UNJOINABLE,
+};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_network_manager::supplicant::event::Event;
 use atomos_network_manager::supplicant::network::{
@@ -114,21 +123,31 @@ fn profile(ssid: &str, passphrase: Option<&str>) -> Profile {
 
 /// The driver stepped until a report `wanted` accepts came, every report
 /// on the way kept: those reports, and what the journal was told.
-fn until(driver: &mut Driver, wanted: impl Fn(&Report) -> bool) -> (Vec<Report>, String) {
+fn until(driver: &mut Driver, wanted: impl Fn(&Report) -> bool) -> (Vec<Report>, Recording) {
+    let mut journal = Recording::default();
+    let reports = until_in(driver, &mut journal, wanted);
+    (reports, journal)
+}
+
+/// [`until`], what the journal is told said to `journal`.
+fn until_in(
+    driver: &mut Driver,
+    journal: &mut Recording,
+    wanted: impl Fn(&Report) -> bool,
+) -> Vec<Report> {
     let started = Instant::now();
     let mut reports = Vec::new();
-    let mut journal = Vec::new();
     while !reports.iter().any(&wanted) {
         assert!(
             started.elapsed() < PATIENCE,
             "no such report came: {reports:?}"
         );
         let stepped = driver
-            .step(PATIENCE / 30, &mut journal)
+            .step(PATIENCE / 30, journal)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         reports.extend(stepped);
     }
-    (reports, String::from_utf8(journal).expect("text"))
+    reports
 }
 
 /// The value of `key` in the `a{sv}` `map`.
@@ -321,6 +340,247 @@ fn a_wrong_passphrase_is_said_once_and_the_next_one_tried() {
             until(&mut driver, joined)
         };
         assert!(reports.iter().any(joined), "{word}");
+    }
+}
+
+/// A network no other test names: what a card joins, loses and is refused
+/// by in [`every_report`].
+const VISITED: &str = "Cafe Lisboa 7f";
+
+/// Whether `text` names [`VISITED`] or an access point of the tests' --
+/// `02:00:00:00:00:0<n>` -- in any spelling a text or a field could hold
+/// it in: as text, as the Debug of its bytes, as hexadecimal; an access
+/// point's address with colons, hyphens or none, or as the Debug of its
+/// bytes.
+fn names_the_network(text: &str) -> bool {
+    let name = VISITED.as_bytes();
+    let mut spellings = vec![
+        VISITED.to_owned(),
+        format!("{name:?}"),
+        atomos_hexadecimal::encode(name),
+    ];
+    for n in 1..=2_u8 {
+        let bssid = [2, 0, 0, 0, 0, n];
+        spellings.extend([
+            atomos_hexadecimal::encode_upper_separated(bssid, ':'),
+            atomos_hexadecimal::encode_upper_separated(bssid, '-'),
+            atomos_hexadecimal::encode(bssid),
+            format!("{bssid:?}"),
+        ]);
+    }
+    let text = text.to_ascii_lowercase();
+    spellings
+        .iter()
+        .any(|spelling| text.contains(&spelling.to_ascii_lowercase()))
+}
+
+/// The message a report is said as, and its words: the catalogue's one
+/// message for each kind of report, and its text.
+fn said_as(report: &Report) -> (Priority, &'static Catalogued, String) {
+    match report {
+        Report::Joined { .. } => (
+            Priority::Info,
+            &NETWORK_MANAGER_WIFI_JOINED,
+            "the card joined a network, secured as wpa2Wpa3Personal".to_owned(),
+        ),
+        Report::Roamed { .. } => (
+            Priority::Info,
+            &NETWORK_MANAGER_WIFI_ROAMED,
+            "the card moved to another access point of its network".to_owned(),
+        ),
+        Report::Lost => (
+            Priority::Notice,
+            &NETWORK_MANAGER_WIFI_LOST,
+            "the card lost its network".to_owned(),
+        ),
+        Report::Disabled => (
+            Priority::Notice,
+            &NETWORK_MANAGER_WIFI_RADIO_OFF,
+            "the card's radio is off: it joins nothing until it is on".to_owned(),
+        ),
+        Report::PassphraseNeeded { .. } => (
+            Priority::Notice,
+            &NETWORK_MANAGER_WIFI_PASSPHRASE_NEEDED,
+            "the network the card is to join asks for a passphrase, and none is known".to_owned(),
+        ),
+        Report::PassphraseRefused { .. } => (
+            Priority::Warning,
+            &NETWORK_MANAGER_WIFI_PASSPHRASE_REFUSED,
+            "the network the card is to join refused its passphrase twice in a row: a new one \
+             is needed"
+                .to_owned(),
+        ),
+        Report::Unjoinable { .. } => (
+            Priority::Warning,
+            &NETWORK_MANAGER_WIFI_UNJOINABLE,
+            "the network the card is to join cannot be joined: it asks for no passphrase, and \
+             its profile holds one: it is not the network the profile was made for"
+                .to_owned(),
+        ),
+    }
+}
+
+/// Whether `message` is one a report is said as.
+fn of_a_report(message: &Catalogued) -> bool {
+    [
+        &NETWORK_MANAGER_WIFI_JOINED,
+        &NETWORK_MANAGER_WIFI_ROAMED,
+        &NETWORK_MANAGER_WIFI_LOST,
+        &NETWORK_MANAGER_WIFI_RADIO_OFF,
+        &NETWORK_MANAGER_WIFI_PASSPHRASE_NEEDED,
+        &NETWORK_MANAGER_WIFI_PASSPHRASE_REFUSED,
+        &NETWORK_MANAGER_WIFI_UNJOINABLE,
+    ]
+    .iter()
+    .any(|one| one.id == message.id)
+}
+
+/// Every kind of report, made over cards of the tests' own joining
+/// [`VISITED`], what is said of them said to `journal`: a passphrase
+/// refused, a join, a roam, the network lost with the radio off, a join
+/// again; on another card a passphrase needed; on a third its open twin,
+/// never joined. The reports, in their order.
+fn every_report(journal: &mut Recording) -> Vec<Report> {
+    let bus = wpa_supplicant_s_bus();
+    let supplicant = Simulated::start(
+        &bus,
+        vec![
+            Point::new(1, VISITED, &[2, 8], Some("correct horse")),
+            Point::new(2, VISITED, &[2, 8], Some("correct horse")),
+        ],
+    );
+    let mut driver = driver(&bus);
+    let mut reports = driver
+        .join(Some(profile(VISITED, Some("wrong horse!"))), journal)
+        .unwrap();
+    reports.extend(until_in(&mut driver, journal, |report| {
+        matches!(report, Report::PassphraseRefused { .. })
+    }));
+    reports.extend(
+        driver
+            .given(Passphrase::new("correct horse".to_owned()), journal)
+            .unwrap(),
+    );
+    reports.extend(until_in(&mut driver, journal, joined));
+    supplicant.order(Order::Roam(2));
+    reports.extend(until_in(&mut driver, journal, |report| {
+        matches!(report, Report::Roamed { .. })
+    }));
+    supplicant.order(Order::Radio(false));
+    reports.extend(until_in(&mut driver, journal, |report| {
+        *report == Report::Disabled
+    }));
+    supplicant.order(Order::Radio(true));
+    reports.extend(until_in(&mut driver, journal, joined));
+    // On another card, where nothing is known of its passphrase: asked for.
+    let asking = wpa_supplicant_s_bus();
+    let _asking = Simulated::start(
+        &asking,
+        vec![Point::new(1, VISITED, &[8], Some("correct horse"))],
+    );
+    let mut driver = self::driver(&asking);
+    reports.extend(driver.join(Some(profile(VISITED, None)), journal).unwrap());
+    reports.extend(until_in(&mut driver, journal, |report| {
+        matches!(report, Report::PassphraseNeeded { .. })
+    }));
+    // Its twin, open, where the profile holds a passphrase: never joined.
+    let twin = wpa_supplicant_s_bus();
+    let _open = Simulated::start(&twin, vec![Point::new(1, VISITED, &[], None)]);
+    let mut driver = self::driver(&twin);
+    reports.extend(
+        driver
+            .join(Some(profile(VISITED, Some("correct horse"))), journal)
+            .unwrap(),
+    );
+    reports.extend(until_in(&mut driver, journal, |report| {
+        matches!(report, Report::Unjoinable { .. })
+    }));
+    reports
+}
+
+/// Verifies: REQ-OBSERVE-394 (decision 0160: a network a card joined says
+/// where the machine, and the person with it, was) and brief leasequiet's
+/// item 3 (the failures somebody needs said in atomos's own words, "joined
+/// a network", never which). Technique: scenario over every kind of report
+/// ([`every_report`]). Oracle: the catalogue, one message a kind of
+/// report; and the network's name and its access points' addresses, in
+/// every spelling, which each report that carries them holds in its own
+/// Debug -- the breaker of the search.
+#[test]
+fn each_report_is_said_once_in_atomos_s_words_and_names_no_network() {
+    let mut journal = Recording::default();
+    let reports = every_report(&mut journal);
+    // Each entry is held to the service's journal's oracle: a message of
+    // the catalogue, no address in its text, and fields of the service's
+    // own (e3a6429839a3, coretech-r148's finding 1).
+    common::catalogued(&journal);
+    // Every kind came.
+    for kind in [
+        &NETWORK_MANAGER_WIFI_JOINED,
+        &NETWORK_MANAGER_WIFI_ROAMED,
+        &NETWORK_MANAGER_WIFI_LOST,
+        &NETWORK_MANAGER_WIFI_RADIO_OFF,
+        &NETWORK_MANAGER_WIFI_PASSPHRASE_NEEDED,
+        &NETWORK_MANAGER_WIFI_PASSPHRASE_REFUSED,
+        &NETWORK_MANAGER_WIFI_UNJOINABLE,
+    ] {
+        assert!(
+            reports.iter().any(|report| said_as(report).1.id == kind.id),
+            "no report said as {}: {reports:?}",
+            kind.id
+        );
+    }
+    // Each report said once, in its order, in its words, about the card
+    // alone.
+    let said: Vec<(Priority, &str, &str)> = journal
+        .entries
+        .iter()
+        .filter(|entry| entry.message.is_some_and(of_a_report))
+        .map(|entry| {
+            assert_eq!(
+                entry.fields,
+                [("ATOMOS_LINK".to_owned(), "wlan0".to_owned())],
+                "{entry:?}"
+            );
+            // The card's name is the one field, personal as every link's
+            // is: the plan may name a link by its network's name.
+            assert_eq!(entry.personal, ["ATOMOS_LINK".to_owned()], "{entry:?}");
+            (
+                entry.priority,
+                entry.message.map_or("", |message| message.id),
+                entry.text.as_str(),
+            )
+        })
+        .collect();
+    let wanted: Vec<(Priority, &str, String)> = reports
+        .iter()
+        .map(|report| {
+            let (priority, message, text) = said_as(report);
+            (priority, message.id, text)
+        })
+        .collect();
+    assert_eq!(
+        said,
+        wanted
+            .iter()
+            .map(|(priority, name, text)| (*priority, *name, text.as_str()))
+            .collect::<Vec<_>>()
+    );
+    // No entry names the network, in its text or in any field; each report
+    // that carries it names it in its own Debug.
+    for entry in &journal.entries {
+        assert!(!names_the_network(&entry.text), "{entry:?}");
+        for (name, value) in &entry.fields {
+            assert!(!names_the_network(value), "{name}: {entry:?}");
+        }
+    }
+    for report in &reports {
+        let carries = !matches!(report, Report::Lost | Report::Disabled);
+        assert_eq!(
+            names_the_network(&format!("{report:?}")),
+            carries,
+            "{report:?}"
+        );
     }
 }
 
@@ -921,6 +1181,11 @@ fn a_card_unplugged_is_an_error_and_nothing_of_it_is_heard_after() {
             break error;
         }
     };
+    // The network it held lost with its interface, and said so.
+    assert_eq!(
+        String::from_utf8(std::mem::take(&mut journal)).unwrap(),
+        "<5>[network-manager-wifi-lost] the card lost its network\n"
+    );
     assert!(
         matches!(&refused, driver::Error::Supplicant(Error::Refused { method: "CreateInterface", refusal: Refusal::Other { name, .. } }) if name == "fi.w1.wpa_supplicant1.UnknownError"),
         "{refused:?}"
@@ -1544,8 +1809,13 @@ fn a_stranger_s_forged_signal_is_not_heard_and_a_malformed_one_is_passed_over() 
     });
     assert!(!reports.iter().any(joined), "{reports:?}");
     assert!(
-        journal.contains("<4>[network-manager-wifi] a signal of wpa_supplicant's was passed over: the signal ScanDone does not carry what its API says"),
-        "{journal}"
+        journal.of(&NETWORK_MANAGER_WIFI).iter().any(|entry| {
+            entry.priority == Priority::Warning
+                && entry.text
+                    == "a signal of wpa_supplicant's was passed over: the signal ScanDone does \
+                        not carry what its API says"
+        }),
+        "{journal:?}"
     );
 }
 

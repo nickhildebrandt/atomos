@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use crate::departure::Planned;
 use crate::hosting::reply::NeighbourKey;
 use crate::intended::{Facts, Intended, IntendedRadio, learnt_tables};
-use crate::kernel::Devices;
+use crate::kernel::{Devices, Worded};
 use crate::reconciler::{Holding, Reconciler, compare};
 use crate::wifi::rfkill;
 
@@ -868,7 +868,9 @@ fn departures_of(reconciler: &Reconciler, name: &str) -> Vec<String> {
             Planned::Vlans(vlans) => vlans.link.word() == name,
             Planned::Rule(_) | Planned::Country(_) | Planned::Radio(_) => false,
         })
-        .map(ToString::to_string)
+        // Whole, with the addresses it names: the model is the machine's
+        // own, and holds a lease's addresses in fields beside it.
+        .map(|departed| departed.whole().to_string())
         .collect()
 }
 
@@ -1143,7 +1145,7 @@ fn radios(
             .iter()
             .flat_map(|departure| &departure.departed)
             .filter(|departed| matches!(&departed.planned, Planned::Radio(radio) if of(radio)))
-            .map(ToString::to_string)
+            .map(|departed| departed.whole().to_string())
             .collect();
         objects.insert(
             (Kind::Radio, kind.word()),

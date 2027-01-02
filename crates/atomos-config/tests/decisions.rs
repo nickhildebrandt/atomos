@@ -481,6 +481,77 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
     );
 }
 
+/// A project that ships its machines' journals, and a network no machine
+/// of it runs.
+const SHIPPING: &str = indoc! {"
+    domain: office.example.com
+    telemetry:
+      to: https://telemetry.office.example.com:4318
+    networks:
+      - name: lan
+        internet: outbound
+"};
+
+/// Verifies: REQ-OBSERVE-394. Technique: partition. Oracle: specification
+/// -- a machine that ships its journal and learns its network says that the
+/// network programs' lines stay on it, and from what; one that ships
+/// nothing, or learns nothing, is told nothing of it.
+#[test]
+fn a_machine_that_ships_its_journal_says_what_of_it_stays_where_it_learns_its_network() {
+    let vault = "vault:\n  unlock: passphrase\n";
+    let learnt = decided_on(SHIPPING, &format!("networks:\n  - network: lan\n{vault}"));
+    let withheld = about(&learnt, "shipped journal");
+    assert_eq!(
+        withheld.decided,
+        "no line of NetworkManager or wpa_supplicant leaves the machine, nor a line of the \
+         kernel's below a warning, a martian line of its, a line of the firewall's in the \
+         kernel's log or a crash record of its"
+    );
+    assert!(
+        withheld
+            .because
+            .starts_with("the network lan hands it its address, and no machine of the project"),
+        "{withheld:?}"
+    );
+
+    // A machine that ships nothing withholds nothing.
+    let unshipped = decided_on(SHIPPING, "networks:\n  - network: lan\n");
+    assert_eq!(
+        all_about(&unshipped, "shipped journal"),
+        Vec::<&Decision>::new()
+    );
+
+    // Nor does one whose address the project wrote.
+    let ranged = SHIPPING.replace(
+        "internet: outbound\n",
+        "internet: outbound\n    range: 192.168.1.0/24\n",
+    );
+    let fixed = format!(
+        "networks:\n  - network: lan\n    address: 192.168.1.5\n    gateway: 192.168.1.1\ndns:\n  \
+         upstream: [192.168.1.1, 9.9.9.9]\n  tls_name: none\n{vault}"
+    );
+    assert_eq!(
+        all_about(&decided_on(&ranged, &fixed), "shipped journal"),
+        Vec::<&Decision>::new()
+    );
+
+    // Unless a person joins networks from its desktop session.
+    let desktop = decided_on(
+        &ranged,
+        &format!(
+            "{fixed}users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n"
+        ),
+    );
+    let withheld = about(&desktop, "shipped journal");
+    assert!(
+        withheld
+            .because
+            .starts_with("a person joins networks from its desktop session, and"),
+        "{withheld:?}"
+    );
+}
+
 #[test]
 fn a_wireless_card_says_which_country_it_was_given_and_why() {
     let decisions = decided_on(

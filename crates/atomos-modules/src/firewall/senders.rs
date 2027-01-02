@@ -8,6 +8,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::filtering;
 use atomos_config::openings::{self, Counting, ECHO, Source};
 use atomos_config::schema::Config;
 use atomos_ip_address::Family;
@@ -137,7 +138,8 @@ const FORGED: &str = "forged.";
 /// `opening`, before the packet's addresses: the network, the port.
 fn forged_said(opening: &Opening) -> String {
     format!(
-        "atomos-forged {} {}/{}: ",
+        "{} {} {}/{}: ",
+        filtering::FORGED_SAID,
         opening.from,
         opening.protocol.word(),
         opening.port

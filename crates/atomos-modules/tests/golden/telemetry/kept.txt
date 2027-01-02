@@ -129,6 +129,10 @@ to https://telemetry.office.example.com:4318
 root /usr/local/share/ca-certificates/atomos-instance.crt
 coding zstd
 journal /var/log/journal
+withheld NetworkManager.service wpa_supplicant.service
+withheld_identifiers NetworkManager wpa_supplicant
+withheld_kernel learnt
+withheld_firewall atomos-blocked atomos-forged atomos-in-the-clear
 == /etc/group  file, 0644, 0:0
 root:x:0:
 adm:x:4:

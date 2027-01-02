@@ -80,7 +80,7 @@ use crate::schema::networks::{Internet, Network, Role};
 pub fn permitted(config: &Config, network: &Network) -> bool {
     let name = network.name.value.as_str();
     network.role.value == Role::Consumer
-        && !provided_in_the_project(config, name)
+        && !config.provided_in_the_project(name)
         && network.internet() != Internet::Exposed
         && !network.dials()
         && !config
@@ -88,18 +88,6 @@ pub fn permitted(config: &Config, network: &Network) -> bool {
             .routes
             .iter()
             .any(|route| route.from.value == name || route.to.value == name)
-}
-
-/// Whether a machine of this machine's project runs the network named
-/// `name`: as the project's machines are assembled, each is told the one
-/// that runs a network it is on, on the first such network, and the others
-/// that one runs beside it ([`Network::named_by`]).
-fn provided_in_the_project(config: &Config, name: &str) -> bool {
-    config.networks.iter().any(|network| {
-        network.named_by.as_ref().is_some_and(|runs| {
-            network.name.value == name || runs.also.iter().any(|also| also == name)
-        })
-    })
 }
 
 /// The networks of this machine IPv6 may be on ([`permitted`]), in the
