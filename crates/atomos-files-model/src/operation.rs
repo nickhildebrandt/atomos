@@ -1357,6 +1357,12 @@ impl<'a> Run<'a> {
             Err(atomos_syscall::fs::Copying::Read(error)) => Err(reading(from)(error)),
             Err(atomos_syscall::fs::Copying::Write(error)) => Err(writing(to)(error)),
             Err(atomos_syscall::fs::Copying::Copy(error)) => Err(writing(to)(error)),
+            // Refused before anything was written: said as the target's.
+            Err(
+                refused @ (atomos_syscall::fs::Copying::Itself
+                | atomos_syscall::fs::Copying::Beyond { .. }
+                | atomos_syscall::fs::Copying::Pipe(_)),
+            ) => Err(writing(to)(io::Error::other(refused))),
         }
     }
 
@@ -2102,7 +2108,7 @@ mod tests {
     }
 
     #[test]
-    fn data_is_copied_by_reading_where_the_kernel_cannot_copy_it() {
+    fn data_is_copied_where_the_kernel_cannot_copy_it_between_the_two() {
         let (folder, _) = folder_of(&["target"]);
         let cancel = AtomicBool::new(false);
         let mut progress = |_: &super::Progress| {};
@@ -2132,9 +2138,35 @@ mod tests {
         // A target open only for reading refuses the copy, and says so.
         let source = File::open(folder.path().join("target"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let read_only = File::open(folder.path().join("target"))
+        File::create(folder.path().join("other"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let read_only = File::open(folder.path().join("other"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let refused = run.copy_data(&source, &read_only, Path::new("from"), Path::new("to"));
-        assert!(matches!(refused, Err(Error::Write { .. })), "{refused:?}");
+        assert!(
+            matches!(&refused, Err(Error::Write { source, .. }) if source.raw_os_error() == Some(Errno::BADF.raw_os_error())),
+            "{refused:?}"
+        );
+        // A file copied into itself is refused before anything is written,
+        // and said as the target's.
+        let itself = std::fs::OpenOptions::new()
+            .write(true)
+            .open(folder.path().join("target"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let refused = run.copy_data(&source, &itself, Path::new("from"), Path::new("to"));
+        assert!(
+            matches!(
+                &refused,
+                Err(Error::Write { source, .. }) if matches!(
+                    source.get_ref().and_then(|inner| inner.downcast_ref()),
+                    Some(atomos_syscall::fs::Copying::Itself)
+                )
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(
+            std::fs::read(folder.path().join("target")).ok(),
+            Some(b"piped".to_vec())
+        );
     }
 }
