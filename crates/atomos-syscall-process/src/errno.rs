@@ -145,6 +145,8 @@ impl Errno {
     /// `ESHUTDOWN`: the endpoint is shut down -- a USB host controller
     /// that died under a transfer.
     pub const SHUTDOWN: Self = Self(libc::ESHUTDOWN);
+    /// `ESPIPE`: a seek on a pipe or a socket, which have no offset.
+    pub const SPIPE: Self = Self(libc::ESPIPE);
     /// `ESRCH`: no such process.
     pub const SRCH: Self = Self(libc::ESRCH);
     /// `ETIMEDOUT`: what was waited for did not come in time.
@@ -476,6 +478,7 @@ mod tests {
         use linux_raw_sys::errno as kernel;
         for (ours, theirs) in [
             (Errno::ACCESS, kernel::EACCES),
+            (Errno::SPIPE, kernel::ESPIPE),
             (Errno::PROTONOSUPPORT, kernel::EPROTONOSUPPORT),
             (Errno::NOPROTOOPT, kernel::ENOPROTOOPT),
             (Errno::ISDIR, kernel::EISDIR),

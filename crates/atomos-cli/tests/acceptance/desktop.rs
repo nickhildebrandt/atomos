@@ -36,7 +36,7 @@ use super::building::{
     build_from, enrolled_firmware, its_raw_disk, laying, on_the_road, signing_keys, started_from,
 };
 use super::compositor::{self, CompositorEntry};
-use super::console_lines::{asked_as_said, logins_open};
+use super::console_lines::logins_open;
 use super::desktop_apps::{focused_by_the_person, no_app_runs, opened};
 use super::desktop_memory::{KernelFiles, readout};
 use super::desktop_mode_set::{
