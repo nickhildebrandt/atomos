@@ -199,6 +199,17 @@ fn store_daemon_started(seated: &Seated) {
     ));
 }
 
+/// The login daemon started again as root after `first`, the one way this
+/// test restarts it: its unit's failed starts forgotten first, as the test
+/// restarts it more often than systemd's start limit of five in ten
+/// seconds lets a unit start (systemd.unit(5)).
+fn store_daemon_started_again(seated: &Seated, first: &str) {
+    // A person's own restarts, one a step, not a crash loop to be held.
+    seated.as_root(&format!(
+        "{first} && systemctl reset-failed {LOGIN_UNIT} && systemctl restart {LOGIN_UNIT}"
+    ));
+}
+
 /// The replies of one login of [`PERSON`]'s, as [`store_login_as`].
 fn store_login(seated: &Seated, answers: &[&str]) -> Vec<String> {
     store_login_as(seated, PERSON, answers)
@@ -550,7 +561,7 @@ fn store_held_in_the_lockout(seated: &Seated) -> u32 {
     assert!(guessed.contains("GUESSED refused"), "{guessed}");
     let counted = store_failures(seated);
     assert!(counted >= 1, "the TPM is in its lockout: {counted}");
-    seated.as_root(&format!("systemctl restart {LOGIN_UNIT}"));
+    store_daemon_started_again(seated, "true");
     let locked = store_cursor(seated);
     let replies = store_login(seated, &[SECOND]);
     assert_eq!(replies.len(), 2, "{replies:?}");
@@ -630,9 +641,7 @@ fn store_tries_put_back_to_25(seated: &Seated) {
             assert_eq!(store_failures(seated), 5, "nothing more counted");
         }
         // The older copy put back, and the daemon started again on it.
-        seated.as_root(&format!(
-            "cp -p {OLDER} {OFFLINE} && systemctl restart {LOGIN_UNIT}"
-        ));
+        store_daemon_started_again(seated, &format!("cp -p {OLDER} {OFFLINE}"));
     }
 }
 
@@ -647,9 +656,7 @@ fn store_share_holds_past_her_wait(seated: &Seated) {
     let replies = store_login(seated, &[SECOND]);
     assert_eq!(replies.len(), 2, "{replies:?}");
     assert!(replies[1].contains(&stays_locked(3600)), "{replies:?}");
-    seated.as_root(&format!(
-        "date -s @$(( $(date +%s) + 7200 )) && systemctl restart {LOGIN_UNIT}"
-    ));
+    store_daemon_started_again(seated, "date -s @$(( $(date +%s) + 7200 ))");
     // Started again, the daemon no longer knows her password was changed:
     // the password PAM took is the try, held before the TPM sees it.
     let later = store_cursor(seated);
