@@ -178,6 +178,11 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         "crates/atomos-wayland-protocols/src/generated/mod.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n//! Generated.\n",
     ),
+    // R1.8's words have one home, which the rule reads whole.
+    (
+        "crates/atomos-preferences-model/src/definition.rs",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The model.\n\n/// The way people differ.\npub enum Way {\n    /// Each person's.\n    Own,\n}\n\nimpl Way {\n    /// The way's word.\n    #[must_use]\n    pub const fn word(self) -> &'static str {\n        match self {\n            Self::Own => \"own\",\n        }\n    }\n}\n",
+    ),
     (
         "ci/text-readers.tsv",
         "# The readers of text formats.\n# kind: data\n# columns:\tpath\ttype\tstate\twhy\n",
