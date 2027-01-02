@@ -394,6 +394,7 @@ pub const BINDINGS: &[Binding] = &[
         enumerators: Enumerators::Unprefixed,
         macros: Macros::Signed,
         precondition: "PQ-1",
+        subjects: &[],
     },
     // The C library's functions the `libc` crate does not declare, in the
     // crate that binds glibc's (decision 0422 §1.3): `vsnprintf`, which the

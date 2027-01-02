@@ -1111,6 +1111,7 @@ mod tests {
                 handed: crate::base::Handed::default(),
                 cores: None,
                 record: None,
+                built_only: false,
             };
             let outcome = run(root, log, &within);
             (outcome, std::fs::read_to_string(path).expect("the log"))
