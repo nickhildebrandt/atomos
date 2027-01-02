@@ -125,7 +125,11 @@ pub enum Change {
     /// record: done once for each change, never at every start. Where a
     /// boot, a login, a timer, a path or a socket starts it, it is part of
     /// an act of the owner's ([`Act::StagedUpdate`]), which its crate
-    /// declares too.
+    /// declares too. A backed-up pool's bound is not: a start applies it
+    /// where it is not applied yet, no update starting it, and records it on
+    /// the pool's root, and a quota not the one recorded is a person's,
+    /// said and never set (decision 0058 as amended 2027-01-01, the
+    /// coordinator's ruling of 23:27).
     AppliedConfiguration,
     /// A repair at every start, login or timer that ships today against
     /// the rule: a debt, listed with its last day and its carrier in

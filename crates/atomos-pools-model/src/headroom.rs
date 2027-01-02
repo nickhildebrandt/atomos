@@ -89,10 +89,14 @@ pub fn share(machine: &Machine, (devices, absent): (&[&str], usize), share: Shar
 }
 
 /// What the headroom of `percent` per cent is made with on a pool whose
-/// root dataset says `room`: its `refreservation`, the share of all of it.
+/// root dataset says `room`: its `refreservation`, the share of all of it
+/// -- of all the room a backed-up pool's bound was `read` of where the
+/// bound's quota answers less (`crate::room::unbounded`; the review's
+/// finding 6), as the check of its properties judges it.
 #[must_use]
-pub fn made(room: Room, percent: u8) -> Made {
-    Made::Refreservation(headroom::bytes(room.whole(), percent))
+pub fn made((room, read): (Room, Option<crate::room::Read>), percent: u8) -> Made {
+    let all = crate::room::whole(crate::room::unbounded(room, read));
+    Made::Refreservation(headroom::bytes(all, percent))
 }
 
 #[cfg(test)]
@@ -151,7 +155,31 @@ mod tests {
             used: 3 << 30,
             available: 7 << 30,
         };
-        assert_eq!(made(room, 10), Made::Refreservation(1 << 30));
-        assert_eq!(made(room, 0), Made::Refreservation(0));
+        assert_eq!(made((room, None), 10), Made::Refreservation(1 << 30));
+        assert_eq!(made((room, None), 0), Made::Refreservation(0));
+    }
+
+    /// Verifies: Q-509 under a backed-up pool's bound (the review's finding
+    /// 6): a headroom made again at a later start, its pool's root bounded
+    /// by a quota that ZFS answers as the root's room, is made of all the
+    /// room the bound was read of, as the check of the pool's properties
+    /// judges it. Technique: equivalence partitioning, bound and not.
+    /// Oracle: arithmetic (a tenth of 10 GiB, not of the quota's 9 GiB).
+    #[test]
+    fn a_headroom_made_under_the_bound_is_of_all_the_room_it_was_read_of() {
+        let bounded = Room {
+            used: 3 << 30,
+            available: 6 << 30,
+        };
+        let read = crate::room::Read {
+            size: 11 << 30,
+            whole: 10 << 30,
+            bound: (10 << 30) - crate::room::FOR_SNAPSHOTS,
+        };
+        assert_eq!(
+            made((bounded, Some(read)), 10),
+            Made::Refreservation(1 << 30)
+        );
+        assert_ne!(made((bounded, Some(read)), 10), made((bounded, None), 10));
     }
 }

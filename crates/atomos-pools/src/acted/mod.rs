@@ -44,12 +44,13 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             pool,
             external,
             headroom,
+            backed_up,
             root,
             plain,
             apart,
             things,
         } => opened().and_then(|zfs| {
-            let imported = (pool.as_str(), *external, *headroom);
+            let imported = (pool.as_str(), *external, *headroom, *backed_up);
             let given = (
                 root.as_slice(),
                 (plain.as_slice(), apart.as_slice()),
@@ -77,6 +78,9 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             let asked = (pool.as_str(), failmode.as_str(), *headroom);
             upkeep::properties(&zfs, machine, asked, root, &mut told)
         }),
+        Act::Bound(pool) => opened().and_then(|zfs| upkeep::bound(&zfs, pool, &mut told)),
+        Act::Bounded(pool) => opened().and_then(|zfs| upkeep::bounded(&zfs, pool, &mut told)),
+        Act::Within(pool, part) => within((pool, part), &mut told),
         Act::Shared { pool, datasets } => {
             opened().and_then(|zfs| upkeep::shared(&zfs, pool, datasets, &mut told))
         }
@@ -93,9 +97,11 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
         Act::Scrub(pool) => opened().and_then(|zfs| upkeep::scrubbed(&zfs, pool, &mut told)),
         Act::Trim(pool) => opened().and_then(|zfs| upkeep::trimmed(&zfs, pool, &mut told)),
         Act::Health(pool) => opened().and_then(|zfs| upkeep::checked(&zfs, pool, &mut told)),
-        Act::Room { pool, full } => {
-            opened().and_then(|zfs| upkeep::watched(&zfs, (pool, *full), &mut told))
-        }
+        Act::Room {
+            pool,
+            full,
+            written,
+        } => opened().and_then(|zfs| upkeep::watched(&zfs, (pool, *full), written, &mut told)),
         Act::Vault { pool, dataset } => {
             opened().map(|zfs| vault::told(&zfs, (pool, dataset), &mut told))
         }
@@ -124,6 +130,13 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
         told.act_failed(why);
     }
     told
+}
+
+/// The part `part` a hub receives of one machine judged against the room
+/// of its pool `pool` ([`upkeep::within`]).
+fn within((pool, part): (&str, &str), told: &mut Told) -> Result<(), String> {
+    let zfs = Zfs::open().map_err(|error| atomos_error::said(&error))?;
+    upkeep::within(&zfs, (pool, part), told)
 }
 
 /// The reserve act on `pool`: the record's place first, which asks nothing

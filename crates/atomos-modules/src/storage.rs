@@ -179,6 +179,16 @@ pub const ID: ModuleId = ModuleId::new("storage");
 /// [`ZFS_DEVICE_RULE`] laid for it.
 const ZFS_DEVICE_INPUT: &str = "zfs device";
 
+/// The input that says a pool is backed up, its datasets bounded by its
+/// backup (decision 0058 as amended 2027-01-01): `bounded:data`, a line for
+/// each of its datasets, it and the unit that writes it -- `-` for people's
+/// files ([`atomos_config::schema::Config::written`]). The import keeps the
+/// bound of a pool under it, and lets go one the backup set on a pool not
+/// under it (the review's finding 3); the room watch names the dataset that
+/// holds the most of the bound, and its unit (the coordinator's ruling 1
+/// (a) of 2027-01-01).
+const BOUNDED: &str = "bounded:";
+
 /// The input a pool is under: `pool:data`, saying `encrypted` or `plain`,
 /// how many disks it has, how many of them it survives, `internal` or
 /// `external` -- the disks its members may be on ([`carried`]) --, its
@@ -221,6 +231,15 @@ fn received_tree(step: &Step, pool: &str) -> Vec<String> {
         .into_iter()
         .flat_map(|tree| tree.split(' ').map(str::to_owned))
         .collect()
+}
+
+/// The datasets of the pool `pool` and the units that write them, as
+/// `step` says them ([`BOUNDED`]), each word apart: none where the pool is
+/// not backed up.
+fn bounded<'a>(step: &'a Step, pool: &str) -> Option<Vec<&'a str>> {
+    step.inputs
+        .get(&format!("{BOUNDED}{pool}"))
+        .map(|written| written.lines().flat_map(|line| line.split(' ')).collect())
 }
 
 /// The input a pool's key unit is under, where it has one
@@ -679,6 +698,15 @@ fn pools(config: &Config) -> Option<Step> {
     step = with_the_daemons(step);
     for pool in &config.pools {
         step = with_pool(step, config, pool);
+        if config.bounds_its_pools() {
+            let name = &pool.name.value;
+            let written: Vec<String> = config
+                .written(name)
+                .into_iter()
+                .map(|(dataset, writer)| format!("{dataset} {}", writer.as_deref().unwrap_or("-")))
+                .collect();
+            step = step.with(format!("{BOUNDED}{name}"), written.join("\n"));
+        }
     }
     step = with_the_barrier(step, config);
     if let Some(pool) = config
@@ -1299,7 +1327,9 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
             .chain(apart.iter().cloned())
             .collect();
-        imported(build.image, declared, (&plain, &apart), barrier)?;
+        let written = bounded(step, pool);
+        let backed_up = written.is_some();
+        imported(build.image, declared, (&plain, &apart), barrier, backed_up)?;
         // After every act of the pool that gives it datasets.
         let mut acts = vec![import_unit(pool)];
         if let Some(unit) = declared.key {
@@ -1307,7 +1337,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             let _ = writeln!(table, "pool\t{unit}\t{KEY}\t{pool}");
             acts.push(unit.to_owned());
         }
-        looked_after(build.image, pool)?;
+        looked_after(build.image, pool, written.as_deref().unwrap_or_default())?;
         if step.inputs.contains_key(&format!("{EARLY}{pool}")) {
             acts.push(EARLY_KEY_UNIT.to_owned());
         }
@@ -1729,6 +1759,7 @@ fn imported(
     declared: &Declared<'_>,
     (plain, apart): (&[String], &[String]),
     barrier: Option<&str>,
+    bounded: bool,
 ) -> Result<(), Error> {
     let pool = declared.name;
     let properties: Vec<String> = ROOT_PROPERTIES
@@ -1737,6 +1768,9 @@ fn imported(
         .collect();
     let share = declared.headroom.word();
     let mut start = vec![CHECKER, "import", pool, carried(declared.external), &share];
+    if bounded {
+        start.push(atomos_pools_model::acts::BOUNDED);
+    }
     start.extend(properties.iter().map(String::as_str));
     let named: Vec<String> = plain
         .iter()
@@ -2187,8 +2221,10 @@ fn full() -> i64 {
 /// given up twenty seconds after at most where the kernel holds them
 /// ([`Stopped::KilledWithinSeconds`]); a scrub and a trim take what the
 /// pool's size takes.
-fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
+fn looked_after(image: &mut Rootfs, pool: &str, written: &[&str]) -> Result<(), Error> {
     let full = full().to_string();
+    let mut watching = vec![CHECKER, "room", pool, &full];
+    watching.extend_from_slice(written);
     let [scrubbed, trimmed, checked, watched] = LOOKED_AFTER;
     for (what, description, start, administers, calendar, spread, limit) in [
         (
@@ -2222,7 +2258,7 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
         (
             watched,
             format!("Check how full the pool {pool} is"),
-            vec![CHECKER, "room", pool, &full],
+            watching.clone(),
             false,
             "daily",
             "1h",
@@ -2390,7 +2426,7 @@ mod tests {
             (room, headroom),
             super::full().unsigned_abs(),
         );
-        let beside = room.beside(headroom);
+        let beside = atomos_pools_model::room::beside(room, headroom);
         let judged = atomos_catalogue::runtime::evaluate::pool_room(
             "data",
             Some((beside.used, beside.available)),

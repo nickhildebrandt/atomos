@@ -82,16 +82,6 @@ pub const KEEP_DAYS: u64 = 90;
 /// retention duty commercial law commonly sets.
 pub const LONGEST_KEEP_DAYS: u64 = 3650;
 
-/// The bytes a machine's pool keeps free when the service of one dataset
-/// backed up fills it to its quota (restorecheckshape's review, finding 1):
-/// room for the snapshot of every dataset and the other datasets' moment
-/// markers. Measured on real ZFS (2026-12-30): with seven datasets listed,
-/// ZFS refused their snapshot with 1.98 MB free and took it with 4.14 MB;
-/// with 47, at 3.84 MB and 8.39 MB. The room grows by about 0.1 MB a
-/// dataset, and a marker writes up to 135 KB more: 64 MiB holds a pool of
-/// some 250 datasets backed up.
-pub const HEADROOM: u64 = 64 * 1024 * 1024;
-
 /// How long a machine keeps the bookmark of each of its snapshots, in days:
 /// as long as a hub keeps a backup at the most, so that a hub that was away
 /// for that long still continues its chain incrementally. A bookmark is a
@@ -304,6 +294,14 @@ pub fn mark_unit(pool: &str) -> String {
 #[must_use]
 pub fn snapshot_unit(pool: &str) -> String {
     format!("atomos-backup-snapshot-{pool}.service")
+}
+
+/// The unit that keeps the room of the backup's snapshots on the pool
+/// `pool` beside every dataset, at every start before the local
+/// filesystems are mounted: `atomos-pools bound`.
+#[must_use]
+pub fn room_unit(pool: &str) -> String {
+    format!("atomos-backup-room-{pool}.service")
 }
 
 /// The unit that gives the backup's accounts their powers over ZFS, as the

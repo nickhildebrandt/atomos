@@ -38,10 +38,13 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
   on each member as `zpool create -o ashift=` sets it, where its
   GUID is not kept yet, and its GUID then kept; nothing where it is kept
   ([What it does at the creation](#what-it-does-at-the-creation));
-- `import <pool> <internal|external> <standard|percent>
+- `import <pool> <internal|external> <standard|percent> [bounded]
   [<property>=<value>...] [<dataset>...]` — the pool imported by the GUID
-  kept from its members alone, its root dataset given the properties before
-  any dataset is made, and each dataset that has no key of its own made
+  kept from its members alone, its root dataset given the properties
+  before any dataset is made -- and, where `bounded` does not say that its
+  backup bounds it, the quota its backup recorded on its root
+  (`atomos:room`) let go, the record marked pending first and struck last
+  (`pool-unbound`) --, and each dataset that has no key of its own made
   where it is not there -- its headroom among them where its record plans
   one, the share the third word says of the room its datasets have then:
   `standard`, its members' medium's, or a whole number of per cent
@@ -66,6 +69,28 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
 - `shared <pool> <dataset>...` — on a backup hub, each machine's dataset
   bounded by a quota, its even share of nine tenths of the room the pool's
   datasets have beside its headroom, as the hub's delegation asks it;
+  `within <pool> <dataset>` — one such dataset's quota read back and
+  judged below all of the pool's room: the claim `backup:bounded`;
+- `bound <pool>` — on a machine backed up, at every start once the pool is
+  imported and before the local file systems are reached: where the root's
+  quota is the bound recorded on it (`atomos:room`) and the pool's size
+  what it was as its room was read, the bound kept as it is; where the
+  quota is not the one recorded, a person's act, nothing set, said with
+  the command that bounds it again -- `zfs set quota=` the one recorded,
+  or, where ZFS refuses it, `zfs set atomos:room=none` and the unit
+  started again -- (`pool-not-bound`) and the unit failed; where the bound
+  is not applied yet -- none recorded, one pending, one left short, the
+  size changed -- the record marked pending, the root's quota let go, all
+  the pool's room read, the root bounded by a quota of it less the room
+  the backup's snapshots keep beside every dataset (`FOR_SNAPSHOTS`, 64
+  MiB), and then recorded -- or, where the pool has less than that free, a
+  quota of what its datasets hold, said (`pool-not-bound`) and the unit
+  failed; where the room cannot be read, the quota it had set again, and
+  where a setting fails, the record left pending; `bounded <pool>` — the
+  same read back and judged: the room the bound was read of leaving at
+  least the snapshots' room beside the quota, the pool's size not less
+  than it was then, and ZFS answering at least the quota: the claim
+  `backup:room`;
 - `key <pool> <encryption> <dataset>...` — the pool's own key, a key the
   vault derives, handed as a credential loaded into each dataset, or the
   dataset made with it -- one marked `+` with its names in form D, as
@@ -80,9 +105,13 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
 - `early-key <pool> <encryption> <dataset>...` — the same of the early key,
   derived at every start and kept nowhere (decision 0258 as amended
   2026-12-23), whose datasets no restore puts back;
-- `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool> <full>` —
-  a pool looked after: the room watch judges its datasets against what its
-  headroom leaves them, and its warning names the headroom's release.
+- `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool> <full>
+  [<dataset> <unit|->...]` — a pool looked after: the room watch judges its
+  datasets against what its headroom leaves them, and its warning names the
+  headroom's release; of a pool its backup bounds, told each dataset and
+  the unit that writes it (`-` for people's files), against what the bound
+  leaves them, its warning naming the dataset that holds the most and its
+  unit (`pool-nearly-bound`).
 
 What an act says, it says on its standard error, each line at its journal
 priority and as it is said -- the line that announces a step is in the

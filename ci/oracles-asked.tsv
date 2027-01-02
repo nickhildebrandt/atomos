@@ -177,6 +177,8 @@ atomos-lease-names/test/resolver/a_lease_s_name_is_answered_again_by_the_first_q
 atomos-lease-names/test/resolver/a_zone_unbound_reads_beneath_a_local_zone_is_never_answered
 atomos-location/test/oracle/systemd_s_varlinkctl_finds_the_interface_s_description_valid
 atomos-location/test/oracle/systemd_s_varlinkctl_speaks_with_the_socket
+atomos-modules/lib/atomos_modules/backup::programs::chain::tests::left_unsealed::a_generation_a_later_stream_left_unsealed_is_held_at_its_last_whole_snapshot
+atomos-modules/lib/atomos_modules/backup::programs::chain::tests::left_unsealed::the_pull_that_laid_no_hold_let_an_unsealed_generation_age_out
 atomos-modules/lib/atomos_modules/backup::programs::chain::tests::property::the_chain_s_oracle_holds_on_a_history_chosen_for_each_branch
 atomos-modules/lib/atomos_modules/backup::programs::chain::tests::pulled_and_fetched::a_generation_begun_later_under_an_earlier_name_is_the_one_continued_and_kept_current
 atomos-modules/lib/atomos_modules/backup::programs::chain::tests::pulled_and_fetched::a_generation_begun_under_an_earlier_generation_s_name_is_named_apart_and_goes_on
@@ -191,7 +193,6 @@ atomos-modules/lib/atomos_modules/backup::programs::delegation::tests::a_departu
 atomos-modules/lib/atomos_modules/backup::programs::delegation::tests::a_hub_bounds_each_machine_by_its_share_and_grants_it_its_own_part_alone
 atomos-modules/lib/atomos_modules/backup::programs::delegation::tests::a_machine_s_accounts_get_their_powers_back_anew_and_a_send_s_hold_is_let_go
 atomos-modules/lib/atomos_modules/backup::programs::delegation::tests::a_part_of_the_hub_s_tree_lost_is_said_and_never_made_anew_nor_pulled_into
-atomos-modules/lib/atomos_modules/backup::programs::delegation::tests::each_dataset_backed_up_is_bounded_by_a_quota_that_leaves_the_pool_its_headroom
 atomos-modules/lib/atomos_modules/backup::programs::shared::tests::a_fetch_whose_connection_fails_destroys_nothing_and_ends_failed
 atomos-modules/lib/atomos_modules/backup::programs::shared::tests::a_pull_and_a_fetch_of_eight_datasets_make_one_connection_each
 atomos-modules/lib/atomos_modules/backup::programs::shared::tests::a_pull_whose_connection_ends_counts_nothing_cut_short_and_keeps_what_is_held

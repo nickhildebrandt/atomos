@@ -151,6 +151,7 @@ pub mod hostid;
 mod journal;
 mod labels;
 pub mod restoring;
+pub mod room;
 pub mod signatures;
 
 use std::collections::BTreeSet;

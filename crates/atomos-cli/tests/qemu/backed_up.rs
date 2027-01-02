@@ -21,15 +21,16 @@ use atomos_backup_moment::keeping::{
 };
 use atomos_config::expectations::{quoted, reading};
 use atomos_config::schema::backup::{
-    DELEGATION_UNIT, HEADROOM, REPLACED, RESTORE_ACCOUNT, check_unit, fetch_unit, marker_directory,
+    DELEGATION_UNIT, REPLACED, RESTORE_ACCOUNT, check_unit, fetch_unit, marker_directory,
     order_check_unit, order_checked_target, order_fetch_unit, order_restart_unit, pull_unit,
-    release_unit, restore_unit, snapshot_unit,
+    release_unit, restore_unit, room_unit, snapshot_unit,
 };
 use atomos_config::schema::journal;
 use atomos_config::schema::storage::key_unit;
 use atomos_journal::message::backup::RESTORE_CHECKED_FOR_ORDER;
 use atomos_journal::message::pools::POOL_ACT_FAILED;
-use atomos_modules::backup::programs::RESTORE_PROGRAM;
+use atomos_modules::backup::programs::{FETCH_PROGRAM, RESTORE_PROGRAM};
+use atomos_pools_model::room::{FOR_SNAPSHOTS, READ, Read, STRUCK};
 use atomos_qemu::machine::Display;
 use atomos_test_world::answer::Said;
 use atomos_testkit::qemu::{self, Machines, workspace};
@@ -171,7 +172,7 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
         ("backup:raw_only/data", 1),
         ("backup:restorable/data", 1),
         ("backup:moment/data", 1),
-        ("backup:headroom/data", 1),
+        ("backup:room/data", 1),
     ] {
         assert_eq!(
             held_when_first_told(&said, claim),
@@ -215,10 +216,7 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
         ("backup:restorable/data", &["was refused"]),
         ("backup:moment/data", &["as a snapshot of another moment"]),
         ("backup:raw_only/data", &["in the clear"]),
-        (
-            "backup:headroom/data",
-            &["is bounded by no quota that leaves the pool"],
-        ),
+        ("backup:room/data", &["are bounded by no quota of its root"]),
     ] {
         let said_why = broken_because(&said, claim);
         assert!(
@@ -1904,75 +1902,314 @@ fn an_order_s_check_leaves_the_slow_dataset_for_a_later_start(site: &Site) {
 }
 
 #[test]
-fn a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that_fill_the_pool_every_snapshot()
- {
+fn a_pool_keeps_its_snapshots_room_whatever_fills_it_and_its_bound_s_claim_says_so() {
     // The site: the hub and `files` beside it.
     let _machines = qemu::declared(Machines::of(2, MEMORY, Display::OF_A_MACHINE));
-    // Requirement: decision 0058 as amended 2026-12-30 (restorecheckshape's
-    // review, finding 1, the coordinator's ruling (i)): each dataset backed
-    // up bounded by a quota that leaves the pool `HEADROOM` free, set as the
-    // machine starts, so that a service that fills its own dataset never
-    // fills the pool -- every dataset snapshotted and the other datasets'
-    // markers written -- and what two services filling together hold back,
-    // as 0058 says it. Technique: fault injection on real ZFS, by the
-    // account of no power each service runs as, owning its dataset's root:
-    // `notes`' service fills its dataset until ZFS refuses it more, then
-    // `ledger`'s what the pool has left. Oracle: ZFS's refusals (`Disk quota
-    // exceeded`, then `No space left on device`), the quotas and the pool's
-    // free room as `zfs get` reads them, and the snapshot unit's lines and
-    // the snapshots it took.
+    // Requirement: decision 0058 as amended 2027-01-01
+    // (archreview-r176-4): the datasets of a backed-up pool bounded
+    // together by one quota of its root, of all its room less
+    // `FOR_SNAPSHOTS`, applied at a start before any service writes,
+    // recorded, and kept across a start while it stands, so that no
+    // dataset -- one a service fills, every other grown between two
+    // starts, beside the journal's reservation -- takes the snapshots'
+    // room, at any moment; and the claim `backup:room/data`, which judges
+    // what the pool holds free for the backup while a dataset is filled to
+    // its end. Technique: fault injection on real ZFS, by the account of
+    // no power each service runs as, owning its dataset's root, the
+    // brief's three cases each with its breaker: growth between two starts
+    // (breaker: a quota of each dataset of what the pool had free at the
+    // start, as until archreview-r176-4), a pool near full beside the
+    // journal's reservation (breaker: that quota of the journal's dataset,
+    // which ZFS refuses), a service that fills its dataset (breaker: the
+    // root's quota taken away); and the claim's own breaker, the quota at
+    // all of the room. And the coordinator's ruling 1 (a) of 2027-01-01:
+    // the watch over the pool's room fails at the bound -- from nine
+    // tenths of it, as the model's own test holds --, naming what fills
+    // it, and the last moment whole restores. And archreview-r183 R183-5
+    // (a): a start that bounds the pool short at what it holds, then room
+    // freed, and a service writes again with no start. And the
+    // coordinator's ruling of 2027-01-01 23:27: a quota not the one
+    // recorded is a person's, left as it is and said with the command that
+    // bounds the pool again, the unit failed. Oracle: ZFS's refusals
+    // (`Disk quota exceeded`, `No space left on device`, a quota below the
+    // reservation), the quota and the reading kept on the root, the unit's
+    // lines, the claim's answer, the watch's line, the snapshot unit's
+    // lines and the snapshots it took, and the check's lines.
     let at = workspace();
-    let (site, _) = Site::backed_up(&at);
+    let (mut site, _) = Site::backed_up(&at);
     owned_by_their_services(&site);
+    // The moment the machine started at, pulled by the hub while it holds
+    // little: the last moment whole, which a restore fetches back below.
+    site.pulled();
 
-    // The quotas the delegation set as the machine started: each above what
-    // its dataset holds, and none past the pool's size but the headroom.
-    let quotas = site.root(&format!(
-        "echo \"size=$(( $(zfs get -H -p -o value used {POOL}) + $(zfs get -H -p -o value \
-         available {POOL}) ))\"; for d in srv notes ledger; do echo \"$d=$(zfs get -H -p -o \
-         value quota,used {POOL}/$d | tr '\\n' ' ')$(zfs get -H -o source quota {POOL}/$d)\"; \
-         done"
+    // As the machine started: the bound set by its unit, what it was read
+    // of kept beside it, and the claim holds.
+    let started = bound_said(&site, "bound at the start", "true");
+    assert_eq!(value_of(&started, "bounded"), "0", "{started}");
+    let quota = bytes_of(&started, "quota");
+    let read = Read::of(value_of(&started, "read")).expect("what the bound was read of");
+    assert_eq!(read.whole - quota, FOR_SNAPSHOTS, "{started}");
+    assert!(
+        started.contains(&format!(
+            "the datasets of the pool {POOL} are bounded together below {quota} bytes, \
+             {FOR_SNAPSHOTS} bytes beside them kept for its backup's snapshots"
+        )),
+        "{started}"
+    );
+    backed_up_no_more(&site, quota);
+    let (quota, read) = grown_between_two_starts(&site);
+    near_full_beside_the_journal_s_reservation(&site, quota);
+    the_bound_at_all_of_the_room(&site, quota, read);
+    let (whole, taken) = filled_to_the_bound(&site, quota);
+    filled_past_the_bound_taken_away(&site, (&whole, &taken));
+}
+
+/// The review's finding 3: the import of a pool backed up no more lets go
+/// the bound its backup set. The import's own act run again as its unit
+/// runs it -- but for its root's mountpoint, which ZFS refuses to set on a
+/// pool mounted --, told the pool is bounded (`bounded`): the bound `quota`
+/// stays.
+/// Then as a configuration that backs the pool up no more has it, the word
+/// taken away: the quota let go, the reading struck, said. Mended by the
+/// room unit's start, which reads the room anew and bounds the pool again
+/// at `quota`.
+fn backed_up_no_more(site: &Site, quota: u64) {
+    let import = format!("atomos-pool-import-{POOL}.service");
+    let act = format!(
+        "argv=$(systemctl show -P ExecStart {import} | sed -n 's/.*argv\\[\\]=\\([^;]*\\) ;.*/\\1/p' | sed 's/ mountpoint=[^ ]* / /')"
+    );
+    let said = bound_said(
+        site,
+        "the import of a pool backed up, and of one no more",
+        &format!(
+            "{act}; systemd-run --wait --pipe --quiet -- $argv 2>&1 | tail -n 1; echo \
+             \"kept=$(zfs get -H -p -o value quota {POOL})\"; systemd-run --wait --pipe --quiet -- \
+             $(echo \"$argv\" | sed 's/ bounded / /') 2>&1 | grep -F 'backed up no more'"
+        ),
+    );
+    assert_eq!(bytes_of(&said, "kept"), quota, "{said}");
+    assert_eq!(bytes_of(&said, "quota"), 0, "{said}");
+    assert_eq!(value_of(&said, "read"), STRUCK, "{said}");
+    assert!(
+        said.contains(&format!(
+            "the pool {POOL} is backed up no more: the quota of {quota} bytes its backup \
+             bounded its datasets by"
+        )),
+        "{said}"
+    );
+    let again = bound_said(
+        site,
+        "bounded again",
+        &format!("systemctl restart {}", room_unit(POOL)),
+    );
+    assert_eq!(bytes_of(&again, "quota"), quota, "{again}");
+    assert_eq!(value_of(&again, "bounded"), "0", "{again}");
+}
+
+/// Growth between two starts, the breaker first, as until
+/// archreview-r176-4: the root's quota let go and `notes` bounded by what it
+/// holds and what the pool had free at the start, less the snapshots' room;
+/// `ledger`'s service then grows its dataset by 128 MiB, and `notes`' fills
+/// its own -- the pool is full before `notes` reaches its quota, and ZFS
+/// takes no snapshot at all. The claim fails, naming why. Then the fill and
+/// the growth taken away, the frees free after the two transaction groups
+/// ZFS defers them for, and the unit started again: the root's quota let
+/// go is a person's act -- not the one recorded -- left as it is, said
+/// with the command that bounds the pool again, the unit failed (the
+/// coordinator's ruling of 2027-01-01 23:27); that command run, the bound
+/// stands at the next start. Its quota and what it was read of.
+fn grown_between_two_starts(site: &Site) -> (u64, Read) {
+    let asked = asked_of_the_bound();
+    let before = newest_moment(site);
+    let stale = site.root(&format!(
+        "zfs set quota=none {POOL} && notes=$(zfs get -H -p -o value used {POOL}/notes) && \
+         free=$(zfs get -H -p -o value available {POOL}) && zfs set \
+         quota=$(( notes + free - {FOR_SNAPSHOTS} )) {POOL}/notes && {AS_SERVICE} dd \
+         if=/dev/urandom of={ledger}/grown bs=1M count=128 2>/dev/null; {}; {asked}",
+        filled_by_its_service(DATASETS[1].1),
+        ledger = DATASETS[2].1,
     ));
-    site.kept("quotas", &quotas);
-    let pool_size: u64 = value_of(&quotas, "size").parse().expect("bytes");
-    for (name, _) in DATASETS {
-        let said = value_of(&quotas, name);
-        let fields: Vec<&str> = said.split_whitespace().collect();
-        assert_eq!(fields.len(), 3, "{quotas}");
-        let quota: u64 = fields[0].parse().expect("bytes");
-        let used: u64 = fields[1].parse().expect("bytes");
-        assert_eq!(fields[2], "local", "{quotas}");
-        assert!(used < quota && quota <= pool_size - HEADROOM, "{quotas}");
-    }
+    site.kept("a quota of each dataset, stale once another grew", &stale);
+    assert_eq!(
+        value_of(&stale, "refused"),
+        "No space left on device",
+        "{stale}"
+    );
+    assert_eq!(value_of(&stale, "bounded"), "1", "{stale}");
+    assert!(
+        stale.contains("are bounded by no quota of its root"),
+        "{stale}"
+    );
+    let said = snapshotted_now(site);
+    site.kept("snapshotted with a stale quota of each dataset", &said);
+    assert_eq!(value_of(&said, "snapshot"), "failed", "{said}");
+    assert!(said.contains("out of space"), "{said}");
+    assert_eq!(newest_moment(site), before, "{said}");
+    let unit = room_unit(POOL);
+    let departed = bound_said(
+        site,
+        "a person's quota at the next start",
+        &format!(
+            "zfs set quota=none {POOL}/notes && rm -f {notes}/fill {notes}/more {notes}/last \
+             {ledger}/grown && zpool sync {POOL} && zpool sync {POOL} && zpool sync {POOL}; \
+             systemctl reset-failed {unit}; systemctl restart {unit}; echo \"restarted=$?\"",
+            notes = DATASETS[1].1,
+            ledger = DATASETS[2].1,
+        ),
+    );
+    assert_ne!(value_of(&departed, "restarted"), "0", "{departed}");
+    assert_eq!(bytes_of(&departed, "quota"), 0, "{departed}");
+    assert_eq!(value_of(&departed, "bounded"), "1", "{departed}");
+    let recorded = Read::of(value_of(&departed, "read"))
+        .expect("what the bound was read of")
+        .bound;
+    let command = format!("zfs set quota={recorded} {POOL}");
+    assert!(
+        departed.contains(&format!(
+            "the root of the pool {POOL} has no quota, not the {recorded} its backup set and \
+             recorded in {READ}: a person's act"
+        )) && departed.contains(&format!("run: {command}")),
+        "{departed}"
+    );
+    let again = bound_said(
+        site,
+        "bound again by the command said",
+        &format!(
+            "{command}; systemctl reset-failed {unit}; systemctl restart {unit}; echo \
+             \"restarted=$?\""
+        ),
+    );
+    assert_eq!(value_of(&again, "restarted"), "0", "{again}");
+    assert_eq!(value_of(&again, "bounded"), "0", "{again}");
+    assert_eq!(bytes_of(&again, "quota"), recorded, "{again}");
+    let quota = bytes_of(&again, "quota");
+    let read = Read::of(value_of(&again, "read")).expect("what the bound was read of");
+    assert_eq!(read.whole - quota, FOR_SNAPSHOTS, "{again}");
+    (quota, read)
+}
 
-    // `notes`' service fills its dataset: refused at its quota, the pool
-    // keeping its headroom but what the others -- the journal's dataset
-    // among them -- wrote since the start.
-    let filled = site.root(&filled_by_its_service(DATASETS[1].1));
-    site.kept("notes filled", &filled);
+/// A pool near full beside the journal's reservation, grown between two
+/// starts: `ledger`'s service grows its dataset until 96 MiB are left below
+/// the bound `quota`. A quota of the journal's dataset of what it holds and
+/// what the pool has free, less the snapshots' room -- the breaker, as
+/// until archreview-r176-4 -- is below its reservation, and ZFS refuses it
+/// (open-reds row 180). The bound stands as it was across the next start,
+/// the pool's size what it was, and the claim holds.
+fn near_full_beside_the_journal_s_reservation(site: &Site, quota: u64) {
+    let journal = format!("{POOL}/{}", journal::DATASET);
+    let near = bound_said(
+        site,
+        "near full beside the journal's reservation",
+        &format!(
+            "left=$(( $(zfs get -H -p -o value available {POOL}) - 100663296 )); {AS_SERVICE} \
+             dd if=/dev/urandom of={ledger}/grown bs=1M count=$(( left / 1048576 )) \
+             2>/dev/null; zpool sync {POOL}; used=$(zfs get -H -p -o value used {journal}); \
+             reserved=$(zfs get -H -p -o value reservation {journal}); free=$(zfs get -H -p -o \
+             value available {POOL}); echo \"journal=$used $reserved $free\"; if zfs set \
+             quota=$(( used + free - {FOR_SNAPSHOTS} )) {journal} 2>/dev/null; then echo \
+             journal_quota=set; zfs set quota=none {journal}; else echo journal_quota=refused; \
+             fi; systemctl restart {unit}",
+            ledger = DATASETS[2].1,
+            unit = room_unit(POOL),
+        ),
+    );
+    let kept: Vec<u64> = value_of(&near, "journal")
+        .split_whitespace()
+        .map(|bytes| bytes.parse().expect("bytes"))
+        .collect();
+    // It reserves more than it holds and the pool has free beside.
+    assert!(kept[1] > kept[0] + kept[2], "{near}");
+    assert_eq!(value_of(&near, "journal_quota"), "refused", "{near}");
+    assert_eq!(bytes_of(&near, "quota"), quota, "{near}");
+    assert_eq!(value_of(&near, "bounded"), "0", "{near}");
+    assert!(
+        near.contains(&format!(
+            "the datasets of the pool {POOL} stay bounded together below {quota} bytes"
+        )),
+        "{near}"
+    );
+}
+
+/// The claim's own breaker: the quota at all of the pool's room, `read`,
+/// which leaves the snapshots nothing beside it. The claim fails, naming
+/// how much is left; the quota set back to `quota`, it holds.
+fn the_bound_at_all_of_the_room(site: &Site, quota: u64, read: Read) {
+    let asked = asked_of_the_bound();
+    let all = site.root(&format!(
+        "zfs set quota={} {POOL}; {asked}; zfs set quota={quota} {POOL}; echo \"back=$?\"; \
+         {asked_again}",
+        read.whole,
+        asked_again = asked.replace("bounded=", "again="),
+    ));
+    site.kept("the quota at all of the room", &all);
+    assert_eq!(value_of(&all, "bounded"), "1", "{all}");
+    assert!(
+        all.contains(&format!(
+            "the pool {POOL} keeps 0 bytes of its {} beside the {} its datasets are bounded to",
+            read.whole, read.whole
+        )),
+        "{all}"
+    );
+    assert_eq!(value_of(&all, "back"), "0", "{all}");
+    assert_eq!(value_of(&all, "again"), "0", "{all}");
+}
+
+/// `notes`' service fills its dataset to its end, `ledger` grown since the
+/// start: refused at the bound `quota`, and the claim still holds. Started
+/// again at the bound, the unit keeps it, though the datasets hold a little
+/// more than the quota now; the watch over the pool's room fails, naming
+/// the dataset that holds the most -- `ledger`, which the configuration
+/// declares, so people's files -- (the coordinator's ruling 1 (a) of
+/// 2027-01-01). Then the pool snapshotted: every dataset at one new moment
+/// -- each marker refused, as every dataset is at the bound, said, and the
+/// unit failed for it. The last moment whole, before it, and the moment
+/// taken.
+fn filled_to_the_bound(site: &Site, quota: u64) -> (String, String) {
+    // A file of `srv`'s first, which no snapshot holds, for a person to
+    // empty once the pool is bounded short ([`short_then_freed`]).
+    let filled = bound_said(
+        site,
+        "notes filled, and the bound at the next start",
+        &format!(
+            "{AS_SERVICE} dd if=/dev/urandom of={SPARE} bs=1M count=32 2>/dev/null; echo \
+             \"spared=$?\"; {}; systemctl restart {unit}; echo \"restarted=$?\"",
+            filled_by_its_service(DATASETS[1].1),
+            unit = room_unit(POOL),
+        ),
+    );
+    assert_eq!(value_of(&filled, "spared"), "0", "{filled}");
     assert_eq!(
         value_of(&filled, "refused"),
         "Disk quota exceeded",
         "{filled}"
     );
-    let free: u64 = value_of(&filled, "free").parse().expect("bytes");
-    assert!(free >= HEADROOM / 2, "{filled}");
-
-    // The pool snapshotted: every dataset at one new moment, `notes`'
-    // marker refused alone -- said, and the snapshot unit failed for it.
-    let before = newest_moment(&site);
-    let said = snapshotted_now(&site);
-    site.kept("snapshotted with notes full", &said);
-    assert_eq!(value_of(&said, "snapshot"), "failed", "{said}");
+    assert_eq!(value_of(&filled, "restarted"), "0", "{filled}");
+    assert_eq!(bytes_of(&filled, "quota"), quota, "{filled}");
+    assert_eq!(value_of(&filled, "bounded"), "0", "{filled}");
+    short_then_freed(site, quota);
+    let watch = format!("atomos-pool-room-{POOL}.service");
+    let watched = site.root(&format!(
+        "systemctl start {watch}; echo \"watched=$?\"; journalctl --sync; journalctl -b -q \
+         --no-pager -o cat _SYSTEMD_UNIT={watch} | tail -n 1"
+    ));
+    site.kept("the room watched at the bound", &watched);
+    assert_ne!(value_of(&watched, "watched"), "0", "{watched}");
     assert!(
-        said.contains(&format!(
-            "the moment marker of {POOL}/notes cannot be written"
-        )),
-        "{said}"
+        watched.contains(&format!(
+            "{POOL}/{}, written by the people whose files it holds, holds the most",
+            DATASETS[2].0
+        )) && watched.contains("the moments before stay whole"),
+        "{watched}"
     );
-    for name in ["srv", "ledger"] {
+    let before = newest_moment(site);
+    let said = snapshotted_now(site);
+    site.kept("snapshotted at the bound", &said);
+    assert_eq!(value_of(&said, "snapshot"), "failed", "{said}");
+    for (name, _) in DATASETS {
         assert!(
-            !said.contains(&format!("the moment marker of {POOL}/{name} cannot")),
+            said.contains(&format!(
+                "the moment marker of {POOL}/{name} cannot be written"
+            )),
             "{said}"
         );
     }
@@ -1985,32 +2222,179 @@ fn a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that
                 .all(|moment| Some(moment) == moments.split_whitespace().next()),
         "{said}"
     );
-    let taken = newest_moment(&site);
+    (before, newest_moment(site))
+}
 
-    // Two services filling together: `ledger`'s fills what the pool has
-    // left, refused below its own quota. ZFS then takes no snapshot of any
-    // dataset (`out of space`) and no marker is written: said at the
-    // error level, the unit failed, the newest backup the one before.
-    let filled = site.root(&filled_by_its_service(DATASETS[2].1));
-    site.kept("ledger filled", &filled);
+/// A file of `srv`'s service's, written before `notes` is filled to the
+/// bound and held by no snapshot, which a person removes to free room.
+const SPARE: &str = "/srv/spare";
+
+/// A start that finds the pool with less than the snapshots' room free
+/// -- the reading struck, so that the unit reads the room anew at the
+/// bound -- bounds its datasets at what they hold, said, the unit failed;
+/// `srv`'s service, which has no reservation to write within, is refused;
+/// then a person removes [`SPARE`], and once the pool synced past the
+/// frees ZFS defers the service writes again with no start between
+/// (archreview-r183 R183-5 (a): the one quota counts every dataset
+/// together); the unit started again sets the bound of `quota` back, and
+/// `notes`' service fills its dataset to it again. Removed, not emptied:
+/// ZFS refuses a truncation at the quota (`Disk quota exceeded`), as a
+/// truncation writes, where a removal frees whatever the quota. The unit's
+/// count of starts is reset before each: the test starts it more often
+/// than systemd's start limit lets a unit start, where a machine starts it
+/// once.
+fn short_then_freed(site: &Site, quota: u64) {
+    let short = bound_said(
+        site,
+        "bounded short at a start",
+        &format!(
+            "zfs set {READ}={STRUCK} {POOL}; systemctl reset-failed {unit}; systemctl restart \
+             {unit}; echo \"restarted=$?\"",
+            unit = room_unit(POOL),
+        ),
+    );
+    assert_ne!(value_of(&short, "restarted"), "0", "{short}");
+    let held = bytes_of(&short, "quota");
+    assert!(
+        short.contains(&format!(
+            "bytes free beside what its datasets hold, less than the {FOR_SNAPSHOTS} its \
+             backup's snapshots are kept: they are bounded at the {held} bytes they hold"
+        )),
+        "{short}"
+    );
+    assert!(held > quota - FOR_SNAPSHOTS, "{short}");
+    // Recorded short, so that the next start applies it in full.
+    assert_eq!(
+        Read::of(value_of(&short, "read")).map(|read| read.bound),
+        Some(held),
+        "{short}"
+    );
+    let freed = site.root(&format!(
+        "echo \"refused=$({AS_SERVICE} dd if=/dev/urandom of=/srv/refused bs=1M count=8 2>&1 | \
+         sed -n 's/.*: \\(Disk quota exceeded\\)$/\\1/p' | head -n 1)\"; rm {SPARE}; zpool \
+         sync {POOL}; zpool sync {POOL}; zpool sync {POOL}; {AS_SERVICE} dd if=/dev/urandom \
+         of=/srv/again bs=1M count=8 2>/dev/null; echo \"wrote=$?\"; zpool sync {POOL}; zfs get \
+         -H -p -o property,value used,available,quota {POOL}",
+    ));
+    site.kept("room freed, and written again with no start", &freed);
+    assert_eq!(
+        value_of(&freed, "refused"),
+        "Disk quota exceeded",
+        "{freed}"
+    );
+    assert_eq!(value_of(&freed, "wrote"), "0", "{freed}");
+    let bound_again = bound_said(
+        site,
+        "the bound set again, and notes filled to it",
+        &format!(
+            "zpool sync {POOL}; systemctl reset-failed {unit}; systemctl restart {unit}; echo \
+             \"restarted=$?\"; {}",
+            filled_by_its_service(DATASETS[1].1),
+            unit = room_unit(POOL),
+        ),
+    );
+    assert_eq!(value_of(&bound_again, "restarted"), "0", "{bound_again}");
+    assert_eq!(bytes_of(&bound_again, "quota"), quota, "{bound_again}");
+    assert_eq!(
+        value_of(&bound_again, "refused"),
+        "Disk quota exceeded",
+        "{bound_again}"
+    );
+}
+
+/// A service that fills its dataset, the breaker: the root's quota taken
+/// away. The claim fails, naming why; the last moment whole, `whole`,
+/// restores ([`the_last_whole_moment_restores`]); then
+/// `notes`' service fills what the snapshots kept, and ZFS takes no
+/// snapshot of any dataset (`out of space`): the newest moment stays
+/// `taken`.
+fn filled_past_the_bound_taken_away(site: &Site, (whole, taken): (&str, &str)) {
+    let broken = site.root(&format!(
+        "zfs set quota=none {POOL}; {}",
+        asked_of_the_bound()
+    ));
+    site.kept("the bound taken away", &broken);
+    assert_eq!(value_of(&broken, "bounded"), "1", "{broken}");
+    the_last_whole_moment_restores(site, whole);
+    let filled = site.root(&filled_by_its_service(DATASETS[1].1));
+    site.kept("notes filled past the bound", &filled);
     assert_eq!(
         value_of(&filled, "refused"),
         "No space left on device",
         "{filled}"
     );
-    let said = snapshotted_now(&site);
+    let said = snapshotted_now(site);
     site.kept("snapshotted with the pool full", &said);
     assert_eq!(value_of(&said, "snapshot"), "failed", "{said}");
     assert!(said.contains("out of space"), "{said}");
+    assert_eq!(newest_moment(site), taken, "{said}");
+}
+
+/// The coordinator's ruling 1 (a) of 2027-01-01: the moment taken at the
+/// bound restores no dataset -- each one's marker was refused, and names
+/// the moment before --, and the last moment whole, `whole`, restores every
+/// one, the bound let go as a person gives the pool room. Pulled by the
+/// hub as the machine started; fetched back by the fetch's own unit, given
+/// it by a drop-in of this start -- the moment at the bound holds what
+/// filled the pool, which its room would not take --, and checked, each
+/// dataset read whole; the keys let go again, the drop-in taken away.
+fn the_last_whole_moment_restores(site: &Site, whole: &str) {
+    let fetch = fetch_unit(POOL);
+    // The fetch is given a moment, its snapshot's name without the prefix.
+    let moment = whole.strip_prefix(SNAPSHOT_PREFIX).unwrap_or(whole);
+    let drop_in = format!("/run/systemd/system/{fetch}.d/atomos-whole.conf");
+    let fetched = site.root(&format!(
+        "mkdir -p {directory} && printf '[Service]\\nExecStart=\\nExecStart={FETCH_PROGRAM} \
+         {POOL} {moment}\\n' > {drop_in} && systemctl daemon-reload && systemctl start {fetch} && \
+         zfs get -H -o value -s local {MOMENT} {POOL}/{STAGING}",
+        directory = drop_in.rsplit_once('/').map_or("", |(at, _)| at),
+    ));
+    assert_eq!(fetched.trim(), whole, "{}", site.held());
+    let said = checked_now(site);
+    site.kept("the last moment whole checked", &said);
+    assert_eq!(value_of(&said, "check"), "passed", "{said}");
     for (name, _) in DATASETS {
-        assert!(
-            said.contains(&format!(
-                "the moment marker of {POOL}/{name} cannot be written"
-            )),
-            "{said}"
-        );
+        assert!(read_whole(&said, name).is_some(), "{name}: {said}");
     }
-    assert_eq!(newest_moment(&site), taken, "{said}");
+    site.root(&format!(
+        "systemctl start {} && rm -f {drop_in} && systemctl daemon-reload",
+        release_unit(POOL)
+    ));
+}
+
+/// What `first`, then the root's quota (`quota=`), what its bound was read
+/// of (`read=`), the claim's answer ([`asked_of_the_bound`]) and the room
+/// unit's own last line say, kept as `title`.
+fn bound_said(site: &Site, title: &str, first: &str) -> String {
+    let said = site.root(&format!(
+        "{first}; echo \"quota=$(zfs get -H -p -o value quota {POOL})\"; echo \
+         \"read=$(zfs get -H -o value {READ} {POOL})\"; {asked}; journalctl --sync; \
+         journalctl -b -q --no-pager -o cat _SYSTEMD_UNIT={unit} | tail -n 1",
+        asked = asked_of_the_bound(),
+        unit = room_unit(POOL),
+    ));
+    site.kept(title, &said);
+    said
+}
+
+/// The value `name` said in `said`, in bytes.
+///
+/// # Panics
+///
+/// Where it is no number.
+fn bytes_of(said: &str, name: &str) -> u64 {
+    value_of(said, name)
+        .parse()
+        .unwrap_or_else(|_| panic!("{name} in bytes: {said}"))
+}
+
+/// What the claim `backup:room/<pool>` asks of [`POOL`], said as
+/// `bounded=<exit>` after the pools' program's own lines.
+fn asked_of_the_bound() -> String {
+    format!(
+        "{} bounded {POOL} 2>&1; echo \"bounded=$?\"",
+        atomos_programs::POOLS.path
+    )
 }
 
 /// What filling the dataset mounted at `path` by its service's account

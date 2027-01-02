@@ -8,11 +8,12 @@
 
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::message::pools::{POOL_SCRUBBED, POOL_SHARE_GIVEN};
+use atomos_journal::message::pools::POOL_SCRUBBED;
 use atomos_pools_model::Machine;
 use atomos_pools_model::acts::upkeep::{self, Room};
 use atomos_pools_model::acts::{Told, properties};
 use atomos_pools_model::headroom::{self, Share};
+use atomos_pools_model::room;
 use atomos_zfs::Zfs;
 use atomos_zfs::dataset::Property;
 
@@ -103,7 +104,8 @@ pub(super) fn kept(
 /// ([`properties::judged`]): its failure mode against `failmode`, each of
 /// `root` of its root dataset, and its headroom against the share of
 /// `share` the machine reads of its members' disks
-/// ([`headroom::share`]): a claim's check.
+/// ([`headroom::share`]), of all the pool's room where a bound answers
+/// less of it ([`room::unbounded`]): a claim's check.
 ///
 /// # Errors
 ///
@@ -127,17 +129,33 @@ pub(super) fn properties(
             .map(|(name, _)| Property::named(name).and_then(|named| dataset.property(named)))
             .collect(),
         headroom: reservation_of(zfs, &headroom::dataset(pool))?,
-        room: dataset.room(),
+        // All the pool's room, where a bound answers less of it.
+        room: dataset
+            .room()
+            .map(|space| room::unbounded(space, read_of(&dataset))),
     };
     told.heard_from(properties::judged(pool, (failmode, root), percent, &read));
     Ok(())
 }
 
+/// What the bound of the pool whose root is `root` was read of
+/// ([`room::READ`]); none where it holds none, or it cannot be read, as
+/// for a pool that is not backed up.
+pub(super) fn read_of(root: &atomos_zfs::dataset::Dataset<'_>) -> Option<room::Read> {
+    recorded_of(root).read()
+}
+
+/// What the root `root` of a backed-up pool records of its bound
+/// ([`room::READ`], [`room::Recorded`]): nothing where it cannot be read.
+pub(super) fn recorded_of(root: &atomos_zfs::dataset::Dataset<'_>) -> room::Recorded {
+    room::Recorded::of(root.user_property(room::READ).ok().flatten().as_deref())
+}
+
 /// Each dataset of `datasets` -- one for each machine a backup hub
 /// receives -- bounded by a quota: its even share of the room the pool
 /// `pool`'s datasets have beside its headroom
-/// ([`atomos_zfs_model::state::Room::beside`],
-/// [`atomos_zfs_model::state::Room::shared`]; Q-454, Q-509), each said.
+/// ([`atomos_pools_model::room::beside`],
+/// [`atomos_pools_model::room::shared`]; Q-454, Q-509), each said.
 ///
 /// # Errors
 ///
@@ -148,11 +166,11 @@ pub(super) fn shared(
     datasets: &[String],
     told: &mut Told,
 ) -> Result<(), String> {
-    let room = zfs.dataset(pool).map_err(|why| said(&why))?.room();
-    let room = roomed(&format!("the pool {pool}"), room)?;
+    let space = zfs.dataset(pool).map_err(|why| said(&why))?.room();
+    let space = roomed(&format!("the pool {pool}"), space)?;
     let kept = reservation_of(zfs, &headroom::dataset(pool))?.unwrap_or(0);
     let parts = u64::try_from(datasets.len()).unwrap_or(u64::MAX);
-    let quota = room.beside(kept).shared(parts);
+    let quota = room::shared(room::beside(space, kept), parts);
     for one in datasets {
         #[expect(
             clippy::disallowed_methods,
@@ -162,14 +180,164 @@ pub(super) fn shared(
         zfs.dataset(one)
             .and_then(|dataset| dataset.set("quota", &quota.to_string()))
             .map_err(|why| said(&why))?;
-        told.say(
-            Priority::Info,
-            &POOL_SHARE_GIVEN,
-            format!(
-                "{one} is received below a quota of {quota} bytes, its share of the pool {pool}"
-            ),
-        );
+        told.heard_from(room::given(pool, one, quota));
     }
+    Ok(())
+}
+
+/// The datasets of the backed-up pool `pool` bounded together by a quota
+/// of its root, of all its room less what its backup's snapshots keep
+/// beside them ([`room::bound`]), as a start finds it ([`room::found`]).
+/// Where it stands -- the quota the one recorded ([`room::READ`]), the
+/// pool's size what it was as the room was read -- it is kept as it is: so
+/// a pool at its bound keeps it across a start. Where the quota is not the
+/// one recorded, a person's act, nothing is set: said, with the command
+/// that bounds it again, and the unit failed. Where it is not applied yet
+/// -- no record, one pending, a bound left short, a size changed -- it is
+/// applied, in the order [`room::APPLYING`] gives: the record marked
+/// pending, the root's quota let go, so that ZFS answers all of the pool's
+/// room -- it answers a root's room as its quota wherever that is less
+/// (`dsl_dir_space_available()`), and a pool grown since has more --, the
+/// room read, the quota set, and what it was read of recorded; where the
+/// room cannot be read, the quota it had set again, and where a setting
+/// fails, the record left pending, for the next start to apply. Asked at
+/// every start before the local filesystems are reached, so before any
+/// service writes to the pool; where the pool has no room for the bound,
+/// its datasets bounded at what they hold, said, and the unit failed.
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "applied configuration: the pool's bound applied where it is not yet -- the backup \
+              configured, a bound left short, the pool's size changed -- and recorded on its \
+              root; a quota not the one recorded is a person's, said and never set, and a \
+              start whose bound stands sets nothing (the coordinator's ruling of 2027-01-01 \
+              23:27)"
+)]
+pub(super) fn bound(zfs: &Zfs, pool: &str, told: &mut Told) -> Result<(), String> {
+    let size = sized(pool, zfs.pool(pool).map_err(|why| said(&why))?.size())?;
+    let (quota, recorded, _) = bound_of(zfs, pool).map_err(|why| said(&why))?;
+    match room::found(quota, recorded, size) {
+        room::Found::Stands => {
+            told.heard_from(room::standing(pool, quota));
+            return Ok(());
+        }
+        room::Found::Departed { recorded } => {
+            told.heard_from(room::departed(pool, quota, recorded));
+            return Ok(());
+        }
+        room::Found::NotApplied => {}
+    }
+    let mut root = zfs.dataset(pool).map_err(|why| said(&why))?;
+    let (mut decided, mut put, mut kept) = (None, Ok(()), Ok(()));
+    // What is set, and what is said of it, the model decides
+    // ([`room::decided`], [`room::quota_of`], [`room::bounded`]): the quota
+    // it had put back where the room could not be read.
+    for write in room::APPLYING {
+        match write {
+            room::Write::Mark => root
+                .set(room::READ, room::PENDING)
+                .map_err(|why| said(&why))?,
+            room::Write::LetGo => {
+                root.set("quota", "none").map_err(|why| said(&why))?;
+                // Opened again: a dataset's properties are read as it is
+                // opened.
+                root = zfs.dataset(pool).map_err(|why| said(&why))?;
+                decided = room::decided(root.room(), size);
+            }
+            room::Write::Set => {
+                put = room::quota_of(decided, quota).map_or(Ok(()), |bytes| {
+                    root.set("quota", &bytes.to_string())
+                        .map_err(|why| said(&why))
+                });
+            }
+            room::Write::Record => {
+                kept = match (&put, decided) {
+                    (Ok(()), Some((_, read))) => {
+                        root.set(room::READ, &read.text()).map_err(|why| said(&why))
+                    }
+                    _ => Ok(()),
+                };
+            }
+            // No part of a bound applied ([`room::RELEASING`]'s).
+            room::Write::Strike => {}
+        }
+    }
+    told.heard_from(room::bounded(pool, decided, quota, (put, kept)));
+    Ok(())
+}
+
+/// The bound of the backed-up pool `pool` read back and judged
+/// ([`room::judged`]): its root's quota, what the bound was read of, the
+/// pool's size, and its root's room with that quota in force -- read once
+/// more where ZFS answers less than the quota, after the pool synced past
+/// the frees it deferred, as a pool just emptied holds the room it frees
+/// for two transaction groups ([`Zfs::settled`]): a claim's check.
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it.
+pub(super) fn bounded(zfs: &Zfs, pool: &str, told: &mut Told) -> Result<(), String> {
+    let size = sized(pool, zfs.pool(pool).map_err(|why| said(&why))?.size())?;
+    let read = || bound_of(zfs, pool);
+    let beside = |(quota, was, space): Bounded| match space {
+        Some(space) if quota > 0 && room::whole(space) < quota => Err(atomos_zfs::Error::Room {
+            doing: format!("reading the room of the pool {pool} beside its bound"),
+            said: format!("{} bytes of {quota}", room::whole(space)),
+        }),
+        _ => Ok((quota, was, space)),
+    };
+    let (quota, was, space) = match zfs.settled(pool, || read().and_then(beside)) {
+        Ok(read) => read,
+        // Less than its bound once the frees are free too: judged so.
+        Err(atomos_zfs::Error::Room { .. }) => read().map_err(|why| said(&why))?,
+        Err(why) => return Err(said(&why)),
+    };
+    let space = roomed(&format!("the pool {pool}"), space)?;
+    told.heard_from(room::judged(pool, quota, was.read(), (size, space)));
+    Ok(())
+}
+
+/// What the bound of a pool is read as ([`bound_of`]): its root's quota,
+/// what it records of its bound and its root's room.
+type Bounded = (u64, room::Recorded, Option<atomos_zfs_model::state::Room>);
+
+/// The quota of the pool `pool`'s root, nought for none; what its bound was
+/// read of, none where the root holds no reading ([`room::READ`]); and its
+/// root's room, none where it cannot be read as numbers.
+///
+/// # Errors
+///
+/// Why ZFS could not be asked.
+fn bound_of(zfs: &Zfs, pool: &str) -> Result<Bounded, atomos_zfs::Error> {
+    let root = zfs.dataset(pool)?;
+    let quota = root
+        .property(Property::Quota)
+        .and_then(|bytes| bytes.parse().ok())
+        .unwrap_or(0);
+    let read = root.user_property(room::READ)?;
+    Ok((quota, room::Recorded::of(read.as_deref()), root.room()))
+}
+
+/// The part `part` a backup hub receives of one machine judged against the
+/// room of the hub's pool `pool` ([`room::within`]): its quota, and the
+/// pool's root's room -- a claim's check.
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it.
+pub(super) fn within(zfs: &Zfs, (pool, part): (&str, &str), told: &mut Told) -> Result<(), String> {
+    let space = zfs.dataset(pool).map_err(|why| said(&why))?.room();
+    let space = roomed(&format!("the pool {pool}"), space)?;
+    let quota = zfs
+        .dataset(part)
+        .map_err(|why| said(&why))?
+        .property(Property::Quota)
+        .and_then(|bytes| bytes.parse().ok())
+        .unwrap_or(0);
+    told.heard_from(room::within(pool, part, quota, space));
     Ok(())
 }
 
@@ -254,20 +422,52 @@ pub(super) fn checked(zfs: &Zfs, pool: &str, told: &mut Told) -> Result<(), Stri
 
 /// How full the datasets of the pool `pool` are, read of its root
 /// dataset beside what its headroom keeps -- nothing where it has none --,
-/// checked against `full` per cent.
+/// checked against `full` per cent. Of a pool its backup bounds -- `written`
+/// names its datasets and what writes each, and its root holds the bound
+/// ([`room::READ`], a quota) --, how full they are of the bound, the one
+/// that holds the most named ([`room::nearing`]).
 ///
 /// # Errors
 ///
 /// What is said at the journal's error level, the unit failed with it.
-pub(super) fn watched(zfs: &Zfs, (pool, full): (&str, u64), told: &mut Told) -> Result<(), String> {
-    let room = zfs.dataset(pool).map_err(|why| said(&why))?.room();
-    let room = roomed(&format!("the pool {pool}"), room)?;
+pub(super) fn watched(
+    zfs: &Zfs,
+    (pool, full): (&str, u64),
+    written: &[(String, Option<String>)],
+    told: &mut Told,
+) -> Result<(), String> {
+    let root = zfs.dataset(pool).map_err(|why| said(&why))?;
+    let pooled = roomed(&format!("the pool {pool}"), root.room())?;
     // Its reservation, not its use: an empty dataset uses a few blocks of
     // its own once its reservation is let go, which it keeps for nobody.
     let kept = reservation_of(zfs, &headroom::dataset(pool))
         .map_err(|why| format!("{why}: the pool is not watched"))?
         .unwrap_or(0);
-    told.heard_from(upkeep::watched(pool, (room, kept), full));
+    let quota = root
+        .property(Property::Quota)
+        .and_then(|bytes| bytes.parse().ok())
+        .unwrap_or(0);
+    if written.is_empty() || quota == 0 || read_of(&root).is_none() {
+        told.heard_from(upkeep::watched(pool, (pooled, kept), full));
+        return Ok(());
+    }
+    let mut read = Vec::new();
+    for (dataset, writer) in written {
+        let one = zfs.dataset(dataset).map_err(|why| said(&why))?;
+        let held = roomed(&format!("the dataset {dataset}"), one.room())?;
+        read.push(room::Fullest {
+            dataset: dataset.clone(),
+            writer: writer.clone(),
+            used: held.used,
+        });
+    }
+    let fullest = room::fullest(read);
+    told.heard_from(room::nearing(
+        pool,
+        (quota, pooled, kept),
+        full,
+        fullest.as_ref(),
+    ));
     Ok(())
 }
 

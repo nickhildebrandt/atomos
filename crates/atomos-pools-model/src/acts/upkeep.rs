@@ -4,13 +4,12 @@
 //! dataset of the state pool keeps, the trim of the disks ZFS can write to
 //! and the health of a pool's devices -- read from the pool's state, the
 //! one reading of it ([`atomos_zfs_model::state`]) -- and how full its
-//! datasets may get beside its headroom ([`atomos_zfs_model::state::Room`],
+//! datasets may get beside its headroom ([`crate::room`],
 //! Q-509).
 
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
-    POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED, POOL_ROOM_READ,
-    POOL_ROOM_UNREAD,
+    POOL_DISK_NOT_WRITABLE, POOL_FULL, POOL_HEALTHY, POOL_NOT_TRIMMED, POOL_ROOM_UNREAD,
 };
 use atomos_zfs_model::state::{self, Device, Health, PoolState};
 
@@ -257,7 +256,7 @@ fn troubled(device: &Device) -> String {
 /// What the watch over the pool `pool`'s room says, `room` its root
 /// dataset's and `headroom` the bytes its headroom keeps (Q-509): how full
 /// its datasets are of what is left beside the headroom
-/// ([`state::Room::beside`], [`state::Room::percent`]) -- at the warning
+/// ([`crate::room::beside`], [`crate::room::percent`]) -- at the warning
 /// level, and the watch failed, from `full` per cent on, naming what gives
 /// room at once: the headroom's reservation let go, which deleting files
 /// does not where a snapshot holds them; a room of nothing, which ZFS never
@@ -265,7 +264,7 @@ fn troubled(device: &Device) -> String {
 #[must_use]
 pub fn watched(pool: &str, (room, headroom): (state::Room, u64), full: u64) -> Told {
     let mut told = Told::default();
-    let Some(percent) = room.beside(headroom).percent() else {
+    let Some(percent) = crate::room::percent(crate::room::beside(room, headroom)) else {
         told.fail(
             &POOL_ROOM_UNREAD,
             format!(
@@ -277,7 +276,7 @@ pub fn watched(pool: &str, (room, headroom): (state::Room, u64), full: u64) -> T
     };
     let line = format!("the pool {pool} is {percent} % full");
     if percent < full {
-        told.say(Priority::Info, &POOL_ROOM_READ, line);
+        crate::journal::room_read(&mut told, line);
         return told;
     }
     let first = format!(

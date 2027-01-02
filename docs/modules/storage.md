@@ -773,16 +773,22 @@ and no other dataset is given.
   tenth, or more, is turned away, as a written `survives` is. `validate`
   plans the state pool's least member with the most a medium asks
   (`Config::least_member`).
-- **The room watch** judges how full the datasets are of what the
-  headroom leaves them (`atomos_zfs_model::state::Room::beside`): nine
-  tenths of that. Its warning names, where deleting a file frees nothing
-  a snapshot holds, first the oldest snapshots its backup already sent,
-  to destroy, and more disks; and only last, as a weakening a person takes
-  on, the headroom let go -- `zfs set refreservation=none
-  <pool>/atomos-headroom` and the bytes it gives -- with the command that
-  gives it back, `zfs set refreservation=<bytes> <pool>/atomos-headroom`;
-  `storage:properties` fails while it is let go. atomos destroys nothing
-  by itself.
+- **The room watch** judges how full the datasets are of what the headroom
+  leaves them (`atomos_pools_model::room::beside`): nine tenths of that.
+  Its warning names, where deleting a file frees nothing a snapshot holds,
+  first the oldest snapshots its backup already sent, to destroy, and more
+  disks; and only last, as a weakening a person takes on, the headroom let
+  go -- `zfs set refreservation=none <pool>/atomos-headroom` and the bytes
+  it gives -- with the command that gives it back, `zfs set
+  refreservation=<bytes> <pool>/atomos-headroom`; `storage:properties`
+  fails while it is let go. atomos destroys nothing by itself. Of a pool
+  its backup bounds ([backup](backup.md)), the storage module tells the
+  import so (`bounded`) and the watch each dataset and the unit that writes
+  it: the watch then judges them against what the bound leaves them, and
+  its warning names the dataset that holds the most and its unit
+  (`pool-nearly-bound`), as at the bound the backup's snapshot of that
+  moment restores none of them. The import of a pool not so told lets go a
+  bound the backup set on it (`pool-unbound`).
 
 ### Each pool by its role, in every state
 

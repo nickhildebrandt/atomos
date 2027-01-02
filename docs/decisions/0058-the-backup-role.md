@@ -18,7 +18,10 @@ receivers' holds; 2026-12-30: an order carried out dataset by dataset,
 what the check reads beside file data, its bound, the marker's threat
 model); D-20261227-1930 and D-20261227-2253 (the owner, 2026-12-27:
 where a majority of the sites remains the system heals itself; nothing on
-ordinary storage starts elsewhere by itself after an unplanned failure) ·
+ordinary storage starts elsewhere by itself after an unplanned failure);
+poolkeepsroom (2027-01-01: one quota on the pool's root keeps the
+backup's room; the hub holds an earlier generation for the administrator's
+act, D-20261231-1241-2) ·
 **Superseded in part by:** Q-454 (2026-12-14): restic is
 dropped; backups are ZFS raw sends pulled by the hub, which holds no key,
 with no stream validator of atomos's own -- every part below that rests on
@@ -182,8 +185,10 @@ restic is marked so
 >   carries no marker and its restore is refused alone, said the day it is
 >   taken. It cannot fill the pool: see the next point. It can read the
 >   marker, which says only the moment.
-> - **Each dataset backed up is bounded by a quota that leaves the pool a
->   headroom** (finding 1, the coordinator's ruling (i) of 12:35). A pool
+> - *(Superseded 2027-01-01, poolkeepsroom: one quota on the pool's root in
+>   its place; see the amendment below.)* **Each dataset backed up is
+>   bounded by a quota that leaves the pool a headroom** (finding 1, the
+>   coordinator's ruling (i) of 12:35). A pool
 >   filled whole holds back every dataset: ZFS then takes no snapshot at
 >   all (`out of space`) and no marker can be written. A `refreservation`
 >   on each dataset does not prevent it (measured in a guest at 128 KiB and
@@ -214,6 +219,121 @@ restic is marked so
 >     dataset is bounded by what it holds, said at the warning level.
 >   The claim `backup:headroom/<pool>` holds each quota at or below the
 >   pool's size less the headroom.
+
+> **Amended 2027-01-01** (poolkeepsroom; archreview-r176-4, open-reds row
+> 180; the coordinator's D-20261231-1241-2; [measurement
+> 0601](../measurements/0601-the-room-a-filled-pool-leaves-the-backup.md)):
+> - **One quota on the pool's root keeps the backup's room, at every
+>   moment.** The quota per dataset of 2026-12-30 was set once at the
+>   start, from what the pool then had free, so it went stale both ways:
+>   after the other datasets grew it no longer left the headroom, and
+>   after they shrank it refused a write the pool had room for. ZFS
+>   refuses a quota below a dataset's reservation, which the journal's
+>   dataset met on every pool near full, and the claim held only each
+>   quota's number. In its place the pool's root carries one quota, its
+>   whole room less `FOR_SNAPSHOTS` (64 MiB, the headroom measured on
+>   2026-12-30). ZFS counts every dataset below the root against it at
+>   every write, so no dataset, however the others grew, takes the room
+>   the snapshots' transaction needs.
+> - **Applied once, kept while it stands, a person's quota left** (the
+>   coordinator's ruling of 2027-01-01 23:27, on the owner's
+>   D-20261223-0423-2). `atomos-backup-room-<pool>.service` runs at every
+>   start once the pool is imported, before its kept datasets' room is
+>   reserved and the local file systems are reached. The root records the
+>   bound its backup applied and what it was read of (`atomos:room`), as
+>   ZFS answers the root's room as the quota while the quota binds. Where
+>   the quota is the one recorded and the pool's size what it was, the
+>   bound stands. Where the quota is not the one recorded, that is a
+>   person's act: nothing is set, it is said with the command that bounds
+>   the pool again -- `zfs set quota=` the one recorded, or, where ZFS
+>   refuses it as the datasets hold more, `zfs set atomos:room=none` and
+>   the unit started again -- (`pool-not-bound`), and the unit fails.
+>   Where the bound is not applied yet -- the first start, a start cut
+>   while it was applied or let go, a bound left short, a disk added,
+>   grown or taken away -- it is applied once: the record marked pending
+>   first, the quota let go, the room read, the quota set, the record
+>   written last, so that a start cut between any two reads as not applied
+>   yet, never as a person's act. A pool at its bound so keeps it across a
+>   start: its datasets hold a little more than the quota once filled (117
+>   KB after the fill, 486 KB with the snapshots, measured), and ZFS
+>   refuses a quota below what is held. Where the room cannot be read, the
+>   quota it had is set again; where a setting fails, the record stays
+>   pending, for the next start to apply. A pool with less than
+>   `FOR_SNAPSHOTS` free is bounded at what its datasets hold, said at the
+>   warning level, and the unit fails; the next start applies the bound in
+>   full once the room is there. Its class, under C-STATE-1, is an applied
+>   configuration, which no update starts.
+> - **A reservation does not keep it** (the brief's first branch, Q-509's
+>   headroom enlarged, not taken). Measured in a guest on 2027-01-01: with
+>   64 MiB more reserved beside the headroom's, a service that filled the
+>   pool left every snapshot refused (`out of space`), the backup's and a
+>   bare one; with the root's quota the fill was refused at the bound
+>   (`Disk quota exceeded`), 66.6 MB stayed beside it, and the snapshot
+>   was taken. A reservation is counted in its parent's used bytes, which
+>   the snapshot's space check holds against the pool's size.
+> - **At the bound every dataset is full** -- a departure from the point
+>   above, ruled (a) by the coordinator on 2027-01-01 (ruling 1 on
+>   poolkeepsroom's review): the snapshot of every dataset is still taken
+>   at one moment, but no moment marker can be written, so that moment
+>   restores no dataset, each held back from a restore and said at the
+>   error level, and every moment before stays whole. That one service
+>   filling its dataset holds back its own marker alone is lost: ZFS has no
+>   way to bound one dataset against what the others hold, and the quota
+>   per dataset that tried held it only until another grew. The datasets
+>   with a reservation of their own, the journal's among them, write on
+>   within it. So the pool's room watch speaks well before the bound: from
+>   the share it warns from (nine tenths) of what the bound leaves the
+>   datasets, it fails naming the dataset that holds the most and the unit
+>   that writes it (`pool-nearly-bound`); and the QEMU test restores the
+>   last moment whole once a pool reached its bound.
+> - **A full pool is a pool at a quota** (decisions-r97 R97-1): every
+>   write past a dataset's own reservation meets `EDQUOT`, not `ENOSPC`,
+>   so that on OpenZFS 2.4.5 a program writing through a shared mapping --
+>   journald's files -- is told pages written that are not
+>   (openzfs/zfs#19915) and its writeback may stall the whole machine
+>   (#19737), which the reserve and the full-pool warning of
+>   D-20270101-1108 do not hold; 05-zfsmmaptest measures it, and whether
+>   the root's quota stands is the coordinator's ruling on decisions-r97
+>   N2.
+> - **A pool backed up no more lets the bound go.** Its import, told
+>   whether its backup bounds it, lets go the quota the backup recorded
+>   (`atomos:room` on the root) where it does not, the record marked
+>   pending first and struck last (`pool-unbound`), so that a start cut in
+>   between lets it go again, or applies it where the pool is backed up
+>   again, never a person's act; a quota with no record, or another than
+>   the one recorded, is a person's, and stays.
+> - **One reckoning.** A pool's room, its share, its per cent, the bound
+>   and the judgement of a hub's shares are reckoned in
+>   `atomos_pools_model::room` alone; the hub's shares and their claim
+>   (`atomos-pools within`), the pools' upkeep, the headroom's claim and
+>   the bound ask it.
+> - **The claim** `backup:room/<pool>` (in place of
+>   `backup:headroom/<pool>`) judges what the pool holds free for the
+>   backup while a dataset is filled to its end: the room the bound was
+>   read of less the quota at least `FOR_SNAPSHOTS`, the pool's size not
+>   less than it was then, and ZFS answering at least the quota once its
+>   deferred frees are free. Its breaker lets the quota go; the QEMU test
+>   breaks each of the brief's three cases besides, and sets the quota at
+>   all of the room. The claim judges the quota against the room read as
+>   the bound was set, which the same act wrote, not the room itself --
+>   ZFS answers the root's room as the quota while it binds --, so a pool
+>   that lost room with its size unchanged is not seen by it: the QEMU
+>   case, which fills a dataset to its end and takes the snapshot, proves
+>   the room, not the claim (the coordinator's ruling 2 (a) of
+>   2027-01-01, on the brief's item 3's "not a quota's number").
+> - **The hub lets no earlier generation go by its age**
+>   (D-20261231-1241-2), in the one form madeonce keeps a broken chain's:
+>   the pull holds the last whole snapshot of a generation a later stream
+>   left unsealed -- as a captured machine's stream can -- under the same
+>   hold (`atomos-broken-chain`) before it lets its own hold go, and the
+>   thinning thins nothing of a generation a snapshot of which carries it,
+>   said at the warning level at every thinning, until a person's act lets
+>   it go (05-hubholdact builds the signed act that releases the hold).
+> - **Room freed within a boot is written again at once** (archreview-r183
+>   R183-5 (a)). The boot quotas per dataset are gone; the one bound of
+>   the root counts every dataset together, so what the hub's thinning, a
+>   person or a service frees in one, any may write again without a start
+>   -- a pool bounded short at a start, at what its datasets held, too.
 
 ## Context
 

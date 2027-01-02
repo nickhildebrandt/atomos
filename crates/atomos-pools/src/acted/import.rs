@@ -30,6 +30,7 @@ use atomos_pools_model::acts::Told;
 use atomos_pools_model::acts::import::{Next, Watch, claimed, foreign, unwell};
 use atomos_pools_model::datasets::{Named, PROPERTY, Record, Stage};
 use atomos_pools_model::headroom::{self, Share};
+use atomos_pools_model::room;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::time::Timespec;
@@ -59,7 +60,8 @@ type Imported<'a> = (
 /// disk anybody can take out, its root dataset given `root`'s properties
 /// and each of `plain` given to it as its record says -- those of `apart`
 /// made apart ([`Made::Apart`]), each of `things` planned with its dataset
-/// -- and its headroom, of `share`, where the record plans it or had it.
+/// -- and its headroom, of `share`, where the record plans it or had it; a
+/// bound its backup set let go where `backed_up` is not.
 ///
 /// # Errors
 ///
@@ -67,7 +69,7 @@ type Imported<'a> = (
 pub(super) fn imported(
     zfs: &Zfs,
     machine: &Machine,
-    (pool, external, share): (&str, bool, Share),
+    (pool, external, share, backed_up): (&str, bool, Share, bool),
     (root, (plain, apart), things): Imported<'_>,
     told: &mut Told,
 ) -> Result<(), String> {
@@ -97,6 +99,7 @@ pub(super) fn imported(
         )]
         dataset.set(name, value).map_err(|why| said(&why))?;
     }
+    released(&dataset, (pool, backed_up), told)?;
     // The headroom given as every dataset is, where the record names it:
     // made where it plans it, said where it was made and is gone. Its
     // share of the room the datasets have as it is made.
@@ -114,7 +117,8 @@ pub(super) fn imported(
         let space = dataset.room().ok_or_else(|| {
             format!("the room of the pool {pool} cannot be read: its headroom is not made")
         })?;
-        Some((headroom.as_str(), headroom::made(space, percent)))
+        let read = super::upkeep::read_of(&dataset);
+        Some((headroom.as_str(), headroom::made((space, read), percent)))
     } else {
         None
     };
@@ -122,6 +126,51 @@ pub(super) fn imported(
     if let (Some(Stage::Planned), Some((_, Made::Refreservation(bytes)))) = (planned, made) {
         reserved(zfs, &headroom, bytes)?;
     }
+    Ok(())
+}
+
+/// The bound the backup set on the root `root` of the pool `pool` let go
+/// where the pool is backed up no more (`backed_up` false), as
+/// [`room::released`] decides, in the order [`room::RELEASING`] gives: the
+/// record marked pending ([`room::PENDING`]), its quota let go, and the
+/// record struck ([`room::STRUCK`]), so that a start cut between them lets
+/// it go again, or applies it where the pool is backed up again; said.
+/// Nothing for a pool backed up, whose bound its own unit keeps, nor for a
+/// root that records nothing or holds a quota not the one recorded, a
+/// person's.
+///
+/// # Errors
+///
+/// What is said at the journal's error level: a setting ZFS refused.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "applied configuration: the backup's bound let go once, as the configuration \
+              backs the pool up no more, recorded by the reading struck on its root"
+)]
+fn released(
+    root: &atomos_zfs::dataset::Dataset<'_>,
+    (pool, backed_up): (&str, bool),
+    told: &mut Told,
+) -> Result<(), String> {
+    let quota = root
+        .property(Property::Quota)
+        .and_then(|bytes| bytes.parse().ok())
+        .unwrap_or(0);
+    let recorded = super::upkeep::recorded_of(root);
+    let Some(said_so) = room::released(pool, backed_up, quota, recorded) else {
+        return Ok(());
+    };
+    for write in room::RELEASING {
+        match write {
+            room::Write::Mark => root.set(room::READ, room::PENDING),
+            room::Write::LetGo => root.set("quota", "none"),
+            room::Write::Strike => root.set(room::READ, room::STRUCK),
+            // No part of a bound let go ([`room::APPLYING`]'s).
+            room::Write::Set | room::Write::Record => Ok(()),
+        }
+        .map_err(|why| said(&why))?;
+    }
+    told.heard_from(said_so);
     Ok(())
 }
 

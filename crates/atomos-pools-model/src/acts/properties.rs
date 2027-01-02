@@ -75,7 +75,7 @@ pub fn judged(pool: &str, (failmode, root): (&str, &[Property]), percent: u8, re
     }
     let headroom = match (read.headroom, read.room) {
         (Some(kept), Some(space)) => {
-            let whole = space.whole();
+            let whole = crate::room::whole(space);
             let share = atomos_hardware::headroom::bytes(whole, percent);
             if kept.abs_diff(share) > whole / 100 {
                 departed(

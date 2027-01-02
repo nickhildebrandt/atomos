@@ -1566,6 +1566,25 @@ impl<'a> Kept<'a> {
         }
     }
 
+    /// The unit that writes its dataset: journald, its namespace of the
+    /// diagnostic record, k3s, the unit of the machine's service that keeps
+    /// state there where it has one, and the project's service's own (the
+    /// coordinator's ruling 1 (a) of 2027-01-01: the watch over a
+    /// backed-up pool's room names it).
+    #[must_use]
+    pub fn writer(self) -> Option<String> {
+        match self {
+            Self::Journal => Some("systemd-journald.service".to_owned()),
+            Self::Record => Some(format!(
+                "systemd-journald@{}.service",
+                super::journal::RECORD
+            )),
+            Self::Cluster(_) => Some("k3s.service".to_owned()),
+            Self::Place(place) => place.unit.map(str::to_owned),
+            Self::Service(name) => Some(format!("{name}.service")),
+        }
+    }
+
     /// Whether the backup sends its dataset to the hub
     /// ([`super::Config::backed_up`]; the coordinator's K7 (a),
     /// D-20261230-0806-14). Decided here by its kind alone, so that a kind
@@ -1763,6 +1782,31 @@ impl super::Config {
             .filter(|one| one.encrypted == Some(Key::Pool))
             .map(|one| one.name)
             .collect()
+    }
+
+    /// Each dataset of the pool `pool`, as ZFS names it, in the order
+    /// [`Self::datasets`] gives them, and the unit that writes it
+    /// ([`Kept::writer`]): none for one the configuration declares, which
+    /// holds people's files. What the watch over a backed-up pool's room
+    /// names of the one that holds the most (the coordinator's ruling 1 (a)
+    /// of 2027-01-01).
+    #[must_use]
+    pub fn written(&self, pool: &str) -> Vec<(String, Option<String>)> {
+        self.datasets_by_kind()
+            .into_iter()
+            .filter(|(_, one)| one.pool.name.value == pool)
+            .map(|(kept, one)| (format!("{pool}/{}", one.name), kept.and_then(Kept::writer)))
+            .collect()
+    }
+
+    /// Whether this machine's pools are backed up to a hub, their datasets
+    /// bounded together beside the room of the backup's snapshots
+    /// (decision 0058 as amended 2027-01-01): every pool of a machine whose
+    /// backup names its hub.
+    #[must_use]
+    pub fn bounds_its_pools(&self) -> bool {
+        self.backup_carried()
+            .is_some_and(|backup| backup.to.is_some())
     }
 
     /// The pool whose early key opens the datasets needed before the vault

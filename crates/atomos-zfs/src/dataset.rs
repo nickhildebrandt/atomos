@@ -51,6 +51,8 @@ pub enum Property {
     Refreservation,
     /// `reservation`, in bytes, `0` for none, `ZFS_PROP_RESERVATION`.
     Reservation,
+    /// `quota`, in bytes, `0` for none, `ZFS_PROP_QUOTA`.
+    Quota,
     /// `compression`, by its name, `ZFS_PROP_COMPRESSION`.
     Compression,
     /// `atime`, `on` or `off`, `ZFS_PROP_ATIME`.
@@ -103,6 +105,7 @@ impl Property {
             Self::ResumeToken => ffi::ZFS_PROP_RECEIVE_RESUME_TOKEN,
             Self::Refreservation => ffi::ZFS_PROP_REFRESERVATION,
             Self::Reservation => ffi::ZFS_PROP_RESERVATION,
+            Self::Quota => ffi::ZFS_PROP_QUOTA,
             Self::Compression => ffi::ZFS_PROP_COMPRESSION,
             Self::Atime => ffi::ZFS_PROP_ATIME,
             Self::Xattr => ffi::ZFS_PROP_XATTR,
@@ -131,6 +134,7 @@ impl Property {
             "available" => Self::Available,
             "refreservation" => Self::Refreservation,
             "reservation" => Self::Reservation,
+            "quota" => Self::Quota,
             "compression" => Self::Compression,
             "atime" => Self::Atime,
             "xattr" => Self::Xattr,
@@ -313,6 +317,7 @@ mod tests {
             ("available", ffi::ZFS_PROP_AVAILABLE),
             ("refreservation", ffi::ZFS_PROP_REFRESERVATION),
             ("reservation", ffi::ZFS_PROP_RESERVATION),
+            ("quota", ffi::ZFS_PROP_QUOTA),
             ("compression", ffi::ZFS_PROP_COMPRESSION),
             ("atime", ffi::ZFS_PROP_ATIME),
             ("xattr", ffi::ZFS_PROP_XATTR),
@@ -328,6 +333,6 @@ mod tests {
                 "{name}"
             );
         }
-        assert_eq!(Property::named("quota"), None);
+        assert_eq!(Property::named("refquota"), None);
     }
 }

@@ -1095,7 +1095,7 @@ pub const POOLS: Program = Program {
     opens_beneath: false,
     session: None,
     acts: &[Act::SelfHealing],
-    changes: &[Change::Debt],
+    changes: &[Change::AppliedConfiguration, Change::Debt],
 };
 
 /// `atomos-portal`, built by `crates/atomos-portal`.

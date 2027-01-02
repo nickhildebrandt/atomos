@@ -725,25 +725,13 @@ case $role in
             made "$pool/atomos-restore" -o canmount=off -o mountpoint=none -o volmode=none
             # Made before it had one, or changed since: set at every start.
             zfs set volmode=none "$pool/atomos-restore"
-            # Each dataset backed up bounded by a quota: what it holds and
-            # what the pool has free but the headroom, so that a service
-            # that fills its dataset leaves the pool room for the snapshot
-            # and the other datasets' markers. Set at every start: it
-            # follows the pool's size, a disk added to it too.
-            available=$(zfs get -H -p -o value available "$pool")
-            room=$(( available > 67108864 ? available - 67108864 : 0 ))
-            [ "$room" -gt 0 ] || echo "<4>$pool has $available bytes free, less than the headroom of 67108864 bytes its backup keeps: each dataset backed up is bounded by what it holds"
             while read -r name _ _; do
                 case $name in '#'*|'') continue ;; esac
                 # Local and descendent: ZFS holds a snapshot's powers to
                 # those its dataset grants its descendents.
                 zfs allow -u atomos-backup hold,release,send:encrypted "$pool/$name"
                 zfs allow -u atomos-snapshot bookmark,destroy,mount,snapshot,userprop "$pool/$name"
-                quota=$(( $(zfs get -H -p -o value used "$pool/$name") + room ))
-                said=$(zfs set "quota=$quota" "$pool/$name" 2>&1) ||
-                    echo "<4>$pool/$name is bounded by no new quota: $said"
             done < "/etc/atomos/backup/datasets/$pool"
-            echo "each dataset of $pool backed up is bounded by a quota $room bytes above what it holds"
             zfs allow -u atomos-restore create,destroy,mount,receive:append,userprop "$pool/atomos-restore"
             echo "the backup's accounts hold their powers over $pool"
         done ;;
@@ -1146,6 +1134,16 @@ for dataset in $sent; do
         zfs list -H -o name,userrefs -t snapshot -r "$parent" |
         while read -r held count; do
             [ "$held" != "$here" ] && [ "$count" -gt 0 ] || continue
+            # The last whole snapshot of a generation a later stream left no
+            # whole backup -- unsealed, or with what a pull refused in it --,
+            # which no pull goes on in: held for a person as a broken
+            # chain's is, before the pull's own hold is let go, so that a
+            # pull cut short in between leaves it held.
+            if zfs holds -H "$held" | cut -f2 | grep -qx atomos-newest &&
+                ! whole "${held%@*}" && ! broken "$held"; then
+                zfs hold atomos-broken-chain "$held"
+                echo "<3>${held%@*}, an earlier generation of what $machine sent, which a later stream left no whole backup, is kept whole: the chain broke after ${held#*@}: nothing of it is thinned until a person lets it age out, releasing the hold atomos-broken-chain of $held"
+            fi
             zfs release atomos-newest "$held" >/dev/null 2>&1 || true
         done
         have=$guid
@@ -1700,9 +1698,9 @@ destroy() {
 # What a pull refused, whatever the time: every descendant below a
 # generation, and a volume or a dataset in the clear in a generation's
 # place, taken away -- never a generation's history for a property a later
-# stream could change, which is said, never pulled onto, and aged out by
-# the time with the rest. One that cannot be taken away now is said, and
-# the next is.
+# stream could change, which is said, never pulled onto, and kept whole
+# while the pull's hold of its last whole snapshot stands. One that cannot
+# be taken away now is said, and the next is.
 gone() {
     if said=$(destroy -r "$1" 2>&1); then
         echo "<4>$1, $2, is taken away"
@@ -1738,7 +1736,7 @@ EOF
                 gone "$refused" "which a pull received and refused as no backup"
                 continue
             elif ! sealed "$refused"; then
-                echo "<4>$refused is not sealed: never pulled onto, aged out with the rest, and the pull goes on in a generation of its own"
+                echo "<4>$refused is not sealed: never pulled onto, and the pull goes on in a generation of its own, holding its last whole snapshot for a person where it had one"
             fi
             snapshots=$(zfs list -H -o name -t snapshot -d 1 "$refused")
             while IFS= read -r one; do
@@ -1772,7 +1770,7 @@ EOF
             [ -n "$generation" ] && [ "$generation" != "$parent" ] || continue
             snapshots=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation")
             newest=$(printf '%s\n' "$snapshots" | tail -n 1)
-            if [ -n "$newest" ] && broken "$newest"; then
+            if [ -n "$(undecided "$generation")" ]; then
                 echo "<4>$generation is kept whole: the chain broke after it, and no person has decided the break: nothing of it is thinned"
                 continue
             fi
