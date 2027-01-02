@@ -1617,23 +1617,22 @@ decision of 2026-12-24).
 Every row says how a second implementation is caught, by one of four
 ways, and the rule refuses a row that names none:
 
-- **A library is its owner's, by construction.** `cargo xtask format`
-  writes each library's entry into `deny.toml`'s `[bans] deny` beside the
-  owner table's (§7a rule 17), so that cargo-deny refuses the library over
-  the resolved graph, however it is named or imported -- Bazel's
-  `visibility`, as Cargo has it -- to every crate but its `wrappers`: its
-  owner; the crates of the workspace whose built code takes it beside the
-  owner as the row says (`users:`, the build side's crates that emit its
-  events through the owner's library; a library's row alone names users,
-  and a new user needs the coordinator's word in its diff, as a new debt
-  does); the foreign crates of the lock that
-  build on the library (`foreign:`, a dependency's own concern); the
-  crates whose tests alone take it as an implementation independent of the
-  owner, to write or judge their inputs by (`tests:`, §4's differential
-  tests, a dev-dependency only) -- the fuzz project among them, ours though
-  no member, only where a fuzz target of the row's own uses the library to
-  write its inputs by; and the crates whose debt
-  `ci/technology-dependents.tsv` lists.
+- **A library is its owner's, by construction.** `cargo xtask tidy` writes
+  each library's entry into `deny.toml`'s `[bans] deny` beside the owner
+  table's (§7a rule 17), so that cargo-deny refuses the library over the
+  resolved graph, however it is named or imported -- Bazel's `visibility`,
+  as Cargo has it -- to every crate but its `wrappers`: its owner; the
+  crates of the workspace whose built code takes it beside the owner as
+  the row says (`users:`, the build side's crates that emit its events
+  through the owner's library; a library's row alone names users, and a
+  new user needs the coordinator's word in its diff, as a new debt does);
+  the foreign crates of the lock that build on the library (`foreign:`, a
+  dependency's own concern); the crates whose tests alone take it as an
+  implementation independent of the owner, to write or judge their inputs
+  by (`tests:`, §4's differential tests, a dev-dependency only) -- the
+  fuzz project among them, ours though no member, only where a fuzz target
+  of the row's own uses the library to write its inputs by; and the crates
+  whose debt `ci/technology-dependents.tsv` lists.
 - **A replaced package is refused to every crate, its owner's too.** The
   packages a technology's owner replaces -- `zbus` by atomos's own D-Bus,
   `mio` by its event loop, GTK's, GLib's and their C bindings' packages
@@ -1738,10 +1737,10 @@ package is said with that crate named -- and C-FORMATS-2 (class T), which
 fails a format or protocol read without a fuzz target and a target that
 is no `[[bin]]` at its path, is not there, does not lex or names no crate
 of its owner. The rule of §7a rule 17 fails a `deny.toml` that is not what
-the two tables generate, `cargo xtask format` writes nothing while a row
-of either list is out of its form, and cargo-deny in the `deps` stage
-refuses each library and each replaced package to every crate its entry
-does not name.
+the two tables generate, `cargo xtask tidy` writes nothing while a row of
+either list is out of its form, and cargo-deny in the `deps` stage refuses
+each library and each replaced package to every crate its entry does not
+name.
 
 What rests on review alone is what the rows' `review:` say where a row
 names no library, no replaced package, no primitive and no fence: the
@@ -7351,7 +7350,7 @@ place or named other than its package, and one that both lies in its
 place's folder and declares it. The `lint` stage's rule `C-FORM-1`
 (decision 0286) reads every member manifest as Cargo does, each key with
 its place, and fails a table whose keys stand out of rule 2's order, naming
-the order it computes. `cargo xtask format` writes the order of the sections,
+the order it computes. `cargo xtask tidy` writes the order of the sections,
 of the dependencies' names and of every table's keys, as rule 2 and
 C-FORM-1 order them (§5d's enforcement says how). Beside them, the deps stage's job
 `deps/binding` (`atomos-ci`'s `binding`) holds the generated bindings to
@@ -7447,7 +7446,7 @@ two build scripts both define.
 Stage 1's conformance rule `C-FORM-2` (decision 0286) reads every crate root
 -- a library's, a program's, a build script and each test, bench and example
 target -- and fails one whose attributes stand out of rule 6's order, which
-`cargo xtask format` writes, and a lint level a root sets but §3's, which is
+`cargo xtask tidy` writes, and a lint level a root sets but §3's, which is
 moved onto its item by hand.
 
 Rule 5's example: the `lint` stage's rule C-EXAMPLES-1, §5d rule 5's
@@ -7781,7 +7780,7 @@ order and an import out of rule 25's groups, read from the syntax tree of
 every Rust file the index holds.
 
 **The mechanical form is written, not reported** (decision 0279 rule 4,
-construction before scanning). `cargo xtask format [<path>...]` writes it
+construction before scanning). `cargo xtask tidy [<path>...]` writes it
 into the files the change touches against its base, or into those under
 the paths named: a derive list in rule 24's order and a scope's imports in
 rule 25's groups (C-FORM-3, C-FORM-4), a crate root's attributes in rule
@@ -7802,13 +7801,13 @@ and ends in 1. Paths are named from the working directory. Each of those
 rules holds a file to "the fixer has nothing to do here": where one is
 red, its job shows below the findings the command and the patch the fixer
 would write, made by the same function, for `git apply` in the
-repository's root. A lane runs `cargo fmt --all`, then `cargo xtask format`,
+repository's root. A lane runs `cargo fmt --all`, then `cargo xtask tidy`,
 before its gates. Before it writes a file or starts rustfmt, the fix looks
 at every symbolic link of the working tree where its Rust is, whatever its
 name and whether Git tracks it, ignores it or neither -- everything beneath
 the crates and the fuzz targets, as the file system holds it, and each
 directory above them -- and each is the `unsafe` rule's finding
-(`atomos_conformance::linked_sources`, the rule's own function): `format`
+(`atomos_conformance::linked_sources`, the rule's own function): `tidy`
 names it and ends in 1, writing nothing and starting no rustfmt, which
 follows a linked module, a linked directory of them or a `#[path]` to
 whatever they point at. It reads every file before it writes one, and
@@ -10842,7 +10841,7 @@ follows, and never narrower than a terminal draws: no hand-written width
 table, and no second Unicode version. The database's files are taken in by
 `cargo xtask build unicode --files DIRECTORY` from the directory they were
 fetched into by hand, checked against their published SHA-256 first; the
-table is written by `cargo xtask format`, never by hand. The same generated
+table is written by `cargo xtask tidy`, never by hand. The same generated
 file says each character's width class, `width_class`: whether its columns
 rest on East Asian Width's ambiguous value, on private use or on emoji
 presentation, which terminals other than atomos's draw differently, so that
@@ -13221,7 +13220,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     grants end with it, and its remover takes the double out with the row
     (C-LISTS-1 holds the day and the row). `clippy.toml`'s three lists and
     `deny.toml`'s `deny` list are generated from it between their `BEGIN`
-    and `END` lines by `cargo xtask format`, never written by hand --
+    and `END` lines by `cargo xtask tidy`, never written by hand --
     `deny.toml`'s with the libraries and replaced packages of the
     technology table, `ci/technologies.tsv`, after the table's crates, each
     refused to all but its technology's owner (§4, C-TECHNOLOGIES-1); the
@@ -14473,7 +14472,7 @@ The pipeline runs at least:
 | Tool | Requirement |
 | --- | --- |
 | `cargo fmt` | Any deviation is an error |
-| The order rules | Derive order and import groups (§5d rules 24, 25), a crate root's attributes (rule 6), a member manifest's sections, dependencies and keys (rule 2), which stable rustfmt does not hold; any deviation is an error that shows the patch `cargo xtask format` writes, and `cargo xtask format` writes it |
+| The order rules | Derive order and import groups (§5d rules 24, 25), a crate root's attributes (rule 6), a member manifest's sections, dependencies and keys (rule 2), which stable rustfmt does not hold; any deviation is an error that shows the patch `cargo xtask tidy` writes, and `cargo xtask tidy` writes it |
 | `cargo clippy` | `clippy::pedantic` as errors, no blanket exemptions |
 | `cargo test` | L1 and L2: the `mechanism` stage |
 | QEMU harness | L3 and L4: the `effect` stage |
@@ -14507,7 +14506,7 @@ them side by side as the machine has room, and says one outcome:
 
 | | |
 | --- | --- |
-| `cargo xtask setup`, `cargo xtask doctor`, each with `--for` and a list of stages or none | the repository's merge drivers written into its configuration, and what this machine lacks of `ci/tools.tsv` for the stages named (every stage where `--for` names none), installed; `doctor` only says, and fails naming in its last lines what fails it: a tool a setup can give, a need of an oracle group the list does not declare, and the drivers only where `--for` names no stage, since Git runs them where it merges in the checkout -- a fold, a merge, a pick, a rebase -- which no stage does (§2, §9) |
+| `cargo xtask setup`, `cargo xtask status`, each with `--for` and a list of stages or none | the repository's merge drivers written into its configuration, and what this machine lacks of `ci/tools.tsv` for the stages named (every stage where `--for` names none), installed; `status` only says, and fails naming in its last lines what fails it: a tool a setup can give, a need of an oracle group the list does not declare, and the drivers only where `--for` names no stage, since Git runs them where it merges in the checkout -- a fold, a merge, a pick, a rebase -- which no stage does (§2, §9) |
 | `cargo xtask validate fold --base BASE PIN` | every translation `<base>` holds kept at `<pin>`, where the pin's template holds its message: a fold's last step before a train's generated files are made anew (§9, roadmap M3.342) |
 | `cargo xtask validate` | stage 1, the commit tier; compiles nothing of the product, only the CI's own driver |
 | `cargo xtask test` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
@@ -14521,7 +14520,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask __adopted lock .` | the crates.io releases adopted code is judged by, derived from the members' manifests (§5d rule 47, decision 0125), as a lock; `cargo xtask __adopted unjudged` and `cargo xtask __adopted advisories` are the `deps` stage's questions of them, and `cargo xtask component verify` holds the files kept to an upstream release's |
 | `cargo xtask __conservation RUN` | a coverage run's profiles settled: in each, every function its process ended inside, counted below zero, set aside; torn profiles set apart and named (§7); the coverage stage starts it |
 | `cargo xtask __shares SHARES RUN` | the measured machines' records read off their shares into a coverage run, each whole, an empty one too (§7); the coverage stage's machines start it |
-| `cargo xtask setup` | the repository's merge drivers written into its configuration, and what this machine lacks of `ci/tools.tsv`, installed (§2, §9); `cargo xtask doctor` says what it lacks, installing nothing |
+| `cargo xtask setup` | the repository's merge drivers written into its configuration, and what this machine lacks of `ci/tools.tsv`, installed (§2, §9); `cargo xtask status` says what it lacks, installing nothing |
 | `cargo xtask fold merge --kind rows PATH...` | a path a pick left in conflict, merged three ways from the versions the index holds, by its kind -- `rows`, `locks` or `numbers` -- as `.gitattributes` names its merge (§9, decision 0252); with `--ancestor %O --ours %A --theirs %B %P`, the same merge as Git's merge driver runs it |
 | `cargo xtask build derived` | every file `ci/generated.tsv` marks `derived:` written again from the tree, where a tree is put together (§9); with `--ancestor %O --ours %A --theirs %B %P`, Git's merge driver of a derived file, ours's version kept; `cargo xtask validate derived` writes nothing and fails a file that is not as derived |
 | `cargo xtask validate fold --onto STACK COMMIT` | the index after a block's commit was picked onto the stack, checked (§9) |

@@ -258,7 +258,7 @@ fn kept_apart_from_the_jobs(runs: &std::path::Path, all: &str) {
 /// The setup checks the sysroot and lays it where it is not its pins,
 /// saying a sysroot it lays by the laying's note alone -- no `error:`
 /// line, and done (readmebuild: setup said "error: there is no sysroot"
-/// and exited 0); `cargo xtask doctor` only checks; for stages that compile
+/// and exited 0); `cargo xtask status` only checks; for stages that compile
 /// nothing, neither; `cargo xtask validate sysroot` is the check alone: a
 /// table over the task, its words and the two programs' answers, the
 /// programs stood in for ([`SysrootStandIn`]), held to what cargo was
@@ -273,8 +273,8 @@ fn the_setup_lays_a_sysroot_not_its_pins_and_says_it_by_the_laying_alone() {
         (&["setup"][..], ("0", "1"), 0, CHECK.to_owned()),
         (&["setup"], ("1", "0"), 0, check_then_lay.clone()),
         (&["setup"], failing, 1, check_then_lay.clone()),
-        (&["doctor"], ("0", "1"), 0, CHECK.to_owned()),
-        (&["doctor"], ("1", "0"), 1, CHECK.to_owned()),
+        (&["status"], ("0", "1"), 0, CHECK.to_owned()),
+        (&["status"], ("1", "0"), 1, CHECK.to_owned()),
         (&["setup"], ("2", "0"), 1, CHECK.to_owned()),
         (&["setup", "--for", "deps"], failing, 0, String::new()),
         // And `cargo xtask validate sysroot` is the check alone, its status

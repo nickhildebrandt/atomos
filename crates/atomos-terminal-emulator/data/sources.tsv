@@ -2,7 +2,7 @@
 # (REQ-TERMINAL-5): VTE 0.80.1's lists of its sequences and of its modes,
 # which src/parser/commands.rs and src/modes/table.rs are made from, and
 # X.Org's rgb.txt of rgb 1.1.1, which src/colour/names.rs is made from --
-# each by `cargo xtask format` (atomos_conformance::terminal_tables), which
+# each by `cargo xtask tidy` (atomos_conformance::terminal_tables), which
 # the lint stage's rule C-TERMINAL-1 holds them to. Each file was taken by
 # hand on 2026-12-28 from the release archive the second column names, whose
 # SHA-256 as published is the third, from where in it the fourth says, and

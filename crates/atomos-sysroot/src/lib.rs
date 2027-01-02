@@ -37,8 +37,8 @@
 //!   the build with one sentence naming [`LAID_BY`], the command that lays it.
 //!   The program `atomos-sysroot-check`, a crate of its own on this one,
 //!   says the same of the sysroot before anything compiles ([`verified`]):
-//!   what `cargo xtask validate sysroot`, `cargo xtask doctor` and the
-//!   CI's driver run, at the cost of compiling the two crates alone. Asked
+//!   what `cargo xtask validate sysroot`, `cargo xtask status` and the CI's
+//!   driver run, at the cost of compiling the two crates alone. Asked
 //!   [`ANSWER`], it also answers, where the sysroot is its pins, each
 //!   component's release and the SHA-256 of its pin ([`identified`]), which
 //!   a binding generated from a component's headers names (`cargo xtask

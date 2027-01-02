@@ -2,7 +2,7 @@
 
 //! `atomos-sysroot-check`: whether the sysroot `ATOMOS_SYSROOT` names is
 //! every component's pin, said in one line -- what `cargo xtask validate
-//! sysroot`, `cargo xtask doctor` and the CI's driver run before anything
+//! sysroot`, `cargo xtask status` and the CI's driver run before anything
 //! compiles. `atomos-sysroot-check components` also answers, on its
 //! standard output, the sysroot and each component's release and pin
 //! ([`atomos_sysroot::identified`]), what the generator of the bindings

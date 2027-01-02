@@ -110,7 +110,7 @@ allow-wildcard-paths = true
 # (ci/technologies.tsv, CONTRIBUTING.md §4, C-TECHNOLOGIES-1): each library
 # of a data format refused to every crate but the format's owner. The list
 # below is generated from both.
-# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines
+# BEGIN ci/owners.tsv: written by `cargo xtask tidy` -- change the table, never these lines
 deny = [
     # No Git library in atomos's own code (C-DEPS-2, class S; Q-491 of
     # 2026-12-16, Q-423 as amended 2026-12-20): what atomos needs of a

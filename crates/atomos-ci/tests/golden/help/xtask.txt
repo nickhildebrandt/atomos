@@ -13,14 +13,14 @@ host's tools, its release and its harnesses.
 
 Commands:
   build                       Write something generated from the tree
-  doctor                      Say every tool this host lacks, and its state
-  format                      Put files in the form the lint stage holds
   publish                     Run stage 3, the release tier, or its stages
                               named
   setup                       Install every tool this host lacks, and the merge
                               drivers
+  status                      Say every tool this host lacks, and its state
   test                        Run stage 2, the feature tier, or a stage of the
                               CI alone
+  tidy                        Put files in the form the lint stage holds
   validate                    Run stage 1, the commit tier, or judge one thing
                               of the tree
   animation                   A reference animation's runs
@@ -85,7 +85,7 @@ Exit status:
  143  if it was ended by SIGTERM, every job ended with it
 
 Examples:
-  $ cargo xtask doctor
+  $ cargo xtask status
       what this machine lacks of the tools the stages need
   $ cargo xtask validate
       stage 1, before every commit
@@ -736,49 +736,6 @@ Examples:
   $ cargo xtask build units --into /tmp/units upstream-watch
       the upstream watch's units, for the router's VM to install
 
-==> cargo xtask doctor <==
-Usage: cargo xtask doctor [OPTION]...
-Say every tool this host lacks, and its state
-
-      --for=STAGE[,STAGE]...  the stages, or the groups all, compile, workspace
-                              and tests, comma-separated
-  -v, --verbose               say everything every step logs, between the steps
-      --json                  answer as one JSON document on standard output
-      --help                  display this help and exit
-
-Exit status:
- 0  if what was asked was done and holds
- 1  if it failed, or what was asked does not hold
- 3  if the command line is wrong; nothing was done
-
-Examples:
-  $ cargo xtask doctor
-      every tool this host lacks, for every stage
-
-==> cargo xtask format <==
-Usage: cargo xtask format [OPTION]... [FILE]...
-Put files in the form the lint stage holds
-
-Writes into the files the change touches against its base, or the files Git
-lists under those named, every order a rule of form holds -- derive order and
-import groups, a crate root's attributes, a manifest's sections and keys --
-then runs rustfmt over each file it wrote, and writes the width table and the
-owner table's entries again. What it cannot move it says.
-
-  -v, --verbose               say everything every step logs, between the steps
-      --json                  answer as one JSON document on standard output
-      --help                  display this help and exit
-
-Operands:
-  FILE                        a file or directory whose files are put in their
-                              form; the files the change touches where none is
-                              named
-
-Exit status:
- 0  if what was asked was done and holds
- 1  if it failed, or what was asked does not hold
- 3  if the command line is wrong; nothing was done
-
 ==> cargo xtask publish <==
 Usage: cargo xtask publish [OPTION]... [STAGE]...
 Run stage 3, the release tier, or its stages named
@@ -906,6 +863,25 @@ Examples:
   $ cargo xtask setup corpora --tier release
       every file of every corpus, in the user's cache
 
+==> cargo xtask status <==
+Usage: cargo xtask status [OPTION]...
+Say every tool this host lacks, and its state
+
+      --for=STAGE[,STAGE]...  the stages, or the groups all, compile, workspace
+                              and tests, comma-separated
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask status
+      every tool this host lacks, for every stage
+
 ==> cargo xtask test <==
 Usage: cargo xtask test [OPTION]... [STAGE]...
 Run stage 2, the feature tier, or a stage of the CI alone
@@ -990,6 +966,30 @@ Examples:
       those stages alone
   $ cargo xtask test --message .git/COMMIT_EDITMSG commit
       the commit stage alone, on a message
+
+==> cargo xtask tidy <==
+Usage: cargo xtask tidy [OPTION]... [FILE]...
+Put files in the form the lint stage holds
+
+Writes into the files the change touches against its base, or the files Git
+lists under those named, every order a rule of form holds -- derive order and
+import groups, a crate root's attributes, a manifest's sections and keys --
+then runs rustfmt over each file it wrote, and writes the width table and the
+owner table's entries again. What it cannot move it says.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FILE                        a file or directory whose files are put in their
+                              form; the files the change touches where none is
+                              named
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
 
 ==> cargo xtask validate <==
 Usage: cargo xtask validate [OPTION]... [COMMAND [ARGUMENT]...]

@@ -1548,12 +1548,12 @@ fn a_test_of_a_record_is_run_again_under_a_row_of_the_flakes_stage_s() {
     assert_eq!(super::rerun_of(&none), Ok(Err(Misused::Row)));
 }
 
-/// Verifies: M3.221, `doctor` and `setup` name what to set up for.
+/// Verifies: M3.221, `status` and `setup` name what to set up for.
 /// Technique: partition -- nothing, one stage, a group, a misspelling.
-/// Oracle: specification (`ci/tools.tsv`'s stages; Q-318: doctor is
+/// Oracle: specification (`ci/tools.tsv`'s stages; Q-318: `status` is
 /// setup's look).
 #[test]
-fn setup_and_doctor_name_what_to_set_up_for() {
+fn setup_and_status_name_what_to_set_up_for() {
     let scope = |words: &[&str]| {
         reading(words)
             .expect("read")
@@ -1563,7 +1563,7 @@ fn setup_and_doctor_name_what_to_set_up_for() {
     };
     assert_eq!(scope(&["setup"]), None);
     assert_eq!(
-        scope(&["doctor", "--for", "package"]),
+        scope(&["status", "--for", "package"]),
         Some(vec![Stage::Package])
     );
     assert_eq!(
@@ -1576,10 +1576,10 @@ fn setup_and_doctor_name_what_to_set_up_for() {
         "{said}"
     );
     assert_eq!(status, super::USAGE);
-    let (said, _) = refusal(&["doctor", "now"]);
+    let (said, _) = refusal(&["status", "now"]);
     assert_eq!(
         said,
-        "cargo xtask: extra operand 'now'\nTry 'cargo xtask doctor --help' for more \
+        "cargo xtask: extra operand 'now'\nTry 'cargo xtask status --help' for more \
          information.\n"
     );
 }
@@ -1689,14 +1689,14 @@ fn a_misreading_of_any_command_is_said_by_the_one_dispatch_and_fails() {
     );
 }
 
-/// Verifies: M3.221, CLI-041: `doctor --json` answers what is lacking, and
+/// Verifies: M3.221, CLI-041: `status --json` answers what is lacking, and
 /// what cannot be written is said. Technique: partition -- a host lacking
 /// everything, a result that serialises, one that does not. Oracle:
 /// specification (the envelope of docs/cli/standard.md; status 1 where
-/// something is lacking, as `doctor` exits).
+/// something is lacking, as `status` exits).
 #[test]
-fn doctor_s_document_fails_where_something_is_lacking_or_cannot_be_written() {
-    let invocation = reading(&["doctor", "--json"]).expect("read");
+fn status_s_document_fails_where_something_is_lacking_or_cannot_be_written() {
+    let invocation = reading(&["status", "--json"]).expect("read");
     let bare = |_: &std::path::Path| crate::tools::Host::default();
     let (output, _kept) = Output::kept(false);
     assert_eq!(
@@ -1746,7 +1746,9 @@ fn a_refused_command_line_is_said_in_gnu_s_words() {
 }
 
 /// The spellings of `cargo xtask` before the command-line standard's
-/// grammar (decision 0285): none is read, translated or warned of.
+/// grammar (decision 0285), and the two verbs whose places the book's
+/// `status` and `tidy` took (D-20261223-0343, D-20261231-1022): none is
+/// read, translated or warned of (D-20261214-0000-2).
 const FORMER: &[&str] = &[
     "ci",
     "ci --fix",
@@ -1847,14 +1849,18 @@ const FORMER: &[&str] = &[
     "fold verify",
     "measure",
     "__judge",
+    "doctor",
+    "doctor --for lint",
+    "format",
+    "format crates/a",
 ];
 
-/// Verifies: M3.221, decision 0082 (as the coordinator ruled on
+/// Verifies: M3.221, M3.430, decision 0082 (as the coordinator ruled on
 /// 2026-12-27: before 1.0 no former spelling is read or warned of) -- a
 /// former spelling is refused as any unknown word. Technique: the whole
-/// list of the spellings the standard's grammar replaced. Oracle:
-/// specification (the reader's refusal of what it does not know, in GNU's
-/// words, at the usage status, and nothing beside it).
+/// list of the spellings the standard's grammar and the book's verbs
+/// replaced. Oracle: specification (the reader's refusal of what it does
+/// not know, in GNU's words, at the usage status, and nothing beside it).
 #[test]
 fn a_former_spelling_is_refused_as_any_unknown_word() {
     for spelling in FORMER {
@@ -1871,7 +1877,7 @@ fn a_former_spelling_is_refused_as_any_unknown_word() {
         }
     }
     // A former word is refused as a word never spelled is.
-    for word in ["rerun", "nonesuch"] {
+    for word in ["rerun", "doctor", "format", "nonesuch"] {
         let error = reading(&[word]).expect_err(word);
         assert!(
             matches!(
@@ -2218,26 +2224,26 @@ fn the_golden_files_command_is_the_tree_s() {
 }
 
 /// Verifies: REQ-CI-28. Technique: partition. Oracle: specification.
-/// §5d: `format` mends the order rules' departures in the files it is
+/// §5d: `tidy` mends the order rules' departures in the files it is
 /// named, or the change's; it takes no run's flag.
 #[test]
-fn format_takes_files_and_no_run_s_flag() {
-    let none = reading(&["format"]).expect("read");
-    assert_eq!(none.command().name, "format");
+fn tidy_takes_files_and_no_run_s_flag() {
+    let none = reading(&["tidy"]).expect("read");
+    assert_eq!(none.command().name, "tidy");
     assert_eq!(super::operands::<String>(&none, 0), Ok(Vec::new()));
-    let named = reading(&["format", "crates/a", "README.md"]).expect("read");
+    let named = reading(&["tidy", "crates/a", "README.md"]).expect("read");
     assert_eq!(
         super::operands::<String>(&named, 0),
         Ok(vec!["crates/a".to_owned(), "README.md".to_owned()])
     );
-    let (said, _) = refusal(&["format", "--strict"]);
+    let (said, _) = refusal(&["tidy", "--strict"]);
     assert!(
         said.starts_with("cargo xtask: unrecognized option '--strict'"),
         "{said}"
     );
 }
 
-/// Every file of a test's repository, as `cargo xtask format .` names them.
+/// Every file of a test's repository, as `cargo xtask tidy .` names them.
 pub(crate) fn every() -> Chosen {
     Chosen::Given(vec![".".to_owned()])
 }
@@ -2389,7 +2395,7 @@ fn the_patch_shown_is_the_fix_s_or_why_there_is_none() {
     let paths: std::collections::BTreeSet<&str> = [level, patched, refused].into_iter().collect();
     let shown = crate::fix::shown(root, &tree, &paths);
     let mut wanted = vec![
-        "  FIX   cargo xtask format crates/a/src/patched.rs writes what these rules ask; the patch \
+        "  FIX   cargo xtask tidy crates/a/src/patched.rs writes what these rules ask; the patch \
          it writes, for git apply in the repository's root:"
             .to_owned(),
     ];
@@ -2488,7 +2494,7 @@ fn a_manifest_s_dependencies_out_of_order_show_the_patch_that_orders_them() {
         ["[dependencies] lists alpha after zeta, out of order"]
     );
     let mut expected = vec![format!(
-        "  FIX   cargo xtask format {path} writes what these rules ask; the patch it writes, for git \
+        "  FIX   cargo xtask tidy {path} writes what these rules ask; the patch it writes, for git \
          apply in the repository's root:"
     )];
     expected.extend(

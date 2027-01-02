@@ -55,7 +55,7 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The change `cargo xtask format` writes has no base to compare with.
+    /// The change `cargo xtask tidy` writes has no base to compare with.
     #[error("the change has no base to compare with")]
     Unbased(#[source] base::Baseless),
     /// rustfmt could not format a file the fix put in order.

@@ -9,7 +9,7 @@
 # not know: a renamed import, a glob, a macro's expansion, a function
 # pointer.
 #
-# `cargo xtask format` writes both files' entries from this table; the
+# `cargo xtask tidy` writes both files' entries from this table; the
 # lint stage's rule of §7a rule 17 (atomos_conformance) holds them to it,
 # and holds each `#[expect(clippy::disallowed_*, reason = "...")]` of the
 # workspace to a row that grants its file, each granted file to holding one.

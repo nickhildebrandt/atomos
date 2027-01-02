@@ -13,7 +13,7 @@ can be trusted; §10 is the rule.
 ## The commands
 
 ```sh
-cargo xtask doctor               # what this machine lacks of ci/tools.tsv
+cargo xtask status               # what this machine lacks of ci/tools.tsv
 cargo xtask setup                # ... installed; sudo only for what needs root
 cargo xtask setup --for package  # ... only what the stages named need
 cargo xtask test --first         # a change's first answer: its crates checked, their tests the nearest first
@@ -2626,7 +2626,7 @@ and why:
   `cargo xtask` through rustup's proxy runs under whatever the working
   tree's pin chose before the driver runs a line. (Stages still in the script read the
   working tree until they are ported.)
-- **The form is written, and a red shows its patch.** `cargo xtask format
+- **The form is written, and a red shows its patch.** `cargo xtask tidy
   [<path>...]` writes the order of the rules of form -- C-FORM-1 to
   C-FORM-4 and C-MANIFEST-1's sections and dependencies -- into the files
   the change touches against its base, or into those under the paths
@@ -2635,11 +2635,11 @@ and why:
   findings an `  FIX   ` line with the command and the files, the patch the
   fixer would write, made by the same function, for `git apply` in the
   repository's root, and a closing `  FIX   ` line (REQ-CI-6138).
-- **The fix writes through no link.** `cargo xtask format` writes the
-  working tree, and starts rustfmt over it; a symbolic link among the
-  crates' or the fuzz targets' sources, whatever its name and whether Git
-  tracks or ignores it, ends it before either, and each file it reads and
-  writes is opened beneath the repository's root through no link.
+- **The fix writes through no link.** `cargo xtask tidy` writes the working
+  tree, and starts rustfmt over it; a symbolic link among the crates' or
+  the fuzz targets' sources, whatever its name and whether Git tracks or
+  ignores it, ends it before either, and each file it reads and writes is
+  opened beneath the repository's root through no link.
 - **Nothing to inspect is a failure.** A rule that reads no file fails,
   each rule on its own.
 - **Every rule can fail.** Each conformance rule carries breakers -- trees
@@ -2650,7 +2650,7 @@ and why:
   on a file, the system's temporary directory, an executor beside GLib's,
   a crate a decision took out -- is refused by its resolved path in
   `clippy.toml` or over the dependency graph in `deny.toml`, each a row of
-  the one owner table `ci/owners.tsv`, which `cargo xtask format` writes
+  the one owner table `ci/owners.tsv`, which `cargo xtask tidy` writes
   them from; the `lint` stage holds the two files to the table, every
   `#[expect]` that lifts a refusal to a file the table grants, and what
   each lift names to the functions its file is granted, since Clippy lifts
@@ -2953,7 +2953,7 @@ A driver sees one file, so whether Cargo takes a merged lock is judged
 after the whole merge, by the tree's commit tier, which reads every lock
 `--locked`. The drivers are defined in the repository's own configuration,
 which no clone carries over -- `cargo xtask setup` writes them, `cargo
-xtask doctor` says what is lacking and fails for it only where `--for` names
+xtask status` says what is lacking and fails for it only where `--for` names
 no stage, a developer's checkout, since no stage merges in the checkout
 (a machine set up for stages notes it), and `git config --get-regexp
 '^merge\.atomos-'` shows them -- and Git merges a file whose driver is

@@ -614,15 +614,16 @@ pub static BUILD: Command = Command {
     ..Command::named("build", "Write something generated from the tree")
 };
 
-/// `doctor`: what this host lacks of `ci/tools.tsv` (Q-318).
-pub static DOCTOR: Command = Command {
+/// `status`: what this host lacks of `ci/tools.tsv` (Q-318), the book's
+/// verb for how a thing stands (D-20261223-0343).
+pub static STATUS: Command = Command {
     flags: &[&FOR],
     examples: &[atomos_arguments::Example {
-        line: "cargo xtask doctor",
+        line: "cargo xtask status",
         says: "every tool this host lacks, for every stage",
     }],
     exits: TASK_EXITS,
-    ..Command::named("doctor", "Say every tool this host lacks, and its state")
+    ..Command::named("status", "Say every tool this host lacks, and its state")
 };
 
 /// `setup`: the host's tools installed and the repository's merge drivers
@@ -648,10 +649,11 @@ pub static SETUP: Command = Command {
     )
 };
 
-/// `format [FILE]...`: the lint stage's order written into the files the
+/// `tidy [FILE]...`: the lint stage's order written into the files the
 /// change touches, or the files under those named, then rustfmt
-/// (`atomos_ci::fix`).
-pub static FORMAT: Command = Command {
+/// (`atomos_ci::fix`): the book's verb for it, as `format` becomes the disks'
+/// alone (D-20261231-1022).
+pub static TIDY: Command = Command {
     description: "Writes into the files the change touches against its base, or the files Git \
                   lists under those named, every order a rule of form holds -- derive order and \
                   import groups, a crate root's attributes, a manifest's sections and keys -- \
@@ -664,7 +666,7 @@ pub static FORMAT: Command = Command {
          where none is named",
     )],
     exits: TASK_EXITS,
-    ..Command::named("format", "Put files in the form the lint stage holds")
+    ..Command::named("tidy", "Put files in the form the lint stage holds")
 };
 
 /// `stage list`: the stages and the tiers that run each.
@@ -869,11 +871,11 @@ pub static ROOT: Command = Command {
     flags: &[&VERBOSE, &JSON],
     commands: &[
         &BUILD,
-        &DOCTOR,
-        &FORMAT,
         &PUBLISH,
         &SETUP,
+        &STATUS,
         &TEST,
+        &TIDY,
         &VALIDATE,
         &crate::frametrace::ANIMATION,
         &crate::base::BASE,
@@ -938,7 +940,7 @@ pub static ROOT: Command = Command {
     ],
     examples: &[
         atomos_arguments::Example {
-            line: "cargo xtask doctor",
+            line: "cargo xtask status",
             says: "what this machine lacks of the tools the stages need",
         },
         atomos_arguments::Example {

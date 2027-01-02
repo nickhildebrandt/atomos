@@ -205,7 +205,7 @@ const GENERATED: &str = "# kind: data\n\
      crates/atomos-epoch/data/resolved-features.tsv\tcargo xtask build features\t\
      Cargo.lock\tderived: read by build scripts alone\tthe features\n\
      crates/atomos-terminal-emulator/src/colour/names.rs\t\
-     cargo xtask format (atomos_conformance::terminal_tables)\t\
+     cargo xtask tidy (atomos_conformance::terminal_tables)\t\
      crates/atomos-terminal-emulator/data/x11/rgb.txt\t\
      source: X.Org's rgb 1.1.1's rgb.txt\theld: C-TERMINAL-1\tthe colour names\n\
      crates/atomos-web-protocol/src/generated/\tcargo xtask build generated web-protocol\t\
@@ -256,7 +256,7 @@ impl Fixture {
             ),
             (
                 "clippy.toml",
-                "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never \
+                "# BEGIN ci/owners.tsv: written by `cargo xtask tidy` -- change the table, never \
                  these lines\ndisallowed-methods = []\n\ndisallowed-types = []\n\n\
                  disallowed-macros = []\n# END ci/owners.tsv\n",
             ),
@@ -1730,7 +1730,7 @@ fn a_program_an_oracle_group_runs_that_the_list_does_not_declare_starts_no_job()
     }
     assert!(!all.contains("== "), "no stage ran: {all}");
     // The setup says the same, and fails, whatever it can install.
-    let said = fixture.xtask(&["doctor", "--for", "mechanism"], &[]);
+    let said = fixture.xtask(&["status", "--for", "mechanism"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(
@@ -1846,8 +1846,8 @@ fn outside_a_repository_nothing_is_planned() {
     for arguments in [
         &["test", "clippy"][..],
         &["validate", "-n"],
-        &["format"],
-        &["doctor"],
+        &["tidy"],
+        &["status"],
         &["__job", "lint/rules"],
         &["__job", "replay/corpus"],
         &["__job", "mechanism/password-lists"],

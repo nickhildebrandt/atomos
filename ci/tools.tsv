@@ -2,7 +2,7 @@
 # defaults, in one list (decision 0200; the owner, 2026-12-20). Every run of
 # a tier (`cargo xtask validate`, `test` or `publish`) looks first at the
 # rows its stages need and starts no job on a machine that lacks one;
-# `cargo xtask doctor` says what it lacks, and `cargo xtask setup`
+# `cargo xtask status` says what it lacks, and `cargo xtask setup`
 # installs what it lacks --
 # the packages, Vale, ProVerif, the devices' access and the settings by
 # ci/host-setup.sh as root, the programs cargo installs and the toolchain's

@@ -79,7 +79,7 @@ themselves:
 
 - **`cargo xtask setup`** checks it, and lays it where it is not its pins,
   with the host's tools, for every stage that compiles; `cargo xtask
-  doctor` only checks it.
+  status` only checks it.
 - **`cargo xtask validate`**, **`test`** and **`publish`** do the same
   before the first job of a stage that compiles, on every machine, the
   gates' VMs among them, and before the first job of a run whose `deps`

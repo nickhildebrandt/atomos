@@ -48,8 +48,15 @@ fn a_misused_command_line_ends_in_three() {
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
     }
     // A former spelling is refused as any unknown word, nothing warned of
-    // as former (decision 0082).
-    for former in [&["ci", "--tier", "commit"][..], &["judge"], &["withhold"]] {
+    // as former (decision 0082): the book's `status` and `tidy` took the
+    // places of `doctor` and `format` (D-20261223-0343, D-20261231-1022).
+    for former in [
+        &["ci", "--tier", "commit"][..],
+        &["judge"],
+        &["withhold"],
+        &["doctor"],
+        &["format", "crates"],
+    ] {
         let said = fixture.xtask(former, &[]);
         assert_eq!(said.code, Some(3), "{said:?}");
         assert!(

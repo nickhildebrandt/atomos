@@ -31,7 +31,7 @@ const TABLE: &str =
     "method\tstd::fs::read\t-\tproduct of atomos-alpha\ta module resolves nothing\n";
 
 /// The workspace's configuration, holding the table's region, empty.
-const CLIPPY: &str = "doc-valid-idents = []\n# BEGIN ci/owners.tsv: written by `cargo xtask format` \
+const CLIPPY: &str = "doc-valid-idents = []\n# BEGIN ci/owners.tsv: written by `cargo xtask tidy` \
                       -- change the table, never these lines\n# END ci/owners.tsv\n";
 
 /// The crate's library, a module's stand-in: reading a file of the
