@@ -680,9 +680,9 @@ from the network; the machine's own traffic over it. **Check it against:**
 | B23.3 | S | A rogue router advertisement | the services | IPv6 only on foreign networks, its advertisements read by one fuzzed reader (REQ-NET-706, REQ-NET-707): M21.28; the firewall covers IPv6 as IPv4: M21.29 |
 | B23.4 | SI | The network answers the machine's questions of names | the services | with a `dns` block, the resolver asks the named resolvers over TLS and validates (REQ-NET-14); without one, the network's resolvers unchecked (Q-242): open, M4.337 |
 | B23.5 | S | A captive portal poses as the network's way out | the session | the portal's API taken only as an HTTPS URI (REQ-NET-365); detection (REQ-NET-689): M21.14 |
-| B23.6 | I | The machine followed from network to network | people's data | a card address per network, derived by HKDF (decision 0243 point 7); random addresses while scanning and unjoined (REQ-NET-191, REQ-NET-221); RFC 7844's anonymity profile, no host name sent (decision 0137 point 2, proposed); the wired card (REQ-NET-334): M21.8 |
+| B23.6 | I | The machine followed from network to network | people's data | a card address per network, derived by HKDF (decision 0243 point 7); random addresses while scanning and unjoined (REQ-NET-884, REQ-NET-221); RFC 7844's anonymity profile, no host name sent (decision 0137 point 2, proposed); the wired card (REQ-NET-334): M21.8 |
 | B23.7 | E | A neighbour on the network reaches the machine's listeners | the services | only what `openings()` lists answers: claim `firewall:answers/<network>` |
-| B23.8 | SE | A local process poses as the Wi-Fi supplicant, or drives it | the services | the supplicant its own user (decision 0243 point 9); claim `hardware:wifi/supplicant_callers`; REQ-WIFI-1 to REQ-WIFI-3: M21.48 |
+| B23.8 | SE | A local process poses as the Wi-Fi supplicant, or drives it | the services | each card's supplicant its own, reached through its control socket's group and mode (decision 0243 point 9, amended 2027-01-02; REQ-PERM-296, REQ-PERM-297); the client hears its socket's peer alone (REQ-WIFI-4) and refuses a request a value could end (REQ-WIFI-5); until the switch the bus's policy and claim `hardware:wifi/supplicant_callers`: M21.6, M21.27 |
 
 ### B24 -- A local process against root's daemons
 

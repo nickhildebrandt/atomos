@@ -11,11 +11,11 @@
 //! switched off, which takes it down (cfg80211), or no `wpa_supplicant`
 //! holding it yet -- given its address and left down. `wpa_supplicant` sees
 //! the card disabled and enabled, reads its address anew when it is
-//! enabled (2.10's `EVENT_INTERFACE_ENABLED`), and keeps it: with no
-//! address policy of its own (`mac_addr` 0) and no random address before
+//! enabled (`EVENT_INTERFACE_ENABLED`), and keeps it: with no address
+//! policy of its own (`mac_addr` 0) and no random address before
 //! association it sets none itself, and so puts none back
 //! ([`crate::supplicant::Supplicant::configure`]). The station is told, so
-//! the card disabled for it is not taken for the radio switched off. A
+//! the link going down for it is not taken for the radio switched off. A
 //! card that refuses the address is brought up again all the same.
 
 use std::fmt;

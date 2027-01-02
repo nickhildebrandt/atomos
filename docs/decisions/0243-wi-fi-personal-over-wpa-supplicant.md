@@ -4,7 +4,8 @@
 builder's decision; proposed by lane wifi, roadmap M21.12) · **Amended by:**
 [0355](0355-wi-fi-frames-protected-wherever-the-card-can.md) (point 4: the
 block's fields), [0316](0316-a-person-s-credentials.md); [0433](0433-the-wired-802-1x-authenticator-is-atomos-s-own.md)
-(2026-12-28: the hotspot not in 1.0) · **Paragraphs:** §3, §5, §7 · roadmap M21.12, M21.6, M21.8, M21.31, M4.28 ·
+(2026-12-28: the hotspot not in 1.0); supplicantsocket 2027-01-02 (points 1
+and 9) · **Paragraphs:** §3, §5, §7 · roadmap M21.12, M21.6, M21.8, M21.31, M4.28 ·
 decisions [0121](0121-the-network-manager-speaks-route-netlink-itself.md),
 [0137](0137-dhcpv4-a-state-machine-of-atomos-s-own.md), [0150](0150-atomos-dbus.md) ·
 research atomos-network-manager §4, §11.1 row 21.12; A-4 (2026-12-18)
@@ -33,30 +34,69 @@ passphrase shows only as a failed handshake.
 
 ## Decision
 
-1. **The client is a module of the Network Manager's crate,
-   `supplicant`**, over atomos's own synchronous D-Bus client (decision
-   0150), never zbus: `fi.w1.wpa_supplicant1`'s `GetInterface` and
-   `CreateInterface` (the card's name and `nl80211` alone), `Scan`,
-   `RemoveAllNetworks`, `AddNetwork`, `SelectNetwork` and the standard
-   `Properties` interface. Calls go to the unique name holding the
-   service, so that no other name can answer them; signals are heeded from
-   that name and the bus alone -- a match rule by `sender`, the
-   connection's `keep_only_from` while a call waits, and a check of every
-   message's sender, since a signal sent to the client by name passes any
-   match rule. A change of the name's holder is believed of the bus alone:
-   the holder could otherwise hand the next calls, passphrases and all, to
-   another connection. The deprecated per-interface `PropertiesChanged` is
-   ignored. Each error name is one `Refusal`.
+1. **The client is a module of the Network Manager's crate, `supplicant`**,
+   *(amended 2027-01-02, supplicantsocket)* that speaks to the card's own
+   `wpa_supplicant` over its control interface: hostap's per-interface
+   datagram protocol, never `fi.w1.wpa_supplicant1`.
+   - A request is one datagram and its answer one datagram: `SCAN`,
+     `ADD_NETWORK`, `SET_NETWORK`, `SELECT_NETWORK`, `REMOVE_NETWORK all`,
+     `STATUS`, `BSS ... MASK=`, `GET_CAPABILITY`, `SET`, `BSS_EXPIRE_AGE`,
+     `BSS_EXPIRE_COUNT`, `MAC_RAND_SCAN`.
+   - What the supplicant says unasked comes on a second socket that asked
+     for it (`ATTACH`).
+   - **Both sockets are the reconciler's to make and the card's engine's to
+     use** (the engines' pattern, M21.6). The reconciler makes each
+     `AF_UNIX` datagram socket, has the kernel bind it, connects it to the
+     card's control socket, and hands both into the engine's fixed slots
+     with a pidfd of the supplicant. The engine makes no socket, connects
+     nowhere, and sends only on what it was handed.
+   - **Whom it hears is the kernel's to say:** a connected datagram socket
+     takes datagrams from its peer alone. No other process can hand the
+     engine an answer or an event, however it addresses it. No sender
+     check, match rule or follower of a name's owner is built.
+   - A supplicant that ends (`CTRL-EVENT-TERMINATING`, or its pidfd
+     readable) ends the engine's sockets. The reconciler makes them anew
+     once the card's supplicant is there again, and the station looks for
+     its profile again.
+   - **Requests are made of typed parts alone:** the block's fixed fields,
+     an SSID in hexadecimal, a passphrase quoted and free of control
+     characters. No value can end a request or begin another.
+   - **One reader for each thing that comes back** (point 2): the answers
+     (`status`, `bss`, `capability`) and the events (`event::read`), every
+     field bounded and fuzzed (`read_supplicant_answer`,
+     `read_supplicant_event`). A line that cannot be read is said at
+     `warning` and passed over.
+   - **A BSS's elements are asked for alone** (`MASK=0x400`). hostap holds
+     an answer to 4,096 bytes, so at most 2,045 bytes of elements. A BSS
+     whose answer is empty is unreadable and refused (point 4), said once
+     at `notice` with its BSSID.
+   - **The supplicant says no change of its state on this interface** (that
+     event is built for Android alone). The station's states come from its
+     events (`CONNECTED`, `DISCONNECTED` with its reason, `AUTH-REJECT` and
+     `ASSOC-REJECT` with their status, `SSID-TEMP-DISABLED` with its
+     reason, `NETWORK-NOT-FOUND`, `SCAN-RESULTS`, `OCV-FAILURE`), from the
+     link's facts the reconciler hands, and from `STATUS` asked after each
+     of the engine's own steps, never on a timer.
+   - **The events are read before anything else in each round:** the
+     supplicant drops a listener that cannot take them and remakes its
+     socket on a full queue. That is the restart above. A socket remade
+     says nothing to the sockets connected to the old one: the card's
+     engine (47-wifiengine, M21.6) has the reconciler watch the card's
+     control directory, where the socket is made anew, and hand new
+     sockets; until that watch is built a socket remade is found only at
+     the engine's next own request. *(Added 2027-01-02, supplicantclient;
+     the coordinator's ruling 1 on its review.)*
 2. **One reader for each thing that comes from `wpa_supplicant`**: the
-   signals (`event::read`), the property maps (`properties`, every field
-   bounded: 1,024 BSSs, an SSID's 32 bytes, 8 KiB of elements, 256 bytes of
-   text), and the information elements it relays from the air
+   events (`event::read`), the answers (`answer`, every field bounded: an
+   answer's or an event's 4,096 bytes, a word's 64, 1,024 BSSs, an SSID's
+   32 bytes, 2,045 bytes of elements; re-pointed 2027-01-02,
+   supplicantsocket), and the information elements it relays from the air
    (`elements::read`: SSID, RSN with its optional fields' defaults, RSNXE's
    H2E bit, Microsoft's WPA1 and the Wi-Fi Alliance's OWE transition
    element; a vendor element of an organisation and no type passed over,
    as the standard allows). Each is fuzzed: `read_bss_ies`,
-   `read_supplicant_properties`, with `read_rfkill_event` for the kernel's
-   radio switches.
+   `read_supplicant_answer`, `read_supplicant_event`, with
+   `read_rfkill_event` for the kernel's radio switches.
 3. **The interface's settings**: `Pmf=1` (protection where the network
    offers it; a block requires it where the network allows),
    each scan's probes from a random address of the driver's making
@@ -83,7 +123,11 @@ passphrase shows only as a failed handshake.
    loops a fixed number of times with blinding, so its timing says
    nothing of the password; what is left is the residual cache side
    channel those authors described, which needs code on the client's own
-   machine.
+   machine. *(Amended 2027-01-02, supplicantsocket: over the control socket
+   these are `SET pmf 1`; `MAC_RAND_SCAN scan enable=1`, the driver's own
+   random address for each scan, which a driver that cannot randomise
+   refuses (`FAIL`); `BSS_EXPIRE_AGE 250` and `BSS_EXPIRE_COUNT 2`; and
+   each join's `SET sae_pwe 1` or `2`.)*
 4. **The security policy** (`wifi::security`): a network is classed from
    its elements -- open, OWE transition, OWE, WPA2/WPA3 Personal by its
    AKM suites, Enterprise, or refused. WEP, WPA1, TKIP (as the group cipher
@@ -124,7 +168,16 @@ passphrase shows only as a failed handshake.
    radio, two are the passphrase: said once, the network left, and the
    passphrase tried again after a minute, the wait doubling to an hour --
    not sooner for the radio switched off and on or the supplicant
-   restarted -- until one is given anew. A refusal can be forged from the
+   restarted -- until one is given anew. *(Amended 2027-01-02,
+   supplicantsocket, on hostap 2.12.2's events: a refusal is
+   `SSID-TEMP-DISABLED` with `reason=WRONG_KEY` for a pre-shared key, unless
+   operating channel validation refused that join's handshake
+   (`OCV-FAILURE` first, measurement 0539), and `AUTH-REJECT` of SAE
+   (`auth_type=3`) with status 1 or 15. An association refused, another
+   authentication refused, an OCV failure, and a disconnection no
+   `WRONG_KEY` can follow -- a join by SAE, one OCV refused, or reason 4 or
+   17 said by the card itself -- end the run of refusals. The paragraph read
+   from 2.10's source below is kept for its reason.)* A refusal can be forged from the
    air before management frames are protected, so the passphrase is never
    dropped and the network never given up for good. **Read from the
    source** (Debian's `2:2.10-24+deb13u2`, 2026-12-21): `events.c` sets
@@ -147,7 +200,8 @@ passphrase shows only as a failed handshake.
    loss** is said only after 15 s without the network: a roam or a short
    disconnection inside that grace is no loss, so the address and its
    lease stay (decision 0137, INIT-REBOOT with the same card address). A
-   join reports how it was authenticated (`CurrentAuthMode`). A property
+   join reports how it was authenticated (`CurrentAuthMode`). *(Since 2027-01-02: `STATUS`'s
+   `key_mgmt`, asked once the join completes.)* A property
    test holds that whatever `wpa_supplicant` and the air say -- twins,
    requests, restarts, time -- a passphrase is never handed to an open or
    OWE twin, never by a pre-shared key while SAE is in range, and never
@@ -160,6 +214,24 @@ passphrase shows only as a failed handshake.
    the card's interface cannot be made again -- the card unplugged --,
    after which the card's driver is made anew. A signal that cannot be
    read is said to the journal at `warning` and passed over.
+   *(Amended 2027-01-02, supplicantsocket: the driver reads the events
+   first in each round; the BSSs are read after a scan's results alone,
+   and anew for a `CONNECTED` to a BSS it has not read; `STATUS` is asked
+   after each of the driver's own steps (a scan, a join, a leave: point 1)
+   and at each `CONNECTED`, never on a timer, and its `key_mgmt` taken only
+   while it says `COMPLETED`. A supplicant whose sockets refuse
+   a request (it ended, or remade its socket on a full queue, after which
+   it says nothing more: point 1) or that says `TERMINATING` leaves the
+   driver `Gone`; it is handed new sockets (`attach`) and the station
+   looks for its profile again. An event that cannot be read is said at
+   `warning` and passed over; what an event needs that goes unanswered is
+   said at `warning`, and the event handed on all the same. A request the
+   socket has no room for is unanswered, never waited on; after one
+   unanswered, the next is preceded by a `PING`, whatever comes before the
+   first `PONG` is passed over, and so is a `PONG` wherever an answer is
+   waited for: any `PONG` will do, so none the supplicant dropped for a
+   full queue is waited for, and a supplicant gone is found by the next
+   `PING`'s refusal.)*
 7. **The card's address on each network** (`wifi::address`) is derived by
    HKDF-SHA-256 from the machine's address secret, the card's permanent
    address and the SSID, locally administered and unicast: stable on one
@@ -225,51 +297,48 @@ passphrase shows only as a failed handshake.
    station is told of each address set with the link taken down and up,
    and takes the `interface_disabled` that follows for the address, not
    the radio, for 10 s: a radio switched off in that moment is found once
-   the 10 s are past. The wireless card's address is the card's engine's
+   the 10 s are past. *(Since 2027-01-02 the link's facts come
+   from the reconciler, not `wpa_supplicant`'s state: the station takes the
+   link down that follows an address for the address.)* The wireless card's address is the card's engine's
    alone to write; the reconciler writes none.
 8. **The radio switches** (`wifi::rfkill`): `/dev/rfkill` read
    non-blocking, events of 8 bytes and of 9 (Linux 5.11 and later), each
    radio's soft and hard state kept; `CHANGE_ALL` written to switch a kind.
-9. **`wpa_supplicant` runs as a user of its own**, `atomos-wpa-supplicant`
-   -- built in the drivers module, which brings it with a radio: the
-   account (no home, no shell, no password), a drop-in beside the
-   hardening of measurement 0064 (`User=atomos-wpa-supplicant`,
-   `AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW`, the two its bounding set
-   keeps; its group stays Debian's `netdev`, its control sockets'), and a
-   bus policy that lets that user hold `fi.w1.wpa_supplicant1` and ask the
-   bus for nothing else. **Who may call it is atomos's policy, whole, on
-   every image** (amended 2026-12-23, supplicantcallers; Nick, 2026-12-23
-   07:20, makeshift point 42): the one function that writes the policy's
-   owner writes its callers too, from the typed list of what drives the
-   radio in the image -- NetworkManager, which runs as root (Q-120), today;
-   the atomos Network Manager's engine, by its group
-   `atomos-network-manager-wifi`, joins it behind `network-manager-preview`
-   (M21.12) and takes NetworkManager's place at the switch (M21.27). Nobody
-   else may hold the name, call it (by the name or by its holder's unique
-   name) or hear its signals, which tell the networks in range. Debian's
-   policy (`/usr/share/dbus-1/system.d/wpa_supplicant.conf`: root, and every
-   member of `netdev`, a group no account of an atomos machine is in) is
-   never unpacked -- dpkg's filters keep it out of every image -- since the
-   bus merges every policy file into one set of rules and applies a group's
-   after the default context's, so its grant to `netdev` would override
-   atomos's denial. On an image without a radio, where NetworkManager may
-   bring the package all the same, nobody may hold or call the name. Before,
-   who called it stayed Debian's policy's until the switch. Tested by the
-   module's tests and its golden tree, the policy held to a golden copy of
-   its own, real dpkg over the wifi image's whole package set leaving
-   atomos's the one policy that names the supplicant; the acceptance
-   test that joins a WLAN on `mac80211_hwsim` (measurement 0064's fixture)
-   is the proof on a running machine, in the acceptance tier: joined by SAE
-   as NetworkManager asks over the bus, and a process in `netdev` refused
-   (`hardware:wifi/supplicant_callers`, broken by Debian's grant written
-   back).
-   **Measured 2026-12-21** in Debian's package `2:2.10-24+deb13u2`: the
-   changelog's `2:2.10-22` ("Only load libraries from trusted path
-   (CVE-2024-5290)") and the binary's refusal "Not in trusted path" --
-   trixie's 2.10 loads PKCS#11 engines and modules only from its trusted
-   directory, so the class of CVE-2024-5290 is closed in the package; the
-   bus policy keeps `SetPKCS11EngineAndModulePath` from any other caller
-   besides.
+9. **Each card and each port has a `wpa_supplicant` of its own**
+   *(amended 2027-01-02, supplicantsocket)*.
+   - **The unit:** `atomos-wpa-supplicant@<card>.service`, bound to its
+     device, runs `wpa_supplicant -i <card> -D nl80211 -C
+     /run/atomos-wpa-supplicant/<card>`. It has no configuration file, no
+     global control interface and no D-Bus. It runs as a user of the
+     moment, its group `atomos-wpa-control`, with `CAP_NET_ADMIN
+     CAP_NET_RAW` alone, beside measurement 0064's hardening.
+   - **Who may reach it is the socket's group and mode, set once where it
+     arises.** systemd makes the runtime directory `0750`. hostap makes the
+     socket `0770`. Both belong to `atomos-wpa-control`, whose one other
+     member is the reconciler's user. No engine holds a path to it.
+   - **One process per card or port:** a card's, a wired port's (M18.31,
+     M21.13) and a cable's MKA (M5.123) are each another process with
+     another socket. A card's engine, or whoever took it over, reaches its
+     own card's supplicant and nothing else. A fault one card's air brings
+     about ends that card's supplicant alone.
+   - **The build loads no code by a path a caller names.** With
+     `CONFIG_SMARTCARD` off, hostap's OpenSSL glue is built without engines
+     (`OPENSSL_NO_ENGINE`), so `pkcs11_engine_path`, `pkcs11_module_path`
+     and `opensc_engine_path` load nothing, and CVE-2024-5290's
+     trusted-path check has nothing to check. `CONFIG_NO_CONFIG_WRITE`
+     leaves no `SAVE_CONFIG`.
+   - **Tested:** by the module's tests and golden tree (the unit, the
+     directory's and socket's group and mode), and on a running machine by
+     the claim that each card's control socket answers the reconciler and
+     refuses another user. Its breaker is the directory's mode widened.
+     This claim replaces `hardware:wifi/supplicant_callers`.
+   - **Until the switch (M21.27):** the images whose Wi-Fi is
+     NetworkManager's keep Debian's form, which NetworkManager alone
+     speaks. That is one supplicant on the system bus, its callers as
+     supplicantcallers wrote them (2026-12-23). The one build (decision
+     0318) keeps `CONFIG_CTRL_IFACE_DBUS_NEW` on hostap's default event
+     loop for them. The switch takes the switch, the policy writer, the
+     activation and the claim away.
 
 ## Alternatives
 
@@ -301,6 +370,30 @@ passphrase shows only as a failed handshake.
 - **Debian's unit and policy** (root, group `netdev`): any member of
   `netdev` could add networks with paths and set engine paths; atomos's
   policy has one caller.
+- **`fi.w1.wpa_supplicant1`, as first decided** (point 1 until
+  2027-01-02):
+  - One supplicant serves every card and port on one bus name. A bus
+    policy cannot hold a caller to one interface's objects, whose paths are
+    numbered as they are made.
+  - The engine would need a bus connection of its own, which the engines'
+    pattern gives no engine, or the reconciler's, which speaks to the bus
+    as the reconciler.
+  - The interface says no OCV failure, no MKA state, and no OCV or beacon
+    protection in its capabilities.
+  - In 2.12.2 it calls a WPA2 join that OCV refused a wrong passphrase
+    (`PskMismatch`, measurement
+    [0539](../measurements/0539-wpa-supplicant-over-d-bus-and-over-its-control-socket.md)).
+  - Its every-state property and whole elements are met by the events, the
+    link's facts and a bound.
+- **One supplicant for every card, with a control socket per interface for
+  each engine:** this holds an engine to its socket. But every interface's
+  socket also ends the whole process (`TERMINATE`), and one card's fault
+  ends every card's supplicant. A process per card costs about 3.4 MB of
+  its own memory (measured 0539), only on machines with more than one card
+  or port.
+- **(Refused 2026-12-21, kept for its reason)** "an external text protocol
+  parsed from a socket" (the first row): each answer and event now has one
+  bounded, fuzzed reader, as the property maps had.
 
 ## Consequences
 
@@ -314,6 +407,19 @@ passphrase shows only as a failed handshake.
   `NetworkRequest`, `InterfaceRemoved`, `NameOwnerChanged`), a stranger's
   forged signals, the holder's forged change of hands, another card's
   join, the supplicant gone and back, the card unplugged -- and fuzzed.
+- *(Added 2027-01-02, supplicantsocket.)* The client over the control
+  socket is built and tested against a `wpa_supplicant` of the tests' own
+  on two socket pairs, answering as hostap 2.12.2's control interface does
+  -- every request the client makes and every refusal it answers, the
+  events of every kind, an event that cannot be read, a BSS whose elements
+  do not fit, the supplicant's socket remade after a full queue -- and
+  each reader fuzzed (`read_supplicant_answer`, `read_supplicant_event`);
+  the kernel's part, that a connected datagram socket hears its peer
+  alone, is tested on real sockets. The client no longer uses atomos-dbus.
+  The unit per card, its group and the engine's slots for the two sockets
+  and the supplicant's pidfd are the card's engine's (M21.6); the bus
+  policy writer of the drivers module stays while NetworkManager images
+  need it (M21.27).
 - A property test holds that whatever is joined, left, scanned, heard
   or restarted, every scan goes out from a random address, never the
   card's own or a network's, every join from its network's, and every
@@ -322,9 +428,9 @@ passphrase shows only as a failed handshake.
 - **Left** (roadmap M21.12): the card's engine that hosts the driver
   (M21.6), with the machine's address secret handed to it; rfkill and the
   regulatory domain applied by the reconciler (M21.3); the card's own
-  capabilities (`Capabilities.KeyMgmt`) consulted before a block is made,
-  once 2.10's words for them are read on `mac80211_hwsim` (until then a
-  card without SAE shows as a join unanswered); profiles from the plan and
+  capabilities (`GET_CAPABILITY key_mgmt`, which the client reads since
+  2027-01-02) consulted before a block is made (until then a card without
+  SAE shows as a join unanswered); profiles from the plan and
   the user, which keep `sae_proven` and `secured` across restarts
   (M21.31); the claims on `mac80211_hwsim` with `hostapd` -- WPA3-SAE,
   WPA2, a wrong password, a roam that keeps the address, the address of

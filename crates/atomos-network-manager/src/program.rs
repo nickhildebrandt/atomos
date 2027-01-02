@@ -113,7 +113,7 @@ use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_STOPPED, NETWORK_MANAGER_UNPROTECTED, NETWORK_MANAGER_WAITING,
     NETWORK_MANAGER_WRITE_REFUSED, NETWORK_MANAGER_WRITTEN, NETWORK_MANAGER_WRITTEN_AGAIN,
 };
-use atomos_journal::message::{NETWORK, PEER_ADDRESS};
+use atomos_journal::message::{NETWORK, PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_journal::notify::{Supervisor, Watch, last_words};
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
@@ -352,8 +352,9 @@ pub const DESTINATION: FieldName = FieldName::new("ATOMOS_DESTINATION");
 /// sentence, never a secret, never a name of a network not the plan's
 /// (research section 4.12, amended 2026-12-30). An address is said in a
 /// field alone, never in the entry's text (the coordinator's ruling on
-/// coretech-r148's finding 1, 2027-01-01).
-pub const FIELDS: [FieldName; 10] = [
+/// coretech-r148's finding 1, 2027-01-01) -- an access point's BSSID
+/// among them.
+pub const FIELDS: [FieldName; 11] = [
     NETWORK,
     LINK,
     GENERATION,
@@ -364,6 +365,7 @@ pub const FIELDS: [FieldName; 10] = [
     LOCAL_ADDRESS,
     DESTINATION,
     PEER_ADDRESS,
+    PEER_HARDWARE_ADDRESS,
 ];
 
 /// The fields of [`FIELDS`] that say a person's datum, written
@@ -374,8 +376,9 @@ pub const FIELDS: [FieldName; 10] = [
 /// every address -- one learnt on another's network, and its router, tell
 /// where the machine and its person are (the coordinator's ruling on
 /// coretech-r148's finding 1, 2027-01-01), as intrusion detection writes a
-/// peer. The others are a number or a word of a closed set.
-const PERSONAL: [FieldName; 7] = [
+/// peer, and a neighbour's access point by its BSSID. The others are a
+/// number or a word of a closed set.
+const PERSONAL: [FieldName; 8] = [
     NETWORK,
     LINK,
     ENGINE,
@@ -383,6 +386,7 @@ const PERSONAL: [FieldName; 7] = [
     LOCAL_ADDRESS,
     DESTINATION,
     PEER_ADDRESS,
+    PEER_HARDWARE_ADDRESS,
 ];
 
 /// The fields of the addresses `addressed` names, each where it names one.

@@ -282,9 +282,10 @@ What it holds to:
   declared, which would override atomos's denial. On an image without
   `wifi`, where NetworkManager may bring `wpasupplicant` all the same, no
   policy names the supplicant, so nobody may hold or call its name: the
-  supplicant runs only where a radio is named. The atomos Network Manager's engine joins the list behind
-  `network-manager-preview` (M21.12), and takes NetworkManager's place at
-  the switch (M21.27).
+  supplicant runs only where a radio is named. The atomos Network
+  Manager's engine never joins the list: it speaks to each card's own
+  supplicant over its control socket (decision 0243, point 9 as amended
+  2027-01-02), and at the switch (M21.27) the list and the policy go.
 - **Bluetooth's daemon runs confined.** Debian's unit bounds `bluetoothd`'s
   capabilities to `CAP_NET_ADMIN` and `CAP_NET_BIND_SERVICE` already but
   leaves it every address family, every device and every system call:

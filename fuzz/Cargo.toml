@@ -515,8 +515,9 @@ atomos-intrusion-rules = { path = "../crates/atomos-intrusion-rules" }
 # netlink answers, read (`read_route_netlink`); the calls on its socket
 # (`read_control_messages`) and the model it keeps across a restart
 # (`read_model_snapshot`); and Wi-Fi's: an access point's information
-# elements (`read_bss_ies`), wpa_supplicant's signals and their property
-# maps (`read_supplicant_properties`), the kernel's radio switches
+# elements (`read_bss_ies`), wpa_supplicant's answers and events over a
+# card's control socket (`read_supplicant_answer`,
+# `read_supplicant_event`), the kernel's radio switches
 # (`read_rfkill_event`); a person's profile (`read_profile`); what a PPPoE
 # line learnt for its renewal (`read_renewal_state`); and a link's
 # engine's: a neighbour's LLDP frame (`read_lldp_frame`); and what an
@@ -3272,8 +3273,12 @@ name = "read_bss_ies"
 path = "targets/read_bss_ies.rs"
 
 [[bin]]
-name = "read_supplicant_properties"
-path = "targets/read_supplicant_properties.rs"
+name = "read_supplicant_answer"
+path = "targets/read_supplicant_answer.rs"
+
+[[bin]]
+name = "read_supplicant_event"
+path = "targets/read_supplicant_event.rs"
 
 [[bin]]
 name = "read_rfkill_event"

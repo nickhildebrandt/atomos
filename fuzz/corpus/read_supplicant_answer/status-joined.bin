@@ -1,0 +1,14 @@
+bssid=02:00:00:00:01:00
+freq=2412
+ssid=home
+id=0
+mode=station
+wifi_generation=4
+pairwise_cipher=CCMP
+group_cipher=CCMP
+key_mgmt=SAE
+pmf=2
+sae_group=19
+sae_h2e=1
+wpa_state=COMPLETED
+address=02:00:00:00:00:00

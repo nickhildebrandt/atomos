@@ -221,9 +221,10 @@ impl Principal {
 }
 
 /// What drives the radio in every image with one today: NetworkManager.
-/// The atomos Network Manager's engine joins this list behind
-/// `network-manager-preview` (M21.12), and takes NetworkManager's place at
-/// the switch (M21.27).
+/// The atomos Network Manager's engine never joins this list: it speaks to
+/// each card's own supplicant over its control socket (decision 0243, point
+/// 9 as amended 2027-01-02), and at the switch (M21.27) the list and the
+/// policy go.
 const RADIO_DRIVERS: &[RadioDriver] = &[RadioDriver::NetworkManager];
 
 /// The supplicant's bus policy, whole: who may hold its name, who may call

@@ -1,467 +1,571 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `wpa_supplicant`, spoken to over D-Bus (`fi.w1.wpa_supplicant1`, hostap
-//! 2.10's `doc/dbus.doxygen`) through atomos-dbus's synchronous client
-//! (decision 0150): the one way the Network Manager reaches the program
-//! that holds all of Wi-Fi's cryptography (research atomos-network-manager,
-//! sections 4.4 and 6; protocols strand, section 6).
+//! `wpa_supplicant`, spoken to over a card's own control socket -- hostap
+//! 2.12.2's per-interface datagram protocol (`ctrl_iface_unix.c`), never
+//! `fi.w1.wpa_supplicant1` (decision 0243, point 1 as amended 2027-01-02):
+//! the one way the Network Manager reaches the program that holds all of
+//! Wi-Fi's cryptography (research atomos-network-manager, sections 4.4 and
+//! 6; measurement 0539).
 //!
-//! - [`Supplicant`]: the calls atomos makes -- an interface found or made,
-//!   its settings, scans, the one network block joined -- and the signals
-//!   it keeps.
-//! - [`event`]: the signals read into typed events.
-//! - [`properties`]: the properties' maps read into typed records.
+//! - [`Supplicant`]: the requests atomos makes -- the interface's settings,
+//!   scans, the one network block joined, what it holds of a BSS, its
+//!   state and capabilities -- and the events it keeps.
+//! - [`request`]: each request made of typed parts alone.
+//! - [`answer`]: each answer read into a typed record.
+//! - [`event`]: what the supplicant says unasked, read into typed events.
 //! - [`elements`]: the information elements a BSS announces.
 //! - [`network`]: the network block, made of typed parts alone.
 //!
-//! **Whom it listens to.** Only the supplicant's own name's holder and the
-//! bus are heard ([`atomos_dbus::connection::Connection::keep_only_from`]),
-//! as atomos-dbus's follower of a name's owner
-//! ([`atomos_dbus::owner::Followed`]) says who holds it; a signal from
-//! anyone else on the bus, which could forge one, is let go before it is
-//! read, and one sent to the client by name, which no match rule stops, is
-//! passed over unread. **Its one reaction to the name changing hands** --
-//! as the bus alone says --: the new holder is heard instead, and the old
-//! one no more, and the change is handed on as [`Event::Owner`], on which
-//! the Wi-Fi driver and its station start over with the interfaces the
-//! new holder has.
+//! **Two sockets, made by the reconciler** ([`connect`]): each an
+//! `AF_UNIX` datagram socket the kernel names (its autobind) and connects
+//! to the card's control socket, one for requests and their answers, one
+//! that asked for the events (`ATTACH`) -- so an answer and an event are
+//! never taken for each other. Both are handed into the card's engine,
+//! which makes no socket, connects nowhere and sends only on what it was
+//! handed (the engines' pattern, roadmap M21.6).
 //!
-//! **What it never asks.** An interface is made with its name and driver
-//! alone -- never a configuration file (`ConfigFile`), which could name
-//! paths `wpa_supplicant` loads code from (CVE-2024-5290's class) -- and no
-//! call here sets an engine's or a module's path
-//! (`SetPKCS11EngineAndModulePath`, `PKCS11EnginePath`).
+//! **Whom it hears is the kernel's to say.** A connected datagram socket
+//! takes datagrams from its peer alone (`unix_may_send`): no other process
+//! can hand the client an answer or an event, however it addresses it, so
+//! no sender is checked and no name's owner followed.
+//!
+//! **The supplicant gone.** One that ends says `CTRL-EVENT-TERMINATING`;
+//! one that crashes, or remakes its socket on a full queue of events, says
+//! nothing, and the next request finds its socket gone (`ECONNREFUSED`):
+//! both are [`Error::Gone`], after which the reconciler makes the sockets
+//! anew once the card's supplicant is there again.
+//!
+//! **What it never asks.** No request names a path, an engine or a module
+//! ([`request`]): nothing handed to `wpa_supplicant` can make it load code
+//! (CVE-2024-5290's class).
 
+pub mod answer;
 pub mod elements;
 pub mod event;
 pub mod network;
-pub mod properties;
+pub mod request;
 
+use std::convert::Infallible;
+use std::io;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::path::Path;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, Connection};
-use atomos_dbus::matching::{self, MatchRule};
-use atomos_dbus::message::{self, Kind, Message};
-use atomos_dbus::names::ObjectPath;
-use atomos_dbus::owner::{Followed, Heard};
-use atomos_dbus::signature::Type;
-use atomos_dbus::specified::PROPERTIES;
-use atomos_dbus::value::{self, Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_event_loop::{EventLoop, Generic, PostAction};
+use atomos_syscall::net::{self, AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
+use atomos_syscall_process::Errno;
 
+use crate::supplicant::answer::{Bss, LONGEST_ANSWER, Reply, Status};
 use crate::supplicant::event::Event;
-use crate::supplicant::network::{Block, dictionary};
-
-/// The supplicant's name on the bus.
-pub const SERVICE: &str = "fi.w1.wpa_supplicant1";
-
-/// Its object.
-pub const PATH: &str = "/fi/w1/wpa_supplicant1";
-
-/// Its object's interface.
-pub const ROOT: ReverseDomainName =
-    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1");
-
-/// The interface of each of its network interfaces.
-pub const INTERFACE: ReverseDomainName =
-    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1.Interface");
-
-/// The interface of each BSS it knows.
-pub const BSS: ReverseDomainName =
-    ReverseDomainName::standard(Standard::WpaSupplicant, "fi.w1.wpa_supplicant1.BSS");
-
-/// The driver a card is joined with.
-pub const DRIVER: &str = "nl80211";
+use crate::supplicant::network::Block;
+use crate::supplicant::request::{Capability, Mask, Request, Scan, Setting, Support, Which};
 
 /// How old a BSS not seen again may be before it is forgotten, in seconds,
 /// and after how many scans without it: NetworkManager's values.
 pub const BSS_EXPIRY: (u32, u32) = (250, 2);
 
-/// The mask a scan's random address keeps of the card's own: none of it,
-/// every bit random but the two 2.10 sets itself (locally administered,
-/// unicast).
-pub const RANDOM_SCAN_MASK: [u8; 6] = [0; 6];
+/// Where each card's supplicant keeps its control socket: a directory of
+/// the card's beneath, the socket named for the card
+/// (`atomos-wpa-supplicant@<card>.service`, decision 0243, point 9).
+pub const CONTROL: &str = "/run/atomos-wpa-supplicant";
 
-/// Why a call to the supplicant failed.
+/// Why a request of the supplicant's failed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The bus failed, or did not answer in time.
-    #[error("the bus failed")]
-    Bus(#[from] connection::Error),
-    /// A message could not be made.
-    #[error("a message to the supplicant could not be made")]
-    Message(#[from] message::Error),
-    /// A match rule could not be made.
-    #[error("a match rule could not be made")]
-    Rule(#[from] matching::Error),
-    /// A value could not be made.
-    #[error("a value could not be made")]
-    Value(#[from] value::Error),
-    /// The supplicant refused the call.
-    #[error("wpa_supplicant refused {method}: {refusal}")]
+    /// A socket failed.
+    #[error("the control socket failed")]
+    Socket(#[source] io::Error),
+    /// The wait for a datagram failed.
+    #[error("the wait on the control socket failed")]
+    Waiting(#[source] atomos_event_loop::Error),
+    /// The supplicant is gone: its socket refuses what is sent to it, or it
+    /// said it ends.
+    #[error("wpa_supplicant is gone")]
+    Gone,
+    /// No answer came in time.
+    #[error("wpa_supplicant did not answer {command} in time")]
+    Unanswered {
+        /// The request's command.
+        command: &'static str,
+    },
+    /// The supplicant refused the request.
+    #[error("wpa_supplicant refused {command}: {reply}")]
     Refused {
-        /// The method.
-        method: &'static str,
+        /// The request's command.
+        command: &'static str,
         /// What it said.
-        refusal: Refusal,
+        reply: Reply,
     },
-    /// An answer of another shape than its method's.
-    #[error("wpa_supplicant's answer to {method} is not of its method's shape")]
+    /// An answer that cannot be read.
+    #[error("wpa_supplicant's answer to {command} cannot be read")]
     Answer {
-        /// The method.
-        method: &'static str,
+        /// The request's command.
+        command: &'static str,
+        /// Why.
+        #[source]
+        source: answer::Error,
     },
-    /// Nobody holds the supplicant's name.
-    #[error("wpa_supplicant is not on the bus")]
-    Absent,
-    /// Properties it answered with that cannot be read.
-    #[error("wpa_supplicant answered with properties that cannot be read")]
-    Properties(#[from] properties::Error),
+    /// A request that could not be made.
+    #[error("a request of wpa_supplicant's could not be made")]
+    Request(#[from] request::Error),
 }
 
-/// What `wpa_supplicant` refused a call with, by its error's name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Refusal {
-    /// `InterfaceUnknown`: it holds no such interface.
-    InterfaceUnknown,
-    /// `InterfaceExists`: it holds the interface already.
-    InterfaceExists,
-    /// `InterfaceDisabled`: the interface is disabled.
-    InterfaceDisabled,
-    /// `InvalidArgs`: an argument it does not take, with what it said.
-    InvalidArgs(String),
-    /// `NotConnected`: nothing to disconnect from.
-    NotConnected,
-    /// `NetworkUnknown`: it holds no such network.
-    NetworkUnknown,
-    /// `Interface.ScanError`: the scan was refused.
-    ScanRejected,
-    /// Another error, by its name and what it said.
-    Other {
-        /// The error's name.
-        name: String,
-        /// What it said.
-        text: String,
-    },
-}
-
-impl Refusal {
-    /// The refusal an error of `name` saying `text` is.
-    #[must_use]
-    pub fn of(name: &str, text: &str) -> Self {
-        match name {
-            "fi.w1.wpa_supplicant1.InterfaceUnknown" => Self::InterfaceUnknown,
-            "fi.w1.wpa_supplicant1.InterfaceExists" => Self::InterfaceExists,
-            "fi.w1.wpa_supplicant1.InterfaceDisabled" => Self::InterfaceDisabled,
-            "fi.w1.wpa_supplicant1.InvalidArgs" => Self::InvalidArgs(text.to_owned()),
-            "fi.w1.wpa_supplicant1.NotConnected" => Self::NotConnected,
-            "fi.w1.wpa_supplicant1.NetworkUnknown" => Self::NetworkUnknown,
-            "fi.w1.wpa_supplicant1.Interface.ScanError" => Self::ScanRejected,
-            _ => Self::Other {
-                name: name.to_owned(),
-                text: text.to_owned(),
-            },
+impl From<Errno> for Error {
+    fn from(errno: Errno) -> Self {
+        if errno == Errno::CONNREFUSED || errno == Errno::NOENT {
+            Self::Gone
+        } else {
+            Self::Socket(errno.into())
         }
     }
 }
 
-impl std::fmt::Display for Refusal {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::InterfaceUnknown => formatter.write_str("no such interface"),
-            Self::InterfaceExists => formatter.write_str("the interface exists"),
-            Self::InterfaceDisabled => formatter.write_str("the interface is disabled"),
-            Self::InvalidArgs(text) => write!(formatter, "invalid arguments ({text})"),
-            Self::NotConnected => formatter.write_str("not connected"),
-            Self::NetworkUnknown => formatter.write_str("no such network"),
-            Self::ScanRejected => formatter.write_str("the scan was rejected"),
-            Self::Other { name, text } => write!(formatter, "{name} ({text})"),
-        }
-    }
+/// A card's two sockets to its supplicant, each connected to its control
+/// socket: one for requests, one for events.
+#[derive(Debug)]
+pub struct Sockets {
+    /// Requests and their answers.
+    pub requests: OwnedFd,
+    /// The events, once it asked for them.
+    pub events: OwnedFd,
 }
 
-/// A scan asked for.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Scan {
-    /// The SSIDs asked for by name: the hidden networks looked for.
-    pub ssids: Vec<Vec<u8>>,
-    /// The frequencies scanned, in MHz; none for every channel.
-    pub frequencies: Vec<u32>,
+/// The card's two sockets to the supplicant whose control socket is
+/// `control`: each an `AF_UNIX` datagram socket the kernel names itself
+/// (its autobind: an abstract name of the namespace it is made in, which
+/// the supplicant answers to), connected to `control`, and closed when the
+/// process executes a program. The reconciler's to call, which hands both
+/// into the card's engine.
+///
+/// # Errors
+///
+/// [`Error::Gone`] where no supplicant is there, [`Error::Socket`] for any
+/// other refusal -- `EACCES` for a caller not in its socket's group.
+pub fn connect(control: &Path) -> Result<Sockets, Error> {
+    let address = SocketAddrUnix::new(control)?;
+    Ok(Sockets {
+        requests: connected(&address)?,
+        events: connected(&address)?,
+    })
 }
 
-/// `wpa_supplicant`, on a connection to its bus.
+/// A datagram socket connected to `address`, then named by the kernel:
+/// connected first, so that from the moment it has a name nobody but its
+/// peer can send to it.
+fn connected(address: &SocketAddrUnix) -> Result<OwnedFd, Error> {
+    let socket = net::socket(AddressFamily::UNIX, SocketType::DGRAM, None)?;
+    net::connect(&socket, address)?;
+    net::bind(&socket, &SocketAddrUnix::autobind())?;
+    Ok(socket)
+}
+
+/// The control socket of the card `card`'s supplicant.
+#[must_use]
+pub fn control(card: &str) -> std::path::PathBuf {
+    Path::new(CONTROL).join(card).join(card)
+}
+
+/// `wpa_supplicant`, on a card's two sockets to it.
 #[derive(Debug)]
 pub struct Supplicant {
-    connection: Connection,
-    owner: Followed,
+    requests: OwnedFd,
+    events: OwnedFd,
+    /// What waits for an answer.
+    answers: Waiting,
+    /// What waits for an event.
+    heard: Waiting,
     within: Duration,
+    /// Whether a request went unanswered, whose answer may come yet.
+    late: bool,
+}
+
+/// What waits for a datagram on one socket: atomos-event-loop's loop
+/// (decision 0149) over a copy of that socket alone, so that an event
+/// waiting to be read never wakes the wait for an answer.
+#[derive(Debug)]
+struct Waiting(EventLoop<bool>);
+
+impl Waiting {
+    /// The wait on `socket`.
+    fn on(socket: &OwnedFd) -> Result<Self, Error> {
+        let event_loop = EventLoop::new().map_err(Error::Waiting)?;
+        let copy = socket.try_clone().map_err(Error::Socket)?;
+        event_loop
+            .handle()
+            .insert_source(
+                Generic::<OwnedFd, Infallible>::new(copy),
+                |_, ready: &mut bool| {
+                    *ready = true;
+                    Ok(PostAction::Continue)
+                },
+            )
+            .map_err(Error::Waiting)?;
+        Ok(Self(event_loop))
+    }
+
+    /// Whether the socket has a datagram to read within `within`.
+    fn within(&mut self, within: Duration) -> Result<bool, Error> {
+        let mut ready = false;
+        self.0
+            .dispatch(Some(within), &mut ready)
+            .map_err(Error::Waiting)?;
+        Ok(ready)
+    }
 }
 
 impl Supplicant {
-    /// The supplicant on `connection`, each call waited for `within`: the
-    /// bus asked to send its signals and those of its name's changes, and
-    /// its holder found.
+    /// The supplicant on `sockets`, each request waited for `within`: the
+    /// events asked for on their socket.
     ///
     /// # Errors
     ///
-    /// [`Error`] where the bus refused or did not answer.
-    pub fn new(mut connection: Connection, within: Duration) -> Result<Self, Error> {
-        let signals = MatchRule::new().kind(Kind::Signal).sender(SERVICE)?;
-        connection.add_match(&signals, within)?;
-        let owner = Followed::follow(&mut connection, SERVICE, within)?;
-        connection.keep_only_from(owner.heeded());
-        Ok(Self {
-            connection,
-            owner,
+    /// [`Error`] where the supplicant refused or did not answer.
+    pub fn new(sockets: Sockets, within: Duration) -> Result<Self, Error> {
+        let Sockets { requests, events } = sockets;
+        let mut supplicant = Self {
+            answers: Waiting::on(&requests)?,
+            heard: Waiting::on(&events)?,
+            requests,
+            events,
             within,
-        })
+            late: false,
+        };
+        let answer = supplicant.ask_on(Socket::Events, &Request::Attach)?;
+        done(&Request::Attach, &answer)?;
+        Ok(supplicant)
     }
 
-    /// The connection, for an event loop to wait on.
+    /// The socket the events come on, for an event loop to wait on.
     #[must_use]
-    pub const fn connection(&self) -> &Connection {
-        &self.connection
+    pub fn events(&self) -> BorrowedFd<'_> {
+        self.events.as_fd()
     }
 
-    /// Who holds the supplicant's name, as last heard.
-    #[must_use]
-    pub fn owner(&self) -> Option<&str> {
-        self.owner.owner().map(AsRef::as_ref)
-    }
-
-    /// The interface the supplicant holds for the card `name`, made where it
-    /// holds none: its object path.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] where the supplicant is absent or refused.
-    pub fn interface(&mut self, name: &str) -> Result<String, Error> {
-        match self.call(PATH, ROOT, "GetInterface", vec![name.into()]) {
-            Err(Error::Refused {
-                refusal: Refusal::InterfaceUnknown,
-                ..
-            }) => {}
-            found => return first_path(&found?, "GetInterface"),
-        }
-        let arguments = dictionary(vec![("Ifname", name.into()), ("Driver", DRIVER.into())])?;
-        let made = self.call(PATH, ROOT, "CreateInterface", vec![arguments])?;
-        first_path(&made, "CreateInterface")
-    }
-
-    /// The interface at `path` given the settings every join needs:
-    /// management frames protected where offered (`Pmf`), BSSs kept as
-    /// NetworkManager keeps them (`BSSExpireAge`, `BSSExpireCount`), and
-    /// each scan's probes sent from a random address
-    /// (`MACAddressRandomizationMask`, the driver's own randomisation:
-    /// the card's address untouched). Not `PreassocMacAddr`: 2.10 then
-    /// sets a random address on the card itself before a scan and puts
-    /// back the one it found at its start before it associates -- the
-    /// address of no network's, or of another network's
-    /// (`wpas_update_random_addr_disassoc`, `wpas_restore_permanent_mac_addr`).
-    /// Whether each scan's address is random: a card whose driver cannot
-    /// randomise them (2.10 refuses the mask) scans from the random address
-    /// it holds between networks ([`crate::wifi::address::Custody`]). How
-    /// SAE finds its password element is each join's ([`Supplicant::join`]).
+    /// The interface given the settings every join needs: management frames
+    /// protected where offered (`pmf 1`), BSSs kept as NetworkManager keeps
+    /// them (`BSS_EXPIRE_AGE`, `BSS_EXPIRE_COUNT`), and each scan's probes
+    /// sent from a random address of the driver's making
+    /// (`MAC_RAND_SCAN`, the card's own address untouched). Never a random
+    /// address of the supplicant's own before association (`mac_addr`,
+    /// `preassoc_mac_addr`): it then sets one on the card itself before a
+    /// scan and puts back the one it found at its start before it
+    /// associates (`wpas_update_random_addr_disassoc`,
+    /// `wpas_restore_permanent_mac_addr`). Whether each scan's address is
+    /// random: a card whose driver cannot randomise them (the supplicant
+    /// refuses `MAC_RAND_SCAN`) scans from the random address it holds
+    /// between networks ([`crate::wifi::address::Custody`]). How SAE finds
+    /// its password element is each join's ([`Supplicant::join`]).
     ///
     /// # Errors
     ///
     /// [`Error`] where the supplicant refused a setting other than the
-    /// mask.
-    pub fn configure(&mut self, path: &str) -> Result<bool, Error> {
-        self.set(path, "Pmf", "1".into())?;
-        self.set(path, "BSSExpireAge", BSS_EXPIRY.0.into())?;
-        self.set(path, "BSSExpireCount", BSS_EXPIRY.1.into())?;
-        let mask = Array::new(
-            Type::Byte,
-            RANDOM_SCAN_MASK.iter().copied().map(Value::Byte).collect(),
-        )?;
-        let masks = Array::dictionary(
-            Type::String,
-            Type::Array(Box::new(Type::Byte)),
-            vec![("scan".into(), mask.into())],
-        )?;
-        match self.set(path, "MACAddressRandomizationMask", masks.into()) {
+    /// random scans.
+    pub fn configure(&mut self) -> Result<bool, Error> {
+        self.order(&Request::Set(Setting::ProtectedFrames))?;
+        self.order(&Request::BssExpireAge(BSS_EXPIRY.0))?;
+        self.order(&Request::BssExpireCount(BSS_EXPIRY.1))?;
+        match self.order(&Request::RandomScanAddress) {
             Err(Error::Refused { .. }) => Ok(false),
             set => set.map(|()| true),
         }
     }
 
-    /// The property `property` of the interface at `path` set to `value`.
-    fn set(&mut self, path: &str, property: &str, value: Value) -> Result<(), Error> {
-        self.call(
-            path,
-            PROPERTIES,
-            "Set",
-            vec![
-                INTERFACE.word().into(),
-                property.into(),
-                Value::Variant(Box::new(value)),
-            ],
-        )
-        .map(drop)
-    }
-
-    /// Every property of the object at `path` of `interface`
-    /// (`GetAll`): its map.
+    /// What `STATUS` says of the interface.
     ///
     /// # Errors
     ///
-    /// [`Error`] where the supplicant refused, or answered otherwise.
-    pub fn properties(&mut self, path: &str, interface: ReverseDomainName) -> Result<Value, Error> {
-        let answer = self.call(path, PROPERTIES, "GetAll", vec![interface.word().into()])?;
-        answer
-            .body()?
-            .first()
-            .cloned()
-            .ok_or(Error::Answer { method: "GetAll" })
+    /// [`Error`] where the supplicant did not answer, or answered otherwise.
+    pub fn status(&mut self) -> Result<Status, Error> {
+        let request = Request::Status;
+        let answer = self.ask(&request)?;
+        answer::read_status(&answer).map_err(|source| unreadable(&request, source))
     }
 
-    /// A scan of the interface at `path`, as `scan` asks.
+    /// A scan, as `scan` asks.
     ///
     /// # Errors
     ///
-    /// [`Error`] where the supplicant refused it -- a scan already running
-    /// is [`Refusal::ScanRejected`].
-    pub fn scan(&mut self, path: &str, scan: &Scan) -> Result<(), Error> {
-        let mut entries = vec![("Type", "active".into())];
-        if !scan.ssids.is_empty() {
-            let mut ssids = Vec::new();
-            for ssid in &scan.ssids {
-                ssids.push(Value::Array(bytes(ssid)?));
-            }
-            entries.push((
-                "SSIDs",
-                Array::new(Type::Array(Box::new(Type::Byte)), ssids)?.into(),
-            ));
-        }
-        if !scan.frequencies.is_empty() {
-            let channels = scan
-                .frequencies
-                .iter()
-                .map(|frequency| Value::Struct(vec![(*frequency).into(), 20_u32.into()]))
-                .collect();
-            entries.push((
-                "Channels",
-                Array::new(Type::Struct(vec![Type::Uint32, Type::Uint32]), channels)?.into(),
-            ));
-        }
-        self.call(path, INTERFACE, "Scan", vec![dictionary(entries)?])
-            .map(drop)
+    /// [`Error::Refused`] where the supplicant refused it -- a scan already
+    /// running is [`Reply::Busy`].
+    pub fn scan(&mut self, scan: &Scan) -> Result<(), Error> {
+        self.order(&Request::Scan(scan))
     }
 
-    /// The interface at `path` told to join `block` and nothing else: every
-    /// network it held removed, SAE's password element found as the block
-    /// asks, the block added and selected. The added network's path.
+    /// The interface told to join `block` and nothing else: every network it
+    /// held removed, SAE's password element found as the block asks, the
+    /// block added, its fields set, and selected. The block's number.
     ///
-    /// SAE's password element (`SaePwe`, which 2.10 holds for the interface
-    /// alone): by hashing to it alone where the block asks (1: H2E, IEEE
-    /// 802.11-2020 section 12.4.4.2.3, whose time tells nothing, unlike the
-    /// looping Dragonblood broke), else by either as the access point
-    /// offers (2) -- its offer is its RSN extension element, which the
+    /// SAE's password element (`sae_pwe`, which the supplicant holds for the
+    /// interface alone): by hashing to it alone where the block asks (1:
+    /// H2E, IEEE 802.11-2020 section 12.4.4.2.3, whose time tells nothing,
+    /// unlike the looping Dragonblood broke), else by either as the access
+    /// point offers (2) -- its offer is its RSN extension element, which the
     /// four-way handshake proves, so it cannot be taken away unnoticed.
     ///
     /// # Errors
     ///
     /// [`Error`] where the supplicant refused a step.
-    pub fn join(&mut self, path: &str, block: &Block) -> Result<String, Error> {
-        self.call(path, INTERFACE, "RemoveAllNetworks", Vec::new())?;
-        let hashing = if block.hash_to_element_only() {
-            "1"
+    pub fn join(&mut self, block: &Block) -> Result<u32, Error> {
+        self.leave()?;
+        self.order(&Request::Set(if block.hash_to_element_only() {
+            Setting::HashToElementAlone
         } else {
-            "2"
-        };
-        self.set(path, "SaePwe", hashing.into())?;
-        let added = self.call(path, INTERFACE, "AddNetwork", vec![block.properties()?])?;
-        let network = first_object(&added, "AddNetwork")?;
-        self.call(
-            path,
-            INTERFACE,
-            "SelectNetwork",
-            vec![Value::ObjectPath(network.clone())],
-        )?;
-        Ok(network.to_string())
+            Setting::HashToElementOrLooping
+        }))?;
+        let request = Request::AddNetwork;
+        let answer = self.ask(&request)?;
+        let id = answer::read_network(&answer)
+            .map_err(|source| unreadable(&request, source))?
+            .map_err(|reply| Error::Refused {
+                command: request.command(),
+                reply,
+            })?;
+        for field in block.fields()? {
+            self.order(&Request::SetNetwork { id, field })?;
+        }
+        self.order(&Request::SelectNetwork(id))?;
+        Ok(id)
     }
 
-    /// The interface at `path` told to leave what it joined and to join
-    /// nothing: every network removed.
+    /// The interface told to leave what it joined and to join nothing:
+    /// every network removed.
     ///
     /// # Errors
     ///
     /// [`Error`] where the supplicant refused.
-    pub fn leave(&mut self, path: &str) -> Result<(), Error> {
-        self.call(path, INTERFACE, "RemoveAllNetworks", Vec::new())
-            .map(drop)
+    pub fn leave(&mut self) -> Result<(), Error> {
+        self.order(&Request::RemoveNetworks)
     }
 
-    /// The next event that came, within `within`: `None` where none came
-    /// in time, or where what came is nothing atomos reads.
+    /// The record of the BSS `which` names, without its elements: `None`
+    /// where the supplicant holds none -- one gone, or none after the last.
     ///
     /// # Errors
     ///
-    /// [`Error::Bus`] where the bus failed or closed the connection; a
-    /// signal that cannot be read is no error of the connection's, and is
-    /// the [`event::Error`] inside the `Some`.
+    /// [`Error`] where the supplicant did not answer, or answered otherwise.
+    pub fn bss(&mut self, which: Which) -> Result<Option<Bss>, Error> {
+        let request = Request::Bss {
+            which,
+            mask: Mask::Record,
+        };
+        let answer = self.ask(&request)?;
+        answer::read_bss(&answer).map_err(|source| unreadable(&request, source))
+    }
+
+    /// The information elements of the BSS `id`, asked for alone: `None`
+    /// where the answer is empty -- a BSS gone, or one whose elements do not
+    /// fit in an answer, whose announcement is unreadable (decision 0243,
+    /// point 1).
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the supplicant did not answer, or answered otherwise.
+    pub fn elements(&mut self, id: u32) -> Result<Option<Vec<u8>>, Error> {
+        let request = Request::Bss {
+            which: Which::Id(id),
+            mask: Mask::Elements,
+        };
+        let answer = self.ask(&request)?;
+        answer::read_elements(&answer).map_err(|source| unreadable(&request, source))
+    }
+
+    /// What the supplicant derived the card can do of `capability`, from
+    /// its driver: its words.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the supplicant refused, or answered otherwise.
+    pub fn capability(&mut self, capability: Capability) -> Result<Vec<String>, Error> {
+        let request = Request::Capability(capability);
+        let answer = self.ask(&request)?;
+        refused(&request, &answer)?;
+        answer::read_capability(&answer).map_err(|source| unreadable(&request, source))
+    }
+
+    /// Whether the supplicant derived the card can do `support`, from its
+    /// driver.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the supplicant refused, or answered otherwise.
+    pub fn supports(&mut self, support: Support) -> Result<bool, Error> {
+        let request = Request::Supports(support);
+        let answer = self.ask(&request)?;
+        refused(&request, &answer)?;
+        answer::read_supported(&answer).map_err(|source| unreadable(&request, source))
+    }
+
+    /// The next event that came, within `within`: `None` where none came in
+    /// time.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`] where the socket failed; a datagram that cannot
+    /// be read is no error of the socket's, and is the [`event::Error`]
+    /// inside the `Some`; `CTRL-EVENT-TERMINATING` is read as
+    /// [`Event::Terminating`].
     pub fn receive(
         &mut self,
         within: Duration,
-    ) -> Result<Option<Result<Event, event::Error>>, Error> {
-        let Some(message) = self.connection.receive(within)? else {
+    ) -> Result<Option<Result<Option<Event>, event::Error>>, Error> {
+        let Some(datagram) = self.next(Socket::Events, within)? else {
             return Ok(None);
         };
-        match self.owner.heard(&message) {
-            // The bus alone says who holds the name: the holder itself
-            // could otherwise hand the next calls, passphrases and all, to
-            // whom it chose.
-            Heard::Owner(owner) => {
-                self.connection.keep_only_from(self.owner.heeded());
-                Ok(Some(Ok(Event::Owner(owner.map(|owner| owner.to_string())))))
+        Ok(Some(event::read(&datagram)))
+    }
+
+    /// `request`, whose answer is `OK`, made.
+    fn order(&mut self, request: &Request<'_>) -> Result<(), Error> {
+        let answer = self.ask(request)?;
+        done(request, &answer)
+    }
+
+    /// `request` asked on the requests' socket: its answer.
+    fn ask(&mut self, request: &Request<'_>) -> Result<Vec<u8>, Error> {
+        self.ask_on(Socket::Requests, request)
+    }
+
+    /// `request` asked on `socket`: its answer, the next datagram that came
+    /// there within the client's wait -- a `PONG` passed over, as no request
+    /// but `PING` is answered so. After a request went unanswered, the
+    /// supplicant is caught up with first ([`Supplicant::caught_up`]), so
+    /// that no answer is taken for another's. A request the socket has no
+    /// room for -- a supplicant that reads nothing any more -- is
+    /// unanswered too, and never waited on.
+    fn ask_on(&mut self, socket: Socket, request: &Request<'_>) -> Result<Vec<u8>, Error> {
+        if socket == Socket::Requests && self.late {
+            self.caught_up()?;
+        }
+        self.sent(socket, request)?;
+        let answer = loop {
+            match self.next(socket, self.within)? {
+                Some(datagram) if datagram == answer::PONG => {}
+                answer => break answer,
             }
-            Heard::FromOwner => Ok(event::read(&message).transpose()),
-            Heard::Other => Ok(None),
+        };
+        self.late = answer.is_none() && socket == Socket::Requests;
+        answer.ok_or(Error::Unanswered {
+            command: request.command(),
+        })
+    }
+
+    /// Every answer to an earlier request read and passed over: a `PING`
+    /// sent, and what comes before the first `PONG` read as the earlier
+    /// requests' answers -- the supplicant answers in order, however late.
+    /// While the client is late it sends nothing but these `PING`s, one for
+    /// each request, so that a supplicant gone is found by the next one's
+    /// refusal ([`Error::Gone`]), as ever; what comes after the first
+    /// `PONG` is the other `PING`s' `PONG`s alone, each passed over where it
+    /// is read ([`Supplicant::ask_on`]). Any `PONG` will do: one the
+    /// supplicant could not hand over -- the client's queue full, so that
+    /// `sendto` failed and it dropped it -- is never waited for.
+    fn caught_up(&mut self) -> Result<(), Error> {
+        self.sent(Socket::Requests, &Request::Ping)?;
+        loop {
+            let answer = self
+                .next(Socket::Requests, self.within)?
+                .ok_or(Error::Unanswered {
+                    command: Request::Ping.command(),
+                })?;
+            if answer == answer::PONG {
+                self.late = false;
+                return Ok(());
+            }
         }
     }
 
-    /// `member` of `interface` called on the object at `path` of the
-    /// supplicant with `body`: its answer.
-    fn call(
-        &mut self,
-        path: &str,
-        interface: ReverseDomainName,
-        member: &'static str,
-        body: Vec<Value>,
-    ) -> Result<Message, Error> {
-        let owner = self.owner().ok_or(Error::Absent)?.to_owned();
-        let call = Message::method_call(path, member)?
-            .with_interface(interface)?
-            .with_destination(&owner)?
-            .with_body(body)?;
-        match self.connection.call(&call, self.within) {
-            Ok(answer) => Ok(answer),
-            Err(connection::Error::Refused { name, text }) => Err(Error::Refused {
-                method: member,
-                refusal: Refusal::of(&name, &text),
+    /// `request` sent on `socket`, never waiting for room: no room is the
+    /// request unanswered.
+    fn sent(&self, socket: Socket, request: &Request<'_>) -> Result<(), Error> {
+        let text = request.text()?;
+        match net::sendmsg(
+            self.socket(socket),
+            text.expose_secret(),
+            &[],
+            SendFlags::DONTWAIT,
+        ) {
+            Err(errno) if errno == Errno::AGAIN => Err(Error::Unanswered {
+                command: request.command(),
             }),
-            Err(error) => Err(error.into()),
+            sent => sent.map(drop).map_err(Error::from),
+        }
+    }
+
+    /// The next datagram on `socket`, within `within`: `None` where none
+    /// came. One longer than any answer is read as cut, and refused by its
+    /// reader.
+    fn next(&mut self, socket: Socket, within: Duration) -> Result<Option<Vec<u8>>, Error> {
+        if let Some(datagram) = self.take(socket)? {
+            return Ok(Some(datagram));
+        }
+        let waiting = match socket {
+            Socket::Requests => &mut self.answers,
+            Socket::Events => &mut self.heard,
+        };
+        if !waiting.within(within)? {
+            return Ok(None);
+        }
+        self.take(socket)
+    }
+
+    /// The datagram `socket` holds now, if any.
+    fn take(&self, socket: Socket) -> Result<Option<Vec<u8>>, Error> {
+        let mut buffer = vec![0_u8; LONGEST_ANSWER + 1];
+        match net::recv(self.socket(socket), &mut buffer, RecvFlags::DONTWAIT) {
+            Ok((length, _)) => {
+                buffer.truncate(length);
+                Ok(Some(buffer))
+            }
+            Err(errno) if errno == Errno::AGAIN => Ok(None),
+            Err(errno) => Err(errno.into()),
+        }
+    }
+
+    /// The descriptor of `socket`.
+    fn socket(&self, socket: Socket) -> BorrowedFd<'_> {
+        match socket {
+            Socket::Requests => self.requests.as_fd(),
+            Socket::Events => self.events.as_fd(),
         }
     }
 }
 
-/// The object path an answer's first value is.
-fn first_path(answer: &Message, method: &'static str) -> Result<String, Error> {
-    first_object(answer, method).map(|path| path.to_string())
+/// Which of the two sockets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Socket {
+    /// Requests and their answers.
+    Requests,
+    /// The events.
+    Events,
 }
 
-/// The object path an answer to `method` begins with.
-fn first_object(answer: &Message, method: &'static str) -> Result<ObjectPath, Error> {
-    answer
-        .body()?
-        .first()
-        .and_then(Value::object_path)
-        .cloned()
-        .ok_or(Error::Answer { method })
+/// `answer` read as `OK`, or the refusal it is.
+fn done(request: &Request<'_>, answer: &[u8]) -> Result<(), Error> {
+    match answer::read_reply(answer).map_err(|source| unreadable(request, source))? {
+        Reply::Done => Ok(()),
+        reply => Err(Error::Refused {
+            command: request.command(),
+            reply,
+        }),
+    }
 }
 
-/// An `ay` of `bytes`.
-fn bytes(bytes: &[u8]) -> Result<Array, value::Error> {
-    Array::new(Type::Byte, bytes.iter().copied().map(Value::Byte).collect())
+/// `answer` to `request`, which answers with what it asks: a reply instead
+/// -- `FAIL` for a capability the build has no word of -- is its refusal.
+fn refused(request: &Request<'_>, answer: &[u8]) -> Result<(), Error> {
+    match answer::read_reply(answer) {
+        Ok(reply) => Err(Error::Refused {
+            command: request.command(),
+            reply,
+        }),
+        Err(_) => Ok(()),
+    }
+}
+
+/// The error of an answer to `request` that cannot be read.
+fn unreadable(request: &Request<'_>, source: answer::Error) -> Error {
+    Error::Answer {
+        command: request.command(),
+        source,
+    }
 }

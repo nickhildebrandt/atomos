@@ -1,70 +1,68 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A `wpa_supplicant` of the tests' own on a bus of their own: a system
-//! bus of atomos's own broker, hosted by atomos-testkit (CONTRIBUTING.md
-//! §7), where the supplicant's name alone may be owned, as a machine's
-//! policy lets its user, and a stranger's forged signal still reaches the
-//! station -- the broker has no policy of what may be sent yet -- and a
-//! thread that holds `fi.w1.wpa_supplicant1` and answers as hostap 2.10's
-//! D-Bus API documents (`doc/dbus.doxygen`): its methods, its errors by
-//! name, and its signals in the order it sends them.
+//! A `wpa_supplicant` of the tests' own on a card's two sockets ([`Peer`]):
+//! a thread holding the far ends of two pairs of `AF_UNIX` datagram
+//! sockets -- one for requests and their answers, one for the events,
+//! which it sends once that socket asked for them (`ATTACH`) -- and
+//! answering as hostap 2.12.2's control interface answers
+//! (`ctrl_iface.c`, `ctrl_iface_unix.c`; measurement 0539): `OK`, `FAIL`,
+//! `FAIL-BUSY` and `UNKNOWN COMMAND`, a network block's number, `STATUS`'s
+//! lines, a BSS's record and its elements alone (`MASK=`), an empty answer
+//! for a BSS it does not hold or whose elements do not fit in 4,096 bytes,
+//! and `GET_CAPABILITY`'s words.
 //!
 //! The air it scans is the test's ([`Point`]): each access point's SSID,
 //! the AKM suites its RSN element offers, its capabilities and its
-//! passphrase. A join it is asked is judged against that: the network
-//! block's secret the access point's, and the states pass as
-//! `wpa_supplicant` passes them -- authenticating, associating, the
-//! four-way handshake, completed. A secret that is not the access point's
-//! fails twice as 2.10 fails it: by the handshake (reason 15) for a
-//! pre-shared key, by the access point's refusal of SAE's confirm (status
-//! 1, with the state it ended in) for SAE. The test orders the rest
-//! ([`Order`]): a roam, a disconnection, the radio switched, the name given
-//! up and taken again, a signal of its own making. Its card ([`TestCard`])
-//! keeps the addresses it is given, its link taken down and up for one is
-//! seen by the supplicant before the next call, as 2.10 sees it, and the
-//! card's address at each call is kept with the call. The radio switched
-//! off takes the card's link down, as cfg80211 does, and on again brings it
-//! up, as 2.10 does.
+//! passphrase. A scan says each BSS it holds first (`CTRL-EVENT-BSS-ADDED`,
+//! numbered as the process numbers them, never twice) and its end; a
+//! hidden access point is one BSS unnamed, and another named once a scan
+//! asks for it. A join it is asked is judged against the air: the block's
+//! secret the access point's completes it (`CTRL-EVENT-CONNECTED`); one
+//! that is not fails twice as 2.12.2 fails it -- the handshake's
+//! disconnection (reason 15) and the network held back for a wrong key
+//! (`WRONG_KEY`) for a pre-shared key, the access point's refusal of SAE's
+//! confirm (status 15) for SAE. The test orders the rest ([`Order`]): a
+//! roam, a disconnection, a request for a secret, an answer of its own
+//! choosing, any datagram as an event, the supplicant ended, crashed, or
+//! flooded until an event is lost and its socket remade -- after which
+//! the test hands the client new sockets ([`Peer::sockets`]). Its card
+//! ([`TestCard`]) keeps the addresses it is given, and the card's address
+//! at each request is kept with the request.
 
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::collections::VecDeque;
+use std::os::fd::OwnedFd;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use atomos_dbus::connection::Connection;
-use atomos_dbus::message::{Kind, Message};
-use atomos_dbus::names::ObjectPath;
-use atomos_dbus::signature::Type;
-use atomos_dbus::specified::{BUS, FAILED, PROPERTIES, UNKNOWN_METHOD, UNKNOWN_OBJECT};
-use atomos_dbus::value::{Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_network_manager::supplicant::network::dictionary;
-use atomos_network_manager::supplicant::{BSS, INTERFACE, PATH, ROOT, SERVICE};
+use atomos_network_manager::supplicant::Sockets;
 use atomos_network_manager::wifi::card::{self, Card, Hardware};
-use atomos_testkit::bus::Configuration;
+use atomos_network_plan::HardwareAddress;
+use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketType, Waiting};
+use atomos_syscall_process::Errno;
+use atomos_testkit::peers;
 use atomos_testkit::timeout::Timeout;
 
-pub(crate) use atomos_testkit::bus::Bus;
-
-/// How long anything on the bus is waited for.
+/// How long anything of the supplicant's is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
 
-/// How long the simulated supplicant waits on the bus before it looks at
-/// its orders again: its turn, not a bound.
+/// How long the simulated supplicant waits for a request before it looks
+/// at its orders and at its events' socket again: its turn, not a bound.
 const TURN: Duration = Duration::from_millis(10);
 
-/// The interface the simulated supplicant makes.
-pub(crate) const IFACE: &str = "/fi/w1/wpa_supplicant1/Interfaces/0";
+/// The most elements `wpa_supplicant` answers a BSS with: `ie=`, two digits
+/// a byte and the newline within its 4,096 bytes.
+pub(crate) const MOST_ELEMENTS: usize = 2045;
 
-/// The system bus of a test: `wpa_supplicant`'s name its only owned one.
-pub(crate) fn wpa_supplicant_s_bus() -> Bus {
-    Bus::configured("wifi", Configuration::system().owning(SERVICE))
-}
+/// The most events sent into a full queue before the test gives up on
+/// filling it: far past any socket's buffer.
+const FLOOD: u32 = 1 << 16;
 
 /// An access point in the air.
 #[derive(Debug, Clone)]
 pub(crate) struct Point {
-    /// Its number: its BSSID's last byte and its BSS's path's.
+    /// Its number: its BSSID's last byte.
     pub(crate) n: u8,
     /// Its SSID.
     pub(crate) ssid: Vec<u8>,
@@ -77,6 +75,9 @@ pub(crate) struct Point {
     pub(crate) passphrase: Option<String>,
     /// Whether it hides its SSID: named only to a scan that asks for it.
     pub(crate) hidden: bool,
+    /// How many vendor elements of 257 bytes it announces besides: eight
+    /// pass what an answer holds.
+    pub(crate) vendor_elements: usize,
 }
 
 impl Point {
@@ -89,124 +90,160 @@ impl Point {
             capabilities: if akms == [8] { 0xc0 } else { 0x80 },
             passphrase: passphrase.map(str::to_owned),
             hidden: false,
+            vendor_elements: 0,
         }
     }
 
-    /// Its BSS's path.
-    pub(crate) fn path(&self) -> String {
-        format!("{IFACE}/BSSs/{}", self.n)
+    /// Its BSSID.
+    pub(crate) const fn bssid(&self) -> [u8; 6] {
+        bssid(self.n)
     }
 
     /// Its information elements, its SSID's as `named`.
-    fn elements(&self, named: bool) -> Vec<u8> {
+    pub(crate) fn elements(&self, named: bool) -> Vec<u8> {
         let ssid = if named { self.ssid.clone() } else { Vec::new() };
         let mut elements = vec![0, u8::try_from(ssid.len()).expect("an SSID")];
         elements.extend(ssid);
-        if self.akms.is_empty() {
-            return elements;
+        if !self.akms.is_empty() {
+            let mut body = vec![1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4];
+            body.extend(
+                u16::try_from(self.akms.len())
+                    .expect("a count")
+                    .to_le_bytes(),
+            );
+            for akm in &self.akms {
+                body.extend([0x00, 0x0f, 0xac, *akm]);
+            }
+            body.extend(self.capabilities.to_le_bytes());
+            elements.extend([48, u8::try_from(body.len()).expect("a length")]);
+            elements.extend(body);
+            elements.extend([244, 1, 0x20]);
         }
-        let mut body = vec![1, 0, 0x00, 0x0f, 0xac, 4, 1, 0, 0x00, 0x0f, 0xac, 4];
-        body.extend(
-            u16::try_from(self.akms.len())
-                .expect("a count")
-                .to_le_bytes(),
-        );
-        for akm in &self.akms {
-            body.extend([0x00, 0x0f, 0xac, *akm]);
+        for _ in 0..self.vendor_elements {
+            // A vendor element of an organisation's own type, which the
+            // reader passes over.
+            elements.extend([221, 255, 0x00, 0x10, 0x18, 0x02]);
+            elements.extend([0; 251]);
         }
-        body.extend(self.capabilities.to_le_bytes());
-        elements.extend([48, u8::try_from(body.len()).expect("a length")]);
-        elements.extend(body);
-        elements.extend([244, 1, 0x20]);
         elements
     }
+}
 
-    /// Its BSS's properties, its SSID's as `named`.
-    fn properties(&self, named: bool) -> Value {
-        let ssid = if named { self.ssid.clone() } else { Vec::new() };
-        dictionary(vec![
-            ("BSSID", bytes(&[2, 0, 0, 0, 0, self.n])),
-            ("SSID", bytes(&ssid)),
-            ("IEs", bytes(&self.elements(named))),
-            ("Privacy", (!self.akms.is_empty()).into()),
-            ("Mode", "infrastructure".into()),
-            ("Frequency", Value::Uint16(2412 + 5 * u16::from(self.n))),
-            ("Signal", Value::Int16(-40 - i16::from(self.n))),
-        ])
-        .expect("a map")
-    }
+/// The BSSID of the access point numbered `n`.
+pub(crate) const fn bssid(n: u8) -> [u8; 6] {
+    [2, 0, 0, 0, 0, n]
+}
+
+/// The frequency of the access point numbered `n`, in MHz.
+pub(crate) fn frequency(n: u8) -> u32 {
+    2412 + 5 * u32::from(n)
+}
+
+/// A BSSID as `wpa_supplicant` writes it (`MACSTR`).
+fn written(bssid: [u8; 6]) -> String {
+    HardwareAddress::from(bssid).to_string()
 }
 
 /// What the test orders the simulated supplicant.
 #[derive(Debug)]
 pub(crate) enum Order {
-    /// Roam to the access point of this number: associating, then
-    /// completed on it.
+    /// Roam to the access point of this number: held -- unsaid, where it
+    /// was not -- and joined (`CTRL-EVENT-CONNECTED`).
     Roam(u8),
     /// Disconnected, by the access point's deauthentication (reason 3).
     Drop,
-    /// The radio switched off (`interface_disabled`) or on
-    /// (`disconnected`).
-    Radio(bool),
-    /// The name given up: every interface and network gone with it.
-    Vanish,
-    /// The name taken again.
-    Return,
-    /// Scans refused as already running.
-    Busy(bool),
-    /// A signal sent as it is, and routed by the bus once the order is
-    /// carried out ([`routed`]).
-    Send(Box<Message>),
-    /// The card unplugged (its interface removed, and none made for it
-    /// until it is back) or plugged in again.
-    Unplug(bool),
     /// An access point come into the air, of which nothing is said until
-    /// it is asked about.
+    /// a scan finds it.
     Appear(Box<Point>),
-    /// The access point of this number gone from the air (`BSSRemoved`).
+    /// Every BSS of the access point of this number forgotten
+    /// (`CTRL-EVENT-BSS-REMOVED`).
     Remove(u8),
-    /// The network asks for a secret (`NetworkRequest`).
+    /// The network joined asks for a secret (`CTRL-REQ-PSK_PASSPHRASE`).
     Request,
-    /// The next call of this method refused as an argument
-    /// `wpa_supplicant` does not take (`InvalidArgs`) -- or the next `Set`
-    /// of this property refused as 2.10 refuses a setting the card's
-    /// driver cannot take (`org.freedesktop.DBus.Error.Failed`).
-    Refuse(&'static str),
+    /// Scans refused as one already running, or taken again.
+    Busy(bool),
+    /// The next request, where the next of these orders' requests begins
+    /// with `asked`, answered `with` -- or not at all, for `None`.
+    Answer {
+        /// How the request begins.
+        asked: &'static str,
+        /// The answer.
+        with: Option<Vec<u8>>,
+    },
+    /// This datagram sent as an event.
+    Event(Vec<u8>),
+    /// A scan of the air made with nobody told: what another client asked
+    /// before the driver came.
+    Scanned,
+    /// The supplicant ends (`CTRL-EVENT-TERMINATING`), and everything it
+    /// held with it.
+    Terminate,
+    /// The supplicant gone without a word, and everything it held with it.
+    Crash,
+    /// Events sent until the client's queue takes no more, and the socket
+    /// remade as 2.12.2 remakes it (`wpas_ctrl_iface_reinit`): the client's
+    /// sockets connected to nothing, the process and all it holds alive.
+    Flood,
+    /// The socket remade without a word, as 2.12.2 remakes it: the
+    /// client's sockets connected to a socket gone, the process and all it
+    /// holds alive.
+    Remake,
+    /// A scan that finds access points of this count, each of no network
+    /// and announcing more than an answer holds, in place of the earlier
+    /// crowd: those said removed, these added, and the scan's results said.
+    Crowd(u16),
+    /// The supplicant's ends of the card's new sockets.
+    Ends(Ends),
 }
 
-/// What the simulated supplicant was asked: each call's method and body,
-/// and the card's address when it came.
+/// The supplicant's ends of a card's two sockets.
+#[derive(Debug)]
+pub(crate) struct Ends {
+    requests: OwnedFd,
+    events: OwnedFd,
+}
+
+/// What the simulated supplicant was asked: each request's text, and the
+/// card's address when it came.
 #[derive(Debug, Default)]
 pub(crate) struct Asked {
-    /// The calls, in order.
-    pub(crate) calls: Vec<(String, Vec<Value>)>,
-    /// The card's address at each call, in the same order.
+    /// The requests, in order.
+    pub(crate) requests: Vec<String>,
+    /// The card's address at each request, in the same order.
     pub(crate) addresses: Vec<Option<[u8; 6]>>,
+    /// How many events a full queue refused.
+    pub(crate) lost: usize,
 }
 
 impl Asked {
-    /// The bodies of the calls of `member`, in order.
-    pub(crate) fn of(&self, member: &str) -> Vec<Vec<Value>> {
-        self.calls
+    /// The requests of `command`, in order.
+    pub(crate) fn of(&self, command: &str) -> Vec<String> {
+        self.requests
             .iter()
-            .filter(|(asked, _)| asked == member)
-            .map(|(_, body)| body.clone())
+            .filter(|request| first_word(request) == command)
+            .cloned()
             .collect()
     }
 
-    /// The card's address at each call of `member`, in order.
-    pub(crate) fn from(&self, member: &str) -> Vec<Option<[u8; 6]>> {
-        self.calls
+    /// The card's address at each request of `command`, in order.
+    pub(crate) fn from(&self, command: &str) -> Vec<Option<[u8; 6]>> {
+        self.requests
             .iter()
             .zip(&self.addresses)
-            .filter(|((asked, _), _)| asked == member)
+            .filter(|(request, _)| first_word(request) == command)
             .map(|(_, address)| *address)
             .collect()
     }
 }
 
+/// A request's command: its first word.
+fn first_word(request: &str) -> &str {
+    request.split(' ').next().unwrap_or_default()
+}
+
 /// A card of the tests' own: its addresses, each address it was given, and
-/// its link taken down and up for one, seen by the simulated supplicant.
+/// its link taken down and up for one, which the test tells the driver as
+/// the reconciler would.
 #[derive(Debug, Clone)]
 pub(crate) struct TestCard {
     /// Its addresses now.
@@ -215,13 +252,13 @@ pub(crate) struct TestCard {
     pub(crate) given: Arc<Mutex<Vec<[u8; 6]>>>,
     /// How many new addresses it refuses yet, as a driver may.
     pub(crate) refusing: Arc<Mutex<u32>>,
-    /// How often its link went down and up, not yet seen by the supplicant.
+    /// How often its link went down and up, not yet told the driver.
     cycles: Arc<Mutex<u32>>,
 }
 
 impl TestCard {
     /// A card of permanent address `permanent`, which has it as its address
-    /// too, its link's cycles seen by no supplicant.
+    /// too.
     pub(crate) fn new(permanent: Option<[u8; 6]>) -> Self {
         Self {
             hardware: Arc::new(Mutex::new(hardware(permanent))),
@@ -235,11 +272,21 @@ impl TestCard {
     pub(crate) fn refuse(&self, times: u32) {
         *self.refusing.lock().expect("the card") = times;
     }
+
+    /// How often its link went down and up since this was last asked.
+    pub(crate) fn cycled(&self) -> u32 {
+        std::mem::take(&mut *self.cycles.lock().expect("the card"))
+    }
+
+    /// Its link up or down, as a radio switched sets it.
+    pub(crate) fn switched(&self, on: bool) {
+        self.hardware.lock().expect("the card").up = on;
+    }
 }
 
 /// A card's addresses: `permanent` its own and its address now, its link
 /// up.
-fn hardware(permanent: Option<[u8; 6]>) -> Hardware {
+const fn hardware(permanent: Option<[u8; 6]>) -> Hardware {
     Hardware {
         index: 3,
         address: permanent,
@@ -275,80 +322,67 @@ impl Card for TestCard {
 }
 
 /// The simulated supplicant, running.
-pub(crate) struct Simulated {
-    /// The unique name its connection was given.
-    pub(crate) name: String,
+pub(crate) struct Peer {
     orders: Sender<(Order, Sender<()>)>,
     /// What it was asked.
     pub(crate) asked: Arc<Mutex<Asked>>,
-    /// Its card's link cycles, shared with the card.
-    cycles: Arc<Mutex<u32>>,
     /// Its card's addresses, shared with the card.
     hardware: Arc<Mutex<Hardware>>,
     thread: Option<JoinHandle<()>>,
 }
 
-impl Simulated {
-    /// A supplicant on `bus` with `air` around it, holding its name once
-    /// this returns.
-    pub(crate) fn start(bus: &Bus, air: Vec<Point>) -> Self {
-        let mut connection = bus.connect();
-        assert_eq!(
-            connection
-                .request_name(
-                    const { ReverseDomainName::standard(Standard::WpaSupplicant, SERVICE) },
-                    4,
-                    PATIENCE,
-                )
-                .expect("the supplicant's name"),
-            1
-        );
-        let name = connection.unique_name().to_string();
+impl Peer {
+    /// A supplicant with `air` around it, holding no socket yet.
+    pub(crate) fn start(air: Vec<Point>) -> Self {
         let (orders, received) = mpsc::channel();
         let asked = Arc::new(Mutex::new(Asked::default()));
-        let cycles = Arc::new(Mutex::new(0));
         let hardware = Arc::new(Mutex::new(hardware(Some(PERMANENT))));
-        let state = World {
-            cycles: Arc::clone(&cycles),
-            hardware: Arc::clone(&hardware),
-            connection,
+        let world = World {
+            ends: None,
+            attached: false,
+            outbox: VecDeque::new(),
+            later: VecDeque::new(),
             air,
-            interface: false,
-            unplugged: false,
-            idle: "disconnected",
-            known: Vec::new(),
+            held: Vec::new(),
+            next_bss: 0,
             networks: Vec::new(),
-            selected: None,
+            joined: None,
+            dropped: None,
             busy: false,
-            refused: None,
+            answers: VecDeque::new(),
+            crowded: 0,
             asked: Arc::clone(&asked),
+            hardware: Arc::clone(&hardware),
         };
-        let thread = std::thread::spawn(move || state.serve(&received));
+        let thread = std::thread::spawn(move || world.serve(&received));
         Self {
-            name,
             orders,
             asked,
-            cycles,
             hardware,
             thread: Some(thread),
         }
     }
 
+    /// The card's two sockets to it, made anew: the reconciler's to make,
+    /// here the test's. Whatever sockets it held before are closed.
+    pub(crate) fn sockets(&self) -> Sockets {
+        let (requests, far_requests) = pair();
+        let (events, far_events) = pair();
+        self.order(Order::Ends(Ends {
+            requests: far_requests,
+            events: far_events,
+        }));
+        Sockets { requests, events }
+    }
+
     /// Its card, of permanent address `permanent`, which has it as its
-    /// address too: its link taken down and up is seen, and its address at
-    /// each call kept.
+    /// address too: its address at each request kept.
     pub(crate) fn card(&self, permanent: Option<[u8; 6]>) -> TestCard {
         *self.hardware.lock().expect("the card") = hardware(permanent);
         TestCard {
-            cycles: Arc::clone(&self.cycles),
             hardware: Arc::clone(&self.hardware),
             ..TestCard::new(permanent)
         }
-    }
-
-    /// The card's address at each call of `member` it was asked.
-    pub(crate) fn asked_from(&self, member: &str) -> Vec<Option<[u8; 6]>> {
-        self.asked.lock().expect("the record").from(member)
     }
 
     /// `order` carried out, once this returns.
@@ -362,24 +396,36 @@ impl Simulated {
             .expect("the supplicant carries out its order");
     }
 
-    /// The calls it was asked of `member`.
-    pub(crate) fn asked_of(&self, member: &str) -> Vec<Vec<Value>> {
-        self.asked.lock().expect("the record").of(member)
+    /// The requests of `command` it was asked, whole.
+    pub(crate) fn asked_of(&self, command: &str) -> Vec<String> {
+        self.asked.lock().expect("the record").of(command)
     }
 
-    /// The method of each call it was asked, in order.
-    pub(crate) fn members(&self) -> Vec<String> {
-        self.asked
-            .lock()
-            .expect("the record")
-            .calls
+    /// The card's address at each request of `command`.
+    pub(crate) fn asked_from(&self, command: &str) -> Vec<Option<[u8; 6]>> {
+        self.asked.lock().expect("the record").from(command)
+    }
+
+    /// Every request it was asked, whole, in order.
+    pub(crate) fn requests(&self) -> Vec<String> {
+        self.asked.lock().expect("the record").requests.clone()
+    }
+
+    /// The command of each request it was asked, in order.
+    pub(crate) fn commands(&self) -> Vec<String> {
+        self.requests()
             .iter()
-            .map(|(member, _)| member.clone())
+            .map(|request| first_word(request).to_owned())
             .collect()
+    }
+
+    /// How many events a full queue refused.
+    pub(crate) fn lost(&self) -> usize {
+        self.asked.lock().expect("the record").lost
     }
 }
 
-impl Drop for Simulated {
+impl Drop for Peer {
     fn drop(&mut self) {
         let (closed, _) = mpsc::channel();
         drop(std::mem::replace(&mut self.orders, closed));
@@ -389,534 +435,643 @@ impl Drop for Simulated {
     }
 }
 
+/// A pair of connected datagram sockets, neither of whose calls waits.
+fn pair() -> (OwnedFd, OwnedFd) {
+    net::socketpair_waiting(
+        AddressFamily::UNIX,
+        SocketType::DGRAM,
+        None,
+        Waiting::Returns,
+    )
+    .expect("a pair of sockets")
+}
+
+/// A BSS the supplicant holds.
+#[derive(Debug, Clone, Copy)]
+struct Bss {
+    /// Its number, the process's.
+    id: u32,
+    /// The access point's.
+    n: u8,
+    /// Whether its elements name its SSID: a hidden access point's beacon
+    /// does not, its answer to a probe that asked for it does.
+    named: bool,
+    /// Its place in a crowd of access points of no network, each
+    /// announcing more than an answer holds ([`Order::Crowd`]).
+    crowd: Option<u16>,
+}
+
+/// The BSSID of the access point at `place` of a crowd.
+fn crowded(place: u16) -> [u8; 6] {
+    let [high, low] = place.to_be_bytes();
+    [2, 0, 0, 1, high, low]
+}
+
+/// The network block joined.
+#[derive(Debug, Clone, Copy)]
+struct Joined {
+    /// The access point's number.
+    n: u8,
+    /// The block's number.
+    id: u32,
+    /// How it authenticated, as `STATUS` says it.
+    management: &'static str,
+}
+
 /// The supplicant's state.
 struct World {
-    connection: Connection,
+    ends: Option<Ends>,
+    /// Whether the events' socket asked for them.
+    attached: bool,
+    /// Events said and not yet sent.
+    outbox: VecDeque<Vec<u8>>,
+    /// Events said a turn after they happened: a scan's findings.
+    later: VecDeque<Vec<u8>>,
     air: Vec<Point>,
-    interface: bool,
-    unplugged: bool,
-    /// The interface's state while nothing is joined -- `disconnected`, or
-    /// `interface_disabled` with the radio off: what `GetAll` says, heard
-    /// or not.
-    idle: &'static str,
-    known: Vec<u8>,
-    networks: Vec<Value>,
-    selected: Option<usize>,
+    /// The BSSs it holds, by their numbers' order.
+    held: Vec<Bss>,
+    next_bss: u32,
+    /// The network blocks, by their numbers: each field set and its value.
+    networks: Vec<Vec<(String, String)>>,
+    joined: Option<Joined>,
+    /// The join a disconnection ended, which a roam takes up again.
+    dropped: Option<Joined>,
     busy: bool,
-    refused: Option<&'static str>,
+    answers: VecDeque<(&'static str, Option<Vec<u8>>)>,
+    /// How many access points every crowd held: the next one's first
+    /// place.
+    crowded: u16,
     asked: Arc<Mutex<Asked>>,
-    /// The card's link taken down and up, not yet seen.
-    cycles: Arc<Mutex<u32>>,
-    /// The card's addresses.
     hardware: Arc<Mutex<Hardware>>,
 }
 
 impl World {
-    /// Calls answered and orders carried out until the test lets go of it.
+    /// Requests answered and orders carried out until the test lets go of
+    /// it.
     fn serve(mut self, orders: &Receiver<(Order, Sender<()>)>) {
         loop {
-            match orders.try_recv() {
-                Ok((order, done)) => {
-                    self.carry_out(order);
-                    let _ = done.send(());
+            loop {
+                match orders.try_recv() {
+                    Ok((order, done)) => {
+                        self.carry_out(order);
+                        self.flush();
+                        let _ = done.send(());
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => return,
                 }
-                Err(mpsc::TryRecvError::Disconnected) => return,
-                Err(mpsc::TryRecvError::Empty) => {}
             }
-            match self.connection.receive(TURN) {
-                Ok(Some(call)) if call.kind() == Kind::MethodCall => self.answer(&call),
-                Ok(_) => {}
-                Err(_) => return,
+            self.flush();
+            let Some(ends) = &self.ends else {
+                if !self.ordered(orders) {
+                    return;
+                }
+                continue;
+            };
+            let readable = [
+                peers::readable_now(&ends.requests),
+                peers::readable_now(&ends.events),
+            ];
+            if readable == [false, false] {
+                // The next request waited for, a turn at most: the events'
+                // socket asks only once, and its orders are looked at then.
+                let _ = peers::readable_within(&ends.requests, TURN);
+                let found: Vec<Vec<u8>> = self.later.drain(..).collect();
+                self.outbox.extend(found);
+                continue;
+            }
+            for (on_events, readable) in [false, true].into_iter().zip(readable) {
+                if readable {
+                    self.take(on_events);
+                }
             }
         }
     }
 
-    fn carry_out(&mut self, order: Order) {
-        match order {
-            Order::Roam(n) => {
-                self.changed(vec![("State", "associating".into())]);
-                self.changed(vec![
-                    ("State", "completed".into()),
-                    ("CurrentBSS", path(&format!("{IFACE}/BSSs/{n}"))),
-                ]);
+    /// The next order waited for, a turn at most, and carried out: whether
+    /// the test still holds the supplicant.
+    fn ordered(&mut self, orders: &Receiver<(Order, Sender<()>)>) -> bool {
+        match orders.recv_timeout(TURN) {
+            Ok((order, done)) => {
+                self.carry_out(order);
+                self.flush();
+                let _ = done.send(());
+                true
             }
-            Order::Drop => self.changed(vec![
-                ("State", "disconnected".into()),
-                ("DisconnectReason", Value::Int32(3)),
-            ]),
-            Order::Radio(on) => {
-                self.hardware.lock().expect("the card").up = on;
-                self.idle = if on {
-                    "disconnected"
-                } else {
-                    "interface_disabled"
-                };
-                self.changed(vec![("State", self.idle.into())]);
-            }
-            Order::Vanish => {
-                self.interface = false;
-                self.known.clear();
-                self.networks.clear();
-                released(&mut self.connection);
-            }
-            Order::Return => {
-                self.connection
-                    .request_name(
-                        const { ReverseDomainName::standard(Standard::WpaSupplicant, SERVICE) },
-                        4,
-                        PATIENCE,
-                    )
-                    .expect("the name taken again");
-            }
-            Order::Busy(busy) => self.busy = busy,
-            Order::Send(signal) => routed(&mut self.connection, &signal),
-            Order::Unplug(unplugged) => {
-                self.unplugged = unplugged;
-                if unplugged {
-                    self.interface = false;
-                    self.known.clear();
-                    self.networks.clear();
-                    self.signal(PATH, ROOT, "InterfaceRemoved", vec![path(IFACE)]);
-                }
-            }
-            Order::Appear(point) => self.air.push(*point),
-            Order::Remove(n) => {
-                self.known.retain(|known| *known != n);
-                let gone = format!("{IFACE}/BSSs/{n}");
-                self.signal(IFACE, INTERFACE, "BSSRemoved", vec![path(&gone)]);
-            }
-            Order::Request => {
-                let network = format!("{IFACE}/Networks/0");
-                self.signal(
-                    IFACE,
-                    INTERFACE,
-                    "NetworkRequest",
-                    vec![
-                        path(&network),
-                        "PSK_PASSPHRASE".into(),
-                        "Passphrase needed".into(),
-                    ],
-                );
-            }
-            Order::Refuse(member) => self.refused = Some(member),
+            Err(RecvTimeoutError::Timeout) => true,
+            Err(RecvTimeoutError::Disconnected) => false,
         }
     }
 
-    /// `call` answered as `wpa_supplicant` answers it.
-    fn answer(&mut self, call: &Message) {
-        self.cycled();
-        let member = call.member().map_or_else(String::new, ToString::to_string);
-        let body = call.body().expect("a body").to_vec();
+    /// The datagram on the requests' socket, or the events', answered there.
+    fn take(&mut self, on_events: bool) {
+        let Some(ends) = &self.ends else {
+            return;
+        };
+        let socket = if on_events {
+            &ends.events
+        } else {
+            &ends.requests
+        };
+        let mut buffer = vec![0_u8; 8193];
+        let Ok((length, _)) = net::recv(socket, &mut buffer, RecvFlags::DONTWAIT) else {
+            return;
+        };
+        buffer.truncate(length);
+        let answer = self.answer(&buffer, on_events);
+        // What the request made the supplicant say is sent before its
+        // answer, so that a test reads it once the request returns.
+        self.flush();
+        if let Some(answer) = answer
+            && let Some(ends) = &self.ends
+        {
+            let socket = if on_events {
+                &ends.events
+            } else {
+                &ends.requests
+            };
+            let _ = net::send(socket, &answer);
+        }
+    }
+
+    /// `datagram` recorded and answered: as the test ordered, or as
+    /// `wpa_supplicant` answers it. `None` for no answer.
+    fn answer(&mut self, datagram: &[u8], on_events: bool) -> Option<Vec<u8>> {
+        let text = String::from_utf8_lossy(datagram).into_owned();
         let address = self.hardware.lock().expect("the card").address;
         let mut asked = self.asked.lock().expect("the record");
-        asked.calls.push((member.clone(), body.clone()));
+        asked.requests.push(text.clone());
         asked.addresses.push(address);
         drop(asked);
-        if self.refusing(call, &member, &body) {
+        if self
+            .answers
+            .front()
+            .is_some_and(|(asked, _)| text.starts_with(asked))
+        {
+            return self.answers.pop_front().and_then(|(_, with)| with);
+        }
+        Some(self.answered(&text, on_events))
+    }
+
+    /// `text` answered as `wpa_supplicant` answers it.
+    fn answered(&mut self, text: &str, on_events: bool) -> Vec<u8> {
+        let (command, rest) = text.split_once(' ').unwrap_or((text, ""));
+        match command {
+            "ATTACH" => {
+                self.attached |= on_events;
+                ok()
+            }
+            "STATUS" => self.status().into_bytes(),
+            "SET" | "BSS_EXPIRE_AGE" | "BSS_EXPIRE_COUNT" | "MAC_RAND_SCAN" => ok(),
+            "SCAN" if self.busy => b"FAIL-BUSY\n".to_vec(),
+            "SCAN" => {
+                self.scan(rest);
+                ok()
+            }
+            "REMOVE_NETWORK" if rest == "all" => {
+                self.networks.clear();
+                self.dropped = None;
+                if let Some(joined) = self.joined.take() {
+                    self.say(&format!(
+                        "CTRL-EVENT-DISCONNECTED bssid={} reason=3 locally_generated=1",
+                        written(bssid(joined.n))
+                    ));
+                }
+                ok()
+            }
+            "ADD_NETWORK" => {
+                self.networks.push(Vec::new());
+                format!("{}\n", self.networks.len() - 1).into_bytes()
+            }
+            "SET_NETWORK" => {
+                let mut words = rest.splitn(3, ' ');
+                let (Some(id), Some(field), Some(value)) =
+                    (words.next(), words.next(), words.next())
+                else {
+                    return fail();
+                };
+                let Some(block) = id
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|id| self.networks.get_mut(id))
+                else {
+                    return fail();
+                };
+                block.push((field.to_owned(), value.to_owned()));
+                ok()
+            }
+            "SELECT_NETWORK" => match rest.parse::<usize>() {
+                Ok(id) if id < self.networks.len() => {
+                    self.associate(id);
+                    ok()
+                }
+                _ => fail(),
+            },
+            "BSS" => self.bss(rest),
+            "GET_CAPABILITY" => capability(rest),
+            _ => b"UNKNOWN COMMAND\n".to_vec(),
+        }
+    }
+
+    /// `STATUS`'s lines: the join, or the state of none.
+    fn status(&self) -> String {
+        let hardware = *self.hardware.lock().expect("the card");
+        let address = hardware.address.map_or_default(written);
+        let Some(joined) = self.joined else {
+            let state = if hardware.up {
+                "DISCONNECTED"
+            } else {
+                "INTERFACE_DISABLED"
+            };
+            return format!("wpa_state={state}\naddress={address}\n");
+        };
+        let ssid = self
+            .point(joined.n)
+            .map_or_default(|point| String::from_utf8_lossy(&point.ssid).into_owned());
+        let hashing = if joined.management == "SAE" {
+            "sae_h2e=1\n"
+        } else {
+            ""
+        };
+        format!(
+            "bssid={}\nfreq={}\nssid={ssid}\nid={}\nmode=station\npairwise_cipher=CCMP\n\
+             group_cipher=CCMP\nkey_mgmt={}\nwpa_state=COMPLETED\naddress={address}\n{hashing}",
+            written(bssid(joined.n)),
+            frequency(joined.n),
+            joined.id,
+            joined.management,
+        )
+    }
+
+    /// A scan of the air, the SSIDs `rest` names asked by name: said to
+    /// start at once, and each BSS held first and the scan's end said a
+    /// turn later, as a scan takes its time.
+    fn scan(&mut self, rest: &str) {
+        let words: Vec<&str> = rest.split(' ').collect();
+        let asked: Vec<Vec<u8>> = words
+            .windows(2)
+            .filter(|pair| pair[0] == "ssid")
+            .filter_map(|pair| atomos_hexadecimal::decode::<Vec<u8>>(pair[1]).ok())
+            .collect();
+        self.say("CTRL-EVENT-SCAN-STARTED ");
+        let started = self.outbox.len();
+        for point in self.air.clone() {
+            self.hold(point.n, !point.hidden, true);
+            if point.hidden && asked.contains(&point.ssid) {
+                self.hold(point.n, true, true);
+            }
+        }
+        self.say("CTRL-EVENT-SCAN-RESULTS ");
+        let found: Vec<Vec<u8>> = self.outbox.drain(started..).collect();
+        self.later.extend(found);
+    }
+
+    /// The BSS of the access point `n`, named as `named`, held where it is
+    /// not yet, and said where `said`.
+    fn hold(&mut self, n: u8, named: bool, said: bool) {
+        if self.held.iter().any(|bss| bss.n == n && bss.named == named) {
             return;
         }
-        let answer = match member.as_str() {
-            "GetInterface" | "CreateInterface" => self.lookup(call, &member, &body),
-            "Set" => set(call, &body),
-            "GetAll" => self.everything(call),
-            "Scan" => {
-                if self.busy {
-                    refuse(
-                        call,
-                        wpa_supplicant("fi.w1.wpa_supplicant1.Interface.ScanError"),
-                        "Scan request rejected",
-                    )
-                } else {
-                    self.send_reply(&reply(call, vec![]));
-                    self.scan(&body);
-                    return;
-                }
-            }
-            "RemoveAllNetworks" => {
-                self.networks.clear();
-                self.selected = None;
-                reply(call, vec![])
-            }
-            "AddNetwork" => {
-                self.networks.push(body.first().cloned().expect("a block"));
-                reply(
-                    call,
-                    vec![path(&format!(
-                        "{IFACE}/Networks/{}",
-                        self.networks.len() - 1
-                    ))],
-                )
-            }
-            "SelectNetwork" => {
-                let wanted = body
-                    .first()
-                    .and_then(Value::object_path)
-                    .map(ToString::to_string);
-                let index = (0..self.networks.len()).find(|index| {
-                    wanted.as_deref() == Some(format!("{IFACE}/Networks/{index}").as_str())
-                });
-                let Some(index) = index else {
-                    let refused = refuse(
-                        call,
-                        wpa_supplicant("fi.w1.wpa_supplicant1.NetworkUnknown"),
-                        "There is no such a network in this interface.",
-                    );
-                    self.send_reply(&refused);
-                    return;
-                };
-                self.selected = Some(index);
-                self.send_reply(&reply(call, vec![]));
-                self.associate(index);
-                return;
-            }
-            "NetworkReply" => {
-                if self.networks.is_empty() {
-                    refuse(
-                        call,
-                        wpa_supplicant("fi.w1.wpa_supplicant1.NetworkUnknown"),
-                        "no such network",
-                    )
-                } else {
-                    reply(call, vec![])
-                }
-            }
-            _ => refuse(call, UNKNOWN_METHOD, "no such method"),
-        };
-        self.send_reply(&answer);
+        let id = self.next_bss;
+        self.next_bss += 1;
+        self.held.push(Bss {
+            id,
+            n,
+            named,
+            crowd: None,
+        });
+        if said {
+            self.say(&format!("CTRL-EVENT-BSS-ADDED {id} {}", written(bssid(n))));
+        }
     }
 
-    /// `GetInterface` and `CreateInterface` answered: the one interface,
-    /// unknown until created, created once.
-    fn lookup(&mut self, call: &Message, member: &str, body: &[Value]) -> Message {
-        if member == "GetInterface" {
-            if self.interface && body.first().and_then(Value::string) == Some("wlan0") {
-                reply(call, vec![path(IFACE)])
-            } else {
-                refuse(
-                    call,
-                    wpa_supplicant("fi.w1.wpa_supplicant1.InterfaceUnknown"),
-                    "wpa_supplicant knows nothing about this interface.",
-                )
-            }
-        } else if self.interface {
-            refuse(
-                call,
-                wpa_supplicant("fi.w1.wpa_supplicant1.InterfaceExists"),
-                "wpa_supplicant already controls this interface.",
-            )
-        } else if self.unplugged {
-            refuse(
-                call,
-                wpa_supplicant("fi.w1.wpa_supplicant1.UnknownError"),
-                "wpa_supplicant couldn't grab this interface.",
-            )
+    /// A `BSS` request answered: the record or the elements of the BSS it
+    /// names, or nothing for one not held.
+    fn bss(&self, rest: &str) -> Vec<u8> {
+        let (which, mask) = rest.split_once(" MASK=").unwrap_or((rest, ""));
+        let found = if which == "FIRST" {
+            self.held.first()
+        } else if let Some(after) = which
+            .strip_prefix("NEXT-")
+            .and_then(|id| id.parse::<u32>().ok())
+        {
+            self.held.iter().find(|bss| bss.id > after)
         } else {
-            self.interface = true;
-            reply(call, vec![path(IFACE)])
-        }
-    }
-
-    /// `GetAll` answered: the interface's state and BSSs, or a BSS's
-    /// properties.
-    fn everything(&self, call: &Message) -> Message {
-        let object = call.path().map_or_else(String::new, ToString::to_string);
-        if object == IFACE {
-            let known: Vec<Value> = self
-                .known
-                .iter()
-                .map(|n| path(&format!("{IFACE}/BSSs/{n}")))
-                .collect();
-            let map = dictionary(vec![
-                ("State", self.idle.into()),
-                (
-                    "BSSs",
-                    Array::new(Type::ObjectPath, known).expect("paths").into(),
-                ),
-            ])
-            .expect("a map");
-            return reply(call, vec![map]);
-        }
-        match self.air.iter().find(|point| point.path() == object) {
-            Some(point) => reply(call, vec![point.properties(!point.hidden)]),
-            None => refuse(call, UNKNOWN_OBJECT, "no such object"),
-        }
-    }
-
-    /// A scan of the air: each access point not known yet added, a hidden
-    /// one named where the scan asked for it, and the scan's end.
-    fn scan(&mut self, body: &[Value]) {
-        let asked: Vec<Vec<u8>> = body
-            .first()
-            .and_then(Value::array)
-            .and_then(|map| map.entry("SSIDs"))
-            .and_then(Value::variant)
-            .and_then(Value::array)
-            .map_or_else(Vec::new, |ssids| {
-                ssids.items().iter().map(byte_values).collect()
-            });
-        for point in self.air.clone() {
-            let named = !point.hidden || asked.contains(&point.ssid);
-            if !self.known.contains(&point.n) {
-                self.known.push(point.n);
-                self.signal(
-                    IFACE,
-                    INTERFACE,
-                    "BSSAdded",
-                    vec![path(&point.path()), point.properties(named)],
-                );
-            } else if named && point.hidden {
-                self.properties_changed(&point.path(), BSS, vec![("SSID", bytes(&point.ssid))]);
-            }
-        }
-        self.signal(IFACE, INTERFACE, "ScanDone", vec![true.into()]);
-    }
-
-    fn send_reply(&mut self, reply: &Message) {
-        self.connection
-            .send(reply, PATIENCE)
-            .expect("an answer sent");
-    }
-
-    /// The network at `index` joined as `wpa_supplicant` joins it, against the
-    /// air.
-    fn associate(&mut self, index: usize) {
-        let block = self.networks[index].clone();
-        let field = |key: &str| {
-            block
-                .array()
-                .and_then(|map| map.entry(key))
-                .and_then(Value::variant)
-                .cloned()
+            which
+                .strip_prefix("ID-")
+                .and_then(|id| id.parse::<u32>().ok())
+                .and_then(|id| self.held.iter().find(|bss| bss.id == id))
         };
-        let ssid = field("ssid").as_ref().map_or_else(Vec::new, byte_values);
-        let management = field("key_mgmt")
-            .and_then(|value| value.string().map(str::to_owned))
+        let Some(bss) = found else {
+            return Vec::new();
+        };
+        if let Some(place) = bss.crowd {
+            return match mask {
+                "97" => format!(
+                    "id={}\nbssid={}\nfreq=2412\ncapabilities=0x0011\nlevel=-90\n",
+                    bss.id,
+                    written(crowded(place)),
+                )
+                .into_bytes(),
+                _ => Vec::new(),
+            };
+        }
+        let Some(point) = self.point(bss.n) else {
+            return Vec::new();
+        };
+        match mask {
+            "97" => {
+                let privacy = if point.akms.is_empty() { 0 } else { 0x10 };
+                format!(
+                    "id={}\nbssid={}\nfreq={}\ncapabilities=0x{:04x}\nlevel={}\n",
+                    bss.id,
+                    written(point.bssid()),
+                    frequency(point.n),
+                    0x01 | privacy,
+                    -40 - i32::from(point.n),
+                )
+                .into_bytes()
+            }
+            "400" => {
+                let elements = point.elements(bss.named);
+                if elements.len() > MOST_ELEMENTS {
+                    return Vec::new();
+                }
+                format!("ie={}\n", atomos_hexadecimal::encode(&elements)).into_bytes()
+            }
+            _ => fail(),
+        }
+    }
+
+    /// The block numbered `id` joined as `wpa_supplicant` joins it,
+    /// against the air.
+    fn associate(&mut self, id: usize) {
+        let block = &self.networks[id];
+        let field = |name: &str| {
+            block
+                .iter()
+                .rev()
+                .find(|(field, _)| field == name)
+                .map(|(_, value)| value.clone())
+        };
+        let ssid: Vec<u8> = field("ssid")
+            .and_then(|hex| atomos_hexadecimal::decode::<Vec<u8>>(hex).ok())
             .unwrap_or_default();
+        let management = field("key_mgmt").unwrap_or_default();
         let secret = field("sae_password")
             .or_else(|| field("psk"))
-            .and_then(|value| value.string().map(str::to_owned));
+            .map(|quoted| {
+                quoted
+                    .strip_prefix('"')
+                    .and_then(|quoted| quoted.strip_suffix('"'))
+                    .unwrap_or_default()
+                    .to_owned()
+            });
         let Some(point) = self
-            .air
+            .held
             .iter()
-            .filter(|point| point.ssid == ssid && self.known.contains(&point.n))
+            .filter(|bss| bss.named)
+            .filter_map(|bss| self.point(bss.n))
+            .filter(|point| point.ssid == ssid)
             .min_by_key(|point| point.n)
             .cloned()
         else {
             return;
         };
-        let sae = management.split(' ').any(|word| word == "SAE") && point.akms.contains(&8);
+        let words: Vec<&str> = management.split(' ').collect();
+        let sae = words.iter().any(|word| word.ends_with("SAE")) && point.akms.contains(&8);
+        let mode = if sae {
+            "SAE"
+        } else if words.contains(&"WPA-PSK") && point.akms.contains(&2) {
+            "WPA2-PSK"
+        } else if words.contains(&"OWE") {
+            "OWE"
+        } else {
+            "NONE"
+        };
+        let id = u32::try_from(id).expect("a block's number");
+        let access_point = written(point.bssid());
+        self.say(&format!(
+            "Trying to associate with {access_point} (SSID='{}' freq={} MHz)",
+            String::from_utf8_lossy(&ssid),
+            frequency(point.n),
+        ));
         if point.passphrase == secret {
-            for state in ["authenticating", "associating", "4way_handshake"] {
-                self.changed(vec![("State", state.into())]);
-            }
-            let mode = if sae {
-                "SAE"
-            } else if management.contains("WPA-PSK") {
-                "WPA2-PSK"
-            } else {
-                management.as_str()
-            };
-            self.changed(vec![
-                ("State", "completed".into()),
-                ("CurrentBSS", path(&point.path())),
-                ("CurrentAuthMode", mode.into()),
-            ]);
+            self.say(&format!("Associated with {access_point}"));
+            self.say(&format!(
+                "CTRL-EVENT-CONNECTED - Connection to {access_point} completed [id={id} id_str=]"
+            ));
+            self.joined = Some(Joined {
+                n: point.n,
+                id,
+                management: mode,
+            });
             return;
         }
-        for _ in 0..2 {
+        for failures in 1..=2 {
             if sae {
-                // As 2.10 says it (sme.c, events.c of Debian's
-                // 2:2.10-24+deb13u2): each authentication frame's status is
-                // flushed at once; the access point's commit is accepted (0),
-                // and its refusal of the confirm (1, hostapd's answer to a
-                // confirm of another password) arrives with the state
-                // `sme_event_auth` set before it, in one change.
-                self.changed(vec![("State", "authenticating".into())]);
-                self.changed(vec![("AuthStatusCode", Value::Int32(0))]);
-                self.changed(vec![
-                    ("State", "disconnected".into()),
-                    ("AuthStatusCode", Value::Int32(1)),
-                ]);
+                self.say(&format!(
+                    "CTRL-EVENT-AUTH-REJECT {access_point} auth_type=3 auth_transaction=2 \
+                     status_code=15"
+                ));
             } else {
-                for state in ["authenticating", "associating", "4way_handshake"] {
-                    self.changed(vec![("State", state.into())]);
-                }
-                self.changed(vec![
-                    ("State", "disconnected".into()),
-                    ("DisconnectReason", Value::Int32(15)),
-                ]);
+                self.say(&format!(
+                    "CTRL-EVENT-DISCONNECTED bssid={access_point} reason=15"
+                ));
+                self.say(&format!(
+                    "CTRL-EVENT-SSID-TEMP-DISABLED id={id} ssid=\"{}\" auth_failures={failures} \
+                     duration=10 reason=WRONG_KEY",
+                    String::from_utf8_lossy(&ssid),
+                ));
             }
         }
     }
 
-    /// Whether `call` of `member` is the one the test ordered refused: if
-    /// so, refused.
-    fn refusing(&mut self, call: &Message, member: &str, body: &[Value]) -> bool {
-        let property = body.get(1).and_then(Value::string);
-        if self.refused != Some(member)
-            && !(member == "Set" && self.refused.is_some() && self.refused == property)
-        {
-            return false;
+    /// The access point numbered `n`, where it is in the air.
+    fn point(&self, n: u8) -> Option<&Point> {
+        self.air.iter().find(|point| point.n == n)
+    }
+
+    fn carry_out(&mut self, order: Order) {
+        match order {
+            Order::Ends(ends) => {
+                self.ends = Some(ends);
+                self.attached = false;
+                self.outbox.clear();
+                self.later.clear();
+            }
+            Order::Roam(n) => {
+                if self.point(n).is_some() {
+                    self.hold(n, true, false);
+                }
+                let (id, management) = self
+                    .joined
+                    .take()
+                    .or_else(|| self.dropped.take())
+                    .map_or((0, "SAE"), |joined| (joined.id, joined.management));
+                self.say(&format!(
+                    "CTRL-EVENT-CONNECTED - Connection to {} completed [id={id} id_str=]",
+                    written(bssid(n))
+                ));
+                self.joined = Some(Joined { n, id, management });
+            }
+            Order::Drop => {
+                if let Some(joined) = self.joined.take() {
+                    self.say(&format!(
+                        "CTRL-EVENT-DISCONNECTED bssid={} reason=3",
+                        written(bssid(joined.n))
+                    ));
+                    self.dropped = Some(joined);
+                }
+            }
+            Order::Appear(point) => self.air.push(*point),
+            Order::Remove(n) => {
+                let gone: Vec<Bss> = self.held.iter().filter(|bss| bss.n == n).copied().collect();
+                self.held.retain(|bss| bss.n != n);
+                for bss in gone {
+                    self.say(&format!(
+                        "CTRL-EVENT-BSS-REMOVED {} {}",
+                        bss.id,
+                        written(bssid(n))
+                    ));
+                }
+            }
+            Order::Request => {
+                let id = self.joined.map_or(0, |joined| joined.id);
+                self.say(&format!(
+                    "CTRL-REQ-PSK_PASSPHRASE-{id}:PSK password needed for SSID home"
+                ));
+            }
+            Order::Busy(busy) => self.busy = busy,
+            Order::Answer { asked, with } => self.answers.push_back((asked, with)),
+            Order::Event(datagram) => self.outbox.push_back(datagram),
+            Order::Scanned => self.scan(""),
+            Order::Terminate => {
+                self.say("CTRL-EVENT-TERMINATING ");
+                self.flush();
+                self.forget();
+            }
+            Order::Crash => self.forget(),
+            Order::Flood => self.flood(),
+            Order::Remake => {
+                self.ends = None;
+                self.attached = false;
+            }
+            Order::Crowd(count) => {
+                let gone: Vec<(u32, u16)> = self
+                    .held
+                    .iter()
+                    .filter_map(|bss| bss.crowd.map(|place| (bss.id, place)))
+                    .collect();
+                self.held.retain(|bss| bss.crowd.is_none());
+                for (id, place) in gone {
+                    self.say(&format!(
+                        "CTRL-EVENT-BSS-REMOVED {id} {}",
+                        written(crowded(place))
+                    ));
+                }
+                for place in self.crowded..self.crowded + count {
+                    let id = self.next_bss;
+                    self.next_bss += 1;
+                    self.held.push(Bss {
+                        id,
+                        n: 0,
+                        named: false,
+                        crowd: Some(place),
+                    });
+                    self.say(&format!(
+                        "CTRL-EVENT-BSS-ADDED {id} {}",
+                        written(crowded(place))
+                    ));
+                }
+                self.crowded += count;
+                self.say("CTRL-EVENT-SCAN-RESULTS ");
+            }
         }
-        let refused = if self.refused == property {
-            refuse(
-                call,
-                FAILED,
-                "failed to set up MAC address randomization for scan",
-            )
-        } else {
-            refuse(
-                call,
-                wpa_supplicant("fi.w1.wpa_supplicant1.InvalidArgs"),
-                "invalid message format",
-            )
+    }
+
+    /// Events sent until the client's queue takes no more -- the one it
+    /// refuses lost -- and the socket remade: the client's sockets
+    /// connected to a socket gone.
+    fn flood(&mut self) {
+        self.flush();
+        let Some(ends) = self.ends.take() else {
+            return;
         };
-        self.refused = None;
-        self.send_reply(&refused);
-        true
+        for id in 1000..1000 + FLOOD {
+            let [.., last] = id.to_be_bytes();
+            let event = format!(
+                "<3>CTRL-EVENT-BSS-ADDED {id} {}",
+                written([2, 0, 0, 0, 1, last])
+            );
+            match net::send(&ends.events, event.as_bytes()) {
+                Ok(_) => {}
+                Err(errno) if errno == Errno::AGAIN => {
+                    self.asked.lock().expect("the record").lost += 1;
+                    self.attached = false;
+                    return;
+                }
+                Err(errno) => panic!("an event refused otherwise: {errno:?}"),
+            }
+        }
+        panic!("the client's queue never filled");
     }
 
-    /// The card's link taken down for its address and brought up, as the
-    /// supplicant sees it before its next call: the interface disabled, and
-    /// enabled again (2.10's `EVENT_INTERFACE_ENABLED`: disconnected, its
-    /// address read anew).
-    fn cycled(&mut self) {
-        let cycles = std::mem::take(&mut *self.cycles.lock().expect("the card"));
-        for _ in 0..cycles {
-            self.changed(vec![("State", "interface_disabled".into())]);
-            self.changed(vec![("State", self.idle.into())]);
+    /// The process gone, and everything it held with it: a new one numbers
+    /// its BSSs from the start.
+    fn forget(&mut self) {
+        self.ends = None;
+        self.attached = false;
+        self.outbox.clear();
+        self.later.clear();
+        self.held.clear();
+        self.next_bss = 0;
+        self.networks.clear();
+        self.joined = None;
+        self.dropped = None;
+    }
+
+    /// `text` said as an event, at `MSG_INFO`'s level.
+    fn say(&mut self, text: &str) {
+        self.outbox.push_back(format!("<3>{text}").into_bytes());
+    }
+
+    /// The events said sent, as far as the client's queue takes them: the
+    /// rest at the next turn. Nothing is sent to a socket that did not ask.
+    fn flush(&mut self) {
+        let (Some(ends), true) = (&self.ends, self.attached) else {
+            self.outbox.clear();
+            self.later.clear();
+            return;
+        };
+        while let Some(event) = self.outbox.front() {
+            if net::send(&ends.events, event).is_err() {
+                return;
+            }
+            self.outbox.pop_front();
         }
     }
+}
 
-    /// The interface's properties changed.
-    fn changed(&mut self, entries: Vec<(&str, Value)>) {
-        self.properties_changed(IFACE, INTERFACE, entries);
+/// `OK`.
+fn ok() -> Vec<u8> {
+    b"OK\n".to_vec()
+}
+
+/// `FAIL`.
+fn fail() -> Vec<u8> {
+    b"FAIL\n".to_vec()
+}
+
+/// `GET_CAPABILITY`'s answer of `field`, as the supplicant of a mac80211
+/// card without beacon protection gives it (`ctrl_iface.c`): words, or
+/// `supported` and `not supported`, with no newline.
+fn capability(field: &str) -> Vec<u8> {
+    match field {
+        "key_mgmt" => b"NONE IEEE8021X WPA-EAP WPA-PSK SAE FT-SAE OWE".to_vec(),
+        "sae" => b"H2E PK".to_vec(),
+        "ocv" => b"supported".to_vec(),
+        "beacon_prot" => b"not supported".to_vec(),
+        _ => fail(),
     }
-
-    fn properties_changed(
-        &mut self,
-        object: &str,
-        interface: ReverseDomainName,
-        entries: Vec<(&str, Value)>,
-    ) {
-        let map = dictionary(entries).expect("a map");
-        let invalidated = Array::new(Type::String, vec![]).expect("no names");
-        self.signal(
-            object,
-            PROPERTIES,
-            "PropertiesChanged",
-            vec![interface.word().into(), map.clone(), invalidated.into()],
-        );
-        // The deprecated signal of the interface's own, which 2.10 sends too.
-        self.signal(object, interface, "PropertiesChanged", vec![map]);
-    }
-
-    fn signal(
-        &mut self,
-        object: &str,
-        interface: ReverseDomainName,
-        member: &str,
-        body: Vec<Value>,
-    ) {
-        let signal = Message::signal(object, interface, member)
-            .and_then(|signal| signal.with_body(body))
-            .expect("a signal");
-        self.connection
-            .send(&signal, PATIENCE)
-            .expect("a signal sent");
-    }
-}
-
-/// The settings an interface takes.
-const SETTINGS: [&str; 5] = [
-    "Pmf",
-    "SaePwe",
-    "BSSExpireAge",
-    "BSSExpireCount",
-    "MACAddressRandomizationMask",
-];
-
-/// `Set` answered: a setting the driver gives taken, any other refused.
-fn set(call: &Message, body: &[Value]) -> Message {
-    let property = body.get(1).and_then(Value::string).unwrap_or_default();
-    if SETTINGS.contains(&property) {
-        reply(call, vec![])
-    } else {
-        refuse(
-            call,
-            wpa_supplicant("fi.w1.wpa_supplicant1.InvalidArgs"),
-            "no such property",
-        )
-    }
-}
-
-/// `message` sent on `connection`, and routed by the bus once this
-/// returns: the bus answers a call of its own made after it. The broker
-/// handles each connection's messages in the order they come, on its one
-/// thread, and queues each receiver's in the order it handled them
-/// (`atomos_bus::event_loop`, `atomos_bus::broker::outbox`), so a message
-/// another connection sends after this returns reaches a receiver of both
-/// after this one -- the order a test of who is heard sets, rather than
-/// the order the bus happens to read two sockets in.
-pub(crate) fn routed(connection: &mut Connection, message: &Message) {
-    connection.send(message, PATIENCE).expect("a message sent");
-    connection
-        .name_owner(SERVICE, PATIENCE)
-        .expect("the bus's answer after it");
-}
-
-/// The supplicant's name given up by `connection`, which holds it, once
-/// this returns: the bus said so to everyone before it answered.
-pub(crate) fn released(connection: &mut Connection) {
-    let release = Message::method_call(atomos_dbus::specified::BUS_PATH, "ReleaseName")
-        .and_then(|call| call.with_interface(BUS))
-        .and_then(|call| call.with_destination(BUS.word()))
-        .and_then(|call| call.with_body(vec![SERVICE.into()]))
-        .expect("a call");
-    connection
-        .call(&release, PATIENCE)
-        .expect("the name given up");
-}
-
-/// `call` answered with `values`.
-fn reply(call: &Message, values: Vec<Value>) -> Message {
-    Message::method_return(call)
-        .and_then(|reply| reply.with_body(values))
-        .expect("a reply")
-}
-
-/// `name`, one of `wpa_supplicant`'s errors.
-const fn wpa_supplicant(name: &'static str) -> ReverseDomainName {
-    ReverseDomainName::standard(Standard::WpaSupplicant, name)
-}
-
-/// `call` refused with the error `name`, saying `text`.
-fn refuse(call: &Message, name: ReverseDomainName, text: &str) -> Message {
-    Message::error(call, name, text).expect("an error")
-}
-
-/// An `o`.
-pub(crate) fn path(text: &str) -> Value {
-    Value::ObjectPath(ObjectPath::read(text).expect("a path"))
-}
-
-/// An `ay`.
-pub(crate) fn bytes(bytes: &[u8]) -> Value {
-    Array::new(Type::Byte, bytes.iter().copied().map(Value::Byte).collect())
-        .expect("bytes")
-        .into()
-}
-
-/// The bytes of an `ay`.
-pub(crate) fn byte_values(value: &Value) -> Vec<u8> {
-    value.array().map_or_else(Vec::new, |array| {
-        array
-            .items()
-            .iter()
-            .filter_map(|item| match item {
-                Value::Byte(byte) => Some(*byte),
-                _ => None,
-            })
-            .collect()
-    })
 }

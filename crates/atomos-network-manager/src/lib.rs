@@ -53,9 +53,10 @@
 //!   person, the directory they are kept in, and layer U of the model --
 //!   the profiles joined on links, the automatic profile of a wired socket,
 //!   and the checkpoints a change is taken under.
-//! - [`supplicant`]: `wpa_supplicant` over D-Bus (roadmap M21.12) -- its
-//!   calls, the network blocks handed to it, and the one reader of its
-//!   signals, its property maps and the information elements it relays.
+//! - [`supplicant`]: `wpa_supplicant` over a card's own control socket
+//!   (roadmap M21.12, decision 0243 as amended 2027-01-02) -- its requests,
+//!   the network blocks handed to it, and the one reader each of its
+//!   answers, its events and the information elements it relays.
 //! - [`wifi`]: a card's station -- scans, joins, passphrases, roams and
 //!   losses as states -- its security policy, its address on each network,
 //!   and the kernel's radio switches.
@@ -68,9 +69,9 @@
 //!
 //! The program itself is `src/main.rs`; what is here is what its tests and
 //! the fuzz targets `read_plan`, `read_control_messages`,
-//! `read_model_snapshot`, `read_bss_ies`, `read_supplicant_properties`,
-//! `read_rfkill_event`, `read_profile`, `read_lldp_frame`,
-//! `read_engine_reply` and `read_renewal_state` reach.
+//! `read_model_snapshot`, `read_bss_ies`, `read_supplicant_answer`,
+//! `read_supplicant_event`, `read_rfkill_event`, `read_profile`,
+//! `read_lldp_frame`, `read_engine_reply` and `read_renewal_state` reach.
 
 #![forbid(unsafe_code)]
 

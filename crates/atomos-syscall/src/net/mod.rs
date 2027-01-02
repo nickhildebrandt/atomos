@@ -530,7 +530,7 @@ mod tests {
     use super::netlink::SocketAddrNetlink;
     use super::{
         AddressFamily, Received, RecvFlags, Shutdown, SocketAddrAlg, SocketAddrUnix,
-        SocketAddrVsock, SocketType, Waiting, eth, ipproto, sockopt,
+        SocketAddrVsock, SocketAddress as _, SocketType, Waiting, eth, ipproto, sockopt,
     };
     use crate::time::{ClockId, Timespec};
 
@@ -687,6 +687,51 @@ mod tests {
         assert_eq!(
             super::recvmsg(&receiver, &mut buffer, RecvFlags::DONTWAIT).map(|got| got.length),
             Err(Errno::AGAIN)
+        );
+    }
+
+    /// Technique: scenario. Oracle: unix(7), "Autobind feature": a
+    /// datagram socket bound by its family alone is given an abstract name
+    /// of five hexadecimal digits by the kernel, which a server it sends
+    /// to answers -- and a socket connected to that server takes no
+    /// datagram of a third socket's (`EPERM`), whatever address it names.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "its tests send the datagrams, netlink requests and frames the module's calls are judged by (ci/raw-datagram-senders.tsv)"
+    )]
+    fn a_socket_bound_by_its_family_alone_is_named_by_the_kernel_and_answered_there() {
+        let name = format!("atomos-syscall-autobind-{}", std::process::id());
+        let server_address = SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short");
+        let server = super::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
+        super::bind(&server, &server_address).expect("bound");
+        let client = super::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
+        super::bind(&client, &SocketAddrUnix::autobind()).expect("named by the kernel");
+        super::connect(&client, &server_address).expect("connected");
+        let named = super::getsockname(&client).expect("its name");
+        let encoded = named.encoded();
+        let bytes = encoded.bytes();
+        assert_eq!(bytes.len(), 2 + 1 + 5, "{bytes:?}");
+        assert_eq!(bytes[2], 0, "an abstract name");
+        assert!(bytes[3..].iter().all(u8::is_ascii_hexdigit), "{bytes:?}");
+        assert_eq!(super::send(&client, b"PING"), Ok(4));
+        let mut buffer = [0_u8; 16];
+        let (length, _, from) =
+            super::recvfrom(&server, &mut buffer, RecvFlags::empty()).expect("received");
+        assert_eq!(&buffer[..length], b"PING");
+        let from = from.expect("an address to answer to");
+        assert_eq!(from, named);
+        assert_eq!(super::sendto(&server, b"PONG", &from), Ok(4));
+        assert_eq!(
+            super::recv(&client, &mut buffer, RecvFlags::empty()),
+            Ok((4, 4))
+        );
+        assert_eq!(&buffer[..4], b"PONG");
+        let stranger = super::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
+        assert_eq!(
+            super::sendto(&stranger, b"forged", &named),
+            Err(Errno::PERM),
+            "a connected datagram socket takes its peer's alone"
         );
     }
 

@@ -1,0 +1,1 @@
+<3>OCV-FAILURE addr=02:00:00:00:01:00 frame=eapol-key-m3 error=primary channel mismatch in received OCI (we use 1 but AP used 6)

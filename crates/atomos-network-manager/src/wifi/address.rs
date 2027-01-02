@@ -23,7 +23,7 @@
 //! **Between networks, a random address.** Whenever the card is joined to
 //! no network it holds an address of no network's: drawn at random --
 //! locally administered and unicast too -- each time its driver attaches
-//! to `wpa_supplicant`'s interface for it, and anew each time a network is
+//! to the card's `wpa_supplicant`, and anew each time a network is
 //! left and each time the radio comes on again, before anything else is
 //! sent ([`Custody`]). So the permanent address is never
 //! sent, not even in a probe for a hidden network before the first join,
@@ -31,7 +31,7 @@
 //! card whose driver cannot randomise its scans would otherwise probe under
 //! the address of the network it last joined. Where the driver can, its
 //! scans go out from a random address of its own making for each
-//! ([`crate::supplicant::RANDOM_SCAN_MASK`]) as well.
+//! ([`crate::supplicant::Supplicant::configure`]) as well.
 //!
 //! The card's driver sets each address ([`crate::wifi::card`]): a wireless
 //! card's hardware address is its engine's alone, as `wpa_supplicant`
@@ -156,8 +156,8 @@ impl Custody {
 #[cfg(test)]
 mod tests {
     use super::{Address, Custody, of, random};
-    use crate::supplicant::Scan;
     use crate::supplicant::network::{Block, KeyManagement, Protection};
+    use crate::supplicant::request::Scan;
     use crate::wifi::station::Command;
 
     const SECRET: [u8; 32] = [7; 32];

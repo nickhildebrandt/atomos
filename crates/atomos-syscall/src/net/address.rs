@@ -286,6 +286,17 @@ impl SocketAddrUnix {
         Ok(Self::with(&[&[0], name]))
     }
 
+    /// The address [`bind`](super::bind) takes to have the kernel name the
+    /// socket itself: the family alone, which Linux reads as the wish for
+    /// an abstract name of its own choosing, five hexadecimal digits that
+    /// no other socket of the network namespace holds (unix(7), "Autobind
+    /// feature"). A datagram socket bound so has an address its peer can
+    /// answer to, and no path anyone else could bind first.
+    #[must_use]
+    pub fn autobind() -> Self {
+        Self::with(&[])
+    }
+
     /// The address made of `parts` after the family.
     fn with(parts: &[&[u8]]) -> Self {
         let encoded = Encoded::of(AddressFamily::UNIX, parts);
@@ -638,6 +649,11 @@ mod tests {
             .expect("short")
             .encoded();
         assert_eq!(abstract_name.bytes(), b"\x01\x00\0name");
+        assert_eq!(
+            SocketAddrUnix::autobind().encoded().bytes(),
+            b"\x01\x00",
+            "the family alone: sizeof(sa_family_t)"
+        );
         assert_eq!(size_of::<libc::sockaddr_storage>(), LONGEST);
         let link = SocketAddrLink::new(crate::net::eth::PPP_DISC, 3, [2, 0, 0, 0, 0, 9]).encoded();
         assert_eq!(link.bytes().len(), size_of::<libc::sockaddr_ll>());

@@ -1,30 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The network block `wpa_supplicant` is told to join (`AddNetwork`'s
-//! `a{sv}`), built from typed parts alone: [`Block`].
+//! The network block `wpa_supplicant` is told to join (`ADD_NETWORK`, and
+//! a `SET_NETWORK` for each of its fields), built from typed parts alone:
+//! [`Block`].
 //!
 //! **Only the fields atomos means can be said.** A block is made of its
 //! SSID, its key management, its protection of management frames, its
 //! passphrase and whether it is hidden; it writes those as the fields of
-//! [`FIELDS`] and nothing else. `wpa_supplicant`'s other fields include
-//! paths it loads code from (`opensc_engine_path`, `pkcs11_engine_path`,
-//! `pkcs11_module_path`; CVE-2024-5290's class), and no value atomos holds
-//! can become one of them.
+//! [`FIELDS`] and nothing else ([`Block::fields`], each a
+//! [`crate::supplicant::request::Field`]). `wpa_supplicant`'s other fields
+//! include paths it loads code from (`opensc_engine_path`,
+//! `pkcs11_engine_path`, `pkcs11_module_path`; CVE-2024-5290's class), and
+//! no value atomos holds can become one of them.
 //!
-//! **What a text field becomes.** `wpa_supplicant` 2.10 quotes a text it is
-//! handed for any field but its unquoted ones (`key_mgmt`, `proto`,
-//! `pairwise`, `group`): `psk` becomes a passphrase, never a raw key, and
-//! an SSID goes as bytes, which it writes in hexadecimal. A passphrase is
-//! held to IEEE 802.11's (8 to 63 printable ASCII characters, annex J.4.1)
-//! where a pre-shared key may use it; SAE takes any password without a
-//! control character, as `sae_password`, where only SAE is asked.
+//! **What a text field becomes.** An SSID goes in hexadecimal, a
+//! passphrase quoted -- `psk` quoted is a passphrase, never a raw key, as
+//! `wpa_supplicant` reads it (`wpa_config_parse_psk`) -- and held by its
+//! type to no control character ([`crate::supplicant::request::Quoted`]).
+//! A passphrase is held to IEEE 802.11's (8 to 63 printable ASCII
+//! characters, annex J.4.1) where a pre-shared key may use it; SAE takes
+//! any password without a control character, as `sae_password`, where
+//! only SAE is asked.
 //!
 //! **Where management frames are protected, everything that protects them
 //! is asked** (decision 0355): a block with protection asks operating
 //! channel validation (`ocv`) and beacon protection (`beacon_prot`) as
 //! well, by construction -- no block has the one without the others.
-//! `wpa_supplicant` 2.10 takes each only where the card's driver says it
-//! can, from nl80211's extended features (`wpas_glue.c`: beacon protection
+//! `wpa_supplicant` takes each only where the card's driver says it can,
+//! from nl80211's extended features (`wpas_glue.c`: beacon protection
 //! where the driver names `BEACON_PROTECTION` or `BEACON_PROTECTION_CLIENT`;
 //! `wpa_supplicant.c`: OCV where the supplicant's own SME runs, as on every
 //! mac80211 card, or the driver names `OPERATING_CHANNEL_VALIDATION`), and
@@ -34,12 +37,11 @@
 //! wherever the access point offers it and the password has its form.
 
 use atomos_cryptography::secret;
-use atomos_dbus::signature::Type;
-use atomos_dbus::value::{self, Array, Value};
 use atomos_secret::SecretString;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::supplicant::elements::LONGEST_SSID;
+use crate::supplicant::request::{self, Field, Quoted};
 
 /// Every field a block may write.
 pub const FIELDS: [&str; 12] = [
@@ -140,11 +142,11 @@ impl KeyManagement {
         matches!(self, Self::Sae | Self::FtSae)
     }
 
-    /// The key management an interface's `CurrentAuthMode` names, as
-    /// `wpa_supplicant` 2.10 words it for a personal or open network
+    /// The key management `STATUS`'s `key_mgmt` names, as
+    /// `wpa_supplicant` words it for a personal or open network
     /// (`wpa_key_mgmt_txt`); `None` for any other word.
     #[must_use]
-    pub fn of_auth_mode(word: &str) -> Option<Self> {
+    pub fn of_status(word: &str) -> Option<Self> {
         Some(match word {
             "NONE" => Self::None,
             "WPA2-PSK" => Self::WpaPsk,
@@ -195,7 +197,7 @@ impl Protection {
 /// A passphrase -- a pre-shared key's or SAE's password --, held in the
 /// one secret type (decision 0156): wiped when it goes, never printed, and
 /// read only by [`Passphrase::expose_secret`], which the block's one write
-/// to `wpa_supplicant` calls ([`Block::properties`]). Compared in constant
+/// to `wpa_supplicant` calls ([`Block::fields`]). Compared in constant
 /// time; written to and read from a profile's file as its text.
 #[derive(Clone)]
 pub struct Passphrase(SecretString);
@@ -319,7 +321,7 @@ impl Block {
         })
     }
 
-    /// The block, its SAE by hash-to-element alone (`SaePwe` 1): no
+    /// The block, its SAE by hash-to-element alone (`sae_pwe` 1): no
     /// hunting and pecking, whose timing a twin could measure.
     #[must_use]
     pub const fn by_hash_to_element_alone(mut self) -> Self {
@@ -357,102 +359,76 @@ impl Block {
         self.hidden
     }
 
-    /// The `a{sv}` `AddNetwork` is handed.
+    /// The fields `SET_NETWORK` is handed, in order, each with its value.
     ///
     /// # Errors
     ///
-    /// None in fact: every key is a text, every value a variant and every
-    /// byte a byte, the types the arrays hold; atomos-dbus checks them all.
-    pub fn properties(&self) -> Result<Value, value::Error> {
-        let words: Vec<&str> = self
-            .key_management
-            .iter()
-            .map(|management| management.word())
-            .collect();
-        let mut entries: Vec<(&str, Value)> = vec![
-            (
-                "ssid",
-                Array::new(
-                    Type::Byte,
-                    self.ssid.iter().copied().map(Value::Byte).collect(),
-                )?
-                .into(),
-            ),
-            ("key_mgmt", words.join(" ").into()),
-            ("ieee80211w", self.protection.number().into()),
+    /// None in fact: a block's passphrase holds no control character
+    /// ([`Block::new`]), which [`Quoted`] alone refuses.
+    pub fn fields(&self) -> Result<Vec<Field<'_>>, request::Error> {
+        let mut fields = vec![
+            Field::Ssid(&self.ssid),
+            Field::KeyManagement(&self.key_management),
+            Field::Protection(self.protection),
         ];
-        // Both are fields of 2.10, `beacon_prot` in every build and `ocv`
-        // only in one with `CONFIG_OCV`: without it `AddNetwork` refuses the
-        // whole block (decision 0355).
+        // Both are fields of `wpa_supplicant`, `beacon_prot` in every build
+        // and `ocv` only in one with `CONFIG_OCV`: without it the field is
+        // refused (decision 0355).
         if self.protection.protects() {
-            entries.extend([("ocv", 1_u32.into()), ("beacon_prot", 1_u32.into())]);
+            fields.extend([Field::ChannelValidation, Field::BeaconProtection]);
         }
         if self.key_management != [KeyManagement::None] {
-            entries.extend([
-                ("proto", "RSN".into()),
-                ("pairwise", CIPHERS.into()),
-                ("group", CIPHERS.into()),
-            ]);
+            fields.extend([Field::Protocol, Field::Pairwise, Field::Group]);
         }
         if let Some(passphrase) = &self.passphrase {
             let psk = self
                 .key_management
                 .iter()
                 .any(|management| management.is_psk());
-            entries.push((
-                if psk { "psk" } else { "sae_password" },
-                passphrase.expose_secret().into(),
-            ));
+            let quoted = Quoted::new(passphrase.expose_secret())?;
+            fields.push(if psk {
+                Field::Psk(quoted)
+            } else {
+                Field::SaePassword(quoted)
+            });
         }
         if self.hidden {
-            entries.push(("scan_ssid", 1_u32.into()));
+            fields.push(Field::ScanSsid);
         }
-        entries.push(("bgscan", BACKGROUND_SCAN.into()));
-        dictionary(entries)
+        fields.push(Field::BackgroundScan);
+        Ok(fields)
     }
-}
-
-/// An `a{sv}` of `entries`.
-///
-/// # Errors
-///
-/// None in fact: every key is a text and every value a variant, the
-/// dictionary's own types.
-pub fn dictionary(entries: Vec<(&str, Value)>) -> Result<Value, value::Error> {
-    let entries = entries
-        .into_iter()
-        .map(|(key, value)| (key.into(), Value::Variant(Box::new(value))))
-        .collect();
-    Ok(Array::dictionary(Type::String, Type::Variant, entries)?.into())
 }
 
 #[cfg(test)]
 mod tests {
-    use atomos_dbus::value::Value;
-
     use super::{
         BACKGROUND_SCAN, Block, CIPHERS, Error, FIELDS, KeyManagement, Passphrase, Protection,
     };
+    use crate::supplicant::request::Request;
 
-    /// The block's fields and their values, in order.
-    fn fields(block: &Block) -> Vec<(String, Value)> {
+    /// The block's fields and their values, in order, as `SET_NETWORK`
+    /// writes them.
+    fn fields(block: &Block) -> Vec<(String, String)> {
         block
-            .properties()
+            .fields()
             .unwrap()
-            .array()
-            .unwrap()
-            .items()
-            .iter()
-            .map(|item| {
-                let Value::DictEntry(entry) = item else {
-                    unreachable!("a block is a map")
-                };
-                (
-                    entry.0.string().unwrap().to_owned(),
-                    entry.1.variant().unwrap().clone(),
-                )
+            .into_iter()
+            .map(|field| {
+                let text = Request::SetNetwork { id: 0, field }.text().unwrap();
+                let text = String::from_utf8(text.expose_secret().to_vec()).unwrap();
+                let value = text
+                    .strip_prefix(&format!("SET_NETWORK 0 {} ", field.name()))
+                    .unwrap()
+                    .to_owned();
+                (field.name().to_owned(), value)
             })
             .collect()
+    }
+
+    /// A value as the fields say it.
+    fn written(value: &str) -> String {
+        value.to_owned()
     }
 
     fn passphrase(text: &str) -> Passphrase {
@@ -490,16 +466,15 @@ mod tests {
                 "bgscan"
             ]
         );
-        assert_eq!(said[1].1, Value::from("SAE WPA-PSK WPA-PSK-SHA256"));
-        assert_eq!(said[2].1, Value::Uint32(1));
-        assert_eq!(said[3].1, Value::Uint32(1));
-        assert_eq!(said[4].1, Value::Uint32(1));
-        assert_eq!(said[5].1, Value::from("RSN"));
-        assert_eq!(said[6].1, Value::from(CIPHERS));
-        assert_eq!(said[8].1, Value::from("correct horse"));
-        assert_eq!(said[9].1, Value::from(BACKGROUND_SCAN));
-        let name: Vec<Value> = b"home".iter().copied().map(Value::Byte).collect();
-        assert_eq!(said[0].1.array().unwrap().items(), name.as_slice());
+        assert_eq!(said[1].1, written("SAE WPA-PSK WPA-PSK-SHA256"));
+        assert_eq!(said[2].1, written("1"));
+        assert_eq!(said[3].1, written("1"));
+        assert_eq!(said[4].1, written("1"));
+        assert_eq!(said[5].1, written("RSN"));
+        assert_eq!(said[6].1, written(CIPHERS));
+        assert_eq!(said[8].1, written("\"correct horse\""));
+        assert_eq!(said[9].1, format!("\"{BACKGROUND_SCAN}\""));
+        assert_eq!(said[0].1, "686f6d65", "the SSID in hexadecimal");
         assert_eq!(block.ssid(), b"home");
         assert_eq!(block.protection(), Protection::Optional);
         assert!(!block.hidden());
@@ -516,10 +491,10 @@ mod tests {
         )
         .unwrap();
         let said = fields(&block);
-        assert!(said.contains(&("sae_password".to_owned(), Value::from("short"))));
-        assert!(said.contains(&("scan_ssid".to_owned(), Value::Uint32(1))));
-        assert!(said.contains(&("ieee80211w".to_owned(), Value::Uint32(2))));
-        assert!(said.contains(&("key_mgmt".to_owned(), Value::from("SAE FT-SAE"))));
+        assert!(said.contains(&("sae_password".to_owned(), written("\"short\""))));
+        assert!(said.contains(&("scan_ssid".to_owned(), written("1"))));
+        assert!(said.contains(&("ieee80211w".to_owned(), written("2"))));
+        assert!(said.contains(&("key_mgmt".to_owned(), written("SAE FT-SAE"))));
         assert_eq!(
             block.key_management(),
             [KeyManagement::Sae, KeyManagement::FtSae]
@@ -548,8 +523,8 @@ mod tests {
         )
         .unwrap();
         let said = fields(&owe);
-        assert!(said.contains(&("key_mgmt".to_owned(), Value::from("OWE"))));
-        assert!(said.contains(&("proto".to_owned(), Value::from("RSN"))));
+        assert!(said.contains(&("key_mgmt".to_owned(), written("OWE"))));
+        assert!(said.contains(&("proto".to_owned(), written("RSN"))));
         assert!(
             !said
                 .iter()
@@ -608,8 +583,8 @@ mod tests {
                 .then(|| Passphrase::new("a passphrase".to_owned()));
             for (protection, asked) in [
                 (Protection::Disabled, None),
-                (Protection::Optional, Some(Value::Uint32(1))),
-                (Protection::Required, Some(Value::Uint32(1))),
+                (Protection::Optional, Some(written("1"))),
+                (Protection::Required, Some(written("1"))),
             ] {
                 for hidden in [false, true] {
                     let block = Block::new(
@@ -805,7 +780,7 @@ mod tests {
             "INACTIVE",
         ]
         .into_iter()
-        .map(KeyManagement::of_auth_mode)
+        .map(KeyManagement::of_status)
         .collect();
         assert_eq!(
             read,
@@ -836,7 +811,7 @@ mod tests {
         assert!(!made.hash_to_element_only());
         let made = made.by_hash_to_element_alone();
         assert!(made.hash_to_element_only());
-        // Nothing of it in the block `wpa_supplicant` is handed: 2.10 holds
+        // Nothing of it in the block `wpa_supplicant` is handed: it holds
         // it for the interface alone.
         for (key, _) in fields(&made) {
             assert!(FIELDS.contains(&key.as_str()), "{key}");

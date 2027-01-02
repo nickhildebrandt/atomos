@@ -3,7 +3,7 @@
 //! What the reconciler's tests share: a kernel of their own ([`Fake`]),
 //! deterministic, that holds what it is written and refuses what the
 //! kernel refuses, and the plan of a gateway ([`gateway`]); and a
-//! `wpa_supplicant` of their own on a bus of their own ([`supplicant`]).
+//! `wpa_supplicant` of their own on a card's two sockets ([`supplicant`]).
 //!
 //! The fake answers as the namespace tests (`tests/kernel.rs`) found the
 //! kernel to: a link of a name taken is refused (`EEXIST`), a card up is
@@ -60,8 +60,8 @@ use atomos_network_manager::server::{Asked, Asking, Server};
 use atomos_network_manager::transaction::{Layers, Transactions};
 use atomos_network_manager::wifi::rfkill;
 use atomos_network_plan::{
-    Address, Addressing, BondMode, InterfaceName, Link, LinkKind, MacvlanMode, Network,
-    OrderedPlan, Place, Plan, Route, Rule, SecretReference, VlanId, Vlans, WayOut, read,
+    Address, Addressing, BondMode, HardwareAddress, InterfaceName, Link, LinkKind, MacvlanMode,
+    Network, OrderedPlan, Place, Plan, Route, Rule, SecretReference, VlanId, Vlans, WayOut, read,
 };
 use atomos_secret::Key;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -1223,6 +1223,7 @@ pub(crate) fn catalogued(recording: &Recording) {
                 "ATOMOS_LOCAL_ADDRESS",
                 "ATOMOS_DESTINATION",
                 "ATOMOS_PEER_ADDRESS",
+                "ATOMOS_PEER_HARDWARE_ADDRESS",
             ]
             .contains(&field.as_str())
             {
@@ -1239,6 +1240,7 @@ pub(crate) fn catalogued(recording: &Recording) {
                 "ATOMOS_UID" => value.parse::<u32>().is_ok(),
                 "ATOMOS_LOCAL_ADDRESS" | "ATOMOS_DESTINATION" => value.parse::<Prefix>().is_ok(),
                 "ATOMOS_PEER_ADDRESS" => value.parse::<IpAddr>().is_ok(),
+                "ATOMOS_PEER_HARDWARE_ADDRESS" => value.parse::<HardwareAddress>().is_ok(),
                 "ATOMOS_GENERATION" => value.parse::<u64>().is_ok(),
                 "ATOMOS_PHASE" => phases.contains(&value.as_str()),
                 "ATOMOS_CAUSE" => causes.contains(&value.as_str()),
