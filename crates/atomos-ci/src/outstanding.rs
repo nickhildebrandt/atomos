@@ -35,6 +35,8 @@ use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::Path;
 
+use atomos_conformance::domains::in_crate;
+
 use crate::continuous::tables::{crashes, survivors};
 use crate::model::Stage;
 use crate::run::Outcome;
@@ -267,13 +269,13 @@ pub struct Tables<'a> {
 /// The places the job reads from the index.
 pub const PLACES: [&str; 2] = [crashes::PATH, survivors::PATH];
 
-/// The crate a path of the workspace lies in, `crates/<crate>/...`, or the
-/// path's first directory where it lies in none.
+/// The crate a path of the workspace lies in, wherever its folder lies
+/// ([`in_crate`]), or the path's first directory where it lies in none.
 fn crate_of(path: &str) -> &str {
-    match path.strip_prefix("crates/") {
-        Some(rest) => rest.split('/').next().unwrap_or(rest),
-        None => path.split('/').next().unwrap_or(path),
-    }
+    in_crate(path).map_or_else(
+        || path.split('/').next().unwrap_or(path),
+        |krate| krate.folder,
+    )
 }
 
 /// What keeps the job from reading the continuous jobs' tables: a list it
@@ -602,11 +604,19 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-337. Technique: partition. Oracle: the workspace's
-    /// layout, `crates/<crate>/` (CONTRIBUTING §5).
+    /// Verifies: REQ-CI-337. Technique: partition -- a crate flat beneath
+    /// `crates/`, one in its domain's folder, one in a component's, and a
+    /// path of no crate. Oracle: the workspace's layout (CONTRIBUTING §5,
+    /// roadmap M3.82).
     #[test]
     fn a_path_names_its_crate_or_its_first_directory() {
-        assert_eq!(crate_of("crates/atomos-json/src/lib.rs"), "atomos-json");
+        for path in [
+            "crates/atomos-alpha/src/lib.rs",
+            "crates/foundation/atomos-alpha/src/lib.rs",
+            "crates/desktop/apps/clocks/atomos-alpha/src/lib.rs",
+        ] {
+            assert_eq!(crate_of(path), "atomos-alpha", "{path}");
+        }
         assert_eq!(crate_of("fuzz/targets/read_json.rs"), "fuzz");
     }
 

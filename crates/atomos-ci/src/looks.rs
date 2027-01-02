@@ -31,6 +31,7 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::path::Path;
 
+use atomos_conformance::domains::in_crate;
 use atomos_programs::{Program, Role};
 
 use crate::run::Outcome;
@@ -73,20 +74,21 @@ fn picture_of(app: &str) -> String {
 }
 
 /// Whether `path`, from the root, is a file of the look of the app built
-/// by `package`: under its crate's `data/`, and none of [`UNDRAWN`]; or a
+/// by `package`, whose crate's folder is its name wherever it lies
+/// ([`in_crate`]): under its crate's `data/`, and none of [`UNDRAWN`]; or a
 /// picture its own window tests hold its window to, a PNG under its
 /// crate's `tests/golden/`.
 fn drawn(path: &str, package: &str) -> bool {
-    let Some(file) = path
-        .strip_prefix("crates/")
-        .and_then(|path| path.strip_prefix(package))
+    let Some(file) = in_crate(path)
+        .filter(|krate| krate.folder == package)
+        .map(|krate| krate.within)
     else {
         return false;
     };
-    if let Some(data) = file.strip_prefix("/data/") {
+    if let Some(data) = file.strip_prefix("data/") {
         return !UNDRAWN.iter().any(|ending| data.ends_with(ending));
     }
-    file.strip_prefix("/tests/golden/")
+    file.strip_prefix("tests/golden/")
         .is_some_and(|golden| Path::new(golden).extension() == Some(OsStr::new("png")))
 }
 
@@ -214,12 +216,47 @@ mod tests {
 
     use atomos_programs::{ARCHIVE_MANAGER, ARCHIVE_READER, CALCULATOR, Program};
 
-    use super::{COMPARED_BY, PICTURES, Unpictured, run, said, told, unpictured};
+    use super::{COMPARED_BY, PICTURES, Unpictured, drawn, run, said, told, unpictured};
     use crate::run::Outcome;
 
     /// The paths of `paths`, as a change reads them.
     fn changed(paths: &[&str]) -> BTreeSet<String> {
         paths.iter().map(|path| (*path).to_owned()).collect()
+    }
+
+    /// Verifies: REQ-CI-6148. Technique: partition -- an app's crate flat
+    /// beneath `crates/`, in its component's folder and in a group's, a
+    /// crate whose folder begins with its name, and a component's own
+    /// `data/` beside it. Oracle: specification -- a file of an app's look
+    /// is found wherever its crate lies (roadmap M3.82).
+    #[test]
+    fn an_app_s_look_is_found_wherever_its_crate_lies() {
+        for (path, is) in [
+            ("crates/atomos-alpha/data/ui/window.ui", true),
+            (
+                "crates/desktop/apps/clocks/atomos-alpha/data/style.css",
+                true,
+            ),
+            (
+                "crates/desktop/libraries/atomos-alpha/tests/golden/a/b.png",
+                true,
+            ),
+            (
+                "crates/desktop/libraries/atomos-alpha/tests/golden/a/b.txt",
+                false,
+            ),
+            (
+                "crates/desktop/apps/clocks/atomos-alpha/src/window.rs",
+                false,
+            ),
+            (
+                "crates/desktop/apps/clocks/atomos-alpha-other/data/style.css",
+                false,
+            ),
+            ("crates/desktop/apps/clocks/data/style.css", false),
+        ] {
+            assert_eq!(drawn(path, "atomos-alpha"), is, "{path}");
+        }
     }
 
     /// The two apps and a helper the cases draw from.
@@ -314,12 +351,12 @@ mod tests {
         );
         let found = [
             Unpictured {
-                app: "atomos-clocks",
-                touched: files("atomos-clocks", 3),
+                app: "atomos-alpha",
+                touched: files("atomos-alpha", 3),
             },
             Unpictured {
-                app: "atomos-files",
-                touched: files("atomos-files", 4),
+                app: "atomos-beta",
+                touched: files("atomos-beta", 4),
             },
         ];
         let lines = told(&found, 10, "c0ffee");
@@ -330,15 +367,15 @@ mod tests {
                  change touched while its picture stayed as it was"
                     .to_owned(),
                 format!(
-                    "  NOTE  atomos-clocks: the change touched crates/atomos-clocks/data/ui/1.ui, \
-                     crates/atomos-clocks/data/ui/2.ui, crates/atomos-clocks/data/ui/3.ui, and \
-                     not its picture {PICTURES}/atomos-clocks.ppm.gz"
+                    "  NOTE  atomos-alpha: the change touched crates/atomos-alpha/data/ui/1.ui, \
+                     crates/atomos-alpha/data/ui/2.ui, crates/atomos-alpha/data/ui/3.ui, and \
+                     not its picture {PICTURES}/atomos-alpha.ppm.gz"
                 ),
                 command.clone(),
                 format!(
-                    "  NOTE  atomos-files: the change touched crates/atomos-files/data/ui/1.ui, \
-                     crates/atomos-files/data/ui/2.ui, crates/atomos-files/data/ui/3.ui and 1 \
-                     more, and not its picture {PICTURES}/atomos-files.ppm.gz"
+                    "  NOTE  atomos-beta: the change touched crates/atomos-beta/data/ui/1.ui, \
+                     crates/atomos-beta/data/ui/2.ui, crates/atomos-beta/data/ui/3.ui and 1 \
+                     more, and not its picture {PICTURES}/atomos-beta.ppm.gz"
                 ),
                 command,
             ]
