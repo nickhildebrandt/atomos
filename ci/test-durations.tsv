@@ -1373,6 +1373,7 @@ crates/atomos-modules/tests/systemd_runs.rs	Duration::from_secs(10)	a try of a s
 crates/atomos-modules/tests/systemd_runs.rs	Duration::from_millis(1)	the least stop's bound, which the unit written says as `TimeoutStopSec=1ms`
 crates/atomos-modules/tests/systemd_sessions.rs	Duration::from_secs(5)	a stop's bound, beside which the unit written says what a kiosk's program sees
 crates/atomos-modules/tests/systemd_users.rs	Duration::from_secs(30)	a try of a start, which a notify unit's tries are written with
+crates/atomos-modules/tests/systemd_users.rs	Duration::from_secs(5)	the bound a unit is written to be stopped within (`Stopped::Within`), the unit file's subject, no timeout of the test
 crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(30)	a try of a start, whose tries' window is worked by hand
 crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(90)	systemd's default stop timeout (systemd.service(5), `DefaultTimeoutStopSec=`)
 crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(5)	a stop's bound, whose tries' window is worked by hand
