@@ -41,7 +41,8 @@
 //! line is said at one of four priorities -- an error, a notice,
 //! information, what a fault needs ([`error`], [`notice`], [`info`],
 //! [`debug`]) -- and a span at one of two ([`Span::info`],
-//! [`Span::debug`]), the one form of a span, [`crate::span`]'s; never as a warning, which is an entry of the
+//! [`Span::debug`]), the one form of a span, [`span`](mod@crate::span)'s;
+//! never as a warning, which is an entry of the
 //! catalogue, said at the end (decision 0042, §6a), and for which there is
 //! no function and no word of the macros.
 //!

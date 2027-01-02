@@ -125,7 +125,7 @@ pub(super) fn step() -> Step {
 /// it is alive each round, at least each minute, and a hang is a restart;
 /// a failure is one too, within systemd's start limit, past which the
 /// socket fails and its callers say the service is not there. It keeps the
-/// profile a person chose in [`KEPT`], writable to it alone where the image
+/// profile a person chose in `KEPT`, writable to it alone where the image
 /// carries it (`ReadWritePaths=-`), a gap of the state model
 /// ([`atomos_config::state::GAPS`]): lost at a start, the machine is
 /// balanced.
