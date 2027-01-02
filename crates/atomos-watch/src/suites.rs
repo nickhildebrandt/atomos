@@ -88,8 +88,8 @@ pub struct Read {
     pub current: Vec<Found>,
     /// The collections' sources read.
     pub read_sources: BTreeSet<String>,
-    /// The crates a collection not read judges: each directory the item
-    /// names, and the collection's name.
+    /// The crates a collection not read judges, as its item names them, and
+    /// the collection's name.
     pub unread_crates: BTreeSet<(String, String)>,
     /// The collections' sources not read, with why.
     pub unread_sources: BTreeMap<String, String>,
@@ -124,7 +124,7 @@ pub fn read(
             }
             Err(unread) => {
                 read.unread_crates
-                    .insert((directory(suite), suite.name.clone()));
+                    .insert((crates(suite), suite.name.clone()));
                 read.unread_sources
                     .insert(source, super::said_whole(unread));
             }
@@ -140,14 +140,14 @@ pub fn source_name(suite: &Suite) -> String {
 }
 
 /// The crates whose tests `suite` judges, as an item names them: their
-/// directories, joined by ` and `.
+/// names, as its row writes them and wherever their folders lie, joined by
+/// ` and `.
 #[must_use]
-pub fn directory(suite: &Suite) -> String {
-    let mut crates: Vec<String> = Vec::new();
+pub fn crates(suite: &Suite) -> String {
+    let mut crates: Vec<&str> = Vec::new();
     for test in &suite.tests {
-        let named = format!("crates/{}", test.krate);
-        if !crates.contains(&named) {
-            crates.push(named);
+        if !crates.contains(&test.krate.as_str()) {
+            crates.push(&test.krate);
         }
     }
     crates.join(" and ")
@@ -249,7 +249,7 @@ pub fn found(suite: &Suite, (version, due): (&str, Date), trial: &Trial) -> Foun
         ""
     };
     Found::version(
-        Key::new(&directory(suite), &suite.name, version),
+        Key::new(&crates(suite), &suite.name, version),
         Urgency::Routine,
         due,
         format!(
@@ -268,7 +268,7 @@ pub fn found(suite: &Suite, (version, due): (&str, Date), trial: &Trial) -> Foun
 pub fn reached(suites: &Suites, key: &Key) -> Option<bool> {
     let suite = suites
         .named(&key.upstream)
-        .filter(|suite| directory(suite) == key.directory)?;
+        .filter(|suite| crates(suite) == key.directory)?;
     Some(match &suite.newest {
         Newest::Commits { .. } => suite.version == key.release,
         Newest::Listed { .. } => order(&suite.version, &key.release) != Ordering::Less,
@@ -531,7 +531,7 @@ mod tests {
     use super::super::feeds::{Commit, Entry, Tag};
     use super::super::upstreams::{File, Files, Unread, Upstreams};
     use super::{
-        Trial, Trials as _, Tried, directory, failure, found, newer, proposed, reached, source_name,
+        Trial, Trials as _, Tried, crates, failure, found, newer, proposed, reached, source_name,
     };
     use crate::items::{Key, Urgency};
 
@@ -725,10 +725,7 @@ mod tests {
     fn a_trial_s_verdict_is_the_item_s_work() {
         let suites = Suites::read(&table()).expect("the table");
         let suite = suites.named("tagged").expect("a row");
-        assert_eq!(
-            directory(suite),
-            "crates/atomos-yaml and crates/atomos-json"
-        );
+        assert_eq!(crates(suite), "atomos-yaml and atomos-json");
         let trial = |passed: bool| Trial {
             sha256: "b".repeat(64),
             size: 9,
@@ -743,11 +740,7 @@ mod tests {
         let passing = found(suite, ("data-2022-01-17", date(2022, 1, 17)), &trial(true));
         assert_eq!(
             passing.key,
-            Key::new(
-                "crates/atomos-yaml and crates/atomos-json",
-                "tagged",
-                "data-2022-01-17"
-            )
+            Key::new("atomos-yaml and atomos-json", "tagged", "data-2022-01-17")
         );
         assert_eq!(
             (passing.urgency, passing.due),
@@ -798,18 +791,18 @@ mod tests {
         let key =
             |directory: &str, upstream: &str, release: &str| Key::new(directory, upstream, release);
         assert_eq!(
-            reached(&suites, &key("crates/atomos-xml", "listed", "20130923")),
+            reached(&suites, &key("atomos-xml", "listed", "20130923")),
             Some(true)
         );
         assert_eq!(
-            reached(&suites, &key("crates/atomos-xml", "listed", "20120101")),
+            reached(&suites, &key("atomos-xml", "listed", "20120101")),
             Some(true)
         );
         assert_eq!(
-            reached(&suites, &key("crates/atomos-xml", "listed", "20250101")),
+            reached(&suites, &key("atomos-xml", "listed", "20250101")),
             Some(false)
         );
-        let both = "crates/atomos-yaml and crates/atomos-json";
+        let both = "atomos-yaml and atomos-json";
         assert_eq!(
             reached(&suites, &key(both, "tagged", "data-2019-01-01")),
             Some(true)
@@ -819,21 +812,15 @@ mod tests {
             Some(false)
         );
         assert_eq!(
-            reached(&suites, &key("crates/atomos-json", "branch", "abc")),
+            reached(&suites, &key("atomos-json", "branch", "abc")),
             Some(true)
         );
         assert_eq!(
-            reached(&suites, &key("crates/atomos-json", "branch", "def")),
+            reached(&suites, &key("atomos-json", "branch", "def")),
             Some(false)
         );
-        assert_eq!(
-            reached(&suites, &key("crates/atomos-xml", "lib", "1.0")),
-            None
-        );
-        assert_eq!(
-            reached(&suites, &key("crates/atomos-other", "listed", "1")),
-            None
-        );
+        assert_eq!(reached(&suites, &key("atomos-xml", "lib", "1.0")), None);
+        assert_eq!(reached(&suites, &key("atomos-other", "listed", "1")), None);
     }
 
     /// Verifies: REQ-CI-6181. Technique: equivalence partitioning. Oracle:
