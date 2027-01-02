@@ -1765,14 +1765,12 @@
               "AF_NETLINK",
               "AF_PACKET",
               "AF_PPPOX",
-              "AF_BLUETOOTH",
               "AF_ALG"
             ],
             "x-atomos-words": {
               "AF_NETLINK": "The kernel's own sockets: addresses, routes and udev's announcements.",
               "AF_PACKET": "An interface's frames.",
               "AF_PPPOX": "A PPP session over Ethernet.",
-              "AF_BLUETOOTH": "A Bluetooth controller and its protocols.",
               "AF_ALG": "The kernel's ciphers, asked over a socket."
             },
             "x-atomos-value": "word"
