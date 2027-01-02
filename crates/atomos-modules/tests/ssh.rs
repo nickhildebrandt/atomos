@@ -662,9 +662,11 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
 /// Verifies: REQ-IMAGE-349. Technique: partition. Oracle: specification.
 /// The server's step uses the TPM Software Stack, with what meets it in an
 /// image laid from Debian's packages, where the machine's vault keeps no
-/// host key and systemd seals it to the TPM; and uses nothing, installing
-/// the server alone, where the vault keeps it (the partitions: the key
-/// sealed to the TPM, the key kept in the vault).
+/// host key and systemd seals it to the TPM -- installing the libraries
+/// `atomos-keyring` links beside it, which writes the key's public half
+/// there --; and uses nothing, installing the server alone, where the vault
+/// keeps it (the partitions: the key sealed to the TPM, the key kept in the
+/// vault).
 #[test]
 fn the_server_s_step_needs_the_tpm_stack_only_where_the_key_is_sealed_to_the_tpm() {
     use std::collections::BTreeSet;
@@ -697,9 +699,14 @@ fn the_server_s_step_needs_the_tpm_stack_only_where_the_key_is_sealed_to_the_tpm
         tpm_stack().into_iter().collect::<BTreeSet<_>>()
     );
     let installs: BTreeSet<&str> = sealed.installs.iter().map(String::as_str).collect();
-    let mut expected: BTreeSet<&str> = TPM_STACK.iter().copied().collect();
+    let mut expected: BTreeSet<&str> = TPM_STACK
+        .iter()
+        .chain(&atomos_modules::keyring::LINKS)
+        .copied()
+        .collect();
     expected.insert("openssh-server");
     assert_eq!(installs, expected);
+    assert_eq!(installs.len(), sealed.installs.len(), "each once");
     let kept = server(&keeping());
     assert_eq!(kept.uses, BTreeSet::new());
     assert_eq!(kept.installs, ["openssh-server"]);
@@ -878,6 +885,10 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
     for unit in [&open, &seal] {
         for line in [
             "\nUser=root\n",
+            // In a user namespace of its own, as the early key's and the
+            // keyring's units that reach the TPM beside it (decision 0327 as
+            // amended 2027-01-01).
+            "\nPrivateUsers=yes\n",
             "\nEnvironment=SYSTEMD_LOG_TARGET=console\n",
             "\nPrivatePIDs=yes\n",
             "\nDeviceAllow=/dev/tpmrm0 rw\n",
@@ -1032,6 +1043,8 @@ fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barri
         "\nExecStart=/usr/bin/mkdir /efi/EFI/ATOMOS/ssh\n",
         "\nReadWritePaths=/efi/EFI/ATOMOS\n",
         "\nUser=root\n",
+        // Of the host key's case, in a user namespace of its own as well.
+        "\nPrivateUsers=yes\n",
         "\nDevicePolicy=closed\n",
         "\nCapabilityBoundingSet=\n",
         "\nPrivateNetwork=yes\n",
@@ -1424,6 +1437,42 @@ fn sshd_is_given_no_key_and_signs_through_the_agent_that_holds_it() {
     }
 }
 
+/// Requirement: the image carries `atomos-keyring` wherever the host key
+/// agent's unit runs it -- where the key is sealed to the TPM, which its
+/// public half is written by (`host-key-public`), whether a vault opens at
+/// boot or none does, and where the vault keeps the key (`host-key`); and
+/// not on a machine with neither SSH nor a vault. Technique: partition over
+/// where the key is kept and whether a vault opens. Oracle: specification (hostkeyshellfree's brief, item 1: the one
+/// writer of the public half on every path).
+#[test]
+fn the_keyring_is_carried_wherever_the_host_key_agent_runs_it() {
+    let registry = atomos_modules::registry().expect("it registers");
+    let carried = |project: &str, source: &str| {
+        registry
+            .runs(&common::on(project, source))
+            .iter()
+            .any(|runs| runs.program.name == atomos_programs::KEYRING.name)
+    };
+    // A machine behind somebody else's router, with SSH and no vault at
+    // all: its key sealed to its TPM.
+    let (behind, sealed_alone) = (
+        "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
+        "networks:\n  - network: home\nusers:\n  - name: nick\n    service: false\nssh:\n  \
+         reachable_from: [home]\n  users:\n    - user: nick\n      keys:\n        - \
+         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n",
+    );
+    let kept = keeping();
+    for (project, source, case) in [
+        (behind, sealed_alone, "sealed, no vault"),
+        (PROJECT, GRANTED, "sealed, a vault"),
+        (PROJECT, kept.as_str(), "kept in the vault"),
+    ] {
+        assert!(carried(project, source), "{case}");
+    }
+    // And not where there is no SSH and no vault.
+    assert!(!carried(behind, "networks:\n  - network: home\n"));
+}
+
 #[test]
 fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_socket() {
     // An ssh-agent of its own: it is up once the program systemd started has
@@ -1471,13 +1520,18 @@ fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_sock
                 "\nExecStartPost=/usr/bin/ssh-add -q {CREDENTIAL}\n"
             ))
             .unwrap_or_else(|| panic!("no key added: {agent}"));
+        // By the keyring's one writer of it, from the same credential, and
+        // by no shell.
         let written = agent
-            .find(&format!(
-                "\nExecStartPost=/bin/sh -c \"exec /usr/bin/ssh-keygen -y -f {CREDENTIAL} > \
-                 /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub\"\n"
-            ))
+            .find(
+                "\nExecStartPost=/usr/lib/atomos/atomos-keyring host-key-public \
+                 ssh_host_ed25519_key /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub\n",
+            )
             .unwrap_or_else(|| panic!("no public half written: {agent}"));
         assert!(added < written, "{agent}");
+        for shell in ["/bin/sh", "sh -c", "ssh-keygen"] {
+            assert!(!agent.contains(shell), "{shell}: {agent}");
+        }
         // Pulled in by sshd alone, and writing nothing beside its directory.
         for absent in [
             "[Install]",
@@ -2026,8 +2080,9 @@ fn scanned(port: u16) -> Option<std::process::Output> {
 /// then what runs once it is up. Nothing here panics once the agent is
 /// started: the agent outlives the program that started it, and is stopped
 /// by its process, `pid`, whatever is found. What runs after it is of its
-/// package or essential, which the environment holds where it holds the
-/// agent.
+/// package, which the environment holds where it holds the agent, but the
+/// keyring's step, which writes the public half
+/// ([`public_as_the_keyring_writes_it`]).
 fn the_agent_as_its_unit_runs_it(
     unit: &str,
     here: &dyn Fn(&str) -> String,
@@ -2055,7 +2110,17 @@ fn the_agent_as_its_unit_runs_it(
         .unwrap_or_default();
     let after = unit_commands(unit, "ExecStartPost")
         .iter()
-        .map(|argv| run_by_its_words(argv, here, &environment))
+        .map(|argv| match argv.as_slice() {
+            [program, role, credential, public]
+                if program == atomos_programs::KEYRING.path && role == "host-key-public" =>
+            {
+                public_as_the_keyring_writes_it(
+                    &here(&format!("{CREDENTIALS}/{credential}")),
+                    &here(public),
+                )
+            }
+            _ => run_by_its_words(argv, here, &environment),
+        })
         .collect();
     Agent {
         forked,
@@ -2069,6 +2134,30 @@ fn the_agent_as_its_unit_runs_it(
         )))
         .unwrap_or_default(),
     }
+}
+
+/// The unit's credentials directory, as systemd hands it to every command
+/// of the unit (`$CREDENTIALS_DIRECTORY`).
+const CREDENTIALS: &str = "/run/credentials/atomos-ssh-host-key-agent.service";
+
+/// What `atomos-keyring host-key-public` writes of the credential at
+/// `credential` at `public`, which the pinned environment, Debian's, does
+/// not hold: the key's line by the keyring's own reading of it
+/// (`atomos_keyring::host_key::Key`), and the line's end -- as the
+/// keyring's own test holds the program to write it
+/// (`the_credential_s_public_half_is_written_as_the_first_start_writes_it`)
+/// --, so that the oracle, `ssh-keygen`'s public half, and `sshd` see what
+/// the unit's step writes. Nothing where it is no key.
+fn public_as_the_keyring_writes_it(credential: &str, public: &str) -> Option<std::process::Output> {
+    use std::os::unix::process::ExitStatusExt as _;
+    let text = std::fs::read_to_string(credential).ok()?;
+    let key = atomos_keyring::host_key::Key::of_file(&text).ok()?;
+    std::fs::write(public, format!("{}\n", key.line())).ok()?;
+    Some(std::process::Output {
+        status: std::process::ExitStatus::from_raw(0),
+        stdout: Vec::new(),
+        stderr: Vec::new(),
+    })
 }
 
 /// The agent's process ended, waited for by its pidfd (`pidfd_open(2)`): on
@@ -2152,7 +2241,7 @@ fn printed(output: Option<&std::process::Output>) -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh-agent, ssh-add, ssh-keygen, ssh-keyscan and sh, and kill, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned /usr/sbin/sshd, ssh-agent, ssh-add, ssh-keygen and ssh-keyscan, and kill, and the mechanism stage runs it"]
 fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
     // A shallow directory (§5d rule 31): ssh-agent binds its
     // socket by its path, which one under the target's could make longer
@@ -2192,7 +2281,10 @@ fn sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds() {
             .join(" ")
     };
 
-    let image = common::build_on(PROJECT, &keeping(), &OpensshPackaging::default());
+    // The agent whose key is its credential: where the vault keeps the key,
+    // the keyring's `host-key` is the unit's program, which its own tests
+    // hold (`kept::kept_across_its_restarts`).
+    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     let unit = text(&image, AGENT);
     let socket = runtime.join("socket");
     let agent = the_agent_as_its_unit_runs_it(&unit, &here, &socket);

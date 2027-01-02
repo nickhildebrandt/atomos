@@ -6630,11 +6630,11 @@ Nothing.
 
 ### What it says
 
-The SSH host key agent's start could not put the host key in the agent, for the cause the entry names: the keyring gave none and the unit keeps no record of this boot, the record could not be read, or its public half is not the one the first start wrote beside the name sshd is told -- a record refused, and no other key served in its place. The unit fails, and sshd signs nothing until the agent holds the key.
+The SSH host key agent's start could not put the host key in the agent, for the cause the entry names: the keyring gave none and the unit keeps no record of this boot, the record could not be read, or its public half is not the one the first start wrote beside the name sshd is told -- a record refused, and no other key served in its place --; or, where no vault keeps the key and the unit is given it as its credential, the credential held no key or its public half could not be written beside that name. The unit fails, and sshd signs nothing until the agent holds the key.
 
 ### What to do
 
-Start the machine again: the keyring gives the host key at its start.
+Start the machine again: the host key is given to the agent at its start.
 
 ## keyring-host-key-record-of-another-boot
 

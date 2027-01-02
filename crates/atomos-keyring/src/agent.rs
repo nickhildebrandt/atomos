@@ -5,7 +5,10 @@
 //! starts as it fails, which says the keyring's end
 //! ([`atomos_keyring::ended`]); and the SSH host key agent's main process,
 //! `host-key`, with the word its unit says once its `ssh-agent` listens,
-//! `host-key-added` ([`atomos_keyring::host_key`]).
+//! `host-key-added` ([`atomos_keyring::host_key`]); and, where no vault
+//! keeps the key and the agent's unit is given it as its credential,
+//! `host-key-public`, which writes its public half as `host-key` writes it
+//! ([`public_written`]): one writer of it, and no shell.
 //!
 //! The agent's unit runs `host-key` as its main process -- the one its
 //! descriptor store is told by (`NotifyAccess=main`) -- and starts
@@ -37,7 +40,8 @@ use atomos_secret::handover::{Handing, read_kept};
 use atomos_serving::accepting::{Accepted, Accepting, Listener};
 
 /// What the program runs for `role`, where it is one of the words beside
-/// the keyring -- `ended`, `host-key` and `host-key-added`, as its command
+/// the keyring -- `ended`, `host-key`, `host-key-added` and
+/// `host-key-public`, as its command
 /// line reads them ([`atomos_keyring::command_line`]) --, said in
 /// `journal`; none for any other.
 pub(crate) fn answered(role: &Role, journal: &mut dyn Journal) -> Option<ExitCode> {
@@ -61,6 +65,12 @@ pub(crate) fn answered(role: &Role, journal: &mut dyn Journal) -> Option<ExitCod
             journal,
         )),
         Role::HostKeyAdded { adding } => Some(host_key_added(adding, journal)),
+        Role::HostKeyPublic { credential, public } => Some(host_key_public(
+            atomos_secret::credential::directory().as_deref(),
+            credential,
+            public,
+            journal,
+        )),
         _ => None,
     }
 }
@@ -130,9 +140,12 @@ enum Unheld {
         #[source]
         why: Option<std::io::Error>,
     },
-    /// What the keyring gave is no key.
-    #[error("what the keyring gave is no host key")]
+    /// What the keyring gave, or the unit's credential holds, is no key.
+    #[error("what was given is no host key")]
     NoKey(#[source] atomos_cryptography::ssh::key_file::Error),
+    /// The unit's credential could not be read.
+    #[error("the host key's credential could not be read")]
+    Uncredited(#[source] atomos_secret::credential::Error),
     /// The record was refused: no other key is served.
     #[error("the record systemd handed back was refused, and no other key is served")]
     Refused(#[source] host_key::Refused),
@@ -302,10 +315,26 @@ fn keyed(
             why: None,
         });
     }
-    let text = std::str::from_utf8(given.expose_secret())
+    Ok((key_of(given.expose_secret())?, Source::Keyring, boot))
+}
+
+/// The key of the OpenSSH private key file `given` holds: what the keyring
+/// gave, or the unit's credential.
+fn key_of(given: &[u8]) -> Result<Key, Unheld> {
+    let text = std::str::from_utf8(given)
         .map_err(|_| Unheld::NoKey(atomos_cryptography::ssh::key_file::Error::NotAKeyFile))?;
-    let key = Key::of_file(text).map_err(Unheld::NoKey)?;
-    Ok((key, Source::Keyring, boot))
+    Key::of_file(text).map_err(Unheld::NoKey)
+}
+
+/// `key`'s public half written at `public`, as `sshd` reads it beside the
+/// name it is told: its line, and the line's end. The one writer of it,
+/// whether the keyring gave the key ([`added`]) or the unit's credential
+/// holds it ([`host_key_public`]).
+fn public_written(public: &Path, key: &Key) -> Result<(), Unheld> {
+    std::fs::write(public, format!("{}\n", key.line())).map_err(|why| Unheld::Unwritten {
+        path: public.display().to_string(),
+        why,
+    })
 }
 
 /// `key` served: the unit told it is ready, so that it starts the agent;
@@ -427,12 +456,7 @@ fn added(
     })?;
     host_key::add(&mut agent, key)?;
     if source == Source::Keyring {
-        std::fs::write(places.public, format!("{}\n", key.line())).map_err(|why| {
-            Unheld::Unwritten {
-                path: places.public.display().to_string(),
-                why,
-            }
-        })?;
+        public_written(places.public, key)?;
         let handing = Handing::of(&key.record(boot));
         // A record of another boot the store holds goes first: the store
         // keeps one.
@@ -484,6 +508,27 @@ fn host_key_added(adding: &Path, journal: &mut dyn Journal) -> ExitCode {
     }
 }
 
+/// What `atomos-keyring host-key-public` runs, where the agent's unit is
+/// given the key as its credential `credential` in `directory` -- once the
+/// agent holds it, after `ssh-add`: its public half written at `public`
+/// ([`public_written`]), and where the credential holds no key or the
+/// half is not written, that said and the unit's start failed.
+fn host_key_public(
+    directory: Option<&Path>,
+    credential: &str,
+    public: &Path,
+    journal: &mut dyn Journal,
+) -> ExitCode {
+    let written = atomos_secret::credential::bytes(directory, credential)
+        .map_err(Unheld::Uncredited)
+        .and_then(|given| key_of(given.expose_secret()))
+        .and_then(|key| public_written(public, &key));
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(unwritten) => not_held(journal, atomos_error::said(&unwritten)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
@@ -508,7 +553,10 @@ mod tests {
     use atomos_secret::handover::{Handing, read_kept};
     use atomos_serving::accepting::Listener;
 
-    use super::{Places, Started, USAGE, answered, asked_once, end_said, held, host_key_added};
+    use super::{
+        Places, Started, USAGE, answered, asked_once, end_said, held, host_key_added,
+        host_key_public,
+    };
 
     /// This boot's identifier, as systemd says it.
     const BOOT: &str = "0123456789abcdef0123456789abcdef";
@@ -992,11 +1040,11 @@ mod tests {
         );
         not_held(
             &one_start(&unit, None, BOOT, Some(b"no key")),
-            "what the keyring gave is no host key",
+            "what was given is no host key",
         );
         not_held(
             &one_start(&unit, None, BOOT, Some(&[0xff, 0xfe])),
-            "what the keyring gave is no host key",
+            "what was given is no host key",
         );
         // No boot told.
         not_held(
@@ -1177,6 +1225,92 @@ mod tests {
         let mut journal = Recording::default();
         assert_eq!(answered(&role, &mut journal), Some(ExitCode::FAILURE));
         assert_eq!(journal.said(), ["keyring-host-key-not-held"]);
+    }
+
+    /// Verifies: where the agent's unit is given the key as its credential,
+    /// `host-key-public` writes its public half as the first start of
+    /// `host-key` writes it -- the same line, by the same writer -- and
+    /// says nothing; a credential not handed over, none at all, one that
+    /// holds no key, and a public half that cannot be written are each
+    /// said, nothing written, and the unit's start fails (hostkeyshellfree's
+    /// brief, item 1). Technique: partition over the credential and the
+    /// place. Oracle: the first start's public half (the test
+    /// `the_first_start_takes_the_key_from_the_keyring_and_stores_its_record`),
+    /// and OpenSSH's public key line: its type `ssh-ed25519`, then the
+    /// key's blob (RFC 8709).
+    #[test]
+    fn the_credential_s_public_half_is_written_as_the_first_start_writes_it() {
+        let unit = Unit::new();
+        let credentials = unit.give.with_file_name("credentials");
+        std::fs::create_dir(&credentials).expect("a credentials directory");
+        let text = made();
+        let key = Key::of_file(&text).expect("the key");
+        std::fs::write(credentials.join("ssh_host_ed25519_key"), &text).expect("a credential");
+        std::fs::write(credentials.join("no_key"), "no key").expect("a credential");
+        let written = |directory: Option<&Path>, credential: &str, public: &Path| {
+            let mut journal = Recording::default();
+            let exit = host_key_public(directory, credential, public, &mut journal);
+            let said: Vec<String> = journal
+                .of(&KEYRING_HOST_KEY_NOT_HELD)
+                .iter()
+                .map(|entry| entry.text.clone())
+                .collect();
+            assert_eq!(journal.entries.len(), said.len(), "{:?}", journal.said());
+            (exit, said)
+        };
+        let (exit, said) = written(Some(&credentials), "ssh_host_ed25519_key", &unit.public);
+        assert_eq!((exit, said.len()), (ExitCode::SUCCESS, 0), "{said:?}");
+        let line = std::fs::read_to_string(&unit.public).expect("written");
+        // The first start of `host-key` given the same key by the keyring
+        // writes the same line.
+        let first = Unit::new();
+        let start = one_start(&first, None, BOOT, Some(text.as_bytes()));
+        assert_eq!(start.added, Some(ExitCode::SUCCESS));
+        assert_eq!(
+            std::fs::read_to_string(&first.public).expect("written by the first start"),
+            line
+        );
+        assert_eq!(line, format!("{}\n", key.line()));
+        assert!(
+            line.starts_with("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5"),
+            "{line}"
+        );
+        std::fs::remove_file(&unit.public).expect("removed");
+        let nowhere = unit.give.with_file_name("missing").join("public");
+        for (directory, credential, public, why) in [
+            (
+                Some(credentials.as_path()),
+                "ssh_host_rsa_key",
+                unit.public.as_path(),
+                "the host key's credential could not be read",
+            ),
+            (
+                None,
+                "ssh_host_ed25519_key",
+                unit.public.as_path(),
+                "no credentials directory",
+            ),
+            (
+                Some(credentials.as_path()),
+                "no_key",
+                unit.public.as_path(),
+                "what was given is no host key",
+            ),
+            (
+                Some(credentials.as_path()),
+                "ssh_host_ed25519_key",
+                nowhere.as_path(),
+                "the public half was not written",
+            ),
+        ] {
+            let (exit, said) = written(directory, credential, public);
+            assert_eq!(exit, ExitCode::FAILURE, "{credential}");
+            assert!(
+                said.len() == 1 && said[0].contains(why),
+                "{credential}: {said:?}"
+            );
+            assert!(!unit.public.exists(), "{credential}");
+        }
     }
 
     /// A listener that fails its first accept as a process out of

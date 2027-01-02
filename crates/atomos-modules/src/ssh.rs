@@ -261,14 +261,22 @@ const SEALING_LIMIT: &str = "1min";
 
 /// The server step: it installs the server, and, where the machine's vault
 /// keeps no host key, reaches the TPM systemd seals it to
-/// ([`systemd::using_the_tpm`]).
+/// ([`systemd::using_the_tpm`]) and installs the libraries `atomos-keyring`
+/// links beside the TPM's: the keyring writes the key's public half there
+/// ([`made_agent`]), carried for it where no vault opens
+/// ([`crate::keyring`]).
 fn server_step(config: &Config) -> Step {
     let step = apt::installing(
         Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
         [PACKAGE],
     );
     if config.device_vault_pool().is_none() {
-        systemd::using_the_tpm(step)
+        systemd::using_the_tpm(step).installs(
+            crate::keyring::LINKS
+                .iter()
+                .copied()
+                .filter(|link| !systemd::TPM_STACK.contains(link)),
+        )
     } else {
         step
     }
@@ -1003,7 +1011,8 @@ const AGENT_SOCKET: Variable = match Variable::new("SSH_AUTH_SOCK") {
 /// as it starts it from `/run/atomos-ssh-host-key` -- into which the key
 /// the TPM keeps is opened, or Debian's unit made one -- in memory, and
 /// gone when the unit stops; the agent added it, and its public half is
-/// written beside the name `sshd` is told.
+/// written beside the name `sshd` is told by the keyring's one writer of
+/// it, as where the vault keeps it, and by no shell.
 ///
 /// `ssh.service` needs it and starts after it, in a drop-in beside Debian's
 /// unit, which stays as it is; it is given no credential.
@@ -1185,20 +1194,24 @@ pub(crate) const BOOT: Variable = match Variable::new("ATOMOS_BOOT") {
 
 /// The host key agent where the vault does not keep the key: the agent its
 /// main process, forking, the key its credential from [`MADE`], added by
-/// `ssh-add` and its public half written by `ssh-keygen`.
+/// `ssh-add`, and its public half written by `atomos-keyring
+/// host-key-public` from the same credential -- the writer `host-key`
+/// writes it by where the vault keeps the key ([`kept_agent`]): one writer
+/// of it, and no shell (hostkeyshellfree, archreview-r183 R183-4 (b)).
 fn made_agent(unit: &str) -> ProgramManifest {
     let credential = format!("/run/credentials/{unit}/{ED25519}");
+    let public = format!("{SSH_HOST_KEY}.pub");
     let words = |argv: &[&str]| argv.iter().map(|word| (*word).to_owned()).collect();
     ProgramManifest {
         kind: Kind::Forking,
         start: words(&AGENT),
         start_after: vec![
             words(&["/usr/bin/ssh-add", "-q", &credential]),
-            // ssh-keygen prints the public half; a shell writes it down.
             words(&[
-                "/bin/sh",
-                "-c",
-                &format!("exec /usr/bin/ssh-keygen -y -f {credential} > {SSH_HOST_KEY}.pub"),
+                atomos_programs::KEYRING.path,
+                "host-key-public",
+                ED25519,
+                &public,
             ]),
         ],
         stopped: Stopped::AsAnSshAgent,

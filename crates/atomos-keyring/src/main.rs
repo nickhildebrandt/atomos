@@ -319,7 +319,10 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
             let asked = sealed::asked(Device::Kernel, &sealed::Places::running());
             return shut(asked, journal);
         }
-        Role::Ended { .. } | Role::HostKey { .. } | Role::HostKeyAdded { .. } => {
+        Role::Ended { .. }
+        | Role::HostKey { .. }
+        | Role::HostKeyAdded { .. }
+        | Role::HostKeyPublic { .. } => {
             return agent::answered(&role, journal).unwrap_or(ExitCode::FAILURE);
         }
         Role::Early { way, early_key } => (way, Err(early_key)),

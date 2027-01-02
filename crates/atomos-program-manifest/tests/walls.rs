@@ -1232,6 +1232,20 @@ fn the_journal_s_return_alone_asks_journald() {
     }
 }
 
+/// Requirement: the host key's units run in a user namespace of their own
+/// though they open no local socket (decision 0327 as amended 2027-01-01,
+/// archreview-r183 R183-7 (d)), and in the machine's user namespace they
+/// are not. Technique: equivalence partitioning (the one case, and a case
+/// that opens no socket either). Oracle: the coordinator's ruling of
+/// 2027-01-01.
+#[test]
+fn the_host_key_s_case_runs_in_a_user_namespace_of_its_own_though_it_opens_no_socket() {
+    assert!(Root::HostKey.own_users());
+    assert!(!Root::HostKey.local_sockets());
+    assert_eq!(Root::HostKey.machine_users(), None);
+    assert!(!Root::Storage.own_users());
+}
+
 /// Requirement: section 12b -- a daemon a package ships that its unit runs
 /// as root is one of four cases of the closed list, never one a unit atomos
 /// writes runs as, each saying why, running among the machine's processes

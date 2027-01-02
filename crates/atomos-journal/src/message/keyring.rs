@@ -92,9 +92,11 @@ messages! {
                       the unit keeps no record of this boot, the record could not be \
                       read, or its public half is not the one the first start wrote \
                       beside the name sshd is told -- a record refused, and no other \
-                      key served in its place. The unit fails, and sshd signs nothing \
-                      until the agent holds the key.",
-        remedy: "Start the machine again: the keyring gives the host key at its start.",
+                      key served in its place --; or, where no vault keeps the key and \
+                      the unit is given it as its credential, the credential held no key \
+                      or its public half could not be written beside that name. The unit \
+                      fails, and sshd signs nothing until the agent holds the key.",
+        remedy: "Start the machine again: the host key is given to the agent at its start.",
         finding: None,
     };
 

@@ -219,9 +219,12 @@ impl Module for Keyring {
     }
 
     /// For a vault, which opens at boot: the condition its units are
-    /// written on.
+    /// written on. And where the machine seals its SSH host key to its TPM,
+    /// for the host key agent's unit, which writes the key's public half by
+    /// it (`atomos-keyring host-key-public`, [`crate::ssh`]): the one writer
+    /// of it on every path, and no shell.
     fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
-        config.vault_opened_at_boot().is_some()
+        config.vault_opened_at_boot().is_some() || config.seals_its_host_key()
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -231,7 +234,10 @@ impl Module for Keyring {
 
 impl Legacy for Keyring {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        // The keyring comes with the vault, and with nothing else.
+        // The keyring's units come with the vault, and with nothing else:
+        // where the machine seals its SSH host key and no vault opens, the
+        // program alone is carried, for the host key agent's unit, and the
+        // server's step installs the libraries it links (`crate::ssh`).
         let Some(vault) = config.vault_opened_at_boot() else {
             return Ok(Vec::new());
         };

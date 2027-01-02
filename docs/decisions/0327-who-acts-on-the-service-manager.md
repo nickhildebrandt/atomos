@@ -29,6 +29,10 @@ may open a local socket, of any case, held to points 1 and 4 (point 4's
 one exception kept); what path N reaches is said whole there, with the
 coordinator's weighing of 2026-12-31 (roadmap M24.110)
 ([below](#amended-2026-12-30-roadmap-m24107-root-that-says-its-act-done))
+· **Amended 2027-01-01** (archreview-r183 R183-7 (d), the coordinator's
+ruling of that day): the host key's units, which open no socket, in a user
+namespace of their own too
+([below](#amended-2027-01-01-archreview-r183-r183-7-d-the-host-keys-units-in-a-user-namespace-of-their-own))
 
 ## Context
 
@@ -370,6 +374,30 @@ root sender. The first is the minimum's check, `atomos-update-floor.service`
 (`Root::Update`), which reaches no other socket; the claim
 `hardening:manager_out_of_reach` asks it like every such unit, where it
 still runs when asked.
+
+## Amended 2027-01-01 (archreview-r183 R183-7 (d)): the host key's units in a user namespace of their own
+
+The units that keep a machine's SSH host key sealed to its TPM --
+`atomos-ssh-host-key-open`, `-seal` and `-directory`, of the case
+`Root::HostKey` -- open no socket, so point 4 did not reach them, while the
+early key's and the keyring's units, which reach the TPM beside them, run
+in a user namespace of their own. The coordinator ruled them the same
+wall (R183-7 (d), 2027-01-01 11:08, as archreview-r183 recommended):
+`Root::own_users` names the case, and the unit module writes
+`PrivateUsers=yes` for it. Root is still root to what they reach -- the
+key's place under `/run`, the ESP and the TPM's device, each root's -- and
+holds no capability of the machine's user namespace; each command is the
+first process of a PID namespace of its own already (`PrivatePIDs=yes`).
+
+**Weighed against** (found by the block that built it, for the
+coordinator's reading; not weighed by the review that proposed it): the
+trace point 4 opens. A process of root's in the machine's user namespace
+holds every capability in a namespace root owns, and so may read these
+units' memory -- the host key as `systemd-creds` opens or seals it --
+where it shares the machine's processes. Among the cases atomos confines
+those are the container host and the console's holder, neither in a user
+namespace of its own; a process of root's that sees the machine's `/run`
+reads the key's place there already, a file of root's, with no capability.
 
 ## Alternatives
 

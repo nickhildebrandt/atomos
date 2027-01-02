@@ -1530,7 +1530,7 @@ atomos-modules	test/ssh	a_key_set_aside_is_the_first_one_replaced_and_never_writ
 atomos-modules	test/ssh	a_sealing_cut_after_any_step_leaves_the_old_key_or_the_new_never_none	-	starts mv, rm, sh and sync
 atomos-modules	test/ssh	sshd_gives_sftp_to_the_persons_alone	-	starts the pinned /usr/sbin/sshd and ssh-keygen
 atomos-modules	test/ssh	sshd_reads_the_file_this_build_writes_for_it	-	starts the pinned /usr/sbin/sshd and ssh-keygen
-atomos-modules	test/ssh	sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds	-	starts the pinned /usr/sbin/sshd, ssh-agent, ssh-add, ssh-keygen, ssh-keyscan and sh, and kill
+atomos-modules	test/ssh	sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds	-	starts the pinned /usr/sbin/sshd, ssh-agent, ssh-add, ssh-keygen and ssh-keyscan, and kill
 atomos-modules	test/storage	systemd_tmpfiles_makes_a_held_home_hers_and_her_session_s_places_in_it	-	starts systemd-tmpfiles
 atomos-modules	test/storage	systemd_tmpfiles_makes_her_session_s_places_hers_and_keeps_what_she_changed	-	starts the pinned systemd-tmpfiles
 atomos-modules	test/storage	systemd_tmpfiles_reads_the_owners_of_the_kept_places	-	starts the pinned systemd-tmpfiles

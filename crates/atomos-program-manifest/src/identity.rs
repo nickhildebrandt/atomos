@@ -463,6 +463,20 @@ impl Root {
         )
     }
 
+    /// Whether it runs in a user namespace of its own though it opens no
+    /// local socket, as every case that may open one does but
+    /// [`Root::machine_users`]'s (decision 0327, point 4): the host key's
+    /// units alone, the same wall as the early key's and the keyring's,
+    /// which reach the TPM beside them (archreview-r183 R183-7 (d), the
+    /// coordinator's ruling of 2027-01-01; decision 0327 as amended that
+    /// day). Root is still root to what they reach -- the key's place under
+    /// `/run`, the ESP and the TPM's device, each root's -- and holds no
+    /// capability of the machine's user namespace.
+    #[must_use]
+    pub fn own_users(self) -> bool {
+        self == Self::HostKey
+    }
+
     /// Whether it hears the kernel's announcements over netlink beside its
     /// local sockets: the power service, of a power supply's coming and
     /// going, argued above; zed, of a disk's from udev; NetworkManager, of

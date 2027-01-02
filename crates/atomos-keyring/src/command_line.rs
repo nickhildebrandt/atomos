@@ -30,7 +30,10 @@
 //! - `atomos-keyring host-key UNIT CREDENTIAL AGENT PUBLIC ADDING`: the SSH
 //!   host key agent's main process, and `atomos-keyring host-key-added
 //!   ADDING`, what its unit runs once its `ssh-agent` listens
-//!   (`atomos_keyring::host_key`).
+//!   (`atomos_keyring::host_key`);
+//! - `atomos-keyring host-key-public CREDENTIAL PUBLIC`: what the agent's
+//!   unit runs where the key is its credential and no keyring's, which
+//!   writes the key's public half as `host-key` writes it.
 //!
 //! [`role`] reads an invocation of the tree as the [`Role`] the program
 //! runs.
@@ -94,6 +97,7 @@ static ROOT: Command = Command {
         &ENDED,
         &HOST_KEY,
         &HOST_KEY_ADDED,
+        &HOST_KEY_PUBLIC,
     ],
     exits: &EXITS,
     ..Command::named("atomos-keyring", "Hold the machine's vault open")
@@ -299,6 +303,27 @@ pub static HOST_KEY_ADDED: Command = Command {
     ..Command::named("host-key-added", "Have the host key added to its agent")
 };
 
+/// `host-key-public CREDENTIAL PUBLIC`.
+pub static HOST_KEY_PUBLIC: Command = Command {
+    description: "Writes the public half of the host key the agent's unit is given as its \
+                  credential CREDENTIAL to PUBLIC, as host-key writes it: what the agent's \
+                  unit runs where no vault keeps the key, once the agent holds it.",
+    operands: &[
+        Operand::new(
+            Argument::new("CREDENTIAL", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the credential the unit is given the key as",
+        ),
+        Operand::new(
+            Argument::new("PUBLIC", Kind::Path),
+            Arity::One,
+            "where the key's public half is written",
+        ),
+    ],
+    exits: &[&SUCCESS, &FAILURE, &USAGE],
+    ..Command::named("host-key-public", "Write the host key's public half")
+};
+
 /// How the vault is opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Way {
@@ -401,6 +426,14 @@ pub enum Role {
         /// The socket the main process is asked at.
         adding: PathBuf,
     },
+    /// The public half of the host key the unit's credential `credential`
+    /// holds, written to `public`.
+    HostKeyPublic {
+        /// The credential the unit is given the key as.
+        credential: String,
+        /// Where the public half is written.
+        public: PathBuf,
+    },
 }
 
 /// The layout `invocation` names a person types the passphrase in, where it
@@ -449,6 +482,11 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
     } else if std::ptr::eq(command, &raw const HOST_KEY_ADDED) {
         Some(Role::HostKeyAdded {
             adding: first(0)?.into_iter().next()?,
+        })
+    } else if std::ptr::eq(command, &raw const HOST_KEY_PUBLIC) {
+        Some(Role::HostKeyPublic {
+            credential: invocation.operand::<String>(0).ok()?.into_iter().next()?,
+            public: first(1)?.into_iter().next()?,
         })
     } else {
         let way = [
@@ -587,13 +625,14 @@ mod tests {
 
     /// Verifies: REQ-ARG-17. Technique: partition over the words beside
     /// the keyring -- `ended` with no word and with the tables' words,
-    /// `host-key` with its unit, credential and three places, and
-    /// `host-key-added` with its place. Oracle: specification (the
-    /// coordinator's ruling on speed-r15 D-1 (a), 2026-12-31, as the unit
-    /// builder writes the words).
+    /// `host-key` with its unit, credential and three places,
+    /// `host-key-added` with its place, and `host-key-public` with its
+    /// credential and place. Oracle: specification (the coordinator's
+    /// ruling on speed-r15 D-1 (a), 2026-12-31, and hostkeyshellfree's
+    /// brief, as the unit builder writes the words).
     #[test]
     fn the_words_beside_the_keyring_are_reached_with_their_operands() {
-        let cases: [(&[&str], Role); 4] = [
+        let cases: [(&[&str], Role); 5] = [
             (&["ended"], Role::Ended { words: Vec::new() }),
             (
                 &["ended", "given", "ntpd.service", "keeping", "agent.service"],
@@ -626,6 +665,13 @@ mod tests {
                     adding: PathBuf::from("/run/a/add"),
                 },
             ),
+            (
+                &["host-key-public", "key", "/run/a/key.pub"],
+                Role::HostKeyPublic {
+                    credential: "key".to_owned(),
+                    public: PathBuf::from("/run/a/key.pub"),
+                },
+            ),
         ];
         for (words, expected) in cases {
             assert_eq!(played(words), Ok(Some(expected)), "{words:?}");
@@ -634,14 +680,14 @@ mod tests {
 
     /// Verifies: REQ-ARG-17. Technique: partition -- no command, a way of
     /// no word, a word more after the device vault and after `shut`,
-    /// `keep` and `early` short of an operand, a way of no word to the
-    /// early unit, and a word after its way that is not
+    /// `keep`, `early` and `host-key-public` short of an operand, a way of
+    /// no word to the early unit, and a word after its way that is not
     /// `without-early-key`.
     /// Oracle: specification (GNU's refusals, as `atomos-arguments` words
     /// them: a unit's wrong line is refused, never read as a way).
     #[test]
     fn every_wrong_command_line_is_refused_in_gnu_s_words() {
-        let cases: [(&[&str], &str); 9] = [
+        let cases: [(&[&str], &str); 10] = [
             (&[], "missing command"),
             (&["pin"], "unknown command 'pin'"),
             (
@@ -665,6 +711,7 @@ mod tests {
                 "extra operand 'again'",
             ),
             (&["shut", "tpm"], "extra operand 'tpm'"),
+            (&["host-key-public", "key"], "missing public operand"),
         ];
         for (words, why) in cases {
             let refused = played(words).err();

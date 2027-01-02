@@ -138,7 +138,7 @@ OOMScoreAdjust=-999
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/bin/ssh-agent -P "" -a /run/atomos-ssh-host-key-agent/socket
 ExecStartPost=/usr/bin/ssh-add -q /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key
-ExecStartPost=/bin/sh -c "exec /usr/bin/ssh-keygen -y -f /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key > /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub"
+ExecStartPost=/usr/lib/atomos/atomos-keyring host-key-public ssh_host_ed25519_key /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub
 Restart=always
 RestartSec=1s
 RestartSteps=5
@@ -212,6 +212,7 @@ KillSignal=SIGKILL
 # As root (§12b): this unit keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its sealed copy are root's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
+PrivateUsers=yes
 PrivatePIDs=yes
 ReadWritePaths=/efi/EFI/ATOMOS
 TimeoutStartSec=1min
@@ -249,7 +250,7 @@ ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 NoExecPaths=/efi/EFI/ATOMOS
-X-AtomosExposure=1.1
+X-AtomosExposure=0.9
 == /etc/systemd/system/atomos-ssh-host-key-open.service  file, 0644, 0:0
 # Written by atomos: the atomos-ssh-host-key-open service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -279,6 +280,7 @@ KillSignal=SIGKILL
 # As root (§12b): this unit keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its sealed copy are root's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
+PrivateUsers=yes
 PrivatePIDs=yes
 SupplementaryGroups=tss
 Environment=SYSTEMD_LOG_TARGET=console
@@ -321,7 +323,7 @@ ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 NoExecPaths=%t/atomos-ssh-host-key
-X-AtomosExposure=1.1
+X-AtomosExposure=0.9
 
 [Install]
 WantedBy=sysinit.target
@@ -353,6 +355,7 @@ KillSignal=SIGKILL
 # As root (§12b): this unit keeps the machine's SSH host key sealed to its TPM, on the ESP: the key and its sealed copy are root's, never a user's of the moment, whose uid the next service is given.
 User=root
 Group=root
+PrivateUsers=yes
 PrivatePIDs=yes
 SupplementaryGroups=tss
 Environment=SYSTEMD_LOG_TARGET=console
@@ -394,7 +397,7 @@ ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 NoExecPaths=%t/atomos-ssh-host-key-seal /run/atomos-ssh-host-key /efi/EFI/ATOMOS/ssh
-X-AtomosExposure=1.1
+X-AtomosExposure=0.9
 
 [Install]
 WantedBy=ssh.service
