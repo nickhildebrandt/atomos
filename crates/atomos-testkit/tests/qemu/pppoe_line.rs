@@ -378,8 +378,9 @@ struct Lab {
     /// The engines started, the first traced where the lab traces it.
     engines: Vec<Started>,
     /// Whether the guest's keyring holds each request for the line's
-    /// password until the guest answers it ([`answered`]), as a keyring
-    /// whose vault is not open yet holds it; answered at once otherwise.
+    /// password until the guest answers it ([`password_answered`]), as a
+    /// keyring whose vault is not open yet holds it; answered at once
+    /// otherwise.
     held: bool,
     /// The keyring's ends of each request the reconciler made, in order.
     keyrings: Vec<UnixStream>,
@@ -419,13 +420,13 @@ struct LabHost {
 
 impl Host for LabHost {
     /// The guest's keyring, the test's own end of a pair: it answers the
-    /// line's password ([`answered`]) at once, or holds the request where
-    /// the lab says so, as the keyring answers the reconciler's request
-    /// (roadmap M21.25).
+    /// line's password ([`password_answered`]) at once, or holds the
+    /// request where the lab says so, as the keyring answers the
+    /// reconciler's request (roadmap M21.25).
     fn keyring(&mut self) -> Result<UnixStream, std::io::Error> {
         let (ours, theirs) = UnixStream::pair()?;
         if !self.shared.borrow().held {
-            answered(&theirs)?;
+            password_answered(&theirs)?;
         }
         self.shared.borrow_mut().keyrings.push(theirs);
         Ok(ours)
@@ -480,7 +481,7 @@ impl Host for LabHost {
 
 /// The line's password answered on `keyring`, the keyring's end of a
 /// request: in a sealed memory file beside a reply that says it is one.
-fn answered(keyring: &UnixStream) -> Result<(), std::io::Error> {
+fn password_answered(keyring: &UnixStream) -> Result<(), std::io::Error> {
     let memory = atomos_syscall::fs::memfd_sealed(c"the line's secret", PASSWORD.as_bytes())?;
     let answer = b"{\"parameters\":{\"secret\":\"password\"}}\0";
     let sent = net::sendmsg(keyring, answer, &[memory.as_fd()], SendFlags::NOSIGNAL)?;
@@ -854,7 +855,7 @@ fn held_in_the_guest() -> Result<String, String> {
     {
         return Err(format!("the reconciler asked {call:?}"));
     }
-    answered(&keyring).map_err(|error| format!("the answer: {}", said(&error)))?;
+    password_answered(&keyring).map_err(|error| format!("the answer: {}", said(&error)))?;
     hosted.steered(Timeout::Start.duration(), |lab| carries_ipv4(lab, 1))?;
     drop(keyring);
     Ok("agreed: no engine while the password was held, and the line up once answered".to_owned())

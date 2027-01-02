@@ -238,15 +238,16 @@ fn held(places: &Places<'_>, started: Started, journal: &mut dyn Journal) -> Exi
             );
             held_until_the_agent_ends(agent)
         }
-        Err(unheld) => {
-            journal.say(
-                Priority::Error,
-                &KEYRING_HOST_KEY_NOT_HELD,
-                atomos_error::said(&unheld),
-            );
-            ExitCode::FAILURE
-        }
+        Err(unheld) => not_held(journal, atomos_error::said(&unheld)),
     }
+}
+
+/// Says the host key is not held, and why, as the unit's start's failure:
+/// the one place the message is raised, whether the agent could not take
+/// the key or its main process did not answer.
+fn not_held(journal: &mut dyn Journal, why: impl std::fmt::Display) -> ExitCode {
+    journal.say(Priority::Error, &KEYRING_HOST_KEY_NOT_HELD, why);
+    ExitCode::FAILURE
 }
 
 /// The key, where it came from, and the boot `boot` says: from the record
@@ -472,18 +473,14 @@ fn host_key_added(adding: &Path, journal: &mut dyn Journal) -> ExitCode {
         Ok(0) => ExitCode::SUCCESS,
         // The main process said why.
         Ok(_) => ExitCode::FAILURE,
-        Err(why) => {
-            journal.say(
-                Priority::Error,
-                &KEYRING_HOST_KEY_NOT_HELD,
-                format_args!(
-                    "the agent's main process at {} did not answer: {}",
-                    adding.display(),
-                    atomos_error::said(&why)
-                ),
-            );
-            ExitCode::FAILURE
-        }
+        Err(why) => not_held(
+            journal,
+            format_args!(
+                "the agent's main process at {} did not answer: {}",
+                adding.display(),
+                atomos_error::said(&why)
+            ),
+        ),
     }
 }
 

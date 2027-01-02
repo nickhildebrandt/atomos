@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of a machine's claims about the slot it runs from and the
+//! version in it.
+
 use std::fmt::Write as _;
 use std::path::Path;
 
