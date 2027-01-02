@@ -30,6 +30,7 @@ use atomos_cryptography::digest::{self, Sha2, SignatureFormat, Standard};
 use atomos_cryptography::jose::{self, Jwk, Jws, Unusable};
 use atomos_cryptography::policy::{Exception, FOREIGN_SIGNATURES, Purpose, SignatureScheme};
 use atomos_cryptography::public_key;
+use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
 use atomos_json::Value;
 
 /// The digests a signature someone else made may be over.
@@ -767,7 +768,15 @@ fn every_limbo_case_of_what_verify_checks_gets_limbo_s_verdict_but_those_named()
                     at,
                     ..Verification::default()
                 };
-                certificate::verify(&leaf, &intermediates, &anchors, &verification).is_ok()
+                certificate::verify(
+                    &leaf,
+                    &intermediates,
+                    &anchors,
+                    &verification,
+                    Authority::Named("the test's own world"),
+                    &Checked::Not(Unchecked::TestAuthority),
+                )
+                .is_ok()
             }
             _ => false,
         };

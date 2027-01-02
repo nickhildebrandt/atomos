@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 
 use atomos_cryptography::certificate::{self, Certificate, ExtendedKeyUsage, Verification};
-use atomos_cryptography::tls::revocation::Checked;
+use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
 use atomos_json::Value;
 
 /// The corpus: x509-limbo's `limbo.json` at the revision of 2026-12-24.
@@ -125,6 +125,8 @@ fn judged(case: &Value) -> Option<Verdict> {
             usage: Some(usage),
             host,
         },
+        Authority::Named("the test's own world"),
+        &Checked::Not(Unchecked::TestAuthority),
     );
     Some(if verified.is_ok() {
         Verdict::Success

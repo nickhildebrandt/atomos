@@ -208,15 +208,11 @@ fn row_reason(item: &str) -> String {
         .expect("the row of the item")
 }
 
-/// Verifies: REQ-CI-6252. Technique: fault injection -- a wait of a
-/// program's own over poll(2). Oracle: the row of `ci/owners.tsv` -- the
-/// clippy stage, under the repository's `clippy.toml`, is red at the call
-/// of a stand-in of atomos-syscall's `event::poll`, saying the row's
-/// reason; and the same call under an `expect` that lifts the refusal
-/// passes it, Clippy reading no path: which files may lift it is
-/// C-OWNERS-1's to hold (atomos-conformance's `owners::lifted`).
-#[test]
-fn a_poll_turns_the_clippy_stage_red_with_the_row_s_reason_until_a_lift() {
+/// A repository of the test's own, as a gate runs the clippy stage in:
+/// the repository's stage script, toolchain and `clippy.toml`, a stand-in
+/// crate `stand_in` whose library is `library`, and a crate `atomos-a`
+/// that depends on it, whose library each case writes.
+fn planted(stand_in: &str, library: &str) -> tempfile::TempDir {
     let directory =
         tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
     let root = directory.path();
@@ -232,37 +228,55 @@ fn a_poll_turns_the_clippy_stage_red_with_the_row_s_reason_until_a_lift() {
     // The crates' paths made from their folder and a name: never written
     // whole, which the repository's move reads as one of its own crates.
     let crates = root.join("crates");
-    let stand_in = crates.join("atomos-syscall");
+    let made = crates.join(stand_in);
     let caller = crates.join("atomos-a");
-    for made in [&stand_in, &caller] {
-        std::fs::create_dir_all(made.join("src")).expect("made");
+    for directory in [&made, &caller] {
+        std::fs::create_dir_all(directory.join("src")).expect("made");
     }
     std::fs::write(
-        stand_in.join("Cargo.toml"),
-        "[package]\nname = \"atomos-syscall\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+        made.join("Cargo.toml"),
+        format!("[package]\nname = \"{stand_in}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n"),
     )
     .expect("written");
-    std::fs::write(
-        stand_in.join("src/lib.rs"),
-        "//! A stand-in of the one poll(2).\n\n/// The waits.\npub mod event {\n    \
-         /// A stand-in of poll(2).\n    pub fn poll() {}\n}\n",
-    )
-    .expect("written");
+    std::fs::write(made.join("src/lib.rs"), library).expect("written");
     std::fs::write(
         caller.join("Cargo.toml"),
-        "[package]\nname = \"atomos-a\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
-         [dependencies]\natomos-syscall = { path = \"../atomos-syscall\" }\n",
+        format!(
+            "[package]\nname = \"atomos-a\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
+             [dependencies]\n{stand_in} = {{ path = \"../{stand_in}\" }}\n"
+        ),
     )
     .expect("written");
     std::fs::write(
         root.join("Cargo.lock"),
-        "version = 4\n\n[[package]]\nname = \"atomos-a\"\nversion = \"0.0.0\"\n\
-         dependencies = [\n \"atomos-syscall\",\n]\n\n[[package]]\nname = \
-         \"atomos-syscall\"\nversion = \"0.0.0\"\n",
+        format!(
+            "version = 4\n\n[[package]]\nname = \"atomos-a\"\nversion = \"0.0.0\"\n\
+             dependencies = [\n \"{stand_in}\",\n]\n\n[[package]]\nname = \
+             \"{stand_in}\"\nversion = \"0.0.0\"\n"
+        ),
     )
     .expect("written");
     std::fs::write(root.join(".gitignore"), "/times\n/skips\n/target\n").expect("written");
     atomos_testkit::repository::made(root, &[]);
+    directory
+}
+
+/// Verifies: REQ-CI-6252. Technique: fault injection -- a wait of a
+/// program's own over poll(2). Oracle: the row of `ci/owners.tsv` -- the
+/// clippy stage, under the repository's `clippy.toml`, is red at the call
+/// of a stand-in of atomos-syscall's `event::poll`, saying the row's
+/// reason; and the same call under an `expect` that lifts the refusal
+/// passes it, Clippy reading no path: which files may lift it is
+/// C-OWNERS-1's to hold (atomos-conformance's `owners::lifted`).
+#[test]
+fn a_poll_turns_the_clippy_stage_red_with_the_row_s_reason_until_a_lift() {
+    let directory = planted(
+        "atomos-syscall",
+        "//! A stand-in of the one poll(2).\n\n/// The waits.\npub mod event {\n    \
+         /// A stand-in of poll(2).\n    pub fn poll() {}\n}\n",
+    );
+    let root = directory.path();
+    let caller = root.join("crates").join("atomos-a");
     let reason = row_reason(POLL);
     // A wait of its own, lifted nowhere: red at the call, with the reason.
     std::fs::write(
@@ -286,6 +300,62 @@ fn a_poll_turns_the_clippy_stage_red_with_the_row_s_reason_until_a_lift() {
         "//! A crate.\n\n/// A wait of its own over poll(2), granted.\n#[expect(\n    \
          clippy::disallowed_methods,\n    reason = \"granted\"\n)]\npub fn waited() {\n    \
          atomos_syscall::event::poll();\n}\n",
+    )
+    .expect("written");
+    let (status, said) = stage(root, "clippy");
+    assert_eq!(status, Some(0), "{said}");
+    assert!(said.contains("cargo clippy passed"), "{said}");
+}
+
+/// OpenSSL's chain verification, which the one chain verifier alone calls.
+const VERIFY_CERT: &str = "atomos_openssl::x509::X509StoreContext::verify_cert";
+
+/// Verifies: REQ-REVOCATION-37. Technique: fault injection -- a second
+/// caller of OpenSSL's chain verification planted, calling it as a method
+/// on the context, the form no reading of the source's text resolves, on
+/// a stand-in of atomos-openssl that exports it again as the binding does
+/// (`pub use raw::x509`). Oracle: the row of `ci/owners.tsv`, decision
+/// 0415 item 5 -- the clippy stage, under the repository's `clippy.toml`,
+/// is red at the call, saying the row's reason; and the same call under an
+/// `expect` that lifts the refusal passes it: which files may lift it is
+/// C-OWNERS-1's to hold (atomos-conformance's `owners::lifted`).
+#[test]
+fn a_second_chain_verifier_turns_the_clippy_stage_red_with_the_row_s_reason_until_a_lift() {
+    let directory = planted(
+        "atomos-openssl",
+        "//! A stand-in of the binding.\n\nmod raw {\n    /// X.509.\n    pub mod x509 {\n        \
+         /// A stand-in of the verification's context.\n        pub struct \
+         X509StoreContext;\n\n        impl X509StoreContext {\n            /// A \
+         stand-in of `X509_verify_cert`.\n            #[must_use]\n            pub const fn \
+         verify_cert(&mut self) -> bool {\n                true\n            }\n        \
+         }\n    }\n}\n\npub use raw::x509;\n",
+    );
+    let root = directory.path();
+    let caller = root.join("crates").join("atomos-a");
+    let reason = row_reason(VERIFY_CERT);
+    // A verifier of its own, lifted nowhere: red at the call, with the
+    // reason.
+    std::fs::write(
+        caller.join("src/lib.rs"),
+        "//! A crate.\n\n/// A chain verified by a verifier of its own.\n#[must_use]\npub fn \
+         verified(context: &mut atomos_openssl::x509::X509StoreContext) -> bool {\n    \
+         context.verify_cert()\n}\n",
+    )
+    .expect("written");
+    let (status, said) = stage(root, "clippy");
+    assert_eq!(status, Some(1), "{said}");
+    assert!(
+        said.contains(&format!("use of a disallowed method `{VERIFY_CERT}`"))
+            && said.contains(&reason)
+            && said.contains("src/lib.rs:6:13"),
+        "{said}"
+    );
+    // The same call where an expect lifts it: passed, whatever the file.
+    std::fs::write(
+        caller.join("src/lib.rs"),
+        "//! A crate.\n\n/// A chain verified, granted.\n#[must_use]\n#[expect(\n    \
+         clippy::disallowed_methods,\n    reason = \"granted\"\n)]\npub fn verified(context: &mut \
+         atomos_openssl::x509::X509StoreContext) -> bool {\n    context.verify_cert()\n}\n",
     )
     .expect("written");
     let (status, said) = stage(root, "clippy");

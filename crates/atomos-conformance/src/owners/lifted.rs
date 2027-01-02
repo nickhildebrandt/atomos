@@ -1124,4 +1124,68 @@ mod tests {
             );
         }
     }
+
+    /// Verifies: REQ-REVOCATION-37. Technique: fault injection -- a second
+    /// caller of OpenSSL's chain verification planted, under a lift, in the
+    /// files that verify a chain without asking OpenSSL themselves: the
+    /// content signature's, atomos-pki's verifier, the check of revocation
+    /// and the fetcher's reader of Mozilla's changesets; the call written by
+    /// its path and by a name imported for its type. Oracle: decision 0415
+    /// item 5 -- `clippy.toml` refuses `verify_cert` everywhere, with the
+    /// row's reason, and the lift that would keep a second caller is found
+    /// in each of those files, and not in the one the row grants: the one
+    /// verifier, which takes how a chain is judged. The binding's own
+    /// tests call it unrefused: Clippy refuses a path in the crates that
+    /// depend on its own, never in it.
+    #[test]
+    fn a_chain_is_verified_by_the_one_verifier_alone() {
+        let text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+                .expect("the table read");
+        let (table, unread) = read(&text);
+        assert_eq!(unread, []);
+        let door = "atomos_openssl::x509::X509StoreContext::verify_cert";
+        let row = table
+            .rows
+            .iter()
+            .find(|row| row.kind == Kind::Method && row.item == door)
+            .expect(door);
+        assert!(
+            crate::owners::clippy_entries(&table).contains(&format!(
+                "{{ path = \"{door}\", reason = \"{}\", allow-invalid = true }}",
+                row.reason
+            )),
+            "Clippy refuses {door} with its row's reason"
+        );
+        let granted = ["crates/atomos-cryptography/src/certificate/mod.rs"];
+        assert_eq!(row.owners, granted);
+        let refused = [
+            "crates/atomos-cryptography/src/content_signature.rs",
+            "crates/atomos-cryptography/src/tls/revocation.rs",
+            "crates/atomos-feeds/src/remote_settings.rs",
+            "crates/atomos-pki/src/verification.rs",
+        ];
+        let lift = "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n";
+        let spellings = [
+            ("", door),
+            (
+                "use atomos_openssl::x509::X509StoreContext;\n",
+                "X509StoreContext::verify_cert",
+            ),
+        ];
+        let found = |path: &str, file: &str| {
+            covered(path, file.as_bytes(), &table, Kind::Method, &Renames::new())
+                .findings
+                .len()
+        };
+        for (imported, called) in spellings {
+            let file = format!("{imported}{lift}    let _ = {called};\n}}\n");
+            for path in granted {
+                assert_eq!(found(path, &file), 0, "{called} in {path}");
+            }
+            for path in refused {
+                assert_eq!(found(path, &file), 1, "{called} in {path}");
+            }
+        }
+    }
 }

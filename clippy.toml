@@ -331,6 +331,13 @@ disallowed-methods = [
     # a stolen intermediate's leaf, a chain outside the domain -- say why in
     # an expect.
     { path = "atomos_cryptography::certificate::issue", reason = "a certificate is issued by its profile, atomos_pki::profile::issue, the one caller of the one encoder (decision 0346)", allow-invalid = true },
+    # Decision 0415 item 5: every chain atomos verifies is asked of the
+    # revocation list, in a handshake and outside one alike. OpenSSL's chain
+    # verification is called by atomos_cryptography::certificate::verify
+    # alone, which takes how the chain is judged (Checked, no default), so that
+    # no second verifier can forget the list. Its own crate's tests of the
+    # binding call it unrefused.
+    { path = "atomos_openssl::x509::X509StoreContext::verify_cert", reason = "a chain is verified by atomos_cryptography::certificate::verify, the one verifier, which asks it of the revocation list as a handshake does (decision 0415 item 5)", allow-invalid = true },
     # The desktop's rulebook, R22.16 (decisions 0235 and 0247): a picture a
     # program must not trust -- a photo from a web page, a message, a USB
     # stick, the picture a person chose -- is decoded in the confined decode

@@ -18281,6 +18281,31 @@ and cert-manager are the ACME client once they are built
   ([the finding](docs/warnings/ca-root-ending.md)) from sixty days before
   the root does.
 
+**Every certificate atomos makes is of one profile**
+(`atomos_pki::profile::Profile`,
+[decision 0346](docs/decisions/0346-certificate-profiles-one-encoder-the-profile-chosen-by-purpose.md)):
+`profile::issue` is the one caller of the encoder, so a certificate of a
+purpose is made one way, by the maker the table names and by no other
+code. The numbers of the project's chain are the policy's
+`INTERNAL_CERTIFICATES` (`atomos_cryptography::policy`); a profile with no
+bound of its own today has its bound ruled, to be one field of that policy
+with a test at its boundary (the coordinator's ruling of 2026-12-30, carried
+by 03-certificateonce3, which makes the one profile table).
+
+| Profile | What it is | Made by | Where its life is decided |
+| --- | --- | --- | --- |
+| `Root` | the project's root, its subtree alone; a router pair's own | the build's vault, `atomos_pki::authority::Root::made` and `PairAuthority::made` (decision 0128) | the policy: ten years, never past 2035-12-31 (NIST IR 8547; decision 0346 item 4) |
+| `Intermediate` | an authority of one `Usage` below a root | the build's vault: a machine's `ca_issuing_<machine>` and the clients'; `atomos-keyring`, on each member of a router pair: the pair's peers' (`PairAuthority::peers_lasting`) | the policy: a year, never past its root; a machine's issuing one ninety days, issued again with sixty left ([decision 0392](docs/decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)); the pair's peers' for the span the keyring asks, never past the pair's root |
+| `Leaf` | a machine's or a service's certificate | `atomos-keyring`, at every start, from the machine's issuing intermediate (a server's) or the pair's peers' (a member's); the build's vault, from the clients' (a telemetry client's) | never past its intermediate (the profile) |
+| `Workload` | a workload's X.509-SVID | nothing yet: the per-node issuer of workload identity (roadmap M5.93) | never past its intermediate (the profile); thirty days, M5.93's |
+| `Admission` | an administrator's certificate for one connection | `atomos publish`, by the administrator's key (`atomos_vault::administrator::admission`) | an hour at most, what a receiver takes (`tls::admission::LONGEST`; [decision 0098](docs/decisions/0098-versions-pushed-without-a-management-server.md), [0291](docs/decisions/0291-one-device-identity-admitted-once-proven-at-every-contact.md)) |
+| `Pinned` | a receiver's certificate over the key a client pins | the update receiver, `atomos_pki::profile::pinned` | a day as it is made (decision 0098, amended by 0291); ruled: never past the policy's root days nor its algorithm's end |
+| `SecureBootSigner` | the project's Secure Boot signer (`db`) | the build, `atomos-engine`'s Secure Boot signing ([decision 0037](docs/decisions/0037-authenticode.md)) | its caller's; ruled: the same ceiling as `Pinned`, said by atomos's own reader, which firmware does not judge |
+| `ClusterAuthority` | one of a k3s cluster's authorities | the build's vault, `atomos_pki::authority::Cluster::made` ([decision 0148](docs/decisions/0148-k3s-the-cluster-of-a-site.md)) | as the project's root: the policy's root days and end |
+| `ClusterUser` | a program of atomos's as a user of the cluster's API server | `atomos_pki::authority::Cluster::user` (decision 0148; its name by [decision 0319](docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md)) | the policy's intermediate days, never past its authority |
+| `WorldAuthority` | the test world's authority, its serial fixed | the test world, `atomos-engine`'s `world` and the test kit | the caller's; ruled: thirty days from the world's own clock |
+| `WorldServer` | a server of the test world, for names and addresses | the test world, as `WorldAuthority` | the caller's; ruled: thirty days, never past its authority |
+
 **Status:** built for NTS; ACME waits for the cluster. The protocol for
 both ends is `atomos-acme` (decision 0385): atomos CA's ACME server and the
 device's renewing client build on it (roadmap M18.7, M18.10).

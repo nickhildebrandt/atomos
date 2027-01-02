@@ -115,11 +115,12 @@ impl std::fmt::Debug for Context {
 
 impl Context {
     /// The context on a machine: its places, the clients of the two
-    /// policies, each server's chain judged as `checked` says -- the
-    /// machine's revocation source, made once in the program's `main` --,
-    /// the steps registered, and now.
+    /// policies, each server's chain and each signer's judged as `checked`
+    /// says -- the machine's revocation source, made once in the program's
+    /// `main` --, the steps registered, and now.
     #[must_use]
     pub fn of_the_machine(now: u64, checked: Checked) -> Self {
+        let signed = Signed::of_the_machine(checked.clone());
         Self {
             directory: PathBuf::from(DIRECTORY),
             baseline: PathBuf::from(BASELINE),
@@ -137,7 +138,7 @@ impl Context {
             source: Box::new(|row| row.source.to_owned()),
             rows: catalogue::taken,
             steps: step::of,
-            signed: Signed::of_the_machine(),
+            signed,
             now,
         }
     }
@@ -1069,7 +1070,9 @@ mod tests {
                 signed: crate::data::signed::Signed {
                     list: self.directory.path().join("list"),
                     floor: self.directory.path().join("floor"),
-                    ..crate::data::signed::Signed::of_the_machine()
+                    ..crate::data::signed::Signed::of_the_machine(Checked::Not(
+                        Unchecked::TestAuthority,
+                    ))
                 },
                 now,
             }

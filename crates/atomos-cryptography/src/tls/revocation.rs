@@ -8,7 +8,11 @@
 //! asked of the program's [`Revocation`] source; and a key without a chain
 //! -- a [`super::Pinned`] client's machine, a [`super::Receiver`]'s
 //! administrator -- of the same source's register standing
-//! ([`Revocation::standing_of`]).
+//! ([`Revocation::standing_of`]). A chain verified outside a handshake --
+//! [`crate::certificate::verify`], and every verifier over it, atomos-pki's
+//! and a content signature's -- takes a [`Checked`] as a constructor does
+//! and is judged by the same function, once OpenSSL has found it valid
+//! (`judged_chain`): no chain atomos verifies forgets the list.
 //!
 //! **Where the answers come from.** Not from here: this crate holds no
 //! list, reads no file and watches no directory. A program makes its source
@@ -477,11 +481,13 @@ impl Checked {
         }
     }
 
-    /// What a client that takes its servers by `authority` asks: the
-    /// source itself for the project's authority, which tells the
-    /// project's root apart; for a cluster's or a private authority, an
-    /// answer that says which it is, never one of the public web's lists,
-    /// which name neither. Nothing checked stays nothing checked.
+    /// What a client that takes its servers by `authority` asks, and a
+    /// chain verified outside a handshake to anchors of `authority`
+    /// ([`crate::certificate::verify`]): the source itself for the
+    /// project's authority, which tells the project's root apart; for a
+    /// cluster's or a private authority, an answer that says which it is,
+    /// never one of the public web's lists, which name neither. Nothing
+    /// checked stays nothing checked.
     pub(crate) fn for_authority(self, authority: Authority) -> Self {
         let reason = match (&self, authority) {
             (Self::Not(_), _) | (_, Authority::Public | Authority::Project) => return self,
@@ -493,9 +499,11 @@ impl Checked {
 }
 
 /// Whose authority a client that trusts only the roots it is handed takes
-/// its servers' chains by: stated once, at the client's constructor, and
-/// never left out -- what decides what a chain is asked of. A client of
-/// the machine's store takes the public web's roots and asks their lists.
+/// its servers' chains by: stated once, at the client's constructor -- or,
+/// outside a handshake, at each verification to anchors a caller names
+/// ([`crate::certificate::verify`]) -- and never left out: what decides
+/// what a chain is asked of. A client of the machine's store takes the
+/// public web's roots and asks their lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Authority {
     /// An authority that may be a root of the public web's -- the one the
@@ -652,8 +660,27 @@ pub(crate) fn verified(
     if !verified || context.error_depth() != 0 {
         return verified;
     }
+    let (found, refusal) = judged_chain(source, context);
+    if let Some(refusal) = refusal {
+        context.set_error(refusal);
+    }
+    *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
+    refusal.is_none()
+}
+
+/// The chain OpenSSL found valid in `context`, judged by `source` now: the
+/// one function both forms of a verification that checks end with -- a
+/// handshake's callback ([`verified`]) and a chain verified outside one
+/// ([`crate::certificate::verify`]) -- so that a chain is asked the same
+/// of the list and the register's standing wherever atomos verifies it
+/// (decision 0415 item 5). What it found, and the result it is refused
+/// with where it is.
+pub(crate) fn judged_chain(
+    source: &dyn Revocation,
+    context: &X509StoreContextRef,
+) -> (Found, Option<X509VerifyResult>) {
     let chain = context.chain();
-    let (found, refusal) = judged_outcome(
+    judged_outcome(
         chain.ok_or_else(ErrorStack::get).and_then(Description::of),
         |description| source.judge(description, SystemTime::now()),
         || {
@@ -661,12 +688,7 @@ pub(crate) fn verified(
                 .and_then(|chain| chain.iter().next())
                 .map_or_else(String::new, subject)
         },
-    );
-    if let Some(refusal) = refusal {
-        context.set_error(refusal);
-    }
-    *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(found);
-    refusal.is_none()
+    )
 }
 
 /// What the callback finds of a chain `described`, judged by `judge`, and
@@ -935,6 +957,69 @@ pub(crate) mod tests {
         }
     }
 
+    /// A source of a test's own answering as Mozilla's OneCRL does: a chain
+    /// revoked as of [`AS_OF`] where a certificate of it is listed by the
+    /// digest of its issuer and serial, else not known for want of a
+    /// Certificate Transparency timestamp, as a chain of no log is to
+    /// CRLite; every chain it was asked counted.
+    #[derive(Default)]
+    pub(crate) struct OneCrlListing {
+        /// The certificates listed, each by its issuer and serial.
+        pub(crate) listed: Vec<Digest>,
+        /// How many chains it was asked.
+        pub(crate) asked: std::sync::atomic::AtomicUsize,
+    }
+
+    impl OneCrlListing {
+        /// It, listing `listed`, as what a verifier is handed.
+        pub(crate) fn checked(listed: &[Digest]) -> (Arc<Self>, Checked) {
+            let source = Arc::new(Self {
+                listed: listed.to_vec(),
+                ..Self::default()
+            });
+            let checked = Checked::By(Arc::clone(&source) as Arc<dyn Revocation>);
+            (source, checked)
+        }
+
+        /// How many chains it was asked.
+        pub(crate) fn asked(&self) -> usize {
+            self.asked.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    impl Revocation for OneCrlListing {
+        fn judge(&self, chain: &Description, _: SystemTime) -> Judgement {
+            self.asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let listed = chain
+                .certificates()
+                .iter()
+                .any(|certificate| self.listed.contains(&certificate.issuer_serial));
+            let verdict = if listed {
+                Verdict::Revoked {
+                    source: Source::OneCrl,
+                    as_of: AS_OF,
+                }
+            } else {
+                Verdict::Unknown {
+                    reason: Reason::NoTimestamp,
+                }
+            };
+            Judgement {
+                verdict,
+                late: None,
+            }
+        }
+
+        fn standing_of(&self, _: &Digest, _: SystemTime) -> Judgement {
+            Judgement {
+                verdict: Verdict::Unknown {
+                    reason: Reason::NoList,
+                },
+                late: None,
+            }
+        }
+    }
+
     /// A certificate of the world: its key, and itself.
     pub(crate) struct Minted {
         key: PKey<Private>,
@@ -1118,7 +1203,7 @@ pub(crate) mod tests {
     }
 
     /// The CRLite key of `server` under the world's intermediate.
-    fn crlite_key(world: &World, serial: &[u8]) -> Digest {
+    pub(crate) fn crlite_key(world: &World, serial: &[u8]) -> Digest {
         let mut key = world.intermediate.key().to_vec();
         key.extend_from_slice(serial);
         crate::digest::content(&key)

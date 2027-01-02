@@ -77,6 +77,7 @@ use crate::Refused;
 use crate::digest::{Sha2, SignatureFormat, Standard};
 use crate::key::{PrivateKey, PublicKey, certificate_digest};
 use crate::policy::FOREIGN_SIGNATURES;
+use crate::tls::revocation::{self, Authority, Checked, Found, Judgement, Revocation};
 
 pub use request::{RequestedExtension, SigningRequest};
 
@@ -1154,14 +1155,45 @@ fn constraints(domain: &str) -> Vec<u8> {
     sequence(&[&permitted, &excluded])
 }
 
-/// Why a chain does not verify, in OpenSSL's words.
+/// Why a chain does not verify: OpenSSL's verdict in its words, or the
+/// revocation check's ([`verify`]).
 #[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct Unverified(String);
+pub enum Unverified {
+    /// OpenSSL did not find it valid, or would not verify it: in its words.
+    #[error("{0}")]
+    Chain(String),
+    /// OpenSSL found it valid, and its source says the certificate, or one
+    /// of its chain, is revoked -- by the machine's revocation list or the
+    /// project's register (decision 0415 item 5) --, as TLS's
+    /// `Error::Revoked` says a peer's.
+    #[error(
+        "the certificate of {subject}, serial {serial}, or one of its chain, is revoked, as {} \
+         said, as of {} (milliseconds since 1970)",
+        authority.said(),
+        as_of.0
+    )]
+    Revoked {
+        /// The certificate verified, by its subject's common name, or its
+        /// whole name where it has none.
+        subject: String,
+        /// Its serial's content octets, in hexadecimal.
+        serial: String,
+        /// Who said it is revoked.
+        authority: revocation::Source,
+        /// The moment of what said so.
+        as_of: revocation::Moment,
+    },
+    /// OpenSSL found it valid, and the revocation check could not judge it
+    /// to the end -- it could not be described, or its source said it is
+    /// revoked and its serial could not be read --: refused, as nothing
+    /// unjudged passes, the text saying which in full.
+    #[error("{0}")]
+    Unjudged(String),
+}
 
 impl From<atomos_openssl::error::ErrorStack> for Unverified {
     fn from(stack: atomos_openssl::error::ErrorStack) -> Self {
-        Self(stack.to_string())
+        Self::Chain(stack.to_string())
     }
 }
 
@@ -1169,7 +1201,7 @@ impl From<Refused> for Unverified {
     /// What of a certificate this crate refused to read -- a name no
     /// reader takes -- in its words.
     fn from(refused: Refused) -> Self {
-        Self(refused.to_string())
+        Self::Chain(refused.to_string())
     }
 }
 
@@ -1200,10 +1232,21 @@ pub struct Verification<'a> {
 
 /// Whether `leaf`, with `intermediates` above it, chains to one of
 /// `anchors` -- and to nothing else: no system store -- as `verification`
-/// asks. The chain's signatures, times, `basicConstraints`, path lengths,
-/// name constraints, purpose and name are OpenSSL's to check, at OpenSSL's
+/// asks, and whether its chain is revoked, as `checked` says it is asked.
+/// The chain's signatures, times, `basicConstraints`, path lengths, name
+/// constraints, purpose and name are OpenSSL's to check, at OpenSSL's
 /// security level 2 -- no signature over SHA-1 or MD5, no key under 112
-/// bits.
+/// bits. Every chain OpenSSL found valid, for each purpose asked, is then
+/// judged as a handshake judges a peer's (decision 0415 item 5): by
+/// [`Checked::By`] a source, through the one function TLS's verification
+/// callback ends with (`tls::revocation::judged_chain`) -- the leaf by
+/// CRLite, every certificate by OneCRL, a chain to the project's root by
+/// the register's standing -- or by nothing, for a reason of the closed
+/// list ([`Checked::Not`]). Whose authority the anchors are, `authority`,
+/// decides what a chain is asked of, as a client that trusts only the
+/// roots it is handed states it: a cluster's own or a private authority's
+/// chain is answered not known for that reason, never by the public web's
+/// lists. There is no default for either: a caller states both.
 ///
 /// OpenSSL's verdict is not RFC 5280's everywhere. It accepts a chain
 /// whose end entity carries name constraints, one with a dNSName of
@@ -1213,16 +1256,27 @@ pub struct Verification<'a> {
 /// constraint where another would meet it. `tests/certificate.rs` holds
 /// each against x509-limbo's case.
 ///
+/// The judgement of a chain taken -- not revoked as of a moment, or not
+/// known and why, and which clock it rests on is late -- is handed back,
+/// as a connection keeps its peer's; none where nothing was asked.
+///
 /// # Errors
 ///
-/// [`Unverified`], with what OpenSSL found and at which depth of the
-/// chain, or what it would not do.
+/// [`Unverified::Chain`], with what OpenSSL found and at which depth of
+/// the chain, or what it would not do; [`Unverified::Revoked`] where the
+/// source says the chain is revoked, naming the certificate, the source and
+/// its moment; [`Unverified::Unjudged`] where a chain OpenSSL found valid
+/// cannot be described to it, or is revoked and its leaf's serial cannot be
+/// read -- a refusal of the revocation check either way, never a chain the
+/// list was not asked of for want of it.
 pub fn verify(
     leaf: &Certificate,
     intermediates: &[Certificate],
     anchors: &[Certificate],
     verification: &Verification<'_>,
-) -> Result<(), Unverified> {
+    authority: Authority,
+    checked: &Checked,
+) -> Result<Option<Judgement>, Unverified> {
     let purposes: &[X509Purpose] = match verification.usage {
         None => &[],
         Some(ExtendedKeyUsage::Server) => &[X509Purpose::SslServer],
@@ -1231,22 +1285,35 @@ pub fn verify(
             &[X509Purpose::SslServer, X509Purpose::SslClient]
         }
     };
+    let checked = checked.clone().for_authority(authority);
+    let source = checked.source().map(|source| &**source);
     match purposes {
-        [] => verified(leaf, intermediates, anchors, verification, None),
-        _ => purposes.iter().try_for_each(|purpose| {
-            verified(leaf, intermediates, anchors, verification, Some(*purpose))
+        [] => verified(leaf, intermediates, anchors, verification, None, source),
+        // Each purpose's chain is judged -- OpenSSL builds one for each --,
+        // the last one's judgement handed back.
+        _ => purposes.iter().try_fold(None, |_, purpose| {
+            verified(
+                leaf,
+                intermediates,
+                anchors,
+                verification,
+                Some(*purpose),
+                source,
+            )
         }),
     }
 }
 
-/// [`verify`] for one purpose, or none.
+/// [`verify`] for one purpose, or none, the chain judged by `source` where
+/// one is given and OpenSSL found it valid.
 fn verified(
     leaf: &Certificate,
     intermediates: &[Certificate],
     anchors: &[Certificate],
     verification: &Verification<'_>,
     purpose: Option<X509Purpose>,
-) -> Result<(), Unverified> {
+    source: Option<&dyn Revocation>,
+) -> Result<Option<Judgement>, Unverified> {
     let mut store = X509StoreBuilder::new()?;
     for anchor in anchors {
         store.add_cert(anchor.x509.clone())?;
@@ -1269,15 +1336,63 @@ fn verified(
         chain.push(intermediate.x509.clone())?;
     }
     let mut context = X509StoreContext::new()?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the one chain verifier, which takes how a chain is judged for revocation \
+                  (decision 0415 item 5): every verification outside a handshake is this one"
+    )]
     let found = context.init(&store, &leaf.x509, &chain, |context| {
         let verified = context.verify_cert()?;
-        Ok((verified, context.error(), context.error_depth()))
+        let judged = source
+            .filter(|_| verified)
+            .map(|source| revocation::judged_chain(source, context).0);
+        Ok((verified, context.error(), context.error_depth(), judged))
     })?;
     match found {
-        (true, _, _) => Ok(()),
-        (false, error, depth) => Err(Unverified(format!(
+        (false, error, depth, _) => Err(Unverified::Chain(format!(
             "{} (at depth {depth} of the chain)",
             error.error_string()
+        ))),
+        (true, _, _, None) => Ok(None),
+        (true, _, _, Some(found)) => verdict_of(found, || serial_octets(&leaf.x509)),
+    }
+}
+
+/// What the revocation check `found` of a leaf's chain makes of its
+/// verification: taken with its judgement, or refused -- revoked, named by
+/// the leaf's subject and the serial `serial` reads, or not described, as a
+/// handshake refuses both. A revoked chain whose serial cannot be read is
+/// refused as unjudged, naming the source and its moment: never as a chain
+/// OpenSSL did not take.
+fn verdict_of(
+    found: Found,
+    serial: impl FnOnce() -> Result<Vec<u8>, atomos_openssl::error::ErrorStack>,
+) -> Result<Option<Judgement>, Unverified> {
+    match found {
+        Found::Judged(_, judgement) => Ok(Some(judgement)),
+        Found::Revoked {
+            subject,
+            source,
+            as_of,
+        } => Err(match serial() {
+            Ok(serial) => Unverified::Revoked {
+                subject,
+                serial: atomos_hexadecimal::encode(serial),
+                authority: source,
+                as_of,
+            },
+            // Still refused under revocation's name, never as a chain
+            // OpenSSL did not take: what the source said stays said.
+            Err(stack) => Unverified::Unjudged(format!(
+                "the certificate of {subject}, or one of its chain, is revoked, as {} said, as \
+                 of {} (milliseconds since 1970), and its serial could not be read: {}",
+                source.said(),
+                as_of.0,
+                atomos_error::said(&stack)
+            )),
+        }),
+        Found::Undescribed(why) => Err(Unverified::Unjudged(format!(
+            "the chain could not be asked of the revocation list: {why}"
         ))),
     }
 }
@@ -1295,11 +1410,15 @@ pub(crate) mod tests {
 
     use super::{
         AlternativeName, Certificate, ExtendedKeyUsage, Issuer, Request, Role, Serial,
-        TpmAttributes, Verification, constraints, issue, verify, written,
+        TpmAttributes, Unverified, Verification, constraints, issue, verify, written,
     };
     use crate::der;
     use crate::key::tests::{foreign, openssl};
     use crate::key::{Kind, PrivateKey, PublicKey, RsaBits};
+    use crate::tls::revocation::tests::{AS_OF, Fake, HOST, World, crlite_key, unchecked};
+    use crate::tls::revocation::{
+        Authority, Checked, Found, Judged, Judgement, Reason, Source, Verdict,
+    };
 
     /// The encoder asked for `request` over `subject_key`, signed by
     /// `issuer`: how the crate's own tests below every profile -- the CMS
@@ -1330,6 +1449,24 @@ pub(crate) mod tests {
             names: &[],
             permitted: None,
         }
+    }
+
+    /// [`verify`] of the chain as the test's own world's, whose check of
+    /// revocation the test does not ask: what OpenSSL alone says of it.
+    fn unjudged(
+        leaf: &Certificate,
+        intermediates: &[Certificate],
+        anchors: &[Certificate],
+        verification: &Verification<'_>,
+    ) -> Result<Option<Judgement>, Unverified> {
+        verify(
+            leaf,
+            intermediates,
+            anchors,
+            verification,
+            Authority::Named("the test's own world"),
+            &unchecked(),
+        )
     }
 
     /// A verification at `at` alone.
@@ -1566,7 +1703,7 @@ pub(crate) mod tests {
     fn a_chain_verifies_to_its_anchor_alone_within_its_time_and_its_constraints() {
         let (root, middle, middle_key, leaf) = chain();
         let at = Some(FROM + 86_400);
-        verify(
+        unjudged(
             &leaf,
             std::slice::from_ref(&middle),
             std::slice::from_ref(&root),
@@ -1580,7 +1717,7 @@ pub(crate) mod tests {
             .expect("after 1970")
             .as_secs();
         let now = i64::try_from(now).expect("in range");
-        let today = verify(
+        let today = unjudged(
             &leaf,
             std::slice::from_ref(&middle),
             std::slice::from_ref(&root),
@@ -1588,9 +1725,9 @@ pub(crate) mod tests {
         );
         assert_eq!(today.is_ok(), (FROM..UNTIL).contains(&now));
         let unverified =
-            |found: Result<(), super::Unverified>| found.expect_err("unverified").to_string();
+            |found: Result<_, super::Unverified>| found.expect_err("unverified").to_string();
         let (other, _) = rooted(Kind::EcdsaP384);
-        let said = unverified(verify(
+        let said = unverified(unjudged(
             &leaf,
             std::slice::from_ref(&middle),
             &[other],
@@ -1600,12 +1737,12 @@ pub(crate) mod tests {
             said.contains("unable to get local issuer certificate"),
             "{said}"
         );
-        let said = unverified(verify(&leaf, &[], std::slice::from_ref(&root), &when(at)));
+        let said = unverified(unjudged(&leaf, &[], std::slice::from_ref(&root), &when(at)));
         assert!(
             said.contains("unable to get local issuer certificate"),
             "{said}"
         );
-        let said = unverified(verify(
+        let said = unverified(unjudged(
             &leaf,
             std::slice::from_ref(&middle),
             std::slice::from_ref(&root),
@@ -1626,7 +1763,7 @@ pub(crate) mod tests {
             Issuer::Authority(&middle, &middle_key),
         )
         .expect("issued");
-        let said = unverified(verify(
+        let said = unverified(unjudged(
             &outside,
             std::slice::from_ref(&middle),
             std::slice::from_ref(&root),
@@ -1637,7 +1774,7 @@ pub(crate) mod tests {
         // is excluded.
         for address in ["192.0.2.1", "2001:db8::1"] {
             let addressed = served(&["a.example.test", address], &middle, &middle_key);
-            let said = unverified(verify(
+            let said = unverified(unjudged(
                 &addressed,
                 std::slice::from_ref(&middle),
                 std::slice::from_ref(&root),
@@ -1655,13 +1792,225 @@ pub(crate) mod tests {
             Issuer::Authority(&outside, &key),
         )
         .expect("issued");
-        let said = unverified(verify(
+        let said = unverified(unjudged(
             &below,
             &[outside, middle],
             std::slice::from_ref(&root),
             &when(at),
         ));
         assert!(said.contains("invalid CA certificate"), "{said}");
+    }
+
+    /// Verifies: REQ-REVOCATION-37. Technique: partition. Oracle: specification.
+    ///
+    /// By decision 0415 item 5: a chain verified outside a handshake is
+    /// asked of its source as a handshake asks a peer's -- the same
+    /// description, by the same function --, the chain of each purpose
+    /// asked once OpenSSL found it valid. Its classes: a leaf the source
+    /// says revoked, refused naming the certificate by subject and serial,
+    /// who said so and its moment; a standing one, taken with its
+    /// judgement; one checked by nothing, taken with none; and one OpenSSL
+    /// refuses, which asks nothing.
+    #[test]
+    fn a_chain_verified_outside_a_handshake_is_judged_as_a_handshake_judges_it() {
+        let world = World::new();
+        let read = |minted: &crate::tls::revocation::tests::Minted| {
+            Certificate::read_pem(&minted.pem()).expect("a certificate")
+        };
+        let (root, intermediate) = (read(&world.root), read(&world.intermediate));
+        let (revoked, standing) = (read(&world.revoked), read(&world.standing));
+        let both = Verification {
+            usage: Some(ExtendedKeyUsage::ServerAndClient),
+            host: Some(HOST),
+            ..Verification::default()
+        };
+        let verified = |leaf: &Certificate, checked: &Checked| {
+            verify(
+                leaf,
+                std::slice::from_ref(&intermediate),
+                std::slice::from_ref(&root),
+                &both,
+                Authority::Project,
+                checked,
+            )
+        };
+        let source = Fake::new(None, &[crlite_key(&world, &[3])]);
+        let refused = verified(&revoked, &source.checked()).expect_err("revoked");
+        match &refused {
+            Unverified::Revoked {
+                subject,
+                serial,
+                authority,
+                as_of,
+            } => {
+                assert_eq!((subject.as_str(), serial.as_str()), ("revoked", "03"));
+                assert_eq!((*authority, *as_of), (Source::Crlite, AS_OF));
+            }
+            other => panic!("refused as revoked, not {other:?}"),
+        }
+        assert_eq!(
+            refused.to_string(),
+            "the certificate of revoked, serial 03, or one of its chain, is revoked, as \
+             Mozilla's CRLite said, as of 5 (milliseconds since 1970)"
+        );
+        let judged = verified(&standing, &source.checked()).expect("standing");
+        assert_eq!(
+            judged,
+            Some(Judgement {
+                verdict: Verdict::NotRevoked {
+                    source: Source::Crlite,
+                    as_of: AS_OF,
+                },
+                late: None,
+            })
+        );
+        // The revoked chain asked once, refused at its first purpose; the
+        // standing one once for each of its two, as a handshake describes
+        // the same chain.
+        let asked = source.asked();
+        assert_eq!(asked.len(), 3, "{asked:?}");
+        assert_eq!(asked.get(1), asked.get(2));
+        let shaken = Fake::new(None, &[]);
+        let (client, _) = world.handshake(&world.standing, shaken.checked());
+        client.expect("the handshake");
+        assert_eq!(asked.get(2), shaken.asked().first());
+        // Nothing asked of nothing, and nothing of a chain OpenSSL refuses.
+        assert_eq!(verified(&revoked, &unchecked()).expect("unchecked"), None);
+        let elsewhere = Fake::new(None, &[]);
+        let untrusted = verify(
+            &standing,
+            std::slice::from_ref(&intermediate),
+            std::slice::from_ref(&standing),
+            &both,
+            Authority::Project,
+            &elsewhere.checked(),
+        );
+        assert!(
+            matches!(untrusted, Err(Unverified::Chain(_))),
+            "{untrusted:?}"
+        );
+        assert_eq!(elsewhere.asked(), []);
+    }
+
+    /// Verifies: REQ-REVOCATION-37, REQ-REVOCATION-32. Technique:
+    /// partition. Oracle: specification.
+    ///
+    /// Whose authority the anchors are decides what a chain verified
+    /// outside a handshake is asked of, as it decides a client's: the
+    /// project's and one that may be public are asked of the source; a
+    /// cluster's own and a named private one are answered not known for
+    /// their reason, the source asked nothing -- never the public web's
+    /// lists, which name neither.
+    #[test]
+    fn whose_authority_the_anchors_are_decides_what_a_chain_is_asked_of() {
+        let world = World::new();
+        let read = |minted: &crate::tls::revocation::tests::Minted| {
+            Certificate::read_pem(&minted.pem()).expect("a certificate")
+        };
+        let (root, intermediate, standing) = (
+            read(&world.root),
+            read(&world.intermediate),
+            read(&world.standing),
+        );
+        let judged = |authority: Authority| {
+            let source = Fake::new(None, &[]);
+            let judged = verify(
+                &standing,
+                std::slice::from_ref(&intermediate),
+                std::slice::from_ref(&root),
+                &Verification::default(),
+                authority,
+                &source.checked(),
+            )
+            .expect("verified")
+            .map(|judged| judged.verdict);
+            (judged, source.asked().len())
+        };
+        let asked = Some(Verdict::NotRevoked {
+            source: Source::Crlite,
+            as_of: AS_OF,
+        });
+        assert_eq!(judged(Authority::Project), (asked, 1));
+        assert_eq!(judged(Authority::Public), (asked, 1));
+        assert_eq!(
+            judged(Authority::Cluster),
+            (
+                Some(Verdict::Unknown {
+                    reason: Reason::ClusterAuthority
+                }),
+                0
+            )
+        );
+        assert_eq!(
+            judged(Authority::Named("a world")),
+            (
+                Some(Verdict::Unknown {
+                    reason: Reason::PrivateAuthority { name: "a world" }
+                }),
+                0
+            )
+        );
+    }
+
+    /// Verifies: REQ-REVOCATION-37. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// What the one function finds of a chain is the verifier's verdict:
+    /// a chain OpenSSL found valid that could not be described is refused,
+    /// as a handshake refuses it -- nothing passes unjudged --, and one not
+    /// revoked is taken with its judgement.
+    #[test]
+    fn what_the_check_finds_of_a_chain_is_the_verifier_s_verdict() {
+        let world = World::new();
+        let leaf = Certificate::read_pem(&world.revoked.pem()).expect("a certificate");
+        let serial = || super::serial_octets(&leaf.x509);
+        let undescribed = super::verdict_of(Found::Undescribed("no key".to_owned()), serial);
+        assert!(
+            matches!(&undescribed, Err(Unverified::Unjudged(_))),
+            "{undescribed:?}"
+        );
+        assert_eq!(
+            undescribed.map_err(|refused| refused.to_string()),
+            Err("the chain could not be asked of the revocation list: no key".to_owned())
+        );
+        let revoked = || Found::Revoked {
+            subject: "revoked".to_owned(),
+            source: Source::OneCrl,
+            as_of: AS_OF,
+        };
+        assert!(matches!(
+            super::verdict_of(revoked(), serial),
+            Err(Unverified::Revoked { subject, serial, authority: Source::OneCrl, as_of })
+                if subject == "revoked" && serial == "03" && as_of == AS_OF
+        ));
+        // A serial that cannot be read keeps the refusal revocation's,
+        // with its source and moment: never OpenSSL's words of a chain.
+        let unread = super::verdict_of(revoked(), || Err(atomos_openssl::error::ErrorStack::get()));
+        let Err(refused @ Unverified::Unjudged(_)) = &unread else {
+            panic!("refused as unjudged: {unread:?}");
+        };
+        // Said whole as what happened: the list was asked, and answered.
+        let why = refused.to_string();
+        assert!(
+            why.starts_with(&format!(
+                "the certificate of revoked, or one of its chain, is revoked, as {} said, as of {} \
+                 (milliseconds since 1970), and its serial could not be read",
+                Source::OneCrl.said(),
+                AS_OF.0
+            )),
+            "{why}"
+        );
+        let judgement = Judgement {
+            verdict: Verdict::Unknown {
+                reason: Reason::NoList,
+            },
+            late: None,
+        };
+        let found = Found::Judged(Judged::Key([0; 32]), judgement);
+        assert_eq!(
+            super::verdict_of(found, serial).expect("taken"),
+            Some(judgement)
+        );
     }
 
     /// A chain the `openssl` command issued: a leaf signed over SHA-1, and
@@ -1714,14 +2063,14 @@ pub(crate) mod tests {
         let anchors = std::slice::from_ref(&root);
         let p384 = ["ec", "-pkeyopt", "ec_paramgen_curve:P-384"];
         let sha256 = issued(&p384, "-sha256", "sha256.pem");
-        verify(&sha256, &[], anchors, &when(None)).expect("verified");
+        unjudged(&sha256, &[], anchors, &when(None)).expect("verified");
         let sha1 = issued(&p384, "-sha1", "sha1.pem");
-        let said = verify(&sha1, &[], anchors, &when(None))
+        let said = unjudged(&sha1, &[], anchors, &when(None))
             .expect_err("refused")
             .to_string();
         assert!(said.contains("digest algorithm too weak"), "{said}");
         let small = issued(&["rsa:1024"], "-sha256", "small.pem");
-        let said = verify(&small, &[], anchors, &when(None))
+        let said = unjudged(&small, &[], anchors, &when(None))
             .expect_err("refused")
             .to_string();
         assert!(said.contains("key too weak"), "{said}");

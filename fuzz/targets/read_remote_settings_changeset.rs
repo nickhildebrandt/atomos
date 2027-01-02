@@ -8,7 +8,10 @@
 //! text -- ASCII, read back by the canonical reader as the object of its
 //! collection, its records sorted by their ids and its moment -- and asks
 //! each chain once. No chain is at hand, so that every signature is said
-//! unfetched and nothing is taken.
+//! unfetched and nothing is taken. Its chains are judged by no source,
+//! for the one reason of the closed list, a world the test stands up
+//! itself: the fuzzer's bytes, whose chains no list names and which never
+//! reach a chain's verification here.
 //!
 //! What is read is its moment, its signatures -- those of another mode
 //! passed over, eight at most of the one Firefox verifies --, its records
@@ -25,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
 use atomos_cryptography::content_signature::Root;
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_feeds::remote_settings::{self, ONECRL, Untaken};
 use atomos_json::Value;
 
@@ -78,6 +82,7 @@ fn exercise(data: &[u8]) {
         &root,
         None,
         SystemTime::UNIX_EPOCH,
+        &Checked::Not(Unchecked::TestAuthority),
     ) {
         Err(Untaken::Unsigned { tried, .. }) => assert_eq!(tried.0.len(), unfetched),
         Err(Untaken::NoSignature) => assert_eq!(unfetched, 0),

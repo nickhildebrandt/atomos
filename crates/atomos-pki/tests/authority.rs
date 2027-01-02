@@ -16,6 +16,7 @@ use atomos_cryptography::certificate::{
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
 use atomos_cryptography::policy::keys::KeyKind;
+use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
 use atomos_pki::authority::{Cluster, ClusterFile, Issued, PairAuthority, Root, TOKEN_BYTES};
 use atomos_pki::profile::{self, BACKDATING};
 
@@ -618,6 +619,8 @@ fn an_address_an_intermediate_s_key_signs_verifies_nowhere() {
                 at: Some(moment),
                 ..Verification::default()
             },
+            Authority::Named("the test's own world"),
+            &Checked::Not(Unchecked::TestAuthority),
         )
     };
     verified_at(None, at).expect("a name alone verifies");
@@ -1113,8 +1116,26 @@ fn a_user_s_certificate_is_the_clients_authority_s_for_a_year_named_as_the_user(
         usage: Some(ExtendedKeyUsage::Client),
         ..Verification::default()
     };
-    certificate::verify(&leaf, &[], &[clients], &client).expect("the clients' authority's");
-    assert!(certificate::verify(&leaf, &[], &[servers], &client).is_err());
+    certificate::verify(
+        &leaf,
+        &[],
+        &[clients],
+        &client,
+        Authority::Named("the test's own world"),
+        &Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect("the clients' authority's");
+    assert!(
+        certificate::verify(
+            &leaf,
+            &[],
+            &[servers],
+            &client,
+            Authority::Named("the test's own world"),
+            &Checked::Not(Unchecked::TestAuthority)
+        )
+        .is_err()
+    );
     assert_eq!(
         atomos_pki::authority::ends_of(pem.as_bytes()).expect("read"),
         since - 60 * 60 + INTERMEDIATE_DAYS * 24 * 60 * 60

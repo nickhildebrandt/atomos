@@ -20,7 +20,15 @@
 //!    -- the served certificates after the first only as candidates for
 //!    the path, a root among them no anchor, and a certificate that holds
 //!    an extension twice, or one OpenSSL cannot decode, no part of any
-//!    path;
+//!    path -- and the chain OpenSSL found valid is asked of the program's
+//!    revocation source as every chain atomos verifies is
+//!    ([`crate::tls::revocation::Checked`]; decision 0415 item 5), its root
+//!    taken as one that may be public: every certificate of it by OneCRL
+//!    and the signer's by CRLite -- as Firefox's `CSTrustDomain` asks
+//!    Mozilla's list of revoked intermediates of a signer's chain, by the
+//!    reading of its source this check's brief cites, not read again here
+//!    --; a chain revoked, or one the check cannot describe, is refused by
+//!    its own [`Unverified::Revoked`];
 //! 2. the signer's certificate is no authority's -- its `basicConstraints`
 //!    does not say `cA` (RFC 5280, 4.2.1.9) -- as Firefox's path building
 //!    holds the first certificate to an end entity's, and it names the
@@ -43,9 +51,10 @@
 //!    is said by name ([`Unverified::Unverifiable`]), never judged.
 //!
 //! Where they part from Firefox's: the signer's name is matched more
-//! strictly (3.); and the chain is not held to the revocations Firefox
-//! holds it to, those of Mozilla's list of revoked intermediates, which
-//! this check is the first step to having.
+//! strictly (3.). The list a signer's chain is judged by is the one the
+//! machine holds: a list fetched is judged by the list before it, which
+//! stays until the new one is verified, and a machine with none judges by
+//! what it has and refuses nothing for want of one (decision 0415 item 7).
 //!
 //! Which documents are whose -- the signer's name of a collection, the
 //! moment a changeset is of -- is the reader's, `atomos-feeds`'s; this
@@ -63,6 +72,7 @@ use crate::Refused;
 use crate::certificate::{self, Algorithm, Certificate, Unverifiable};
 use crate::digest::Sha2;
 use crate::key::Kind;
+use crate::tls::revocation::{Authority, Checked};
 
 /// What every content signature is taken over before its message: a domain
 /// of its own, so that no signature over other bytes is one of a document
@@ -132,6 +142,13 @@ pub enum Unverified {
     /// that does not hold, another root.
     #[error("the signer's chain does not verify to the root it must end at")]
     Untrusted(#[source] certificate::Unverified),
+    /// The chain verifies to the root, and the revocation source says a
+    /// certificate of it is revoked ([`certificate::Unverified::Revoked`]),
+    /// or it could not be described to the source, or is revoked and its
+    /// leaf's serial could not be read
+    /// ([`certificate::Unverified::Unjudged`]).
+    #[error("the signer's chain is refused by the revocation check")]
+    Revoked(#[source] certificate::Unverified),
     /// The signer's certificate is an authority's: its `basicConstraints`
     /// says `cA`.
     #[error(
@@ -204,8 +221,8 @@ impl fmt::Display for Names {
 /// Whether `signature`, base64url as autograph writes it, is a content
 /// signature of `message` by `signer`, whose certificate is the first of
 /// `chain` -- PEM, as the signature's `x5u` serves it -- and chains to
-/// `root` at `at`, in seconds since 1970: the five checks this module
-/// names, in their order.
+/// `root` at `at`, in seconds since 1970, its chain judged for revocation
+/// as `checked` says: the five checks this module names, in their order.
 ///
 /// # Errors
 ///
@@ -217,6 +234,7 @@ pub fn verify(
     signer: &str,
     root: &Root,
     at: i64,
+    checked: &Checked,
 ) -> Result<(), Unverified> {
     let served = Certificate::read_pem_chain(chain).map_err(Unverified::NoChain)?;
     let Some((leaf, above)) = served.split_first() else {
@@ -226,8 +244,20 @@ pub fn verify(
         at: Some(at),
         ..certificate::Verification::default()
     };
-    certificate::verify(leaf, above, std::slice::from_ref(&root.0), &verification)
-        .map_err(Unverified::Untrusted)?;
+    certificate::verify(
+        leaf,
+        above,
+        std::slice::from_ref(&root.0),
+        &verification,
+        Authority::Public,
+        checked,
+    )
+    .map_err(|unverified| match unverified {
+        certificate::Unverified::Chain(_) => Unverified::Untrusted(unverified),
+        certificate::Unverified::Revoked { .. } | certificate::Unverified::Unjudged(_) => {
+            Unverified::Revoked(unverified)
+        }
+    })?;
     if leaf.x509.is_authority() {
         return Err(Unverified::Authority {
             subject: leaf.subject_common_name().unwrap_or_default(),
@@ -288,11 +318,14 @@ fn signs_code(certificate: &Certificate) -> Result<Option<bool>, ErrorStack> {
 #[cfg(test)]
 mod tests {
     use super::{LENGTH, Names, PREFIX, Root, Unverified, signs_code, verify};
+    use crate::certificate;
     use crate::certificate::tests::issued_below_the_profiles as issue;
     use crate::certificate::{Algorithm, Certificate, Issuer, Request, Role, Serial, Unverifiable};
     use crate::digest::Sha2;
     use crate::key::{Kind, PrivateKey};
     use crate::public_key;
+    use crate::tls::revocation::tests::{AS_OF, OneCrlListing, unchecked};
+    use crate::tls::revocation::{Description, Roots, Source};
 
     /// Firefox's own test of content signatures: its files, as
     /// `security/manager/ssl/tests/unit/test_content_signing/` and
@@ -373,6 +406,7 @@ mod tests {
             ONECRL,
             &root,
             AT,
+            &unchecked(),
         )
         .expect("Firefox's test document, signed under its test root");
         assert!(Root::read_pem(b"no certificate").is_err());
@@ -393,6 +427,7 @@ mod tests {
                 signer,
                 &root,
                 AT,
+                &unchecked(),
             );
             assert!(verified.is_ok(), "{leaf}: {verified:?}");
         }
@@ -405,9 +440,81 @@ mod tests {
                 &firefox_chain("onecrl_ee"),
                 &shouted,
                 &root,
-                AT
+                AT,
+                &unchecked()
             )
             .is_ok()
+        );
+    }
+
+    /// Verifies: REQ-REVOCATION-37. Technique: partition. Oracle: specification.
+    /// By decision 0415 item 5, as Firefox holds a signer's chain to
+    /// Mozilla's list of revoked intermediates: once OpenSSL found the
+    /// chain valid it is asked of the program's source, once -- the
+    /// intermediate Firefox's test signer chains through, listed by OneCRL
+    /// by its issuer and serial, refuses the signature, naming the signer's
+    /// certificate by subject and serial, OneCRL and its moment; the same
+    /// chain not listed verifies; and a chain that does not verify asks
+    /// nothing.
+    #[test]
+    fn a_signer_s_chain_whose_intermediate_onecrl_lists_is_refused_naming_it() {
+        let (message, signature) = document();
+        let root = firefox_root();
+        let chain = firefox_chain("onecrl_ee");
+        let roots = Roots::read(&fixture("xpcshellTestRoot.pem")).expect("the root");
+        let described = Description::presented(&chain, &roots).expect("described");
+        let intermediate = described
+            .certificates()
+            .get(1)
+            .expect("the intermediate")
+            .issuer_serial;
+        let (listing, checked) = OneCrlListing::checked(&[intermediate]);
+        let refused =
+            verify(&message, &signature, &chain, ONECRL, &root, AT, &checked).expect_err("refused");
+        match &refused {
+            Unverified::Revoked(certificate::Unverified::Revoked {
+                subject,
+                serial,
+                authority,
+                as_of,
+            }) => {
+                assert_eq!(
+                    (subject.as_str(), serial.as_str()),
+                    ("ee", "5b1329d427fc465ebe7d221c2c168f558120b4b3")
+                );
+                assert_eq!((*authority, *as_of), (Source::OneCrl, AS_OF));
+            }
+            other => panic!("refused as revoked, not {other:?}"),
+        }
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the signer's chain is refused by the revocation check: the certificate of ee, \
+             serial 5b1329d427fc465ebe7d221c2c168f558120b4b3, or one of its chain, is revoked, as \
+             Mozilla's OneCRL said, as of 5 (milliseconds since 1970)"
+        );
+        assert_eq!(listing.asked(), 1);
+        let (unlisted, checked) = OneCrlListing::checked(&[]);
+        verify(&message, &signature, &chain, ONECRL, &root, AT, &checked)
+            .expect("not listed: taken");
+        assert_eq!(unlisted.asked(), 1);
+        let production = Root::mozilla_production().expect("root");
+        let untrusted = verify(
+            &message,
+            &signature,
+            &chain,
+            ONECRL,
+            &production,
+            AT,
+            &checked,
+        );
+        assert!(
+            matches!(untrusted, Err(Unverified::Untrusted(_))),
+            "{untrusted:?}"
+        );
+        assert_eq!(
+            unlisted.asked(),
+            1,
+            "a chain that does not verify is asked nothing"
         );
     }
 
@@ -418,6 +525,7 @@ mod tests {
         let (message, signature) = document();
         let root = firefox_root();
         let chain = firefox_chain("onecrl_ee");
+        let checked = unchecked();
         // The production root is not the test chain's.
         assert!(matches!(
             verify(
@@ -426,14 +534,15 @@ mod tests {
                 &chain,
                 ONECRL,
                 &Root::mozilla_production().expect("root"),
-                AT
+                AT,
+                &checked
             ),
             Err(Unverified::Untrusted(_))
         ));
         // Firefox's bad signature.
         let bad = "WqRXFQ7tnlVufpg7A-ZavXvWd2Zln0o4woHBy26C2rUWM4GJke4pE8ecHiXoi-7KnZXty6Pe3s4o3yAIyKDP9jUC52Ek1Gq25j_X703nP5rk5gM1qz5Fe-qCWakPPl6L";
         assert!(matches!(
-            verify(&message, bad, &chain, ONECRL, &root, AT),
+            verify(&message, bad, &chain, ONECRL, &root, AT, &checked),
             Err(Unverified::Signature)
         ));
         // A key on P-256, and an RSA key.
@@ -446,7 +555,8 @@ mod tests {
                         &firefox_chain(leaf),
                         ONECRL,
                         &root,
-                        AT
+                        AT,
+                        &checked
                     ),
                     Err(Unverified::Key)
                 ),
@@ -456,7 +566,7 @@ mod tests {
         // No intermediate.
         let alone = fixture("content_signing_onecrl_ee.pem");
         assert!(matches!(
-            verify(&message, &signature, &alone, ONECRL, &root, AT),
+            verify(&message, &signature, &alone, ONECRL, &root, AT, &checked),
             Err(Unverified::Untrusted(_))
         ));
         // Another signer's name, none, a related one, and no names at all.
@@ -475,6 +585,7 @@ mod tests {
                 signer,
                 &root,
                 AT,
+                &checked,
             );
             assert!(
                 matches!(&refused, Err(Unverified::Signer { signer: said, .. }) if said == signer),
@@ -491,7 +602,8 @@ mod tests {
                         &firefox_chain(leaf),
                         ONECRL,
                         &root,
-                        AT
+                        AT,
+                        &checked
                     ),
                     Err(Unverified::Untrusted(_))
                 ),
@@ -506,7 +618,8 @@ mod tests {
                 &chain,
                 ONECRL,
                 &root,
-                1_801_000_000 + 86_400 * 365
+                1_801_000_000 + 86_400 * 365,
+                &checked
             ),
             Err(Unverified::Untrusted(_))
         ));
@@ -522,12 +635,28 @@ mod tests {
         let (message, signature) = document();
         let served = [firefox_chain("onecrl_ee"), fixture("xpcshellTestRoot.pem")].join(&b"\n"[..]);
         let production = Root::mozilla_production().expect("the root");
-        let refused = verify(&message, &signature, &served, ONECRL, &production, AT);
+        let refused = verify(
+            &message,
+            &signature,
+            &served,
+            ONECRL,
+            &production,
+            AT,
+            &unchecked(),
+        );
         assert!(
             matches!(refused, Err(Unverified::Untrusted(_))),
             "{refused:?}"
         );
-        let verified = verify(&message, &signature, &served, ONECRL, &firefox_root(), AT);
+        let verified = verify(
+            &message,
+            &signature,
+            &served,
+            ONECRL,
+            &firefox_root(),
+            AT,
+            &unchecked(),
+        );
         assert!(verified.is_ok(), "{verified:?}");
     }
 
@@ -545,10 +674,18 @@ mod tests {
         let key = String::from_utf8(fixture("autograph-signer.pub.pem")).expect("PEM");
         let (chain, root) = own_chain("", SIGNER, &key);
         let at = FROM + 86_400;
-        let verified = verify(b"foobarbaz1234abcd", AUTOGRAPH, &chain, ONECRL, &root, at);
+        let verified = verify(
+            b"foobarbaz1234abcd",
+            AUTOGRAPH,
+            &chain,
+            ONECRL,
+            &root,
+            at,
+            &unchecked(),
+        );
         assert!(verified.is_ok(), "{verified:?}");
         assert!(matches!(
-            verify(b"", AUTOGRAPH, &chain, ONECRL, &root, at),
+            verify(b"", AUTOGRAPH, &chain, ONECRL, &root, at, &unchecked()),
             Err(Unverified::Signature)
         ));
     }
@@ -573,7 +710,7 @@ mod tests {
             b"",
         ] {
             assert!(matches!(
-                verify(other, &signature, &chain, ONECRL, &root, AT),
+                verify(other, &signature, &chain, ONECRL, &root, AT, &unchecked()),
                 Err(Unverified::Signature)
             ));
         }
@@ -585,7 +722,7 @@ mod tests {
             let flipped = crate::base64::encode_url(&flipped);
             assert!(
                 matches!(
-                    verify(&message, &flipped, &chain, ONECRL, &root, AT),
+                    verify(&message, &flipped, &chain, ONECRL, &root, AT, &unchecked()),
                     Err(Unverified::Signature)
                 ),
                 "byte {at}"
@@ -597,7 +734,7 @@ mod tests {
             nought[half * LENGTH / 2..(half + 1) * LENGTH / 2].fill(0);
             let nought = crate::base64::encode_url(&nought);
             assert!(matches!(
-                verify(&message, &nought, &chain, ONECRL, &root, AT),
+                verify(&message, &nought, &chain, ONECRL, &root, AT, &unchecked()),
                 Err(Unverified::Signature)
             ));
         }
@@ -629,7 +766,7 @@ mod tests {
             format!("{signature}\u{e9}"),
             String::new(),
         ] {
-            let refused = verify(&message, &other, &chain, ONECRL, &root, AT);
+            let refused = verify(&message, &other, &chain, ONECRL, &root, AT, &unchecked());
             assert!(
                 matches!(&refused, Err(Unverified::Encoding { length }) if *length == other.chars().count()),
                 "{other:?}: {refused:?}"
@@ -641,7 +778,15 @@ mod tests {
             b"-----BEGIN CERTIFICATE-----\nAAAA\n",
         ] {
             assert!(matches!(
-                verify(&message, &signature, nothing, ONECRL, &root, AT),
+                verify(
+                    &message,
+                    &signature,
+                    nothing,
+                    ONECRL,
+                    &root,
+                    AT,
+                    &unchecked()
+                ),
                 Err(Unverified::NoChain(_))
             ));
         }
@@ -918,7 +1063,7 @@ mod tests {
         let at = FROM + 86_400;
         let verified = |middle: &str, leaf: &str| {
             let (chain, root) = own_chain(middle, leaf, &public(&signer));
-            verify(message, &signature, &chain, ONECRL, &root, at)
+            verify(message, &signature, &chain, ONECRL, &root, at, &unchecked())
         };
         let both = format!("{END}extendedKeyUsage=codeSigning,serverAuth\n");
         for (middle, leaf) in [
@@ -975,7 +1120,7 @@ mod tests {
         // as part of no path. The chain of once each verifies.
         for (middle, leaf, taken) in [(1, 1, true), (1, 2, false), (2, 1, false)] {
             let (chain, root) = built_chain(middle, leaf, &signer, ONECRL.as_bytes());
-            let verified = verify(message, &signature, &chain, ONECRL, &root, at);
+            let verified = verify(message, &signature, &chain, ONECRL, &root, at, &unchecked());
             if taken {
                 assert!(verified.is_ok(), "{verified:?}");
             } else {
@@ -1019,6 +1164,7 @@ mod tests {
             ONECRL,
             &root,
             AT,
+            &unchecked(),
         )
         .expect_err("no name");
         assert_eq!(
@@ -1032,6 +1178,7 @@ mod tests {
             NEW_TAB,
             &root,
             AT,
+            &unchecked(),
         )
         .expect_err("another name");
         assert_eq!(
@@ -1063,6 +1210,7 @@ mod tests {
             ONECRL,
             &root,
             AT,
+            &unchecked(),
         )
         .expect_err("expired");
         assert_eq!(
@@ -1070,7 +1218,8 @@ mod tests {
             "the signer's chain does not verify to the root it must end at: certificate has \
              expired (at depth 0 of the chain)"
         );
-        let none = verify(&message, &signature, b"", ONECRL, &root, AT).expect_err("no chain");
+        let none = verify(&message, &signature, b"", ONECRL, &root, AT, &unchecked())
+            .expect_err("no chain");
         assert_eq!(
             atomos_error::said(&none),
             "the chain served beside the signature is not read as certificates in PEM: it holds \
@@ -1110,7 +1259,15 @@ mod tests {
         let (chain, root) = own_chain("", SIGNER, &beneath);
         let message = b"a changeset";
         let signature = crate::base64::encode_url(&[1; LENGTH]);
-        let refused = verify(message, &signature, &chain, ONECRL, &root, FROM + 86_400);
+        let refused = verify(
+            message,
+            &signature,
+            &chain,
+            ONECRL,
+            &root,
+            FROM + 86_400,
+            &unchecked(),
+        );
         assert!(matches!(refused, Err(Unverified::Key)), "{refused:?}");
         let signer = Certificate::read_pem_chain(&chain)
             .expect("read")
@@ -1138,8 +1295,16 @@ mod tests {
             [ONECRL.as_bytes(), b"\xc3"].concat(),
         ] {
             let (chain, root) = built_chain(1, 1, &signer, &name);
-            let refused = verify(message, &signature, &chain, ONECRL, &root, FROM + 86_400)
-                .expect_err("refused");
+            let refused = verify(
+                message,
+                &signature,
+                &chain,
+                ONECRL,
+                &root,
+                FROM + 86_400,
+                &unchecked(),
+            )
+            .expect_err("refused");
             assert!(
                 matches!(refused, Unverified::NameUnreadable(_)),
                 "{refused:?}"
@@ -1154,6 +1319,17 @@ mod tests {
             );
         }
         let (chain, root) = built_chain(1, 1, &signer, ONECRL.as_bytes());
-        assert!(verify(message, &signature, &chain, ONECRL, &root, FROM + 86_400).is_ok());
+        assert!(
+            verify(
+                message,
+                &signature,
+                &chain,
+                ONECRL,
+                &root,
+                FROM + 86_400,
+                &unchecked()
+            )
+            .is_ok()
+        );
     }
 }

@@ -298,6 +298,17 @@ longest issuer's name was 272 bytes, the longest serial 21.
    with the way out; so it never cuts a machine off from the server it
    fetches newer lists from.
 
+   **A chain verified outside a handshake** (as built 2027-01-01,
+   chainchecked, roadmap M4.343; codequality-r12 finding 3): OpenSSL's
+   chain verification has one caller,
+   `atomos_cryptography::certificate::verify`, which takes `Checked` as a
+   constructor does, with no default, and judges the chain of each
+   purpose asked, once OpenSSL found it valid, by the same function as the
+   verify callback; atomos-pki's
+   verifier and a content signature's signer chain pass it on. The list's
+   own signer is so judged by the list the machine holds, which stays
+   until the new one is verified.
+
 6. **The project's own authority, by the same call** (the enforcing point
    this record adds to 0379 item 9). The register's answers
    (47-registeranswer) compile, beside the SSH table, a table of standing

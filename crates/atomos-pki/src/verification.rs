@@ -15,8 +15,18 @@
 //! host names alone, at least one, each in the domain (never a common name
 //! taken for one, an address or a URI beside them); and a workload's leaf
 //! names its one SPIFFE ID, of the project's trust domain.
+//!
+//! The one chain verifier asks revocation as a handshake does (decision
+//! 0415 item 5): the chain OpenSSL found valid is judged as the [`Checked`]
+//! a caller hands says -- by the program's source, the anchors taken for
+//! the project's authority ([`Authority::Project`]), so that a chain to the
+//! project's root is judged by the register's standing, or by nothing for a
+//! reason of the closed list --, with no default. A server that verifies a client's
+//! certificate by it hands the `Checked` its own constructor took, so that
+//! one source judges the chain (D-20261226-2153).
 
 use atomos_cryptography::certificate::{self, Certificate, Verification};
+use atomos_cryptography::tls::revocation::{Authority, Checked, Judgement};
 
 use crate::domain::ProjectDomain;
 use crate::profile::Usage;
@@ -50,8 +60,8 @@ pub struct Expected<'a> {
 /// Why a chain is not the one expected.
 #[derive(Debug, thiserror::Error)]
 pub enum Unverified {
-    /// OpenSSL did not verify it: its signatures, times, constraints,
-    /// handshake or name.
+    /// OpenSSL did not verify it -- its signatures, times, constraints,
+    /// handshake or name --, or its revocation source says it is revoked.
     #[error(transparent)]
     Chain(#[from] certificate::Unverified),
     /// The leaf names a host outside the project domain.
@@ -88,22 +98,27 @@ pub enum Unverified {
 }
 
 /// Whether `leaf`, with `intermediates` above it, chains to one of
-/// `anchors` and to nothing else, for what `expected` says.
+/// `anchors` and to nothing else, for what `expected` says, its chain
+/// judged for revocation as `checked` says ([`certificate::verify`]): the
+/// judgement of a chain taken, none where nothing was asked.
 ///
 /// # Errors
 ///
-/// [`Unverified`] saying what is not as expected.
+/// [`Unverified`] saying what is not as expected; [`Unverified::Chain`]
+/// with [`certificate::Unverified::Revoked`] where the source says the
+/// chain is revoked.
 pub fn verify(
     leaf: &Certificate,
     intermediates: &[Certificate],
     anchors: &[Certificate],
     expected: &Expected<'_>,
-) -> Result<(), Unverified> {
+    checked: &Checked,
+) -> Result<Option<Judgement>, Unverified> {
     let host = match expected.subject {
         Subject::Host(host) => Some(host),
         Subject::Workload(_) | Subject::Any => None,
     };
-    certificate::verify(
+    let judgement = certificate::verify(
         leaf,
         intermediates,
         anchors,
@@ -112,6 +127,8 @@ pub fn verify(
             usage: Some(expected.usage.extended()),
             host,
         },
+        Authority::Project,
+        checked,
     )?;
     let hosts = leaf.dns_names().map_err(certificate::Unverified::from)?;
     if !matches!(expected.subject, Subject::Workload(_))
@@ -141,5 +158,5 @@ pub fn verify(
             });
         }
     }
-    Ok(())
+    Ok(judgement)
 }

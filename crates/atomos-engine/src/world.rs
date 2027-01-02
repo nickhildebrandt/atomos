@@ -683,6 +683,7 @@ mod tests {
 
     use atomos_cryptography::certificate::{self, Certificate, Verification};
     use atomos_cryptography::key::PrivateKey;
+    use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
     use atomos_dns::message::{TYPE_A, TYPE_NSEC, TYPE_RRSIG};
 
     use super::{
@@ -865,6 +866,8 @@ mod tests {
                 at: Some(AUTHORITY_FROM + 1),
                 ..Verification::default()
             },
+            Authority::Named("the test's own world"),
+            &Checked::Not(Unchecked::TestAuthority),
         )
         .expect("verified");
     }
@@ -911,8 +914,14 @@ mod tests {
         // Signed by the authority a test image trusts, and valid now.
         let authority =
             Certificate::read_pem(authority().expect("certified").as_bytes()).expect("it");
-        let verified =
-            certificate::verify(&certificate, &[], &[authority], &Verification::default());
+        let verified = certificate::verify(
+            &certificate,
+            &[],
+            &[authority],
+            &Verification::default(),
+            Authority::Named("the test's own world"),
+            &Checked::Not(Unchecked::TestAuthority),
+        );
         assert!(verified.is_ok(), "{verified:?}: {}", world.clock);
         // The names in the zone, each where the world places it; the address
         // needs none.

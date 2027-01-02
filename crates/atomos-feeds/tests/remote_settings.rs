@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::content_signature::{Root, Unverified};
+use atomos_cryptography::tls::revocation::{Checked, Unchecked};
 use atomos_feeds::remote_settings::{
     self, CERT_REVOCATIONS, Changeset, Collection, HEAVIEST, ONECRL, SIGNATURES, SKEW, Unmatched,
     Unread, Untaken, Why,
@@ -108,6 +109,7 @@ fn taken(
         &root,
         None,
         at(FETCHED),
+        &Checked::Not(Unchecked::TestAuthority),
     )
 }
 
@@ -245,8 +247,15 @@ fn a_signature_without_its_chain_or_with_another_is_not_taken() {
     let (_, other_x5u, other_chain) = revocations();
     let root = Root::mozilla_production().expect("the root");
     let read = || remote_settings::read(&changeset).expect("a changeset");
-    let refused =
-        remote_settings::verify(read(), &ONECRL, &BTreeMap::new(), &root, None, at(FETCHED));
+    let refused = remote_settings::verify(
+        read(),
+        &ONECRL,
+        &BTreeMap::new(),
+        &root,
+        None,
+        at(FETCHED),
+        &Checked::Not(Unchecked::TestAuthority),
+    );
     assert!(matches!(&refused, Err(Untaken::Unsigned { tried, .. })
         if tried.0.len() == 2 && tried.0.iter().all(|(said, why)| *said == x5u && matches!(why, Why::NoChain))));
     let refused = remote_settings::verify(
@@ -256,13 +265,21 @@ fn a_signature_without_its_chain_or_with_another_is_not_taken() {
         &root,
         None,
         at(FETCHED),
+        &Checked::Not(Unchecked::TestAuthority),
     );
     assert!(matches!(&refused, Err(Untaken::Unsigned { tried, .. })
         if tried.0.iter().all(|(_, why)| matches!(why, Why::Unverified(Unverified::Signature)))));
     // Judged after the signer's certificate ended (2027-01-25).
     let after = at(1_801_000_000);
-    let refused =
-        remote_settings::verify(read(), &ONECRL, &chains(&x5u, &chain), &root, None, after);
+    let refused = remote_settings::verify(
+        read(),
+        &ONECRL,
+        &chains(&x5u, &chain),
+        &root,
+        None,
+        after,
+        &Checked::Not(Unchecked::TestAuthority),
+    );
     assert!(matches!(&refused, Err(Untaken::Unsigned { tried, .. })
         if tried.0.iter().all(|(_, why)| matches!(why, Why::Unverified(Unverified::Untrusted(_))))));
     assert_ne!(x5u, other_x5u);
@@ -275,10 +292,17 @@ fn a_signature_without_its_chain_or_with_another_is_not_taken() {
         )),
         "{said}"
     );
-    let unfetched =
-        remote_settings::verify(read(), &ONECRL, &BTreeMap::new(), &root, None, at(FETCHED))
-            .expect_err("refused")
-            .to_string();
+    let unfetched = remote_settings::verify(
+        read(),
+        &ONECRL,
+        &BTreeMap::new(),
+        &root,
+        None,
+        at(FETCHED),
+        &Checked::Not(Unchecked::TestAuthority),
+    )
+    .expect_err("refused")
+    .to_string();
     assert_eq!(
         unfetched,
         format!(
@@ -305,6 +329,7 @@ fn an_older_changeset_or_one_of_the_future_is_not_taken() {
             &root,
             held,
             now,
+            &Checked::Not(Unchecked::TestAuthority),
         )
     };
     for held in [None, Some(moment), Some(moment - 1), Some(0)] {
@@ -603,6 +628,7 @@ fn each_changeset_taken_is_held_against_the_next() {
             &root,
             held,
             at(FETCHED),
+            &Checked::Not(Unchecked::TestAuthority),
         )
     };
     let first = verify(None).expect("taken with nothing held");
@@ -630,6 +656,7 @@ fn a_clock_before_1970_takes_nothing() {
         &root,
         None,
         SystemTime::UNIX_EPOCH - SKEW,
+        &Checked::Not(Unchecked::TestAuthority),
     );
     assert!(
         matches!(&refused, Err(Untaken::Unsigned { tried, .. })
@@ -668,8 +695,15 @@ fn a_signature_of_another_mode_is_passed_over() {
     .expect("written");
     let read = remote_settings::read(&other).expect("a changeset");
     let root = Root::mozilla_production().expect("the root");
-    let refused =
-        remote_settings::verify(read, &ONECRL, &BTreeMap::new(), &root, None, at(FETCHED));
+    let refused = remote_settings::verify(
+        read,
+        &ONECRL,
+        &BTreeMap::new(),
+        &root,
+        None,
+        at(FETCHED),
+        &Checked::Not(Unchecked::TestAuthority),
+    );
     assert!(matches!(refused, Err(Untaken::NoSignature)));
     assert_eq!(
         Untaken::NoSignature.to_string(),

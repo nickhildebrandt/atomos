@@ -27,6 +27,7 @@ use atomos_cryptography::certificate::{self, Certificate};
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
 use atomos_journal::message::keyring::{
     KEYRING_CREDENTIAL_GIVEN, KEYRING_CREDENTIAL_NOT_GIVEN, KEYRING_DEVICE_VAULT_LOST,
     KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_NOT_KNOWN, KEYRING_DEVICE_VAULT_NOT_MADE,
@@ -1244,6 +1245,8 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         std::slice::from_ref(intermediate),
         &[anchor],
         &certificate::Verification::default(),
+        Authority::Named("the test's own world"),
+        &Checked::Not(Unchecked::TestAuthority),
     )
     .expect("signed by the intermediate");
     assert_eq!(
@@ -1327,6 +1330,8 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         &[],
         std::slice::from_ref(&anchor),
         &certificate::Verification::default(),
+        Authority::Named("the test's own world"),
+        &Checked::Not(Unchecked::TestAuthority),
     )
     .expect("the peers' intermediate is signed by the pair's authority");
     certificate::verify(
@@ -1334,6 +1339,8 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         std::slice::from_ref(peers),
         &[anchor],
         &certificate::Verification::default(),
+        Authority::Named("the test's own world"),
+        &Checked::Not(Unchecked::TestAuthority),
     )
     .expect("the member's certificate is signed by the peers' intermediate");
     assert_eq!(

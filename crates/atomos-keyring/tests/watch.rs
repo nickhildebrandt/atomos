@@ -17,6 +17,7 @@ use std::time::{Duration, SystemTime};
 use atomos_cryptography::certificate::{self, Certificate};
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
+use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
@@ -274,6 +275,8 @@ fn a_server_s_certificate_is_issued_again_before_it_ends_and_its_units_restarted
             at: Some(i64::try_from(day).expect("in range")),
             ..certificate::Verification::default()
         },
+        Authority::Named("the test's own world"),
+        &Checked::Not(Unchecked::TestAuthority),
     )
     .expect("chaining to the root");
     let key = PrivateKey::read_pem(&second_key).expect("a key");

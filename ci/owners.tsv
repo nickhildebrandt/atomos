@@ -364,6 +364,13 @@ method	atomos_modulekit::rootfs::Rootfs::payload	crates/atomos-engine/src/base.r
 # a stolen intermediate's leaf, a chain outside the domain -- say why in
 # an expect.
 method	atomos_cryptography::certificate::issue	crates/atomos-cryptography/src/certificate/mod.rs,crates/atomos-cryptography/src/tls/admission.rs,crates/atomos-cryptography/src/tls/server.rs,crates/atomos-pki/src/profile.rs,crates/atomos-pki/tests/authority.rs,crates/atomos-pki/tests/verification.rs	where-depended	a certificate is issued by its profile, atomos_pki::profile::issue, the one caller of the one encoder (decision 0346)
+# Decision 0415 item 5: every chain atomos verifies is asked of the
+# revocation list, in a handshake and outside one alike. OpenSSL's chain
+# verification is called by atomos_cryptography::certificate::verify
+# alone, which takes how the chain is judged (Checked, no default), so that
+# no second verifier can forget the list. Its own crate's tests of the
+# binding call it unrefused.
+method	atomos_openssl::x509::X509StoreContext::verify_cert	crates/atomos-cryptography/src/certificate/mod.rs	where-depended	a chain is verified by atomos_cryptography::certificate::verify, the one verifier, which asks it of the revocation list as a handshake does (decision 0415 item 5)
 
 # The desktop's rulebook, R22.16 (decisions 0235 and 0247): a picture a
 # program must not trust -- a photo from a web page, a message, a USB

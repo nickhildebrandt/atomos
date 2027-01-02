@@ -11,12 +11,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, SystemTime};
 
-use atomos_cryptography::certificate::{Certificate as Issued, Issuer};
+use atomos_cryptography::certificate::{
+    self, Certificate as Issued, ExtendedKeyUsage, Issuer, Verification,
+};
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::revocation::{
-    Certificate, Checked, Description, Digest, Judgement, Late, Moment, Reason, Revocation, Roots,
-    Source, Verdict,
+    Authority, Certificate, Checked, Description, Digest, Judgement, Late, Moment, Reason,
+    Revocation, Roots, Source, Verdict,
 };
 use atomos_cryptography::tls::{Client, Error, Server};
 use atomos_journal::message::revocation::{
@@ -26,6 +28,7 @@ use atomos_journal::message::revocation::{
 use atomos_journal::{Recorded, Sending};
 use atomos_pki::domain::ProjectDomain;
 use atomos_pki::profile::{self, Profile, Usage};
+use atomos_pki::verification::{self, Expected, Subject};
 use atomos_syscall::fs::inotify::{self, EventFlags};
 use atomos_syscall_process::Errno;
 use proptest::prelude::*;
@@ -457,6 +460,99 @@ fn a_certificate_revoked_while_a_connection_stands_and_while_the_program_runs() 
             as_of: later
         })
     );
+}
+
+/// Verifies: REQ-REVOCATION-37. Technique: partition. Oracle: specification.
+///
+/// End to end, by decision 0415 items 5 and 6: a chain verified outside a
+/// handshake -- by atomos-cryptography's one chain verifier, and by
+/// atomos-pki's over it -- asks the machine's source as a handshake asks a
+/// peer's. A chain of the public web whose intermediate OneCRL lists is
+/// refused by both, naming the certificate, OneCRL and its moment; a chain
+/// to the project's root is judged by the register's standing, taken while
+/// the table holds every key of it and refused by both, naming the
+/// register and the table's moment, once the leaf's key is withdrawn.
+#[test]
+fn a_chain_verified_outside_a_handshake_asks_the_machine_s_source_as_one_inside() {
+    let world = World::new();
+    let read = |minted: &Minted| Issued::read_pem(&minted.pem()).expect("a certificate");
+    let (root, intermediate, leaf) = (
+        read(&world.root),
+        read(&world.intermediate),
+        read(&world.standing),
+    );
+    let domain = ProjectDomain::read(DOMAIN).expect("a domain");
+    let both = |machine: &Arc<Machine>, authority: Authority| {
+        let checked = Checked::By(Arc::clone(machine) as Arc<dyn Revocation>);
+        let verified = certificate::verify(
+            &leaf,
+            std::slice::from_ref(&intermediate),
+            std::slice::from_ref(&root),
+            &Verification {
+                usage: Some(ExtendedKeyUsage::Server),
+                host: Some(HOST),
+                ..Verification::default()
+            },
+            authority,
+            &checked,
+        );
+        let profiled = verification::verify(
+            &leaf,
+            std::slice::from_ref(&intermediate),
+            std::slice::from_ref(&root),
+            &Expected {
+                domain: &domain,
+                usage: Usage::Serving,
+                subject: Subject::Host(HOST),
+                at: None,
+            },
+            &checked,
+        );
+        (verified, profiled)
+    };
+    let refused = |verified: Result<Option<Judgement>, certificate::Unverified>| match verified {
+        Err(certificate::Unverified::Revoked {
+            subject,
+            authority,
+            as_of,
+            ..
+        }) => (subject, authority, as_of),
+        other => panic!("refused as revoked, not {other:?}"),
+    };
+    let profiled_refused =
+        |profiled: Result<Option<Judgement>, verification::Unverified>| match profiled {
+            Err(verification::Unverified::Chain(chain)) => refused(Err(chain)),
+            other => panic!("refused as revoked, not {other:?}"),
+        };
+    // The public web's: OneCRL lists the intermediate.
+    write_list(&world.place().list(), LISTED, &[&world.intermediate]);
+    let mut public = world.source(false);
+    let (verified, profiled) = both(public.renewed(), Authority::Public);
+    let listed = ("standing".to_owned(), Source::OneCrl, LISTED);
+    assert_eq!(refused(verified), listed);
+    assert_eq!(profiled_refused(profiled), listed);
+    // The project's: every key held, then the leaf's withdrawn.
+    let keys = [
+        world.root.key(),
+        world.intermediate.key(),
+        world.standing.key(),
+    ];
+    world.table(LISTED, &keys);
+    let mut project = world.source(true);
+    let standing = Some(Verdict::NotRevoked {
+        source: Source::Register,
+        as_of: LISTED,
+    });
+    let (verified, profiled) = both(project.renewed(), Authority::Project);
+    let verdict = |judged: Option<Judgement>| judged.map(|judged| judged.verdict);
+    assert_eq!(verdict(verified.expect("held")), standing);
+    assert_eq!(verdict(profiled.expect("held")), standing);
+    let later = Moment(LISTED.0 + 1);
+    world.table(later, &keys[..2]);
+    let (verified, profiled) = both(project.renewed(), Authority::Project);
+    let withdrawn = ("standing".to_owned(), Source::Register, later);
+    assert_eq!(refused(verified), withdrawn);
+    assert_eq!(profiled_refused(profiled), withdrawn);
 }
 
 /// Verifies: REQ-REVOCATION-21. Technique: state-transition. Oracle: specification.

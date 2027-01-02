@@ -67,7 +67,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::content_signature::Root;
-use atomos_cryptography::tls::revocation::Moment;
+use atomos_cryptography::tls::revocation::{Checked, Moment};
 use atomos_journal::Priority;
 use atomos_revocation::list::{self, List};
 
@@ -96,11 +96,17 @@ pub const CHAIN_MOST: u64 = 64 * 1024;
 pub const STATE: &str = "state";
 
 /// What a program's signed collections are judged by and written to: the
-/// root their signers chain to, the machine's list and the image's.
+/// root their signers chain to and how those chains are judged for
+/// revocation, the machine's list and the image's.
 pub struct Signed {
     /// The root the signers chain to; why not, where the one carried does
     /// not read.
     pub root: Result<Root, atomos_cryptography::Refused>,
+    /// How a signer's chain is judged for revocation, as every chain the
+    /// program verifies is: by the machine's source, made once in its
+    /// `main`, which judges by the list it holds until the one fetched is
+    /// taken (decision 0415 items 5 and 7).
+    pub checked: Checked,
     /// The machine's list ([`list::PATH`]).
     pub list: PathBuf,
     /// The image's list ([`list::FLOOR`]).
@@ -123,11 +129,13 @@ impl std::fmt::Debug for Signed {
 
 impl Signed {
     /// What a machine judges and writes by: the root Firefox holds
-    /// Mozilla's signers to, and the list's two places.
+    /// Mozilla's signers to, their chains judged as `checked` says, and the
+    /// list's two places.
     #[must_use]
-    pub fn of_the_machine() -> Self {
+    pub fn of_the_machine(checked: Checked) -> Self {
         Self {
             root: Root::mozilla_production(),
+            checked,
             list: PathBuf::from(list::PATH),
             floor: PathBuf::from(list::FLOOR),
             named: Box::new(str::to_owned),
@@ -713,6 +721,7 @@ impl Fetching<'_> {
             self.root,
             floor,
             self.now(),
+            &self.context.signed.checked,
         )
         .map_err(Why::Untaken)?;
         // The chain the signature verified with alone is kept: what else a

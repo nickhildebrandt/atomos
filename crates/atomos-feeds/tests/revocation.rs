@@ -16,12 +16,15 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::content_signature::Root;
 use atomos_cryptography::key::PrivateKey;
-use atomos_cryptography::tls::revocation::{Authority, Certificate, Checked, Moment, Unchecked};
+use atomos_cryptography::tls::revocation::{
+    Authority, Certificate, Checked, Description, Digest, Judgement, Moment, Reason, Revocation,
+    Unchecked, Verdict,
+};
 use atomos_feeds::data::catalogue::{self, Kind, Program, Row, Taken};
 use atomos_feeds::data::mozilla::{self, Unchained, Uncompiled};
 use atomos_feeds::data::run::{self, Context, Origin};
@@ -233,6 +236,7 @@ impl Signer {
             &self.root,
             held,
             moment(NOW),
+            &Checked::Not(Unchecked::TestAuthority),
         )
     }
 }
@@ -707,6 +711,7 @@ impl World {
             steps: atomos_feeds::data::step::of,
             signed: Signed {
                 root: Ok(self.signer.root.clone()),
+                checked: Checked::Not(Unchecked::TestAuthority),
                 list: self.directory.path().join("lists/list"),
                 floor: self.directory.path().join("floor"),
                 named: Box::new(move |address| {
@@ -976,6 +981,91 @@ fn a_forged_changeset_is_refused_and_the_list_before_stays() {
     assert_eq!(
         std::fs::read(world.set().join("cert-revocations.json")).expect("kept"),
         crlite
+    );
+}
+
+/// A source of the test's own over the machine's list as the runs write
+/// it, judging a chain by the one call (`atomos_revocation::judge`) as the
+/// machine's source judges one of the public web: the list read anew at
+/// each question, where the machine's source reads it once at its renewal.
+struct HeldList(PathBuf);
+
+impl Revocation for HeldList {
+    fn judge(&self, chain: &Description, _: SystemTime) -> Judgement {
+        let list = std::fs::read(&self.0)
+            .ok()
+            .and_then(|bytes| List::read(bytes).ok());
+        let chain = atomos_revocation::Chain::described(atomos_revocation::Anchor::Public, chain);
+        Judgement {
+            verdict: atomos_revocation::judge(list.as_ref(), None, &chain),
+            late: None,
+        }
+    }
+
+    fn standing_of(&self, _: &Digest, _: SystemTime) -> Judgement {
+        Judgement {
+            verdict: Verdict::Unknown {
+                reason: Reason::NoList,
+            },
+            late: None,
+        }
+    }
+}
+
+/// Verifies: REQ-REVOCATION-37. Technique: scenario, state-transition. Oracle: specification.
+/// By decision 0415 items 5 and 7, a signer's chain is judged by the list
+/// the machine holds, as every chain is, the list held until a new one is
+/// verified. A first run, no list held, refuses nothing for want of one
+/// and takes OneCRL's changeset, which lists the signer's own
+/// intermediate; at the next publication a changeset signed through that
+/// intermediate is refused, naming OneCRL and the held list's moment, and
+/// the list taken before stays.
+#[test]
+fn a_changeset_whose_signer_s_intermediate_the_held_onecrl_lists_is_refused() {
+    let world = World::new();
+    let bytes = filter();
+    let chain = atomos_cryptography::certificate::Certificate::read_pem_chain(&world.signer.chain)
+        .expect("the signer's chain");
+    let middle = chain.get(1).expect("its intermediate");
+    let base64 = atomos_cryptography::base64::encode;
+    let listed = before_now(100);
+    let onecrl = world.signer.signed(
+        &ONECRL,
+        listed,
+        &json!([{
+            "id": "a",
+            "last_modified": listed,
+            "issuerName": base64(&middle.issuer_der().expect("its issuer")),
+            "serialNumber": base64(&middle.serial().expect("its serial")),
+        }]),
+    );
+    let crlite = crlite_of(world.signer, before_now(2), &[("full", &bytes)]);
+    world.publish((&onecrl, &crlite), &[("full", &bytes)]);
+    let held = |now: u64| {
+        let mut context = world.context(now);
+        context.signed.checked = Checked::By(Arc::new(HeldList(
+            world.directory.path().join("lists/list"),
+        )));
+        World::ran(&["revocation"], &context)
+    };
+    let (status, said) = held(NOW);
+    assert_eq!(status, 0, "{said}");
+    let written = std::fs::read(world.directory.path().join("lists/list")).expect("a list");
+    let newer = crlite_of(world.signer, before_now(1) + 1, &[("full", &bytes)]);
+    world.at_mozilla(&mozilla::changeset(&CERT_REVOCATIONS), &newer);
+    let (status, said) = held(NOW + 13 * 3600);
+    assert_eq!(status, 0, "{said}");
+    assert!(
+        said.contains(&format!(
+            "the signer's chain is refused by the revocation check: the certificate of \
+             onecrl.content-signature.mozilla.org, serial 03, or one of its chain, is revoked, \
+             as Mozilla's OneCRL said, as of {listed} (milliseconds since 1970)"
+        )),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read(world.directory.path().join("lists/list")).expect("a list"),
+        written
     );
 }
 

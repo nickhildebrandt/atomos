@@ -49,6 +49,7 @@ use std::fmt;
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::content_signature::{self, Root, Unverified};
+use atomos_cryptography::tls::revocation::Checked;
 use atomos_json::canonical;
 use atomos_json::{Map, Value};
 
@@ -537,9 +538,10 @@ impl fmt::Display for Tried {
 
 /// `changeset` taken as `collection`'s where a signature of it verifies
 /// with its chain of `chains` -- each by its URL, PEM as the URL served it
-/// -- to `root` at `now`, its moment no older than `held`'s, the moment of
-/// the changeset held, in milliseconds since 1970, and no more than
-/// [`SKEW`] past `now`.
+/// -- to `root` at `now`, the chain judged for revocation as `checked`
+/// says (the program's source: the list it holds until this one is taken),
+/// its moment no older than `held`'s, the moment of the changeset held, in
+/// milliseconds since 1970, and no more than [`SKEW`] past `now`.
 ///
 /// # Errors
 ///
@@ -553,6 +555,7 @@ pub fn verify(
     root: &Root,
     held: Option<u64>,
     now: SystemTime,
+    checked: &Checked,
 ) -> Result<Verified, Untaken> {
     if changeset.signatures.is_empty() {
         return Err(Untaken::NoSignature);
@@ -572,6 +575,7 @@ pub fn verify(
                 collection.signer,
                 root,
                 at,
+                checked,
             ) {
                 Ok(()) => {
                     verified = Some(signature.x5u.clone());

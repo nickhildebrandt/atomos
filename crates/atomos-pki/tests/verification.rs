@@ -15,6 +15,7 @@ use atomos_cryptography::certificate::{
 };
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::policy::keys::KeyKind;
+use atomos_cryptography::tls::revocation::{Authority, Checked, Judgement, Unchecked};
 use atomos_pki::domain::{HostName, ProjectDomain};
 use atomos_pki::profile::{self, BACKDATING, DAY, Profile, Usage};
 use atomos_pki::spiffe::SpiffeId;
@@ -131,13 +132,14 @@ impl Chain {
         .expect("signed")
     }
 
-    /// `leaf` verified against the chain for `usage` and `subject`.
+    /// `leaf` verified against the chain for `usage` and `subject`, its
+    /// revocation asked of nothing: the chain's judgement, none.
     fn verified(
         &self,
         leaf: &Certificate,
         usage: Usage,
         subject: Subject<'_>,
-    ) -> Result<(), Unverified> {
+    ) -> Result<Option<Judgement>, Unverified> {
         verify(
             leaf,
             std::slice::from_ref(&self.middle),
@@ -148,6 +150,7 @@ impl Chain {
                 subject,
                 at: Some(NOW + 60),
             },
+            &Checked::Not(Unchecked::TestAuthority),
         )
     }
 }
@@ -254,6 +257,7 @@ fn a_leaf_outside_the_domain_verifies_nowhere_with_or_without_the_root_s_constra
             subject: Subject::Any,
             at: Some(NOW + 60),
         },
+        &Checked::Not(Unchecked::TestAuthority),
     )
     .expect_err("another project's");
     assert_eq!(
@@ -302,6 +306,7 @@ fn a_host_s_leaf_names_host_names_alone_never_a_common_name_an_address_or_a_uri(
                 subject,
                 at: Some(NOW + 60),
             },
+            &Checked::Not(Unchecked::TestAuthority),
         )
     };
     let named = other.signed(
@@ -365,6 +370,8 @@ fn a_uri_of_another_trust_domain_verifies_under_the_project_s_chain_for_no_verif
                 at: Some(NOW + 60),
                 ..Verification::default()
             },
+            Authority::Named("the test's own world"),
+            &Checked::Not(Unchecked::TestAuthority),
         )
     };
     let refused = held("spiffe://example.net/workload/x").expect_err("another trust domain");
@@ -587,6 +594,8 @@ fn the_matcher_and_openssl_s_constraint_agree_on_every_name_tried() {
                 at: Some(NOW + 60),
                 ..Verification::default()
             },
+            Authority::Named("the test's own world"),
+            &Checked::Not(Unchecked::TestAuthority),
         )
         .is_ok();
         assert_eq!(chain.domain.permits(name), openssl, "{name}");
@@ -737,6 +746,7 @@ fn a_leaf_whose_dns_name_or_uri_no_ia5_string_holds_is_refused_by_it() {
                 subject,
                 at: Some(NOW + 60),
             },
+            &Checked::Not(Unchecked::TestAuthority),
         )
     };
     // Each `subjectAltName` in DER, its one name: `gw\0x.office.example.com`

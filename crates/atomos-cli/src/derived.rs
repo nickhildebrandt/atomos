@@ -1005,6 +1005,7 @@ mod tests {
 
     use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
     use atomos_cryptography::policy::keys::{Home, KeyKind};
+    use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
     use atomos_output::Summary;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::project;
@@ -1626,6 +1627,8 @@ mod tests {
             &chain[1..],
             &[anchor],
             &atomos_cryptography::certificate::Verification::default(),
+            Authority::Named("the test's own world"),
+            &Checked::Not(Unchecked::TestAuthority),
         )
         .expect("the server's chain verifies to the root");
         // The policy's ninety days, sized to the monthly updates (Q-485),
