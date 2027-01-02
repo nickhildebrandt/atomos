@@ -19,13 +19,13 @@ use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 
 use crate::command_line::arguments::{
-    Administrators, Admitted, Cli, Command, Devices, InitArguments, Modules, Refusals, Report,
-    Secrets, Serving, ShellName, SshHosts, TestArguments,
+    Administrators, Admitted, Cli, Command, Devices, InitArguments, Modules, Report, Secrets,
+    Serving, ShellName, SshHosts, TestArguments,
 };
 use crate::{
-    admin, approve, assignment, brake, build, cache, derived, dns, doctor, init, install,
-    installer, journal, key, ledger, lock, machine, module, publish, reading, recipes, register,
-    restore, sarif, scan, ssh_hosts, testing, together, validate, vault,
+    admin, approve, assignment, brake, build, cache, derived, doctor, init, install, installer,
+    journal, key, ledger, lock, machine, module, publish, reading, recipes, register, restore,
+    sarif, scan, ssh_hosts, testing, together, validate, vault,
 };
 
 /// The atomos Network Manager's preview, which only a test's arguments
@@ -200,9 +200,6 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Coverage { what } => crate::coverage::command(what, output),
         Command::Protection { what } => crate::protection::command(what, output),
         Command::Doc { what } => crate::doc::command(what, output),
-        Command::Dns { what } => match what {
-            Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
-        },
         Command::Module { what } => match what {
             Modules::List => module::list(output),
             Modules::Show { name } => module::show(name, output),

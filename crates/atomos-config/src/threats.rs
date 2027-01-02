@@ -265,11 +265,12 @@ pub enum Layer {
 impl Layer {
     /// The layers in the one order the resolver asks them (decision 0089),
     /// which every reader of the protection follows -- the resolver's
-    /// configuration ([`Protection::rules`]) as `atomos dns why`: the names
-    /// never refused first, so that a feed that lists one, poisoned or by
-    /// mistake, cannot cut the machine off from what it needs; then the
-    /// names let through, which the operator vouches for; the feeds last.
-    /// The first rule that holds a name for a client decides it.
+    /// configuration ([`Protection::rules`]), and the model its written
+    /// zones are held to ([`Protection::deciding`]): the names never refused
+    /// first, so that a feed that lists one, poisoned or by mistake, cannot
+    /// cut the machine off from what it needs; then the names let through,
+    /// which the operator vouches for; the feeds last. The first rule that
+    /// holds a name for a client decides it.
     pub const ORDER: [Self; 3] = [Self::Passed, Self::Allowed, Self::Fed];
 }
 
@@ -588,8 +589,8 @@ pub fn fetched(config: &Config) -> Option<Fetched> {
         return None;
     }
     // The resolver's own list where the machine is protected, so that the
-    // fetcher, the resolver and `atomos dns why` hold one list; derived for
-    // the fetcher alone where only the firewall's lists are fetched.
+    // fetcher and the resolver hold one list; derived for the fetcher alone
+    // where only the firewall's lists are fetched.
     let passed = match protection {
         Some(protection) => protection.passed,
         None => passed(config, &feeds),

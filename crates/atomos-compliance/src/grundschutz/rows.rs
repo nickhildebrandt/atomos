@@ -360,8 +360,8 @@ pub const ROWS: &[Row] = &[
         requirement("ARCH.5.1.9", "4938a7c4-fdbb-4ca8-a33c-87d177d25f8b"),
         Standing::Implemented(Carrying {
             how: "The resolver refuses names that security threat feeds list, by response policy \
-                zones that atomos-feeds fetches, bounds and keeps; every refusal is logged and \
-                explained by atomos dns why.",
+                zones that atomos-feeds fetches, bounds and keeps; every refusal is logged in the \
+                machine's journal under the feed that lists the name.",
             decisions: &[Decision(89)],
             claims: &[Claim("dns:threats/")],
         }),

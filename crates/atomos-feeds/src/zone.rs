@@ -31,7 +31,7 @@ pub const THREATS: &str = atomos_namespace::domain!("threats");
 
 /// The zone the fetcher says each feed's kept version in, a TXT record a
 /// feed (`<feed>.versions.threats.atomos.ts13.de`), which any client of the
-/// machine may ask: what `atomos dns why` shows.
+/// machine may ask.
 pub const VERSIONS: &str = atomos_namespace::domain!("versions", "threats");
 
 /// How long a resolver may keep the zone's own records: they are read from

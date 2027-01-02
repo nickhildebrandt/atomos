@@ -4,18 +4,17 @@
 //! a provider's response policy zone and a list of addresses, as a feed's
 //! publisher serves them over the network, with the `Retry-After` it
 //! answers; and the fetcher's settings and what it kept of a feed, as its
-//! own files say them; and a resolver's answer, as `atomos dns why` reads
-//! it off the network. One target for the six, each a few lines of parsing.
+//! own files say them. One target for the five, each a few lines of
+//! parsing.
 //!
-//! The first byte says which; the rest is the text, or the answer's bytes.
-//! What reads is written again as a zone the resolver loads, which has to
-//! be one: every name in it read back as a name, every address reversed
-//! into a trigger. An answer's texts are printable, whatever its bytes.
+//! The first byte says which; the rest is the text. What reads is written
+//! again as a zone the resolver loads, which has to be one: every name in
+//! it read back as a name, every address reversed into a trigger.
 //!
 //! Checksums: none.
 
 use atomos_feeds::zone::{Action, Trigger, written};
-use atomos_feeds::{addresses, asked, kept, name, rpz, settings};
+use atomos_feeds::{addresses, kept, name, rpz, settings};
 
 /// One run: read the rest as what the first byte says it is.
 fn exercise(data: &[u8]) {
@@ -23,7 +22,7 @@ fn exercise(data: &[u8]) {
         return;
     };
     let text = std::str::from_utf8(rest).ok();
-    match (which % 6, text) {
+    match (which % 5, text) {
         (0, Some(text)) => {
             if let Ok(names) = rpz::read(text) {
                 for listed in &names {
@@ -82,21 +81,6 @@ fn exercise(data: &[u8]) {
         (4, Some(text)) => {
             if let Ok(read) = kept::read(text) {
                 assert_eq!(kept::read(&read.to_string()).ok(), Some(read));
-            }
-        }
-        (5, _) => {
-            // A message `atomos-dns`'s one reader takes, read as an answer:
-            // every text it says is printable. Which query it answers is
-            // held by atomos-dns-exchange, before it comes here.
-            if let Ok(message) = atomos_dns::message::read(rest) {
-                let answer = asked::read(&message);
-                for said in &answer.texts {
-                    assert!(
-                        said.bytes()
-                            .all(|byte| byte == b' ' || byte.is_ascii_graphic()),
-                        "{said:?}"
-                    );
-                }
             }
         }
         // Text that is no UTF-8, for a reader of text.

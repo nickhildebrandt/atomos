@@ -479,7 +479,6 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                         "admin",
                         "key",
                         "lock",
-                        "dns",
                         "cache",
                         "journal",
                         "ledger",
@@ -597,9 +596,6 @@ const UNATTENDED: &[&[&str]] = &[
     &["ssh", "add", "-p", "gw.atomos.yaml"],
     &["completion", "bash"],
     &["validate", "--settings", "machine.yaml"],
-    // Ends at the configuration, a machine of no project, before any
-    // feed is fetched.
-    &["dns", "why", "c2.example.net", "gw.atomos.yaml"],
     // Each reads the registry atomos was built with, and nothing else.
     &["module", "list"],
     &["module", "show", "zfs"],

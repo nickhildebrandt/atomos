@@ -108,8 +108,6 @@ const WRITES: &[(&str, &[Shared])] = &[
     ("atomos device unlock", &[Register, Vault, Keys]),
     ("atomos device wipe", &[Register, Vault, Keys]),
     ("atomos diff", &[]),
-    ("atomos dns", &[]),
-    ("atomos dns why", &[]),
     ("atomos doc", &[]),
     ("atomos doc show", &[]),
     ("atomos doctor", &[]),

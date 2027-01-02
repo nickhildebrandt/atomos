@@ -3810,11 +3810,9 @@ inherited from the workspace, each by the crate it is:
   `Retry-After` reads a publisher's, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal`, `atomos-error` and `atomos-version`, as every program
   of atomos does, on `atomos-terminal-text`, whose one quoted form the
-  resolver's answer is said in, on `atomos-dns`, which reads a
-  zone's answer (decision 0271), on `atomos-dns-exchange`, the one bounded
-  exchange its questions to a resolver are asked in, on
-  `atomos-unbound-control`, over which its loader tells the resolver to
-  read a zone again (decision
+  resolver's answer is said in, on `atomos-dns`, whose one type of a name
+  names each zone its loader tells the resolver to read again (decision
+  0271), on `atomos-unbound-control`, over which it tells it so (decision
   0313), on `atomos-ip-address`, whose scope table says which
   addresses and networks the internet routes and whose prefixes its
   networks are (decision 0364), on `atomos-secret`, the one reader of the
@@ -4384,10 +4382,9 @@ inherited from the workspace, each by the crate it is:
   whose `Uninterrupted` bounds each socket's wait by what is left of the
   caller's deadline (§5d rule 38), and on nothing else: one exchange with
   one server, over UDP and TCP or a stream its caller opened, which the
-  time service, the threat feeds, the dynamic DNS client and the
-  configuration's probe of a resolver ask through -- a crate above the
-  codec, so that the codec opens no socket and keeps no clock (decision
-  0271, amended 2026-12-27).
+  time service, the dynamic DNS client and the configuration's probe of a
+  resolver ask through -- a crate above the codec, so that the codec opens
+  no socket and keeps no clock (decision 0271, amended 2026-12-27).
 - `atomos-cbor` depends on nothing of this project. It reads and writes
   CBOR and does nothing else -- no input or output, no cryptography: a
   signature over what it writes is its caller's (decision 0322) -- so

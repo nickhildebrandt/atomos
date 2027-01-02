@@ -27,7 +27,6 @@ mod claiming;
 mod coverage;
 mod derived;
 mod diff;
-mod dns;
 mod doc;
 mod doctor;
 mod fetching;

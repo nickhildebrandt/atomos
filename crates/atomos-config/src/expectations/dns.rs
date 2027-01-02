@@ -350,8 +350,9 @@ fn asking(config: &Config) -> Vec<Expectation> {
 /// was fetched from the world, checked, kept and read by the resolver. Broken
 /// by an answer of the resolver's own for the canary, which it gives before
 /// any zone of a policy's. Each feed's kept version said in the versions'
-/// zone, which `atomos dns why` asks. And each name the project's
-/// `allowances` lets through for a client of the machine, in its zone.
+/// zone, which any client of the machine may ask. And each name the
+/// project's `allowances` lets through for a client of the machine, in its
+/// zone.
 fn threats(config: &Config) -> Vec<Expectation> {
     // A machine with a `dns` block is protected by the project's feeds of
     // names and addresses: where the project takes none, nothing is refused.
@@ -519,8 +520,8 @@ fn refused(config: &Config, feed: atomos_feeds::feed::Feed) -> Expectation {
 }
 
 /// That the resolver says `feed`'s kept version, since when and how many
-/// entries, as a TXT record of the versions' zone: what `atomos dns why`
-/// shows. Broken by an answer of the resolver's own for the name.
+/// entries, as a TXT record of the versions' zone. Broken by an answer of
+/// the resolver's own for the name.
 fn version(feed: atomos_feeds::feed::Feed) -> Expectation {
     let name = feed.version();
     Expectation {

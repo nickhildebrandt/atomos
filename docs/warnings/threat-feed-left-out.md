@@ -36,11 +36,11 @@ The protection is narrow by design: security lists, which atomos
 recommends -- any other category is to be opt-in and never recommended
 (Q-569) --; every version held to bounds before it replaces the last, a
 version withdrawn rather than kept past belief, and the names atomos needs
-never refused. A name it
-refuses wrongly is let through by an allowance, for the clients that need
-it, with the reason — the project's `allowances`, the one place a name is
-let through. `atomos dns why <name>` says which feed refuses a name and the
-lines that let it through.
+never refused. A name it refuses wrongly is let through by an allowance,
+for the clients that need it, with the reason — the project's
+`allowances`, the one place a name is let through. The machine's journal
+says which feed refuses a name: each refusal is logged under the feed's
+word.
 
 ## What to do
 

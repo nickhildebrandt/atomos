@@ -156,12 +156,6 @@ atomos diff
     --baseline <PATH>  required
     --json
 
-atomos dns
-
-atomos dns why
-    <NAME>
-    [CONFIG]
-
 atomos doc
 
 atomos doc show

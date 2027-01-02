@@ -414,8 +414,8 @@ fn the_rules_are_the_passes_then_the_allowances_then_the_feeds_each_in_its_order
 
 /// Verifies: decision 0089. Technique: example. Oracle: specification.
 /// A protected machine's fetcher is told the names never refused that its
-/// resolver passes and `atomos dns why` reads: one list, the protection's,
-/// not a second derivation beside it.
+/// resolver passes: one list, the protection's, not a second derivation
+/// beside it.
 #[test]
 fn the_fetcher_and_the_resolver_hold_one_list_of_names_never_refused() {
     let config = gw_of(&club_with(

@@ -2,9 +2,9 @@
 
 //! The lists a machine that serves or forwards for a network fetches from
 //! the internet (decisions 0089 and 0092) -- the threat feeds, and DB-IP's
-//! database of countries -- as a library its program runs, the build
+//! database of countries -- as a library its program runs, and the build
 //! writes the program's settings, the resolver's static zones and the
-//! firewall's sets with, and `atomos dns why` explains a block by.
+//! firewall's sets with.
 //!
 //! - [`feed`]: the closed catalogue of feeds -- who publishes each, what it
 //!   lists, under which terms, which use of a project's those allow, and how
@@ -34,9 +34,6 @@
 //!   [`conntrack`], which asks the kernel's tracker and reads its answer by
 //!   `atomos_netlink::conntrack`;
 //!   [`reloading`]: one run of the resolver's loader.
-//! - [`asked`]: a question put to a resolver, and its answer read -- what
-//!   `atomos dns why` asks the machine and the resolvers it asks upstream
-//!   with; the reader pure and fuzzed.
 //! - [`data`]: a program's data between its versions (decision 0428) --
 //!   the browser's filter lists and lists of dangerous sites, each a row of
 //!   the catalogue with its licence, fetched by a project's router and
@@ -48,7 +45,6 @@
 #![forbid(unsafe_code)]
 
 pub mod addresses;
-pub mod asked;
 pub mod collection;
 pub mod command_line;
 pub mod conntrack;

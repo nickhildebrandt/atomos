@@ -107,7 +107,6 @@ pub const NOUNS: &[&str] = &[
     "cache",
     "installer",
     "journal",
-    "dns",
     "brake",
     "backup",
     "coverage",
@@ -130,10 +129,6 @@ pub const VERBS: &[Verb] = &[
     },
     Verb {
         word: "verify",
-        changes: false,
-    },
-    Verb {
-        word: "why",
         changes: false,
     },
     Verb {
@@ -1778,6 +1773,31 @@ mod tests {
     /// The book's text.
     fn book() -> String {
         std::fs::read_to_string(BOOK).expect("docs/cli/standard.md is readable")
+    }
+
+    /// Verifies: CLI-003, decision 0082.
+    #[test]
+    fn a_noun_the_tree_holds_is_a_command_and_a_word_it_does_not_is_unknown() {
+        // Technique: partition -- a noun of the closed list the tree holds,
+        // `vault`, and a word of no list, `dns`, whose command left the tree
+        // (D-20261227-0747). Oracle: specification: the grammar takes the
+        // noun, and refuses the other word as clap refuses any unknown one,
+        // before anything is read, never translated into another command.
+        let grammar = crate::command_line::command();
+        assert!(NOUNS.contains(&"vault") && !NOUNS.contains(&"dns"));
+        let taken = grammar
+            .clone()
+            .try_get_matches_from(["atomos", "vault", "--help"])
+            .expect_err("its help");
+        assert_eq!(taken.kind(), clap::error::ErrorKind::DisplayHelp);
+        let refused = grammar
+            .try_get_matches_from(["atomos", "dns", "why", "c2.example.net"])
+            .expect_err("no command");
+        assert_eq!(refused.kind(), clap::error::ErrorKind::InvalidSubcommand);
+        assert_eq!(
+            refused.get(clap::error::ContextKind::InvalidSubcommand),
+            Some(&clap::error::ContextValue::String("dns".to_owned()))
+        );
     }
 
     /// Verifies: CLI-002, CLI-003, CLI-004, CLI-010, CLI-020, CLI-021, CLI-035.

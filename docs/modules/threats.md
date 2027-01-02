@@ -64,9 +64,7 @@ What the build writes for it:
   -- in `/run/atomos-feeds`, its runtime directory, kept until the machine
   stops and its group's to take a request away (below). Feeds are asked over IPv4 only: IPv6 is off
   as a stack in every atomos image, so a publisher's IPv6 address is never
-  tried. `atomos dns why` likewise asks the machine's resolver and its
-  upstream resolvers, which are IPv4 addresses (`dns.upstream`), from an
-  IPv4 socket alone.
+  tried.
 - **The loader**, `atomos-feeds-load.service`, started by
   `atomos-feeds-load.path` while the request `/run/atomos-feeds/changed`
   is there: a user systemd makes up for it, in Unbound's group and the
@@ -110,10 +108,9 @@ What the build writes for it:
   the clear ([unbound](unbound.md#response-policy-zones), rootleak).
   The order of the three layers is stated once, in the protection itself
   (`atomos_config::threats::Layer::ORDER`): the resolver's fragment is
-  written in it, and `atomos dns why` reads its verdict from the same rules,
-  the first that holds a name for a client deciding it -- so the two never
-  disagree. The versions' zone opens the feeds' layer, before every feed,
-  so that no feed's list refuses what the machine says of its feeds.
+  written in it: the first rule that holds a name for a client decides it.
+  The versions' zone opens the feeds' layer, before every feed, so that no
+  feed's list refuses what the machine says of its feeds.
 - **Debian's OpenSSL** (`libssl3t64`), which the program is linked against,
   and **Debian's certificates** (`ca-certificates`), which it checks the
   feeds' servers against.
@@ -252,8 +249,7 @@ threats:
 - **Where it goes.** atomos writes the zone (`collection.threats.atomos.ts13.de`,
   after the catalogue's) -- the names exactly, the addresses and networks
   in answers -- and the firewall's set `blocked.collection` of the IPv4
-  addresses and networks, on a machine that forwards. `atomos dns why`
-  names the collection by its id and its API root.
+  addresses and networks, on a machine that forwards.
 - **One collection a project.** Its zone, its set and its claims are the
   collection's; an organisation composes what its machines enforce on its
   server (an OpenCTI collection is a filter, a MISP one a selection).
@@ -376,7 +372,7 @@ $ dig +short TXT feodo.versions.threats.atomos.ts13.de
 ```
 
 Since when it lists what it lists, in seconds since 1970, and how many
-entries -- none where it was withdrawn. `atomos dns why` asks it.
+entries -- none where it was withdrawn.
 
 ### The names never refused
 
@@ -721,8 +717,8 @@ needs `/var/lib/atomos-feeds/* r` beside what it allows.
   recursion available, as a name that does not exist is: the two cannot be
   told apart from the answer alone. A refusal by name (URLhaus, ThreatFox,
   a canary) is NXDOMAIN with authority and recursion said unavailable
-  (`rpz-signal-nxdomain-ra`). `atomos dns why` asks a public resolver beside
-  the machine to tell them apart, and the journal says it either way.
+  (`rpz-signal-nxdomain-ra`). The machine's journal tells them apart: it
+  logs each refusal under the feed's word.
 
 ## Example
 

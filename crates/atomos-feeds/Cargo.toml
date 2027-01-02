@@ -32,11 +32,9 @@ atomos-arguments = { workspace = true }
 # decision 0074); and Mozilla's content signature over a Remote Settings
 # changeset, with the root Firefox holds it to (roadmap M4.270).
 atomos-cryptography = { workspace = true }
-# DNS's wire format, read and written once (decision 0271): the question a
-# resolver is asked and its answer.
+# A DNS name, read once (decision 0271): the zones the resolver is told to
+# read again.
 atomos-dns = { workspace = true }
-# One bounded exchange with one resolver, the answer held to the question.
-atomos-dns-exchange = { workspace = true }
 atomos-error = { workspace = true }
 # A Remote Settings record's SHA-256, written in lowercase hexadecimal, read
 # and compared with what an attachment's bytes hash to.

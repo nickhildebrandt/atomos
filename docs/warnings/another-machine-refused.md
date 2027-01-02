@@ -8,10 +8,10 @@ file is mended.
 ## What it says
 
 A command about one machine of a project -- `validate`, `build`, `publish`,
-`install`, `restore`, `journal verify`, `protection show`, `coverage show`,
-`dns why` or `scan` naming that machine, or naming machines of a project --
-reads every file of the project, as what a machine is told of the others is
-part of it.
+`install`, `restore`, `journal verify`, `protection show`, `coverage show`
+or `scan` naming that machine, or naming machines of a project -- reads
+every file of the project, as what a machine is told of the others is part
+of it.
 Another machine's file is refused, and the machine the command is about is
 told nothing that file says: the refusal is said whole, each of its
 diagnostics as an error says it, its line shown with every value masked

@@ -110,7 +110,6 @@ const ATOMOS: Standard = Standard {
         "cache",
         "installer",
         "journal",
-        "dns",
         "brake",
         "backup",
         "coverage",

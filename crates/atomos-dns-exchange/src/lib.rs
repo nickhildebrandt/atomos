@@ -8,7 +8,7 @@
 //!   server so that the kernel hands it nobody else's datagrams; an answer
 //!   the server cut short (TC, RFC 1035 section 4.1.1) is asked again over
 //!   TCP, as RFC 7766 section 5 asks of every client -- the time service's
-//!   addresses of its servers, the threat feeds' questions.
+//!   addresses of its servers.
 //! - [`ask_over_tcp`]: over TCP alone -- the configuration's probe of a
 //!   resolver, which asks whether it answers over TCP at all.
 //! - [`ask_on`]: over a stream its caller opened and bounded -- DNS over

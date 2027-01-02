@@ -36,7 +36,6 @@ cli-gap-041	CLI-022 atomos admin remove	Q-422	until: 2027-01-31	row: M3.41	the p
 cli-gap-044	CLI-022 atomos approve	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-045	CLI-022 atomos brake show	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-046	CLI-022 atomos build	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
-cli-gap-047	CLI-022 atomos dns why	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-048	CLI-022 atomos install	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-049	CLI-022 atomos installer write	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
 cli-gap-050	CLI-022 atomos journal verify	Q-422	until: 2027-01-31	row: M3.41	the project as a positional (`[CONFIG]`, `approve --config`): `-p/--project`, found upward from the working directory
@@ -107,8 +106,6 @@ cli-gap-139	CLI-070 atomos cache	Q-501	until: 2027-01-31	row: M14.15	its line in
 cli-gap-140	CLI-070 atomos cache clean	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-142	CLI-070 atomos cache keep	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-143	CLI-070 atomos cache show	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
-cli-gap-144	CLI-070 atomos dns	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
-cli-gap-145	CLI-070 atomos dns why	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-146	CLI-070 atomos doctor	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-147	CLI-070 atomos init	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users
 cli-gap-148	CLI-070 atomos install	Q-501	until: 2027-01-31	row: M14.15	its line in `--help` is not one line of at most 72 columns, capitalised, without a full stop: the help rewritten for users

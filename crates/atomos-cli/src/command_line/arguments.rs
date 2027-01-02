@@ -637,14 +637,6 @@ pub enum Command {
         what: Docs,
     },
 
-    /// Ask what a machine's resolver refuses as a DNS threat, and why
-    /// (decision 0089).
-    Dns {
-        /// What to ask.
-        #[command(subcommand)]
-        what: Refusals,
-    },
-
     /// The modules atomos builds images from, and what each needs
     ///
     /// Each with what it needs on its machine and in its project, and what
@@ -804,39 +796,6 @@ pub struct ProtectionShowArguments {
     /// again for each; every machine of the project where none is.
     #[arg(short, long = "machine", value_name = "NAME")]
     pub machines: Vec<String>,
-}
-
-/// What can be asked of a machine's DNS threat protection.
-#[derive(Debug, Subcommand)]
-pub enum Refusals {
-    /// Say why a machine refuses a name, or would, and give the lines that
-    /// let it through.
-    ///
-    /// A name the machine never refuses -- its domain, what it serves or
-    /// reaches -- is said with why; so is one the project's `allowances`
-    /// lets through, with its reason and for whom. Otherwise the machine's
-    /// resolver is asked the name now, at its address on a network it
-    /// serves, with the version of each feed it keeps; a resolver it asks
-    /// upstream is asked the name too, and is sent it, for the answer
-    /// without the feeds; and Feodo Tracker's list is fetched, to say which
-    /// of that answer's addresses it lists. A name a feed lists by name is
-    /// answered NXDOMAIN with authority and without recursion; an answer
-    /// refused for an address in it is NXDOMAIN with recursion, as a name
-    /// that does not exist is, and the upstream answer tells them apart. The
-    /// machine's journal line that shows each refusal is always said. Where
-    /// the machine refuses the name, or might, the lines that let it through
-    /// follow the summary, to go into the project's `allowances`. The
-    /// `atomos` command is not on the machine: this is asked where its
-    /// configuration is.
-    Why {
-        /// The name: `files.vendor.example.net`.
-        name: String,
-
-        /// The project, its directory, or one of its machines -- by its file,
-        /// or in the project's directory by its name; the project in the
-        /// working directory where none is named.
-        config: Option<PathBuf>,
-    },
 }
 
 /// What can be done off the machine with what a project wrote: a

@@ -2231,7 +2231,6 @@ dependencies = [
  "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
- "atomos-dns-exchange",
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-http",

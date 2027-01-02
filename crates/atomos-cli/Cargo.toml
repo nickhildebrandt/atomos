@@ -195,10 +195,6 @@ atomos-error = { workspace = true }
 # the disk it goes through: the one FAT implementation's editor, which PID 1
 # repairs the volume with too (D-20261223-0355).
 atomos-fat = { workspace = true }
-# `atomos dns why`: the feeds a machine fetches, fetched now as its fetcher
-# fetches them, read by its readers, and a name as they read one (decision
-# 0089).
-atomos-feeds = { workspace = true }
 # A count with its noun in its plural, by the one message type (§5d rule
 # 54, the coordinator's R9-2).
 atomos-gettext = { workspace = true }
@@ -214,10 +210,9 @@ atomos-hexadecimal = { workspace = true }
 atomos-http-agent = { workspace = true }
 # The proxy the build machine's environment names, read as the clients the
 # fetch scheduler makes take it (the owner's decision: atomos uses a proxy
-# it is given and hosts none); the client `atomos dns why` fetches Feodo
-# Tracker with, of atomos-feeds' policy; and the client `atomos scan`'s
-# tests fetch the feeds with from the publisher they stand up, trusting that
-# publisher alone.
+# it is given and hosts none); and the client `atomos scan`'s tests fetch
+# the feeds with from the publisher they stand up, trusting that publisher
+# alone.
 atomos-https = { workspace = true }
 # Where `atomos test` finds QEMU and its firmware, and what it does to a
 # machine's hypervisor to disturb it (Q-187): its cables, its reset button
@@ -458,6 +453,11 @@ atomos-cyclonedx = { workspace = true }
 # its first build: the one data the bench operates it by (roadmap M15.116),
 # and the office's settings files, which the bench's office-test writes too.
 atomos-example-operation = { workspace = true }
+# The feeds a machine fetches, named by the catalogue's type, as the test
+# world hands them to a machine under test; and DB-IP's countries and the
+# month of them an image carries, read as the fetcher reads them (decision
+# 0089).
+atomos-feeds = { workspace = true }
 # The gates of the desktop's start suites with their noise model, the
 # host-load guard among it, and the readers of the compositor's and the
 # kernel's records they take (roadmap M22.32, measurement 0380); and the

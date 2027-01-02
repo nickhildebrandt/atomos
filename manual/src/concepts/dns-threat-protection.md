@@ -100,77 +100,33 @@ A list can be wrong about a name your organisation needs. The project's
 `allowances`, in `atomos.project.yaml`, lets a name through on every
 machine of the project, or on the machines it names, with every name
 below it, for every client or for the clients of named networks, and
-always with a reason somebody can read later. It is written once, in the project's file, as the networks it names
-are the project's. `atomos dns why <name> <machine file>` tells you whether
-a list refuses a name and prints the lines to let it through.
+always with a reason somebody can read later. It is written once, in the
+project's file, as the networks it names are the project's. An allowance
+is an entry of `allowances` with the `name`, the reason in your own words
+as `because`, and, to narrow it, the `networks` whose clients it is for
+and the `machines` it holds on.
 
-## Asking why a name is refused
+## Finding out why a name is refused
 
-`atomos dns why` runs where the configuration is, not on the machine: the
-`atomos` command is not installed there. It reads the configuration as
-`atomos validate` reads it, and asks about every machine the configuration
-names, one after another. It reads the name as a list's reader reads one,
-in lower case and without a final dot, and refuses, with the reason, a text
-that no list could hold: `localhost`, which is one label, or an address.
-
-It goes through these questions in order, and stops at the first that
-settles the answer:
-
-1. **Does the machine fetch any list?** A machine that asks no resolver
-   upstream refuses nothing as a threat, because it fetches no list. Nor
-   does one whose project's `threats` takes no list of names, which is said
-   with the line that says so.
-2. **Is it a name the machine never refuses?** Its domain, a name it
-   serves or reaches, each list's own host and where it takes its updates
-   and its time from are said with what each is. So is every name below
-   one of them.
-3. **Does an allowance let it through?** A name that the project's
-   `allowances` lets through for every client, or a name below it, is said
-   with the allowance's reason and the line of the project's file it is
-   written on. An allowance for the clients of some networks only is said
-   too, and the machine is still asked, for everybody else.
-4. **What does the machine answer?** Its resolver is asked the name as a
-   client asks it: over DNS, at its address on each network it serves,
-   until one answers. Then it is asked for the version of each list it
-   keeps -- since when it has had it, and how many entries it holds -- as a
-   TXT record of `<feed>.versions.threats.atomos.ts13.de`. The machine
-   answers the clients of the networks it serves alone: a computer that is
-   not one of them is answered REFUSED, and is told so.
-5. **What does the internet answer?** A resolver the machine asks upstream
-   is asked the name too, in the order the configuration names them, for
-   the answer without the lists. To ask, it is sent the name in the clear,
-   as every DNS question is.
-6. **Does Feodo Tracker list an address of that answer?** Feodo Tracker's
-   list is fetched now, by the same client and reader the machine's
-   `atomos-feeds` uses, and the addresses of the upstream answer that it
-   lists are said. A list fetched with an abuse.ch key is not fetched here,
-   as the key is in the vault.
-
-### Two kinds of refusal
+The machine's journal records each refusal under the list's word, `rpz:
+applied [<feed>] ...`, with the name that was asked: on the machine,
+`journalctl --unit=unbound.service --grep '<name>'` shows the refusals of
+a name and the list that made each.
 
 A name a list names (URLhaus, ThreatFox) is answered NXDOMAIN, with
 authority, and with recursion said to be unavailable. An answer refused
 because of an address in it (Feodo Tracker) is answered NXDOMAIN with
 recursion said to be available -- the way a name that does not exist is
-answered. Only the upstream answer, which holds the address, tells these
-two apart, and this is why `atomos dns why` asks it.
+answered. An address refusal cannot be told from a name that does not
+exist by the answer alone; the journal line can, as it names the list.
 
-The machine's journal records each refusal under the list's word, `rpz:
-applied [<feed>] ...`, and `atomos dns why` always names the command that
-shows the refusals of the name on the machine,
-`journalctl --unit=unbound.service --grep '<name>'`. Where the machine
-cannot be asked, that journal line is the only record of a refusal.
+Any client of a network the machine serves may ask which version of each
+list the machine keeps -- since when it has had it, and how many entries it
+holds -- as a TXT record of `<feed>.versions.threats.atomos.ts13.de`. A
+list withdrawn holds no entries: the machine refuses nothing by it.
 
-### The lines that let it through
-
-Where the machine refuses the name, or might, the lines that let it
-through follow the summary, on standard output as they are. They go into
-the project's `allowances`, the one place a name is let through, with the
-reason in your own words. They let it through on the machine asked about
-alone; delete their `machines` line to let it through on every machine of
-the project. The networks the machine serves follow as a comment, to let
-the name through for their clients alone. `atomos dns why` exits with 0 wherever it could
-answer, and with 1 where the name or the configuration cannot be read.
+A name a list refuses wrongly is let through by an allowance in the
+project's file ([letting a name through](#letting-a-name-through)).
 
 ## Where DNS filtering does not help
 
@@ -194,17 +150,16 @@ look up a name.
 
 Some organisations want more than security lists: advertising, tracking,
 adult content or gambling blocked, say. That is a decision about people,
-not about threats. atomos has one model of categories for the resolver
-and the firewall's sets alike: the security categories --
-malware, command and control, phishing, botnets -- recommended, and every
-other category opt-in, taken only where a project writes it and never
-recommended, with the same safeguards against blocking too much: failing
-open, never the updates or atomos's own names, `atomos dns why`, and
-allowances. Today the catalogue holds the security lists alone; the
-categories are planned. In Germany, a technical measure
-that can monitor employees' behaviour needs the works council's agreement
-(§87(1) no. 6 BetrVG), so a company that turns such a category on for its
-staff asks its works council first.
+not about threats. atomos has one model of categories for the resolver and
+the firewall's sets alike: the security categories -- malware, command and
+control, phishing, botnets -- recommended, and every other category
+opt-in, taken only where a project writes it and never recommended, with
+the same safeguards against blocking too much: failing open, never the
+updates or atomos's own names, and allowances. Today the catalogue holds
+the security lists alone; the categories are planned. In Germany, a
+technical measure that can monitor employees' behaviour needs the works
+council's agreement (§87(1) no. 6 BetrVG), so a company that turns such a
+category on for its staff asks its works council first.
 
 ## The browser's lists
 

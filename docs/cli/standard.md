@@ -291,7 +291,7 @@ test holds `atomos`'s verbs to the rows that name `atomos`.
 | `list` | no | The members of a collection, one row each | -- | `ls`, `get`, `enumerate` | `atomos`, `archive`, `scanner`, `drive` | `list_<kind>s` |
 | `show` | no | One thing in full; a secret only with `--reveal` | -- | `get`, `describe`, `info`, `cat`, `display` | `atomos`, `metadata`, `pdf`, `weather` | `get_<kind>` |
 | `verify` | no | Hold an existing thing to what it must be: it decrypts, its signature and digests hold, a drive passes its own self-test | -- | `check`, `test`, `validate` | `atomos`, `archive`, `pdf`, `drive` | `:verify` |
-| `why` | no | Explain a decision atomos made, from its inputs | -- | `explain` | `atomos` | -- |
+| `why` | no | Explain a decision atomos made, from its inputs | -- | `explain` | `cargo xtask` | -- |
 | `create` | yes | Make a thing that does not exist; refused where it does | `delete` | `new`, `make`, `generate` | `atomos`, `archive`, `qr` | `create_<kind>` |
 | `delete` | yes | Destroy a thing and what belongs to it | `create` | `rm`, `destroy`, `erase`, `purge` | `atomos` | `delete_<kind>` |
 | `set` | yes | Give named fields of a thing their value, the rest left; a keyed value made or replaced | `unset` | `edit`, `modify`, `put`, `change` | `atomos`, `metadata` | `update_<kind>` |
@@ -456,7 +456,6 @@ generated from the API (M6.19) one mechanical step.
 | `cache` | What atomos keeps between builds | Q-422 |
 | `installer` | The medium that installs a machine | decision 0133 |
 | `journal` | A machine's journal shipped off it | Q-501 |
-| `dns` | The resolver's decisions | Q-501 |
 | `brake` | The velocity brake's ledger | Q-501 |
 | `backup` | A machine's backups on its hub | Q-501 |
 | `coverage` | How much of the surface a project declares its own tests reach (`reach` in its place in the ruled tree) | decision 0277 §9 |
@@ -755,7 +754,7 @@ lists above hold is marked built, and what it names is said there.
 | `self` | This tool | `install list delete verify export import` | This installation of atomos on a foreign system | D-20261225-0919 | 05-hoststore, 06-hostmachine, 06-hostoffline |
 | `brake` leaves | -- | -- | `ledger list` for its records, `status security` for what it holds now | D-20261229-2331 | 03-treemerges |
 | `journal` leaves | -- | -- | `ledger verify` | D-20261229-2331 | 03-sealer |
-| `dns` leaves | -- | -- | No command explains (D-20261227-2120-2); `dns why` goes | D-20261227-0747 | 03-treemerges |
+| `dns` leaves | -- | -- | No command explains (D-20261227-2120-2); `dns why` is gone | D-20261227-0747 | built (dnswhyout) |
 
 No noun `folder`: the drive service's command is `drive`
 (D-20261229-2306-2), and every disk is `disk`. No noun `plane` and no
@@ -862,7 +861,9 @@ and `join`/`forget` (CLI-014); `start` is answered by `cancel` (a timer) and
 
 `scan` and `test` are top-level words whose acts no noun's verb repeats
 (CLI-180): a scanner's page is `scanner read`, a disk's health `disk
-verify`. `why` leaves with `dns why`.
+verify`. `why` left `atomos` with `dns why`; `cargo xtask layout why`
+keeps it until `cargo xtask layout` leaves (roadmap M3.251), and the row
+with it.
 
 **The ordered pair `<NAME> <VALUE>`** is `preference set`'s
 (05-preferencenoun): `<NAME>` the preference by its name
@@ -1020,7 +1021,7 @@ name is "a word atomos does not know", never guessed.
 | --- | --- | --- | --- | --- | --- |
 | CLI-045 | MUST | C | Every outcome a person reads -- of a check, a run of checks or a step -- is a word of the one vocabulary (`atomos_output::Outcome`, `Concluded`, `StepOutcome`) with the meaning the table at the end of this page states; a format's own words are mapped onto it where they are read, by one total `match` each, and a word the mark alone does not say is written beside it (`- vault:sealed: not built: ...`). | decision 0028; decision 0277 §6; the clarity review, round 1 (S-6) | construction (C): the types and their total matches, which hold the maps named above -- a word written by hand outside them is held by review and the tests alone; run (P): `atomos-output`'s and `atomos-cli`'s tests; the table by `cargo xtask validate generated outcomes` |
 | CLI-046 | MUST | C | One word, one sense: a word said of a check, a run and a step means one thing (`failed`: what rests on it does not hold), and no word of the vocabulary is a word of the status's verdicts; the scan's rating nobody gave is `not rated`. | decision 0028; decision 0302; the clarity review, round 6 (T6) | run (P): `atomos-output`'s `every_word_a_person_reads_names_one_sense_and_no_verdict`, `atomos-scan`'s rating test |
-| CLI-047 | MUST | C | A step that asked another and got nothing it could use, while the command goes on without it and says so in its answer, ends `no answer after` its time, in the colour of a warning; `failed` and the colour of a failure stand only where the command fails with the step. | the clarity review, round 6 (O12); CONTRIBUTING §6b as amended 2026-12-28 | construction (C): `Route::ask`; run (P): `atomos-output`'s and `atomos dns why`'s tests |
+| CLI-047 | MUST | C | A step that asked another and got nothing it could use, while the command goes on without it and says so in its answer, ends `no answer after` its time, in the colour of a warning; `failed` and the colour of a failure stand only where the command fails with the step. | the clarity review, round 6 (O12); CONTRIBUTING §6b as amended 2026-12-28 | construction (C): `Route::ask`; run (P): `atomos-output`'s tests |
 | CLI-048 | MUST | C | A state another program says is shown in what it means, as its documentation defines it, its own word beside it (`(systemd: failed)`, `(ZFS: DEGRADED)`); a word the list does not name is said as a word atomos does not know, never guessed. | the clarity review, rounds 1 (S-3) and 12 (X5) | construction (C): `atomos_catalogue::runtime::Meant`, made by `States::of` and `results::Meanings::of`, a state's `meaning` a field every state has; run (P): its tests against systemd's and OpenZFS's documentation |
 
 ### C.8 Help and the manual

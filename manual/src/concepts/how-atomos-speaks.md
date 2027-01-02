@@ -49,8 +49,7 @@ Then it walks the route:
 - **A step that asked and got no answer says so in its place**, `no
   answer after` its time, in the colour of a warning rather than of a
   failure: the command goes on without what it asked for, and its answer
-  says what it lacks. `atomos dns why` asks the machine's resolver this
-  way, and answers from what it has when the machine cannot be reached.
+  says what it lacks.
 
 A step is named by what it does, in plain words, such as *Check schema and
 coherence*. A command that checks things on a running machine, such as

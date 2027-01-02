@@ -398,22 +398,6 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
-        "atomos dns",
-        &[Example {
-            does: "Say why the machine's resolver answers a name as it does.",
-            line: "atomos dns why www.example.com first-image.atomos.yaml",
-            runs: Runs::Elsewhere(REACHES),
-        }],
-    ),
-    (
-        "atomos dns why",
-        &[Example {
-            does: "Say why the machine's resolver answers a name as it does.",
-            line: "atomos dns why www.example.com first-image.atomos.yaml",
-            runs: Runs::Elsewhere(REACHES),
-        }],
-    ),
-    (
         "atomos doc",
         &[Example {
             does: "Write the project's release document's model, as canonical JSON.",
