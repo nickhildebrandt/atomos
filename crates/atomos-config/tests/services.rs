@@ -10,7 +10,7 @@ mod common;
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
+use atomos_config::expectations::{Argv, Breaker, Check, Level, Stopped, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::protocols::{Assignment, CATALOGUE, Family, Judgement, Spoken};
 use atomos_config::schema::Config;
@@ -2382,11 +2382,7 @@ fn its_credentials_are_claimed_where_its_program_reads_them() {
     assert_eq!(
         delivered.check,
         Check::CommandSucceeds {
-            argv: vec![
-                "test".to_owned(),
-                "-s".to_owned(),
-                "/run/credentials/tunnel.service/auth-key".to_owned()
-            ]
+            argv: Argv::new(["test", "-s", "/run/credentials/tunnel.service/auth-key"])
         }
     );
     assert_eq!(
@@ -2399,7 +2395,7 @@ fn its_credentials_are_claimed_where_its_program_reads_them() {
     assert_eq!(
         claim(&claims, "services:after_the_keyring/tunnel").check,
         Check::CommandOutputContains {
-            argv: [
+            argv: Argv::new([
                 "timeout",
                 "5",
                 "systemctl",
@@ -2407,9 +2403,7 @@ fn its_credentials_are_claimed_where_its_program_reads_them() {
                 "--property=After",
                 "--value",
                 "tunnel.service",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "atomos-keyring.service".to_owned()
         }
     );
@@ -2472,12 +2466,7 @@ fn its_grants_and_state_are_claimed_on_the_running_machine() {
     assert_eq!(
         claim(&claims, "services:root/tunnel").check,
         Check::CommandOutputContains {
-            argv: vec![
-                "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=User".to_owned(),
-                "tunnel.service".to_owned()
-            ],
+            argv: Argv::new(["systemctl", "show", "--property=User", "tunnel.service"]),
             needle: "User=root\n".to_owned()
         }
     );
