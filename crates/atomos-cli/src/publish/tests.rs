@@ -456,7 +456,7 @@ fn hardware_at(
     .expect("the machine's lines");
     assert_eq!(read.had(), minimum.capabilities, "the capabilities written");
     atomos_hardware::inventory::Inventory {
-        memory: minimum.memory.max(minimum.boot),
+        judged_memory: minimum.memory.max(minimum.boot),
         cores: minimum.cores,
         secure_boot: atomos_hardware::sysfs::SecureBoot::Absent,
         disks: minimum

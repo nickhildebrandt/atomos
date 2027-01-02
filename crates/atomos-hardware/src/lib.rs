@@ -75,6 +75,11 @@
 //! - [`free`]: the memory a machine has free now, its control group's room
 //!   among it, which `atomos test` sizes how many machines it boots at once
 //!   by;
+//! - [`usage`]: what the machine's memory holds now, in parts that add up
+//!   to all of it -- reserved at the start, in use by the programs, the
+//!   graphics and the system, the cache the system gives back, free --
+//!   which the System Monitor shows, with the memory [`installed`], the
+//!   figure on the box, and the ZFS cache's ([`zfs`]);
 //! - [`taken`]: what a virtual machine's host took from it over a span --
 //!   its processors' steal, and the time none of them was accounted --
 //!   which the test daemon says first in every failed answer.
@@ -113,6 +118,7 @@ pub mod graphics;
 pub mod headroom;
 pub mod hwmon;
 pub mod hypervisor;
+pub mod installed;
 pub mod inventory;
 pub mod judged;
 pub mod level;
@@ -129,7 +135,9 @@ pub mod sysfs;
 pub mod taken;
 pub mod throttling;
 pub mod transport;
+pub mod usage;
 pub mod vulnerability;
+pub mod zfs;
 
 /// The finding atomos Setup ends on, nothing written, where a disk the
 /// settings name holds anything -- an atomos installation, this machine's

@@ -14,7 +14,7 @@ use atomos_uefi_variables::Variables;
 use super::{Field, Kind, LARGEST, Parts, SYSTEM};
 use crate::cpuid::Identity;
 use crate::inventory::{
-    BLOCKS, TPMS, Unread, bytes, entries, escaped, linked, malformed, parsed, said, text, trimmed,
+    BLOCKS, TPMS, Unread, entries, escaped, linked, malformed, parsed, said, text, trimmed,
     unescaped,
 };
 use crate::smbios::{self, Size};
@@ -300,33 +300,11 @@ fn processors(root: &Path, processor: &Identity, found: &mut Found) -> Result<()
 /// Each memory module, as the firmware's Memory Devices describe them: a
 /// slot with none in it is no part.
 fn memory(root: &Path, found: &mut Found) -> Result<(), Unread> {
-    let at = root.join("sys/firmware/dmi/entries");
-    // The firmware's tables are the kernel's own; their entries are the
-    // module dmi-sysfs's, which a kernel may not have loaded: modules not
-    // read, not gone.
-    if !at.is_dir() && root.join("sys/firmware/dmi/tables").is_dir() {
-        return Err(Unread::File {
-            path: at,
-            source: std::io::ErrorKind::NotFound.into(),
-        });
-    }
-    for name in entries(&at, true)? {
-        if !name.to_str().is_some_and(|name| name.starts_with("17-")) {
-            continue;
-        }
-        let raw_at = at.join(&name).join("raw");
-        let device = match bytes(&raw_at) {
-            Ok(None) => continue,
-            Ok(Some(raw)) => smbios::read(&raw).map_err(|source| Unread::MemoryDevice {
-                path: raw_at.clone(),
-                source,
-            }),
-            Err(error) => Err(error),
-        };
+    for smbios::Entry { name, raw, device } in smbios::devices(root)? {
         if matches!(&device, Ok(device) if matches!(device.size, Size::Empty)) {
             continue;
         }
-        found.part(&raw_at, Kind::Memory, name.as_encoded_bytes(), || {
+        found.part(&raw, Kind::Memory, name.as_encoded_bytes(), || {
             let device = device?;
             let size = match device.size {
                 Size::Bytes(bytes) => Some(bytes.to_string().into()),

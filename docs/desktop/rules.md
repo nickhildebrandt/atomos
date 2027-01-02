@@ -5806,6 +5806,27 @@ meets it by the library's components (decision 0393).)*
   | --- | --- | --- | --- | --- |
   | [0453](../decisions/0453-find-in-a-text-held-in-chunks-by-regex-automata-s-lazy-dfa.md); M22.770 | in force | functional.correctness | major | test: property, partition, boundary, fault-injection; analysis: the fuzz targets' stage, the budget absolute-find-first-match of a literal's first match (measurement 0427), an expression's measured in decision 0453 |
 
+- **R23.21 Pressure first** (the owner's clarity round r12, item 4;
+  D-20261226-1736; the block monitormemory, 2027-01-01). Where an app
+  shows how much of a device is in use and its model carries the runtime
+  catalogue's verdict on the device's pressure, the verdict leads, as
+  Activity Monitor leads with its Memory Pressure: it is drawn first,
+  above the device's bar or graph, with the catalogue entry's sentence
+  beside it -- which says that pressure is not how much is in use --, and
+  the figures follow it. The verdict and its sentence are the
+  catalogue's, carried by the model from the one entry, never worded
+  again by the view. Where the model holds no verdict yet -- no time
+  between two readings --, nothing stands in its place; a verdict the
+  catalogue says is not known is said as not known, never as no pressure.
+  The System Monitor's Resources page draws the memory's
+  (`Resources::pressure`, the catalogue's `memory-pressure`) above the
+  Memory and Swap graph once the page is ported to the library (M22.542);
+  its GTK view gains no widget for it.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.828 | in force; not met until M22.542 | interaction | minor | test: scenario |
+
 ## What this page adds to CONTRIBUTING
 
 | Rule | Extends | What it adds |
@@ -5840,5 +5861,5 @@ meets it by the library's components (decision 0393).)*
 | R22.64 | §11d | an app's open files held below the session's programs', and what the compositor passes held to what its clients read, per holder (1,024) and with the shell's roles' part apart (the bus's with M22.108), so that no app stops the session's programs passing descriptors (`ETOOMANYREFS`, measurement 0497); ten holders at once fill the apps' part, app against app until M22.313 and M22.3 |
 | R22.65-R22.87 | §3, §7, §12, §14 | the compositor undumpable on the image's own environment, its renderer said, no shader cache on disk and the software rasteriser only where it draws in software, a client and a part of the shell that do not answer, direct scanout, the input method's newest state, the event loop's contract, a client's dispatch bounded; the session's start and end, held work asked about, unseen apps frozen, every valid desktop entry started; every protocol error tested |
 | R22.89 | §12 | logind's `LockedHint` read by no part of atomos: "locked" has one producer, the compositor's lock (D-20261230-1224-2) |
-| R23.1-R23.20 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them; the one folding |
+| R23.1-R23.21 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them; the one folding |
 | R24.1-R24.63 | §6b, §8 | the apps' own features: Files' converting window and disk usage, Disks, the Camera, the Sound Recorder, the players, the Document Viewer, System Settings' About |

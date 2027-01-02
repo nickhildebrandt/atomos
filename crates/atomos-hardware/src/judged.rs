@@ -894,7 +894,7 @@ mod tests {
 
     fn machine() -> Inventory {
         Inventory {
-            memory: 8 * GIB,
+            judged_memory: 8 * GIB,
             cores: 8,
             capabilities: known(&[
                 Capability::MicroarchitectureLevel,
@@ -941,7 +941,7 @@ mod tests {
             "{text}"
         );
         let starved = Inventory {
-            memory: GIB,
+            judged_memory: GIB,
             ..machine()
         };
         let judgement = judged(&requirements(), Some(&TAKEN), &starved);
@@ -1076,7 +1076,7 @@ mod tests {
              running system has no driver for, so its network sockets do not come up"
         );
         let mut both = machine();
-        both.memory = GIB;
+        both.judged_memory = GIB;
         let judgement =
             judged(&requirements(), Some(&image), &both).with_named_sockets(&named, &image);
         assert_eq!(
@@ -1148,7 +1148,7 @@ mod tests {
     #[test]
     fn a_machine_below_the_minimum_is_refused_with_every_shortfall_said() {
         let short = Inventory {
-            memory: GIB + 1,
+            judged_memory: GIB + 1,
             cores: 1,
             capabilities: known(&[Capability::MicroarchitectureLevel]),
             secure_boot: SecureBoot::Absent,
@@ -1303,7 +1303,7 @@ mod tests {
     #[test]
     fn a_machine_below_the_recommended_alone_is_warned_not_refused() {
         let modest = Inventory {
-            memory: 3 * GIB,
+            judged_memory: 3 * GIB,
             cores: 2,
             capabilities: known(&[Capability::MicroarchitectureLevel, Capability::Tpm2]),
             ..machine()
@@ -1636,8 +1636,8 @@ mod tests {
             cores in 1_u32..16,
             extra in 0_u64..1 << 30,
         ) {
-            let base = Inventory { memory, cores, ..machine() };
-            let more = Inventory { memory: memory + extra, cores: cores + 1, ..machine() };
+            let base = Inventory { judged_memory: memory, cores, ..machine() };
+            let more = Inventory { judged_memory: memory + extra, cores: cores + 1, ..machine() };
             let before = judged(&requirements(), Some(&TAKEN), &base).shortfalls.len();
             let after = judged(&requirements(), Some(&TAKEN), &more).shortfalls.len();
             prop_assert!(after <= before);

@@ -9,11 +9,22 @@
 //!
 //! What upstream computes otherwise, and why:
 //!
-//! - **Memory in use is the total less what is available** (`MemAvailable`,
-//!   the kernel's own estimate, as `free(1)` counts), and the cache beside
-//!   it is the buffers, the page cache and the kernel's reclaimable caches
-//!   (`free(1)`'s buff/cache): upstream's issues #222 and #231 found its
-//!   figures matching no other tool's.
+//! - **Memory is said in parts that add up to all of it**
+//!   ([`atomos_hardware::usage::breakdown::Breakdown`]): the memory installed and what
+//!   the system can use of it, what the firmware, the graphics and the
+//!   kernel keep at the start, in use -- the total less what is available
+//!   (`MemAvailable`, the kernel's own estimate, as `free(1)` counts it),
+//!   the ZFS cache's part above its least given back --, the cache the
+//!   system gives back (`MemAvailable` less `MemFree`) and the free.
+//!   Upstream's figures matched no other tool's (issues #222 and #231), and
+//!   its cache -- buffers, the page cache and the reclaimable caches,
+//!   `free(1)`'s buff/cache -- overlapped the memory in use: in use, cache
+//!   and free summed to 0.97 % more than the total on a build machine
+//!   (2026-12-27).
+//! - **The memory's pressure is judged beside it**, by the runtime
+//!   catalogue's `memory-pressure` over the time between two points: how
+//!   long every task waited for memory, which says a shortage where the
+//!   parts say only how the memory is used.
 //! - **A rate is the bytes over the time the kernel says passed** between
 //!   two samples ([`crate::proc::uptime`]), not over the interval a timer
 //!   was set to, which a busy machine stretches (#225, #201).
@@ -28,10 +39,15 @@
 //!   graphs have no gap from the time another page was (#372).
 
 use std::collections::VecDeque;
+use std::time::Duration;
+
+use atomos_catalogue::runtime::Judged;
+use atomos_catalogue::runtime::evaluate::memory_pressure;
+use atomos_hardware::usage::Memory;
+use atomos_hardware::usage::breakdown::Breakdown;
 
 use crate::proc::cpu::Ticks;
 use crate::proc::diskstats::SECTOR;
-use crate::proc::meminfo::Memory;
 use crate::ratio::{fraction, real};
 use crate::sample::Sample;
 
@@ -85,7 +101,7 @@ impl Series {
     }
 }
 
-/// How much of something is in use, in bytes.
+/// How much of the swap is in use, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Usage {
     /// In use.
@@ -165,6 +181,7 @@ pub struct Resources {
     reading: Series,
     writing: Series,
     now: Option<Memory>,
+    pressure: Option<Judged>,
     totals: Option<Totals>,
 }
 
@@ -182,6 +199,7 @@ impl Resources {
             reading: Series::new(points),
             writing: Series::new(points),
             now: None,
+            pressure: None,
             totals: None,
         }
     }
@@ -222,16 +240,26 @@ impl Resources {
             }
         }
         let memory = current.memory;
-        self.memory.push(fraction(used(&memory), memory.total));
+        let breakdown = memory.breakdown();
+        self.memory
+            .push(fraction(breakdown.in_use(), breakdown.usable));
+        let swap = memory.readings.account;
         self.swap.push(fraction(
-            memory.swap_total.saturating_sub(memory.swap_free),
-            memory.swap_total,
+            swap.swap_total.saturating_sub(swap.swap_free),
+            swap.swap_total,
         ));
-        let seconds = current
+        let passed = current
             .uptime
             .centiseconds
             .saturating_sub(previous.uptime.centiseconds);
-        let seconds = real(seconds) / 100.0;
+        let stalled = previous
+            .memory
+            .stalled
+            .zip(memory.stalled)
+            .map(|(before, now)| now.full.saturating_sub(before.full));
+        self.pressure = (passed > 0)
+            .then(|| memory_pressure(stalled, Duration::from_millis(passed.saturating_mul(10))));
+        let seconds = real(passed) / 100.0;
         let totals = totals_of(current);
         let before = totals_of(previous);
         let rate = |now: u64, then: u64| {
@@ -291,34 +319,32 @@ impl Resources {
         &self.writing
     }
 
-    /// The memory in use now, and all there is.
+    /// The memory now, in its parts: installed and usable, in use by each,
+    /// the cache given back and the free.
     #[must_use]
-    pub fn memory_now(&self) -> Option<Usage> {
-        self.now.map(|memory| Usage {
-            used: used(&memory),
-            total: memory.total,
-        })
+    pub fn memory_now(&self) -> Option<Breakdown> {
+        self.now.map(|memory| memory.breakdown())
     }
 
     /// The swap in use now, and all there is.
     #[must_use]
     pub fn swap_now(&self) -> Option<Usage> {
-        self.now.map(|memory| Usage {
-            used: memory.swap_total.saturating_sub(memory.swap_free),
-            total: memory.swap_total,
+        self.now.map(|memory| {
+            let account = memory.readings.account;
+            Usage {
+                used: account.swap_total.saturating_sub(account.swap_free),
+                total: account.swap_total,
+            }
         })
     }
 
-    /// The memory the caches hold now, which the kernel gives back when
-    /// programs need it.
+    /// The memory's pressure over the last graph's period, as the runtime
+    /// catalogue judges it (`memory-pressure`): its verdict, and its
+    /// sentence -- that the measure is of a shortage, not of how much is in
+    /// use. None before a period passed.
     #[must_use]
-    pub fn cache_now(&self) -> Option<u64> {
-        self.now.map(|memory| {
-            memory
-                .buffers
-                .saturating_add(memory.cached)
-                .saturating_add(memory.reclaimable)
-        })
+    pub const fn pressure(&self) -> Option<&Judged> {
+        self.pressure.as_ref()
     }
 
     /// The bytes since boot.
@@ -326,11 +352,6 @@ impl Resources {
     pub const fn totals(&self) -> Option<Totals> {
         self.totals
     }
-}
-
-/// The memory in use: all less what is available.
-const fn used(memory: &Memory) -> u64 {
-    memory.total.saturating_sub(memory.available)
 }
 
 /// A processor's load between two readings: its busy time over its whole.
@@ -377,10 +398,16 @@ pub fn ceiling(max: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Resources, Series, Totals, Usage, ceiling, is_due, logarithmic, stacked};
+    use std::time::Duration;
+
+    use atomos_catalogue::runtime::evaluate::memory_pressure;
+    use atomos_hardware::usage::Stalled;
+    use atomos_hardware::usage::account::Account;
+    use atomos_hardware::usage::breakdown::Readings;
+
+    use super::{Memory, Resources, Series, Totals, Usage, ceiling, is_due, logarithmic, stacked};
     use crate::proc::cpu::{Cpus, Ticks};
     use crate::proc::diskstats::Disk;
-    use crate::proc::meminfo::Memory;
     use crate::proc::net_dev::Interface;
     use crate::proc::uptime::Uptime;
     use crate::sample::Sample;
@@ -399,14 +426,26 @@ mod tests {
                     .collect(),
                 boot: 0,
             },
+            // Every task waited for memory `bytes` microseconds since the
+            // start.
             memory: Memory {
-                total: 1000,
-                available: 250,
-                buffers: 10,
-                cached: 20,
-                reclaimable: 30,
-                swap_total: 200,
-                swap_free: 150,
+                readings: Readings {
+                    account: Account {
+                        total: 1000,
+                        free: 100,
+                        available: 250,
+                        file_lists: 100,
+                        kernel_reclaimable: 30,
+                        kernel_own: 200,
+                        swap_total: 200,
+                        swap_free: 150,
+                    },
+                    ..Readings::default()
+                },
+                stalled: Some(Stalled {
+                    some: Duration::from_micros(bytes * 2),
+                    full: Duration::from_micros(bytes),
+                }),
             },
             interfaces: vec![Interface {
                 name: "eth0".to_owned(),
@@ -489,6 +528,7 @@ mod tests {
     fn a_record_adds_a_point_to_every_graph() {
         let mut resources = Resources::new(60);
         assert_eq!(resources.memory_now(), None);
+        assert_eq!(resources.pressure(), None);
         assert_eq!(resources.totals(), None);
         let first = sample(1000, [100, 500], 512_000);
         let second = sample(1200, [150, 700], 1_024_000);
@@ -501,12 +541,22 @@ mod tests {
         assert_eq!(resources.sent().latest(), Some(512_000.0));
         assert_eq!(resources.reading().latest(), Some(256_000.0));
         assert_eq!(resources.writing().latest(), Some(512_000.0));
+        // In use, the cache given back and the free add up to the usable.
+        let memory = resources.memory_now().expect("a reading");
         assert_eq!(
-            resources.memory_now(),
-            Some(Usage {
-                used: 750,
-                total: 1000
-            })
+            (memory.in_use(), memory.cache, memory.free, memory.usable),
+            (750, 150, 100, 1000)
+        );
+        // Every task waited 0.512 s of the 2 s between the two: the
+        // samples' own stall and uptime apart.
+        let full = |sample: &Sample| sample.memory.stalled.expect("stalls").full;
+        let waited = full(&second).saturating_sub(full(&first));
+        let between =
+            Duration::from_millis((second.uptime.centiseconds - first.uptime.centiseconds) * 10);
+        assert_eq!((waited.as_micros(), between.as_millis()), (512_000, 2_000));
+        assert_eq!(
+            resources.pressure(),
+            Some(&memory_pressure(Some(waited), between))
         );
         assert_eq!(
             resources.swap_now(),
@@ -515,7 +565,6 @@ mod tests {
                 total: 200
             })
         );
-        assert_eq!(resources.cache_now(), Some(60));
         assert_eq!(
             resources.totals(),
             Some(Totals {
@@ -534,6 +583,8 @@ mod tests {
         resources.record(&first, &first);
         assert_eq!(resources.received().latest(), Some(0.0));
         assert_eq!(resources.cpus()[0].latest(), Some(0.0));
+        // No time, no pressure judged.
+        assert_eq!(resources.pressure(), None);
         let mut fewer = sample(1100, [120, 520], 512_000);
         fewer.cpus.each.pop();
         resources.record(&first, &fewer);
@@ -543,6 +594,14 @@ mod tests {
         again.cpus.each.pop();
         resources.record(&fewer, &again);
         assert_eq!(resources.cpus()[0].values(), [0.2]);
+        // A kernel that keeps no stalls: the pressure is not known, said so,
+        // over the second between the two.
+        again.memory.stalled = None;
+        resources.record(&fewer, &again);
+        let between =
+            Duration::from_millis((again.uptime.centiseconds - fewer.uptime.centiseconds) * 10);
+        assert_eq!(between.as_millis(), 1_000);
+        assert_eq!(resources.pressure(), Some(&memory_pressure(None, between)));
     }
 
     #[test]

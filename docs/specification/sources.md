@@ -2725,6 +2725,7 @@ entered by the block that adds it.
 | M3.383 | - | in force | REQ-LOGIN-178, REQ-LOGIN-179 |
 | M22.665 | - | in force | REQ-PERIPHERAL-133 |
 | M22.770 | - | in force | R23.19 |
+| M22.828 | - | in force | R23.21 |
 | M22.775 | - | in force | REQ-LOGIN-171 |
 | M24.63 | amended 2026-12-30 | in force | REQ-SYSCALL-121, REQ-SYSCALL-122, REQ-SYSCALL-123, REQ-SYSCALL-124, REQ-SYSCALL-125, REQ-SYSCALL-128 |
 | M24.99 | - | in force | REQ-BUILD-773 |

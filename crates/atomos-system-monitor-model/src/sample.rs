@@ -14,7 +14,6 @@ use crate::proc::cpu::Cpus;
 use crate::proc::diskstats::Disk;
 use crate::proc::io::Io;
 use crate::proc::maps::Map;
-use crate::proc::meminfo::Memory;
 use crate::proc::net_dev::Interface;
 use crate::proc::stat::Stat;
 use crate::proc::uptime::Uptime;
@@ -28,8 +27,8 @@ pub struct Sample {
     pub uptime: Uptime,
     /// The processors' times.
     pub cpus: Cpus,
-    /// Memory and swap.
-    pub memory: Memory,
+    /// Memory and swap, and how long the tasks waited for memory.
+    pub memory: atomos_hardware::usage::Memory,
     /// The physical network interfaces, in the order of their names.
     pub interfaces: Vec<Interface>,
     /// The whole disks, in the order of their names.
@@ -51,6 +50,10 @@ pub struct ProcessSample {
     pub uid: u32,
     /// Its address space, its virtual memory, in bytes.
     pub virtual_size: u64,
+    /// Its anonymous and shared memory, its resident anonymous pages and
+    /// shared memory (`atomos_peer::status::private`), in bytes; nought for
+    /// a kernel's thread.
+    pub private: u64,
     /// Its resident memory, in bytes.
     pub resident: u64,
     /// Of that, what is shared, in bytes.

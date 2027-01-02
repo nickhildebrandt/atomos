@@ -179,8 +179,8 @@ pictures:
     caption: "Each graph keeps the colours of its lines in the dark style, and the legends below the graphs turn light."
   - id: system-monitor-all-graphs
     source: crates/atomos-system-monitor/tests/golden/tall/resources.png
-    alt: "The Resources page in a tall window: the CPU, Memory and Swap, Network and Disk graphs, each line drawn over the right half, with legends below."
-    caption: "The newest values are at the right; Network and Disk give the rate each second and, in grey, the totals since the computer started."
+    alt: "The Resources page in a tall window: the CPU, Memory and Swap, Network and Disk graphs, each line over the right half, the legends below down to Network's."
+    caption: "The newest values are at the right; Network gives the rate each second and, in grey, the totals since the computer started, as Disk does below it."
   - id: system-monitor-stacked
     source: crates/atomos-system-monitor/tests/golden/resources/stacked.png
     alt: "The Resources page with the CPU graph drawn as a stacked area chart: the four processors' shares as bands of red, orange, yellow and green."

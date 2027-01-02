@@ -7,7 +7,7 @@
 //!
 //! | Dimension | Read from | Why there |
 //! | --- | --- | --- |
-//! | Memory | `/sys/devices/system/memory`: the blocks online, times the block's size | What the firmware hands the operating system, as a virtual machine's memory is given and a machine's installed memory is: `MemTotal` of `/proc/meminfo` is that less what the kernel keeps for itself, so a machine with exactly the memory an image was measured in would read short of it. A block partly populated -- at the end of a machine's memory, where blocks are two gibibytes past 64 GiB -- counts whole, and a balloon a hypervisor inflated takes nothing off: both read more, never less |
+//! | Memory, as it is judged | `/sys/devices/system/memory`: the blocks online, times the block's size ([`judged_memory`]) | What the firmware hands the operating system, as a virtual machine's memory is given: `MemTotal` of `/proc/meminfo` is that less what the kernel keeps for itself, so a machine with exactly the memory an image was measured in would read short of it. A block partly populated -- at the end of a machine's memory, where blocks are two gibibytes past 64 GiB -- counts whole, and a balloon a hypervisor inflated takes nothing off: both read more, never less, which is right against an image's minimum and wrong as the figure a person reads as the machine's memory -- 258 GiB on a machine of 256. The rows a person reads say the memory installed instead ([`crate::installed::Said`]) |
 //! | Processors | `/sys/devices/system/cpu/online` | The logical processors the scheduler runs on |
 //! | The processor's capabilities | the CPUID instruction ([`crate::cpuid`]) | The processor's own answer, which needs no file of the kernel's |
 //! | Virtualisation | `/sys/class/misc/kvm` | The kernel registers `/dev/kvm` only where VT-x or AMD-V is there and the firmware left it on |
@@ -71,7 +71,7 @@ use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_quantity_notation::{Memory, Notation, Rounding, Stored};
+use atomos_quantity_notation::{Notation, Rounding, Stored};
 use atomos_syscall_process::bounded;
 use atomos_uefi_identifiers::Variable;
 use atomos_uefi_variables::Variables;
@@ -126,8 +126,11 @@ pub(crate) const LARGEST_FILE: u64 = 64 << 10;
 /// What a machine has.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Inventory {
-    /// The memory the firmware hands the operating system, in bytes.
-    pub memory: u64,
+    /// The memory the firmware hands the operating system, in bytes, as a
+    /// machine is judged against an image's minimum ([`judged_memory`]):
+    /// never the figure a person reads as the machine's memory, which is
+    /// the memory installed ([`crate::installed`]).
+    pub judged_memory: u64,
     /// The logical processors online.
     pub cores: u32,
     /// What the processor and the platform can do: every capability, each
@@ -164,7 +167,7 @@ pub struct Inventory {
 impl Default for Inventory {
     fn default() -> Self {
         Self {
-            memory: 0,
+            judged_memory: 0,
             cores: 0,
             capabilities: Capability::ALL
                 .into_iter()
@@ -306,7 +309,7 @@ impl Inventory {
         let mut text = format!(
             "memory {}\ncores {}\ncapabilities {}\ncapabilities-not-known {}\nsecure-boot {}\n\
              flaws {flaws}\nmemory-encryption {memory_encryption}\nkernel-sme {kernel_sme}\n",
-            self.memory,
+            self.judged_memory,
             self.cores,
             listed(had.collect()),
             listed(not_known.collect()),
@@ -344,8 +347,8 @@ impl Inventory {
         let mut disks: Vec<u64> = self.disks.iter().map(|disk| disk.bytes).collect();
         disks.sort_unstable_by(|one, another| another.cmp(one));
         crate::requirements::Level {
-            boot: self.memory,
-            memory: self.memory,
+            boot: self.judged_memory,
+            memory: self.judged_memory,
             cores: self.cores,
             capabilities: self.had(),
             disks,
@@ -363,10 +366,15 @@ impl Inventory {
     /// Its rows as a summary shows them, a dimension a row, in the order of
     /// [`Requirements::rows`](crate::requirements::Requirements::rows), then
     /// Secure Boot's state, the processor's flaws and whether it encrypts
-    /// memory: what it has rounded
-    /// down, never past it, and each capability not known with why.
+    /// memory: what it has rounded down, never past it, and each
+    /// capability not known with why. Its memory is the memory `memory`
+    /// says, as a person reads the machine's -- installed, or what the
+    /// system can use where that is not known ([`crate::installed::said`])
+    /// --, written as every page writes it
+    /// ([`crate::installed::Said::written`], to the nearest), and not known
+    /// where neither was read; never the blocks' sum it is judged by.
     #[must_use]
-    pub fn rows(&self) -> Vec<[String; 2]> {
+    pub fn rows(&self, memory: Option<crate::installed::Said>) -> Vec<[String; 2]> {
         let or_none = |listed: Vec<String>| {
             if listed.is_empty() {
                 "none".to_owned()
@@ -389,7 +397,10 @@ impl Inventory {
         vec![
             [
                 "Memory".to_owned(),
-                Memory(self.memory).written_rounded(Rounding::Down, &Notation::ENGLISH),
+                memory.map_or_else(
+                    || atomos_quantity_notation::NOT_KNOWN.to_owned(),
+                    |memory| memory.written(&Notation::ENGLISH),
+                ),
             ],
             ["Processors".to_owned(), self.cores.to_string()],
             [
@@ -485,7 +496,7 @@ impl Inventory {
         let cores = crate::cpulist::read(&said).map_err(|_| malformed(&online, &said))?;
         let encryption = crate::memory_encryption::read(root, processor, &signs);
         Ok(Self {
-            memory: memory(root)?,
+            judged_memory: judged_memory(root)?,
             cores,
             capabilities,
             secure_boot,
@@ -670,7 +681,7 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
     let kernel_sme = reading(said, |state| state.and_then(KernelSme::of_word))
         .ok_or(refused(line, KERNEL_SME_LINE))?;
     let mut inventory = Inventory {
-        memory,
+        judged_memory: memory,
         cores,
         capabilities,
         secure_boot,
@@ -853,15 +864,17 @@ pub(crate) fn number(text: &str) -> Option<u64> {
     canonical.then(|| text.parse().ok()).flatten()
 }
 
-/// The memory the machine whose root is `root` was given: what the blocks
-/// under its `/sys/devices/system/memory` hold that are online -- the
-/// memory its hardware is judged by, which the acceptance runs read too
-/// (measurement 0240).
+/// The memory the machine whose root is `root` was given, as it is judged
+/// against an image's minimum: what the blocks under its
+/// `/sys/devices/system/memory` hold that are online, which the acceptance
+/// runs read too (measurement 0240) -- a whole block above the machine's
+/// memory where the last is partly populated, so never the figure a
+/// person reads as the machine's memory ([`crate::installed`]).
 ///
 /// # Errors
 ///
 /// [`Unread`], naming the file.
-pub fn memory(root: &Path) -> Result<u64, Unread> {
+pub fn judged_memory(root: &Path) -> Result<u64, Unread> {
     let memory = root.join(MEMORY);
     let size_at = memory.join("block_size_bytes");
     let said = text(&size_at)?;
@@ -1352,7 +1365,7 @@ pub(crate) mod tests {
         assert_eq!(
             read,
             Inventory {
-                memory: 3 * (128 << 20),
+                judged_memory: 3 * (128 << 20),
                 cores: 2,
                 capabilities: known(&Capability::ALL),
                 secure_boot: SecureBoot::On,
@@ -1608,10 +1621,13 @@ pub(crate) mod tests {
     #[test]
     fn an_inventory_is_shown_a_dimension_a_row_never_rounded_past_it() {
         let read = read_under_its_root(machine().path(), &processor()).expect("read");
+        // The memory as a person reads it, installed: never the blocks'
+        // 384 MiB the machine is judged by.
+        let installed = Some(crate::installed::Said::Installed(512 << 20));
         assert_eq!(
-            read.rows(),
+            read.rows(installed),
             [
-                ["Memory", "384\u{a0}MiB"],
+                ["Memory", "512\u{a0}MiB"],
                 ["Processors", "2"],
                 [
                     "Capabilities",
@@ -1642,13 +1658,13 @@ pub(crate) mod tests {
             ]
             .map(|[name, said]| [name.to_owned(), said.to_owned()])
         );
-        let bare = Inventory::default().rows();
+        let bare = Inventory::default().rows(None);
         assert_eq!(
             bare.iter()
                 .map(|[_, said]| said.as_str())
                 .collect::<Vec<_>>(),
             [
-                "0\u{a0}B",
+                atomos_quantity_notation::NOT_KNOWN,
                 "0",
                 "none",
                 "none",
@@ -1673,7 +1689,8 @@ pub(crate) mod tests {
              kernel-sme host\n",
         )
         .expect("read");
-        let rows = read.rows();
+        let rows = read.rows(Some(crate::installed::Said::Usable(31 << 30)));
+        assert_eq!(rows[0][1], "31\u{a0}GiB usable");
         assert_eq!(
             rows[2][1],
             "UEFI (a virtual machine: its host has it, and lets the guest see it only in part)"
@@ -2138,7 +2155,7 @@ pub(crate) mod tests {
         }
         let read = read_under_its_root(Path::new("/"), &Processor::detected())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(read.memory > 0 && read.cores > 0, "{read:?}");
+        assert!(read.judged_memory > 0 && read.cores > 0, "{read:?}");
         assert!(
             read.had().contains(&Capability::MicroarchitectureLevel),
             "{read:?}"

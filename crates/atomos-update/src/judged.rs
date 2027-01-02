@@ -382,7 +382,7 @@ mod tests {
 
     /// The machine judged on: two gibibytes and two processors.
     static MACHINE: std::sync::LazyLock<Inventory> = std::sync::LazyLock::new(|| Inventory {
-        memory: 2 << 30,
+        judged_memory: 2 << 30,
         cores: 2,
         ..Inventory::default()
     });
