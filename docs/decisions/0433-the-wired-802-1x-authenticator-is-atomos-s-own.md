@@ -203,7 +203,7 @@ what is done about it** (STRIDE per boundary):
 | Boundary | Threat | Answer | Held by |
 | --- | --- | --- | --- |
 | L | Spoofing: a station takes an admitted station's address and rides its open port | Accepted for 1.0: wired 802.1X without MACsec binds a session to an address, not to frames. On another port the locked bridge port refuses the address (its forwarding entry is the admitted port's); on the same port -- an unmanaged switch -- the two share the admission. MACsec between atomos's machines (Q-560) answers it where both ends are atomos's | -- (accepted) |
-| L | Spoofing: a neighbour behind an unmanaged switch forges a station's EAPOL-Logoff, closing its port | Accepted for 1.0: EAPOL-Logoff carries no proof, by the standard; a neighbour on a shared segment can disturb a station in worse ways (ARP). The station is admitted again at its next EAPOL-Start; a forged EAPOL-Start only reauthenticates it, the port open | REQ-NET-815, REQ-NET-820 (accepted threat, behaviour tested) |
+| L | Spoofing: a neighbour behind an unmanaged switch forges a station's EAPOL-Logoff, closing its port | Accepted for 1.0: EAPOL-Logoff carries no proof, by the standard; a neighbour on a shared segment can disturb a station in worse ways (ARP). The station is admitted again at its next EAPOL-Start; a forged EAPOL-Start only reauthenticates it, the port open. **Amended 2027-01-01** (portaccessmends; the note "Read against the standards" below): forged EAPOL-Starts close no admitted station's port within the lifetime its last Accept gave; from that lifetime's end, on a shared segment without MACsec, a neighbour who repeats them keeps the station out for as long as it repeats them -- the limit of port-based access without MACsec: open, to be confirmed by the owner; lessened by MACsec (Q-560, REQ-NET-507) or one station a port | REQ-NET-815, REQ-NET-820 (the forged Logoff: accepted threat, behaviour tested); REQ-NET-885 (the forged Starts from a lifetime's end: open, to be confirmed by the owner, behaviour tested) |
 | L | Tampering: a forged response joins another station's attempt | Responses are keyed by the frame's source and matched by identifier; the verdict is the server's, over EAP-TLS's own integrity, which the authenticator never reads | REQ-NET-812, REQ-NET-813 |
 | L | Elevation of privilege: a frame opens a port without the server, or opens it to the group | The port opens only at an Accept of the station's current attempt asked of the server; never to a group address; no fail-open when the server is lost | REQ-NET-812, REQ-NET-816; the property and fuzz target's invariants |
 | L | Denial of service: a flood of forged addresses -- by EAPOL or by sources the kernel reports seen -- fills the port's memory or pushes admitted stations out | At most 32 sessions a port; a newcomer, heard or seen, takes the place of the oldest not admitted, never an admitted one | REQ-NET-817, REQ-NET-829 |
@@ -266,3 +266,120 @@ wpa_supplicant and hostapd in the lab are what proves the whole.
   and a difference found amends this record and its requirements first.
   The frames to each station's own address are measured against
   supplicants in the lab (item 3).
+
+## Read against the standards, 2027-01-01
+
+Norms rounds 6 and 20 (2026-12-29 and 2026-12-30) read the machine against
+IEEE 802.1X-2020 with its Corrigendum 1 and against RFC 3579, RFC 3748 and
+RFC 4137; the block portaccessmends wrote what they found into this note
+and mended the library. The record above stands as history; where it and
+this note differ, this note holds. Where items 1 and 3 name "RFC 4137's
+backend in pass-through", they mean RFC 4137's full authenticator in
+pass-through (section 7); its backend authenticator (section 6) is the
+server's.
+
+**Mended in `atomos-port-access`.** The authenticator passes on the EAP
+packet the server's Access-Accept or Access-Reject carried, whatever its
+code, and sends no Success or Failure of its own -- none for an answer that
+carried none, at the server's timeout, at a station's silence, or at a
+refusal of its own -- and the port follows the RADIUS packet's type alone
+(RFC 4137 §7 and Figure 12's `SUCCESS2`, `FAILURE2` and `TIMEOUT_FAILURE2`;
+RFC 3579 §2.1 and §2.6.3; REQ-NET-886). An EAPOL-Start that would begin
+more attempts of one authentication than `retryMax`, two, allows -- or an
+EAPOL-Logoff after them -- ends a station's authentication unauthenticated
+and holds it where the station is not admitted (802.1X-2020 §8.9's
+`retryCount` and `retryMax`, whose failure is reported and `quietWhile`
+imposed, and Figure 8-7; REQ-NET-885); an admitted station's
+reauthentication it ends keeps the session, a departure (b) names. A Logoff
+before them ends the authentication and its count, as the figure's
+UNAUTHENTICATED does, so a station's cycles of Start and Logoff are bounded
+by the requests the program keeps outstanding (REQ-NET-825), as the
+threats' table says of a flood. The threats' row of a forged EAPOL-Logoff
+is amended under this date: forged Starts close no admitted station's port
+within its lifetime, and from its end keep it out for as long as they are
+repeated, as (b) says. The read rows the machine meets -- the hold and its
+deafness to Start and Logoff, Logoff, the link's loss, a Start
+reauthenticating an admitted station, EAPOL's PDUs and their versions
+(§11.3, §11.4 c) and f), §11.5 to §11.8) -- are named in round 20's
+register of Layer 2.
+
+**(a) What every Access-Request carries.** Item 2's list gains
+NAS-Identifier, NAS-IP-Address or NAS-IPv6-Address -- one of them in every
+Access-Request, RFC 3579 §3's MUST -- and NAS-Port or NAS-Port-Id, its
+SHOULD (REQ-NET-887). The program encodes them (roadmap M5.72; the brief
+47-portroles carries the code and its test).
+
+**(b) The departures the reading found, each by its clause.** Each is kept,
+as item 3 decides it or, where a departure says so, the coordinator:
+
+- **An attempt failed at its first timeout** (802.1X-2020 §8.9, Figure
+  8-7: an `eapTimeout` in AUTHENTICATING begins the authentication again
+  while `retryCount` is below `retryMax`, and fails it only then). A first
+  authentication the server does not answer fails at once and is held 60
+  seconds; a silent station's attempt fails at once, the station forgotten
+  where it was never admitted and held where it was.
+- **A station kept while the server is unreachable during its
+  reauthentication** (the same figure: a reauthentication whose
+  `eapTimeout` reaches `retryMax` leaves for UNAUTHENTICATED, which clears
+  `authenticated`). The station stays admitted and is asked again after 60
+  seconds, so **a device revoked during such an outage keeps its port until
+  a server answers again** -- or its link drops, or a Session-Timeout
+  without Termination-Action RADIUS-Request ends it.
+- **EAP to a station's own address after the first group request**
+  (§11.1.1, Table 11-4: a real port's EAPOL-EAP goes to the group address,
+  a virtual port's to the individual one). atomos's port keeps one session
+  per station without 802.1X's virtual ports.
+- **Reauthentication always on, its period not set by management**
+  (§8.9's `reAuthEnabled`, false by default, and §5.8 c)): every 3,600
+  seconds or the server's Session-Timeout (D-20261225-0427, Q-445).
+- **An admitted station kept when its reauthentication reaches
+  `retryMax`** (§8.9 and Figure 8-7: a Start at `retryCount` equal to
+  `retryMax` leaves AUTHENTICATING for UNAUTHENTICATED, which clears
+  `authenticated`, sets `failed` and imposes `quietWhile`). Where the
+  station is admitted and the lifetime its last Accept gave -- the
+  server's Session-Timeout, else the configured period -- has not ended,
+  the reauthentication ends, the session stays with its port open, its
+  Starts are disregarded, and a new reauthentication is due after
+  `quietWhile`, 60 seconds, never after the lifetime's end; a Logoff at
+  the bound ends the session as any Logoff does, unheld. The reason:
+  EAPOL-Start carries no proof, and by the figure a neighbour forging three
+  Starts from an admitted station's address every 60 seconds would keep it
+  out for as long as it repeated them -- a threat the threats' table never
+  accepted (the coordinator's ruling of 2027-01-01 on this block's review).
+  The bounds stay: a Reject the server sends in answer to the attempt
+  asked ends the session at once, and the lifetime is never lengthened, so
+  a station that completes no reauthentication is out at its end. Two
+  limits remain, and are recorded here as such:
+  - **Forged Starts from the lifetime's end.** From the lifetime's end the
+    station falls under the figure as one not admitted. On a shared
+    segment without MACsec, a neighbour who repeats forged Starts from its
+    address ends the reauthentication due then, and after each 60-second
+    hold ends the station's next authentication again, so it keeps the
+    station out from its lifetime's end for as long as it repeats them.
+    EAPOL carries no proof of its sender, and no authenticator can tell
+    the two apart; this is the limit of port-based access without MACsec.
+    The denial is **open, to be confirmed by the owner**: accepting a
+    threat that nothing answers is the owner's alone (CONTRIBUTING §7a,
+    rule 13; the coordinator, 2027-01-02). It is lessened by MACsec
+    (Q-560, REQ-NET-507) or one station a port; the threats' row of a
+    forged EAPOL-Logoff carries it under this date.
+  - **A station's own Starts defer a reauthentication the server asked.**
+    A station answering a reauthentication the server asked (a CoA) can
+    send Starts of its own until its attempts reach `retryMax`: each new
+    attempt withdraws the one the server was asked, whose Reject then
+    answers no attempt, and the Start past the bound leaves the session
+    quiet, its port open. So a device the server revoked keeps its port
+    until its lifetime's end -- the configured 3,600 seconds, or the
+    Session-Timeout its last Accept gave;
+    a Disconnect-Request (RFC 5176) is the server's close at once, and the
+    one to send for a revocation that cannot wait.
+  A station not admitted keeps the figure (REQ-NET-885).
+- **The retransmission's schedule** (RFC 3748 §4.3, a SHOULD: a timer
+  estimated from the round trips, as RFC 4137's `calculateTimeout`). The
+  machine's fixed schedule of item 3 -- one second, doubling, four
+  retransmissions, within the three to five §4.3 suggests -- is its own.
+
+The Consequences' reading is thereby made for clause 8.9, for clause 11's
+EAPOL and for §12.4 and §12.5.1; the rows still open in the registers --
+§11.1.2, §11.1.3, §11.4 a) and e) and §12.8 among them -- are the
+program's and its claims' (M5.72), read with it.

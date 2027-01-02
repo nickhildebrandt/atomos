@@ -2,7 +2,7 @@
 
 //! EAP's packets as an authenticator in pass-through reads them (RFC 3748,
 //! section 4): code, identifier, length and a request's or response's type,
-//! the identity of a Response/Identity, and the three packets it writes.
+//! the identity of a Response/Identity, and the one packet it writes.
 //!
 //! Each test names the requirement it verifies; EAP is passed through
 //! unread but for its header, no method inside (decision 0433). The
@@ -26,11 +26,9 @@ fn each_code_reads_with_its_type_where_it_has_one() {
         (response.code(), response.kind()),
         (Code::Response, Some(3))
     );
-    let succeeded = eap::success(9);
-    let success = Packet::read(&succeeded).expect("a success reads");
+    let success = Packet::read(&[3, 9, 0, 4]).expect("a success reads");
     assert_eq!((success.code(), success.kind()), (Code::Success, None));
-    let failed = eap::failure(9);
-    let failure = Packet::read(&failed).expect("a failure reads");
+    let failure = Packet::read(&[4, 9, 0, 4]).expect("a failure reads");
     assert_eq!(failure.code(), Code::Failure);
     let initiate = Packet::read(&[5, 1, 0, 4]).expect("an unknown code reads, to be discarded");
     assert_eq!((initiate.code(), initiate.kind()), (Code::Other(5), None));
@@ -83,13 +81,11 @@ fn padding_after_the_length_is_no_part_of_the_packet() {
 }
 
 /// Verifies: REQ-NET-813. Technique: partition. Oracle: specification.
-/// The packets the authenticator writes, octet by octet (RFC 3748 sections
-/// 4.1, 4.2 and 5.1).
+/// The one packet the authenticator writes, octet by octet (RFC 3748
+/// sections 4.1 and 5.1), and each code's octet.
 #[test]
-fn the_written_packets_are_section_four_s() {
+fn the_written_packet_is_section_four_s() {
     assert_eq!(eap::request_identity(0x2a), [1, 0x2a, 0, 5, 1]);
-    assert_eq!(eap::success(0x2a), [3, 0x2a, 0, 4]);
-    assert_eq!(eap::failure(0x2a), [4, 0x2a, 0, 4]);
     for code in [
         Code::Request,
         Code::Response,

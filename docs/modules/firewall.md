@@ -72,8 +72,9 @@ segmentation** (the owner's decision of 2026-12-16). Nothing inside a network
 is told apart: an address or a hardware address there is no boundary a
 firewall can hold, since any client on the network may take it, and a second
 way of segmenting beside the networks would be one more place to get wrong. A
-device is on the network its 802.1X certificate or the port it is plugged
-into puts it on, at run time; a class of devices that needs other rules --
+device is to be on the network its 802.1X certificate or the port it is
+plugged into puts it on, at run time, which is not built until roadmap M5.72
+(the port roles by identity); a class of devices that needs other rules --
 printers, cameras, a building's controllers -- is a network of its own, with
 its own routes. The example below gives the printers theirs.
 
@@ -1128,18 +1129,19 @@ divides it, a set's addresses in ascending order.
   `to`, naming the way out it lacks. Each way out masquerades what leaves by
   it, and each that the internet reaches into answers a WireGuard access's or
   a link's port.
-- **Networks are the unit, and nothing inside one is told apart** (the
-  owner's decision of 2026-12-16). There is no field for a set of clients
-  inside a network, a client's address or its hardware address: any client
-  on the network may take either, so a rule about one holds nothing, and it
-  would be a second way of segmenting beside the networks. A device is on the
-  network its 802.1X certificate or its port puts it on; a class of devices
-  that needs other rules is a network of its own, as the printers are below.
-  A fixed address or a reservation for a device that runs no atomos image is
-  the device directory's, at run time, and not this file's: `atomos device`
-  assigns it ([roadmap M18.33](../planning/roadmap.md)), which is not built
-  yet. Until it is, such a device takes an address outside the network's pool
-  by hand, and nothing here gives it one.
+- **Networks are the unit, and nothing inside one is told apart** (the owner's
+  decision of 2026-12-16). There is no field for a set of clients inside a
+  network, a client's address or its hardware address: any client on the
+  network may take either, so a rule about one holds nothing, and it would be
+  a second way of segmenting beside the networks. A device is to be on the
+  network its 802.1X certificate or its port puts it on, which is not built
+  until roadmap M5.72; a class of devices that needs other rules is a network
+  of its own, as the printers are below. A fixed address or a reservation for
+  a device that runs no atomos image is the device directory's, at run time,
+  and not this file's: `atomos device` assigns it ([roadmap
+  M18.33](../planning/roadmap.md)), which is not built yet. Until it is, such
+  a device takes an address outside the network's pool by hand, and nothing
+  here gives it one.
 - **The same permission twice is refused**: a port twice in one entry, and
   two entries for the same pair -- where one carrying every port of the other
   adds nothing, and otherwise one entry with the ports of both says the same.

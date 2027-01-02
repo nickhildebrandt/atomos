@@ -297,7 +297,7 @@ entered by the block that adds it.
 | [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) | - | in force | REQ-BACKUP-17, REQ-CLUSTER-125, REQ-CONFIG-388, REQ-FLEET-9, REQ-FLEET-13, REQ-FLEET-32, REQ-FLEET-68, REQ-FLEET-92, REQ-FLEET-95, REQ-FLEET-96, REQ-FLEET-102, REQ-FLEET-104, REQ-FLEET-110, REQ-FLEET-141, REQ-FLEET-211, REQ-FLEET-232, REQ-FLEET-258, REQ-FLEET-259, REQ-FLEET-266, REQ-FLEET-280, REQ-FLEET-322, REQ-FLEET-325, REQ-FLEET-327, REQ-FLEET-329, REQ-IDENTITY-36, REQ-IDENTITY-129, REQ-IDENTITY-252, REQ-LOGIN-123, REQ-OBSERVE-206, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-113, REQ-UPDATE-226, REQ-VAULT-214 |
 | [0422](../decisions/0422-one-standard-for-binding-a-c-library.md) | - | in force | REQ-BINDING-1, REQ-BINDING-2, REQ-BINDING-3, REQ-BINDING-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-6178, REQ-SYSCALL-14, REQ-TEST-887 |
 | [0426](../decisions/0426-segmentation-by-icu4x-s-neo-segmenters-with-icu-s-dictionaries.md) | - | in force | REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |
-| [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | - | in force | REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829 |
+| [0433](../decisions/0433-the-wired-802-1x-authenticator-is-atomos-s-own.md) | amended 2027-01-01 | in force | REQ-NET-59, REQ-NET-479, REQ-NET-622, REQ-NET-768, REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829, REQ-NET-885, REQ-NET-886, REQ-NET-887, REQ-OBSERVE-309 |
 | [0438](../decisions/0438-landing-until-1-0.md) | - | in force | REQ-CI-455, REQ-CI-781, REQ-CI-6152, REQ-CI-6153, REQ-CI-6175 |
 | [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | - | in force | REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-NET-763, REQ-NET-830, REQ-NET-831, REQ-NET-832, REQ-NET-833, REQ-NET-834, REQ-NET-835, REQ-NET-836, REQ-NET-837, REQ-NET-838, REQ-NET-839, REQ-NET-840, REQ-NET-841, REQ-NET-842, REQ-NET-853 |
 | [0398](../decisions/0398-a-person-s-preferences-one-typed-file-per-program-written-whole-and-watched-no-service.md) | amended 2026-12-30 | in force | REQ-PREFERENCES-4, REQ-PREFERENCES-5, REQ-PREFERENCES-10, REQ-PREFERENCES-11, REQ-PREFERENCES-12, REQ-PREFERENCES-13, REQ-PREFERENCES-14, REQ-PREFERENCES-17 |
@@ -1563,7 +1563,7 @@ entered by the block that adds it.
 | M5.69 | amended 2026-12-22 | in force | REQ-DOCS-74, REQ-DOCS-75, REQ-FIREWALL-72 |
 | M5.70 | 2026-12-28 | superseded by [0402](../decisions/0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md) | none: dropped, one program of the engine serves every network; the requirements it carried cite decision 0402 now |
 | M5.71 | - | in force | REQ-FIREWALL-71, REQ-NET-62, REQ-NET-496 |
-| M5.72 | amended 2026-12-28 | in force | REQ-IDENTITY-166, REQ-IDENTITY-167, REQ-NET-59, REQ-NET-60, REQ-NET-491, REQ-NET-492, REQ-NET-493, REQ-NET-498, REQ-NET-499, REQ-NET-502, REQ-NET-503, REQ-NET-504, REQ-NET-505, REQ-NET-622, REQ-NET-623, REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829 |
+| M5.72 | amended 2026-12-28 | in force | REQ-IDENTITY-166, REQ-IDENTITY-167, REQ-NET-59, REQ-NET-60, REQ-NET-491, REQ-NET-492, REQ-NET-493, REQ-NET-498, REQ-NET-499, REQ-NET-502, REQ-NET-503, REQ-NET-504, REQ-NET-505, REQ-NET-622, REQ-NET-623, REQ-NET-812, REQ-NET-813, REQ-NET-814, REQ-NET-815, REQ-NET-816, REQ-NET-817, REQ-NET-818, REQ-NET-819, REQ-NET-820, REQ-NET-821, REQ-NET-822, REQ-NET-823, REQ-NET-824, REQ-NET-825, REQ-NET-828, REQ-NET-829, REQ-NET-885, REQ-NET-886, REQ-NET-887 |
 | M5.73 | amended 2026-12-28 | in force | REQ-DOCS-76, REQ-IDENTITY-168, REQ-NET-500, REQ-NET-501, REQ-NET-624, REQ-NET-655 |
 | M5.74 | - | in force | REQ-FIREWALL-190, REQ-IDENTITY-169, REQ-NET-502, REQ-OBSERVE-191 |
 | M5.75 | - | in force | REQ-FIREWALL-72, REQ-TEST-384 |
@@ -1754,7 +1754,7 @@ entered by the block that adds it.
 | M7.39 | - | in force | REQ-BOOT-160 |
 | M7.40 | - | in force | REQ-CLUSTER-289, REQ-NET-767 |
 | M7.41 | - | in force | REQ-TIME-140 |
-| M7.42 | - | in force | REQ-NET-768 |
+| M7.42 | amended 2027-01-01 | in force | REQ-NET-768 |
 | M7.43 | - | in force | REQ-NET-769 |
 | M7.44 | amended 2026-12-22 | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | REQ-CLUSTER-290, REQ-CLUSTER-291, REQ-CLUSTER-292, REQ-CLUSTER-293 |
 | M7.45 | - | in force | REQ-TEST-604 |
@@ -2780,11 +2780,17 @@ another standard enters when a change next touches a place that cites it.
 | RFC 2474 | 1998-12 | current | 2026-12-30 |
 | RFC 2516 | 1999-02 | current | 2026-12-30 |
 | RFC 2863 | 2000-06 | current | 2026-12-30 |
+| RFC 2865 | 2000-06 | current | 2027-01-01 |
+| RFC 3579 | 2003-09 | current | 2027-01-01 |
+| RFC 3580 | 2003-09 | current | 2027-01-01 |
+| RFC 3748 | 2004-06 | current | 2027-01-01 |
 | RFC 3986 | 2005-01 | current | 2026-12-30 |
+| RFC 4137 | 2005-08 | current | 2027-01-01 |
 | RFC 4302 | 2005-12 | current | 2026-12-30 |
 | RFC 4346 | 2006-04 | older, followed: the definition of TLS 1.1, which the audit asks servers about | 2026-12-30 |
 | RFC 4443 | 2006-03 | current | 2026-12-30 |
 | RFC 4648 | 2006-10 | current | 2026-12-30 |
+| RFC 5176 | 2008-01 | current | 2027-01-01 |
 | RFC 5227 | 2008-07 | current | 2026-12-30 |
 | RFC 5246 | 2008-08 | older, followed: the definition of TLS 1.2 | 2026-12-30 |
 | RFC 5280 | 2008-05 | current | 2026-12-30 |
@@ -2855,6 +2861,7 @@ another standard enters when a change next touches a place that cites it.
 | IEEE 802.1AB-2016 | 2016 | older, followed: REQ-NET-11 reads LLDP by this edition until M21.56 reads the 2026 one | 2026-12-30 |
 | IEEE 802.1AB-2026 | 2026-11-06 | current | 2026-12-30 |
 | IEEE 802.1Q | 2022-12-22 | current | 2026-12-30 |
+| IEEE 802.1X-2020 | 2020-02-28 | current | 2027-01-01 |
 | IEEE 802.3 | 2022-07-29 | current | 2026-12-30 |
 | ISO 32000-2 | 2020-12 | current | 2026-12-30 |
 | ISO/IEC 14496-22 | 2026-07 | current | 2026-12-30 |

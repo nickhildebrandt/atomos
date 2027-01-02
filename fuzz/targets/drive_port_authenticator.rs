@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-NET-812, REQ-NET-815, REQ-NET-817, REQ-NET-822, REQ-NET-829. Technique: fuzz. Oracle: invariant.
+//! Verifies: REQ-NET-812, REQ-NET-815, REQ-NET-817, REQ-NET-822, REQ-NET-829, REQ-NET-885, REQ-NET-886. Technique: fuzz. Oracle: invariant.
 //! A port's authenticator over its life (§7: every parser boundary;
 //! decision 0433): what any station on its link sends -- whole PDUs of
 //! any octets, Starts, Logoffs, responses --, its link going and coming,
@@ -26,19 +26,25 @@
 //! | 8, 9 | a Reject of it, the server unreachable | |
 //! | 10 | woken | two bytes of seconds that passed |
 //! | 11, 12 | a Disconnect, a reauthentication asked | |
-//! | 13, 15 | an Accept of an attempt the input names | a byte of the attempt |
+//! | 13 | an Accept of an attempt the input names | a byte of the attempt |
 //! | 14 | the station seen on the link by the kernel | |
+//! | 15 | an Accept or a Reject of the station's last attempt asked, carrying octets as its EAP packet | a byte, odd for a Reject; a byte of their length and them |
 //!
 //! Every run holds: the port opens to a station only in the step that
 //! hands it an Accept of the attempt the server was asked for that station
 //! and that has not ended; it closes only to a station it was open to; it
 //! never opens to the group address; it holds no more sessions than its
 //! bound; it never asks to be woken before now; every PDU it sends is
-//! EAPOL-EAP carrying one EAP packet a frame carries; every identity it
-//! passes on fits a User-Name; a station has at most one attempt asked of
-//! the server at once; and every attempt asked ends in exactly one of
-//! Authorised, Failed and Withdraw -- the link stopped at the run's end
-//! ends every one still open.
+//! EAPOL-EAP carrying one EAP packet a frame carries, its own
+//! Request/Identity or, byte for byte, one a server's answer of the run
+//! carried -- a Success or Failure the very one the step's answer carried
+//! for that station, never one of its own; every identity it passes on
+//! fits a User-Name; an admitted station's port is closed by its
+//! EAPOL-Start or Logoff past `retryMax` only once the lifetime its last
+//! Accept gave has ended; a station has at most one attempt asked of the
+//! server at once; and every attempt asked ends in exactly one of Authorised,
+//! Failed and Withdraw -- the link stopped at the run's end ends every one
+//! still open.
 //!
 //! Checksums: none.
 
@@ -46,7 +52,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use atomos_port_access::authenticator::{
-    Answer, Attempt, Configuration, EAP_LONGEST, Input, Lifetime, Output, Port,
+    Answer, Attempt, Closure, Configuration, EAP_LONGEST, Failure, Input, Lifetime, Output, Port,
+    Timers,
 };
 use atomos_port_access::eap;
 use atomos_port_access::eapol::{self, Kind, PAE_GROUP, Pdu, Station};
@@ -217,6 +224,20 @@ fn answer(run: &mut Run<'_>, code: u8, last: Attempt) -> (Attempt, Answer) {
         }
         8 => (last, Answer::Reject { eap: None }),
         9 => (last, Answer::Unreachable),
+        15 => {
+            let reject = run.next().unwrap_or(0) % 2 == 1;
+            let length = usize::from(run.next().unwrap_or(0));
+            let eap = Some(run.take(length).to_vec());
+            let answer = if reject {
+                Answer::Reject { eap }
+            } else {
+                Answer::Accept {
+                    eap,
+                    lifetime: Lifetime::Configured,
+                }
+            };
+            (last, answer)
+        }
         _ => (
             Attempt(u64::from(run.next().unwrap_or(0))),
             Answer::Accept {
@@ -224,6 +245,95 @@ fn answer(run: &mut Run<'_>, code: u8, last: Attempt) -> (Attempt, Answer) {
                 lifetime: Lifetime::Configured,
             },
         ),
+    }
+}
+
+/// The EAP packet `answer` carried for the station: a challenge's request
+/// or a verdict's outcome, its octets as far as its Length says.
+fn carried(answer: &Answer) -> Option<Vec<u8>> {
+    let octets = match answer {
+        Answer::Challenge(request) => Some(request),
+        Answer::Accept { eap, .. } | Answer::Reject { eap } => eap.as_ref(),
+        Answer::Unreachable => None,
+    }?;
+    eap::Packet::read(octets)
+        .ok()
+        .map(|packet| packet.octets().to_vec())
+}
+
+/// Every EAP packet `out` sends is the port's own Request/Identity or one
+/// a server's answer of the run carried, `served`; every Success or
+/// Failure, the one `answered`'s answer carried for its station in this
+/// very step.
+fn passed_only_what_was_served(
+    out: &[Output],
+    served: &BTreeSet<Vec<u8>>,
+    answered: Option<&(Station, Option<Vec<u8>>)>,
+) {
+    for output in out {
+        if let Output::Transmit { to, pdu } = output {
+            let read = Pdu::read(pdu).expect("what is sent reads");
+            let packet = read.body();
+            assert!(
+                packet == eap::request_identity(packet[1]) || served.contains(packet),
+                "sent only what was served"
+            );
+            if matches!(
+                eap::Code::of(packet[0]),
+                eap::Code::Success | eap::Code::Failure
+            ) {
+                let outcome =
+                    answered.and_then(|(station, carried)| Some((*station, carried.as_deref()?)));
+                assert_eq!(
+                    outcome,
+                    Some((*to, packet)),
+                    "an outcome the step's answer carried, never one of its own"
+                );
+            }
+        }
+    }
+}
+
+/// How long the session an Accept of `lifetime` admits lives without a
+/// reauthentication completed: its Session-Timeout, else the configured
+/// period.
+fn lifetime_of(lifetime: Lifetime, timers: &Timers) -> Duration {
+    match lifetime {
+        Lifetime::Configured => timers.reauthentication,
+        Lifetime::Reauthenticate(period) => period.max(timers.least_lifetime),
+        Lifetime::End(period) => period,
+    }
+}
+
+/// Each station's lifetime, `lapses`, taken from the Accepts that open
+/// its port in `out`, an Accept of `accepted_for` at `now`; no port
+/// closed by its station's Start or Logoff past `retryMax` before the
+/// lifetime ends.
+fn kept_within_lifetime(
+    out: &[Output],
+    now: Duration,
+    accepted_for: Option<Duration>,
+    lapses: &mut BTreeMap<Station, Duration>,
+) {
+    for output in out {
+        match output {
+            Output::Authorised { station, .. } => {
+                if let Some(lifetime) = accepted_for {
+                    lapses.insert(*station, now.saturating_add(lifetime));
+                }
+            }
+            Output::Unauthorised {
+                station,
+                closure: Closure::Failed(Failure::Restarted),
+            } => {
+                let ends = lapses.get(station).copied().unwrap_or_default();
+                assert!(
+                    now >= ends,
+                    "a forged Start closes no port within its lifetime"
+                );
+            }
+            _ => {}
+        }
     }
 }
 
@@ -241,10 +351,14 @@ fn exercise(data: &[u8]) {
     let mut now = Duration::ZERO;
     let mut asked: BTreeMap<Station, Attempt> = BTreeMap::new();
     let mut ledger = Ledger::default();
+    let mut served: BTreeSet<Vec<u8>> = BTreeSet::new();
+    let mut lapses: BTreeMap<Station, Duration> = BTreeMap::new();
     while let Some(instruction) = run.next() {
         let station = STATIONS[usize::from((instruction >> 4) & 3)];
         let last = asked.get(&station).copied().unwrap_or(Attempt(0));
         let mut accepted = None;
+        let mut accepted_for = None;
+        let mut answered = None;
         let octets: Vec<u8>;
         let input = match instruction & 0x0f {
             0 => Input::Enabled,
@@ -265,9 +379,11 @@ fn exercise(data: &[u8]) {
             14 => Input::Seen(station),
             code => {
                 let (attempt, answer) = answer(&mut run, code, last);
-                if matches!(answer, Answer::Accept { .. }) {
+                if let Answer::Accept { lifetime, .. } = answer {
                     accepted = Some((station, attempt));
+                    accepted_for = Some(lifetime_of(lifetime, &configuration.timers));
                 }
+                answered = Some((station, carried(&answer)));
                 Input::Answered {
                     station,
                     attempt,
@@ -289,6 +405,11 @@ fn exercise(data: &[u8]) {
             }
         }
         ledger.check(&out, now, accepted, &before);
+        if let Some((_, Some(packet))) = &answered {
+            served.insert(packet.clone());
+        }
+        passed_only_what_was_served(&out, &served, answered.as_ref());
+        kept_within_lifetime(&out, now, accepted_for, &mut lapses);
         for (index, station) in STATIONS.iter().enumerate() {
             if port.authorised(*station) && !before[index] {
                 assert_eq!(accepted.map(|(accepted, _)| accepted), Some(*station));
