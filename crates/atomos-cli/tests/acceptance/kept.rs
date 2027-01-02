@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_config::expectations::SSH_HOST_KEY_AGENT;
 use atomos_qemu::machine::{Forward, Network, StaticAddress};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Machine, plain};
@@ -283,6 +284,28 @@ pub(crate) fn agent_and_sshd_after(port: u16, root: &Path, act: &str) -> String 
          echo \"agent $(test \"$(invocation $agent)\" != \"$a\" && echo anew || echo same) \
          ssh $(test \"$(invocation ssh.service)\" != \"$s\" && echo anew || echo same) \
          $(systemctl is-active ssh.service)\""
+    );
+    let (ran, said) =
+        super::login::logged_in_anew("root", port, root, &script, super::connection::Anew::Login);
+    assert!(ran, "root's script did not run: {said}");
+    said.trim().to_owned()
+}
+
+/// What a program copied into the host key agent's runtime directory did
+/// when it was started there, in the agent's own mount namespace: `ran 126`
+/// where it was refused, as the unit's own `/run`, mounted `noexec`, keeps
+/// it. Copied, started and removed by root through `port` with the key
+/// `root`, entering the namespace of the unit's main process. The directory
+/// is a link into systemd's `/run/private` (the unit's `DynamicUser=` with
+/// `RuntimeDirectoryPreserve=restart`), which its `NoExecPaths=` cannot
+/// name: this reads what the mount does instead.
+pub(crate) fn started_in_the_agent_s_runtime_directory(port: u16, root: &Path) -> String {
+    let place = format!("/run/{SSH_HOST_KEY_AGENT}/tried");
+    let script = format!(
+        "pid=$(systemctl show -p MainPID --value {AGENT_UNIT}); \
+         in=\"nsenter --target $pid --mount --\"; \
+         $in cp /usr/bin/true {place} && {{ $in {place}; echo \"ran $?\"; }}; \
+         $in rm -f {place}"
     );
     let (ran, said) =
         super::login::logged_in_anew("root", port, root, &script, super::connection::Anew::Login);
