@@ -78,14 +78,17 @@ from Broadwell or AMD graphics from GCN; NVIDIA graphics are not supported.
 
 **The computer you work on** runs Linux on such a processor; it needs no TPM.
 atomos is built and tested on Debian 13 alone, and `cargo xtask setup` and the
-package below are Debian's. Debian 13 in a virtual machine that passes KVM on
-builds atomos and images too, but there the test of an image fails today: for
-the tutorial's image, 4 of 273 claims did not hold, three about the machine's
-time and one about its journal. What we know of others: on 7 December 2026
+package below are Debian's. What we know of other systems: on 7 December 2026
 Ubuntu 24.04 and Fedora 43 passed a test of building images, not repeated since;
 on Ubuntu 26.04 LTS atomos does not start, because its OpenSSL, 3.5.5, is too
 old. Planned for 1.0: one download that runs on Debian, Ubuntu LTS, Fedora, Arch
 and openSUSE.
+
+Testing an image needs a computer whose clock source is `tsc`, as this command
+says: `cat /sys/devices/system/clocksource/clocksource0/current_clocksource`. An
+image without a network takes its time from that computer. Where the source is
+another, as in the virtual machine we tried, building works, but four claims of
+the image below fail: three about its time and one about its journal.
 
 | To | You need | Debian 13 package |
 | --- | --- | --- |
