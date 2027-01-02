@@ -368,7 +368,7 @@ pub static CONDITION: Flag = Flag::long(
 
 /// `--seed`: the seed a draw is made from -- a condition's, as the flakes
 /// stage said it (`test`, a test run again), or the traffic corpus's flows'
-/// (`intrusion-rules traffic`): one name, one definition (CLI-035).
+/// (`build traffic`): one name, one definition (CLI-035).
 pub static SEED: Flag = Flag::long(
     "seed",
     "the seed a draw is made from: the one the failure said its row drew from; the traffic \
@@ -608,6 +608,7 @@ pub static BUILD: Command = Command {
         &crate::manual::BUILD_SITE,
         &crate::manual::BUILD_SYSROOT,
         &crate::bench::BUILD_SYNTHETIC,
+        &crate::manual::BUILD_TRAFFIC,
         &crate::unicode::BUILD_UNICODE,
         &crate::schedule::UNITS_BUILT,
     ],

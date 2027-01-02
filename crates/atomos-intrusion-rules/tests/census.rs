@@ -13,7 +13,7 @@
 //! set read twice.
 //!
 //! The set made into its traffic by `atomos-traffic-synthesis` (roadmap
-//! M5.255), as `cargo xtask intrusion-rules traffic` makes it: the rules
+//! M5.255), as `cargo xtask build traffic` makes it: the rules
 //! the generator satisfies and refuses, by protocol and by the word of what
 //! refused them, and the captures made, each written to pcap -- held to its
 //! golden the same way, so that a change that satisfies fewer rules, or
@@ -342,7 +342,7 @@ fn the_pinned_set_is_read_within_its_budget() {
     );
 }
 
-/// The seed `cargo xtask intrusion-rules traffic` draws from where none is
+/// The seed `cargo xtask build traffic` draws from where none is
 /// given.
 const SEED: u64 = 1;
 
