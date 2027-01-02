@@ -147,6 +147,14 @@ None other of the kernel's 41: no `CAP_KILL`, `CAP_SYS_BOOT`,
 **Address families:** `AF_UNIX`, `AF_INET`, `AF_INET6` (dig, sshd's own
 test), `AF_NETLINK` (the daemon, ip, iw, getent; the audit's netlink
 among them) and `AF_PACKET` (the daemon, busybox, nmap); no other.
+**Added 2027-01-02** (the coordinator's ruling of that morning): the
+claims' unit also asks the kernel for `AF_BLUETOOTH`, which this
+measurement did not see opened -- the claim `hardening:bluetooth/no_socket`
+(decision 0406, REQ-PERIPHERAL-133) asks a socket of family 31 so that
+the kernel's `EAFNOSUPPORT` is its witness, where the unit's own filter,
+answering as the kernel does, is none. It is named by the kernel's word
+in the unit alone, never a family of the manifest's list or one a
+project's service is granted.
 
 **What the baseline's other walls refuse,** each seen:
 
