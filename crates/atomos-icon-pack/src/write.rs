@@ -10,7 +10,7 @@ use crate::model::{
     ORIGIN, Picture, Role, Segment, Symbolic,
 };
 use crate::read::{CLOSE, CUBIC, LINE, MOVE, QUAD};
-use crate::{COLOUR, MAGIC, SYMBOLIC, varint};
+use crate::{COLOUR, MAGIC, SYMBOLIC};
 
 /// Why a pack could not be written: a value the reader would refuse.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -81,7 +81,7 @@ pub fn write(pack: &IconPack) -> Result<Vec<u8>, Unwritable> {
         });
     }
     let mut bytes = MAGIC.to_vec();
-    varint::put(&mut bytes, counted(pack.icons.len()));
+    atomos_leb128::write_unsigned(&mut bytes, counted(pack.icons.len()));
     for (name, icon) in &pack.icons {
         if !model::is_name(name.as_bytes()) {
             return Err(Unwritable::Name { name: name.clone() });
@@ -113,7 +113,7 @@ fn symbolic_written(bytes: &mut Vec<u8>, symbolic: &Symbolic) -> Result<(), Past
     if symbolic.layers.len() > MOST_LAYERS {
         return Err(Past::Layers);
     }
-    varint::put(bytes, counted(symbolic.layers.len()));
+    atomos_leb128::write_unsigned(bytes, counted(symbolic.layers.len()));
     for layer in &symbolic.layers {
         layer_written(bytes, layer)?;
     }
@@ -131,7 +131,7 @@ fn layer_written(bytes: &mut Vec<u8>, layer: &Layer) -> Result<(), Past> {
     bytes.push(role_code(layer.role));
     bytes.push(layer.alpha);
     bytes.push(rule_code(layer.fill_rule));
-    varint::put(bytes, counted(layer.segments.len()));
+    atomos_leb128::write_unsigned(bytes, counted(layer.segments.len()));
     let mut last = ORIGIN;
     for segment in &layer.segments {
         bytes.push(verb(*segment));
@@ -139,8 +139,8 @@ fn layer_written(bytes: &mut Vec<u8>, layer: &Layer) -> Result<(), Past> {
             if !model::is_near(point) {
                 return Err(Past::Coordinate);
             }
-            varint::put_signed(bytes, point.x - last.x);
-            varint::put_signed(bytes, point.y - last.y);
+            atomos_leb128::write_signed(bytes, i64::from(point.x - last.x));
+            atomos_leb128::write_signed(bytes, i64::from(point.y - last.y));
             last = point;
         }
     }
@@ -153,7 +153,7 @@ fn pictures_written(bytes: &mut Vec<u8>, pictures: &[Picture]) -> Result<(), Pas
     if !(1..=MOST_PICTURES).contains(&pictures.len()) {
         return Err(Past::Pictures);
     }
-    varint::put(bytes, counted(pictures.len()));
+    atomos_leb128::write_unsigned(bytes, counted(pictures.len()));
     let mut before: Option<(u16, u16)> = None;
     for picture in pictures {
         if before.is_some_and(|before| before >= (picture.width, picture.height)) {
@@ -166,7 +166,7 @@ fn pictures_written(bytes: &mut Vec<u8>, pictures: &[Picture]) -> Result<(), Pas
             return Err(Past::Pixels);
         }
         let deflated = deflated(&picture.pixels);
-        varint::put(bytes, counted(deflated.len()));
+        atomos_leb128::write_unsigned(bytes, counted(deflated.len()));
         bytes.extend_from_slice(&deflated);
     }
     Ok(())
@@ -197,9 +197,10 @@ fn deflated(pixels: &[u8]) -> Vec<u8> {
 /// `count` as the number a pack writes. Every count is bounded far below
 /// 2^32 before it is written -- the icons, layers, segments and pictures
 /// by the pack's bounds, a deflated picture by DEFLATE's bound on what
-/// 1024 by 1024 pixels deflate to -- so none is ever cut to fit.
-fn counted(count: usize) -> u32 {
-    u32::try_from(count).unwrap_or(u32::MAX)
+/// 1024 by 1024 pixels deflate to -- so none is ever cut to fit; and
+/// none is written wider than the 32 bits the reader reads a number in.
+fn counted(count: usize) -> u64 {
+    u64::from(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
 /// The code of `role`.

@@ -90,6 +90,21 @@ fn a_number_not_in_its_shortest_form_is_refused() {
         read(&after_magic(&[0xff, 0xff, 0xff, 0xff, 0xff, 0x01])).unwrap_err(),
         Error::Number { at: COUNT }
     );
+    // Nought in six bytes; and five bytes that each say more follow, too
+    // long for a number of 32 bits whatever follows them, where four are
+    // a number cut short.
+    assert_eq!(
+        read(&after_magic(&[0x80, 0x80, 0x80, 0x80, 0x80, 0x00])).unwrap_err(),
+        Error::Number { at: COUNT }
+    );
+    assert_eq!(
+        read(&after_magic(&[0x80; 5])).unwrap_err(),
+        Error::Number { at: COUNT }
+    );
+    assert_eq!(
+        read(&after_magic(&[0x80; 4])).unwrap_err(),
+        Error::Cut { at: COUNT }
+    );
     assert_eq!(
         Error::Number { at: 16 }.to_string(),
         "has a number at byte 16 that is not one in its shortest form"
@@ -546,12 +561,8 @@ fn every_quantity_and_role_is_said_by_its_own_word() {
 }
 
 /// `value` as unsigned LEB128.
-fn leb128(mut value: u32) -> Vec<u8> {
+fn leb128(value: u32) -> Vec<u8> {
     let mut bytes = Vec::new();
-    while value >= 0x80 {
-        bytes.push(u8::try_from(value & 0x7f).expect("seven bits") | 0x80);
-        value >>= 7;
-    }
-    bytes.push(u8::try_from(value).expect("seven bits"));
+    atomos_leb128::write_unsigned(&mut bytes, u64::from(value));
     bytes
 }
