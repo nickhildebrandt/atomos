@@ -2228,7 +2228,7 @@ fn debian_s_stub_row() -> [&'static str; 7] {
 /// is after the table, so a cut further in is the first section's past the
 /// file. Each refused by the PE reader where it was cut.
 fn cut_at_each_section_s_bound(uki: &[u8]) -> Vec<(String, Vec<u8>)> {
-    use atomos_image::pe::{self, Part};
+    use atomos_pe::{self as pe, Part};
     let headers = pe::read(uki).expect("a PE image");
     let first = headers.section_table();
     let cut = &uki[..first + 20];
@@ -2263,7 +2263,7 @@ fn cut_at_each_section_s_bound(uki: &[u8]) -> Vec<(String, Vec<u8>)> {
 /// `uki` with one field of its headers past what the file or the format
 /// holds, each a seed named for it and read as the readers read it.
 fn past_its_bounds(uki: &[u8]) -> Vec<(&'static str, Vec<u8>)> {
-    use atomos_image::pe;
+    use atomos_pe as pe;
     let headers = pe::read(uki).expect("a PE image");
     let entry = |word: &str| {
         headers
@@ -2352,7 +2352,7 @@ fn read_uki_s_seeds_are_the_writer_s_uki_on_the_tests_stub_and_on_debian_s() {
     // every section added after the stub's headers and its sections, in
     // the file and loaded. Held to the seed, or with `ATOMOS_BLESS=1`
     // written as it.
-    use atomos_image::pe;
+    use atomos_pe as pe;
     let debian_s = stub_of(ON_DEBIAN_S_STUB).expect("a UKI's stub");
     let tests = stub_with(b"sbat,1,SBAT\n", 12);
     for (file, stub, uki) in [
@@ -2380,7 +2380,7 @@ fn the_seeds_that_carry_debian_s_stub_are_the_ones_its_provenance_names() {
     // The stub the seed gives back is the package's file, by its size and
     // SHA-256; its licence's text is the repository's; and the seeds that
     // hold any of its code or read-only data are the row's, every one.
-    use atomos_image::pe;
+    use atomos_pe as pe;
     let [seeds, _, sha256, size, licence, _, source] = debian_s_stub_row();
     let stub = stub_of(ON_DEBIAN_S_STUB).expect("a UKI's stub");
     assert_eq!(stub.len().to_string(), size);
@@ -2455,7 +2455,7 @@ fn read_uki_s_seed_holds_a_profile_s_own_section_where_the_base_s_of_its_name_li
     // each profile sees it, the base's and Setup's one place, and a reader
     // that told a profile's own section from the base's by where it lies
     // took the one for the other.
-    use atomos_image::pe;
+    use atomos_pe as pe;
     let mut uki = writer_s_uki();
     let headers = pe::read(&uki).expect("a PE image");
     let of_setup = headers.sections.last().expect("Setup's command line");
@@ -2485,7 +2485,7 @@ fn read_uki_s_seeds_are_its_uki_whose_stub_given_back_is_refused_or_bare() {
     // What the first campaign's inputs reached and the seeds above did not:
     // the stub given back refused, or laid out again and refused, and a
     // stub with no certificate table to clear.
-    use atomos_image::pe;
+    use atomos_pe as pe;
     let uki = writer_s_uki();
     let headers = pe::read(&uki).expect("a PE image");
     let optional = headers.optional_header.at;

@@ -369,6 +369,9 @@ atomos-test-world = { workspace = true }
 # declared once (roadmap M0.296).
 atomos-tsv = { workspace = true }
 atomos-tui = { workspace = true }
+# The UEFI variables, each named once -- its name and its vendor's GUID
+# -- by the crate atomos's own stub names them by too.
+atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables, read at their one place: the boot entries
 # `atomos install --beside` finds, Secure Boot and its db.
 atomos-uefi-variables = { workspace = true }
@@ -475,6 +478,9 @@ atomos-hardware-harness = { workspace = true }
 # Where an ESP keeps a machine's sealed SSH host key, which the QEMU tests
 # plant and take away (decision 0065).
 atomos-init-interface = { workspace = true }
+# The initramfs written as the newc archive the kernel unpacks, by its
+# one writer.
+atomos-initramfs = { workspace = true }
 # What journalctl exports of a machine and the journal QEMU keeps of one,
 # read by the one reader of the Journal Export Format (roadmap M7.114).
 atomos-journal-export = { workspace = true }

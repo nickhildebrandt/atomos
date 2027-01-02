@@ -1894,7 +1894,7 @@ fn a_boot_loader_told_to_start_another_entry_keeps_a_version_from_being_written(
         &format!(
             "{}/{}",
             atomos_uefi_variables::EFIVARS.trim_start_matches('/'),
-            atomos_uefi_variables::Variable::LOADER_ENTRY_DEFAULT.file_name()
+            atomos_uefi_identifiers::Variable::LOADER_ENTRY_DEFAULT.file_name()
         ),
         pinned.bytes(),
     );

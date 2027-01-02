@@ -52,8 +52,8 @@
 //! manifest names for an update's UKI, each held before a section of it is
 //! read; the reader behind it called directly, `carried`.
 
-use atomos_image::pe;
 use atomos_image::uki::{self, Error, Payload, Profile, Section};
+use atomos_pe as pe;
 
 /// The profiles a run reads and lays out again: a build's image carries
 /// two, and every one past them is read as they are.

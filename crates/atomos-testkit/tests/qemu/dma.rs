@@ -75,7 +75,7 @@ fn booted_bridged_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> (
     fs.add(
         "bin/busybox",
         0o755,
-        atomos_image::initramfs::Content::File(parts.busybox.clone()),
+        atomos_initramfs::Content::File(parts.busybox.clone()),
     )
     .unwrap();
     let line = format!(

@@ -19,7 +19,7 @@ use atomos_config::expectations::{
     CONTROL_GROUP_FILE_SYSTEM, CONTROL_GROUP_HIERARCHY, DESKTOP_COMMAND_LINE,
     FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, PtraceScope, kernel_command_line,
 };
-use atomos_image::initramfs::Content as Entry;
+use atomos_initramfs::Content as Entry;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;

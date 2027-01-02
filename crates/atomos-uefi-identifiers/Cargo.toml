@@ -1,0 +1,18 @@
+[package]
+name = "atomos-uefi-identifiers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The UEFI variables atomos reads and writes, each named once -- its name and its vendor's GUID -- for efivarfs and for atomos's own stub alike, without the standard library"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[lints]
+workspace = true

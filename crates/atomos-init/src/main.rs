@@ -613,7 +613,7 @@ fn on_trial(seen: &atomos_init::esp::Seen<PathBuf>) -> bool {
     };
     let Some(counted) = machine_id::variable(
         &modules,
-        &atomos_uefi_variables::Variable::LOADER_BOOT_COUNT_PATH,
+        &atomos_uefi_identifiers::Variable::LOADER_BOOT_COUNT_PATH,
     )
     .ok()
     .flatten()
@@ -1080,7 +1080,7 @@ fn told_of_the_slot(slot: &Path, run: bool) {
 fn handed_the_policy(setup: bool) {
     use atomos_init::policy;
     match policy::hand(
-        Path::new(atomos_init_interface::policy::FROM),
+        Path::new(atomos_image_names::policy::FROM),
         Path::new(policy::READY_FROM),
         Path::new(MERGED),
         setup,

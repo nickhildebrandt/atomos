@@ -34,8 +34,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_syscall::fs::InodeFlags;
 use atomos_syscall_process::Errno;
+use atomos_uefi_identifiers::{Variable, Vendor, known};
 
-use crate::naming::{Variable, Vendor, known};
 use crate::value::{APPEND_WRITE, Attributes, Value};
 use crate::variables::{Flagged, Opened, Store, Variables};
 
@@ -360,10 +360,11 @@ fn named(file: &Path) -> String {
 mod tests {
     use atomos_syscall::fs::InodeFlags;
     use atomos_syscall_process::Errno;
+    use atomos_uefi_identifiers::{Name, Variable, Vendor};
 
     use super::StandIn;
     use crate::variables::Store as _;
-    use crate::{Attributes, Name, Value, Variable, Vendor};
+    use crate::{Attributes, Value};
 
     /// The error number `result` failed with.
     fn errno<T: std::fmt::Debug>(result: Result<T, std::io::Error>) -> Option<Errno> {

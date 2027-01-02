@@ -17,11 +17,16 @@ members = [
     "crates/atomos-oci",
     "crates/atomos-image",
     "crates/atomos-image-names",
+    "crates/atomos-initramfs",
+    "crates/atomos-pe",
+    "crates/atomos-stub",
+    "crates/atomos-uefi",
     "crates/atomos-fat",
     "crates/atomos-lexical-path",
     "crates/atomos-layer-memory",
     "crates/atomos-uefi-variables",
     "crates/atomos-device-place",
+    "crates/atomos-uefi-identifiers",
     "crates/atomos-testkit",
     "crates/atomos-init",
     "crates/atomos-init-interface",
@@ -774,6 +779,7 @@ atomos-dns-exchange = { path = "crates/atomos-dns-exchange", version = "0.1.0" }
 atomos-unbound-control = { path = "crates/atomos-unbound-control", version = "0.1.0" }
 atomos-lease-names-definition = { path = "crates/atomos-lease-names-definition", version = "0.1.0" }
 atomos-uefi-variables = { path = "crates/atomos-uefi-variables", version = "0.1.0" }
+atomos-uefi-identifiers = { path = "crates/atomos-uefi-identifiers", version = "0.1.0" }
 atomos-dhcp = { path = "crates/atomos-dhcp", version = "0.1.0" }
 atomos-publicsuffix = { path = "crates/atomos-publicsuffix", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
@@ -807,6 +813,9 @@ atomos-ipp = { path = "crates/atomos-ipp", version = "0.1.0" }
 atomos-fat = { path = "crates/atomos-fat", version = "0.1.0" }
 atomos-uri = { path = "crates/atomos-uri", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
+atomos-initramfs = { path = "crates/atomos-initramfs", version = "0.1.0" }
+atomos-pe = { path = "crates/atomos-pe", version = "0.1.0" }
+atomos-stub = { path = "crates/atomos-stub", version = "0.1.0" }
 atomos-image-names = { path = "crates/atomos-image-names", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
 atomos-init-interface = { path = "crates/atomos-init-interface", version = "0.1.0" }

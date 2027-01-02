@@ -2,8 +2,9 @@
 
 //! Verifies: REQ-IMAGE-323. Technique: property. Oracle: invariant.
 //!
-//! A PE image's headers as `atomos_image::pe` reads them for the UKI and
-//! its Authenticode signature (§7: every parser boundary): the DOS header,
+//! A PE image's headers as `atomos_pe` reads them for the UKI and its
+//! Authenticode signature, and as atomos's own stub reads the UKI the
+//! firmware loaded (§7: every parser boundary): the DOS header,
 //! the PE signature, the COFF file header, the optional header -- PE32 or
 //! PE32+ -- its data directories, and the section table with each
 //! section's data. Whatever the bytes say -- a pointer past the end, a
@@ -11,11 +12,15 @@
 //! data past the file -- the reading ends in headers whose every offset
 //! lies inside the input, each field the bytes at its place, or in an
 //! error, never in a panic or a value made up where the bytes ran out.
+//! Read as the firmware loaded it (`pe::loaded`, the input standing for the
+//! loaded image's memory), each section's data is the memory at its
+//! address, a section the program writes has none, and nothing lies past
+//! the image's size.
 //!
 //! Checksums: none: the optional header's `CheckSum` is read as a
 //! number, never checked.
 
-use atomos_image::pe;
+use atomos_pe as pe;
 
 /// The little-endian 32 bits at `at`, which the headers read hold inside
 /// the input.
@@ -44,6 +49,27 @@ fn exercise(data: &[u8]) {
             for section in &headers.sections {
                 assert_eq!(u32_at(data, section.at + 20), section.pointer_to_raw_data);
                 assert_eq!(section.data, &data[section.range()]);
+            }
+        }
+        Err(error) => {
+            let _ = error.to_string();
+        }
+    }
+    loaded(data);
+}
+
+/// The input read as a loaded image's memory, its size the input's.
+fn loaded(data: &[u8]) {
+    let headers = data.get(..data.len().min(4096)).unwrap_or_default();
+    match pe::loaded(headers, data.len(), |range| data.get(range)) {
+        Ok(loaded) => {
+            for section in &loaded.sections {
+                if section.characteristics & pe::WRITABLE != 0 {
+                    assert!(section.data.is_empty());
+                    continue;
+                }
+                let start = section.virtual_address as usize;
+                assert_eq!(section.data, &data[start..start + section.data.len()]);
             }
         }
         Err(error) => {

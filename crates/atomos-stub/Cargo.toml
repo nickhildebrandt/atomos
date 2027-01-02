@@ -1,0 +1,38 @@
+[package]
+name = "atomos-stub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's own UEFI stub's whole decision, without the firmware and without the standard library: the profile its load options name, a registered initrd refused, the UKI measured into PCR 11 by the build's one model and a profile into PCR 12, the Boot Loader Interface's variables, the policy's archive and the UKI's own initrd handed on, and the kernel laid out and started with the UKI's own command line"
+
+[package.metadata.atomos]
+domain = "machine"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Where the stub lays the signed PCR policy in the initramfs, named once.
+atomos-image-names = { workspace = true }
+# The policy's archive, by the initramfs's one writer.
+atomos-initramfs = { workspace = true }
+# The UKI's sections by profile and what is measured of them, by the one
+# model the build predicts PCR 11 by; the kernel's PE headers.
+atomos-pe = { workspace = true }
+# The variables the stub sets, each named once.
+atomos-uefi-identifiers = { workspace = true }
+# The errors' Display and their Error, the trait core and std share.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said whole in a test's message (§6).
+atomos-error = { workspace = true }
+# The workspace's one form of a property test's cases (C-TESTCODE-5).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

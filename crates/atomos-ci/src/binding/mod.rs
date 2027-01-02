@@ -1997,7 +1997,9 @@ mod tests {
             let generated = BINDINGS.iter().any(|binding| binding.path == row.path);
             match row.declarations {
                 Declarations::Generated => assert!(generated, "{} has no binding", row.path),
-                Declarations::ByHand { .. } => assert!(!generated, "{} by hand", row.path),
+                Declarations::ByHand { .. } | Declarations::Specification { .. } => {
+                    assert!(!generated, "{} by hand", row.path);
+                }
                 Declarations::CLibrary => {}
             }
         }

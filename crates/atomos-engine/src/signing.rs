@@ -163,7 +163,7 @@ pub enum Error {
     /// The archive that carries the `ready` phase's key could not be
     /// written.
     #[error("the archive of the `ready` phase's PCR policy key")]
-    Laid(#[from] atomos_image::initramfs::Error),
+    Laid(#[from] atomos_initramfs::Error),
 
     /// What was handed to be signed as a kernel module is no ELF file.
     #[error("secure boot: what is to be signed as a kernel module is no ELF file")]

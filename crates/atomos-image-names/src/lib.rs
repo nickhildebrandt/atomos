@@ -26,6 +26,14 @@
 //! not.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
+
+use alloc::format;
+use alloc::string::String;
+
+pub mod policy;
 
 /// Where the initramfs carries the image's own command line: the bytes of
 /// the UKI's `.cmdline`, which `atomos-init` holds the kernel's line to

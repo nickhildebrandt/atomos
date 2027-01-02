@@ -1,33 +1,63 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The initramfs: what the kernel unpacks into a tmpfs before anything else
-//! runs.
+//! runs, written as the one archive format the kernel's own unpacker reads.
 //!
-//! It holds `atomos-init` — our PID 1 — and the kernel modules it needs to
-//! find the machine's slot and verify it: the disks' drivers, dm-verity,
-//! squashfs and overlay. The root filesystem is not in it -- every machine
-//! reads its system from its slot (decisions 0061, 0063). The kernel reads it
-//! as a **newc cpio archive**. That is not a choice: it is the one format the
-//! kernel's own unpacker understands, and it has been that format since 2.6.
-//! Not compressed: what it holds is small, and its modules are compressed
-//! already
+//! The image's initramfs holds `atomos-init` -- our PID 1 -- and the kernel
+//! modules it needs to find the machine's slot and verify it: the disks'
+//! drivers, dm-verity, squashfs and overlay. The root filesystem is not in
+//! it -- every machine reads its system from its slot (decisions 0061,
+//! 0063). atomos's own UEFI stub writes a second, small archive at every
+//! start: the image's signed PCR policy, laid under `/.extra` after the
+//! image's own archive (decision 0065). Both are written here, by one
+//! writer, and the stub's is written where no standard library runs: this
+//! crate is `no_std` (CONTRIBUTING.md §2, "Crates without the standard
+//! library").
+//!
+//! The kernel reads an initramfs as a **newc cpio archive**. That is not a
+//! choice: it is the one format the kernel's own unpacker understands, and
+//! it has been that format since 2.6. Not compressed: what it holds is
+//! small, and its modules are compressed already
 //! ([measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)).
 //!
 //! **Why we write the cpio ourselves.** The same reason as the UKI ([§3]):
 //! nothing is shelled out on a build path, so `cpio`, `find | cpio` and
 //! `mkinitramfs` are all out. newc is a 110-byte ASCII header, a name, and
-//! padding to four bytes. Writing it is smaller than the argument about which
-//! cpio implementation the operator has.
+//! padding to four bytes. Writing it is smaller than the argument about
+//! which cpio implementation the operator has.
 //!
-//! **What determinism means here.** Every field the format carries that is not
-//! about content is fixed: modification time zero, owner and group root, one
-//! link each, inode numbers assigned in order. A cpio that recorded the clock
-//! would make every build differ from the last for no reason anyone could act
-//! on (§13).
+//! **What determinism means here.** Every field the format carries that is
+//! not about content is fixed: modification time zero, owner and group
+//! root, one link each, inode numbers assigned in order. A cpio that
+//! recorded the clock would make every build differ from the last for no
+//! reason anyone could act on (§13).
+//!
+//! ```
+//! use atomos_initramfs::{Content, Initramfs};
+//!
+//! // The stub's archive of the signed PCR policy: one file under `/.extra`.
+//! let mut archive = Initramfs::new();
+//! archive.add("/.extra/tpm2-pcr-public-key.pem", 0o444, Content::File(b"KEY".to_vec()))?;
+//! let mut written = Vec::new();
+//! archive.write(&mut written)?;
+//! // A newc header's magic, each entry's and the trailer's.
+//! assert!(written.starts_with(b"070701"));
+//! assert_eq!(written.len() % 4, 0);
+//! # Ok::<(), atomos_initramfs::Error>(())
+//! ```
 //!
 //! [§3]: ../../../CONTRIBUTING.md
 
-use std::collections::BTreeSet;
+#![forbid(unsafe_code)]
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
+
+use alloc::borrow::ToOwned;
+use alloc::collections::BTreeSet;
+use alloc::format;
+use alloc::string::String;
+use alloc::vec::Vec;
 
 /// What lives at a path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,7 +82,7 @@ struct Entry {
 }
 
 /// What can go wrong building an archive.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A path that cannot be written into an archive.
     #[error("initramfs: {path:?} is not a usable path: {why}")]

@@ -34,7 +34,8 @@ use atomos_hardware_harness::claims::memory_overwrite::microseconds;
 use atomos_qemu::variables::Guid;
 use atomos_testkit::qemu::{Firmware, Machine, workspace};
 use atomos_testkit::timeout::Timeout;
-use atomos_uefi_variables::{EFIVARS, Value, Variable, Vendor};
+use atomos_uefi_identifiers::{Variable, Vendor};
+use atomos_uefi_variables::{EFIVARS, Value};
 
 use crate::acceptance::booted::{claim_held, tail};
 use crate::acceptance::building::enrolled_firmware;

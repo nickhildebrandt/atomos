@@ -34,7 +34,8 @@
 
 use std::path::Path;
 
-use atomos_uefi_variables::{Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::Variables;
 
 use super::boot_count::{self, Count};
 use super::{ENTRIES, a_try_left};
@@ -603,7 +604,8 @@ mod tests {
     mod running {
         use std::path::Path;
 
-        use atomos_uefi_variables::{Attributes, Value, Variable};
+        use atomos_uefi_identifiers::Variable;
+        use atomos_uefi_variables::{Attributes, Value};
 
         use super::super::{Running, Trial};
 

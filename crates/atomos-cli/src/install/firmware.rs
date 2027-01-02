@@ -27,7 +27,8 @@ use anyhow::{Context as _, Error};
 use atomos_image::gpt::Guid;
 use atomos_image::{boot_order, load_option, signature_list};
 use atomos_installer::firmware::boot_entry::BootEntries;
-use atomos_uefi_variables::{Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::Variables;
 
 /// How deep a stack of devices -- device-mapper over device-mapper -- the
 /// root's disk is looked for beneath: deeper than any a system is built of.
@@ -200,7 +201,8 @@ mod tests {
     use atomos_image::gpt::Guid;
     use atomos_image::load_option::{HardDrive, LoadOption};
     use atomos_image::signature_list::{self, List, Signature, X509};
-    use atomos_uefi_variables::{Attributes, Name, Value, Variable, Variables, Vendor};
+    use atomos_uefi_identifiers::{Name, Variable, Vendor};
+    use atomos_uefi_variables::{Attributes, Value, Variables};
 
     use super::{SecureBoot, disks_beneath, root_device, secure_boot, starts_from};
 

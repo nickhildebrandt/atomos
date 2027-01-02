@@ -10,13 +10,21 @@
 //! read of it, so that what [`read`] gives lies inside the input, every
 //! offset and every section's data, and what does not is an [`Error`]
 //! naming the part -- never a value made up where the bytes ran out. A
-//! UKI's sections ([`crate::uki`]) and what an Authenticode signature
-//! covers ([`crate::authenticode`]) are read through it, each with only
-//! its own format's rules on top: the bytes are somebody's -- a stub out of
-//! a package, an image handed to `atomos test` or to the installer.
+//! section's data is where the file holds it ([`read`]), or where the
+//! firmware loaded it ([`loaded`]): the build reads a UKI as a file, and
+//! atomos's own stub reads the same UKI as the firmware loaded and verified
+//! it, by this one reader and its one model of the UKI's sections
+//! ([`uki`]), so that the PCR 11 the build predicts is the one the stub
+//! measures. A UKI's sections, what an Authenticode signature covers and
+//! the kernel the stub loads are read through it, each with only its own
+//! format's rules on top: the bytes are somebody's -- a stub out of a
+//! package, an image handed to `atomos test` or to the installer.
+//!
+//! Without the standard library: the stub runs before any system does
+//! (CONTRIBUTING.md §2, "Crates without the standard library").
 //!
 //! ```
-//! use atomos_image::pe::{self, Error, Part};
+//! use atomos_pe::{self as pe, Error, Part};
 //!
 //! // "MZ" and nothing after it: the DOS header stops before it says where
 //! // the PE signature is.
@@ -27,8 +35,16 @@
 //! assert_eq!(pe::read(b"#!/bin/sh"), Err(Error::NoDosHeader));
 //! ```
 
-use std::fmt;
-use std::ops::Range;
+#![forbid(unsafe_code)]
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
+
+pub mod uki;
+
+use alloc::vec::Vec;
+use core::fmt;
+use core::ops::Range;
 
 /// What every image begins with, the DOS header's `e_magic`.
 const DOS_MAGIC: &[u8; 2] = b"MZ";
@@ -58,6 +74,26 @@ const FILE_HEADER_SIZE: usize = 20;
 /// `SizeOfInitializedData`, at this offset in the optional header, PE32
 /// and PE32+ alike ("Optional Header Standard Fields (Image Only)").
 pub const SIZE_OF_INITIALISED_DATA: usize = 8;
+
+/// `AddressOfEntryPoint`, at this offset in the optional header, PE32 and
+/// PE32+ alike: where the program starts, from the image's base.
+const ADDRESS_OF_ENTRY_POINT: usize = 16;
+
+/// `DllCharacteristics`, at this offset in the optional header, PE32 and
+/// PE32+ alike ("Optional Header Windows-Specific Fields").
+const DLL_CHARACTERISTICS: usize = 70;
+
+/// `IMAGE_DLLCHARACTERISTICS_NX_COMPAT` of [`OptionalHeader::dll_characteristics`]:
+/// "Image is NX compatible" -- it runs where its data is not executable.
+pub const NX_COMPATIBLE: u16 = 0x0100;
+
+/// `IMAGE_SCN_MEM_EXECUTE` of [`Section::characteristics`]: "The section
+/// can be executed as code" ("Section Flags").
+pub const EXECUTABLE: u32 = 0x2000_0000;
+
+/// `IMAGE_SCN_MEM_WRITE` of [`Section::characteristics`]: "The section can
+/// be written to".
+pub const WRITABLE: u32 = 0x8000_0000;
 
 /// `SectionAlignment`, in the optional header ("Optional Header
 /// Windows-Specific Fields (Image Only)").
@@ -183,6 +219,12 @@ pub struct OptionalHeader {
     /// `SizeOfInitializedData`: what the sections of initialised data
     /// hold, together.
     pub size_of_initialised_data: u32,
+    /// `AddressOfEntryPoint`: where the program starts, from the image's
+    /// base.
+    pub address_of_entry_point: u32,
+    /// `DllCharacteristics`: how the image may be loaded -- [`NX_COMPATIBLE`]
+    /// among them.
+    pub dll_characteristics: u16,
     /// `SectionAlignment`: what each section is aligned to in memory.
     pub section_alignment: u32,
     /// `FileAlignment`: what each section's data is aligned to in the file.
@@ -225,13 +267,18 @@ pub struct Section<'a> {
     pub size_of_raw_data: u32,
     /// `PointerToRawData`: where in the file that is.
     pub pointer_to_raw_data: u32,
-    /// The bytes the file holds of it: `SizeOfRawData` of them, from
-    /// `PointerToRawData`.
+    /// `Characteristics`: what the section is -- [`EXECUTABLE`],
+    /// [`WRITABLE`] among its flags.
+    pub characteristics: u32,
+    /// Its bytes: as [`read`] reads a file, the `SizeOfRawData` the file
+    /// holds from `PointerToRawData`; as [`loaded`] reads a loaded image,
+    /// the `VirtualSize` loaded at `VirtualAddress` -- none of a section
+    /// the loaded program may write.
     pub data: &'a [u8],
 }
 
 impl Section<'_> {
-    /// Where in the input its data is.
+    /// Where in the file its data is, as [`read`] read it.
     #[must_use]
     pub fn range(&self) -> Range<usize> {
         let start = self.pointer_to_raw_data as usize;
@@ -343,15 +390,97 @@ pub enum Error {
         /// The input's length.
         length: usize,
     },
+
+    /// A section loaded past the end of the loaded image.
+    #[error(
+        "section {index} is loaded past the image: it ends at byte {end} from the image's base, \
+         and the image the firmware loaded is {size} bytes"
+    )]
+    LoadedOutside {
+        /// The section's index in the table, from nought.
+        index: usize,
+        /// Where it ends, loaded.
+        end: u64,
+        /// The loaded image's size.
+        size: usize,
+    },
 }
 
-/// The headers of the PE image `input`.
+/// The headers of the PE image `input`, a file: each section's data where
+/// the file holds it.
 ///
 /// # Errors
 ///
 /// [`Error`], naming the part of the headers that is not there or does not
 /// fit the input.
 pub fn read(input: &[u8]) -> Result<Headers<'_>, Error> {
+    headers(input, |index, section| {
+        let end = u64::from(section.pointer_to_raw_data) + u64::from(section.size_of_raw_data);
+        input
+            .get(section.pointer_to_raw_data as usize..)
+            .and_then(|rest| rest.get(..section.size_of_raw_data as usize))
+            .ok_or(Error::SectionOutside {
+                index,
+                end,
+                length: input.len(),
+            })
+    })
+}
+
+/// The headers of a PE image as the firmware loaded it: `headers_at_base`,
+/// its headers as loaded at the image's base, and `size`, the loaded
+/// image's `SizeOfImage`, with each section's data the `VirtualSize` bytes
+/// `memory` gives of where it is loaded, from the image's base -- the
+/// loaded image is never one slice here, since the program reading it is
+/// part of it and writes its own sections. A section the loaded program may
+/// write ([`WRITABLE`]) is given no data and `memory` is not asked for it:
+/// its bytes change under whoever reads them.
+///
+/// # Errors
+///
+/// [`Error`], naming the part of the headers that is not there, and
+/// [`Error::LoadedOutside`] for a section loaded past `size` or one
+/// `memory` does not give.
+pub fn loaded<'a>(
+    headers_at_base: &'a [u8],
+    size: usize,
+    mut memory: impl FnMut(Range<usize>) -> Option<&'a [u8]>,
+) -> Result<Headers<'a>, Error> {
+    headers(headers_at_base, |index, section| {
+        if section.characteristics & WRITABLE != 0 {
+            return Ok(&[]);
+        }
+        let start = section.virtual_address as usize;
+        let end = u64::from(section.virtual_address) + u64::from(section.virtual_size);
+        let outside = Error::LoadedOutside { index, end, size };
+        let range = start
+            ..start
+                .checked_add(section.virtual_size as usize)
+                .ok_or(outside)?;
+        if range.end > size {
+            return Err(outside);
+        }
+        memory(range).ok_or(outside)
+    })
+}
+
+/// One entry of a section table as it is written, before its data is
+/// found.
+#[derive(Debug, Clone, Copy)]
+struct Entry {
+    size_of_raw_data: u32,
+    pointer_to_raw_data: u32,
+    virtual_size: u32,
+    virtual_address: u32,
+    characteristics: u32,
+}
+
+/// The headers of the PE image whose headers begin `input`, each section's
+/// data as `data` finds it by the section's index and entry.
+fn headers<'a>(
+    input: &'a [u8],
+    mut data: impl FnMut(usize, &Entry) -> Result<&'a [u8], Error>,
+) -> Result<Headers<'a>, Error> {
     match input.first_chunk::<2>() {
         Some(magic) if magic == DOS_MAGIC => {}
         Some(_) => return Err(Error::NoDosHeader),
@@ -373,7 +502,7 @@ pub fn read(input: &[u8]) -> Result<Headers<'_>, Error> {
     let table = optional_header.at + usize::from(file_header.size_of_optional_header);
     let mut sections = Vec::new();
     for index in 0..usize::from(file_header.number_of_sections) {
-        sections.push(section(input, table, index)?);
+        sections.push(section(input, table, index, &mut data)?);
     }
     Ok(Headers {
         file_header,
@@ -432,6 +561,11 @@ fn optional_header(input: &[u8], file_header: &FileHeader) -> Result<OptionalHea
         at,
         kind,
         size_of_initialised_data: u32_in(fields, SIZE_OF_INITIALISED_DATA),
+        address_of_entry_point: u32_in(fields, ADDRESS_OF_ENTRY_POINT),
+        dll_characteristics: u16::from_le_bytes([
+            fields[DLL_CHARACTERISTICS],
+            fields[DLL_CHARACTERISTICS + 1],
+        ]),
         section_alignment: u32_in(fields, SECTION_ALIGNMENT),
         file_alignment: u32_in(fields, FILE_ALIGNMENT),
         size_of_image: u32_in(fields, SIZE_OF_IMAGE),
@@ -450,9 +584,14 @@ fn optional_header(input: &[u8], file_header: &FileHeader) -> Result<OptionalHea
     })
 }
 
-/// The `index`th entry of the section table at `table`, and its data, held
-/// to the input.
-fn section(input: &[u8], table: usize, index: usize) -> Result<Section<'_>, Error> {
+/// The `index`th entry of the section table at `table`, and its data as
+/// `data` finds it.
+fn section<'a>(
+    input: &'a [u8],
+    table: usize,
+    index: usize,
+    data: &mut impl FnMut(usize, &Entry) -> Result<&'a [u8], Error>,
+) -> Result<Section<'a>, Error> {
     let at = table + index * SECTION_HEADER_SIZE;
     let entry = input
         .get(at..)
@@ -463,25 +602,22 @@ fn section(input: &[u8], table: usize, index: usize) -> Result<Section<'_>, Erro
         })?;
     let mut name = [0; 8];
     name.copy_from_slice(&entry[..8]);
-    let size_of_raw_data = u32_in(entry, 16);
-    let pointer_to_raw_data = u32_in(entry, 20);
-    let end = u64::from(pointer_to_raw_data) + u64::from(size_of_raw_data);
-    let data = input
-        .get(pointer_to_raw_data as usize..)
-        .and_then(|rest| rest.get(..size_of_raw_data as usize))
-        .ok_or(Error::SectionOutside {
-            index,
-            end,
-            length: input.len(),
-        })?;
+    let written = Entry {
+        virtual_size: u32_in(entry, 8),
+        virtual_address: u32_in(entry, 12),
+        size_of_raw_data: u32_in(entry, 16),
+        pointer_to_raw_data: u32_in(entry, 20),
+        characteristics: u32_in(entry, 36),
+    };
     Ok(Section {
         at,
         name,
-        virtual_size: u32_in(entry, 8),
-        virtual_address: u32_in(entry, 12),
-        size_of_raw_data,
-        pointer_to_raw_data,
-        data,
+        virtual_size: written.virtual_size,
+        virtual_address: written.virtual_address,
+        size_of_raw_data: written.size_of_raw_data,
+        pointer_to_raw_data: written.pointer_to_raw_data,
+        characteristics: written.characteristics,
+        data: data(index, &written)?,
     })
 }
 

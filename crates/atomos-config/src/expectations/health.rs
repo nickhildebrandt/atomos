@@ -70,7 +70,7 @@ const RECORD_PART: &str = "dump-type0-";
 
 /// `LINUX_EFI_CRASH_GUID`, which every variable `efi_pstore` writes is filed
 /// under.
-const CRASH_GUID: &str = atomos_uefi_variables::Vendor::LINUX_CRASH.word();
+const CRASH_GUID: &str = atomos_uefi_identifiers::Vendor::LINUX_CRASH.word();
 
 /// The least room the firmware's store must have left for a panic's record,
 /// in bytes, as efivarfs says it: the firmware's own figure less the 5 KiB

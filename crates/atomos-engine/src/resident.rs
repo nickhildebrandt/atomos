@@ -295,7 +295,7 @@ fn loaded(
                     },
                 })?
             {
-                if matches!(content, atomos_image::initramfs::Content::File(_)) {
+                if matches!(content, atomos_initramfs::Content::File(_)) {
                     files.insert(library.trim_start_matches('/').to_owned());
                 }
             }

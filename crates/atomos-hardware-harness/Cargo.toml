@@ -171,6 +171,9 @@ atomos-syscall = { workspace = true }
 # one seeded stream, which the restore claim draws its files from
 # (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
+# The UEFI variables, each named once -- its name and its vendor's GUID
+# -- by the crate atomos's own stub names them by too.
+atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables, read at their one place: what `capture
 # variables` keeps and the claims hold the machine's start to.
 atomos-uefi-variables = { workspace = true }

@@ -37,7 +37,8 @@ use std::path::{Path, PathBuf};
 use atomos_image::disk::OwnedSystem;
 use atomos_image::verity;
 use atomos_quantity_notation::{Memory, Notation, Rounding};
-use atomos_uefi_variables::{Value, Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::{Value, Variables};
 
 /// Where the kernel lists its block devices, each device-mapper device's
 /// name beside it, as `atomos-init` found the root it made.
@@ -584,7 +585,8 @@ fn remade(
 pub(crate) mod tests {
     use std::path::Path;
 
-    use atomos_uefi_variables::{Attributes, Value, Variable, Variables};
+    use atomos_uefi_identifiers::Variable;
+    use atomos_uefi_variables::{Attributes, Value, Variables};
 
     use super::{Error, Origin, Started, loader, named, remade, uki_naming};
 

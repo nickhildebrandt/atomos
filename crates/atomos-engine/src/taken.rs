@@ -578,7 +578,7 @@ fn loaded(
             },
         )?;
         let foreign = opened.into_iter().find(|(file, content)| {
-            matches!(content, atomos_image::initramfs::Content::File(_)) && !lined(file)
+            matches!(content, atomos_initramfs::Content::File(_)) && !lined(file)
         });
         if let Some((file, _)) = foreign {
             return Err(Refused::Foreign {

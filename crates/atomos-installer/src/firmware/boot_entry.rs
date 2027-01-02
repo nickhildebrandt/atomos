@@ -34,7 +34,8 @@ use std::cell::RefCell;
 use atomos_image::boot_order;
 use atomos_image::gpt::Guid;
 use atomos_image::load_option::{self, LoadOption};
-use atomos_uefi_variables::{Attributes, Name, Value, Variable, Variables, Vendor};
+use atomos_uefi_identifiers::{Name, Variable, Vendor};
+use atomos_uefi_variables::{Attributes, Value, Variables};
 
 /// Why the firmware's boot entries were not read or written.
 #[derive(Debug, thiserror::Error)]
@@ -261,7 +262,8 @@ mod tests {
     use atomos_image::boot_order;
     use atomos_image::gpt::Guid;
     use atomos_image::load_option::{self, HardDrive, LoadOption};
-    use atomos_uefi_variables::{Attributes, Name, StandIn, Value, Variable, Variables, Vendor};
+    use atomos_uefi_identifiers::{Name, Variable, Vendor};
+    use atomos_uefi_variables::{Attributes, StandIn, Value, Variables};
 
     use super::BootEntries;
 

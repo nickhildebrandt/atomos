@@ -273,6 +273,9 @@ atomos-test-world = { workspace = true }
 # its one definition, a leaf, as a program's library is no other
 # program's dependency (§5d rule 4).
 atomos-time-record = { workspace = true }
+# The firmware's variables' names and vendors, which the answer to the
+# memory overwrite request asks by: the one table of them (roadmap M4.352).
+atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables read by their one reader (REQ-BOOT-261): the
 # Memory Overwrite Request, which the claim on every machine holds
 # atomos-init's write to (`memory-overwrite-requested`, decision 0250).

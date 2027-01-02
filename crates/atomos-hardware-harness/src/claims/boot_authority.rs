@@ -98,7 +98,7 @@ fn file(machine: &Machine, path: &str, evidence: &mut Vec<String>) -> Option<Vec
 /// them, or why not said in `evidence`.
 fn variable_of(
     variables: &Variables,
-    variable: &atomos_uefi_variables::Variable,
+    variable: &atomos_uefi_identifiers::Variable,
     evidence: &mut Vec<String>,
 ) -> Option<Value> {
     match variables.read(variable) {
@@ -117,7 +117,7 @@ fn variable_of(
 /// The boolean the firmware's `variable` holds as `value` -- one byte, 1
 /// for on -- or why not said in `evidence`.
 fn boolean(
-    variable: &atomos_uefi_variables::Variable,
+    variable: &atomos_uefi_identifiers::Variable,
     value: &Value,
     evidence: &mut Vec<String>,
 ) -> Result<bool, Verdict> {
@@ -146,7 +146,9 @@ fn variable_measured_by(event: &Event, evidence: &mut Vec<String>) -> Result<Var
 fn is_database(variable: &Variable) -> bool {
     variable.is(
         IMAGE_SECURITY_DATABASE,
-        atomos_uefi_variables::Variable::SIGNATURES.name().as_str(),
+        atomos_uefi_identifiers::Variable::SIGNATURES
+            .name()
+            .as_str(),
     )
 }
 
@@ -192,8 +194,8 @@ fn judgement(
 ) -> Result<(Verdict, Vec<Measure>), Verdict> {
     let variables = Variables::at(machine.path(EFIVARS));
     let (secure_boot_variable, setup_mode_variable) = (
-        atomos_uefi_variables::Variable::SECURE_BOOT,
-        atomos_uefi_variables::Variable::SETUP_MODE,
+        atomos_uefi_identifiers::Variable::SECURE_BOOT,
+        atomos_uefi_identifiers::Variable::SETUP_MODE,
     );
     let files = (
         file(machine, KERNEL_LOG, evidence),
