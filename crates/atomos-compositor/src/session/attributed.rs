@@ -99,6 +99,7 @@ mod tests {
                     counts: Counts::default(),
                 },
             ],
+            left_out: 0,
             own: BTreeMap::from([(Cause::Scene, 2)]),
         };
         let mut quiet = Detailed {

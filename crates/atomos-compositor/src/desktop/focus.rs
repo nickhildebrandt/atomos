@@ -583,6 +583,7 @@ impl Desktop {
         self.prompt_window_gone(gone.prompt);
         self.dismiss_orphans();
         self.recent.retain(|id| id != window);
+        self.bar_forgets(window);
         self.pointer.stale = true;
         self.end_grabs_of(window);
         if gone.told {

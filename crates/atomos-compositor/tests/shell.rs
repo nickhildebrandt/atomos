@@ -233,6 +233,7 @@ fn without_a_bar_a_held_window_is_placed_at_the_wait_s_end() {
     let now = world.now_us();
     world.session.desktop_mut().await_the_bar(now);
     let application = committed(&mut world, 100, 80);
+    assert_eq!(world.session.desktop().held_for_bar(), 1);
     // A window held and closed before the wait's end is placed never.
     let closed = committed(&mut world, 50, 50);
     let closed_id = closed.surface.id().protocol_id();
@@ -249,6 +250,9 @@ fn without_a_bar_a_held_window_is_placed_at_the_wait_s_end() {
         },
         "the closed window gone",
     );
+    // Held no more: windows made and closed while the bar is awaited leave
+    // nothing held behind them (codequality-r17-7).
+    assert_eq!(world.session.desktop().held_for_bar(), 1);
     world.session.take_said();
     world
         .session
