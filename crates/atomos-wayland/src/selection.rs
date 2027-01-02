@@ -116,7 +116,7 @@
 //! the same client doesn't mean a new selection will be sent") have it.
 
 use std::os::fd::{AsFd as _, BorrowedFd};
-use std::sync::{Mutex, Weak};
+use std::sync::{Arc, Mutex, Weak};
 
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_clipboard_history::server::atomos_clipboard_history_v1::AtomosClipboardHistoryV1;
@@ -127,8 +127,8 @@ use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::selection::SECRET_MARK;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{Client, DisplayHandle, Resource};
+use atomos_wayland_server::{ClientId, Ticket};
 
 use crate::access;
 use crate::clients::connections::Holder;
@@ -138,8 +138,8 @@ use crate::data_control::{self, Held};
 use crate::data_device::{Clipboard, Drag};
 use crate::locking::locked;
 use crate::primary_selection::Primary;
-use crate::quota;
-use crate::retained::{Charge, Retained, hold};
+use crate::quota::{self, Count, Counted};
+use crate::retained::{Kept, Retained};
 use crate::seat::{Inner, SeatData, SeatState};
 use crate::serial::Serial;
 
@@ -290,6 +290,10 @@ pub(crate) trait Protocol: 'static {
     /// An offer of a source's data, made for one device.
     type Offer: Resource;
 
+    /// What its devices are called in the plural, by which a client past
+    /// [`quota::DATA_DEVICES`] of them is told.
+    const DEVICES: &'static str;
+
     /// Whether the client the keyboard's focus leaves is told the
     /// selection is none: primary-selection-unstable-v1 has it ("Across
     /// keyboard focus changes, previously focused clients will receive
@@ -395,8 +399,13 @@ pub(crate) struct StandIn {
 /// and the stand-in the history gave for it.
 #[derive(Debug)]
 pub(crate) struct Selection<P: Protocol> {
-    devices: Vec<P::Device>,
-    controls: Vec<ExtDataControlDeviceV1>,
+    /// Each device, counted among its client's devices of the protocol.
+    devices: Vec<Counted<P::Device>>,
+    /// The devices each client holds, against [`quota::DATA_DEVICES`].
+    count: Count,
+    /// Each data-control device, counted once among its client's
+    /// data-control devices by the one entry both selections share.
+    controls: Vec<Arc<Counted<ExtDataControlDeviceV1>>>,
     source: Option<Source<P::Source>>,
     serial: Option<Serial>,
     from_sensitive_field: bool,
@@ -435,6 +444,7 @@ impl<P: Protocol> Default for Selection<P> {
     fn default() -> Self {
         Self {
             devices: Vec::new(),
+            count: Count::new(quota::DATA_DEVICES, P::DEVICES),
             controls: Vec::new(),
             source: None,
             serial: None,
@@ -513,30 +523,31 @@ pub enum Kind {
 }
 
 impl<P: Protocol> Selection<P> {
-    /// `device` added, offered the selection at once where its client is
-    /// `offered`: a client that has the focus and makes a device then.
-    pub(crate) fn add_device(&mut self, device: P::Device, offered: Option<&ClientId>) {
+    /// `device`, counted by `ticket`, added, offered the selection at once
+    /// where its client is `offered`: a client that has the focus and
+    /// makes a device then.
+    fn add_device(&mut self, device: P::Device, ticket: Ticket, offered: Option<&ClientId>) {
         if offered.is_some_and(|client| is_of(&device, client)) {
             self.offer_on(&device);
         }
-        self.devices.push(device);
+        self.devices.push(Counted::new(device, ticket));
     }
 
     /// `device` forgotten: destroyed, or its client gone.
     pub(crate) fn remove_device(&mut self, device: &P::Device) {
-        self.devices.retain(|held| held != device);
+        self.devices.retain(|held| **held != *device);
     }
 
     /// A data-control device added, told the selection at once, as the
     /// protocol has it ("the first selection event is sent upon binding").
-    fn add_control(&mut self, device: ExtDataControlDeviceV1) {
+    fn add_control(&mut self, device: Arc<Counted<ExtDataControlDeviceV1>>) {
         self.announce_on(&device);
         self.controls.push(device);
     }
 
     /// A data-control device forgotten.
     fn remove_control(&mut self, device: &ExtDataControlDeviceV1) {
-        self.controls.retain(|held| held != device);
+        self.controls.retain(|held| ***held != *device);
     }
 
     /// Each device of `client`.
@@ -546,6 +557,7 @@ impl<P: Protocol> Selection<P> {
     ) -> impl Iterator<Item = &'a P::Device> + 'a {
         self.devices
             .iter()
+            .map(|device| &**device)
             .filter(move |device| is_of(*device, client))
     }
 
@@ -957,7 +969,7 @@ fn is_of(resource: &impl Resource, client: &ClientId) -> bool {
 
 /// What a seat holds of data passed between clients: the two selections,
 /// the client they are offered to, and a drag going on.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Selections {
     /// The clipboard: `wl_data_device`'s selection.
     pub(crate) clipboard: Selection<Clipboard>,
@@ -968,34 +980,45 @@ pub(crate) struct Selections {
     offered: Option<ClientId>,
     /// A drag going on ([`crate::data_device`]).
     pub(crate) drag: Option<Drag>,
+    /// The data-control devices each client holds, against
+    /// [`quota::DATA_DEVICES`].
+    controls: Count,
+}
+
+impl Default for Selections {
+    fn default() -> Self {
+        Self {
+            clipboard: Selection::default(),
+            primary: Selection::default(),
+            offered: None,
+            drag: None,
+            controls: Count::new(
+                quota::DATA_DEVICES,
+                "data-control devices of one client on a seat",
+            ),
+        }
+    }
 }
 
 impl Selections {
-    /// A device of `client`'s, `device`, kept for the selection of its
-    /// protocol, and offered it at once where its client has the focus. A
-    /// client past [`quota::DATA_DEVICES`] devices of one protocol is ended
-    /// with `wl_display.no_memory`: each is told of every selection its
-    /// client is offered, and of every drag over its surfaces.
-    pub(crate) fn add_device<P: Protocol>(
+    /// A ticket for one more device of `client`'s of the protocol `P`: one
+    /// where it holds fewer than [`quota::DATA_DEVICES`] of them, each told
+    /// of every selection its client is offered, and of every drag over
+    /// its surfaces; else the count to refuse the device by.
+    pub(crate) fn device_ticket<P: Protocol>(
         &mut self,
-        client: &Client,
-        handle: &DisplayHandle,
-        device: P::Device,
-    ) {
+        client: &ClientId,
+    ) -> Result<Ticket, Count> {
+        let count = &P::of(self).count;
+        count.take(client).ok_or_else(|| count.clone())
+    }
+
+    /// A device of the protocol `P`, `device`, counted by `ticket`
+    /// ([`Selections::device_ticket`]), kept for the selection of its
+    /// protocol, and offered it at once where its client has the focus.
+    pub(crate) fn add_device<P: Protocol>(&mut self, device: P::Device, ticket: Ticket) {
         let offered = self.offered.clone();
-        let selection = P::of(self);
-        if selection.devices_of(&client.id()).count() >= quota::DATA_DEVICES {
-            exhausted(
-                client,
-                handle,
-                &format!(
-                    "a client may make {} data devices of a seat",
-                    quota::DATA_DEVICES
-                ),
-            );
-            return;
-        }
-        selection.add_device(device, offered.as_ref());
+        P::of(self).add_device(device, ticket, offered.as_ref());
     }
 
     /// `device` forgotten: destroyed, or its client gone.
@@ -1032,34 +1055,22 @@ impl Selections {
         P::of(self).control(source, granted, offered.as_ref());
     }
 
-    /// A data-control device of `client`'s kept, and told both selections
-    /// at once. A client past [`quota::DATA_DEVICES`] of them on one seat is
-    /// ended with `wl_display.no_memory`, as for every other kind of data
-    /// device: each is told every change of either selection.
-    pub(crate) fn add_control(
-        &mut self,
-        client: &Client,
-        handle: &DisplayHandle,
-        device: ExtDataControlDeviceV1,
-    ) {
-        let held = self
-            .clipboard
-            .controls
-            .iter()
-            .filter(|held| is_of(*held, &client.id()))
-            .count();
-        if held >= quota::DATA_DEVICES {
-            exhausted(
-                client,
-                handle,
-                &format!(
-                    "a client may make {} data-control devices of a seat",
-                    quota::DATA_DEVICES
-                ),
-            );
-            return;
-        }
-        self.clipboard.add_control(device.clone());
+    /// A ticket for one more data-control device of `client`'s: one where
+    /// it holds fewer than [`quota::DATA_DEVICES`] of them on the seat, as
+    /// for every other kind of data device, each told every change of
+    /// either selection; else the count to refuse the device by.
+    pub(crate) fn control_ticket(&self, client: &ClientId) -> Result<Ticket, Count> {
+        self.controls
+            .take(client)
+            .ok_or_else(|| self.controls.clone())
+    }
+
+    /// A data-control device, counted by `ticket`
+    /// ([`Selections::control_ticket`]), kept, and told both selections at
+    /// once.
+    pub(crate) fn add_control(&mut self, device: ExtDataControlDeviceV1, ticket: Ticket) {
+        let device = Arc::new(Counted::new(device, ticket));
+        self.clipboard.add_control(Arc::clone(&device));
         self.primary.add_control(device);
     }
 
@@ -1369,13 +1380,12 @@ pub(crate) fn may_be_offered(client: &atomos_wayland_server::Client) -> bool {
 /// offered, and the seat it was used on, which is told when it goes.
 #[derive(Debug, Default)]
 pub(crate) struct Offered {
-    /// The mime types, in the order they were offered, each once.
-    pub(crate) mime_types: Vec<WireString>,
+    /// The mime types, in the order they were offered, each once, kept
+    /// counted against the client's [`quota::RETAINED_BYTES`] from the
+    /// first.
+    mime_types: Option<Kept<Vec<WireString>>>,
     /// The seat the source was made a selection or a drag of.
     pub(crate) seat: Option<Weak<Mutex<Inner>>>,
-    /// What the mime types are counted as against the client's
-    /// [`quota::RETAINED_BYTES`], from the first.
-    charge: Option<Charge>,
 }
 
 /// `source`, `client`'s of the protocol `P` used on `seat`, offered
@@ -1426,10 +1436,10 @@ impl Offered {
             );
             return false;
         }
-        if self.mime_types.contains(&mime_type) {
+        if self.types().contains(&mime_type) {
             return true;
         }
-        if self.mime_types.len() >= quota::MIME_TYPES {
+        if self.types().len() >= quota::MIME_TYPES {
             exhausted(
                 client,
                 handle,
@@ -1437,25 +1447,23 @@ impl Offered {
             );
             return false;
         }
-        // Each type as it is kept: its text and the string that holds it.
-        let bytes = self
-            .mime_types
-            .iter()
-            .chain([&mime_type])
-            .map(|kept| size_of::<WireString>() + kept.as_str().len())
-            .sum();
-        if !hold(retained, &mut self.charge, client, handle, bytes) {
-            return false;
+        // Counted with the type in it; past the bound, the client is
+        // ended.
+        if let Some(kept) = &mut self.mime_types {
+            return kept.change(client, handle, |held| held.push(mime_type));
         }
-        self.mime_types.push(mime_type);
-        true
+        self.mime_types = retained.keep(client, handle, vec![mime_type]);
+        self.mime_types.is_some()
+    }
+
+    /// The mime types, in the order they were offered, each once.
+    pub(crate) fn types(&self) -> &[WireString] {
+        self.mime_types.as_deref().map_or(&[], Vec::as_slice)
     }
 
     /// Whether `mime_type` is one the source offered: what a `receive` may
     /// ask it for.
     pub(crate) fn holds(&self, mime_type: &str) -> bool {
-        self.mime_types
-            .iter()
-            .any(|held| held.as_str() == mime_type)
+        self.types().iter().any(|held| held.as_str() == mime_type)
     }
 }

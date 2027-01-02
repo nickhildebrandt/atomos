@@ -43,9 +43,9 @@ use atomos_wayland_server::{
     Resource, Taken,
 };
 
-use super::{Inner, SeatState, is_full, of_client, pointer_frame};
-use crate::compositor::exhausted;
+use super::{Inner, SeatState, of_client, pointer_frame, ticket};
 use crate::locking::locked;
+use crate::quota::{Counted, Ending, refuse};
 
 /// The version of `zwp_relative_pointer_manager_v1` served: 1, the only
 /// one.
@@ -225,26 +225,23 @@ where
         _manager: &ZwpRelativePointerManagerV1,
         making: zwp_relative_pointer_manager_v1::Making,
         data: &RelativePointerData,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) -> Taken {
         let zwp_relative_pointer_manager_v1::Making::GetRelativePointer { id, .. } = making;
+        let ticket = match ticket(&data.seat, &client.id()) {
+            Ok(ticket) => ticket,
+            Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+        };
         let (relative, taken) = data_init.init(
             id,
             RelativePointerData {
                 seat: Arc::clone(&data.seat),
             },
         );
-        let mut inner = locked(&data.seat);
-        if is_full(&inner, &client.id()) {
-            exhausted(
-                client,
-                handle,
-                "a client made more relative pointers than it may",
-            );
-            return taken;
-        }
-        inner.relative.push(relative);
+        locked(&data.seat)
+            .relative
+            .push(Counted::new(relative, ticket));
         taken
     }
 }
