@@ -64,6 +64,9 @@ atomos-settings = { workspace = true }
 # 0125); the room left where a disk is laid out.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The UEFI variables, each named once -- its name and its vendor's GUID
+# -- by the crate atomos's own stub names them by too.
+atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables, read and written at their one place: the boot
 # entries and the boot order.
 atomos-uefi-variables = { workspace = true }

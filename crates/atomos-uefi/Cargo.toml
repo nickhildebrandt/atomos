@@ -1,0 +1,38 @@
+[package]
+name = "atomos-uefi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The UEFI firmware's interface bound for atomos's own stub, the one binding crate of the firmware's calls and tables, declared by hand from the UEFI specification and wrapped, and the program atomos-stub it builds for x86_64-unknown-uefi"
+
+[package.metadata.atomos]
+domain = "machine"
+# Started by a machine's firmware as a UKI's stub, laid into the UKI by the
+# build, never a file of an image's root (CONTRIBUTING §5, "Shipping").
+host = "firmware"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[[bin]]
+# Its documentation is the library's: a page of the program's own would
+# take the path of `atomos-stub`'s library, the same name in rustdoc.
+doc = false
+name = "atomos-stub"
+path = "src/main.rs"
+
+[dependencies]
+# A PE image's headers read as the firmware loaded the UKI, by the one
+# reader the build reads it by.
+atomos-pe = { workspace = true }
+# The stub's whole decision, which this binding makes of the firmware's
+# calls and whose program's entry it is.
+atomos-stub = { workspace = true }
+# The variables the stub sets, each named once.
+atomos-uefi-identifiers = { workspace = true }
+
+[lints]
+workspace = true

@@ -15,8 +15,8 @@
 
 use std::borrow::Cow;
 
-use atomos_image::initramfs::Content;
 use atomos_image::uki::Section;
+use atomos_initramfs::Content;
 
 /// One way a test image differs from the image it is made from, named by
 /// the decision that makes it ([`Fitting::decision`]).
@@ -1168,19 +1168,19 @@ mod tests {
                 fitting: Fitting::Vault,
                 path: "atomos/test/etc/atomos/vault".to_owned(),
                 mode: 0o600,
-                content: atomos_image::initramfs::Content::File(b"the run's passphrase".to_vec()),
+                content: atomos_initramfs::Content::File(b"the run's passphrase".to_vec()),
             },
             crate::layer::Entry {
                 fitting: Fitting::Fixtures,
                 path: "atomos/test/usr/lib/atomos/fixtures".to_owned(),
                 mode: 0o700,
-                content: atomos_image::initramfs::Content::Directory,
+                content: atomos_initramfs::Content::Directory,
             },
             crate::layer::Entry {
                 fitting: Fitting::Daemon,
                 path: "atomos/test/etc/systemd/system/multi-user.target.wants/a.service".to_owned(),
                 mode: 0o777,
-                content: atomos_image::initramfs::Content::Symlink("/a.service".to_owned()),
+                content: atomos_initramfs::Content::Symlink("/a.service".to_owned()),
             },
         ];
         assert_eq!(

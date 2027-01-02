@@ -38,7 +38,8 @@
 //! fails the claim.
 
 use atomos_node::journal::file::Entry;
-use atomos_uefi_variables::{EFIVARS, Value, Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::{EFIVARS, Value, Variables};
 
 use crate::command::Settings;
 use crate::journal_reader::{self, BATCH, BATCHES, Journals};
@@ -586,7 +587,7 @@ mod tests {
             std::fs::create_dir(directory.path().join(name)).expect("made");
             let unread = Error::from(
                 Variables::at(directory.path())
-                    .read(&atomos_uefi_variables::Variable::SECURE_BOOT)
+                    .read(&atomos_uefi_identifiers::Variable::SECURE_BOOT)
                     .expect_err("a directory"),
             );
             assert!(unread.to_string().starts_with("reading "), "{unread}");

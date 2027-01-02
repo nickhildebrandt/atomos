@@ -1013,7 +1013,7 @@ fn installed(
         (Some(Entry::Here(option, ..)), Some(number)) => format!(
             "EFI/atomos/atomos.efi, systemd-boot, by the boot entry {}, {option}, first in this \
              machine's boot order: {}",
-            atomos_uefi_variables::Name::boot_entry(number),
+            atomos_uefi_identifiers::Name::boot_entry(number),
             if ours.fallback {
                 "the fallback path atomos owns, EFI/BOOT/BOOTX64.EFI, is systemd-boot too; what \
                  was there before is EFI/atomos/previous.efi"
@@ -1051,7 +1051,8 @@ pub(crate) mod tests {
     use atomos_image::uki::{Section, open};
     use atomos_init::direct::Alignment;
     use atomos_output::Output;
-    use atomos_uefi_variables::{Attributes, Name, Value, Variable, Vendor};
+    use atomos_uefi_identifiers::{Name, Variable, Vendor};
+    use atomos_uefi_variables::{Attributes, Value};
 
     use super::{
         Entry, Files, Ours, Plan, Starting, disk, entries_of, esp_read_back, finished, installed,
@@ -2627,8 +2628,7 @@ pub(crate) mod tests {
         efivars.join(Variable::new(name, Vendor::GLOBAL).file_name())
     }
 
-    /// The firmware's variable `name` in `efivars`, as efivarfs has it:
-    /// its attributes, then its value.
+    /// The firmware's variable `name` in `efivars` as efivarfs has it: attributes, then value.
     pub(super) fn variable(efivars: &Path, name: &str) -> Option<Vec<u8>> {
         std::fs::read(variable_file(efivars, name)).ok()
     }

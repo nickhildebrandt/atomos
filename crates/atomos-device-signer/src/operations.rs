@@ -53,7 +53,7 @@ use std::path::{Path, PathBuf};
 use atomos_cryptography::tpm::{Device, Tpm};
 // The image's signature of PCR 11 and its PCR public key, as `atomos-init`
 // hands them on.
-use atomos_init_interface::policy::{KEY as POLICY_KEY, SIGNATURE};
+use atomos_image_names::policy::{KEY as POLICY_KEY, SIGNATURE};
 use atomos_signer::message;
 use atomos_signer::protocol::{Answer, BootStart, Curve, KeyPublic, Request};
 use atomos_syscall_process::bounded;
@@ -277,7 +277,7 @@ impl Machine {
     }
 
     /// Where `atomos-init` handed on `file`, one of
-    /// [`atomos_init_interface::policy::FILES`].
+    /// [`atomos_image_names::policy::FILES`].
     fn handed(&self, file: &str) -> PathBuf {
         self.root.join(atomos_init_interface::policy::TO).join(file)
     }

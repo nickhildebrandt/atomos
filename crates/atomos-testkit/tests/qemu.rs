@@ -188,11 +188,11 @@ use atomos_engine::index::{Catalogue, Entry as Indexed};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{Asked, Unfetched};
 use atomos_hardware::level::BASELINE;
-use atomos_image::initramfs::{Content as Entry, Initramfs};
 use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
 };
 use atomos_image::uki::{self, Payload, Section};
+use atomos_initramfs::{Content as Entry, Initramfs};
 use atomos_oci::digest::{Digest, verified};
 use atomos_oci::fetch::Fetcher;
 use atomos_qemu::machine::{self};

@@ -411,6 +411,7 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-image",
+ "atomos-initramfs",
  "atomos-pki",
  "atomos-secret",
  "atomos-signer",
@@ -828,6 +829,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-init",
  "atomos-init-interface",
+ "atomos-initramfs",
  "atomos-installer",
  "atomos-journal",
  "atomos-journal-export",
@@ -895,6 +897,7 @@ dependencies = [
  "atomos-text-location",
  "atomos-tsv",
  "atomos-tui",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-update",
  "atomos-vault",
@@ -1271,6 +1274,7 @@ dependencies = [
  "atomos-text-location",
  "atomos-time-interface",
  "atomos-tsv",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-uri",
  "atomos-vault",
@@ -1693,6 +1697,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-error",
  "atomos-hexadecimal",
+ "atomos-image-names",
  "atomos-init-interface",
  "atomos-journal",
  "atomos-ledger",
@@ -2070,6 +2075,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-initramfs",
  "atomos-installer",
  "atomos-journal",
  "atomos-json",
@@ -2689,6 +2695,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "proptest",
  "serde",
@@ -2735,6 +2742,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-varlink",
  "atomos-version",
@@ -2880,13 +2888,15 @@ dependencies = [
  "atomos-image-names",
  "atomos-init",
  "atomos-init-interface",
+ "atomos-initramfs",
  "atomos-json",
  "atomos-namespace",
+ "atomos-pe",
  "atomos-pool-members",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
- "atomos-uefi-variables",
+ "atomos-uefi-identifiers",
  "atomos-update-interface",
  "proptest",
  "tempfile",
@@ -2976,6 +2986,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-terminal-text",
  "atomos-testkit",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-version",
  "proptest",
@@ -2995,6 +3006,14 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-initramfs"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
  "thiserror",
 ]
 
@@ -3021,6 +3040,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "proptest",
  "tempfile",
@@ -3873,6 +3893,7 @@ dependencies = [
  "atomos-ingress-definition",
  "atomos-init",
  "atomos-init-interface",
+ "atomos-initramfs",
  "atomos-installer",
  "atomos-ip-address",
  "atomos-journal",
@@ -4570,6 +4591,16 @@ dependencies = [
  "atomos-xml",
  "proptest",
  "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-pe"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
  "thiserror",
 ]
 
@@ -6052,6 +6083,7 @@ dependencies = [
  "atomos-settings",
  "atomos-testkit",
  "atomos-tui",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-update",
  "atomos-version",
@@ -6233,6 +6265,20 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-stub"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-image-names",
+ "atomos-initramfs",
+ "atomos-pe",
+ "atomos-testkit",
+ "atomos-uefi-identifiers",
+ "proptest",
  "thiserror",
 ]
 
@@ -6581,6 +6627,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-image",
  "atomos-image-names",
+ "atomos-initramfs",
  "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
@@ -6700,6 +6747,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-time",
  "atomos-time-record",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-unbound-control",
  "atomos-uri",
@@ -6746,6 +6794,7 @@ dependencies = [
  "atomos-image",
  "atomos-image-names",
  "atomos-init",
+ "atomos-initramfs",
  "atomos-installer",
  "atomos-intake",
  "atomos-journal",
@@ -6779,6 +6828,7 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-test-harness",
  "atomos-test-world",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-unit-file",
  "atomos-uri",
@@ -7027,6 +7077,7 @@ dependencies = [
  "atomos-journal",
  "atomos-output",
  "atomos-testkit",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-version",
  "tempfile",
@@ -7084,12 +7135,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-uefi"
+version = "0.1.0"
+dependencies = [
+ "atomos-pe",
+ "atomos-stub",
+ "atomos-uefi-identifiers",
+]
+
+[[package]]
+name = "atomos-uefi-identifiers"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-uefi-variables"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
+ "atomos-uefi-identifiers",
  "bitflags",
  "proptest",
  "tempfile",
@@ -7171,6 +7236,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-time-record",
  "atomos-tpm",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-update-interface",
  "atomos-varlink",

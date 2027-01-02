@@ -21,7 +21,8 @@
 //! number, never checked, and the signature's digest is not reckoned
 //! when the image is read apart.
 
-use atomos_image::{authenticode, pe};
+use atomos_image::authenticode;
+use atomos_pe as pe;
 
 /// What a signature covers, in order and joined.
 fn covered<'a>(ranges: impl Iterator<Item = &'a [u8]>) -> Vec<u8> {

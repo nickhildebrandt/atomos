@@ -21,7 +21,7 @@ use std::ffi::CString;
 use std::path::{Path, PathBuf};
 
 use atomos_error::said;
-use atomos_image::initramfs::{Content as Entry, Initramfs};
+use atomos_initramfs::{Content as Entry, Initramfs};
 use atomos_netlink::nl80211::{
     self, Combination, ExtendedFeature, Interface, InterfaceType, Nl80211, Wiphy,
 };

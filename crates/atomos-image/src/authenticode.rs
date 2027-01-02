@@ -11,7 +11,7 @@
 //! table -- zero-padded to a multiple of eight bytes, with the table after
 //! the padding. This module is the format's half: those ranges, and the table
 //! appended with the headers pointing at it, both on the headers the one PE
-//! reader reads ([`crate::pe`]). The signature itself, made and believed,
+//! reader reads ([`atomos_pe`]). The signature itself, made and believed,
 //! is [`crate::signed_data`]'s; the key is the build's.
 //!
 //! **Signed once, whole.** An image with a certificate table already is

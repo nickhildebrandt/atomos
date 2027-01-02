@@ -53,6 +53,9 @@ atomos-settings = { workspace = true }
 # The erasure of what a disk holds confirmed by the machine's name typed
 # out at the console, by the one crate that asks a person (§6b).
 atomos-tui = { workspace = true }
+# The UEFI variables, each named once -- its name and its vendor's GUID
+# -- by the crate atomos's own stub names them by too.
+atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables, read and written at their one place: the entry
 # systemd-boot started, and the next start held while Setup waits.
 atomos-uefi-variables = { workspace = true }

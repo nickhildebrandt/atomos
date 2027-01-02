@@ -152,6 +152,40 @@ below follows from that:
   waits on a futex, is never reported. MemorySanitizer, which needs every
   linked library instrumented, Miri and every `-Z sanitizer` flag need a
   nightly compiler and stay out.
+- **The firmware's target, `x86_64-unknown-uefi`, is a third target of the
+  pinned release** (the coordinator, 2027-01-01 09:15, D-20270101-0915 and
+  -0915-2; roadmap M4.352). It is stable, tier 2, and rustup adds it with
+  no unstable flag; `ci/tools.tsv` lists it beside the sanitizers' two, so
+  that a setup adds it where a stage builds for it. One program is built
+  for it and for nothing else that ships: `atomos-stub`, atomos's own
+  UEFI stub, the program the firmware starts as a UKI (`atomos-uefi`'s
+  binary, §3 "The firmware's interface"). It is built at the baseline
+  level of the target, x86-64 with SSE2 -- the firmware starts it before
+  any kernel has looked at the processor, and a UKI atomos signs must start
+  on every machine the image is offered to, so §5's x86-64-v3 is not asked
+  of it (`.cargo/config.toml` names the level for the GNU target and the
+  sanitizers' alone). What the stub decides is a crate of safe Rust,
+  `atomos-stub`, whose host tests run as every crate's do. The binary's
+  build for the target, as the image's, and the check that its bytes are
+  the same built twice, as every shipped program's are (§5, "Shipping"),
+  are what 06-ownstub2 brings (the coordinator, 2027-01-01 19:08): no
+  build host has the target yet, and until then no stage builds for it
+  (`ci/tools.tsv`'s row says `by-hand`).
+- **Crates without the standard library.** A crate is `no_std` only where
+  the stub reaches it: the stub's own crates and the ones it shares with
+  the build -- the PE reader and the UKI's measured model (`atomos-pe`),
+  the initramfs writer (`atomos-initramfs`), the UEFI variables' names
+  (`atomos-uefi-identifiers`), the image's shared names
+  (`atomos-image-names`). Their roots write `#![cfg_attr(not(test),
+  no_std)]` and `extern crate alloc;`, so that their tests, property tests
+  and coverage are the host's, as every crate's are, and the build's
+  crates use them unchanged: a part the build and the stub share is moved
+  into such a crate, never copied. Nothing else is `no_std`. That such a
+  crate depends on no crate that is not comes with the target's build in
+  06-ownstub2: until then thiserror's `std`, which the workspace's line
+  turns on, reaches the stub's crates, and their build for the target
+  waits on it (the workspace's thiserror without its default features,
+  or atomos-error in its place where that has replaced it).
 - Raising the toolchain is **its own commit with its own justification**, never
   a rider on a feature change. A toolchain bump changes the behaviour of every
   lint in the repository, and it must be possible to revert it alone.
@@ -410,7 +444,28 @@ else in the workspace -- not "mainly there": only there. Whether a crate is
 a binding crate is the coordinator's to grant, only where nothing else
 does the work, well enclosed, tested and reasoned (the owner,
 D-20261227-1526-33), and a binding crate exists only for a C library --
-the C library itself among them.
+the C library itself among them -- and for one interface that is no
+library: the UEFI firmware's (the subsection below).
+
+### The firmware's interface
+
+The coordinator, 2027-01-01 09:15 (D-20270101-0915 and -0915-2, the
+study stubrefusing's form (1)): **one binding crate binds the UEFI
+firmware's interface, `atomos-uefi`, for atomos's own stub.** Its `unsafe`
+is in its `raw` module and is for the firmware's calls and tables alone --
+the system table, the boot and runtime services the stub calls, and the
+protocols it opens and installs -- each call wrapped in a function of
+`raw` that makes it and nothing else, each structure the firmware hands
+over read through the one reader of its format in a crate of safe Rust
+(`atomos-pe`'s for the loaded image, `atomos-stub`'s for the load
+options), which a fuzz target feeds. The declarations are written by hand
+from the UEFI specification, 2.11, each citing its section: no C header
+of atomos's describes the interface, so no generator has a source. The
+crate's two entry points -- the one the firmware calls, and the memory
+allocator over the firmware's pages -- are in `raw` too, and its binary
+`atomos-stub` holds no `unsafe` and no code. No other crate gains `unsafe`
+by it: what the stub decides is `atomos-stub`'s, which forbids it like
+every crate.
 
 ### Binding a C library
 
@@ -449,6 +504,7 @@ why: a new binding names its row's value.
 | `atomos-zfs` | OpenZFS: libzfs, `libzfs_core`, libnvpair | 2.4.5, the project's sysroot | ZF | `atomos-pools` | in `atomos-pools` | generated, from the sysroot | not yet: the sysroot's build, uninstrumented until 04-bindingsysroot |
 | `atomos-tss2` | tpm2-tss: libtss2-esys, -mu, -rc; the layout of a TCTI | 4.1, Debian 13's package | TS | `atomos-cryptography`, behind its feature `tpm` | in the programs that ask the TPM: the device signer, the keyring's and the update's TPM acts (decision 0422 section 6: the TPM's answers are the kernel's device's) | generated, from the build host's package until 04-bindingsysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
 | `atomos-libpq` | libpq | PostgreSQL 17, Debian 13's package in the project's sysroot | PQ | `atomos-db` | in each service that uses a database, a confined unit (§12) | generated, from the sysroot | not yet: Debian's uninstrumented build until 04-bindingsysroot builds it instrumented |
+| `atomos-uefi` | the UEFI firmware's interface | UEFI 2.11 | UE | none: its binary `atomos-stub` is the one user | in the firmware, before the kernel | by hand, from UEFI 2.11, each declaration citing its section | none: no library is linked; the firmware's tables, and on the host the binding's own fakes of them |
 
 A tool that does not ship is no binding crate and no row of the table:
 `atomos-manual-build`'s graph, mdBook's, whose `psm` and `stacker`
@@ -630,6 +686,25 @@ What each row holds beyond the table:
   without blocking, under the caller's deadline, its notice receiver set
   before the first byte and its body contained; a value read only inside
   its result's rows and columns.
+- **`atomos-uefi`** (`src/raw/`, UE-1 to UE-11): the one place atomos
+  talks to a machine's firmware, as atomos's own UEFI stub (roadmap M4.352;
+  §3 "The firmware's interface"). Its `raw` declares the subset of UEFI
+  2.11 the stub calls -- the system table; of the boot services page
+  allocation, the protocol interface's install, uninstall, handle and
+  locate, and the install and uninstall of several at once; of the
+  runtime services `GetVariable` and `SetVariable`; the console's output,
+  the loaded image, the Linux initrd's `LoadFile2` and its vendor media
+  path, TCG2's `HashLogExtendEvent`, the memory attribute protocol, the
+  device path of the device the stub was loaded from -- and the entry the
+  firmware calls, `efi_main`, with the allocator over the firmware's
+  pages. Each
+  structure the firmware hands over is read by a reader of safe Rust a
+  fuzz target feeds. Its declarations are the specification's, by hand
+  (the table's `Declarations::Specification`), and it has no C side
+  (`CSide::None`): the sanitizers stage runs its host tests, over the
+  binding's fakes of the tables, as it runs every binding's. What its
+  entry and its calls do on a machine's firmware is proven by the QEMU
+  matrix of 06-ownstub2, under OVMF, a row of `ci/coverage-machines.tsv`.
 - **`atomos-media-codec`** (to come, MC; [decision
   0399](docs/decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)):
   the one place atomos talks to FFmpeg -- libavcodec, libavformat, libavutil
@@ -975,7 +1050,9 @@ program carrying a C library of its own. It follows that:
   attributes while its row reads a build host's package (§3, "Binding a C
   library"; decision 0422).
 - **Every program is built for the GNU target**, against the Debian release
-  the image is. `atomos-init` runs before the root file system is there, so
+  the image is, but one: `atomos-stub`, which runs before any operating
+  system is there, is built for the firmware's target and links no C
+  library at all (§2, "The firmware's target"). `atomos-init` runs before the root file system is there, so
   the initramfs carries the image's own dynamic loader and C library beside
   it, from the same build.
 - **What a program links is checked**: the libraries each binary needs are
@@ -2741,7 +2818,9 @@ can test.
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in, and what keeps it in bounds |
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14); and writing atomos's own service images, an ordered list of layers on atomos's own base layer (Q-401, D-20261225-0911). No system image starts from a base image (Q-375, Q-400) |
-| `atomos-image` | squashfs, initramfs and UKI encoders |
+| `atomos-image` | squashfs and UKI encoders |
+| `atomos-pe` | A PE image's headers read, as the file holds them or as the firmware loaded them, every part held to its bytes; and a UKI's sections as its stub takes them by profile and measures them, in the one model the build predicts PCR 11 by and atomos's own stub measures by, without the standard library |
+| `atomos-initramfs` | The initramfs written as the newc archive the kernel unpacks, by one writer, the image's and the stub's policy archive alike, without the standard library |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and the places of the layers' memory, what an image's slices keep of it and the bounds of decision 0152 filled into the slices' drop-ins |
@@ -2898,6 +2977,9 @@ can test.
 | `atomos-layer-memory` | The memory of decision 0152's layers on a machine of a given size -- the base's floor, the room kept beside it, and the workload's swap, bound, throttle and tasks -- worked out by one rule, written once, for atomos-init, which lays it at every start, the build's requirements, the claims and the kubelet's reservation alike |
 | `atomos-uefi-variables` | The firmware's UEFI variables, read, made, replaced, appended to with an authentication and deleted at one place, through efivarfs: each variable's name and vendor typed, its attributes a set, the immutable flag the kernel lays lifted and laid again by the call that writes, and a variable made kept open to be spent; the leaf every reader and writer of them shares |
 | `atomos-device-place` | Whether a kernel device is part of the machine, read from its place in sysfs's tree of devices: below what the firmware describes, with no USB device on its way that is not fixed in the machine, no Bluetooth link and no removable PCI device; the one fact the power service's supplies, the hardware's census and PID 1's admission of USB devices are judged by |
+| `atomos-uefi-identifiers` | The UEFI variables atomos reads and writes, each named once -- its name and its vendor's GUID -- for efivarfs and for atomos's own stub alike, without the standard library |
+| `atomos-uefi` | The UEFI firmware's interface bound for atomos's own stub, the one binding crate of the firmware's calls and tables, declared by hand from the UEFI specification and wrapped, and the program atomos-stub it builds for x86_64-unknown-uefi |
+| `atomos-stub` | atomos's own UEFI stub's whole decision, without the firmware and without the standard library: the profile its load options name, a registered initrd refused, the UKI measured into PCR 11 by the build's one model and a profile into PCR 12, the Boot Loader Interface's variables, the policy's archive and the UKI's own initrd handed on, and the kernel laid out and started with the UKI's own command line |
 | `atomos-test-image` | The image a machine under test boots, made from the image that ships: the test fitting, every way the two differ declared once with the decision that makes it, and the test's layer, for `atomos test` and the acceptance tests -- test code, never in an image that ships |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files a shipped program reads, each without a reading of TOML -- the lock, read strictly line by line as cargo writes it, the workspace's one reader of a Cargo.lock; the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- the checksum file of a crate laid as a directory source, and the one reader of Cargo's configuration, `.cargo/config.toml`, the keys the repository's configuration may hold read strictly and every other line refused; and what of a caller's environment a build never inherits: a leaf, which the cache epochs' crate, the CI's driver, the recipes, the recipe runner, the repository's rules and a project's pinned dependencies (atomos-ecosystem) read and write with, and the harness reads |
@@ -6777,9 +6859,11 @@ namespace of her own, where she would hold the capability a tracer needs,
 which a program that declares settings says: decision 0410), or `host`
 for a program of the build host (the command line, `command-line`; a tool
 the release builds with its programs and runs to make itself, the
-manual's builder, `release-tool`; the workspace's own tasks, `tool`, which
-declares `tested_on_machines = true` beside it where a machine's test runs
-the tool), and beside each the `licence` it is conveyed
+manual's builder, `release-tool`; the program a machine's firmware
+starts, atomos's own stub, `firmware`, which the build puts into every
+UKI and no system runs (§2, "The firmware's target"); the workspace's own
+tasks, `tool`, which declares `tested_on_machines = true` beside it where
+a machine's test runs the tool), and beside each the `licence` it is conveyed
 under where that is not its crate's own (§11), and `serves` and `waits`,
 which the rule of §5 shipping reads and the table carries not -- and never
 typed by hand: a binary crate that declares neither is refused by the
