@@ -59,7 +59,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::Output;
 use atomos_qemu::machine::Display;
 use atomos_qemu::reservation::needed;
@@ -377,7 +377,7 @@ pub(super) fn tested<T: Sync>(
         match refused(*need, room) {
             Some(why) => {
                 said(name, &why);
-                ended[index] = Some(Err(anyhow::anyhow!("{name}: {why}")));
+                ended[index] = Some(Err(Error::message(format!("{name}: {why}"))));
             }
             None => fitting.push(index),
         }
@@ -815,7 +815,7 @@ mod tests {
             tested.lock().expect("not poisoned").push(index);
             match index {
                 1 => Ok(()),
-                _ => Err(anyhow::anyhow!("test {index} failed")),
+                _ => Err(atomos_error::Error::message(format!("test {index} failed"))),
             }
         };
         let ended = super::tested(&tests, (None, Room::here), &output, test);
@@ -825,7 +825,7 @@ mod tests {
         );
         // Where the memory free cannot be said, one alone or several: none
         // tested, as none could be told it fits.
-        let unread = || Err(anyhow::anyhow!("no memory said"));
+        let unread = || Err(atomos_error::Error::message("no memory said"));
         for some in [&tests[1..2], &tests[..]] {
             let refused = super::tested(some, (None, unread), &output, test);
             assert_eq!(
@@ -860,7 +860,7 @@ mod tests {
             })
         };
         let started = Mutex::new(Vec::new());
-        let start = |index: &usize| -> Result<(), anyhow::Error> {
+        let start = |index: &usize| -> Result<(), atomos_error::Error> {
             started.lock().expect("not poisoned").push(*index);
             Ok(())
         };

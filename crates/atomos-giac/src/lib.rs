@@ -124,50 +124,52 @@ impl Seat {
     }
 }
 
-/// Why Giac gave no answer.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A [`Giac`] is open in this process already.
-    #[error(
-        "Giac is open in this process already: its context is the process's, one session at a time"
-    )]
-    Open,
-    /// Giac answered a setting other than as measured.
-    #[error("Giac answered its setting {setting:?} with {answer:?}, not {expected:?}")]
-    Setting {
-        /// The setting.
-        setting: &'static str,
-        /// What Giac answered.
-        answer: String,
-        /// What it answers on Debian's 1.9.0.93.
-        expected: &'static str,
-    },
-    /// Giac's watchdog could not be set out of reach, so nothing is
-    /// evaluated.
-    #[error("Giac answered the setting of its watchdog with {answer:?}, so nothing is evaluated")]
-    Watchdog {
-        /// What Giac answered.
-        answer: String,
-    },
-    /// Giac reported an error of the evaluation (its answers that begin
-    /// `GIAC_ERROR:`).
-    #[error("Giac could not evaluate it: {message}")]
-    Evaluation {
-        /// Giac's message, as it wrote it.
-        message: String,
-    },
-    /// Giac's own time ran out, or its evaluating thread was not joined.
-    #[error("Giac's evaluation ended without an answer: {said}")]
-    Ended {
-        /// What Giac said.
-        said: String,
-    },
-    /// Giac's answer is not UTF-8.
-    #[error("Giac answered {length} bytes that are not UTF-8")]
-    NotText {
-        /// The answer's length in bytes.
-        length: usize,
-    },
+atomos_error::error! {
+    /// Why Giac gave no answer.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A [`Giac`] is open in this process already.
+        #[error(
+            "Giac is open in this process already: its context is the process's, one session at a time"
+        )]
+        Open,
+        /// Giac answered a setting other than as measured.
+        #[error("Giac answered its setting {setting:?} with {answer:?}, not {expected:?}")]
+        Setting {
+            /// The setting.
+            setting: &'static str,
+            /// What Giac answered.
+            answer: String,
+            /// What it answers on Debian's 1.9.0.93.
+            expected: &'static str,
+        },
+        /// Giac's watchdog could not be set out of reach, so nothing is
+        /// evaluated.
+        #[error("Giac answered the setting of its watchdog with {answer:?}, so nothing is evaluated")]
+        Watchdog {
+            /// What Giac answered.
+            answer: String,
+        },
+        /// Giac reported an error of the evaluation (its answers that begin
+        /// `GIAC_ERROR:`).
+        #[error("Giac could not evaluate it: {message}")]
+        Evaluation {
+            /// Giac's message, as it wrote it.
+            message: String,
+        },
+        /// Giac's own time ran out, or its evaluating thread was not joined.
+        #[error("Giac's evaluation ended without an answer: {said}")]
+        Ended {
+            /// What Giac said.
+            said: String,
+        },
+        /// Giac's answer is not UTF-8.
+        #[error("Giac answered {length} bytes that are not UTF-8")]
+        NotText {
+            /// The answer's length in bytes.
+            length: usize,
+        },
+    }
 }
 
 /// What Giac says in place of an answer where its evaluation ended

@@ -115,10 +115,12 @@ impl fmt::Display for Slot {
     }
 }
 
-/// A word no slot is named by.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} names no slot of an engine")]
-pub struct UnknownSlot(pub String);
+atomos_error::error! {
+    /// A word no slot is named by.
+    #[error("{0:?} names no slot of an engine")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UnknownSlot(pub String);
+}
 
 impl FromStr for Slot {
     type Err = UnknownSlot;

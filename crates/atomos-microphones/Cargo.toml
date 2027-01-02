@@ -19,6 +19,7 @@ kind = "own"
 # and the form of one not connected, the same in both apps (clarity round
 # 4, K6).
 atomos-device-presentation = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's message type, which those words are named by.
 atomos-gettext = { workspace = true }
 # The journal a sound server that cannot be followed is said in, as a
@@ -34,15 +35,11 @@ atomos-matching = { workspace = true }
 atomos-pulseaudio = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The desktop's one fake sound server and its fixture, which the follower
 # is held to (the soundnames review, finding 6).
 atomos-desktop-testkit = { workspace = true }
-# What a test says of a failure, with every cause under it (§5d rule
-# 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

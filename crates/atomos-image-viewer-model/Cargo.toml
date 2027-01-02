@@ -22,6 +22,7 @@ source = "git+https://gitlab.gnome.org/GNOME/loupe"
 version = "48.1"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The pictures of a folder in the order a person reads their names, the
 # desktop's one order of names with the names Files puts last, which
 # Files lists them in (decision 0205).
@@ -33,7 +34,6 @@ atomos-metadata = { workspace = true }
 # definition of a quantile, found by selection (decision 0343); and the
 # median its measurements' runs are said in.
 atomos-statistics = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The golden pictures are PNG files a person can look at (§5d rule 32);
@@ -43,8 +43,6 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # selects by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The decode helper's protocol, whose frames the model takes: its bounds
 # held within the model's (decision 0247).
 atomos-picture = { workspace = true }

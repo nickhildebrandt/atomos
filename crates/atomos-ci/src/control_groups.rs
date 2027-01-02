@@ -244,74 +244,76 @@ pub fn settings(processors: NonZeroUsize) -> Vec<Setting> {
     ]
 }
 
-/// What went wrong with a run's control groups.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A group, a file of it or a process's list of groups met what the one
-    /// module of control groups says.
-    #[error(transparent)]
-    Group(#[from] control_group::Error),
-    /// The group is no scope of a run.
-    #[error(
-        "{} is no scope of an admitted run ({}), and nothing is laid in it",
-        path.display(),
-        scope_names()
-    )]
-    Foreign {
-        /// The group.
-        path: PathBuf,
-    },
-    /// A controller the run hands down was not delegated to its scope.
-    #[error(
-        "the scope {} was not delegated the {missing} controller (it has: {available}); the user's service manager hands it down where its user@.service delegates it",
-        scope.display()
-    )]
-    Undelegated {
-        /// The scope.
-        scope: PathBuf,
-        /// The controller.
-        missing: &'static str,
-        /// Those it was given.
-        available: String,
-    },
-    /// The scope still holds processes of its own once the driver left it.
-    #[error(
-        "the scope {} still holds processes {pids} once its driver moved to {RUNNER}/, and no controller can be handed down past them",
-        scope.display()
-    )]
-    Occupied {
-        /// The scope.
-        scope: PathBuf,
-        /// The processes, as the scope lists them.
-        pids: String,
-    },
-    /// A tree that was not laid.
-    #[error("{} holds no tree of a run: no {TESTS}/ and {BUILDS}/ in it", scope.display())]
-    Unlaid {
-        /// The scope.
-        scope: PathBuf,
-    },
-    /// A test entered again: its group under [`BUILDS`] is there already,
-    /// and the kernel counts a group's memory and its kills from its making.
-    #[error(
-        "{} is there already: a test is entered once in a run, as its group's counts of memory and of kills run from the group's making",
-        group.display()
-    )]
-    Entered {
-        /// Its group under [`BUILDS`].
-        group: PathBuf,
-    },
-    /// A test's group did not empty once its processes were killed.
-    #[error(
-        "{} still held processes {within:?} after they were killed",
-        group.display()
-    )]
-    Unemptied {
-        /// The group.
-        group: PathBuf,
-        /// How long it was waited for.
-        within: Duration,
-    },
+atomos_error::error! {
+    /// What went wrong with a run's control groups.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A group, a file of it or a process's list of groups met what the one
+        /// module of control groups says.
+        #[error(transparent)]
+        Group(#[from] control_group::Error),
+        /// The group is no scope of a run.
+        #[error(
+            "{} is no scope of an admitted run ({}), and nothing is laid in it",
+            path.display(),
+            scope_names()
+        )]
+        Foreign {
+            /// The group.
+            path: PathBuf,
+        },
+        /// A controller the run hands down was not delegated to its scope.
+        #[error(
+            "the scope {} was not delegated the {missing} controller (it has: {available}); the user's service manager hands it down where its user@.service delegates it",
+            scope.display()
+        )]
+        Undelegated {
+            /// The scope.
+            scope: PathBuf,
+            /// The controller.
+            missing: &'static str,
+            /// Those it was given.
+            available: String,
+        },
+        /// The scope still holds processes of its own once the driver left it.
+        #[error(
+            "the scope {} still holds processes {pids} once its driver moved to {RUNNER}/, and no controller can be handed down past them",
+            scope.display()
+        )]
+        Occupied {
+            /// The scope.
+            scope: PathBuf,
+            /// The processes, as the scope lists them.
+            pids: String,
+        },
+        /// A tree that was not laid.
+        #[error("{} holds no tree of a run: no {TESTS}/ and {BUILDS}/ in it", scope.display())]
+        Unlaid {
+            /// The scope.
+            scope: PathBuf,
+        },
+        /// A test entered again: its group under [`BUILDS`] is there already,
+        /// and the kernel counts a group's memory and its kills from its making.
+        #[error(
+            "{} is there already: a test is entered once in a run, as its group's counts of memory and of kills run from the group's making",
+            group.display()
+        )]
+        Entered {
+            /// Its group under [`BUILDS`].
+            group: PathBuf,
+        },
+        /// A test's group did not empty once its processes were killed.
+        #[error(
+            "{} still held processes {within:?} after they were killed",
+            group.display()
+        )]
+        Unemptied {
+            /// The group.
+            group: PathBuf,
+            /// How long it was waited for.
+            within: Duration,
+        },
+    }
 }
 
 /// The slice a person's apps run in, directly in the person's service

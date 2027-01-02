@@ -111,39 +111,40 @@ pub struct Written {
     pub sets: Vec<WrittenSet>,
 }
 
-/// Why a file is no declaration.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Longer than [`LONGEST`].
-    #[error("the declaration is longer than {LONGEST} bytes")]
-    Long,
-    /// No JSON of the form: what the JSON reader said, a control or an
-    /// escape of the file's that it quotes escaped.
-    #[error("the declaration is not of its form: {0}")]
-    Malformed(String),
-    /// A family nft has no word for.
-    #[error("the table's family {} is none of nft's", quoted(.0))]
-    Family(String),
-    /// More than [`MOST_SETS`] sets.
-    #[error("the declaration declares more than {MOST_SETS} sets")]
-    Sets,
-    /// A key's field nft has no word for, or a key of no field or of more
-    /// than five.
-    #[error("set {} has a key nft does not write", quoted(.0))]
-    Key(String),
-    /// A flag that is none of the four, or one written twice.
-    #[error("set {} has a flag nft does not write, or one twice", quoted(.0))]
-    Flag(String),
-    /// More than [`MOST_WRITERS`] writers, an account named twice, or a
-    /// name no account has.
-    #[error(
-        "set {} names its writers otherwise than by up to {MOST_WRITERS} accounts, each once",
-        quoted(.0)
-    )]
-    Writers(String),
-    /// What the declaration itself refuses.
-    #[error(transparent)]
-    Refused(#[from] declaration::Refusal),
+atomos_error::error! {
+    /// Why a file is no declaration.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Longer than [`LONGEST`].
+        #[error("the declaration is longer than {LONGEST} bytes")]
+        Long,
+        /// No JSON of the form: what the JSON reader said, a control or an
+        /// escape of the file's that it quotes escaped.
+        #[error("the declaration is not of its form: {0}")]
+        Malformed(String),
+        /// A family nft has no word for.
+        #[error("the table's family {} is none of nft's", quoted(.0))]
+        Family(String),
+        /// More than [`MOST_SETS`] sets.
+        #[error("the declaration declares more than {MOST_SETS} sets")]
+        Sets,
+        /// A key's field nft has no word for, or a key of no field or of more
+        /// than five.
+        #[error("set {} has a key nft does not write", quoted(.0))]
+        Key(String),
+        /// A flag that is none of the four, or one written twice.
+        #[error("set {} has a flag nft does not write, or one twice", quoted(.0))]
+        Flag(String),
+        /// More than [`MOST_WRITERS`] writers, an account named twice, or a
+        /// name no account has.
+        #[error(
+            "set {} names its writers otherwise than by up to {MOST_WRITERS} accounts, each once", quoted(.0)
+        )]
+        Writers(String),
+        /// What the declaration itself refuses.
+        #[error(transparent)]
+        Refused(#[from] declaration::Refusal),
+    }
 }
 
 /// A name of the file, quoted.

@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::Output;
 use atomos_update::push::OnQuorum;
 use atomos_vault::administrator::{Day, PrivateKey};
@@ -64,7 +64,9 @@ pub(crate) fn for_the_stick(
     output: &Output,
 ) -> Result<Signed, Error> {
     let reading::Place::Machine { project, name, .. } = place else {
-        anyhow::bail!("a version is signed for a machine of a project: name the machine's file");
+        return Err(Error::message(
+            "a version is signed for a machine of a project: name the machine's file",
+        ));
     };
     let project_name = project.project().name.value.clone();
     let administrator = signer(project, key)?;
@@ -88,11 +90,11 @@ pub(crate) fn for_the_stick(
         .max()
         .filter(|newest| **newest > version)
     {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{version} is older than {newer}, which {name} was given before: a machine is never \
              taken back to an older version (decision 0078), and nothing has been written -- \
              write the stick from the newest build"
-        );
+        )));
     }
     let target = store.keep(uki)?;
     let (kept, passed) = store.kept()?;
@@ -363,7 +365,7 @@ mod tests {
         let signed = |place: &crate::reading::Place, image: &std::path::Path, output: &Output| {
             super::for_the_stick(place, (image, &project.keys()), &project.key, output)
         };
-        let said = |refused: Result<super::Signed, anyhow::Error>| {
+        let said = |refused: Result<super::Signed, atomos_error::Error>| {
             atomos_error::said(refused.expect_err("refused").as_ref())
         };
         // No machine named: nothing is signed for a stick.

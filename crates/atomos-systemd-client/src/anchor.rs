@@ -134,82 +134,84 @@ impl Question {
     }
 }
 
-/// Why the holder of systemd's name on a session bus is not the person's
-/// manager, or could not be judged to be.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// The session's bus named nobody as holding systemd's name, or would
-    /// not say who does.
-    #[error("the session's bus named no holder of systemd's name")]
-    Unheld(#[source] Error),
-    /// The session's bus did not say who the holder is, or handed no pidfd
-    /// of its process.
-    #[error("the session's bus did not say who {holder}, holding systemd's name, is")]
-    Untold {
-        /// The holder's unique name.
-        holder: String,
-        /// What the bus answered.
-        #[source]
-        source: connection::Error,
-    },
-    /// The system's manager has no `user@<uid>.service` loaded: the person
-    /// has no manager of her own.
-    #[error("the system's manager has no user@{uid}.service loaded")]
-    Unloaded {
-        /// The asking program's user.
-        uid: u32,
-    },
-    /// `user@<uid>.service` runs no main process.
-    #[error("user@{uid}.service runs no main process")]
-    Stopped {
-        /// The asking program's user.
-        uid: u32,
-    },
-    /// The system's manager, or the system bus for it, did not say what
-    /// `user@<uid>.service` is.
-    #[error("the system's manager did not say what user@{uid}.service runs")]
-    Unasked {
-        /// The asking program's user.
-        uid: u32,
-        /// What was answered, or what failed.
-        #[source]
-        source: Error,
-    },
-    /// The holder of systemd's name is another process than the one the
-    /// system's manager runs as `user@<uid>.service`: a program that took
-    /// the name.
-    #[error(
-        "{holder}, holding systemd's name, is not process {main}, which the system's manager \
-         runs as user@{uid}.service"
-    )]
-    Impostor {
-        /// The holder's unique name.
-        holder: String,
-        /// The asking program's user.
-        uid: u32,
-        /// `MainPID`, as the system's manager said it.
-        main: u32,
-    },
-    /// `user@<uid>.service`'s main process ended, or another took its
-    /// place, while it was judged.
-    #[error("user@{uid}.service's main process changed while it was judged")]
-    Changed {
-        /// The asking program's user.
-        uid: u32,
-    },
-    /// A process could not be told apart from another: a pidfd that is no
-    /// file of pidfs, or one the kernel did not describe.
-    #[error("the process of {holder}, holding systemd's name, could not be told apart")]
-    Unidentified {
-        /// The holder's unique name.
-        holder: String,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
-    /// A question could not be made.
-    #[error("a question of who the person's manager is could not be made")]
-    Unmade(#[source] Error),
+atomos_error::error! {
+    /// Why the holder of systemd's name on a session bus is not the person's
+    /// manager, or could not be judged to be.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// The session's bus named nobody as holding systemd's name, or would
+        /// not say who does.
+        #[error("the session's bus named no holder of systemd's name")]
+        Unheld(#[source] Error),
+        /// The session's bus did not say who the holder is, or handed no pidfd
+        /// of its process.
+        #[error("the session's bus did not say who {holder}, holding systemd's name, is")]
+        Untold {
+            /// The holder's unique name.
+            holder: String,
+            /// What the bus answered.
+            #[source]
+            source: connection::Error,
+        },
+        /// The system's manager has no `user@<uid>.service` loaded: the person
+        /// has no manager of her own.
+        #[error("the system's manager has no user@{uid}.service loaded")]
+        Unloaded {
+            /// The asking program's user.
+            uid: u32,
+        },
+        /// `user@<uid>.service` runs no main process.
+        #[error("user@{uid}.service runs no main process")]
+        Stopped {
+            /// The asking program's user.
+            uid: u32,
+        },
+        /// The system's manager, or the system bus for it, did not say what
+        /// `user@<uid>.service` is.
+        #[error("the system's manager did not say what user@{uid}.service runs")]
+        Unasked {
+            /// The asking program's user.
+            uid: u32,
+            /// What was answered, or what failed.
+            #[source]
+            source: Error,
+        },
+        /// The holder of systemd's name is another process than the one the
+        /// system's manager runs as `user@<uid>.service`: a program that took
+        /// the name.
+        #[error(
+            "{holder}, holding systemd's name, is not process {main}, which the system's manager \
+             runs as user@{uid}.service"
+        )]
+        Impostor {
+            /// The holder's unique name.
+            holder: String,
+            /// The asking program's user.
+            uid: u32,
+            /// `MainPID`, as the system's manager said it.
+            main: u32,
+        },
+        /// `user@<uid>.service`'s main process ended, or another took its
+        /// place, while it was judged.
+        #[error("user@{uid}.service's main process changed while it was judged")]
+        Changed {
+            /// The asking program's user.
+            uid: u32,
+        },
+        /// A process could not be told apart from another: a pidfd that is no
+        /// file of pidfs, or one the kernel did not describe.
+        #[error("the process of {holder}, holding systemd's name, could not be told apart")]
+        Unidentified {
+            /// The holder's unique name.
+            holder: String,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// A question could not be made.
+        #[error("a question of who the person's manager is could not be made")]
+        Unmade(#[source] Error),
+    }
 }
 
 impl Refusal {

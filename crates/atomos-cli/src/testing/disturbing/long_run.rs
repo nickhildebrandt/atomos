@@ -15,7 +15,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_test_world::answer::Speaker;
 use atomos_test_world::endurance;
 
@@ -91,7 +91,7 @@ pub(super) fn lived_as_asked(
     claims: (&str, &BTreeMap<String, String>),
     asked: Option<qemu::LongRun>,
 ) -> Result<(Option<Endurance>, Lost), Error> {
-    let long_run = asked.ok_or_else(|| anyhow::anyhow!("no long run was asked for"))?;
+    let long_run = asked.ok_or_else(|| Error::message("no long run was asked for"))?;
     let (endured, hours) = lived(machines, claims, long_run)?;
     Ok((Some(endured), hours))
 }
@@ -121,7 +121,9 @@ fn lived(
 ) -> Result<(Endurance, Lost), Error> {
     let begun = image.told("sample", JUDGED, &|line| line.contains("TESTD sampling"))?;
     if !begun.contains("TESTD sampling every ") {
-        anyhow::bail!("the machine's resources are not sampled: {begun}");
+        return Err(Error::message(format!(
+            "the machine's resources are not sampled: {begun}"
+        )));
     }
     let short: Vec<(&str, &str)> = hourly(claims)
         .into_iter()
@@ -146,7 +148,7 @@ fn lived(
         judged(said).is_some()
     })?;
     let (endured, summary) =
-        judged(&said).ok_or_else(|| anyhow::anyhow!("the daemon's judgements were not said"))?;
+        judged(&said).ok_or_else(|| Error::message("the daemon's judgements were not said"))?;
     image.tell("ask")?;
     Ok((Endurance::of(&endured, summary), lost))
 }

@@ -1570,17 +1570,19 @@ impl<'a> End<'a> {
     }
 }
 
-/// Why the bus's policy refuses a message ([`atomos_bus_policy`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum Error {
-    /// A connection's principal may not send it, or may not receive it:
-    /// the connection, its principal, the act, the message, and the rule
-    /// that denied it or that none allowed it, said whole.
-    #[error("{0}")]
-    Denied(String),
-    /// A connection the bus does not hold, which no rule can judge.
-    #[error("the connection {0} is none the bus holds")]
-    Unknown(String),
+atomos_error::error! {
+    /// Why the bus's policy refuses a message ([`atomos_bus_policy`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Error {
+        /// A connection's principal may not send it, or may not receive it:
+        /// the connection, its principal, the act, the message, and the rule
+        /// that denied it or that none allowed it, said whole.
+        #[error("{0}")]
+        Denied(String),
+        /// A connection the bus does not hold, which no rule can judge.
+        #[error("the connection {0} is none the bus holds")]
+        Unknown(String),
+    }
 }
 
 impl Error {

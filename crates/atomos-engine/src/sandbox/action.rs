@@ -122,27 +122,29 @@ pub(super) fn loopback_raised(channel: impl AsFd) -> Result<(), Error> {
         .or_unavailable("the build could not bring the programs' loopback up")
 }
 
-/// Why [`raise`] raised nothing, each step by its name.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(super) enum NotRaised {
-    /// The card named [`InterfaceName::LOOPBACK`] says no `IFF_LOOPBACK`:
-    /// it is not the namespace's loopback, and nothing was set.
-    #[error(
-        "the card named {} is no loopback: its flags lack IFF_LOOPBACK",
-        InterfaceName::LOOPBACK
-    )]
-    NoLoopback,
-    /// Its flags could not be read (`SIOCGIFFLAGS`), before the set or
-    /// after it.
-    #[error("the loopback's flags could not be read (SIOCGIFFLAGS)")]
-    Reading(#[source] atomos_syscall_process::Errno),
-    /// Its flags could not be set (`SIOCSIFFLAGS`): `EPERM` where the
-    /// caller holds no `CAP_NET_ADMIN` over the socket's network.
-    #[error("the loopback's flags could not be set (SIOCSIFFLAGS)")]
-    Setting(#[source] atomos_syscall_process::Errno),
-    /// Set, and read back without `IFF_UP`.
-    #[error("the loopback was set up (SIOCSIFFLAGS) and read back down")]
-    StillDown,
+atomos_error::error! {
+    /// Why [`raise`] raised nothing, each step by its name.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(super) enum NotRaised {
+        /// The card named [`InterfaceName::LOOPBACK`] says no `IFF_LOOPBACK`:
+        /// it is not the namespace's loopback, and nothing was set.
+        #[error(
+            "the card named {} is no loopback: its flags lack IFF_LOOPBACK",
+            InterfaceName::LOOPBACK
+        )]
+        NoLoopback,
+        /// Its flags could not be read (`SIOCGIFFLAGS`), before the set or
+        /// after it.
+        #[error("the loopback's flags could not be read (SIOCGIFFLAGS)")]
+        Reading(#[source] atomos_syscall_process::Errno),
+        /// Its flags could not be set (`SIOCSIFFLAGS`): `EPERM` where the
+        /// caller holds no `CAP_NET_ADMIN` over the socket's network.
+        #[error("the loopback's flags could not be set (SIOCSIFFLAGS)")]
+        Setting(#[source] atomos_syscall_process::Errno),
+        /// Set, and read back without `IFF_UP`.
+        #[error("the loopback was set up (SIOCSIFFLAGS) and read back down")]
+        StillDown,
+    }
 }
 
 /// The loopback of the network `socket` belongs to, raised: its

@@ -181,19 +181,21 @@ impl Stamp {
     }
 }
 
-/// A record of the watch's that a published table could not hold in its
-/// form: the record, by its names, and why -- refused, never mended into
-/// another value (a name with a tab or a line's end in it is no name a
-/// row can carry, and one changed would name another record).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{record:?} could not be written as a row")]
-pub struct Unpublished {
-    /// The record, by its names: an item's place, subject and release, a
-    /// part's place and subject, a kind, a source, or the table's head.
-    pub record: String,
-    /// Why its row could not be written.
-    #[source]
-    pub error: Unwritable,
+atomos_error::error! {
+    /// A record of the watch's that a published table could not hold in its
+    /// form: the record, by its names, and why -- refused, never mended into
+    /// another value (a name with a tab or a line's end in it is no name a
+    /// row can carry, and one changed would name another record).
+    #[error("{record:?} could not be written as a row")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unpublished {
+        /// The record, by its names: an item's place, subject and release, a
+        /// part's place and subject, a kind, a source, or the table's head.
+        pub record: String,
+        /// Why its row could not be written.
+        #[source]
+        pub error: Unwritable,
+    }
 }
 
 /// A table's head: what it is, its kind, its stamp and its columns, the
@@ -403,27 +405,29 @@ pub struct Table<const N: usize> {
     pub rows: Vec<(usize, [String; N])>,
 }
 
-/// Why a published table could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// Its head is not its form's.
-    #[error("its head is not the table's")]
-    Head(#[from] atomos_tsv::Undeclared),
-    /// Its head says no moment, or two, where it says when it was written
-    /// or goes stale.
-    #[error("its head says no moment, or two, after {0:?}")]
-    Moment(&'static str),
-    /// A line is no row of its form.
-    #[error(transparent)]
-    Row(#[from] atomos_tsv::Refused),
-    /// A row of the sources says a day or a state of none.
-    #[error("line {line} says {what} of none")]
-    Value {
-        /// The line, from one.
-        line: usize,
-        /// The column.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// Why a published table could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// Its head is not its form's.
+        #[error("its head is not the table's")]
+        Head(#[from] atomos_tsv::Undeclared),
+        /// Its head says no moment, or two, where it says when it was written
+        /// or goes stale.
+        #[error("its head says no moment, or two, after {0:?}")]
+        Moment(&'static str),
+        /// A line is no row of its form.
+        #[error(transparent)]
+        Row(#[from] atomos_tsv::Refused),
+        /// A row of the sources says a day or a state of none.
+        #[error("line {line} says {what} of none")]
+        Value {
+            /// The line, from one.
+            line: usize,
+            /// The column.
+            what: &'static str,
+        },
+    }
 }
 
 /// The moment the head line after `marker` says in `text`, once.

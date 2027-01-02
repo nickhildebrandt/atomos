@@ -214,36 +214,38 @@ pub fn arguments(crates: &[String], build: &Path) -> Vec<String> {
     arguments
 }
 
-/// Why the job has nothing to judge the products by.
-#[derive(Debug, thiserror::Error)]
-enum Unjudged {
-    /// Git could not read the index.
-    #[error("the index could not be read")]
-    Index(#[from] repository::Error),
-    /// The index holds no such file.
-    #[error("{path} is not in the index")]
-    Absent {
-        /// The file, from the repository's root.
-        path: &'static str,
-    },
-    /// A line of the owner table is no row.
-    #[error(
-        "{}:{line}: {message} -- the lint stage's rule of \u{a7}7a rule 17 says each such line",
-        TABLE
-    )]
-    Unread {
-        /// The line, from one.
-        line: usize,
-        /// What the rule says of it.
-        message: String,
-    },
-    /// The workspace's configuration holds no region of the table's.
-    #[error(
-        "{} holds no one region of the owner table's entries: the lint stage's rule of \u{a7}7a \
-         rule 17 says where",
-        CLIPPY
-    )]
-    Unregioned,
+atomos_error::error! {
+    /// Why the job has nothing to judge the products by.
+    #[derive(Debug)]
+    enum Unjudged {
+        /// Git could not read the index.
+        #[error("the index could not be read")]
+        Index(#[from] repository::Error),
+        /// The index holds no such file.
+        #[error("{path} is not in the index")]
+        Absent {
+            /// The file, from the repository's root.
+            path: &'static str,
+        },
+        /// A line of the owner table is no row.
+        #[error(
+            "{}:{line}: {message} -- the lint stage's rule of \u{a7}7a rule 17 says each such line",
+            TABLE
+        )]
+        Unread {
+            /// The line, from one.
+            line: usize,
+            /// What the rule says of it.
+            message: String,
+        },
+        /// The workspace's configuration holds no region of the table's.
+        #[error(
+            "{} holds no one region of the owner table's entries: the lint stage's rule of \u{a7}7a \
+             rule 17 says where",
+            CLIPPY
+        )]
+        Unregioned,
+    }
 }
 
 /// The configurations the owner table generates for the products of the

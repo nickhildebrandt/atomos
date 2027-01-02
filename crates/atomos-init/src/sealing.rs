@@ -186,46 +186,48 @@ impl Places {
     }
 }
 
-/// Why no host key is sealed at this boot, which the sealing's check says
-/// before the sealing and its last act again before it acts: the key made
-/// at this start is never served unsealed.
-#[derive(Debug, thiserror::Error)]
-pub enum Unsealable {
-    /// PCR 12 is not there: the machine has no TPM.
-    #[error(
-        "this machine has no TPM to seal its SSH host key to: the key made at this start is not \
-         sealed, and the machine offers no SSH"
-    )]
-    NoTpm {
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
-    /// PCR 12 is there and cannot be read.
-    #[error(
-        "PCR 12 cannot be read at {}, so the SSH host key made at this start is not sealed, and \
-         the machine offers no SSH",
-        pcr_12.display()
-    )]
-    Unread {
-        /// Where it was read.
-        pcr_12: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
-    /// PCR 12 holds anything but noughts: a key sealed to it would open
-    /// only at a boot configured from outside the image as this one was.
-    #[error(
-        "PCR 12 holds {value}, not noughts: this boot configured the kernel from outside its \
-         image, and the SSH host key is not sealed to it (decision 0065), so the machine offers \
-         no SSH; a start without a command line, add-on or credential from outside its image \
-         seals one"
-    )]
-    Configured {
-        /// What PCR 12 holds, as the kernel says it.
-        value: String,
-    },
+atomos_error::error! {
+    /// Why no host key is sealed at this boot, which the sealing's check says
+    /// before the sealing and its last act again before it acts: the key made
+    /// at this start is never served unsealed.
+    #[derive(Debug)]
+    pub enum Unsealable {
+        /// PCR 12 is not there: the machine has no TPM.
+        #[error(
+            "this machine has no TPM to seal its SSH host key to: the key made at this start is not \
+             sealed, and the machine offers no SSH"
+        )]
+        NoTpm {
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+        /// PCR 12 is there and cannot be read.
+        #[error(
+            "PCR 12 cannot be read at {}, so the SSH host key made at this start is not sealed, and \
+             the machine offers no SSH",
+            pcr_12.display()
+        )]
+        Unread {
+            /// Where it was read.
+            pcr_12: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+        /// PCR 12 holds anything but noughts: a key sealed to it would open
+        /// only at a boot configured from outside the image as this one was.
+        #[error(
+            "PCR 12 holds {value}, not noughts: this boot configured the kernel from outside its \
+             image, and the SSH host key is not sealed to it (decision 0065), so the machine offers \
+             no SSH; a start without a command line, add-on or credential from outside its image \
+             seals one"
+        )]
+        Configured {
+            /// What PCR 12 holds, as the kernel says it.
+            value: String,
+        },
+    }
 }
 
 /// Whether a host key may be sealed at this boot: PCR 12, read at
@@ -257,204 +259,202 @@ pub fn allowed(pcr_12: &Path) -> Result<(), Unsealable> {
     }
 }
 
-/// Why the sealing's last act put nothing on the ESP, or stopped on its
-/// way: each said with what stays as it was.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The boot is one no key is sealed at.
-    #[error(transparent)]
-    Unsealable(#[from] Unsealable),
-    /// PID 1 handed a sealed key on at this start: that one is the
-    /// machine's, opened or not.
-    #[error(
-        "PID 1 handed the sealed key on at this start ({}): that key is the machine's, opened or \
-         not, and stays as it was; the key made at this start is not sealed in its place",
-        .0.display()
-    )]
-    Handed(PathBuf),
-    /// Whether PID 1 handed a sealed key on cannot be told: not shown to be
-    /// absent, so taken as there.
-    #[error(
-        "whether PID 1 handed the sealed key on at this start cannot be told at {}, so the key \
-         made at this start is not sealed, and the sealed key stays as it was",
-        path.display()
-    )]
-    HandedUnknown {
-        /// Where PID 1 hands it on.
-        path: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
-    /// A sealed key is on the ESP: the machine's, opened or not, which no
-    /// start replaces.
-    #[error(
-        "a sealed key is on the ESP at {}: no start replaces it -- one that does not open is said \
-         and kept -- and the key made at this start is not sealed",
-        .0.display()
-    )]
-    Kept(PathBuf),
-    /// Whether a sealed key is on the ESP cannot be told: not shown to be
-    /// absent, so taken as there.
-    #[error(
-        "whether a sealed key is on the ESP cannot be told at {}, so the key made at this start \
-         is not sealed",
-        path.display()
-    )]
-    KeptUnknown {
-        /// The sealed key's place.
-        path: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
-    /// The start may not change what the machine is.
-    #[error(
-        "{0}, and such a start changes nothing of what the machine is: the key made at this start \
-         is not sealed, and the machine offers no SSH until a start not on trial seals one"
-    )]
-    Unsettled(Running),
-    /// The sealing left no credential: it has not finished, or it failed.
-    #[error(
-        "the sealing left no credential at {}: systemd-creds has not finished, or sealed \
-         nothing, and the sealed key stays as it was",
-        .0.display()
-    )]
-    NothingSealed(PathBuf),
-    /// The credential the sealing left is none PID 1 would hand on.
-    #[error(
-        "the credential the sealing left at {} is refused, and the sealed key stays as it was",
-        path.display()
-    )]
-    Refused {
-        /// The credential.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        refusal: Refusal,
-    },
-    /// What the record of the key says could not be read: the public half,
-    /// or a PCR.
-    #[error(
-        "{} could not be read for the record of the key, so the key made at this start is not \
-         sealed",
-        path.display()
-    )]
-    Unread {
-        /// What was read.
-        path: PathBuf,
-        /// What the kernel said, or what it held.
-        #[source]
-        why: io::Error,
-    },
-    /// What a cut left of a write could not be taken away.
-    #[error(
-        "what a sealing cut short left in {} could not be taken away, and the sealed key stays as \
-         it was",
-        directory.display()
-    )]
-    NotSwept {
-        /// The sealed key's directory.
-        directory: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
-    /// The record of the key could not be put beside its place.
-    #[error(
-        "the record of the key could not be put at {}, and the key made at this start is not \
-         sealed",
-        record.display()
-    )]
-    NotRecorded {
-        /// The record's place.
-        record: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
-    /// The new credential could not be put in place.
-    #[error(
-        "the new key could not be put at {}, and is not sealed",
-        sealed.display()
-    )]
-    NotPut {
-        /// The sealed key's place.
-        sealed: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
-    /// The installation's mark is not on the ESP: a key is made at the
-    /// installation's first start alone, never where one was ever kept.
-    #[error(
-        "the installation's mark that a key is to be made is not at {}: no start but the \
-         installation's first makes a key, and the key made at this start is not sealed",
-        .0.display()
-    )]
-    Unmarked(PathBuf),
-    /// Whether the installation's mark is on the ESP cannot be told.
-    #[error(
-        "whether the installation's mark that a key is to be made is at {} cannot be told, so the \
-         key made at this start is not sealed",
-        path.display()
-    )]
-    UnmarkedUnknown {
-        /// The mark's place.
-        path: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
-    /// The installation's mark could not be taken away once the key was
-    /// put.
-    #[error(
-        "the key is sealed at {}, and the installation's mark at {} could not be taken away: \
-         the next start that opens the key takes it away",
-        sealed.display(),
-        mark.display()
-    )]
-    NotMade {
-        /// The sealed key.
-        sealed: PathBuf,
-        /// The mark.
-        mark: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
-    /// A step stopped where a record lay without its sealed key: the key
-    /// the record named is said with the failure, as the record may
-    /// already name the key made at this start (D-20261227-1526-11).
-    #[error(
-        "the installation's mark and no sealed SSH host key were on the ESP at this start, and \
-         the record left at {} {lost}",
-        record.display()
-    )]
-    Lost {
-        /// Where the record lay.
-        record: PathBuf,
-        /// What it said of the key it named.
-        lost: Lost,
-        /// Why the step stopped.
-        #[source]
-        failure: Box<Failure>,
-    },
-    /// The public half could not be taken away.
-    #[error(
-        "the key is sealed at {}, and its public half at {} could not be taken away",
-        sealed.display(),
-        public.display()
-    )]
-    NotMarked {
-        /// The sealed key.
-        sealed: PathBuf,
-        /// The public half.
-        public: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: io::Error,
-    },
+atomos_error::error! {
+    /// Why the sealing's last act put nothing on the ESP, or stopped on its
+    /// way: each said with what stays as it was.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The boot is one no key is sealed at.
+        #[error(transparent)]
+        Unsealable(#[from] Unsealable),
+        /// PID 1 handed a sealed key on at this start: that one is the
+        /// machine's, opened or not.
+        #[error(
+            "PID 1 handed the sealed key on at this start ({}): that key is the machine's, opened or \
+             not, and stays as it was; the key made at this start is not sealed in its place", .0.display()
+        )]
+        Handed(PathBuf),
+        /// Whether PID 1 handed a sealed key on cannot be told: not shown to be
+        /// absent, so taken as there.
+        #[error(
+            "whether PID 1 handed the sealed key on at this start cannot be told at {}, so the key \
+             made at this start is not sealed, and the sealed key stays as it was",
+            path.display()
+        )]
+        HandedUnknown {
+            /// Where PID 1 hands it on.
+            path: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+        /// A sealed key is on the ESP: the machine's, opened or not, which no
+        /// start replaces.
+        #[error(
+            "a sealed key is on the ESP at {}: no start replaces it -- one that does not open is said \
+             and kept -- and the key made at this start is not sealed", .0.display()
+        )]
+        Kept(PathBuf),
+        /// Whether a sealed key is on the ESP cannot be told: not shown to be
+        /// absent, so taken as there.
+        #[error(
+            "whether a sealed key is on the ESP cannot be told at {}, so the key made at this start \
+             is not sealed",
+            path.display()
+        )]
+        KeptUnknown {
+            /// The sealed key's place.
+            path: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+        /// The start may not change what the machine is.
+        #[error(
+            "{0}, and such a start changes nothing of what the machine is: the key made at this start \
+             is not sealed, and the machine offers no SSH until a start not on trial seals one"
+        )]
+        Unsettled(Running),
+        /// The sealing left no credential: it has not finished, or it failed.
+        #[error(
+            "the sealing left no credential at {}: systemd-creds has not finished, or sealed \
+             nothing, and the sealed key stays as it was", .0.display()
+        )]
+        NothingSealed(PathBuf),
+        /// The credential the sealing left is none PID 1 would hand on.
+        #[error(
+            "the credential the sealing left at {} is refused, and the sealed key stays as it was",
+            path.display()
+        )]
+        Refused {
+            /// The credential.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            refusal: Refusal,
+        },
+        /// What the record of the key says could not be read: the public half,
+        /// or a PCR.
+        #[error(
+            "{} could not be read for the record of the key, so the key made at this start is not \
+             sealed",
+            path.display()
+        )]
+        Unread {
+            /// What was read.
+            path: PathBuf,
+            /// What the kernel said, or what it held.
+            #[source]
+            why: io::Error,
+        },
+        /// What a cut left of a write could not be taken away.
+        #[error(
+            "what a sealing cut short left in {} could not be taken away, and the sealed key stays as \
+             it was",
+            directory.display()
+        )]
+        NotSwept {
+            /// The sealed key's directory.
+            directory: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+        /// The record of the key could not be put beside its place.
+        #[error(
+            "the record of the key could not be put at {}, and the key made at this start is not \
+             sealed",
+            record.display()
+        )]
+        NotRecorded {
+            /// The record's place.
+            record: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+        /// The new credential could not be put in place.
+        #[error(
+            "the new key could not be put at {}, and is not sealed",
+            sealed.display()
+        )]
+        NotPut {
+            /// The sealed key's place.
+            sealed: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+        /// The installation's mark is not on the ESP: a key is made at the
+        /// installation's first start alone, never where one was ever kept.
+        #[error(
+            "the installation's mark that a key is to be made is not at {}: no start but the \
+             installation's first makes a key, and the key made at this start is not sealed", .0.display()
+        )]
+        Unmarked(PathBuf),
+        /// Whether the installation's mark is on the ESP cannot be told.
+        #[error(
+            "whether the installation's mark that a key is to be made is at {} cannot be told, so the \
+             key made at this start is not sealed",
+            path.display()
+        )]
+        UnmarkedUnknown {
+            /// The mark's place.
+            path: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+        /// The installation's mark could not be taken away once the key was
+        /// put.
+        #[error(
+            "the key is sealed at {}, and the installation's mark at {} could not be taken away: \
+             the next start that opens the key takes it away",
+            sealed.display(),
+            mark.display()
+        )]
+        NotMade {
+            /// The sealed key.
+            sealed: PathBuf,
+            /// The mark.
+            mark: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+        /// A step stopped where a record lay without its sealed key: the key
+        /// the record named is said with the failure, as the record may
+        /// already name the key made at this start (D-20261227-1526-11).
+        #[error(
+            "the installation's mark and no sealed SSH host key were on the ESP at this start, and \
+             the record left at {} {lost}",
+            record.display()
+        )]
+        Lost {
+            /// Where the record lay.
+            record: PathBuf,
+            /// What it said of the key it named.
+            lost: Lost,
+            /// Why the step stopped.
+            #[source]
+            failure: Box<Failure>,
+        },
+        /// The public half could not be taken away.
+        #[error(
+            "the key is sealed at {}, and its public half at {} could not be taken away",
+            sealed.display(),
+            public.display()
+        )]
+        NotMarked {
+            /// The sealed key.
+            sealed: PathBuf,
+            /// The public half.
+            public: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: io::Error,
+        },
+    }
 }
 
 /// A credential the sealing left at this start, proven to be put on the

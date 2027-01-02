@@ -39,31 +39,33 @@ pub mod printer;
 pub mod status;
 pub mod ticket;
 
-/// Why a printer's answer could not be used: a message that could not be
-/// read, or one that does not say what its operation's answer must.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unusable {
-    /// The message could not be read.
-    #[error("the answer is no IPP message")]
-    Malformed(#[from] message::Malformed),
-    /// The printer refused the request: a status of neither success nor
-    /// information.
-    #[error("the printer answered {status}")]
-    Refused {
-        /// The status it answered.
-        status: status::Status,
-    },
-    /// An attribute the answer must hold, and does not.
-    #[error("the answer holds no {attribute}, which it must")]
-    Missing {
-        /// The attribute's name.
-        attribute: &'static str,
-    },
-    /// An attribute whose value is not of the type or in the range its
-    /// definition gives.
-    #[error("the answer's {attribute} is no value of its kind")]
-    Invalid {
-        /// The attribute's name.
-        attribute: &'static str,
-    },
+atomos_error::error! {
+    /// Why a printer's answer could not be used: a message that could not be
+    /// read, or one that does not say what its operation's answer must.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unusable {
+        /// The message could not be read.
+        #[error("the answer is no IPP message")]
+        Malformed(#[from] message::Malformed),
+        /// The printer refused the request: a status of neither success nor
+        /// information.
+        #[error("the printer answered {status}")]
+        Refused {
+            /// The status it answered.
+            status: status::Status,
+        },
+        /// An attribute the answer must hold, and does not.
+        #[error("the answer holds no {attribute}, which it must")]
+        Missing {
+            /// The attribute's name.
+            attribute: &'static str,
+        },
+        /// An attribute whose value is not of the type or in the range its
+        /// definition gives.
+        #[error("the answer's {attribute} is no value of its kind")]
+        Invalid {
+            /// The attribute's name.
+            attribute: &'static str,
+        },
+    }
 }

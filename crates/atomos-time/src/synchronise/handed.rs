@@ -77,21 +77,23 @@ pub(super) fn taken(
     Some((client, renewal, stop, routes, interface))
 }
 
-/// Why the time service's interface is not served.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// systemd handed no descriptor.
-    #[error("systemd handed the process no socket")]
-    Unhanded(#[source] std::io::Error),
-    /// What the kernel said of the descriptor handed.
-    #[error("the descriptor systemd handed")]
-    Socket(#[source] Errno),
-    /// A descriptor that is no listening stream socket of the Unix domain.
-    #[error("the descriptor systemd handed is no listening stream socket of the Unix domain")]
-    Kind,
-    /// The socket could not be put in the serving core's loop.
-    #[error("the socket could not be served")]
-    Unserved(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the time service's interface is not served.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// systemd handed no descriptor.
+        #[error("systemd handed the process no socket")]
+        Unhanded(#[source] std::io::Error),
+        /// What the kernel said of the descriptor handed.
+        #[error("the descriptor systemd handed")]
+        Socket(#[source] Errno),
+        /// A descriptor that is no listening stream socket of the Unix domain.
+        #[error("the descriptor systemd handed is no listening stream socket of the Unix domain")]
+        Kind,
+        /// The socket could not be put in the serving core's loop.
+        #[error("the socket could not be served")]
+        Unserved(#[source] std::io::Error),
+    }
 }
 
 /// The interface's server on `handed`, which systemd hands the process --

@@ -4,85 +4,87 @@
 
 use atomos_foreign::{Failure, InteriorNul};
 
-/// Why the binding refused a call, or libpq failed it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The libpq linked is older than the release the binding is generated
-    /// from (`PQlibVersion()`).
-    #[error(
-        "the libpq linked is {}.{}, older than {}.{}, the release the binding is generated from",
-        found / 10_000,
-        found % 10_000,
-        crate::RELEASE / 10_000,
-        crate::RELEASE % 10_000
-    )]
-    Release {
-        /// The release found, as `PQlibVersion()` answers it.
-        found: i32,
-    },
-    /// A text handed to libpq holds a NUL, which C would end it at.
-    #[error("a text for libpq holds a NUL")]
-    Text(#[from] InteriorNul),
-    /// A call libpq failed: it answered no object, its message then the
-    /// connection's.
-    #[error(transparent)]
-    Foreign(#[from] Failure),
-    /// More parameters than a command takes.
-    #[error(
-        "{count} parameters, more than the {} a command takes",
-        crate::raw::MOST_PARAMETERS
-    )]
-    Parameters {
-        /// How many were given.
-        count: usize,
-    },
-    /// A parameter of more bytes than libpq counts.
-    #[error("a parameter of {length} bytes, more than libpq counts in an int")]
-    Length {
-        /// Its length.
-        length: usize,
-    },
-    /// Not as many types as values.
-    #[error("{types} types for {values} values: a command's parameters have one each")]
-    Types {
-        /// The types given.
-        types: usize,
-        /// The values given.
-        values: usize,
-    },
-    /// A connection's start failed, in libpq's words.
-    #[error("libpq could not connect: {0}")]
-    Refused(String),
-    /// A connection's deadline passed before it was made; libpq's words of
-    /// how far it came.
-    #[error("the connection was not made by its deadline: {0}")]
-    Deadline(String),
-    /// The wait on a connection's socket failed.
-    #[error("waiting on the connection's socket failed")]
-    Wait(#[from] atomos_syscall_process::Errno),
-    /// A command had no whole answer within the connection's bound: the
-    /// connection is closed, as a server that stopped answering mid-command
-    /// leaves it in no state to take another.
-    #[error("{call} had no answer within {within:?}: the connection is closed")]
-    Overdue {
-        /// The call that sent the command.
-        call: &'static str,
-        /// The bound each command of the connection is given.
-        within: std::time::Duration,
-    },
-    /// The connection was closed before the call: why.
-    #[error("the connection is closed: {0}")]
-    Closed(String),
-    /// A command's bound of none, which no command could meet, or past
-    /// what the clock counts from now.
-    #[error("a command's bound of {0:?} is none or past what the clock counts")]
-    Within(std::time::Duration),
-    /// libpq refused a connection string.
-    #[error("libpq refuses the connection string: {0}")]
-    Conninfo(String),
-    /// A result could not be made as asked: a value out of its columns.
-    #[error("{0} refused to make the result as asked")]
-    Made(&'static str),
+atomos_error::error! {
+    /// Why the binding refused a call, or libpq failed it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The libpq linked is older than the release the binding is generated
+        /// from (`PQlibVersion()`).
+        #[error(
+            "the libpq linked is {}.{}, older than {}.{}, the release the binding is generated from",
+            found / 10_000,
+            found % 10_000,
+            crate::RELEASE / 10_000,
+            crate::RELEASE % 10_000
+        )]
+        Release {
+            /// The release found, as `PQlibVersion()` answers it.
+            found: i32,
+        },
+        /// A text handed to libpq holds a NUL, which C would end it at.
+        #[error("a text for libpq holds a NUL")]
+        Text(#[from] InteriorNul),
+        /// A call libpq failed: it answered no object, its message then the
+        /// connection's.
+        #[error(transparent)]
+        Foreign(#[from] Failure),
+        /// More parameters than a command takes.
+        #[error(
+            "{count} parameters, more than the {} a command takes",
+            crate::raw::MOST_PARAMETERS
+        )]
+        Parameters {
+            /// How many were given.
+            count: usize,
+        },
+        /// A parameter of more bytes than libpq counts.
+        #[error("a parameter of {length} bytes, more than libpq counts in an int")]
+        Length {
+            /// Its length.
+            length: usize,
+        },
+        /// Not as many types as values.
+        #[error("{types} types for {values} values: a command's parameters have one each")]
+        Types {
+            /// The types given.
+            types: usize,
+            /// The values given.
+            values: usize,
+        },
+        /// A connection's start failed, in libpq's words.
+        #[error("libpq could not connect: {0}")]
+        Refused(String),
+        /// A connection's deadline passed before it was made; libpq's words of
+        /// how far it came.
+        #[error("the connection was not made by its deadline: {0}")]
+        Deadline(String),
+        /// The wait on a connection's socket failed.
+        #[error("waiting on the connection's socket failed")]
+        Wait(#[from] atomos_syscall_process::Errno),
+        /// A command had no whole answer within the connection's bound: the
+        /// connection is closed, as a server that stopped answering mid-command
+        /// leaves it in no state to take another.
+        #[error("{call} had no answer within {within:?}: the connection is closed")]
+        Overdue {
+            /// The call that sent the command.
+            call: &'static str,
+            /// The bound each command of the connection is given.
+            within: std::time::Duration,
+        },
+        /// The connection was closed before the call: why.
+        #[error("the connection is closed: {0}")]
+        Closed(String),
+        /// A command's bound of none, which no command could meet, or past
+        /// what the clock counts from now.
+        #[error("a command's bound of {0:?} is none or past what the clock counts")]
+        Within(std::time::Duration),
+        /// libpq refused a connection string.
+        #[error("libpq refuses the connection string: {0}")]
+        Conninfo(String),
+        /// A result could not be made as asked: a value out of its columns.
+        #[error("{0} refused to make the result as asked")]
+        Made(&'static str),
+    }
 }
 
 /// libpq's words in `bytes` as a text: as they are where they are UTF-8,

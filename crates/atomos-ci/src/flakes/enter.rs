@@ -151,52 +151,54 @@ pub fn told(package: &crate::deps::metadata::Package) -> [(&'static str, OsStrin
     values.map(|value| (names.next().unwrap_or_default(), value))
 }
 
-/// Why a program could not be started under its round's conditions.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its descriptors above the standard streams could not be marked
-    /// close-on-exec.
-    #[error("its descriptors above the standard streams could not be marked close-on-exec")]
-    Inherited(#[source] Errno),
-    /// It could not be moved into its group.
-    #[error("it could not be moved into its group")]
-    Moved(#[source] atomos_syscall_process::control_group::Error),
-    /// The kernel gave it no user and network namespace of its own.
-    #[error("unshare(CLONE_NEWUSER | CLONE_NEWNET) was refused")]
-    Unshared(#[source] Errno),
-    /// A file of the process's own could not be read.
-    #[error("{path} could not be read")]
-    Read {
-        /// The file.
-        path: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line `/proc/self/status` holds for every process it did not hold.
-    #[error("/proc/self/status says no {key}")]
-    Unsaid {
-        /// The line's key.
-        key: &'static str,
-    },
-    /// A file of the process's own could not be written.
-    #[error("{path} could not be written")]
-    Written {
-        /// The file.
-        path: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// No socket to ask the loopback with.
-    #[error("no socket to ask the loopback with could be made")]
-    Socket(#[source] std::io::Error),
-    /// The loopback's flags could not be read.
-    #[error("the loopback's flags could not be read")]
-    Flags(#[source] Errno),
-    /// The loopback could not be brought up.
-    #[error("the loopback could not be brought up")]
-    Up(#[source] Errno),
+atomos_error::error! {
+    /// Why a program could not be started under its round's conditions.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its descriptors above the standard streams could not be marked
+        /// close-on-exec.
+        #[error("its descriptors above the standard streams could not be marked close-on-exec")]
+        Inherited(#[source] Errno),
+        /// It could not be moved into its group.
+        #[error("it could not be moved into its group")]
+        Moved(#[source] atomos_syscall_process::control_group::Error),
+        /// The kernel gave it no user and network namespace of its own.
+        #[error("unshare(CLONE_NEWUSER | CLONE_NEWNET) was refused")]
+        Unshared(#[source] Errno),
+        /// A file of the process's own could not be read.
+        #[error("{path} could not be read")]
+        Read {
+            /// The file.
+            path: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line `/proc/self/status` holds for every process it did not hold.
+        #[error("/proc/self/status says no {key}")]
+        Unsaid {
+            /// The line's key.
+            key: &'static str,
+        },
+        /// A file of the process's own could not be written.
+        #[error("{path} could not be written")]
+        Written {
+            /// The file.
+            path: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// No socket to ask the loopback with.
+        #[error("no socket to ask the loopback with could be made")]
+        Socket(#[source] std::io::Error),
+        /// The loopback's flags could not be read.
+        #[error("the loopback's flags could not be read")]
+        Flags(#[source] Errno),
+        /// The loopback could not be brought up.
+        #[error("the loopback could not be brought up")]
+        Up(#[source] Errno),
+    }
 }
 
 /// What `__flakes enter` was asked: the conditions, the program and its

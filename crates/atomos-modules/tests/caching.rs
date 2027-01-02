@@ -547,7 +547,7 @@ fn every_crate_a_module_can_call_invalidates_its_cached_results() {
     // only the desktop links is not, so that its new version costs the
     // modules' cache nothing.
     assert!(
-        pinned.iter().any(|line| line.starts_with("thiserror ")),
+        pinned.iter().any(|line| line.starts_with("libc ")),
         "{pinned:?}"
     );
     assert!(

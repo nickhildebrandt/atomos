@@ -66,38 +66,42 @@ pub const MEASURED: [&str; 13] = [
 /// The section that begins a profile.
 pub const PROFILE: &str = ".profile";
 
-/// A profile asked of an image that does not carry it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the image carries no profile {asked}, counted from nought; it carries {carried} in all")]
-pub struct NoProfile {
-    /// The profile asked for, counted from nought.
-    pub asked: u32,
-    /// How many it carries: one, the base alone, where it has no
-    /// `.profile`.
-    pub carried: u32,
+atomos_error::error! {
+    /// A profile asked of an image that does not carry it.
+    #[error("the image carries no profile {asked}, counted from nought; it carries {carried} in all")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NoProfile {
+        /// The profile asked for, counted from nought.
+        pub asked: u32,
+        /// How many it carries: one, the base alone, where it has no
+        /// `.profile`.
+        pub carried: u32,
+    }
 }
 
-/// Why an image's sections cannot be measured for a profile: each a
-/// sentence about "the image".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A profile asked of an image that does not carry it.
-    #[error(transparent)]
-    NoProfile(#[from] NoProfile),
+atomos_error::error! {
+    /// Why an image's sections cannot be measured for a profile: each a
+    /// sentence about "the image".
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A profile asked of an image that does not carry it.
+        #[error(transparent)]
+        NoProfile(#[from] NoProfile),
 
-    /// A measured section larger loaded than the image holds of it.
-    #[error(
-        "the section {word} is {loaded} bytes loaded and the image holds {stored} of it; the stub \
+        /// A measured section larger loaded than the image holds of it.
+        #[error(
+            "the section {word} is {loaded} bytes loaded and the image holds {stored} of it; the stub \
          would measure noughts nobody wrote, and an image of atomos's has no such section"
-    )]
-    Padded {
-        /// The section's name.
-        word: &'static str,
-        /// Its size loaded.
-        loaded: u32,
-        /// What the image holds of it.
-        stored: usize,
-    },
+        )]
+        Padded {
+            /// The section's name.
+            word: &'static str,
+            /// Its size loaded.
+            loaded: u32,
+            /// What the image holds of it.
+            stored: usize,
+        },
+    }
 }
 
 /// Whether the eight bytes of a section table's `name` say `word`.

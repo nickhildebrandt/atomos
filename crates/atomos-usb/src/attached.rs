@@ -67,37 +67,39 @@ pub fn node(devices: &Path, bus: u16, number: u16) -> PathBuf {
         .join(format!("{number:03}"))
 }
 
-/// Why a device's directory was passed over.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// A file of it could not be read.
-    #[error("{port}: {file} could not be read")]
-    File {
-        /// The device's port.
-        port: String,
-        /// The file's name.
-        file: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file says what no such file says.
-    #[error("{port}: {file} does not say a number")]
-    Number {
-        /// The device's port.
-        port: String,
-        /// The file's name.
-        file: &'static str,
-    },
-    /// Its descriptors do not read.
-    #[error("{port}: its descriptors do not read")]
-    Descriptors {
-        /// The device's port.
-        port: String,
-        /// Why.
-        #[source]
-        source: descriptor::Malformed,
-    },
+atomos_error::error! {
+    /// Why a device's directory was passed over.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// A file of it could not be read.
+        #[error("{port}: {file} could not be read")]
+        File {
+            /// The device's port.
+            port: String,
+            /// The file's name.
+            file: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file says what no such file says.
+        #[error("{port}: {file} does not say a number")]
+        Number {
+            /// The device's port.
+            port: String,
+            /// The file's name.
+            file: &'static str,
+        },
+        /// Its descriptors do not read.
+        #[error("{port}: its descriptors do not read")]
+        Descriptors {
+            /// The device's port.
+            port: String,
+            /// Why.
+            #[source]
+            source: descriptor::Malformed,
+        },
+    }
 }
 
 /// The devices sysfs at `sysfs` -- `/sys` on a machine -- lists now, each

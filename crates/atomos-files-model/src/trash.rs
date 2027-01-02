@@ -57,24 +57,26 @@ pub fn more_trashed(bound: usize) -> Text {
     Text::counted(MORE_TRASHED, u64::try_from(bound).unwrap_or(u64::MAX), &[])
 }
 
-/// Why what a trash holds could not be deleted.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The person cancelled it.
-    #[error("emptying the trash was cancelled")]
-    Cancelled,
-    /// The trash refused it.
-    #[error(transparent)]
-    Trash(#[from] atomos_trash::Error),
-    /// A file in a trash could not be deleted.
-    #[error("could not delete {} from the trash", path.display())]
-    Remove {
-        /// The file in the trash's `files`.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: operation::Error,
-    },
+atomos_error::error! {
+    /// Why what a trash holds could not be deleted.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The person cancelled it.
+        #[error("emptying the trash was cancelled")]
+        Cancelled,
+        /// The trash refused it.
+        #[error(transparent)]
+        Trash(#[from] atomos_trash::Error),
+        /// A file in a trash could not be deleted.
+        #[error("could not delete {} from the trash", path.display())]
+        Remove {
+            /// The file in the trash's `files`.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: operation::Error,
+        },
+    }
 }
 
 impl Error {

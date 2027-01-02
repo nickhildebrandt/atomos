@@ -98,7 +98,6 @@ atomos-varlink = { workspace = true }
 atomos-version = { workspace = true }
 # The interface's types as its parameters, JSON (the Varlink specification).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The tests' own TPM, `swtpm` on the loopback (`tpm::Device::Emulator`):

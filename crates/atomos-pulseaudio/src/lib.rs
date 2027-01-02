@@ -240,34 +240,36 @@ pub(crate) mod tag {
     pub(crate) const FORMAT_INFO: u8 = b'f';
 }
 
-/// Why a packet could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A payload longer than [`LIMIT`].
-    #[error("a packet of {0} bytes, more than is read")]
-    TooLong(usize),
-    /// A packet on another channel than the commands': audio, which no
-    /// stream was opened for.
-    #[error("a packet on channel {0}, not the commands'")]
-    Channel(u32),
-    /// The payload ended before a value.
-    #[error("the packet ends before its value at byte {0}")]
-    Short(usize),
-    /// A value of another type than the one read.
-    #[error("byte {0} holds a value of type {1:#04x}, not {2:#04x}")]
-    Type(usize, u8, u8),
-    /// A value whose length is not the one announced before it.
-    #[error("the value at byte {0} is not of the length announced")]
-    Length(usize),
-    /// A string that is not UTF-8, or is not ended.
-    #[error("the string at byte {0} is not ended UTF-8")]
-    String(usize),
-    /// Bytes left after the last value.
-    #[error("{0} bytes after the packet's last value")]
-    Trailing(usize),
-    /// A server older than the reader.
-    #[error("the sound server speaks the protocol's version {0}, older than {OLDEST}")]
-    Version(u32),
+atomos_error::error! {
+    /// Why a packet could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A payload longer than [`LIMIT`].
+        #[error("a packet of {0} bytes, more than is read")]
+        TooLong(usize),
+        /// A packet on another channel than the commands': audio, which no
+        /// stream was opened for.
+        #[error("a packet on channel {0}, not the commands'")]
+        Channel(u32),
+        /// The payload ended before a value.
+        #[error("the packet ends before its value at byte {0}")]
+        Short(usize),
+        /// A value of another type than the one read.
+        #[error("byte {0} holds a value of type {1:#04x}, not {2:#04x}")]
+        Type(usize, u8, u8),
+        /// A value whose length is not the one announced before it.
+        #[error("the value at byte {0} is not of the length announced")]
+        Length(usize),
+        /// A string that is not UTF-8, or is not ended.
+        #[error("the string at byte {0} is not ended UTF-8")]
+        String(usize),
+        /// Bytes left after the last value.
+        #[error("{0} bytes after the packet's last value")]
+        Trailing(usize),
+        /// A server older than the reader.
+        #[error("the sound server speaks the protocol's version {0}, older than {OLDEST}")]
+        Version(u32),
+    }
 }
 
 /// What a device is: an output or an input.

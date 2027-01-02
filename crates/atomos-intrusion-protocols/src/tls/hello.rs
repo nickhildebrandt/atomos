@@ -41,13 +41,15 @@ pub const RETRY: [u8; 32] = [
     0xc2, 0xa2, 0x11, 0x16, 0x7a, 0xbb, 0x8c, 0x5e, 0x07, 0x9e, 0x09, 0xe2, 0xc8, 0xa8, 0x33, 0x9c,
 ];
 
-/// Why a handshake message is none: the field that broke, by its name in
-/// the RFC.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a {field} that runs past its message or holds what it may not")]
-pub struct Malformed {
-    /// The field, as RFC 9846 names it.
-    pub field: &'static str,
+atomos_error::error! {
+    /// Why a handshake message is none: the field that broke, by its name in
+    /// the RFC.
+    #[error("a {field} that runs past its message or holds what it may not")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The field, as RFC 9846 names it.
+        pub field: &'static str,
+    }
 }
 
 /// One extension of a hello, its data as it came.

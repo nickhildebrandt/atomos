@@ -137,16 +137,18 @@ pub fn notify_heard(socket: Option<&str>, state: &str, within: Duration) -> Resu
     Ok(())
 }
 
-/// Why the descriptors systemd handed in could not be taken: the names
-/// they were handed under, and why `take_inherited` took nothing.
-#[derive(Debug, thiserror::Error)]
-#[error("the descriptors systemd handed in could not be taken")]
-pub struct NotTaken {
-    /// The names `LISTEN_FDNAMES` gave them, one a descriptor.
-    pub names: Vec<String>,
-    /// Why nothing was taken.
-    #[source]
-    pub error: Inheritance,
+atomos_error::error! {
+    /// Why the descriptors systemd handed in could not be taken: the names
+    /// they were handed under, and why `take_inherited` took nothing.
+    #[error("the descriptors systemd handed in could not be taken")]
+    #[derive(Debug)]
+    pub struct NotTaken {
+        /// The names `LISTEN_FDNAMES` gave them, one a descriptor.
+        pub names: Vec<String>,
+        /// Why nothing was taken.
+        #[source]
+        pub error: Inheritance,
+    }
 }
 
 /// The descriptors systemd handed in at the start, each with its name, as
@@ -667,17 +669,19 @@ impl Watch {
     }
 }
 
-/// A wait of [`Told`]'s that ended at its bound: what it waited for, how
-/// long, and every state told by then.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("waited {within:?} in vain for {what}, told {states:?}")]
-pub struct NotTold {
-    /// What was waited for: a state, or what a condition asked.
-    pub what: String,
-    /// How long.
-    pub within: Duration,
-    /// Every state told by then, in order.
-    pub states: Vec<String>,
+atomos_error::error! {
+    /// A wait of [`Told`]'s that ended at its bound: what it waited for, how
+    /// long, and every state told by then.
+    #[error("waited {within:?} in vain for {what}, told {states:?}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NotTold {
+        /// What was waited for: a state, or what a condition asked.
+        pub what: String,
+        /// How long.
+        pub within: Duration,
+        /// Every state told by then, in order.
+        pub states: Vec<String>,
+    }
 }
 
 /// The seal: a trait no code outside this module can name, so none can

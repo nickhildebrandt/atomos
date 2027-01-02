@@ -562,31 +562,33 @@ fn labelled(root: &str, name: &str) -> Option<String> {
     Some(format!("{}/{name}", krate.folder))
 }
 
-/// Why the machine tests could not be said.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The base could not be resolved.
-    #[error("the change's base could not be found")]
-    Baseless(#[from] crate::base::Baseless),
-    /// The repository has no commit before the change.
-    #[error("the change has no commit to compare with: {0}")]
-    NoCommit(String),
-    /// The affected selection could not be made.
-    #[error("the affected selection could not be made")]
-    Affected(#[from] affected::Error),
-    /// The repository, or its index, could not be read.
-    #[error("the repository could not be read")]
-    Repository(#[from] crate::repository::Error),
-    /// Cargo could not say the targets.
-    #[error("the machine test targets could not be asked of cargo")]
-    Targets(#[from] suites::Error),
-    /// The work tree holds changes its `HEAD` does not, which the answer,
-    /// headed by `HEAD`, would pass for its own.
-    #[error("the work tree holds changes HEAD does not: {}", .0.join(", "))]
-    Dirty(Vec<String>),
-    /// A file of the crates could not be parsed.
-    #[error("what the tests reach could not be read: {}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
-    Unread(Vec<atomos_conformance::Finding>),
+atomos_error::error! {
+    /// Why the machine tests could not be said.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The base could not be resolved.
+        #[error("the change's base could not be found")]
+        Baseless(#[from] crate::base::Baseless),
+        /// The repository has no commit before the change.
+        #[error("the change has no commit to compare with: {0}")]
+        NoCommit(String),
+        /// The affected selection could not be made.
+        #[error("the affected selection could not be made")]
+        Affected(#[from] affected::Error),
+        /// The repository, or its index, could not be read.
+        #[error("the repository could not be read")]
+        Repository(#[from] crate::repository::Error),
+        /// Cargo could not say the targets.
+        #[error("the machine test targets could not be asked of cargo")]
+        Targets(#[from] suites::Error),
+        /// The work tree holds changes its `HEAD` does not, which the answer,
+        /// headed by `HEAD`, would pass for its own.
+        #[error("the work tree holds changes HEAD does not: {}", .0.join(", "))]
+        Dirty(Vec<String>),
+        /// A file of the crates could not be parsed.
+        #[error("what the tests reach could not be read: {}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
+        Unread(Vec<atomos_conformance::Finding>),
+    }
 }
 
 /// The lines `cargo xtask __machine-tests` answers for `reached`, the change

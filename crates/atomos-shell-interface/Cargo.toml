@@ -49,8 +49,6 @@ gio = { workspace = true }
 # An installed desktop entry, read by GIO's own reader.
 gio-unix = { workspace = true }
 glib = { workspace = true }
-# Why a file action was not taken or not run, said in the crate's own type.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The private bus a test serves a list on (§7: no test reaches the

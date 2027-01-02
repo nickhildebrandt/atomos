@@ -221,57 +221,61 @@ pub struct Ends {
     pub good: Option<End>,
 }
 
-/// Why a job's record of ends could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The file could not be read.
-    #[error("{} could not be read", path.display())]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is out of its form.
-    #[error("{} is out of its form", path.display())]
-    Form {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: Malformed,
-    },
+atomos_error::error! {
+    /// Why a job's record of ends could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The file could not be read.
+        #[error("{} could not be read", path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file is out of its form.
+        #[error("{} is out of its form", path.display())]
+        Form {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: Malformed,
+        },
+    }
 }
 
-/// Why a run's end could not be recorded.
-#[derive(Debug, thiserror::Error)]
-pub enum Unrecorded {
-    /// The program was not run by systemd as a service's `ExecStopPost=`
-    /// or `ExecCondition=`: a variable systemd sets there is not set, or
-    /// holds no word.
-    #[error(
-        "${0} is not set as systemd sets it for a service's command: __schedule began and ended run there alone"
-    )]
-    Unset(&'static str),
-    /// The journal's cursor could not be taken.
-    #[error("the journal's cursor could not be taken")]
-    Uncursored(#[source] Unasked),
-    /// No job of the name.
-    #[error("no job's name is {0:?}")]
-    Unnamed(String),
-    /// The record before could not be read.
-    #[error(transparent)]
-    Unread(#[from] Unread),
-    /// The record could not be written.
-    #[error("{} could not be written", path.display())]
-    Written {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a run's end could not be recorded.
+    #[derive(Debug)]
+    pub enum Unrecorded {
+        /// The program was not run by systemd as a service's `ExecStopPost=`
+        /// or `ExecCondition=`: a variable systemd sets there is not set, or
+        /// holds no word.
+        #[error(
+            "${0} is not set as systemd sets it for a service's command: __schedule began and ended run there alone"
+        )]
+        Unset(&'static str),
+        /// The journal's cursor could not be taken.
+        #[error("the journal's cursor could not be taken")]
+        Uncursored(#[source] Unasked),
+        /// No job of the name.
+        #[error("no job's name is {0:?}")]
+        Unnamed(String),
+        /// The record before could not be read.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+        /// The record could not be written.
+        #[error("{} could not be written", path.display())]
+        Written {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The record of `job`'s ends beneath `state` ([`STATE`]).

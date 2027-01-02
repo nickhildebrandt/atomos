@@ -150,22 +150,24 @@ fn info() -> Info {
     Info::of("atomos-node", &[DEFINITION])
 }
 
-/// Why a connection could not be taken or went on no further.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// A connection's stream could not be had a second time, for the loop
-    /// to wait on.
-    #[error("the connection could not be waited for")]
-    Watched(#[source] io::Error),
-    /// The connection failed.
-    #[error("the connection failed")]
-    Connection(#[from] atomos_varlink::connection::Error),
-    /// The peer sent a reply where calls are answered.
-    #[error("it sent a reply where calls are answered")]
-    Reply,
-    /// The kernel could not say who connected.
-    #[error(transparent)]
-    Caller(#[from] atomos_peer::Refusal),
+atomos_error::error! {
+    /// Why a connection could not be taken or went on no further.
+    #[derive(Debug)]
+    enum Error {
+        /// A connection's stream could not be had a second time, for the loop
+        /// to wait on.
+        #[error("the connection could not be waited for")]
+        Watched(#[source] io::Error),
+        /// The connection failed.
+        #[error("the connection failed")]
+        Connection(#[from] atomos_varlink::connection::Error),
+        /// The peer sent a reply where calls are answered.
+        #[error("it sent a reply where calls are answered")]
+        Reply,
+        /// The kernel could not say who connected.
+        #[error(transparent)]
+        Caller(#[from] atomos_peer::Refusal),
+    }
 }
 
 /// The connection `stream`, and the user on its other end, as the kernel
@@ -349,19 +351,21 @@ impl Notes {
     }
 }
 
-/// Why what systemd handed the agent is not its socket.
-#[derive(Debug, thiserror::Error)]
-pub enum Handed {
-    /// The kernel could not say what it is: `ENOTSOCK` for a descriptor of
-    /// no socket, `EBADF` for none open.
-    #[error("what it is could not be asked")]
-    Asked(#[source] Errno),
-    /// A socket, but no Unix stream socket that listens.
-    #[error("it is no Unix stream socket that listens")]
-    Other,
-    /// It could not be made not to wait.
-    #[error("it could not be made not to wait")]
-    Waiting(#[source] io::Error),
+atomos_error::error! {
+    /// Why what systemd handed the agent is not its socket.
+    #[derive(Debug)]
+    pub enum Handed {
+        /// The kernel could not say what it is: `ENOTSOCK` for a descriptor of
+        /// no socket, `EBADF` for none open.
+        #[error("what it is could not be asked")]
+        Asked(#[source] Errno),
+        /// A socket, but no Unix stream socket that listens.
+        #[error("it is no Unix stream socket that listens")]
+        Other,
+        /// It could not be made not to wait.
+        #[error("it could not be made not to wait")]
+        Waiting(#[source] io::Error),
+    }
 }
 
 /// The socket systemd listens on for the agent and hands it, `socket`,

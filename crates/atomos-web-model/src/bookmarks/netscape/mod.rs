@@ -64,34 +64,36 @@ pub const MOST_BOOKMARKS: usize = super::MOST_BOOKMARKS;
 /// The deepest folders nest.
 pub const DEEPEST: usize = 64;
 
-/// Why bytes are no Netscape bookmark file.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Larger than is read.
-    #[error("the file is {0} bytes long, more than the {LARGEST} read")]
-    TooLarge(usize),
-    /// Not UTF-8.
-    #[error("the file is not UTF-8 at byte {0}")]
-    Encoding(usize),
-    /// No doctype first.
-    #[error("the file does not begin with {DOCTYPE}")]
-    Doctype,
-    /// A tag never closed.
-    #[error("the tag at byte {0} is never closed")]
-    Unclosed(usize),
-    /// Folders nested too deep.
-    #[error("folders are nested more than {DEEPEST} deep at byte {0}")]
-    TooDeep(usize),
-    /// Too many bookmarks.
-    #[error("more than {MOST_BOOKMARKS} bookmarks")]
-    TooMany,
-    /// A bookmark with too many tags.
-    #[error("a bookmark with more than {MOST_TAGS} tags")]
-    TooManyTags,
-    /// Folders' names given to their bookmarks longer together than a file
-    /// is read.
-    #[error("the folders' names given to their bookmarks come to more than {LARGEST} bytes")]
-    FolderNames,
+atomos_error::error! {
+    /// Why bytes are no Netscape bookmark file.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Larger than is read.
+        #[error("the file is {0} bytes long, more than the {LARGEST} read")]
+        TooLarge(usize),
+        /// Not UTF-8.
+        #[error("the file is not UTF-8 at byte {0}")]
+        Encoding(usize),
+        /// No doctype first.
+        #[error("the file does not begin with {DOCTYPE}")]
+        Doctype,
+        /// A tag never closed.
+        #[error("the tag at byte {0} is never closed")]
+        Unclosed(usize),
+        /// Folders nested too deep.
+        #[error("folders are nested more than {DEEPEST} deep at byte {0}")]
+        TooDeep(usize),
+        /// Too many bookmarks.
+        #[error("more than {MOST_BOOKMARKS} bookmarks")]
+        TooMany,
+        /// A bookmark with too many tags.
+        #[error("a bookmark with more than {MOST_TAGS} tags")]
+        TooManyTags,
+        /// Folders' names given to their bookmarks longer together than a file
+        /// is read.
+        #[error("the folders' names given to their bookmarks come to more than {LARGEST} bytes")]
+        FolderNames,
+    }
 }
 
 /// What the reader is reading the text of.

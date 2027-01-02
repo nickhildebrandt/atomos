@@ -239,38 +239,40 @@ pub struct Asked {
     pub seed_room: u64,
 }
 
-/// Why a command line the tree took is refused all the same: what the
-/// bench's counts, room and scale say, and the input a row of the budgets
-/// is measured over, which the tree cannot.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// A count that is odd, or outside 6 to 50.
-    #[error("{option} takes an even count from 6 to 50, not {value}")]
-    Count {
-        /// The option.
-        option: String,
-        /// What it was given.
-        value: usize,
-    },
-    /// A room above a tebibyte.
-    #[error("--seed-room takes a whole number of gibibytes from 0 to 1024, not {0}")]
-    Room(u64),
-    /// A scale that is no whole number from 1 to [`atomos_synthetic::LARGEST`].
-    #[error("--scale takes a scale from 1 to 64, not {0}")]
-    Scale(usize),
-    /// A row of the budgets named with the input of the other.
-    #[error("{row} is measured over {input}, which {flag} names")]
-    Unfed {
-        /// The row.
-        row: &'static str,
-        /// What it is measured over.
-        input: &'static str,
-        /// The flag that names it.
-        flag: String,
-    },
-    /// The tree and the reading disagree: a fault of the program.
-    #[error(transparent)]
-    Misread(#[from] Misread),
+atomos_error::error! {
+    /// Why a command line the tree took is refused all the same: what the
+    /// bench's counts, room and scale say, and the input a row of the budgets
+    /// is measured over, which the tree cannot.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misused {
+        /// A count that is odd, or outside 6 to 50.
+        #[error("{option} takes an even count from 6 to 50, not {value}")]
+        Count {
+            /// The option.
+            option: String,
+            /// What it was given.
+            value: usize,
+        },
+        /// A room above a tebibyte.
+        #[error("--seed-room takes a whole number of gibibytes from 0 to 1024, not {0}")]
+        Room(u64),
+        /// A scale that is no whole number from 1 to [`atomos_synthetic::LARGEST`].
+        #[error("--scale takes a scale from 1 to 64, not {0}")]
+        Scale(usize),
+        /// A row of the budgets named with the input of the other.
+        #[error("{row} is measured over {input}, which {flag} names")]
+        Unfed {
+            /// The row.
+            row: &'static str,
+            /// What it is measured over.
+            input: &'static str,
+            /// The flag that names it.
+            flag: String,
+        },
+        /// The tree and the reading disagree: a fault of the program.
+        #[error(transparent)]
+        Misread(#[from] Misread),
+    }
 }
 
 /// A count of [`ROUNDS`], even, as `flag` was given it.
@@ -560,150 +562,152 @@ fn start_word(start: Start) -> &'static str {
     }
 }
 
-/// Why a comparison could not go on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A version's programs are not where they are looked for.
-    #[error(
-        "{} is not there: the {arm} version's programs are built as a release builds them, \
-         into its checkout's target/release (the effect stage, or `{}`)",
-        path.display(),
-        atomos_programs::BUILT_BY
-    )]
-    Unbuilt {
-        /// Which version.
-        arm: &'static str,
-        /// What was looked for.
-        path: PathBuf,
-    },
-    /// A file or directory of the bench's could not be made, read or
-    /// removed.
-    #[error("{} could not be {what}", path.display())]
-    File {
-        /// It.
-        path: PathBuf,
-        /// What was done to it.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program the bench runs to prepare could not run, or failed.
-    #[error("{said} failed: {why}")]
-    Prepared {
-        /// The program and its arguments.
-        said: String,
-        /// What it said, or how it ended.
-        why: String,
-    },
-    /// A program could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] supervision::Error),
-    /// The directory asked for holds something already.
-    #[error("{} holds something already: the bench writes into a directory of its own", .0.display())]
-    Occupied(PathBuf),
-    /// The file system of the directory asked for has too little room.
-    #[error(
-        "{} has {} GiB free, and the bench's {seeds} seed(s) and a run's copy need {} GiB \
-         there: a directory on the machine's large disk, never one on its system disk",
-        into.display(),
-        room / GIB,
-        need / GIB
-    )]
-    Cramped {
-        /// The directory.
-        into: PathBuf,
-        /// Its file system's room, in bytes.
-        room: u64,
-        /// The seeds the run makes.
-        seeds: usize,
-        /// What they and a run's copy need, in bytes.
-        need: u64,
-    },
-    /// What `df` said of the directory asked for does not read.
-    #[error("df says no room of {} as `--output=avail` writes it: {said:?}", into.display())]
-    Roomless {
-        /// The directory.
-        into: PathBuf,
-        /// What it said.
-        said: String,
-    },
-    /// The kernel's accounts a run's load is measured by could not be read.
-    #[error(
-        "the kernel's accounts -- /proc/self/stat, /proc/stat, /proc/loadavg -- do not read as \
-         proc(5) writes them"
-    )]
-    Unaccounted,
-    /// The kernel's randomness, which the run's passphrase is drawn from,
-    /// could not be drawn.
-    #[error("the kernel's randomness could not be drawn for the run's passphrase")]
-    Undrawn(#[source] atomos_syscall_process::Errno),
-    /// The machine the bench measures on could not be named: its memory
-    /// does not read.
-    #[error(transparent)]
-    Machine(#[from] crate::machine::Error),
-    /// The candidate's table of budgets does not read, or holds a shift
-    /// spent.
-    #[error(transparent)]
-    Bounds(#[from] bounds::Error),
-    /// A scenario measured has no row of one of its times' shifts in the
-    /// candidate's table of budgets.
-    #[error(
-        "{scenario} has {missing}, bench:{scenario}, in {}: the bench judges each time of a \
-         scenario by its row alone",
-        table.display()
-    )]
-    Unbudgeted {
-        /// The scenario.
-        scenario: &'static str,
-        /// The time without its row.
-        missing: bounds::Missing,
-        /// The table.
-        table: PathBuf,
-    },
-    /// The archive could not be served.
-    #[error(transparent)]
-    Archive(#[from] archive::Error),
-    /// The candidate's copy of a project could not be operated.
-    #[error("the candidate's examples/{project} could not be operated")]
-    Operated {
-        /// The project.
-        project: &'static str,
-        /// Why.
-        #[source]
-        source: operator::Unoperated,
-    },
-    /// Callgrind's file of a count does not say the count's own part.
-    #[error("{} does not say the count's own part", path.display())]
-    Unowned {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: instructions::Unread,
-    },
-    /// The reference's project file is not grown by desks, for the count
-    /// beside it.
-    #[error(
-        "{} is not grown by the desks the count of many machines adds",
-        path.display()
-    )]
-    Ungrown {
-        /// The project's file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_synthetic::Ungrown,
-    },
-    /// A run's timeline is there and does not read: that run failed.
-    #[error("{} does not read", path.display())]
-    Timeline {
-        /// The timeline.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: timeline::Unread,
-    },
+atomos_error::error! {
+    /// Why a comparison could not go on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A version's programs are not where they are looked for.
+        #[error(
+            "{} is not there: the {arm} version's programs are built as a release builds them, \
+             into its checkout's target/release (the effect stage, or `{}`)",
+            path.display(),
+            atomos_programs::BUILT_BY
+        )]
+        Unbuilt {
+            /// Which version.
+            arm: &'static str,
+            /// What was looked for.
+            path: PathBuf,
+        },
+        /// A file or directory of the bench's could not be made, read or
+        /// removed.
+        #[error("{} could not be {what}", path.display())]
+        File {
+            /// It.
+            path: PathBuf,
+            /// What was done to it.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program the bench runs to prepare could not run, or failed.
+        #[error("{said} failed: {why}")]
+        Prepared {
+            /// The program and its arguments.
+            said: String,
+            /// What it said, or how it ended.
+            why: String,
+        },
+        /// A program could not be started or waited for.
+        #[error(transparent)]
+        Program(#[from] supervision::Error),
+        /// The directory asked for holds something already.
+        #[error("{} holds something already: the bench writes into a directory of its own", .0.display())]
+        Occupied(PathBuf),
+        /// The file system of the directory asked for has too little room.
+        #[error(
+            "{} has {} GiB free, and the bench's {seeds} seed(s) and a run's copy need {} GiB \
+             there: a directory on the machine's large disk, never one on its system disk",
+            into.display(),
+            room / GIB,
+            need / GIB
+        )]
+        Cramped {
+            /// The directory.
+            into: PathBuf,
+            /// Its file system's room, in bytes.
+            room: u64,
+            /// The seeds the run makes.
+            seeds: usize,
+            /// What they and a run's copy need, in bytes.
+            need: u64,
+        },
+        /// What `df` said of the directory asked for does not read.
+        #[error("df says no room of {} as `--output=avail` writes it: {said:?}", into.display())]
+        Roomless {
+            /// The directory.
+            into: PathBuf,
+            /// What it said.
+            said: String,
+        },
+        /// The kernel's accounts a run's load is measured by could not be read.
+        #[error(
+            "the kernel's accounts -- /proc/self/stat, /proc/stat, /proc/loadavg -- do not read as \
+             proc(5) writes them"
+        )]
+        Unaccounted,
+        /// The kernel's randomness, which the run's passphrase is drawn from,
+        /// could not be drawn.
+        #[error("the kernel's randomness could not be drawn for the run's passphrase")]
+        Undrawn(#[source] atomos_syscall_process::Errno),
+        /// The machine the bench measures on could not be named: its memory
+        /// does not read.
+        #[error(transparent)]
+        Machine(#[from] crate::machine::Error),
+        /// The candidate's table of budgets does not read, or holds a shift
+        /// spent.
+        #[error(transparent)]
+        Bounds(#[from] bounds::Error),
+        /// A scenario measured has no row of one of its times' shifts in the
+        /// candidate's table of budgets.
+        #[error(
+            "{scenario} has {missing}, bench:{scenario}, in {}: the bench judges each time of a \
+             scenario by its row alone",
+            table.display()
+        )]
+        Unbudgeted {
+            /// The scenario.
+            scenario: &'static str,
+            /// The time without its row.
+            missing: bounds::Missing,
+            /// The table.
+            table: PathBuf,
+        },
+        /// The archive could not be served.
+        #[error(transparent)]
+        Archive(#[from] archive::Error),
+        /// The candidate's copy of a project could not be operated.
+        #[error("the candidate's examples/{project} could not be operated")]
+        Operated {
+            /// The project.
+            project: &'static str,
+            /// Why.
+            #[source]
+            source: operator::Unoperated,
+        },
+        /// Callgrind's file of a count does not say the count's own part.
+        #[error("{} does not say the count's own part", path.display())]
+        Unowned {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: instructions::Unread,
+        },
+        /// The reference's project file is not grown by desks, for the count
+        /// beside it.
+        #[error(
+            "{} is not grown by the desks the count of many machines adds",
+            path.display()
+        )]
+        Ungrown {
+            /// The project's file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_synthetic::Ungrown,
+        },
+        /// A run's timeline is there and does not read: that run failed.
+        #[error("{} does not read", path.display())]
+        Timeline {
+            /// The timeline.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: timeline::Unread,
+        },
+    }
 }
 
 /// A file error, named.
@@ -1736,46 +1740,48 @@ fn images_built(project: &Path) -> Result<Vec<(String, u64)>, Error> {
     Ok(images)
 }
 
-/// Why the machine under test's readings were not taken from its daemon's
-/// transcript.
-#[derive(Debug, thiserror::Error)]
-enum Unsaid {
-    /// Not one transcript of a machine under test, the one a run keeps.
-    #[error("{} holds {kept} transcript(s) of a machine under test, and one run keeps one", .consoles.display())]
-    Kept {
-        /// Where `atomos test` kept them.
-        consoles: PathBuf,
-        /// How many it held.
-        kept: usize,
-    },
-    /// Its transcript could not be read.
-    #[error("{} could not be read", .console.display())]
-    Unreadable {
-        /// The transcript.
-        console: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Its transcript is torn: no reading is taken from what the daemon
-    /// did not say as it is there.
-    #[error("{}", .console.display())]
-    Torn {
-        /// The transcript.
-        console: PathBuf,
-        /// How.
-        #[source]
-        source: atomos_test_world::transcript::Torn,
-    },
-    /// Its transcript holds no readings that read.
-    #[error("{}", .console.display())]
-    Unread {
-        /// The transcript.
-        console: PathBuf,
-        /// Why.
-        #[source]
-        source: readings::Unread,
-    },
+atomos_error::error! {
+    /// Why the machine under test's readings were not taken from its daemon's
+    /// transcript.
+    #[derive(Debug)]
+    enum Unsaid {
+        /// Not one transcript of a machine under test, the one a run keeps.
+        #[error("{} holds {kept} transcript(s) of a machine under test, and one run keeps one", consoles.display())]
+        Kept {
+            /// Where `atomos test` kept them.
+            consoles: PathBuf,
+            /// How many it held.
+            kept: usize,
+        },
+        /// Its transcript could not be read.
+        #[error("{} could not be read", console.display())]
+        Unreadable {
+            /// The transcript.
+            console: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Its transcript is torn: no reading is taken from what the daemon
+        /// did not say as it is there.
+        #[error("{}", console.display())]
+        Torn {
+            /// The transcript.
+            console: PathBuf,
+            /// How.
+            #[source]
+            source: atomos_test_world::transcript::Torn,
+        },
+        /// Its transcript holds no readings that read.
+        #[error("{}", console.display())]
+        Unread {
+            /// The transcript.
+            console: PathBuf,
+            /// Why.
+            #[source]
+            source: readings::Unread,
+        },
+    }
 }
 
 /// What coming up took the machine under test, as its daemon said it in

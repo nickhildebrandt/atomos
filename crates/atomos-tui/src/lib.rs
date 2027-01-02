@@ -103,128 +103,130 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Disposition, Signal};
 use atomos_syscall_process::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
 
-/// Why a question got no answer.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A signal the program handles -- to end, or to stop asking -- came
-    /// while the question was asked: its handler had it, and the question
-    /// is not asked again.
-    #[error(
-        "{what} was not given: {signal} came while it was asked, and the program's handler \
+atomos_error::error! {
+    /// Why a question got no answer.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A signal the program handles -- to end, or to stop asking -- came
+        /// while the question was asked: its handler had it, and the question
+        /// is not asked again.
+        #[error(
+            "{what} was not given: {signal} came while it was asked, and the program's handler \
          took it"
-    )]
-    Interrupted {
-        /// What was asked.
-        what: String,
-        /// The signal.
-        signal: Signal,
-    },
+        )]
+        Interrupted {
+            /// What was asked.
+            what: String,
+            /// The signal.
+            signal: Signal,
+        },
 
-    /// Asked with nobody there to answer.
-    #[error(
-        "{0} has to be confirmed by a person, and there is no terminal to ask one on: --yes \
+        /// Asked with nobody there to answer.
+        #[error(
+            "{0} has to be confirmed by a person, and there is no terminal to ask one on: --yes \
          confirms it in advance"
-    )]
-    Unattended(String),
+        )]
+        Unattended(String),
 
-    /// Nobody answered within the time the question waits.
-    #[error("{what} was not answered within {}", minutes(*.within))]
-    Unanswered {
-        /// What was asked.
-        what: String,
-        /// How long it waited.
-        within: Duration,
-    },
+        /// Nobody answered within the time the question waits.
+        #[error("{what} was not answered within {}", minutes(*within))]
+        Unanswered {
+            /// What was asked.
+            what: String,
+            /// How long it waited.
+            within: Duration,
+        },
 
-    /// A secret to be typed, where it cannot be.
-    #[error(
-        "{what} is typed on a terminal, and {why}: name its file with {flag} <PATH>, or give \
+        /// A secret to be typed, where it cannot be.
+        #[error(
+            "{what} is typed on a terminal, and {why}: name its file with {flag} <PATH>, or give \
          {flag} - to read it from standard input"
-    )]
-    Untyped {
-        /// The secret.
-        what: String,
-        /// The flag that names its file.
-        flag: &'static str,
-        /// Why it cannot be typed.
-        why: Untyped,
-    },
+        )]
+        Untyped {
+            /// The secret.
+            what: String,
+            /// The flag that names its file.
+            flag: &'static str,
+            /// Why it cannot be typed.
+            why: Untyped,
+        },
 
-    /// Two secrets named standard input, which holds one.
-    #[error(
-        "{first} - and {second} - both name standard input, which gives one of them: name a file \
+        /// Two secrets named standard input, which holds one.
+        #[error(
+            "{first} - and {second} - both name standard input, which gives one of them: name a file \
          for the other (a `-` once in a run)"
-    )]
-    StandardInputTwice {
-        /// The flag that named it first.
-        first: &'static str,
-        /// The flag that named it again.
-        second: &'static str,
-    },
+        )]
+        StandardInputTwice {
+            /// The flag that named it first.
+            first: &'static str,
+            /// The flag that named it again.
+            second: &'static str,
+        },
 
-    /// A secret named standard input, which is the terminal: read so, what
-    /// is typed would be shown.
-    #[error(
-        "{flag} - names standard input, which is the terminal and would show what is typed: \
+        /// A secret named standard input, which is the terminal: read so, what
+        /// is typed would be shown.
+        #[error(
+            "{flag} - names standard input, which is the terminal and would show what is typed: \
          leave {flag} out to type it with the echo off, or name a file"
-    )]
-    StandardInputIsTheTerminal {
-        /// The flag that named it.
-        flag: &'static str,
-    },
+        )]
+        StandardInputIsTheTerminal {
+            /// The flag that named it.
+            flag: &'static str,
+        },
 
-    /// The file a secret is in could not be read.
-    #[error("reading {what} from {from}")]
-    Unreadable {
-        /// The secret.
-        what: String,
-        /// Where it was to be read from: the file, or standard input.
-        from: Source,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+        /// The file a secret is in could not be read.
+        #[error("reading {what} from {from}")]
+        Unreadable {
+            /// The secret.
+            what: String,
+            /// Where it was to be read from: the file, or standard input.
+            from: Source,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
 
-    /// The terminal's signals could not be held while a secret is typed:
-    /// another thread of the process does not block them -- one started
-    /// outside [`apart`] -- or the kernel refused the hold.
-    #[error("the terminal's signals could not be held while a secret is typed")]
-    Signals(#[source] atomos_event_loop::Error),
+        /// The terminal's signals could not be held while a secret is typed:
+        /// another thread of the process does not block them -- one started
+        /// outside [`apart`] -- or the kernel refused the hold.
+        #[error("the terminal's signals could not be held while a secret is typed")]
+        Signals(#[source] atomos_event_loop::Error),
 
-    /// The terminal or standard input could not be read or set.
-    #[error("{what}")]
-    Terminal {
-        /// What was being done.
-        what: String,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+        /// The terminal or standard input could not be read or set.
+        #[error("{what}")]
+        Terminal {
+            /// What was being done.
+            what: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
 
-    /// What was typed is not text.
-    #[error("{0} is not UTF-8 text")]
-    NotText(String),
+        /// What was typed is not text.
+        #[error("{0} is not UTF-8 text")]
+        NotText(String),
 
-    /// A secret of one line -- a passphrase -- given as more.
-    #[error(
-        "{what} from {from} is more than one line, and a passphrase is one: the file holds it, \
+        /// A secret of one line -- a passphrase -- given as more.
+        #[error(
+            "{what} from {from} is more than one line, and a passphrase is one: the file holds it, \
          and a line's end after it at the most"
-    )]
-    NotOneLine {
-        /// The secret.
-        what: String,
-        /// Where it was read from.
-        from: Source,
-    },
+        )]
+        NotOneLine {
+            /// The secret.
+            what: String,
+            /// Where it was read from.
+            from: Source,
+        },
 
-    /// More than any answer here is.
-    #[error("{what} is longer than {longest} bytes, which no such secret here is")]
-    TooLong {
-        /// What was asked for.
-        what: String,
-        /// The most it may be.
-        longest: usize,
-    },
+        /// More than any answer here is.
+        #[error("{what} is longer than {longest} bytes, which no such secret here is")]
+        TooLong {
+            /// What was asked for.
+            what: String,
+            /// The most it may be.
+            longest: usize,
+        },
+    }
 }
 
 /// Why a secret cannot be typed.

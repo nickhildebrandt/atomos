@@ -80,7 +80,6 @@ atomos-systemd-client = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
-thiserror = { workspace = true }
 # The terminal: VTE's widget, its emulation, its search and its reading of
 # the pseudo-terminal the host-spawn service hands over.
 vte4 = { workspace = true }

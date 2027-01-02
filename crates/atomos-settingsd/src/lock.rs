@@ -66,39 +66,41 @@ pub const DESKTOP_SESSION: SessionKind<'static> = SessionKind {
     service: "atomos-desktop",
 };
 
-/// Why the lock is not known.
-#[derive(Debug, thiserror::Error)]
-pub enum Unknown {
-    /// Nobody holds the compositor's name.
-    #[error("nobody holds {COMPOSITOR} on the session's bus")]
-    Absent,
-    /// The bus did not say who holds it, or its holder did not answer.
-    #[error("the session's bus did not answer")]
-    Bus(#[source] connection::Error),
-    /// A message could not be made or read.
-    #[error("a message could not be made or read")]
-    Message(#[from] message::Error),
-    /// Its holder is not of the session's person: atomos-peer's bound of a
-    /// person's own service refused it.
-    #[error("its holder is not of the session's person")]
-    Stranger(#[source] Refusal),
-    /// Its holder is no process of a desktop session of the person's.
-    #[error("its holder is no process of the person's desktop session")]
-    Sessionless(#[source] atomos_peer::Refusal),
-    /// Its holder is a process of another desktop session.
-    #[error("its holder is a process of the session {0}, not of the session {1}")]
-    OtherSession(String, String),
-    /// Its holder is a process of the session, but not its leader.
-    #[error("its holder is a process of the session, not its leader")]
-    NotLeader,
-    /// Its holder's word is no boolean.
-    #[error("its holder said no boolean")]
-    Garbled,
-    /// Messages were let go on the session's bus while a call waited: its
-    /// word of the lock may have been among them, and the last one heard
-    /// is none until the holder is asked again ([`Lock::asked_again`]).
-    #[error("{0} messages on the session's bus were let go while a call waited")]
-    LetGo(u64),
+atomos_error::error! {
+    /// Why the lock is not known.
+    #[derive(Debug)]
+    pub enum Unknown {
+        /// Nobody holds the compositor's name.
+        #[error("nobody holds {COMPOSITOR} on the session's bus")]
+        Absent,
+        /// The bus did not say who holds it, or its holder did not answer.
+        #[error("the session's bus did not answer")]
+        Bus(#[source] connection::Error),
+        /// A message could not be made or read.
+        #[error("a message could not be made or read")]
+        Message(#[from] message::Error),
+        /// Its holder is not of the session's person: atomos-peer's bound of a
+        /// person's own service refused it.
+        #[error("its holder is not of the session's person")]
+        Stranger(#[source] Refusal),
+        /// Its holder is no process of a desktop session of the person's.
+        #[error("its holder is no process of the person's desktop session")]
+        Sessionless(#[source] atomos_peer::Refusal),
+        /// Its holder is a process of another desktop session.
+        #[error("its holder is a process of the session {0}, not of the session {1}")]
+        OtherSession(String, String),
+        /// Its holder is a process of the session, but not its leader.
+        #[error("its holder is a process of the session, not its leader")]
+        NotLeader,
+        /// Its holder's word is no boolean.
+        #[error("its holder said no boolean")]
+        Garbled,
+        /// Messages were let go on the session's bus while a call waited: its
+        /// word of the lock may have been among them, and the last one heard
+        /// is none until the holder is asked again ([`Lock::asked_again`]).
+        #[error("{0} messages on the session's bus were let go while a call waited")]
+        LetGo(u64),
+    }
 }
 
 /// Where the holder is judged: the files of the processes and sessions,

@@ -56,21 +56,23 @@ impl Template {
     }
 }
 
-/// Why rendering failed.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The pinned context is no JSON.
-    #[error("the start page's pinned context is no JSON")]
-    Context(#[source] atomos_json::Error),
-    /// A template refused to compile or to render.
-    #[error("{template} could not be rendered")]
-    Template {
-        /// The template's name.
-        template: &'static str,
-        /// What the engine said.
-        #[source]
-        source: atomos_jinja::Error,
-    },
+atomos_error::error! {
+    /// Why rendering failed.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// The pinned context is no JSON.
+        #[error("the start page's pinned context is no JSON")]
+        Context(#[source] atomos_json::Error),
+        /// A template refused to compile or to render.
+        #[error("{template} could not be rendered")]
+        Template {
+            /// The template's name.
+            template: &'static str,
+            /// What the engine said.
+            #[source]
+            source: atomos_jinja::Error,
+        },
+    }
 }
 
 /// `template` compiled and rendered `times` times, each from its source:

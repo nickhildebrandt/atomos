@@ -84,22 +84,24 @@ pub const MEASUREMENTS: &str = "/sys/kernel/security/ima/ascii_runtime_measureme
 /// The endings of a kernel module's file, as IMA names what it measured.
 const MODULE_FILES: [&str; 4] = [".ko", ".ko.xz", ".ko.zst", ".ko.gz"];
 
-/// Why the firmware's Secure Boot state is not known.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The variable could not be read.
-    #[error(transparent)]
-    Unread(#[from] atomos_uefi_variables::Error),
-    /// The firmware keeps no such variable: it is no UEFI's, or has no
-    /// Secure Boot.
-    #[error("the firmware has no variable {}", Variable::SECURE_BOOT)]
-    Absent,
-    /// The variable holds no state: its data is empty.
-    #[error(
-        "{} holds no data, and its state is its first byte",
-        Variable::SECURE_BOOT
-    )]
-    Empty,
+atomos_error::error! {
+    /// Why the firmware's Secure Boot state is not known.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The variable could not be read.
+        #[error(transparent)]
+        Unread(#[from] atomos_uefi_variables::Error),
+        /// The firmware keeps no such variable: it is no UEFI's, or has no
+        /// Secure Boot.
+        #[error("the firmware has no variable {}", Variable::SECURE_BOOT)]
+        Absent,
+        /// The variable holds no state: its data is empty.
+        #[error(
+            "{} holds no data, and its state is its first byte",
+            Variable::SECURE_BOOT
+        )]
+        Empty,
+    }
 }
 
 /// What one entry of the journal tells of an opening.

@@ -98,190 +98,192 @@ pub struct Accepted {
     pub key: PublicKey,
 }
 
-/// Why an entry does not hold where it stands.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is no statement of the one form.
-    #[error("it is no statement")]
-    Form(#[source] atomos_statement::Error),
-    /// It is no entry of the project ledger.
-    #[error("it is no entry of the project ledger")]
-    Entry(#[source] entry::Error),
-    /// The same statement is an earlier entry.
-    #[error("it is entry {first} again")]
-    Replayed {
-        /// The earlier entry's position.
-        first: u64,
-    },
-    /// An entry dated before the one before it.
-    #[error("it is dated {day}, before {last}, the day of the entry before it")]
-    Earlier {
-        /// The entry's day.
-        day: Day,
-        /// The day of the entry before it.
-        last: Day,
-    },
-    /// The checkpoint it names is not a prefix of this ledger.
-    #[error(
-        "it names the checkpoint of {size} entries with another root than this ledger's: it was \
-         made on another ledger, or a fork of this one"
-    )]
-    Fork {
-        /// The size it names.
-        size: u64,
-    },
-    /// The checkpoint it names is beyond its own position.
-    #[error("it names a checkpoint of {size} entries, beyond its own position")]
-    Ahead {
-        /// The size it names.
-        size: u64,
-    },
-    /// The register head it names is beyond the register held here, and its
-    /// signer is one the register held here knows and allows: a lag.
-    #[error(
-        "it was judged against the register at {size} acts, and the register here holds {held}: \
-         it is judged where the register holds that head"
-    )]
-    RegisterAhead {
-        /// The size it names.
-        size: u64,
-        /// The size of the register held here.
-        held: u64,
-    },
-    /// The register head it names is beyond the register held here, and its
-    /// signer is none the register held here knows and allows: an
-    /// administrator admitted since, or a stranger. Neither a lag nor a
-    /// forgery: not judged, and never counted as holding, until the
-    /// register here holds that head -- where a signer still unknown is
-    /// refused ([`Error::Register`]).
-    #[error(
-        "it is not judged: the register held here ends at {held} acts, the entry names {size}, \
-         and its signer is none the register here knows and allows -- it counts for nothing until \
-         the register's newest head is fetched, and is refused there if its signer is still \
-         unknown"
-    )]
-    Unjudged {
-        /// The size it names.
-        size: u64,
-        /// The size of the register held here.
-        held: u64,
-    },
-    /// The register head it names is not a prefix of the register.
-    #[error(
-        "it names the register at {size} acts with another root than this project's register: \
-         it was judged against another project's register, or a fork of this one"
-    )]
-    RegisterFork {
-        /// The size it names.
-        size: u64,
-    },
-    /// It depends on an entry set aside before it -- a version that one
-    /// proposed, a publication after one set aside, an entry dated before
-    /// one, or a copy of one -- and waits for it.
-    #[error(
-        "it depends on entry {on}{}, which is not judged yet: it is judged once that one is",
-        waited(.by.as_deref())
-    )]
-    Waits {
-        /// The position of the entry set aside it depends on.
-        on: u64,
-        /// That entry, where it is named: who signed it, its day, and the
-        /// register's head that settles it.
-        by: Option<Box<Aside>>,
-    },
-    /// Who signed it is unknown here, and it is dated further ahead than a
-    /// clock's error allows: judged by its day before it is set aside, and
-    /// refused (the coordinator's ruling of 2026-12-30 on decision 0349).
-    #[error(
-        "it is dated {day}, more than a day after {today}, today here, by a key unknown here: an          entry is judged by its day before it is set aside, and no writer dates one past its          tomorrow"
-    )]
-    Dated {
-        /// The entry's day.
-        day: Day,
-        /// Today, by this machine's clock.
-        today: Day,
-    },
-    /// A signature over it does not hold.
-    #[error("a signature over it does not hold")]
-    Signature(#[source] Unverified),
-    /// Another number of signatures than its actor's one.
-    #[error(
-        "it carries {signatures} signatures, and an act carries its actor's alone: no act needs \
-         a second administrator's approval, and none carries one (D-20261227-1912)"
-    )]
-    Signatures {
-        /// How many it carries.
-        signatures: usize,
-    },
-    /// An actor the register at a size refuses.
-    #[error("the register at {size} acts refuses its actor")]
-    Register {
-        /// The register's size it was judged at.
-        size: u64,
-        /// Why.
-        #[source]
-        why: Refusal,
-    },
-    /// An actor whose key the register had removed.
-    #[error(
-        "it is signed by {fingerprint}, a key the register at {size} acts had removed: rights are \
-         the register's where an entry stands"
-    )]
-    Retired {
-        /// The key's fingerprint.
-        fingerprint: String,
-        /// The register's size it was judged at.
-        size: u64,
-    },
-    /// A key that signs nothing on the entry's day.
-    #[error("the key {fingerprint} expires on {expires} and signs nothing on {day} (Q-389)")]
-    Expired {
-        /// The key's fingerprint.
-        fingerprint: String,
-        /// The day it expires on.
-        expires: Day,
-        /// The entry's day.
-        day: Day,
-    },
-    /// The actor holds no right to sign the kind.
-    #[error(
-        "its actor holds no right to sign {kind} at the register's {size} acts: {}",
-        who_may(*needs)
-    )]
-    Actor {
-        /// The kind.
-        kind: Kind,
-        /// The register's size it was judged at.
-        size: u64,
-        /// The right the kind asks; none where any administrator of the
-        /// project may sign it.
-        needs: Option<Right>,
-    },
-    /// It names an entry no earlier entry is.
-    #[error("it names {what} {digest}, which no earlier entry is")]
-    Unknown {
-        /// What it names.
-        what: &'static str,
-        /// Its digest.
-        digest: Digest,
-    },
-    /// A publication of a version that does not follow the one published.
-    #[error("the version follows {parent}, and the version published is {published}")]
-    Behind {
-        /// The version it follows.
-        parent: String,
-        /// The version published.
-        published: String,
-    },
-    /// Its kind's signer is the Management Server's key.
-    #[error(
-        "{kind} is signed by the Management Server's key in its scope, which the project ledger \
-         holds none of yet (roadmap M9.40)"
-    )]
-    Plane {
-        /// The kind.
-        kind: Kind,
-    },
+atomos_error::error! {
+    /// Why an entry does not hold where it stands.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is no statement of the one form.
+        #[error("it is no statement")]
+        Form(#[source] atomos_statement::Error),
+        /// It is no entry of the project ledger.
+        #[error("it is no entry of the project ledger")]
+        Entry(#[source] entry::Error),
+        /// The same statement is an earlier entry.
+        #[error("it is entry {first} again")]
+        Replayed {
+            /// The earlier entry's position.
+            first: u64,
+        },
+        /// An entry dated before the one before it.
+        #[error("it is dated {day}, before {last}, the day of the entry before it")]
+        Earlier {
+            /// The entry's day.
+            day: Day,
+            /// The day of the entry before it.
+            last: Day,
+        },
+        /// The checkpoint it names is not a prefix of this ledger.
+        #[error(
+            "it names the checkpoint of {size} entries with another root than this ledger's: it was \
+             made on another ledger, or a fork of this one"
+        )]
+        Fork {
+            /// The size it names.
+            size: u64,
+        },
+        /// The checkpoint it names is beyond its own position.
+        #[error("it names a checkpoint of {size} entries, beyond its own position")]
+        Ahead {
+            /// The size it names.
+            size: u64,
+        },
+        /// The register head it names is beyond the register held here, and its
+        /// signer is one the register held here knows and allows: a lag.
+        #[error(
+            "it was judged against the register at {size} acts, and the register here holds {held}: \
+             it is judged where the register holds that head"
+        )]
+        RegisterAhead {
+            /// The size it names.
+            size: u64,
+            /// The size of the register held here.
+            held: u64,
+        },
+        /// The register head it names is beyond the register held here, and its
+        /// signer is none the register held here knows and allows: an
+        /// administrator admitted since, or a stranger. Neither a lag nor a
+        /// forgery: not judged, and never counted as holding, until the
+        /// register here holds that head -- where a signer still unknown is
+        /// refused ([`Error::Register`]).
+        #[error(
+            "it is not judged: the register held here ends at {held} acts, the entry names {size}, \
+             and its signer is none the register here knows and allows -- it counts for nothing until \
+             the register's newest head is fetched, and is refused there if its signer is still \
+             unknown"
+        )]
+        Unjudged {
+            /// The size it names.
+            size: u64,
+            /// The size of the register held here.
+            held: u64,
+        },
+        /// The register head it names is not a prefix of the register.
+        #[error(
+            "it names the register at {size} acts with another root than this project's register: \
+             it was judged against another project's register, or a fork of this one"
+        )]
+        RegisterFork {
+            /// The size it names.
+            size: u64,
+        },
+        /// It depends on an entry set aside before it -- a version that one
+        /// proposed, a publication after one set aside, an entry dated before
+        /// one, or a copy of one -- and waits for it.
+        #[error(
+            "it depends on entry {on}{}, which is not judged yet: it is judged once that one is",
+            waited(by.as_deref())
+        )]
+        Waits {
+            /// The position of the entry set aside it depends on.
+            on: u64,
+            /// That entry, where it is named: who signed it, its day, and the
+            /// register's head that settles it.
+            by: Option<Box<Aside>>,
+        },
+        /// Who signed it is unknown here, and it is dated further ahead than a
+        /// clock's error allows: judged by its day before it is set aside, and
+        /// refused (the coordinator's ruling of 2026-12-30 on decision 0349).
+        #[error(
+            "it is dated {day}, more than a day after {today}, today here, by a key unknown here: an          entry is judged by its day before it is set aside, and no writer dates one past its          tomorrow"
+        )]
+        Dated {
+            /// The entry's day.
+            day: Day,
+            /// Today, by this machine's clock.
+            today: Day,
+        },
+        /// A signature over it does not hold.
+        #[error("a signature over it does not hold")]
+        Signature(#[source] Unverified),
+        /// Another number of signatures than its actor's one.
+        #[error(
+            "it carries {signatures} signatures, and an act carries its actor's alone: no act needs \
+             a second administrator's approval, and none carries one (D-20261227-1912)"
+        )]
+        Signatures {
+            /// How many it carries.
+            signatures: usize,
+        },
+        /// An actor the register at a size refuses.
+        #[error("the register at {size} acts refuses its actor")]
+        Register {
+            /// The register's size it was judged at.
+            size: u64,
+            /// Why.
+            #[source]
+            why: Refusal,
+        },
+        /// An actor whose key the register had removed.
+        #[error(
+            "it is signed by {fingerprint}, a key the register at {size} acts had removed: rights are \
+             the register's where an entry stands"
+        )]
+        Retired {
+            /// The key's fingerprint.
+            fingerprint: String,
+            /// The register's size it was judged at.
+            size: u64,
+        },
+        /// A key that signs nothing on the entry's day.
+        #[error("the key {fingerprint} expires on {expires} and signs nothing on {day} (Q-389)")]
+        Expired {
+            /// The key's fingerprint.
+            fingerprint: String,
+            /// The day it expires on.
+            expires: Day,
+            /// The entry's day.
+            day: Day,
+        },
+        /// The actor holds no right to sign the kind.
+        #[error(
+            "its actor holds no right to sign {kind} at the register's {size} acts: {}",
+            who_may(*needs)
+        )]
+        Actor {
+            /// The kind.
+            kind: Kind,
+            /// The register's size it was judged at.
+            size: u64,
+            /// The right the kind asks; none where any administrator of the
+            /// project may sign it.
+            needs: Option<Right>,
+        },
+        /// It names an entry no earlier entry is.
+        #[error("it names {what} {digest}, which no earlier entry is")]
+        Unknown {
+            /// What it names.
+            what: &'static str,
+            /// Its digest.
+            digest: Digest,
+        },
+        /// A publication of a version that does not follow the one published.
+        #[error("the version follows {parent}, and the version published is {published}")]
+        Behind {
+            /// The version it follows.
+            parent: String,
+            /// The version published.
+            published: String,
+        },
+        /// Its kind's signer is the Management Server's key.
+        #[error(
+            "{kind} is signed by the Management Server's key in its scope, which the project ledger \
+             holds none of yet (roadmap M9.40)"
+        )]
+        Plane {
+            /// The kind.
+            kind: Kind,
+        },
+    }
 }
 
 /// Why an entry set aside waits: it is neither held nor refused.
@@ -372,15 +374,17 @@ struct Waits {
     waiting: Waiting,
 }
 
-/// An entry refused at its position.
-#[derive(Debug, thiserror::Error)]
-#[error("entry {position} does not hold")]
-pub struct Refused {
-    /// Its position.
-    pub position: u64,
-    /// Why.
-    #[source]
-    pub why: Error,
+atomos_error::error! {
+    /// An entry refused at its position.
+    #[error("entry {position} does not hold")]
+    #[derive(Debug)]
+    pub struct Refused {
+        /// Its position.
+        pub position: u64,
+        /// Why.
+        #[source]
+        pub why: Error,
+    }
 }
 
 /// The project at a position of its ledger: everything an entry there is

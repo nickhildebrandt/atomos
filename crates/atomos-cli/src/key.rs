@@ -33,7 +33,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Summary, Verbatim};
 
 use crate::command_line::arguments::{
@@ -207,9 +207,9 @@ fn recovery_flags(writing: &RecoveryWriting) -> [(&'static str, bool); 3] {
 /// The first such flag, named with the kind.
 fn alone(kind: &str, given: &[(&str, bool)]) -> Result<(), Error> {
     match given.iter().find(|(_, given)| *given) {
-        Some((flag, _)) => anyhow::bail!(
+        Some((flag, _)) => Err(Error::message(format!(
             "{flag} is for another kind of key than {kind}, which has no use for it: leave it out"
-        ),
+        ))),
         None => Ok(()),
     }
 }
@@ -465,10 +465,11 @@ pub(crate) fn chosen(
     }
     let display = project.display();
     let named = word(kind);
-    anyhow::ensure!(
-        !found.is_empty(),
-        "{display} derives no key of the kind {named}: no machine of it needs one"
-    );
+    if found.is_empty() {
+        return Err(Error::message(format!(
+            "{display} derives no key of the kind {named}: no machine of it needs one"
+        )));
+    }
     let several: BTreeSet<&str> = found.keys().map(|key| key.by.as_str()).collect();
     let chosen: Vec<(derived::Key, BTreeSet<String>)> = if let Some(of) = of {
         let chosen: Vec<_> = found
@@ -476,19 +477,21 @@ pub(crate) fn chosen(
             .filter(|(key, _)| key.by == of || key.entry == of)
             .map(|(key, machines)| (key.clone(), machines.clone()))
             .collect();
-        anyhow::ensure!(
-            !chosen.is_empty(),
-            "{display} derives no {named} key of {of:?}: it derives one of {}",
-            several.iter().copied().collect::<Vec<_>>().join(", ")
-        );
+        if chosen.is_empty() {
+            return Err(Error::message(format!(
+                "{display} derives no {named} key of {of:?}: it derives one of {}",
+                several.iter().copied().collect::<Vec<_>>().join(", ")
+            )));
+        }
         chosen
     } else {
-        anyhow::ensure!(
-            several.len() == 1,
-            "{display} derives {} {named} keys -- of {} -- so --of names which",
-            several.len(),
-            several.iter().copied().collect::<Vec<_>>().join(", ")
-        );
+        if several.len() != 1 {
+            return Err(Error::message(format!(
+                "{display} derives {} {named} keys -- of {} -- so --of names which",
+                several.len(),
+                several.iter().copied().collect::<Vec<_>>().join(", ")
+            )));
+        }
         found.into_iter().collect()
     };
     let machines: BTreeSet<String> = chosen

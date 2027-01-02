@@ -118,37 +118,39 @@ pub const WATCHING: &str = "the-watch-s-machine";
 /// read holds it.
 pub const EVERY_MACHINE: &str = "every-machine-read";
 
-/// Why a reading the watch has is none.
-#[derive(Debug, thiserror::Error)]
-pub enum Unpulled {
-    /// The file could not be read.
-    #[error("{} could not be read", path.display())]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is out of a reading's form.
-    #[error("{} is out of its form", path.display())]
-    Form {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: reading::Malformed,
-    },
-    /// The file is a reading of another machine than it is named for.
-    #[error("{} is a reading of {machine}, not of {named}", path.display())]
-    Other {
-        /// The file.
-        path: PathBuf,
-        /// The machine it is a reading of.
-        machine: String,
-        /// The machine it is named for.
-        named: String,
-    },
+atomos_error::error! {
+    /// Why a reading the watch has is none.
+    #[derive(Debug)]
+    pub enum Unpulled {
+        /// The file could not be read.
+        #[error("{} could not be read", path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file is out of a reading's form.
+        #[error("{} is out of its form", path.display())]
+        Form {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: reading::Malformed,
+        },
+        /// The file is a reading of another machine than it is named for.
+        #[error("{} is a reading of {machine}, not of {named}", path.display())]
+        Other {
+            /// The file.
+            path: PathBuf,
+            /// The machine it is a reading of.
+            machine: String,
+            /// The machine it is named for.
+            named: String,
+        },
+    }
 }
 
 /// The reading pulled to `path`, of the machine `named`: or why it is

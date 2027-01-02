@@ -72,10 +72,12 @@ impl Held for Starting {
     }
 }
 
-/// A breach of the tests' helper's protocol.
-#[derive(Debug, thiserror::Error)]
-#[error("a breach of the test's")]
-struct Broken;
+atomos_error::error! {
+    /// A breach of the tests' helper's protocol.
+    #[error("a breach of the test's")]
+    #[derive(Debug)]
+    struct Broken;
+}
 
 /// Messages of the tests': any eight bytes, none beside.
 struct Raw;

@@ -123,24 +123,26 @@ pub fn write(entries: &[Entry]) -> String {
     record
 }
 
-/// What makes a record no draft's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Longer than [`LONGEST`].
-    #[error("the draft's record is longer than {LONGEST} bytes")]
-    TooLong,
-    /// Not UTF-8.
-    #[error("the draft's record is not UTF-8")]
-    NotText,
-    /// Its first line is not [`HEADER`].
-    #[error("the draft's record does not begin with its header")]
-    Header,
-    /// More pages than [`MOST_PAGES`].
-    #[error("the draft names more than {MOST_PAGES} pages")]
-    TooMany,
-    /// A line that is no page's, by its number from one.
-    #[error("line {0} of the draft's record is no page's")]
-    Line(usize),
+atomos_error::error! {
+    /// What makes a record no draft's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Longer than [`LONGEST`].
+        #[error("the draft's record is longer than {LONGEST} bytes")]
+        TooLong,
+        /// Not UTF-8.
+        #[error("the draft's record is not UTF-8")]
+        NotText,
+        /// Its first line is not [`HEADER`].
+        #[error("the draft's record does not begin with its header")]
+        Header,
+        /// More pages than [`MOST_PAGES`].
+        #[error("the draft names more than {MOST_PAGES} pages")]
+        TooMany,
+        /// A line that is no page's, by its number from one.
+        #[error("line {0} of the draft's record is no page's")]
+        Line(usize),
+    }
 }
 
 /// The pages of the record `input`.

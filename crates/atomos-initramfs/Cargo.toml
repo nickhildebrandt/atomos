@@ -15,12 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# The errors' Display and their Error, the trait core and std share.
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# An error said whole in a test's message (§6).
-atomos-error = { workspace = true }
 
 [lints]
 workspace = true

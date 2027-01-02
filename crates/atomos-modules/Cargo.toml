@@ -381,9 +381,6 @@ atomos-yaml = { workspace = true }
 # The OpenZFS release the `zfs` module builds: the one pin the binding is
 # generated from and links against as well.
 atomos-zfs-model = { workspace = true }
-# The errors of a package atomos writes (src/deb.rs), as every library's
-# are (CONTRIBUTING §5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A finished release's tar compressed as its project compresses it, xz or

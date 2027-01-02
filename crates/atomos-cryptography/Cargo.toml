@@ -83,7 +83,6 @@ atomos-tss2 = { optional = true, workspace = true }
 # derived types, the one interface of serialisation the workspace shares
 # (decision 0007).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A failure of tpm2-tss as the TPM binding says one, which the tests of

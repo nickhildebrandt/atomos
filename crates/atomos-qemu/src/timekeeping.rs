@@ -28,40 +28,42 @@ use std::time::SystemTime;
 use crate::directory::{Directory, Unaddressed};
 use crate::monitor;
 
-/// Why the world's time was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The machine's hypervisor's socket has no address from here.
-    #[error(transparent)]
-    Unaddressed(#[from] Unaddressed),
-    /// The machine's hypervisor answered once and no longer does: the
-    /// machine ended.
-    #[error("the machine's hypervisor at {} no longer answers: {why}", monitor.display())]
-    Ended {
-        /// Its socket.
-        monitor: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// QEMU could not be asked, or refused.
-    #[error(transparent)]
-    Unasked(#[from] monitor::Error),
-    /// QEMU keeps no account of the machine's clock: it runs on KVM.
-    #[error(
-        "QEMU keeps no account of how far the machine's clock is behind the host's: its \
+atomos_error::error! {
+    /// Why the world's time was not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The machine's hypervisor's socket has no address from here.
+        #[error(transparent)]
+        Unaddressed(#[from] Unaddressed),
+        /// The machine's hypervisor answered once and no longer does: the
+        /// machine ended.
+        #[error("the machine's hypervisor at {} no longer answers: {why}", monitor.display())]
+        Ended {
+            /// Its socket.
+            monitor: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// QEMU could not be asked, or refused.
+        #[error(transparent)]
+        Unasked(#[from] monitor::Error),
+        /// QEMU keeps no account of the machine's clock: it runs on KVM.
+        #[error(
+            "QEMU keeps no account of how far the machine's clock is behind the host's: its \
          processors are not emulated on the virtual clock"
-    )]
-    Unaccounted,
-    /// The host's clock reads before the Unix epoch.
-    #[error("the host's clock is before 1970")]
-    HostBeforeTheEpoch,
-    /// The machine's clock, so far behind the host's, reads before the
-    /// Unix epoch.
-    #[error("the machine's clock, {behind} ns behind the host's, is before 1970")]
-    MachineBeforeTheEpoch {
-        /// How far behind, in nanoseconds.
-        behind: i128,
-    },
+        )]
+        Unaccounted,
+        /// The host's clock reads before the Unix epoch.
+        #[error("the host's clock is before 1970")]
+        HostBeforeTheEpoch,
+        /// The machine's clock, so far behind the host's, reads before the
+        /// Unix epoch.
+        #[error("the machine's clock, {behind} ns behind the host's, is before 1970")]
+        MachineBeforeTheEpoch {
+            /// How far behind, in nanoseconds.
+            behind: i128,
+        },
+    }
 }
 
 /// The world's clock of one machine: its hypervisor's socket, reached

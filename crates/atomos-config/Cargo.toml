@@ -298,7 +298,6 @@ atomos-zfs-model = { workspace = true }
 # seconds since 1970, and the zones a run is seen in.
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The tests' projects, every choice they leave out written as recommended.

@@ -68,36 +68,38 @@ pub enum Probed {
     Unjudged(String),
 }
 
-/// Why a tree could not be laid, or a probe's step could not judge: a
-/// cause outside the predicate's own verdict, which leaves the probe
-/// unjudged.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Git refused what it was asked.
-    #[error("git {asked} was refused: {said}")]
-    Refused {
-        /// What Git was asked.
-        asked: String,
-        /// What it said of why.
-        said: String,
-    },
-    /// A program could not be run to its end.
-    #[error(transparent)]
-    Program(#[from] atomos_syscall_process::supervision::Error),
-    /// The crates of a workspace could not be fetched.
-    #[error("the crates of {manifest} could not be fetched, a cause outside the tree: {said}")]
-    Unfetched {
-        /// The workspace's manifest, from the tree's root.
-        manifest: String,
-        /// What cargo said of why.
-        said: String,
-    },
-    /// The test's program does not build in the tree.
-    #[error("the test's program does not build here (status {status})")]
-    Unbuilt {
-        /// cargo's status.
-        status: i32,
-    },
+atomos_error::error! {
+    /// Why a tree could not be laid, or a probe's step could not judge: a
+    /// cause outside the predicate's own verdict, which leaves the probe
+    /// unjudged.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Git refused what it was asked.
+        #[error("git {asked} was refused: {said}")]
+        Refused {
+            /// What Git was asked.
+            asked: String,
+            /// What it said of why.
+            said: String,
+        },
+        /// A program could not be run to its end.
+        #[error(transparent)]
+        Program(#[from] atomos_syscall_process::supervision::Error),
+        /// The crates of a workspace could not be fetched.
+        #[error("the crates of {manifest} could not be fetched, a cause outside the tree: {said}")]
+        Unfetched {
+            /// The workspace's manifest, from the tree's root.
+            manifest: String,
+            /// What cargo said of why.
+            said: String,
+        },
+        /// The test's program does not build in the tree.
+        #[error("the test's program does not build here (status {status})")]
+        Unbuilt {
+            /// cargo's status.
+            status: i32,
+        },
+    }
 }
 
 /// What a bisect asks of a tree: one judging of it.

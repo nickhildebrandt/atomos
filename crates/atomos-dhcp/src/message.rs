@@ -493,47 +493,49 @@ impl fmt::Display for Field {
     }
 }
 
-/// Why bytes are no DHCP message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than the fixed part and the cookie.
-    #[error("{0} bytes are shorter than a DHCP message's fixed part and cookie, 240")]
-    Short(usize),
-    /// An `op` that is neither a request nor a reply.
-    #[error("the operation {0} is neither a request (1) nor a reply (2)")]
-    Operation(u8),
-    /// Hardware other than Ethernet's.
-    #[error("hardware of type {kind} and {length} bytes is not Ethernet's (1, 6)")]
-    Hardware {
-        /// Its `htype`.
-        kind: u8,
-        /// Its `hlen`.
-        length: u8,
-    },
-    /// No magic cookie after the fixed part.
-    #[error("the magic cookie (99, 130, 83, 99) is not after the fixed part")]
-    Cookie,
-    /// An option that says it runs past the end of its field.
-    #[error("option {code} runs past the end of the {field}")]
-    Overrun {
-        /// The option's code.
-        code: u8,
-        /// Where it was.
-        field: Field,
-    },
-    /// The overload option malformed, or outside the options field.
-    #[error(
-        "the overload option (52) is not one byte of 1, 2 or 3 in the options field (RFC 2132, \
-         section 9.3)"
-    )]
-    Overload,
-    /// No message type: BOOTP's message, not DHCP's.
-    #[error("no message type (option 53): a BOOTP message, not a DHCP message")]
-    Untyped,
-    /// A message type that is not one byte of a type RFC 2132 or RFC 3203
-    /// defines.
-    #[error("the message type (option 53) is not one byte of 1 to 9")]
-    Kind,
+atomos_error::error! {
+    /// Why bytes are no DHCP message.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than the fixed part and the cookie.
+        #[error("{0} bytes are shorter than a DHCP message's fixed part and cookie, 240")]
+        Short(usize),
+        /// An `op` that is neither a request nor a reply.
+        #[error("the operation {0} is neither a request (1) nor a reply (2)")]
+        Operation(u8),
+        /// Hardware other than Ethernet's.
+        #[error("hardware of type {kind} and {length} bytes is not Ethernet's (1, 6)")]
+        Hardware {
+            /// Its `htype`.
+            kind: u8,
+            /// Its `hlen`.
+            length: u8,
+        },
+        /// No magic cookie after the fixed part.
+        #[error("the magic cookie (99, 130, 83, 99) is not after the fixed part")]
+        Cookie,
+        /// An option that says it runs past the end of its field.
+        #[error("option {code} runs past the end of the {field}")]
+        Overrun {
+            /// The option's code.
+            code: u8,
+            /// Where it was.
+            field: Field,
+        },
+        /// The overload option malformed, or outside the options field.
+        #[error(
+            "the overload option (52) is not one byte of 1, 2 or 3 in the options field (RFC 2132, \
+             section 9.3)"
+        )]
+        Overload,
+        /// No message type: BOOTP's message, not DHCP's.
+        #[error("no message type (option 53): a BOOTP message, not a DHCP message")]
+        Untyped,
+        /// A message type that is not one byte of a type RFC 2132 or RFC 3203
+        /// defines.
+        #[error("the message type (option 53) is not one byte of 1 to 9")]
+        Kind,
+    }
 }
 
 /// The DHCP message `input` holds.

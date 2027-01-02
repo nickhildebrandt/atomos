@@ -97,10 +97,12 @@ impl Store for Server {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Note(pub(crate) Vec<u8>);
 
-/// A note's bytes that are no note: none are.
-#[derive(Debug, thiserror::Error)]
-#[error("never")]
-pub(crate) struct Never;
+atomos_error::error! {
+    /// A note's bytes that are no note: none are.
+    #[error("never")]
+    #[derive(Debug)]
+    pub(crate) struct Never;
+}
 
 impl Content for Note {
     type Malformed = Never;

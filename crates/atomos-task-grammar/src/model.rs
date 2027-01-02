@@ -84,12 +84,14 @@ impl Tier {
     }
 }
 
-/// A word that is no tier's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown tier: {word} (expected commit, feature, after-landing or release)")]
-pub struct Untiered {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word that is no tier's.
+    #[error("unknown tier: {word} (expected commit, feature, after-landing or release)")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Untiered {
+        /// The word.
+        pub word: String,
+    }
 }
 
 impl FromStr for Tier {

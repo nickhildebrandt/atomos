@@ -166,63 +166,65 @@ pub struct Listed {
     pub kind: Kind,
 }
 
-/// Why the release set, or the Debian package's assets, could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A file could not be read.
-    #[error("{0}")]
-    File(String),
-    /// A member's manifest the workspace's one reader of Cargo's files
-    /// refuses.
-    #[error("{path} cannot be read as the workspace reads a manifest: {why}")]
-    Manifest {
-        /// The manifest, from the workspace's directory.
-        path: String,
-        /// Why not.
-        why: String,
-    },
-    /// An asset names a program no package builds.
-    #[error("the Debian package ships {0}, which no package of the workspace builds")]
-    Unbuilt(String),
-    /// The assets name no program.
-    #[error("the Debian package's assets name no program the workspace builds")]
-    Nothing,
-    /// The package the Debian package is builds no program.
-    #[error("{CLI}, the package the Debian package is, builds no program")]
-    NoCommandLine,
-    /// A package declares a tool the release is made with and builds no
-    /// program.
-    #[error("{0} declares host = \"{RELEASE_TOOL}\" and builds no program")]
-    NoTool(String),
-    /// A line of the table that is no program's row.
-    #[error(
-        "line {line} of {TABLE}, {text:?}, is no program, package, directory, profile and set \
-         (desktop, preview, beside, tested or none), each a word"
-    )]
-    Row {
-        /// Which, counting from one.
-        line: usize,
-        /// What it says.
-        text: String,
-    },
-    /// A program of the table that its package does not build.
-    #[error("{TABLE} names {program} of {package}, which no package of the workspace builds so")]
-    Unlisted {
-        /// The program.
-        program: String,
-        /// The package the table names.
-        package: String,
-    },
-    /// A program the set would build for two reasons.
-    #[error("{program} is in the release set as {first} and as {second}")]
-    Twice {
-        /// The program.
-        program: String,
-        /// The first reason.
-        first: &'static str,
-        /// The second.
-        second: &'static str,
-    },
+atomos_error::error! {
+    /// Why the release set, or the Debian package's assets, could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// A file could not be read.
+        #[error("{0}")]
+        File(String),
+        /// A member's manifest the workspace's one reader of Cargo's files
+        /// refuses.
+        #[error("{path} cannot be read as the workspace reads a manifest: {why}")]
+        Manifest {
+            /// The manifest, from the workspace's directory.
+            path: String,
+            /// Why not.
+            why: String,
+        },
+        /// An asset names a program no package builds.
+        #[error("the Debian package ships {0}, which no package of the workspace builds")]
+        Unbuilt(String),
+        /// The assets name no program.
+        #[error("the Debian package's assets name no program the workspace builds")]
+        Nothing,
+        /// The package the Debian package is builds no program.
+        #[error("{CLI}, the package the Debian package is, builds no program")]
+        NoCommandLine,
+        /// A package declares a tool the release is made with and builds no
+        /// program.
+        #[error("{0} declares host = \"{RELEASE_TOOL}\" and builds no program")]
+        NoTool(String),
+        /// A line of the table that is no program's row.
+        #[error(
+            "line {line} of {TABLE}, {text:?}, is no program, package, directory, profile and set \
+             (desktop, preview, beside, tested or none), each a word"
+        )]
+        Row {
+            /// Which, counting from one.
+            line: usize,
+            /// What it says.
+            text: String,
+        },
+        /// A program of the table that its package does not build.
+        #[error("{TABLE} names {program} of {package}, which no package of the workspace builds so")]
+        Unlisted {
+            /// The program.
+            program: String,
+            /// The package the table names.
+            package: String,
+        },
+        /// A program the set would build for two reasons.
+        #[error("{program} is in the release set as {first} and as {second}")]
+        Twice {
+            /// The program.
+            program: String,
+            /// The first reason.
+            first: &'static str,
+            /// The second.
+            second: &'static str,
+        },
+    }
 }
 
 /// What the manifests say of the programs the workspace builds.

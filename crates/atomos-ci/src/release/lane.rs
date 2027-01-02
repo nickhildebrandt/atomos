@@ -108,58 +108,60 @@ pub fn verifier() -> Program {
     ])
 }
 
-/// Why a release is not signed: a refusal, never a failure of the program.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// The build is no release of the commit.
-    #[error(transparent)]
-    Unreleased(#[from] Unreleased),
-    /// The signer's answer is no signature of the release, and why, as the
-    /// verifier said it. It stays the commit's answer, said by every run,
-    /// until a person removes it: asked again, the same build is answered
-    /// the same way.
-    #[error(
-        "the answer is not taken: {0}; it stays the commit's answer until the outbox's `answer` is removed"
-    )]
-    Rejected(String),
-    /// An artefact of the build is not the one its signed list names: the
-    /// build changed after it was asked about, and nothing is laid out.
-    #[error(
-        "the build's artefacts are not the ones its signed list names, so nothing is laid out: {said}"
-    )]
-    Altered {
-        /// The laid-out copies whose sums differ from the list's, each a
-        /// line as the list writes one.
-        said: String,
-    },
-    /// The checkout is at another commit than the one asked: the answer is
-    /// checked only by the signer and the public half of the commit it
-    /// answers, which another commit's tree does not hold.
-    #[error(
-        "the checkout is at {head}, not at the commit asked: its answer is checked by the release signer and the public half of that commit alone, in a checkout of it; the answer stays"
-    )]
-    Elsewhere {
-        /// The commit the checkout is at.
-        head: String,
-    },
-    /// The checkout differs from its commit: what the verifier is built
-    /// from, or the public half it reads, would not be the commit's.
-    #[error(
-        "the checkout differs from its commit ({said}): its answer is checked by the release signer and the public half of the commit as it is, in a checkout without changes; the answer stays"
-    )]
-    Changed {
-        /// What Git says differs, its first path.
-        said: String,
-    },
-    /// An answer of another commit stands in the outbox: no new request is
-    /// made over it, as none removes a signature the owner carried back.
-    #[error(
-        "the outbox holds the answer of {answered}: the lane run for that commit lays it out, or a person removes the outbox's `answer`; until then no request is made"
-    )]
-    Stale {
-        /// The commit it answers.
-        answered: String,
-    },
+atomos_error::error! {
+    /// Why a release is not signed: a refusal, never a failure of the program.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// The build is no release of the commit.
+        #[error(transparent)]
+        Unreleased(#[from] Unreleased),
+        /// The signer's answer is no signature of the release, and why, as the
+        /// verifier said it. It stays the commit's answer, said by every run,
+        /// until a person removes it: asked again, the same build is answered
+        /// the same way.
+        #[error(
+            "the answer is not taken: {0}; it stays the commit's answer until the outbox's `answer` is removed"
+        )]
+        Rejected(String),
+        /// An artefact of the build is not the one its signed list names: the
+        /// build changed after it was asked about, and nothing is laid out.
+        #[error(
+            "the build's artefacts are not the ones its signed list names, so nothing is laid out: {said}"
+        )]
+        Altered {
+            /// The laid-out copies whose sums differ from the list's, each a
+            /// line as the list writes one.
+            said: String,
+        },
+        /// The checkout is at another commit than the one asked: the answer is
+        /// checked only by the signer and the public half of the commit it
+        /// answers, which another commit's tree does not hold.
+        #[error(
+            "the checkout is at {head}, not at the commit asked: its answer is checked by the release signer and the public half of that commit alone, in a checkout of it; the answer stays"
+        )]
+        Elsewhere {
+            /// The commit the checkout is at.
+            head: String,
+        },
+        /// The checkout differs from its commit: what the verifier is built
+        /// from, or the public half it reads, would not be the commit's.
+        #[error(
+            "the checkout differs from its commit ({said}): its answer is checked by the release signer and the public half of the commit as it is, in a checkout without changes; the answer stays"
+        )]
+        Changed {
+            /// What Git says differs, its first path.
+            said: String,
+        },
+        /// An answer of another commit stands in the outbox: no new request is
+        /// made over it, as none removes a signature the owner carried back.
+        #[error(
+            "the outbox holds the answer of {answered}: the lane run for that commit lays it out, or a person removes the outbox's `answer`; until then no request is made"
+        )]
+        Stale {
+            /// The commit it answers.
+            answered: String,
+        },
+    }
 }
 
 impl From<Unattested> for Refusal {
@@ -168,46 +170,48 @@ impl From<Unattested> for Refusal {
     }
 }
 
-/// What a step of the lane could not do itself.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or directory of the outbox could not be made, moved or
-    /// removed.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Git could not answer.
-    #[error(transparent)]
-    Git(#[from] repository::Error),
-    /// A laid-out copy of an artefact could not be read to be summed.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The verifier could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] atomos_syscall_process::supervision::Error),
-    /// The verifier ended otherwise than verified or rejected.
-    #[error("the verifier ended with status {status}: {said}")]
-    Verifier {
-        /// Its status.
-        status: i32,
-        /// What it said.
-        said: String,
-    },
-    /// What the commit makes the release's version and lock list could not
-    /// be read from the repository.
-    #[error("the commit's version and lock list could not be read")]
-    Source(#[source] crate::release::build::Error),
+atomos_error::error! {
+    /// What a step of the lane could not do itself.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or directory of the outbox could not be made, moved or
+        /// removed.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Git could not answer.
+        #[error(transparent)]
+        Git(#[from] repository::Error),
+        /// A laid-out copy of an artefact could not be read to be summed.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The verifier could not be started or waited for.
+        #[error(transparent)]
+        Program(#[from] atomos_syscall_process::supervision::Error),
+        /// The verifier ended otherwise than verified or rejected.
+        #[error("the verifier ended with status {status}: {said}")]
+        Verifier {
+            /// Its status.
+            status: i32,
+            /// What it said.
+            said: String,
+        },
+        /// What the commit makes the release's version and lock list could not
+        /// be read from the repository.
+        #[error("the commit's version and lock list could not be read")]
+        Source(#[source] crate::release::build::Error),
+    }
 }
 
 /// Where a release stands after a run of the lane.

@@ -86,35 +86,37 @@ impl Hypervisor {
     }
 }
 
-/// Why the hypervisor's clock gave no reading.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The kernel holds no clock of KVM's: its driver, whose unit ended
-    /// before the synchronising process started, registered none -- the
-    /// machine runs on another hypervisor, or on none, or the driver was
-    /// withheld. Nothing comes by itself after.
-    #[error("the kernel holds no PTP clock of KVM's")]
-    Unregistered,
-    /// The kernel holds KVM's clock, and udev has not named it yet.
-    #[error("the kernel holds it, and udev has not named it yet")]
-    Unnamed,
-    /// It is named and could not be opened.
-    #[error("it could not be opened")]
-    Unopened(#[source] std::io::Error),
-    /// The device is there and answered neither request.
-    #[error("the kernel refused to read it")]
-    Refused(#[source] Errno),
-    /// The device was open and the kernel took it away (`ENODEV`): its
-    /// driver unloaded.
-    #[error("the kernel took it away")]
-    Gone,
-    /// Its directory could not be watched for udev's naming it, and it is
-    /// not there: nothing would wake its reader.
-    #[error("udev's naming of it could not be watched")]
-    Unwatched(#[source] std::io::Error),
-    /// The kernel's list of PTP clocks could not be read.
-    #[error("the kernel's list of PTP clocks could not be read")]
-    Unlisted(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the hypervisor's clock gave no reading.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The kernel holds no clock of KVM's: its driver, whose unit ended
+        /// before the synchronising process started, registered none -- the
+        /// machine runs on another hypervisor, or on none, or the driver was
+        /// withheld. Nothing comes by itself after.
+        #[error("the kernel holds no PTP clock of KVM's")]
+        Unregistered,
+        /// The kernel holds KVM's clock, and udev has not named it yet.
+        #[error("the kernel holds it, and udev has not named it yet")]
+        Unnamed,
+        /// It is named and could not be opened.
+        #[error("it could not be opened")]
+        Unopened(#[source] std::io::Error),
+        /// The device is there and answered neither request.
+        #[error("the kernel refused to read it")]
+        Refused(#[source] Errno),
+        /// The device was open and the kernel took it away (`ENODEV`): its
+        /// driver unloaded.
+        #[error("the kernel took it away")]
+        Gone,
+        /// Its directory could not be watched for udev's naming it, and it is
+        /// not there: nothing would wake its reader.
+        #[error("udev's naming of it could not be watched")]
+        Unwatched(#[source] std::io::Error),
+        /// The kernel's list of PTP clocks could not be read.
+        #[error("the kernel's list of PTP clocks could not be read")]
+        Unlisted(#[source] std::io::Error),
+    }
 }
 
 /// What the synchronising process reads the hypervisor's clock through:

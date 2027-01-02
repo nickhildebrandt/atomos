@@ -735,264 +735,266 @@ pub enum Asked {
     Units(&'static Job, PathBuf),
 }
 
-/// A command line of `cargo xtask schedule` its tree takes and the command
-/// does not: what its job and `--checkout` say of each other.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// A check of a job that keeps no snapshot.
-    #[error("{0} keeps no snapshot to check")]
-    NoSnapshot(&'static str),
-    /// `--checkout` given with a job that reads no checkout.
-    #[error(
-        "--checkout is taken by advisory-snapshot alone, whose index entries are of a checkout's adopted code, not by {0}"
-    )]
-    Checkout(&'static str),
-    /// `--release` given otherwise than with toolchain-snapshot alone.
-    #[error(
-        "--release is taken with toolchain-snapshot alone, whose record the release's installed toolchain is held to, and without --checkout"
-    )]
-    Release,
-    /// A release handed over that is none.
-    #[error("{0} is no Rust release")]
-    NoRelease(String),
-    /// `validate schedule` with neither a job nor `--checkout`.
-    #[error(
-        "validate schedule holds a job's snapshot and timer (a JOB), or this program to a checkout's schedule code (--checkout DIRECTORY): name one"
-    )]
-    Unnamed,
-    /// `schedule install --into` or `--home` given a relative path.
-    #[error(
-        "schedule install lays for another account by absolute paths alone: --into and --home name each a directory from /"
-    )]
-    Relative,
-    /// The units of a job the schedule writes none of.
-    #[error(
-        "the schedule writes no units of {0}: its place installs units of its own, or they are \
-         files of ci/jobs/"
-    )]
-    NoUnits(&'static str),
-    /// The units of a job `install` lays with the copy of the program
-    /// they start.
-    #[error(
-        "the units of {0} are laid by `cargo xtask schedule install`, with the copy of the \
-         program they start"
-    )]
-    Installed(&'static str),
+atomos_error::error! {
+    /// A command line of `cargo xtask schedule` its tree takes and the command
+    /// does not: what its job and `--checkout` say of each other.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misused {
+        /// A check of a job that keeps no snapshot.
+        #[error("{0} keeps no snapshot to check")]
+        NoSnapshot(&'static str),
+        /// `--checkout` given with a job that reads no checkout.
+        #[error(
+            "--checkout is taken by advisory-snapshot alone, whose index entries are of a checkout's adopted code, not by {0}"
+        )]
+        Checkout(&'static str),
+        /// `--release` given otherwise than with toolchain-snapshot alone.
+        #[error(
+            "--release is taken with toolchain-snapshot alone, whose record the release's installed toolchain is held to, and without --checkout"
+        )]
+        Release,
+        /// A release handed over that is none.
+        #[error("{0} is no Rust release")]
+        NoRelease(String),
+        /// `validate schedule` with neither a job nor `--checkout`.
+        #[error(
+            "validate schedule holds a job's snapshot and timer (a JOB), or this program to a checkout's schedule code (--checkout DIRECTORY): name one"
+        )]
+        Unnamed,
+        /// `schedule install --into` or `--home` given a relative path.
+        #[error(
+            "schedule install lays for another account by absolute paths alone: --into and --home name each a directory from /"
+        )]
+        Relative,
+        /// The units of a job the schedule writes none of.
+        #[error(
+            "the schedule writes no units of {0}: its place installs units of its own, or they are \
+             files of ci/jobs/"
+        )]
+        NoUnits(&'static str),
+        /// The units of a job `install` lays with the copy of the program
+        /// they start.
+        #[error(
+            "the units of {0} are laid by `cargo xtask schedule install`, with the copy of the \
+             program they start"
+        )]
+        Installed(&'static str),
+    }
 }
 
-/// Why a command of `cargo xtask schedule` failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Failed {
-    /// A snapshot could not be refreshed.
-    #[error(transparent)]
-    Refreshed(#[from] snapshot::Error),
-    /// A snapshot checked is not current.
-    #[error(transparent)]
-    NotCurrent(#[from] snapshot::NotCurrent),
-    /// The running task program could not be found.
-    #[error("the task program that runs could not be found")]
-    Program(#[source] std::io::Error),
-    /// A stage's run could not be started.
-    #[error("the stage's run could not be started")]
-    Unrun(#[from] atomos_syscall_process::supervision::Error),
-    /// What a stage builds with could not be had.
-    #[error("the job's stage {stage} could not have what it builds with, so it ran nothing")]
-    Unprovided {
-        /// The stage.
-        stage: &'static str,
-        /// Why.
-        #[source]
-        why: tools::Unprovided,
-    },
-    /// A stage's run failed.
-    #[error("cargo xtask test {stage} ended with status {status}")]
-    Ended {
-        /// The stage.
-        stage: &'static str,
-        /// How it ended.
-        status: String,
-    },
-    /// The checkout the job runs in could not be found.
-    #[error("the checkout the job runs in could not be found")]
-    Unrooted(#[source] crate::repository::Error),
-    /// The guard's directory of compared steps could not be made.
-    #[error("the directory the run's image steps are compared in could not be made")]
-    Uncompared(#[source] std::io::Error),
-    /// Image steps whose results are not repeatable, or none compared.
-    #[error(transparent)]
-    Unrepeatable(#[from] crate::steps::Unrepeatable),
-    /// The guard's run could not be kept in the machine's history.
-    #[error("the guard's run could not be kept in the machine's history")]
-    Unkept(#[source] crate::history::Error),
-    /// The guard is not found to have compared every repeated step alike
-    /// within 48 hours.
-    #[error(transparent)]
-    Unguarded(#[from] crate::steps::Unguarded),
-    /// The upstream watch, a program of its own, ended in failure: it
-    /// could not run, or sources of it could not be read.
-    #[error(
-        "the upstream watch (`atomos-watch`) ended with status {status}: why it said above, each source not read with the day it was last read (decision 0147)"
-    )]
-    Unwatched {
-        /// Its exit status, which the job's is.
-        status: i32,
-    },
-    /// The upstream watch's program did not say the item read: the watch
-    /// keeps no such item, or its state could not be read or written.
-    #[error(
-        "the upstream watch (`atomos-watch`) did not say the item read: it ended with status {status}, why it said above"
-    )]
-    NotSaidRead {
-        /// Its exit status, which the command's is.
-        status: i32,
-    },
-    /// Absolute budgets are not found judged in the last run of stage 3's
-    /// `budgets` step.
-    #[error(
-        "{count} finding(s) of the absolute budgets' record, each said above: every absolute budget is judged on the release machine by stage 3's budgets step, at least once a day (roadmap M0.503)"
-    )]
-    Unjudged {
-        /// How many.
-        count: usize,
-    },
-    /// A step of the release lane, which runs by its own units.
-    #[error("{job} runs by its own units on {place}, not by cargo xtask schedule run")]
-    Elsewhere {
-        /// The job.
-        job: &'static str,
-        /// Where it runs.
-        place: &'static str,
-    },
-    /// No person's place to install the jobs in.
-    #[error("HOME is not set: there is no person's place to install the jobs in")]
-    Homeless,
-    /// No configuration directory of the person's to write the jobs'
-    /// units in.
-    #[error("there is no person's configuration directory to write the jobs' units in")]
-    Unconfigured(#[source] atomos_directories::Error),
-    /// No person's place the install laid the verifier in.
-    #[error(
-        "HOME is not set: the verifier the toolchain snapshot believes Rust's releases by is installed under it"
-    )]
-    Unverifiable,
-    /// The verifier could not be built where the install runs.
-    #[error("the verifier, atomos-manual-build, could not be built here")]
-    Unbuilt(#[source] toolchain::Unbuilt),
-    /// No toolchain of the release is installed where rustup installs
-    /// one.
-    #[error("Rust {release} is not installed in {}", .toolchain.display())]
-    Uninstalled {
-        /// The release.
-        release: String,
-        /// Where rustup installs it.
-        toolchain: PathBuf,
-    },
-    /// A toolchain rustup installed is not the one its release's signed
-    /// manifest names.
-    #[error("the toolchain in {} is not the one Rust's signed manifest names", .toolchain.display())]
-    Unmatched {
-        /// The toolchain.
-        toolchain: PathBuf,
-        /// Why.
-        #[source]
-        unmatched: toolchain::Unmatched,
-    },
-    /// The program the timers run is built from other schedule code than
-    /// this one ([`CODE`], as the install recorded it beside that program):
-    /// its refreshes write what this program may not read, and read a
-    /// checkout as another line does.
-    #[error(
-        "the timers run {}, built from other schedule code than this program: {diverging} differ; install them anew from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo xtask schedule install",
-        installed.display()
-    )]
-    Outdated {
-        /// The program the timers run.
-        installed: PathBuf,
-        /// The files of the schedule's code that differ, said.
-        diverging: String,
-    },
-    /// The program the timers run keeps no record of the schedule's code
-    /// it was built from beside it: an older program installed it, or an
-    /// install stopped before it laid the record.
-    #[error(
-        "the timers run {}, which keeps no record of the schedule's code it was built from beside it -- an older program installed it, or an install stopped before the record: reinstall them from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo xtask schedule install",
-        .0.display()
-    )]
-    Unrecorded(PathBuf),
-    /// This program is not built from the schedule's code a checkout
-    /// holds: installed, its timers would read that checkout's declarations as
-    /// another line wrote them.
-    #[error(
-        "this program is not built from the schedule's code {} holds: {diverging} differ; install it from there with cargo xtask schedule install",
-        checkout.display()
-    )]
-    Diverged {
-        /// The checkout.
-        checkout: PathBuf,
-        /// The files of the schedule's code that differ, said.
-        diverging: String,
-    },
-    /// The verifier the timers run is not the one this checkout builds:
-    /// where the engine's key or the verifier's word changed, the timers'
-    /// refreshes fail, and the snapshot goes stale a day later.
-    #[error(
-        "the timers' verifier {} is not the one this checkout builds: reinstall them from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo xtask schedule install",
-        .0.display()
-    )]
-    VerifierOutdated(PathBuf),
-    /// The program the timers run could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The program.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of the install could not be written.
-    #[error("{} could not be written", path.display())]
-    Written {
-        /// The file or directory.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What an install before left could not be removed.
-    #[error("{} could not be removed", path.display())]
-    Removed {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The machine's jobs could not be read.
-    #[error("the jobs of this machine could not be read")]
-    Untaken(#[source] crate::liveness::reading::Untaken),
-    /// A run's start or end could not be recorded.
-    #[error("the run's start or end could not be recorded")]
-    Unended(#[source] crate::liveness::ends::Unrecorded),
-    /// systemctl could not be run.
-    #[error("systemctl {arguments} could not be run")]
-    Unstarted {
-        /// Its arguments.
-        arguments: String,
-        /// Why.
-        #[source]
-        source: atomos_syscall_process::supervision::Error,
-    },
-    /// A unit could not be written as systemd reads it back.
-    #[error("a unit could not be written as systemd reads it back")]
-    Unsayable(#[from] Unsayable),
-    /// systemctl refused.
-    #[error("systemctl {arguments} failed: {said}")]
-    Refused {
-        /// Its arguments.
-        arguments: String,
-        /// What it said.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why a command of `cargo xtask schedule` failed.
+    #[derive(Debug)]
+    pub enum Failed {
+        /// A snapshot could not be refreshed.
+        #[error(transparent)]
+        Refreshed(#[from] snapshot::Error),
+        /// A snapshot checked is not current.
+        #[error(transparent)]
+        NotCurrent(#[from] snapshot::NotCurrent),
+        /// The running task program could not be found.
+        #[error("the task program that runs could not be found")]
+        Program(#[source] std::io::Error),
+        /// A stage's run could not be started.
+        #[error("the stage's run could not be started")]
+        Unrun(#[from] atomos_syscall_process::supervision::Error),
+        /// What a stage builds with could not be had.
+        #[error("the job's stage {stage} could not have what it builds with, so it ran nothing")]
+        Unprovided {
+            /// The stage.
+            stage: &'static str,
+            /// Why.
+            #[source]
+            why: tools::Unprovided,
+        },
+        /// A stage's run failed.
+        #[error("cargo xtask test {stage} ended with status {status}")]
+        Ended {
+            /// The stage.
+            stage: &'static str,
+            /// How it ended.
+            status: String,
+        },
+        /// The checkout the job runs in could not be found.
+        #[error("the checkout the job runs in could not be found")]
+        Unrooted(#[source] crate::repository::Error),
+        /// The guard's directory of compared steps could not be made.
+        #[error("the directory the run's image steps are compared in could not be made")]
+        Uncompared(#[source] std::io::Error),
+        /// Image steps whose results are not repeatable, or none compared.
+        #[error(transparent)]
+        Unrepeatable(#[from] crate::steps::Unrepeatable),
+        /// The guard's run could not be kept in the machine's history.
+        #[error("the guard's run could not be kept in the machine's history")]
+        Unkept(#[source] crate::history::Error),
+        /// The guard is not found to have compared every repeated step alike
+        /// within 48 hours.
+        #[error(transparent)]
+        Unguarded(#[from] crate::steps::Unguarded),
+        /// The upstream watch, a program of its own, ended in failure: it
+        /// could not run, or sources of it could not be read.
+        #[error(
+            "the upstream watch (`atomos-watch`) ended with status {status}: why it said above, each source not read with the day it was last read (decision 0147)"
+        )]
+        Unwatched {
+            /// Its exit status, which the job's is.
+            status: i32,
+        },
+        /// The upstream watch's program did not say the item read: the watch
+        /// keeps no such item, or its state could not be read or written.
+        #[error(
+            "the upstream watch (`atomos-watch`) did not say the item read: it ended with status {status}, why it said above"
+        )]
+        NotSaidRead {
+            /// Its exit status, which the command's is.
+            status: i32,
+        },
+        /// Absolute budgets are not found judged in the last run of stage 3's
+        /// `budgets` step.
+        #[error(
+            "{count} finding(s) of the absolute budgets' record, each said above: every absolute budget is judged on the release machine by stage 3's budgets step, at least once a day (roadmap M0.503)"
+        )]
+        Unjudged {
+            /// How many.
+            count: usize,
+        },
+        /// A step of the release lane, which runs by its own units.
+        #[error("{job} runs by its own units on {place}, not by cargo xtask schedule run")]
+        Elsewhere {
+            /// The job.
+            job: &'static str,
+            /// Where it runs.
+            place: &'static str,
+        },
+        /// No person's place to install the jobs in.
+        #[error("HOME is not set: there is no person's place to install the jobs in")]
+        Homeless,
+        /// No configuration directory of the person's to write the jobs'
+        /// units in.
+        #[error("there is no person's configuration directory to write the jobs' units in")]
+        Unconfigured(#[source] atomos_directories::Error),
+        /// No person's place the install laid the verifier in.
+        #[error(
+            "HOME is not set: the verifier the toolchain snapshot believes Rust's releases by is installed under it"
+        )]
+        Unverifiable,
+        /// The verifier could not be built where the install runs.
+        #[error("the verifier, atomos-manual-build, could not be built here")]
+        Unbuilt(#[source] toolchain::Unbuilt),
+        /// No toolchain of the release is installed where rustup installs
+        /// one.
+        #[error("Rust {release} is not installed in {}", toolchain.display())]
+        Uninstalled {
+            /// The release.
+            release: String,
+            /// Where rustup installs it.
+            toolchain: PathBuf,
+        },
+        /// A toolchain rustup installed is not the one its release's signed
+        /// manifest names.
+        #[error("the toolchain in {} is not the one Rust's signed manifest names", toolchain.display())]
+        Unmatched {
+            /// The toolchain.
+            toolchain: PathBuf,
+            /// Why.
+            #[source]
+            unmatched: toolchain::Unmatched,
+        },
+        /// The program the timers run is built from other schedule code than
+        /// this one ([`CODE`], as the install recorded it beside that program):
+        /// its refreshes write what this program may not read, and read a
+        /// checkout as another line does.
+        #[error(
+            "the timers run {}, built from other schedule code than this program: {diverging} differ; install them anew from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo xtask schedule install",
+            installed.display()
+        )]
+        Outdated {
+            /// The program the timers run.
+            installed: PathBuf,
+            /// The files of the schedule's code that differ, said.
+            diverging: String,
+        },
+        /// The program the timers run keeps no record of the schedule's code
+        /// it was built from beside it: an older program installed it, or an
+        /// install stopped before it laid the record.
+        #[error(
+            "the timers run {}, which keeps no record of the schedule's code it was built from beside it -- an older program installed it, or an install stopped before the record: reinstall them from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo xtask schedule install", .0.display()
+        )]
+        Unrecorded(PathBuf),
+        /// This program is not built from the schedule's code a checkout
+        /// holds: installed, its timers would read that checkout's declarations as
+        /// another line wrote them.
+        #[error(
+            "this program is not built from the schedule's code {} holds: {diverging} differ; install it from there with cargo xtask schedule install",
+            checkout.display()
+        )]
+        Diverged {
+            /// The checkout.
+            checkout: PathBuf,
+            /// The files of the schedule's code that differ, said.
+            diverging: String,
+        },
+        /// The verifier the timers run is not the one this checkout builds:
+        /// where the engine's key or the verifier's word changed, the timers'
+        /// refreshes fail, and the snapshot goes stale a day later.
+        #[error(
+            "the timers' verifier {} is not the one this checkout builds: reinstall them from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's: cargo xtask schedule install", .0.display()
+        )]
+        VerifierOutdated(PathBuf),
+        /// The program the timers run could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The program.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file of the install could not be written.
+        #[error("{} could not be written", path.display())]
+        Written {
+            /// The file or directory.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What an install before left could not be removed.
+        #[error("{} could not be removed", path.display())]
+        Removed {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The machine's jobs could not be read.
+        #[error("the jobs of this machine could not be read")]
+        Untaken(#[source] crate::liveness::reading::Untaken),
+        /// A run's start or end could not be recorded.
+        #[error("the run's start or end could not be recorded")]
+        Unended(#[source] crate::liveness::ends::Unrecorded),
+        /// systemctl could not be run.
+        #[error("systemctl {arguments} could not be run")]
+        Unstarted {
+            /// Its arguments.
+            arguments: String,
+            /// Why.
+            #[source]
+            source: atomos_syscall_process::supervision::Error,
+        },
+        /// A unit could not be written as systemd reads it back.
+        #[error("a unit could not be written as systemd reads it back")]
+        Unsayable(#[from] Unsayable),
+        /// systemctl refused.
+        #[error("systemctl {arguments} failed: {said}")]
+        Refused {
+            /// Its arguments.
+            arguments: String,
+            /// What it said.
+            said: String,
+        },
+    }
 }
 
 /// What the command line `invocation` reads asks of `cargo xtask

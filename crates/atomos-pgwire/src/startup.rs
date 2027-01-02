@@ -143,36 +143,38 @@ pub enum Packet {
     Cancel(Cancel),
 }
 
-/// Why a startup packet was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The length was below eight bytes or above [`LONGEST`].
-    #[error("a startup packet is between 8 and {LONGEST} bytes long, and this one says {0}")]
-    Length(u32),
-    /// The length disagreed with the packet's bytes.
-    #[error("a startup packet says it is {said} bytes long and is {found}")]
-    Size {
-        /// The length the packet says.
-        said: usize,
-        /// The bytes it is.
-        found: usize,
-    },
-    /// A request code no client sends.
-    #[error("{0} is neither a protocol version nor a request code")]
-    Code(u32),
-    /// A request carried bytes after its code.
-    #[error("a request for encryption carries nothing after its code")]
-    Trailing,
-    /// A cancel request's key was not 4 to 256 bytes long.
-    #[error("a cancel key is 4 to 256 bytes long, and this one is {0}")]
-    Key(usize),
-    /// A parameter's name or value was not UTF-8, or was missing its zero
-    /// byte, or the list was not ended by an empty name.
-    #[error("the startup message's parameters do not read: {0}")]
-    Parameters(&'static str),
-    /// A parameter was named twice.
-    #[error("the startup message names the parameter {0} twice")]
-    Twice(String),
+atomos_error::error! {
+    /// Why a startup packet was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The length was below eight bytes or above [`LONGEST`].
+        #[error("a startup packet is between 8 and {LONGEST} bytes long, and this one says {0}")]
+        Length(u32),
+        /// The length disagreed with the packet's bytes.
+        #[error("a startup packet says it is {said} bytes long and is {found}")]
+        Size {
+            /// The length the packet says.
+            said: usize,
+            /// The bytes it is.
+            found: usize,
+        },
+        /// A request code no client sends.
+        #[error("{0} is neither a protocol version nor a request code")]
+        Code(u32),
+        /// A request carried bytes after its code.
+        #[error("a request for encryption carries nothing after its code")]
+        Trailing,
+        /// A cancel request's key was not 4 to 256 bytes long.
+        #[error("a cancel key is 4 to 256 bytes long, and this one is {0}")]
+        Key(usize),
+        /// A parameter's name or value was not UTF-8, or was missing its zero
+        /// byte, or the list was not ended by an empty name.
+        #[error("the startup message's parameters do not read: {0}")]
+        Parameters(&'static str),
+        /// A parameter was named twice.
+        #[error("the startup message names the parameter {0} twice")]
+        Twice(String),
+    }
 }
 
 /// The length of the startup packet that `bytes` begin, read from its

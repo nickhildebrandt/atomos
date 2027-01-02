@@ -173,21 +173,23 @@ const ANSWERED_WITHIN: Duration = Duration::from_secs(50);
 /// answer longer is refused, never cut.
 const LONGEST: u64 = 4096;
 
-/// Why the keyring did not answer.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// Its socket could not be reached, written or read in time.
-    #[error("the keyring at {socket} was not reached")]
-    Unreached {
-        /// Its socket.
-        socket: String,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It said nothing, or nothing it says.
-    #[error("the keyring answered {0:?}, which is no answer of its")]
-    Unread(String),
+atomos_error::error! {
+    /// Why the keyring did not answer.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// Its socket could not be reached, written or read in time.
+        #[error("the keyring at {socket} was not reached")]
+        Unreached {
+            /// Its socket.
+            socket: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It said nothing, or nothing it says.
+        #[error("the keyring answered {0:?}, which is no answer of its")]
+        Unread(String),
+    }
 }
 
 impl Maker for Keyring<'_> {

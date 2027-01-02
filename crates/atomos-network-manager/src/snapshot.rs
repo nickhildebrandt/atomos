@@ -71,33 +71,35 @@ pub struct Kept {
     pub profiles: Retained,
 }
 
-/// Why a kept model is not taken up.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is not a kept model's JSON: where it breaks, never what serde
-    /// found there.
-    #[error("it is no JSON of a kept model's form, from line {line}, column {column}")]
-    Malformed {
-        /// The line, counted from 1.
-        line: usize,
-        /// The column, counted from 1.
-        column: usize,
-    },
-    /// An object of it does not hold together.
-    #[error("its object {0} does not hold together")]
-    Object(String),
-    /// It could not be read.
-    #[error("it could not be read")]
-    Unread(#[source] io::Error),
-    /// It is longer than is taken up.
-    #[error("it is longer than the {LONGEST} bytes taken up")]
-    TooLong,
-    /// Its lineage is none.
-    #[error("its lineage {0:?} is no {LINEAGE_DIGITS} lowercase hexadecimal digits")]
-    Lineage(String),
-    /// What it retains of the profiles names a profile no directory keeps.
-    #[error("what it retains of the persons' profiles names a profile no directory keeps")]
-    Profiles,
+atomos_error::error! {
+    /// Why a kept model is not taken up.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is not a kept model's JSON: where it breaks, never what serde
+        /// found there.
+        #[error("it is no JSON of a kept model's form, from line {line}, column {column}")]
+        Malformed {
+            /// The line, counted from 1.
+            line: usize,
+            /// The column, counted from 1.
+            column: usize,
+        },
+        /// An object of it does not hold together.
+        #[error("its object {0} does not hold together")]
+        Object(String),
+        /// It could not be read.
+        #[error("it could not be read")]
+        Unread(#[source] io::Error),
+        /// It is longer than is taken up.
+        #[error("it is longer than the {LONGEST} bytes taken up")]
+        TooLong,
+        /// Its lineage is none.
+        #[error("its lineage {0:?} is no {LINEAGE_DIGITS} lowercase hexadecimal digits")]
+        Lineage(String),
+        /// What it retains of the profiles names a profile no directory keeps.
+        #[error("what it retains of the persons' profiles names a profile no directory keeps")]
+        Profiles,
+    }
 }
 
 impl Kept {

@@ -98,23 +98,25 @@ pub const ASKING: Duration = Duration::from_secs(1);
 pub const NESTED: &str = "not the session's display server, nested in it: the person's \
                           graphical session is left as it is";
 
-/// Why the graphical session could not be asked to end.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The session's bus could not be reached.
-    #[error("the session's bus could not be reached")]
-    Bus(#[from] connection::Error),
-    /// The system bus, where the person's manager is anchored, could not
-    /// be reached.
-    #[error("the system bus could not be reached")]
-    System(#[source] connection::Error),
-    /// The holder of systemd's name on the session's bus was not anchored
-    /// as the person's manager.
-    #[error("the person's service manager was not anchored")]
-    Unanchored(#[from] anchor::Refusal),
-    /// The manager refused, or could not be asked.
-    #[error("the person's service manager did not stop {TARGET}")]
-    Manager(#[from] atomos_systemd_client::Error),
+atomos_error::error! {
+    /// Why the graphical session could not be asked to end.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The session's bus could not be reached.
+        #[error("the session's bus could not be reached")]
+        Bus(#[from] connection::Error),
+        /// The system bus, where the person's manager is anchored, could not
+        /// be reached.
+        #[error("the system bus could not be reached")]
+        System(#[source] connection::Error),
+        /// The holder of systemd's name on the session's bus was not anchored
+        /// as the person's manager.
+        #[error("the person's service manager was not anchored")]
+        Unanchored(#[from] anchor::Refusal),
+        /// The manager refused, or could not be asked.
+        #[error("the person's service manager did not stop {TARGET}")]
+        Manager(#[from] atomos_systemd_client::Error),
+    }
 }
 
 /// What the person's service manager answered, as the loop learns it.

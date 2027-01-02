@@ -28,7 +28,7 @@ version = "0.13.2"
 # 01-geometryadopt): a stale request stops before its next segment.
 atomos-budget = { workspace = true }
 # A stroke's and a dash's refusal (CONTRIBUTING.md §5d rule 22).
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The workspace's one seeded stream, which the tests' curves are drawn

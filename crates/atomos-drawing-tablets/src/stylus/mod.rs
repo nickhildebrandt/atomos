@@ -141,64 +141,68 @@ pub struct Entry {
     pub(crate) kind: Option<Kind>,
 }
 
-/// Why a stylus file does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is no key file.
-    #[error(transparent)]
-    KeyFile(#[from] keyfile::Error),
-    /// A line of it says what no stylus is.
-    #[error("line {line}: {refusal}")]
-    Refused {
-        /// The line, counted from one.
-        line: usize,
-        /// What it says.
-        refusal: Refusal,
-    },
+atomos_error::error! {
+    /// Why a stylus file does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is no key file.
+        #[error(transparent)]
+        KeyFile(#[from] keyfile::Error),
+        /// A line of it says what no stylus is.
+        #[error("line {line}: {refusal}")]
+        Refused {
+            /// The line, counted from one.
+            line: usize,
+            /// What it says.
+            refusal: Refusal,
+        },
+    }
 }
 
-/// What a line of a stylus file says that no stylus is.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A group's name, or an `AliasOf`, that is no stylus's identifier.
-    #[error(transparent)]
-    Identifier(#[from] Unidentified),
-    /// A key libwacom reads in no stylus.
-    #[error("{0:?} is no key of a stylus")]
-    Key(String),
-    /// A key given for a language.
-    #[error("{0:?} is given for a language, and a stylus's facts are not")]
-    Localised(String),
-    /// A value that is not of its key's type.
-    #[error("{key}: {malformed}")]
-    Malformed {
-        /// The key.
-        key: &'static str,
-        /// Why.
-        malformed: Malformed,
-    },
-    /// An eraser's kind that is none of `None`, `Invert` and `Button`.
-    #[error("{0:?} is no eraser's kind: None, Invert or Button")]
-    Eraser(String),
-    /// An axis that is none of `Tilt`, `RotationZ`, `Distance`, `Pressure`
-    /// and `Slider`.
-    #[error("{0:?} is no axis: Tilt, RotationZ, Distance, Pressure or Slider")]
-    Axis(String),
-    /// An axis named twice.
-    #[error("the axis {0:?} is named twice")]
-    AxisTwice(String),
-    /// A kind libwacom does not name.
-    #[error(
-        "{0:?} is no stylus's kind: General, Inking, Airbrush, Classic, Marker, Stroke, Puck, 3D \
+atomos_error::error! {
+    /// What a line of a stylus file says that no stylus is.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A group's name, or an `AliasOf`, that is no stylus's identifier.
+        #[error(transparent)]
+        Identifier(#[from] Unidentified),
+        /// A key libwacom reads in no stylus.
+        #[error("{0:?} is no key of a stylus")]
+        Key(String),
+        /// A key given for a language.
+        #[error("{0:?} is given for a language, and a stylus's facts are not")]
+        Localised(String),
+        /// A value that is not of its key's type.
+        #[error("{key}: {malformed}")]
+        Malformed {
+            /// The key.
+            key: &'static str,
+            /// Why.
+            malformed: Malformed,
+        },
+        /// An eraser's kind that is none of `None`, `Invert` and `Button`.
+        #[error("{0:?} is no eraser's kind: None, Invert or Button")]
+        Eraser(String),
+        /// An axis that is none of `Tilt`, `RotationZ`, `Distance`, `Pressure`
+        /// and `Slider`.
+        #[error("{0:?} is no axis: Tilt, RotationZ, Distance, Pressure or Slider")]
+        Axis(String),
+        /// An axis named twice.
+        #[error("the axis {0:?} is named twice")]
+        AxisTwice(String),
+        /// A kind libwacom does not name.
+        #[error(
+            "{0:?} is no stylus's kind: General, Inking, Airbrush, Classic, Marker, Stroke, Puck, 3D \
          or Mobile"
-    )]
-    Kind(String),
-    /// A number of buttons beyond a byte.
-    #[error("{0} buttons are more than a stylus has")]
-    Buttons(i32),
-    /// A stylus that is no alias and does not say this fact of itself.
-    #[error("the stylus says no {0}, and is the alias of none")]
-    Unsaid(&'static str),
+        )]
+        Kind(String),
+        /// A number of buttons beyond a byte.
+        #[error("{0} buttons are more than a stylus has")]
+        Buttons(i32),
+        /// A stylus that is no alias and does not say this fact of itself.
+        #[error("the stylus says no {0}, and is the alias of none")]
+        Unsaid(&'static str),
+    }
 }
 
 /// The keys a stylus's group may hold, as libwacom 2.20.1 reads them.

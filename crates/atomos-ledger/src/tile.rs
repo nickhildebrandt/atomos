@@ -144,22 +144,24 @@ fn index_path(index: u64) -> String {
     path
 }
 
-/// Why a path or a tile's bytes are not a tile.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The path is not a tile's.
-    #[error("{path:?} is no tile's path as tlog-tiles names it")]
-    Path {
-        /// The path.
-        path: String,
-    },
-    /// The bytes are not a whole number of hashes, or more than a tile
-    /// holds.
-    #[error("{bytes} bytes are no tile of up to 256 hashes")]
-    Length {
-        /// How many bytes there are.
-        bytes: usize,
-    },
+atomos_error::error! {
+    /// Why a path or a tile's bytes are not a tile.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The path is not a tile's.
+        #[error("{path:?} is no tile's path as tlog-tiles names it")]
+        Path {
+            /// The path.
+            path: String,
+        },
+        /// The bytes are not a whole number of hashes, or more than a tile
+        /// holds.
+        #[error("{bytes} bytes are no tile of up to 256 hashes")]
+        Length {
+            /// How many bytes there are.
+            bytes: usize,
+        },
+    }
 }
 
 /// The tile a path names, as tlog-tiles writes it and in no other form: no

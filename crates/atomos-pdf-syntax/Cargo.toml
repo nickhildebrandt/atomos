@@ -50,6 +50,7 @@ atomos-budget = { workspace = true }
 # security handlers take a primitive from (decision 0254 section 4, the
 # policy's EX-10).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # The cross-reference table and the object streams, keyed by the object
 # numbers a document chooses, under std's keyed SipHash (measurement 0217;
 # roadmap M0.784).
@@ -63,7 +64,6 @@ atomos-secret = { workspace = true }
 # The repair scan's search for `obj`, `endobj` and `trailer` in a file
 # of any size (decision 0254).
 memchr = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The zlib streams the tests write, by the one encoder of every compressed
@@ -72,9 +72,6 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The one store of the pinned corpora as the stage laid it, which the gate
 # reads offline (decision 0442).
 atomos-corpora = { workspace = true }
-# An error the parse gate meets said whole, its causes under it (§5d rule
-# 39).
-atomos-error = { workspace = true }
 # Bytes written as hexadecimal digits: the one place (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The corpus files the parse-level gate reads, pinned by their digests and

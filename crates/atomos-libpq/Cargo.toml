@@ -17,6 +17,7 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A notice receiver's body contained, a foreign call's failure named, and
 # a text handed to C refused where it holds a NUL (decision 0422 section 5).
 atomos-foreign = { workspace = true }
@@ -26,13 +27,8 @@ atomos-foreign = { workspace = true }
 atomos-syscall = { workspace = true }
 # The kernel's error a failed wait answers.
 atomos-syscall-process = { workspace = true }
-# Its error type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
-# built, and nothing in the program.
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said with every cause in the tests (§5d rule 39).
-atomos-error = { workspace = true }
 # The transaction status a server the test plays reports
 # (tests/stand_in.rs).
 atomos-pgwire = { workspace = true }

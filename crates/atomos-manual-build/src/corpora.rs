@@ -50,34 +50,36 @@ pub(crate) struct Corpora {
     pub(crate) scheduler: Scheduler,
 }
 
-/// Why the corpora could not be laid.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The table of collections does not read.
-    #[error("atomos-suites' table")]
-    Table(#[from] atomos_suites::Error),
-    /// The PDF engine's corpus tables do not read.
-    #[error("the PDF corpus's tables")]
-    Manifest(#[from] manifest::Error),
-    /// The lay did not end within its bound.
-    #[error("the lay")]
-    Lay(#[from] store::Error),
-    /// Where this user's cache is, nothing says, and no store is named.
-    #[error(
-        "neither XDG_CACHE_HOME nor HOME says where this user's cache is, and `--into` names no store"
-    )]
-    Homeless,
-    /// A file fetched already could not be kept.
-    #[error("the file taken")]
-    Taken(#[source] store::Error),
-    /// Files could not be had from their publishers: every one, each said
-    /// with why.
-    #[error(
-        "{} of the corpora's files could not be had from their publishers -- the sources' outage, not the tree's: {}",
-        .0.len(),
-        .0.join("; ")
-    )]
-    Unlaid(Vec<String>),
+atomos_error::error! {
+    /// Why the corpora could not be laid.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// The table of collections does not read.
+        #[error("atomos-suites' table")]
+        Table(#[from] atomos_suites::Error),
+        /// The PDF engine's corpus tables do not read.
+        #[error("the PDF corpus's tables")]
+        Manifest(#[from] manifest::Error),
+        /// The lay did not end within its bound.
+        #[error("the lay")]
+        Lay(#[from] store::Error),
+        /// Where this user's cache is, nothing says, and no store is named.
+        #[error(
+            "neither XDG_CACHE_HOME nor HOME says where this user's cache is, and `--into` names no store"
+        )]
+        Homeless,
+        /// A file fetched already could not be kept.
+        #[error("the file taken")]
+        Taken(#[source] store::Error),
+        /// Files could not be had from their publishers: every one, each said
+        /// with why.
+        #[error(
+            "{} of the corpora's files could not be had from their publishers -- the sources' outage, not the tree's: {}",
+            .0.len(),
+            .0.join("; ")
+        )]
+        Unlaid(Vec<String>),
+    }
 }
 
 impl Corpora {

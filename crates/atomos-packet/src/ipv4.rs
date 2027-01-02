@@ -76,11 +76,13 @@ pub struct Header {
     pub destination: Ipv4Addr,
 }
 
-/// A payload longer than a packet carries behind a header without options,
-/// by its length.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a payload of {0} bytes, where an IPv4 packet carries {LARGEST_PAYLOAD} at most")]
-pub struct Oversized(pub usize);
+atomos_error::error! {
+    /// A payload longer than a packet carries behind a header without options,
+    /// by its length.
+    #[error("a payload of {0} bytes, where an IPv4 packet carries {LARGEST_PAYLOAD} at most")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Oversized(pub usize);
+}
 
 impl Header {
     /// The header a stack sends `payload_length` bytes of `protocol` from
@@ -242,26 +244,28 @@ impl Packet<'_> {
     }
 }
 
-/// Why bytes are no IPv4 packet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer bytes than twenty, or than the header's length.
-    #[error("{0} bytes are shorter than the IPv4 header")]
-    Short(usize),
-    /// Another version than 4.
-    #[error("an IP packet of version {0}, not 4")]
-    Version(u8),
-    /// A header's length below twenty bytes.
-    #[error("an IPv4 header of {0} bytes, shorter than 20")]
-    HeaderLength(usize),
-    /// A total length below the header's.
-    #[error("an IPv4 packet of {total} bytes in all, shorter than its header of {header}")]
-    TotalLength {
-        /// The total length it says.
-        total: usize,
-        /// Its header's length.
-        header: usize,
-    },
+atomos_error::error! {
+    /// Why bytes are no IPv4 packet.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer bytes than twenty, or than the header's length.
+        #[error("{0} bytes are shorter than the IPv4 header")]
+        Short(usize),
+        /// Another version than 4.
+        #[error("an IP packet of version {0}, not 4")]
+        Version(u8),
+        /// A header's length below twenty bytes.
+        #[error("an IPv4 header of {0} bytes, shorter than 20")]
+        HeaderLength(usize),
+        /// A total length below the header's.
+        #[error("an IPv4 packet of {total} bytes in all, shorter than its header of {header}")]
+        TotalLength {
+            /// The total length it says.
+            total: usize,
+            /// Its header's length.
+            header: usize,
+        },
+    }
 }
 
 /// The IPv4 packet `bytes` begin with.

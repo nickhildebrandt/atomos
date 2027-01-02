@@ -28,18 +28,20 @@ const ROW_BYTES: usize = 16;
 /// indices.
 pub const MOST_FORMATS: usize = 1 << 16;
 
-/// Why no table was made.
-#[derive(Debug, thiserror::Error)]
-pub enum Untabled {
-    /// No format was named: a table of nothing serves no buffer.
-    #[error("no format and modifier is imported, so no DMA-BUF can be served")]
-    Empty,
-    /// More formats than 16-bit indices name.
-    #[error("{0} formats and modifiers, where a table holds at most 65536")]
-    TooMany(usize),
-    /// The table's file could not be made, written or sealed.
-    #[error("the format table could not be handed over in sealed memory")]
-    File(#[source] Unsealed),
+atomos_error::error! {
+    /// Why no table was made.
+    #[derive(Debug)]
+    pub enum Untabled {
+        /// No format was named: a table of nothing serves no buffer.
+        #[error("no format and modifier is imported, so no DMA-BUF can be served")]
+        Empty,
+        /// More formats than 16-bit indices name.
+        #[error("{0} formats and modifiers, where a table holds at most 65536")]
+        TooMany(usize),
+        /// The table's file could not be made, written or sealed.
+        #[error("the format table could not be handed over in sealed memory")]
+        File(#[source] Unsealed),
+    }
 }
 
 /// The table: its rows, each once and in order, and the memfd that holds

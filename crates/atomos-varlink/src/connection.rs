@@ -82,43 +82,45 @@ pub struct Received {
     pub cut: bool,
 }
 
-/// Why a connection failed: each ends it.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket failed.
-    #[error("the connection's socket failed")]
-    Socket(#[source] Errno),
-    /// A message longer than the connection takes, or more sent ahead of
-    /// its answers than it holds.
-    #[error(transparent)]
-    Framing(#[from] framer::Error),
-    /// A message that could not be read.
-    #[error("a message could not be read")]
-    Message(#[source] message::Error),
-    /// Descriptors where the connection takes none.
-    #[error("descriptors came where none are taken")]
-    Descriptors,
-    /// Descriptors that came with no message's beginning.
-    #[error("descriptors came with no message's first byte")]
-    Misplaced,
-    /// More descriptors than wait at once.
-    #[error("more than {MAX_DESCRIPTORS} descriptors came to wait at once")]
-    TooManyDescriptors,
-    /// The kernel had more descriptors than it handed over.
-    #[error("descriptors that came were cut by the kernel")]
-    DescriptorsCut,
-    /// The peer ended the connection in the middle of a message.
-    #[error("the peer ended the connection in the middle of a message")]
-    EndedInMessage,
-    /// The peer ended the connection.
-    #[error("the peer ended the connection")]
-    Ended,
-    /// What was waited for did not come in time.
-    #[error("no answer came within {0:?}")]
-    TimedOut(std::time::Duration),
-    /// A call came where a reply was awaited, or a reply where a call.
-    #[error("a {0} came where none is answered")]
-    Unexpected(&'static str),
+atomos_error::error! {
+    /// Why a connection failed: each ends it.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket failed.
+        #[error("the connection's socket failed")]
+        Socket(#[source] Errno),
+        /// A message longer than the connection takes, or more sent ahead of
+        /// its answers than it holds.
+        #[error(transparent)]
+        Framing(#[from] framer::Error),
+        /// A message that could not be read.
+        #[error("a message could not be read")]
+        Message(#[source] message::Error),
+        /// Descriptors where the connection takes none.
+        #[error("descriptors came where none are taken")]
+        Descriptors,
+        /// Descriptors that came with no message's beginning.
+        #[error("descriptors came with no message's first byte")]
+        Misplaced,
+        /// More descriptors than wait at once.
+        #[error("more than {MAX_DESCRIPTORS} descriptors came to wait at once")]
+        TooManyDescriptors,
+        /// The kernel had more descriptors than it handed over.
+        #[error("descriptors that came were cut by the kernel")]
+        DescriptorsCut,
+        /// The peer ended the connection in the middle of a message.
+        #[error("the peer ended the connection in the middle of a message")]
+        EndedInMessage,
+        /// The peer ended the connection.
+        #[error("the peer ended the connection")]
+        Ended,
+        /// What was waited for did not come in time.
+        #[error("no answer came within {0:?}")]
+        TimedOut(std::time::Duration),
+        /// A call came where a reply was awaited, or a reply where a call.
+        #[error("a {0} came where none is answered")]
+        Unexpected(&'static str),
+    }
 }
 
 impl atomos_error::Sided for Error {

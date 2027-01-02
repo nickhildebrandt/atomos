@@ -116,15 +116,17 @@ pub struct Document {
     pub acknowledged: Option<u64>,
 }
 
-/// Why no snapshot could be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Withheld {
-    /// No key could be drawn for its pseudonyms.
-    #[error("no key could be drawn for the snapshot's pseudonyms")]
-    Randomness(#[source] atomos_cryptography::random::Unavailable),
-    /// OpenSSL would not hold the key, or would not make a pseudonym.
-    #[error("the snapshot's pseudonyms could not be made")]
-    Pseudonym(#[source] mac::Refused),
+atomos_error::error! {
+    /// Why no snapshot could be made.
+    #[derive(Debug)]
+    pub enum Withheld {
+        /// No key could be drawn for its pseudonyms.
+        #[error("no key could be drawn for the snapshot's pseudonyms")]
+        Randomness(#[source] atomos_cryptography::random::Unavailable),
+        /// OpenSSL would not hold the key, or would not make a pseudonym.
+        #[error("the snapshot's pseudonyms could not be made")]
+        Pseudonym(#[source] mac::Refused),
+    }
 }
 
 /// The pseudonyms of one snapshot: the HMAC of each value under its key.

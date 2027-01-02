@@ -28,6 +28,8 @@ atomos-cryptography = { workspace = true }
 # DNS's questions and answers, by the one writer of its wire format
 # (decision 0271).
 atomos-dns = { workspace = true }
+# Every refusal an error of the one form (§5d rule 22).
+atomos-error = { workspace = true }
 # HTTP/1.1's heads and its framing of a body, by the one writer of HTTP/1.1
 # (decision 0336).
 atomos-http = { workspace = true }
@@ -46,8 +48,6 @@ atomos-syscall-process = { workspace = true }
 # The corpus's manifest, in the one form of the workspace's tables (roadmap
 # M0.296).
 atomos-tsv = { workspace = true }
-# Every refusal an error of the one form (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

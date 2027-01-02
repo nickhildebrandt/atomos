@@ -885,60 +885,62 @@ impl fmt::Debug for Spoken {
     }
 }
 
-/// Text that is no entry of `speaks`, and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unspoken {
-    /// A word that names no protocol of the catalogue.
-    #[error(
-        "{word:?} is no application protocol atomos knows{}; software the catalogue does not \
-         describe is written by its transport and port, tcp/<port> or udp/<port> -- the \
-         catalogue: docs/schema/protocols.md",
-        suggested(nearest)
-    )]
-    Unknown {
-        /// The word.
-        word: String,
-        /// The protocols' names near it.
-        nearest: Vec<&'static str>,
-    },
-    /// A port that is none: not a number from 1 to 65535, or none at all.
-    #[error("expected {}, and found {written:?}", Spoken::EXPECTED)]
-    Malformed {
-        /// The text.
-        written: String,
-    },
-    /// The standard port written after the protocol, which states nothing.
-    #[error(
-        "{number} is {name}'s own port by its standard: write {name} alone -- a port is \
-         written only where the software listens elsewhere"
-    )]
-    Standard {
-        /// The protocol's name.
-        name: &'static str,
-        /// Its port.
-        number: u16,
-    },
-    /// A port written after a protocol whose standard assigns ports of
-    /// several numbers, which one number cannot move.
-    #[error(
-        "{name} answers on several ports by its standard, {ports}, which one number does not \
-         move: write {name} alone"
-    )]
-    Unmovable {
-        /// The protocol's name.
-        name: &'static str,
-        /// Its ports, as the configuration writes them.
-        ports: String,
-    },
-    /// A protocol with no port of its own, written without one.
-    #[error(
-        "{name} has no port of its own by any standard: write the port it answers on after \
-         it, {name}/<port>"
-    )]
-    Unassigned {
-        /// The protocol's name.
-        name: &'static str,
-    },
+atomos_error::error! {
+    /// Text that is no entry of `speaks`, and why.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unspoken {
+        /// A word that names no protocol of the catalogue.
+        #[error(
+            "{word:?} is no application protocol atomos knows{}; software the catalogue does not \
+             describe is written by its transport and port, tcp/<port> or udp/<port> -- the \
+             catalogue: docs/schema/protocols.md",
+            suggested(nearest)
+        )]
+        Unknown {
+            /// The word.
+            word: String,
+            /// The protocols' names near it.
+            nearest: Vec<&'static str>,
+        },
+        /// A port that is none: not a number from 1 to 65535, or none at all.
+        #[error("expected {}, and found {written:?}", Spoken::EXPECTED)]
+        Malformed {
+            /// The text.
+            written: String,
+        },
+        /// The standard port written after the protocol, which states nothing.
+        #[error(
+            "{number} is {name}'s own port by its standard: write {name} alone -- a port is \
+             written only where the software listens elsewhere"
+        )]
+        Standard {
+            /// The protocol's name.
+            name: &'static str,
+            /// Its port.
+            number: u16,
+        },
+        /// A port written after a protocol whose standard assigns ports of
+        /// several numbers, which one number cannot move.
+        #[error(
+            "{name} answers on several ports by its standard, {ports}, which one number does not \
+             move: write {name} alone"
+        )]
+        Unmovable {
+            /// The protocol's name.
+            name: &'static str,
+            /// Its ports, as the configuration writes them.
+            ports: String,
+        },
+        /// A protocol with no port of its own, written without one.
+        #[error(
+            "{name} has no port of its own by any standard: write the port it answers on after \
+             it, {name}/<port>"
+        )]
+        Unassigned {
+            /// The protocol's name.
+            name: &'static str,
+        },
+    }
 }
 
 /// ` (did you mean ...?)`, where a protocol's name is near the word.

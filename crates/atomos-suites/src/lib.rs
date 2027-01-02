@@ -75,26 +75,28 @@ pub const FORM: Form<11> = Form::new([
 /// [`FORM`], counting from naught: the columns a newer version pins anew.
 const PINNED_AT: [usize; 3] = [4, 6, 7];
 
-/// Why a table could not be pinned anew at a newer version.
-#[derive(Debug, thiserror::Error)]
-pub enum Repin {
-    /// The table names no row of that collection.
-    #[error("the table has no row of the collection {0}")]
-    Unnamed(String),
-    /// A value is no column of the form: empty, or holding a tab or a
-    /// line's end.
-    #[error("the row of {name} cannot be written at the values found")]
-    Unwritable {
-        /// The collection.
-        name: String,
-        /// Why.
-        #[source]
-        why: atomos_tsv::Unwritable,
-    },
-    /// The table so pinned does not read: a value out of its column's
-    /// form -- a version that is no release's, a digest that is none.
-    #[error("the table pinned anew does not read")]
-    Unread(#[source] Error),
+atomos_error::error! {
+    /// Why a table could not be pinned anew at a newer version.
+    #[derive(Debug)]
+    pub enum Repin {
+        /// The table names no row of that collection.
+        #[error("the table has no row of the collection {0}")]
+        Unnamed(String),
+        /// A value is no column of the form: empty, or holding a tab or a
+        /// line's end.
+        #[error("the row of {name} cannot be written at the values found")]
+        Unwritable {
+            /// The collection.
+            name: String,
+            /// Why.
+            #[source]
+            why: atomos_tsv::Unwritable,
+        },
+        /// The table so pinned does not read: a value out of its column's
+        /// form -- a version that is no release's, a digest that is none.
+        #[error("the table pinned anew does not read")]
+        Unread(#[source] Error),
+    }
 }
 
 /// What the name of a test that holds the counts of a collection's pinned
@@ -190,62 +192,66 @@ impl std::fmt::Display for Test {
     }
 }
 
-/// Why a table cannot be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Its header does not declare the table's columns.
-    #[error("the table's header does not declare its columns")]
-    Undeclared(#[source] Undeclared),
-    /// A line is no row of it.
-    #[error("line {line} is no row of the table")]
-    Row {
-        /// The line, counting from one.
-        line: usize,
-        /// Why.
-        #[source]
-        why: Why,
-    },
+atomos_error::error! {
+    /// Why a table cannot be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Its header does not declare the table's columns.
+        #[error("the table's header does not declare its columns")]
+        Undeclared(#[source] Undeclared),
+        /// A line is no row of it.
+        #[error("line {line} is no row of the table")]
+        Row {
+            /// The line, counting from one.
+            line: usize,
+            /// Why.
+            #[source]
+            why: Why,
+        },
+    }
 }
 
-/// Why a line is no row of the table, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Why {
-    /// It is no row of the form.
-    #[error("the line {0}")]
-    Form(Misfit),
-    /// Its name is not lower-case words joined by `-`.
-    #[error("`{0}` is no suite's name: lower-case letters and digits, words joined by `-`")]
-    Name(String),
-    /// A second row of a name.
-    #[error("`{0}` is a row already")]
-    Twice(String),
-    /// `redistributed` is neither `yes` nor `no`.
-    #[error("redistributed is `{0}`, where it is `yes` or `no`")]
-    Redistributed(String),
-    /// Its version holds what no version does.
-    #[error(
-        "`{0}` is no version: letters, digits, `.`, `-`, `_` and `+`, a letter or a digit first"
-    )]
-    Version(String),
-    /// Its origin is no HTTPS or HTTP URL holding `{version}` once.
-    #[error(
-        "`{0}` is no origin: an https:// or http:// URL holding {VERSION} once, with a host and no user information"
-    )]
-    Origin(String),
-    /// Its SHA-256 is not 64 lower-case hexadecimal digits.
-    #[error("`{0}` is no SHA-256: 64 lower-case hexadecimal digits")]
-    Digest(String),
-    /// Its size is no number of bytes above nought.
-    #[error("`{0}` is no size: a number of bytes above nought")]
-    Size(String),
-    /// Its way to the newest version is none of [`Newest`]'s.
-    #[error(
-        "`{0}` says no way to the newest version: `listed <page>`, `tags <repository> [<prefix>]` or `commits <repository>`, each URL https://"
-    )]
-    Newest(String),
-    /// A test is not `<crate>/<target>` of a crate of the workspace.
-    #[error("`{0}` is no test: `atomos-<crate>/<target>`, the target's name in `[a-z0-9_]`")]
-    Test(String),
+atomos_error::error! {
+    /// Why a line is no row of the table, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Why {
+        /// It is no row of the form.
+        #[error("the line {0}")]
+        Form(Misfit),
+        /// Its name is not lower-case words joined by `-`.
+        #[error("`{0}` is no suite's name: lower-case letters and digits, words joined by `-`")]
+        Name(String),
+        /// A second row of a name.
+        #[error("`{0}` is a row already")]
+        Twice(String),
+        /// `redistributed` is neither `yes` nor `no`.
+        #[error("redistributed is `{0}`, where it is `yes` or `no`")]
+        Redistributed(String),
+        /// Its version holds what no version does.
+        #[error(
+            "`{0}` is no version: letters, digits, `.`, `-`, `_` and `+`, a letter or a digit first"
+        )]
+        Version(String),
+        /// Its origin is no HTTPS or HTTP URL holding `{version}` once.
+        #[error(
+            "`{0}` is no origin: an https:// or http:// URL holding {VERSION} once, with a host and no user information"
+        )]
+        Origin(String),
+        /// Its SHA-256 is not 64 lower-case hexadecimal digits.
+        #[error("`{0}` is no SHA-256: 64 lower-case hexadecimal digits")]
+        Digest(String),
+        /// Its size is no number of bytes above nought.
+        #[error("`{0}` is no size: a number of bytes above nought")]
+        Size(String),
+        /// Its way to the newest version is none of [`Newest`]'s.
+        #[error(
+            "`{0}` says no way to the newest version: `listed <page>`, `tags <repository> [<prefix>]` or `commits <repository>`, each URL https://"
+        )]
+        Newest(String),
+        /// A test is not `<crate>/<target>` of a crate of the workspace.
+        #[error("`{0}` is no test: `atomos-<crate>/<target>`, the target's name in `[a-z0-9_]`")]
+        Test(String),
+    }
 }
 
 /// The table's rows.

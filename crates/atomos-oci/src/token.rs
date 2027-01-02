@@ -8,16 +8,18 @@
 use atomos_secret::SecretString;
 use serde::Deserialize;
 
-/// Why an answer is no token.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The answer is no JSON object of the fields a token answer has, each
-    /// of its type.
-    #[error("its answer is not a token")]
-    Unread,
-    /// The answer names neither `token` nor `access_token`.
-    #[error("its answer carries no token")]
-    Tokenless,
+atomos_error::error! {
+    /// Why an answer is no token.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The answer is no JSON object of the fields a token answer has, each
+        /// of its type.
+        #[error("its answer is not a token")]
+        Unread,
+        /// The answer names neither `token` nor `access_token`.
+        #[error("its answer carries no token")]
+        Tokenless,
+    }
 }
 
 /// What a token endpoint answers with.

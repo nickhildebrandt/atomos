@@ -644,60 +644,62 @@ impl Hosted {
     }
 }
 
-/// Why an engine ended, or could not be started: what its end says.
-#[derive(Debug, thiserror::Error)]
-enum End {
-    /// Nothing answered the connection to the engines' socket.
-    #[error("no engine could be reached")]
-    Unreached(#[source] std::io::Error),
-    /// The keyring could not be asked for its line's secret.
-    #[error("the keyring could not be asked for its line's secret")]
-    Unasked(#[source] std::io::Error),
-    /// The keyring's socket could not be watched.
-    #[error("the keyring's socket could not be watched")]
-    Unwatched(#[source] secret::Unwatched),
-    /// The keyring's connection failed or ended before its answer.
-    #[error("the keyring did not answer its line's secret")]
-    Unanswered(#[source] atomos_varlink::connection::Error),
-    /// The keyring refused its line's secret, for this reason.
-    #[error("the keyring refused its line's secret: {0}")]
-    Refused(String),
-    /// The link's socket could not be made.
-    #[error("its socket could not be made")]
-    Unsocketed(#[source] Errno),
-    /// The line's unit could not be made, or not copied for the engine.
-    #[error("its line's unit could not be made")]
-    Unlined(#[source] Errno),
-    /// The kernel refused a step of what it told of its line: it ends,
-    /// and the next takes up what the kernel still carries.
-    #[error("the kernel refused a step of its line")]
-    Unstepped,
-    /// The kernel ended its line's session: it ends, and the next dials
-    /// anew.
-    #[error("the kernel ended its line's session")]
-    Dropped(#[source] Errno),
-    /// The card has no hardware address to dial from.
-    #[error("its card has no hardware address")]
-    Unaddressed,
-    /// The connection could not be read or written.
-    #[error("its connection failed")]
-    Failed(#[source] atomos_varlink::connection::Error),
-    /// The connection ended.
-    #[error("its connection ended")]
-    Closed,
-    /// It sent a call where only replies come.
-    #[error("it sent a call, which no engine sends")]
-    Called,
-    /// A reply broke its interface, or refused its call.
-    #[error(transparent)]
-    Broke(#[from] Broken),
-    /// It told more neighbours present at once than its table holds.
-    #[error("it told more than {MOST} neighbours at once, which no engine holds")]
-    Crowded,
-    /// It told a fact of what it does not serve: a line's where it serves
-    /// neighbours, a neighbour where it dials a line.
-    #[error("it told a fact of what it does not serve")]
-    Strayed,
+atomos_error::error! {
+    /// Why an engine ended, or could not be started: what its end says.
+    #[derive(Debug)]
+    enum End {
+        /// Nothing answered the connection to the engines' socket.
+        #[error("no engine could be reached")]
+        Unreached(#[source] std::io::Error),
+        /// The keyring could not be asked for its line's secret.
+        #[error("the keyring could not be asked for its line's secret")]
+        Unasked(#[source] std::io::Error),
+        /// The keyring's socket could not be watched.
+        #[error("the keyring's socket could not be watched")]
+        Unwatched(#[source] secret::Unwatched),
+        /// The keyring's connection failed or ended before its answer.
+        #[error("the keyring did not answer its line's secret")]
+        Unanswered(#[source] atomos_varlink::connection::Error),
+        /// The keyring refused its line's secret, for this reason.
+        #[error("the keyring refused its line's secret: {0}")]
+        Refused(String),
+        /// The link's socket could not be made.
+        #[error("its socket could not be made")]
+        Unsocketed(#[source] Errno),
+        /// The line's unit could not be made, or not copied for the engine.
+        #[error("its line's unit could not be made")]
+        Unlined(#[source] Errno),
+        /// The kernel refused a step of what it told of its line: it ends,
+        /// and the next takes up what the kernel still carries.
+        #[error("the kernel refused a step of its line")]
+        Unstepped,
+        /// The kernel ended its line's session: it ends, and the next dials
+        /// anew.
+        #[error("the kernel ended its line's session")]
+        Dropped(#[source] Errno),
+        /// The card has no hardware address to dial from.
+        #[error("its card has no hardware address")]
+        Unaddressed,
+        /// The connection could not be read or written.
+        #[error("its connection failed")]
+        Failed(#[source] atomos_varlink::connection::Error),
+        /// The connection ended.
+        #[error("its connection ended")]
+        Closed,
+        /// It sent a call where only replies come.
+        #[error("it sent a call, which no engine sends")]
+        Called,
+        /// A reply broke its interface, or refused its call.
+        #[error(transparent)]
+        Broke(#[from] Broken),
+        /// It told more neighbours present at once than its table holds.
+        #[error("it told more than {MOST} neighbours at once, which no engine holds")]
+        Crowded,
+        /// It told a fact of what it does not serve: a line's where it serves
+        /// neighbours, a neighbour where it dials a line.
+        #[error("it told a fact of what it does not serve")]
+        Strayed,
+    }
 }
 
 /// What an engine's end, a step, or a reply left the reconciler to say and

@@ -66,47 +66,49 @@ pub mod transport;
 
 pub use raw::{Context, Object, Verified};
 
-/// What the stack or the TPM answered where a call did not do its work.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A call of tpm2-tss answered a response code other than success: the
-    /// call by its name in tpm2-tss's headers, the code, and tpm2-tss's
-    /// words for it (`Tss2_RC_Decode`).
-    #[error(transparent)]
-    Failed(#[from] atomos_foreign::Failure),
-    /// A value handed in does not fit the TPM 2.0 structure it is written
-    /// into: what, and its length against the most it holds.
-    #[error("{what} of {length} bytes, where it holds at most {most}")]
-    Unfit {
-        /// The structure, by its name in TPM 2.0 Part 2.
-        what: &'static str,
-        /// The length handed in.
-        length: usize,
-        /// The most the structure holds.
-        most: usize,
-    },
-    /// The transmission interface did not carry a call's command or its
-    /// answer, or could not open its channel: the call, and the fault by
-    /// its name.
-    #[error("{call}: {fault}")]
-    Transport {
-        /// The call, by its name in tpm2-tss's headers, or
-        /// `Context::open`.
-        call: &'static str,
-        /// What the transport met.
-        fault: transport::Fault,
-    },
-    /// A structure the TPM or the caller marshalled that names a type or a
-    /// scheme this binding does not build or read.
-    #[error("{what} of the type {algorithm:#06x}, which this binding does not {done}")]
-    Unknown {
-        /// The structure, by its name in TPM 2.0 Part 2.
-        what: &'static str,
-        /// Its type's TCG identifier (`TPM_ALG_ID`).
-        algorithm: u16,
-        /// What the binding does not do with it: "build" or "read".
-        done: &'static str,
-    },
+atomos_error::error! {
+    /// What the stack or the TPM answered where a call did not do its work.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A call of tpm2-tss answered a response code other than success: the
+        /// call by its name in tpm2-tss's headers, the code, and tpm2-tss's
+        /// words for it (`Tss2_RC_Decode`).
+        #[error(transparent)]
+        Failed(#[from] atomos_foreign::Failure),
+        /// A value handed in does not fit the TPM 2.0 structure it is written
+        /// into: what, and its length against the most it holds.
+        #[error("{what} of {length} bytes, where it holds at most {most}")]
+        Unfit {
+            /// The structure, by its name in TPM 2.0 Part 2.
+            what: &'static str,
+            /// The length handed in.
+            length: usize,
+            /// The most the structure holds.
+            most: usize,
+        },
+        /// The transmission interface did not carry a call's command or its
+        /// answer, or could not open its channel: the call, and the fault by
+        /// its name.
+        #[error("{call}: {fault}")]
+        Transport {
+            /// The call, by its name in tpm2-tss's headers, or
+            /// `Context::open`.
+            call: &'static str,
+            /// What the transport met.
+            fault: transport::Fault,
+        },
+        /// A structure the TPM or the caller marshalled that names a type or a
+        /// scheme this binding does not build or read.
+        #[error("{what} of the type {algorithm:#06x}, which this binding does not {done}")]
+        Unknown {
+            /// The structure, by its name in TPM 2.0 Part 2.
+            what: &'static str,
+            /// Its type's TCG identifier (`TPM_ALG_ID`).
+            algorithm: u16,
+            /// What the binding does not do with it: "build" or "read".
+            done: &'static str,
+        },
+    }
 }
 
 /// The layer of a response code (TSS 2.0 Overview, section 6.1.2): the

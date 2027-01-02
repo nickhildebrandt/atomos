@@ -66,24 +66,26 @@ pub const BATCH: usize = 1024;
 /// times [`BATCH`] entries).
 pub const BATCHES: usize = 4096;
 
-/// Why the journal was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The machine's or the boot's identity could not be read.
-    #[error(transparent)]
-    Machine(#[from] machine::Error),
-    /// The boot's identity is no boot id.
-    #[error("{BOOT_ID} holds no boot id: {0:?}")]
-    NoBoot(String),
-    /// The machine keeps no journal directory.
-    #[error("the machine keeps no journal in {} or {}", JOURNALS[0], JOURNALS[1])]
-    NoJournal,
-    /// The clock, the directories' watch or the wait for it failed.
-    #[error("the journal could not be waited for")]
-    Waited(#[source] Errno),
-    /// What the directories' watch told could not be read.
-    #[error("what the journal's watch told could not be read")]
-    Unread(#[source] Unreadable),
+atomos_error::error! {
+    /// Why the journal was not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The machine's or the boot's identity could not be read.
+        #[error(transparent)]
+        Machine(#[from] machine::Error),
+        /// The boot's identity is no boot id.
+        #[error("{BOOT_ID} holds no boot id: {0:?}")]
+        NoBoot(String),
+        /// The machine keeps no journal directory.
+        #[error("the machine keeps no journal in {} or {}", JOURNALS[0], JOURNALS[1])]
+        NoJournal,
+        /// The clock, the directories' watch or the wait for it failed.
+        #[error("the journal could not be waited for")]
+        Waited(#[source] Errno),
+        /// What the directories' watch told could not be read.
+        #[error("what the journal's watch told could not be read")]
+        Unread(#[source] Unreadable),
+    }
 }
 
 /// What a read handed over.

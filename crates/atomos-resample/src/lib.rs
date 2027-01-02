@@ -143,16 +143,18 @@ pub struct Raster {
     pub pixels: Vec<u8>,
 }
 
-/// A resize that cannot be made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unfit {
-    /// The raster's pixels are not as many bytes as its size and layout
-    /// make.
-    #[error("the raster's pixels are not the bytes of its size")]
-    Short,
-    /// The raster, or the size asked for, has no pixel.
-    #[error("the raster or the size asked for has no pixel")]
-    Empty,
+atomos_error::error! {
+    /// A resize that cannot be made.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unfit {
+        /// The raster's pixels are not as many bytes as its size and layout
+        /// make.
+        #[error("the raster's pixels are not the bytes of its size")]
+        Short,
+        /// The raster, or the size asked for, has no pixel.
+        #[error("the raster or the size asked for has no pixel")]
+        Empty,
+    }
 }
 
 /// `raster` resized to `width` by `height` in premultiplied linear light,

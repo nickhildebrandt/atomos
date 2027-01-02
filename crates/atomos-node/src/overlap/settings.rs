@@ -51,62 +51,64 @@ pub struct Settings {
     pub carried: Vec<(InterfaceName, Prefix)>,
 }
 
-/// Why a settings file is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line that holds a control character, which no setting has.
-    #[error("line {line}: a control character, which no setting has")]
-    Control {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A key the observer is never told.
-    #[error("line {line}: {key:?} is no setting of the observer's")]
-    Unknown {
-        /// Its number, from one.
-        line: usize,
-        /// The key.
-        key: String,
-    },
-    /// A way out or a tunnel whose name is no interface's, as the one
-    /// reader of a network card's name refuses it.
-    #[error("line {line}: {name:?} is no interface's name: {refused}")]
-    Unnamed {
-        /// Its number, from one.
-        line: usize,
-        /// What was said.
-        name: String,
-        /// Why it is none.
-        refused: atomos_interface_name::Error,
-    },
-    /// A prefix that is none, or not its network's.
-    #[error("line {line}: {prefix:?} is no network's prefix")]
-    Unprefixed {
-        /// Its number, from one.
-        line: usize,
-        /// What was said.
-        prefix: String,
-    },
-    /// A line with words after its last.
-    #[error("line {line}: {word:?} follows the line's last word")]
-    Trailing {
-        /// Its number, from one.
-        line: usize,
-        /// The first word too many.
-        word: String,
-    },
-    /// A way out, or a tunnel's prefix, said twice.
-    #[error("line {line}: {what} is said twice")]
-    Twice {
-        /// Its number, from one.
-        line: usize,
-        /// The way out, or the tunnel and its prefix.
-        what: String,
-    },
-    /// No way out, or nothing carried: the build writes the file only where
-    /// there are both.
-    #[error("no way out and no prefix carried are both named")]
-    Empty,
+atomos_error::error! {
+    /// Why a settings file is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line that holds a control character, which no setting has.
+        #[error("line {line}: a control character, which no setting has")]
+        Control {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A key the observer is never told.
+        #[error("line {line}: {key:?} is no setting of the observer's")]
+        Unknown {
+            /// Its number, from one.
+            line: usize,
+            /// The key.
+            key: String,
+        },
+        /// A way out or a tunnel whose name is no interface's, as the one
+        /// reader of a network card's name refuses it.
+        #[error("line {line}: {name:?} is no interface's name: {refused}")]
+        Unnamed {
+            /// Its number, from one.
+            line: usize,
+            /// What was said.
+            name: String,
+            /// Why it is none.
+            refused: atomos_interface_name::Error,
+        },
+        /// A prefix that is none, or not its network's.
+        #[error("line {line}: {prefix:?} is no network's prefix")]
+        Unprefixed {
+            /// Its number, from one.
+            line: usize,
+            /// What was said.
+            prefix: String,
+        },
+        /// A line with words after its last.
+        #[error("line {line}: {word:?} follows the line's last word")]
+        Trailing {
+            /// Its number, from one.
+            line: usize,
+            /// The first word too many.
+            word: String,
+        },
+        /// A way out, or a tunnel's prefix, said twice.
+        #[error("line {line}: {what} is said twice")]
+        Twice {
+            /// Its number, from one.
+            line: usize,
+            /// The way out, or the tunnel and its prefix.
+            what: String,
+        },
+        /// No way out, or nothing carried: the build writes the file only where
+        /// there are both.
+        #[error("no way out and no prefix carried are both named")]
+        Empty,
+    }
 }
 
 impl Settings {

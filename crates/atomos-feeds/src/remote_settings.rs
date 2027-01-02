@@ -226,56 +226,58 @@ impl Record {
     }
 }
 
-/// Why bytes are no changeset; a place is a JSON pointer (RFC 6901) into
-/// the changeset.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// More bytes than [`HEAVIEST`].
-    #[error("the changeset is {size} bytes, more than the {HEAVIEST} a changeset may be")]
-    Heavy {
-        /// How many bytes it is.
-        size: usize,
-    },
-    /// No JSON, or JSON of values the signed text cannot hold: a number
-    /// with a fraction, an integer beyond 2^53 - 1, a member named twice, a
-    /// nesting too deep.
-    #[error("the changeset is no JSON of exact values")]
-    Json(#[source] canonical::Error),
-    /// A member it reads is missing, or not of its kind.
-    #[error("the changeset's {pointer} is not {what}")]
-    Member {
-        /// Where, a JSON pointer.
-        pointer: String,
-        /// What it must be.
-        what: &'static str,
-    },
-    /// A record deleted: a tombstone, which only a changeset read against
-    /// another holds.
-    #[error(
-        "the changeset's record {pointer} is deleted: a changeset read whole holds no \
-         tombstone"
-    )]
-    Deleted {
-        /// Where, a JSON pointer.
-        pointer: String,
-    },
-    /// More signatures of the mode Firefox verifies than [`SIGNATURES`].
-    #[error(
-        "the changeset names {count} signatures of the mode p384ecdsa, more than the \
-         {SIGNATURES} a changeset may name"
-    )]
-    Signatures {
-        /// How many it names.
-        count: usize,
-    },
-    /// Two records of one id.
-    #[error("the changeset holds two records of the id {id:?}, the second at {pointer}")]
-    Twice {
-        /// The id.
-        id: String,
-        /// Where the second is, a JSON pointer.
-        pointer: String,
-    },
+atomos_error::error! {
+    /// Why bytes are no changeset; a place is a JSON pointer (RFC 6901) into
+    /// the changeset.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// More bytes than [`HEAVIEST`].
+        #[error("the changeset is {size} bytes, more than the {HEAVIEST} a changeset may be")]
+        Heavy {
+            /// How many bytes it is.
+            size: usize,
+        },
+        /// No JSON, or JSON of values the signed text cannot hold: a number
+        /// with a fraction, an integer beyond 2^53 - 1, a member named twice, a
+        /// nesting too deep.
+        #[error("the changeset is no JSON of exact values")]
+        Json(#[source] canonical::Error),
+        /// A member it reads is missing, or not of its kind.
+        #[error("the changeset's {pointer} is not {what}")]
+        Member {
+            /// Where, a JSON pointer.
+            pointer: String,
+            /// What it must be.
+            what: &'static str,
+        },
+        /// A record deleted: a tombstone, which only a changeset read against
+        /// another holds.
+        #[error(
+            "the changeset's record {pointer} is deleted: a changeset read whole holds no \
+             tombstone"
+        )]
+        Deleted {
+            /// Where, a JSON pointer.
+            pointer: String,
+        },
+        /// More signatures of the mode Firefox verifies than [`SIGNATURES`].
+        #[error(
+            "the changeset names {count} signatures of the mode p384ecdsa, more than the \
+             {SIGNATURES} a changeset may name"
+        )]
+        Signatures {
+            /// How many it names.
+            count: usize,
+        },
+        /// Two records of one id.
+        #[error("the changeset holds two records of the id {id:?}, the second at {pointer}")]
+        Twice {
+            /// The id.
+            id: String,
+            /// Where the second is, a JSON pointer.
+            pointer: String,
+        },
+    }
 }
 
 /// `bytes` read as a changeset, whole.
@@ -454,47 +456,49 @@ pub struct Verified {
     x5u: String,
 }
 
-/// Why a changeset is not taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Untaken {
-    /// The text the signatures are over is not written: no changeset
-    /// [`read`] holds a value without a canonical text.
-    #[error("the text the changeset's signatures are over is not written")]
-    Unwritten(#[source] canonical::Error),
-    /// No signature Firefox would try.
-    #[error("the changeset holds no signature of the mode p384ecdsa, the one Firefox verifies")]
-    NoSignature,
-    /// No signature verifies: each tried, with why.
-    #[error("no signature of the changeset is Mozilla's over the {collection} collection: {tried}")]
-    Unsigned {
-        /// The collection asked, `<bucket>/<name>`.
-        collection: String,
-        /// Each signature tried, with why it was not taken.
-        tried: Tried,
-    },
-    /// Older than the changeset held.
-    #[error(
-        "the changeset is of {moment} ms since 1970, older than the {held} of the changeset \
-         held: a copy served late or replayed, which would take back what Mozilla published"
-    )]
-    Older {
-        /// Its moment, in milliseconds since 1970.
-        moment: u64,
-        /// The held changeset's.
-        held: u64,
-    },
-    /// Of a moment more than [`SKEW`] past this machine's clock.
-    #[error(
-        "the changeset is of {moment} ms since 1970, more than an hour past this machine's \
-         clock at {now}: a moment yet to come dates nothing (decision 0147), so this \
-         machine's clock or Mozilla's is wrong"
-    )]
-    Future {
-        /// Its moment, in milliseconds since 1970.
-        moment: u64,
-        /// This machine's clock, in milliseconds since 1970.
-        now: u64,
-    },
+atomos_error::error! {
+    /// Why a changeset is not taken.
+    #[derive(Debug)]
+    pub enum Untaken {
+        /// The text the signatures are over is not written: no changeset
+        /// [`read`] holds a value without a canonical text.
+        #[error("the text the changeset's signatures are over is not written")]
+        Unwritten(#[source] canonical::Error),
+        /// No signature Firefox would try.
+        #[error("the changeset holds no signature of the mode p384ecdsa, the one Firefox verifies")]
+        NoSignature,
+        /// No signature verifies: each tried, with why.
+        #[error("no signature of the changeset is Mozilla's over the {collection} collection: {tried}")]
+        Unsigned {
+            /// The collection asked, `<bucket>/<name>`.
+            collection: String,
+            /// Each signature tried, with why it was not taken.
+            tried: Tried,
+        },
+        /// Older than the changeset held.
+        #[error(
+            "the changeset is of {moment} ms since 1970, older than the {held} of the changeset \
+             held: a copy served late or replayed, which would take back what Mozilla published"
+        )]
+        Older {
+            /// Its moment, in milliseconds since 1970.
+            moment: u64,
+            /// The held changeset's.
+            held: u64,
+        },
+        /// Of a moment more than [`SKEW`] past this machine's clock.
+        #[error(
+            "the changeset is of {moment} ms since 1970, more than an hour past this machine's \
+             clock at {now}: a moment yet to come dates nothing (decision 0147), so this \
+             machine's clock or Mozilla's is wrong"
+        )]
+        Future {
+            /// Its moment, in milliseconds since 1970.
+            moment: u64,
+            /// This machine's clock, in milliseconds since 1970.
+            now: u64,
+        },
+    }
 }
 
 /// Each signature tried, by its chain's URL, and why it was not taken.
@@ -603,41 +607,43 @@ fn milliseconds(moment: SystemTime) -> u64 {
         })
 }
 
-/// Why an attachment is not the one its signed record names.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unmatched {
-    /// No record of the id.
-    #[error("the changeset holds no record of the id {id:?}")]
-    NoRecord {
-        /// The id asked.
-        id: String,
-    },
-    /// The record names no attachment.
-    #[error("the record {id:?} names no attachment")]
-    NoAttachment {
-        /// The record's id.
-        id: String,
-    },
-    /// Another size than the record's.
-    #[error(
-        "the attachment of the record {id:?} is {found} bytes, not the {named} its record names"
-    )]
-    Size {
-        /// The record's id.
-        id: String,
-        /// The size the record names.
-        named: u64,
-        /// The size of the bytes.
-        found: u64,
-    },
-    /// Another SHA-256 than the record's.
-    #[error(
-        "the attachment of the record {id:?} is not the file its record names: its SHA-256 differs"
-    )]
-    Digest {
-        /// The record's id.
-        id: String,
-    },
+atomos_error::error! {
+    /// Why an attachment is not the one its signed record names.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unmatched {
+        /// No record of the id.
+        #[error("the changeset holds no record of the id {id:?}")]
+        NoRecord {
+            /// The id asked.
+            id: String,
+        },
+        /// The record names no attachment.
+        #[error("the record {id:?} names no attachment")]
+        NoAttachment {
+            /// The record's id.
+            id: String,
+        },
+        /// Another size than the record's.
+        #[error(
+            "the attachment of the record {id:?} is {found} bytes, not the {named} its record names"
+        )]
+        Size {
+            /// The record's id.
+            id: String,
+            /// The size the record names.
+            named: u64,
+            /// The size of the bytes.
+            found: u64,
+        },
+        /// Another SHA-256 than the record's.
+        #[error(
+            "the attachment of the record {id:?} is not the file its record names: its SHA-256 differs"
+        )]
+        Digest {
+            /// The record's id.
+            id: String,
+        },
+    }
 }
 
 impl Verified {

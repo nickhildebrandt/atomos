@@ -81,7 +81,6 @@ atomos-syscall-process = { workspace = true }
 # What a version is written as (`20261209t0130z`): an image admitted says
 # one in its signed os-release (roadmap M8.51).
 atomos-update-interface = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The mark of the SSH host key to be made, as PID 1 reads it on the ESP

@@ -49,23 +49,25 @@ pub struct Assessment {
     pub primary: bool,
 }
 
-/// Why a feed does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is not a feed of version 2.0's shape.
-    #[error("NVD's feed does not read: {why}")]
-    Unread {
-        /// What the reader said.
-        why: String,
-    },
-    /// A base score outside CVSS's nought to ten.
-    #[error("NVD's feed scores {id} {score}, outside CVSS's 0.0 to 10.0")]
-    Score {
-        /// The CVE.
-        id: String,
-        /// The score it says.
-        score: String,
-    },
+atomos_error::error! {
+    /// Why a feed does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is not a feed of version 2.0's shape.
+        #[error("NVD's feed does not read: {why}")]
+        Unread {
+            /// What the reader said.
+            why: String,
+        },
+        /// A base score outside CVSS's nought to ten.
+        #[error("NVD's feed scores {id} {score}, outside CVSS's 0.0 to 10.0")]
+        Score {
+            /// The CVE.
+            id: String,
+            /// The score it says.
+            score: String,
+        },
+    }
 }
 
 #[derive(Deserialize)]

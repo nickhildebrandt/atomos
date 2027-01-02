@@ -91,15 +91,17 @@ impl Packet<'_> {
     }
 }
 
-/// Why bytes are no IPv6 packet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer bytes than the fixed header.
-    #[error("{0} bytes are shorter than IPv6's header of 40")]
-    Short(usize),
-    /// Another version than 6.
-    #[error("an IP packet of version {0}, not 6")]
-    Version(u8),
+atomos_error::error! {
+    /// Why bytes are no IPv6 packet.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer bytes than the fixed header.
+        #[error("{0} bytes are shorter than IPv6's header of 40")]
+        Short(usize),
+        /// Another version than 6.
+        #[error("an IP packet of version {0}, not 6")]
+        Version(u8),
+    }
 }
 
 /// The IPv6 packet `bytes` begin with.
@@ -226,21 +228,23 @@ pub struct Fragment {
     pub identification: u32,
 }
 
-/// Why bytes hold no extension header: beside the packet's [`Error`], the
-/// condition of a header that follows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum NoExtension {
-    /// A next header that names no extension header [`extension`] reads.
-    #[error("next header {0} names no extension header")]
-    Kind(u8),
-    /// Fewer bytes than the header's length byte or than its length.
-    #[error("{length} bytes are shorter than the extension header of next header {kind}")]
-    Short {
-        /// The header's kind.
-        kind: u8,
-        /// How many bytes there were.
-        length: usize,
-    },
+atomos_error::error! {
+    /// Why bytes hold no extension header: beside the packet's [`Error`], the
+    /// condition of a header that follows it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum NoExtension {
+        /// A next header that names no extension header [`extension`] reads.
+        #[error("next header {0} names no extension header")]
+        Kind(u8),
+        /// Fewer bytes than the header's length byte or than its length.
+        #[error("{length} bytes are shorter than the extension header of next header {kind}")]
+        Short {
+            /// The header's kind.
+            kind: u8,
+            /// How many bytes there were.
+            length: usize,
+        },
+    }
 }
 
 /// The extension header of kind `kind` -- the next header that named it --

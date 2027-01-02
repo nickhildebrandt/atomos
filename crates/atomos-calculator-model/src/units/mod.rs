@@ -46,18 +46,20 @@ pub const SYMBOLS_CONTEXT: &str = "unit-symbols";
 /// The table, built at its first use.
 static CATEGORIES: LazyLock<Vec<Category>> = LazyLock::new(table::categories);
 
-/// A conversion that cannot be made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No category defines a unit of this symbol.
-    #[error("no unit is written {symbol}")]
-    UnknownUnit {
-        /// The symbol as written.
-        symbol: String,
-    },
-    /// Both units are defined, but in no category together.
-    #[error("the units are of different categories")]
-    Incompatible,
+atomos_error::error! {
+    /// A conversion that cannot be made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No category defines a unit of this symbol.
+        #[error("no unit is written {symbol}")]
+        UnknownUnit {
+            /// The symbol as written.
+            symbol: String,
+        },
+        /// Both units are defined, but in no category together.
+        #[error("the units are of different categories")]
+        Incompatible,
+    }
 }
 
 /// A category of units: what the converter offers to choose from, and the

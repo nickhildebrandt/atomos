@@ -141,19 +141,21 @@ enum Answer {
 /// A step that failed, and its error.
 type Failed = (&'static str, Errno);
 
-/// Why the act did not hold as asked.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error(
-        "write-xor-execute <way>... [open:<way>]..., or write-xor-execute control <way>..., \
+atomos_error::error! {
+    /// Why the act did not hold as asked.
+    #[derive(Debug)]
+    enum Error {
+        #[error(
+            "write-xor-execute <way>... [open:<way>]..., or write-xor-execute control <way>..., \
          each way once, of segment, shared-memory, temporary, var-temporary, state, runtime, \
          memory-file"
-    )]
-    Usage,
-    #[error("not as named: {0}")]
-    Unheld(String),
-    #[error("what was found could not be written")]
-    Unwritten(#[source] std::io::Error),
+        )]
+        Usage,
+        #[error("not as named: {0}")]
+        Unheld(String),
+        #[error("what was found could not be written")]
+        Unwritten(#[source] std::io::Error),
+    }
 }
 
 /// `write-xor-execute ...`, run: each way's answer written to `out` -- the

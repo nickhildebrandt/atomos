@@ -117,123 +117,125 @@ impl Packing {
     }
 }
 
-/// Why a file could not be laid or read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A place of the store could not be read or written.
-    #[error("{doing} {}", path.display())]
-    File {
-        /// What was being done.
-        doing: &'static str,
-        /// The place.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Its origin, or its archive's, could not be had, or answered
-    /// another file: the source's outage or change, never the tree's --
-    /// the store holds what it was given before, so only a file it lacks
-    /// reaches the source.
-    #[error(
-        "{name}: its publisher's server, at {url}, did not give the file pinned -- the source's outage, not the tree's"
-    )]
-    Fetched {
-        /// What it is.
-        name: String,
-        /// The URL.
-        url: String,
-        /// Why, as the scheduler says it.
-        #[source]
-        source: atomos_oci::fetch::Error,
-    },
-    /// The archive at its origin does not read, or lacks it.
-    #[error("{name}: {url}, {member}: {why}")]
-    Archive {
-        /// What it is.
-        name: String,
-        /// The archive's URL.
-        url: String,
-        /// The member asked for.
-        member: String,
-        /// Why.
-        why: String,
-    },
-    /// What was had, or what lies in its place, is not the pinned file.
-    #[error(
-        "{name}: {size} bytes of SHA-256 {found}, where its pin is {expected_size} bytes of {expected}"
-    )]
-    Mismatch {
-        /// What it is.
-        name: String,
-        /// How many bytes were had.
-        size: u64,
-        /// Their digest.
-        found: String,
-        /// The pinned size.
-        expected_size: u64,
-        /// The pinned digest.
-        expected: String,
-    },
-    /// A file a test reads is not in the laid store: the preparation did
-    /// not lay it.
-    #[error("{name} is not laid in {}: `{LAY}` lays the corpora there", store.display())]
-    Unlaid {
-        /// What it is.
-        name: String,
-        /// The store.
-        store: PathBuf,
-    },
-    /// No laid store is named to the test.
-    #[error(
-        "{variable} names no laid store: `{LAY}` lays the corpora and says their place, which {variable} is set to",
-        variable = atomos_suites::VARIABLE
-    )]
-    Unnamed,
-    /// No collection of that name is pinned.
-    #[error("no collection named {0} is pinned in atomos-suites' table")]
-    Unpinned(String),
-    /// The table of collections could not be read.
-    #[error("the table of collections could not be read")]
-    Table(#[source] atomos_suites::Error),
-    /// A file in its place is not the pinned one: damaged where it lies.
-    /// The lay passes over a file of the right size, so the damaged one
-    /// goes by hand, and the lay lays it again (detect and warn, never
-    /// repair).
-    #[error(
-        "{} holds {size} bytes of SHA-256 {found}, where {name} is pinned at {expected_size} bytes of {expected}; remove it, and `{LAY}` lays it again",
-        place.display()
-    )]
-    Damaged {
-        /// What it is.
-        name: String,
-        /// Its place.
-        place: PathBuf,
-        /// The bytes there.
-        size: u64,
-        /// Their digest.
-        found: String,
-        /// The pinned size.
-        expected_size: u64,
-        /// The pinned digest.
-        expected: String,
-    },
-    /// The lay did not end within its bound: where it stood.
-    #[error(
-        "the corpora were not laid within their bound: {0}; laid again, the lay goes on where it stopped"
-    )]
-    Overran(Progress),
-    /// A file taken from elsewhere is none of the pins: its SHA-256 and
-    /// size are no pin's.
-    #[error("{} holds {size} bytes of SHA-256 {found}, which nothing is pinned at", path.display())]
-    Untaken {
-        /// The file.
-        path: PathBuf,
-        /// Its bytes.
-        size: u64,
-        /// Their digest.
-        found: String,
-    },
+atomos_error::error! {
+    /// Why a file could not be laid or read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A place of the store could not be read or written.
+        #[error("{doing} {}", path.display())]
+        File {
+            /// What was being done.
+            doing: &'static str,
+            /// The place.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Its origin, or its archive's, could not be had, or answered
+        /// another file: the source's outage or change, never the tree's --
+        /// the store holds what it was given before, so only a file it lacks
+        /// reaches the source.
+        #[error(
+            "{name}: its publisher's server, at {url}, did not give the file pinned -- the source's outage, not the tree's"
+        )]
+        Fetched {
+            /// What it is.
+            name: String,
+            /// The URL.
+            url: String,
+            /// Why, as the scheduler says it.
+            #[source]
+            source: atomos_oci::fetch::Error,
+        },
+        /// The archive at its origin does not read, or lacks it.
+        #[error("{name}: {url}, {member}: {why}")]
+        Archive {
+            /// What it is.
+            name: String,
+            /// The archive's URL.
+            url: String,
+            /// The member asked for.
+            member: String,
+            /// Why.
+            why: String,
+        },
+        /// What was had, or what lies in its place, is not the pinned file.
+        #[error(
+            "{name}: {size} bytes of SHA-256 {found}, where its pin is {expected_size} bytes of {expected}"
+        )]
+        Mismatch {
+            /// What it is.
+            name: String,
+            /// How many bytes were had.
+            size: u64,
+            /// Their digest.
+            found: String,
+            /// The pinned size.
+            expected_size: u64,
+            /// The pinned digest.
+            expected: String,
+        },
+        /// A file a test reads is not in the laid store: the preparation did
+        /// not lay it.
+        #[error("{name} is not laid in {}: `{LAY}` lays the corpora there", store.display())]
+        Unlaid {
+            /// What it is.
+            name: String,
+            /// The store.
+            store: PathBuf,
+        },
+        /// No laid store is named to the test.
+        #[error(
+            "{variable} names no laid store: `{LAY}` lays the corpora and says their place, which {variable} is set to",
+            variable = atomos_suites::VARIABLE
+        )]
+        Unnamed,
+        /// No collection of that name is pinned.
+        #[error("no collection named {0} is pinned in atomos-suites' table")]
+        Unpinned(String),
+        /// The table of collections could not be read.
+        #[error("the table of collections could not be read")]
+        Table(#[source] atomos_suites::Error),
+        /// A file in its place is not the pinned one: damaged where it lies.
+        /// The lay passes over a file of the right size, so the damaged one
+        /// goes by hand, and the lay lays it again (detect and warn, never
+        /// repair).
+        #[error(
+            "{} holds {size} bytes of SHA-256 {found}, where {name} is pinned at {expected_size} bytes of {expected}; remove it, and `{LAY}` lays it again",
+            place.display()
+        )]
+        Damaged {
+            /// What it is.
+            name: String,
+            /// Its place.
+            place: PathBuf,
+            /// The bytes there.
+            size: u64,
+            /// Their digest.
+            found: String,
+            /// The pinned size.
+            expected_size: u64,
+            /// The pinned digest.
+            expected: String,
+        },
+        /// The lay did not end within its bound: where it stood.
+        #[error(
+            "the corpora were not laid within their bound: {0}; laid again, the lay goes on where it stopped"
+        )]
+        Overran(Progress),
+        /// A file taken from elsewhere is none of the pins: its SHA-256 and
+        /// size are no pin's.
+        #[error("{} holds {size} bytes of SHA-256 {found}, which nothing is pinned at", path.display())]
+        Untaken {
+            /// The file.
+            path: PathBuf,
+            /// Its bytes.
+            size: u64,
+            /// Their digest.
+            found: String,
+        },
+    }
 }
 
 /// The directory the corpora's files are kept in.

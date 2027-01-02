@@ -78,92 +78,98 @@ pub struct Signed {
     pub answer: PathBuf,
 }
 
-/// Why a request was not signed.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The path names no directory of a request beside which an answer can
-    /// be written: no name of its own (`.`, `..`, `/`), or the name of the
-    /// answer or of its part.
-    #[error(
-        "{} names no request by a name of its own, beside which its answer is written: name the request's directory as it lies in the directory that holds it",
-        path.display()
-    )]
-    Unnamed {
-        /// The path as given.
-        path: PathBuf,
-    },
-    /// An answer is already beside the request.
-    #[error(
-        "{} is there already: an answer is never written over, as it may be a signature not carried back yet; carry it back, or remove it to sign again",
-        path.display()
-    )]
-    Answered {
-        /// The answer there.
-        path: PathBuf,
-    },
-    /// A directory or file of the request, or the directory that holds
-    /// it, is another account's.
-    #[error(
-        "{} is the account {owner}'s: the command reads only what the account that runs it holds, which no other may write; copy the request into a directory of your own",
-        path.display()
-    )]
-    Others {
-        /// It.
-        path: PathBuf,
-        /// Its owner.
-        owner: u32,
-    },
-    /// A directory or file of the request, or the directory that holds
-    /// it, may be written by another account.
-    #[error(
-        "{} may be written by accounts other than its owner (its mode is {mode:04o}): the command reads nothing another account may have written; copy the request into a directory of your own",
-        path.display()
-    )]
-    Shared {
-        /// It.
-        path: PathBuf,
-        /// Its permission bits.
-        mode: u32,
-    },
-    /// Its build is no release of its commit, its claims not the ones its
-    /// statement records, or a file of it is out of its form.
-    #[error(transparent)]
-    Unreleased(#[from] Unreleased),
-    /// The run that tested it did not hold every claim [`LOCKED`] names.
-    #[error(
-        "the run that tested it held no passing claim {}: no version is signed whose desktop does not lock (the owner, D-20261229-1348-3)",
-        unheld.iter().map(|(id, verdict)| match verdict {
-            Some(verdict) => format!("{id} (answered {verdict})"),
-            None => format!("{id} (not answered)"),
-        }).collect::<Vec<_>>().join(", ")
-    )]
-    Unlocked {
-        /// Each claim it lacks, and the verdict it was given where it was
-        /// answered.
-        unheld: Vec<(String, Option<String>)>,
-    },
+atomos_error::error! {
+    /// Why a request was not signed.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The path names no directory of a request beside which an answer can
+        /// be written: no name of its own (`.`, `..`, `/`), or the name of the
+        /// answer or of its part.
+        #[error(
+            "{} names no request by a name of its own, beside which its answer is written: name the request's directory as it lies in the directory that holds it",
+            path.display()
+        )]
+        Unnamed {
+            /// The path as given.
+            path: PathBuf,
+        },
+        /// An answer is already beside the request.
+        #[error(
+            "{} is there already: an answer is never written over, as it may be a signature not carried back yet; carry it back, or remove it to sign again",
+            path.display()
+        )]
+        Answered {
+            /// The answer there.
+            path: PathBuf,
+        },
+        /// A directory or file of the request, or the directory that holds
+        /// it, is another account's.
+        #[error(
+            "{} is the account {owner}'s: the command reads only what the account that runs it holds, which no other may write; copy the request into a directory of your own",
+            path.display()
+        )]
+        Others {
+            /// It.
+            path: PathBuf,
+            /// Its owner.
+            owner: u32,
+        },
+        /// A directory or file of the request, or the directory that holds
+        /// it, may be written by another account.
+        #[error(
+            "{} may be written by accounts other than its owner (its mode is {mode:04o}): the command reads nothing another account may have written; copy the request into a directory of your own",
+            path.display()
+        )]
+        Shared {
+            /// It.
+            path: PathBuf,
+            /// Its permission bits.
+            mode: u32,
+        },
+        /// Its build is no release of its commit, its claims not the ones its
+        /// statement records, or a file of it is out of its form.
+        #[error(transparent)]
+        Unreleased(#[from] Unreleased),
+        /// The run that tested it did not hold every claim [`LOCKED`] names.
+        #[error(
+            "the run that tested it held no passing claim {}: no version is signed whose desktop does not lock (the owner, D-20261229-1348-3)",
+            unheld.iter().map(|(id, verdict)| match verdict {
+                Some(verdict) => format!("{id} (answered {verdict})"),
+                None => format!("{id} (not answered)"),
+            }).collect::<Vec<_>>().join(", ")
+        )]
+        Unlocked {
+            /// Each claim it lacks, and the verdict it was given where it was
+            /// answered.
+            unheld: Vec<(String, Option<String>)>,
+        },
+    }
 }
 
-/// Why a request that may be signed was not answered: nothing handed over.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// The key did not sign.
-    #[error(transparent)]
-    Unsigned(#[from] Unsigned),
-    /// The answer could not be written whole or moved into place.
-    #[error(transparent)]
-    Unwritten(#[from] Unwritten),
+atomos_error::error! {
+    /// Why a request that may be signed was not answered: nothing handed over.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// The key did not sign.
+        #[error(transparent)]
+        Unsigned(#[from] Unsigned),
+        /// The answer could not be written whole or moved into place.
+        #[error(transparent)]
+        Unwritten(#[from] Unwritten),
+    }
 }
 
-/// What could not be written: no answer then.
-#[derive(Debug, thiserror::Error)]
-#[error("{} could not be written", path.display())]
-pub struct Unwritten {
-    /// The file or directory.
-    pub path: PathBuf,
-    /// Why.
-    #[source]
-    pub source: std::io::Error,
+atomos_error::error! {
+    /// What could not be written: no answer then.
+    #[error("{} could not be written", path.display())]
+    #[derive(Debug)]
+    pub struct Unwritten {
+        /// The file or directory.
+        pub path: PathBuf,
+        /// Why.
+        #[source]
+        pub source: std::io::Error,
+    }
 }
 
 /// A request read and checked, which may be signed: the files the key

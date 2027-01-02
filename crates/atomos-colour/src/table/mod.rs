@@ -229,52 +229,54 @@ impl fmt::Display for Tag {
     }
 }
 
-/// Why a profile's tag table is refused: where, as a byte offset of the
-/// profile, and the tag's kind -- never a value read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Table {
-    /// The count at byte 128 names more tags than [`MOST_TAGS`].
-    #[error(
-        "the ICC profile's tag table, counted at byte {HEADER_BYTES}, names more than the \
-         {MOST_TAGS} tags a profile may"
-    )]
-    Count,
-    /// The table ends past the profile's bytes: the entry at `at` is cut
-    /// short.
-    #[error("the ICC profile's tag table is cut short at byte {at}")]
-    Cut {
-        /// Where the entry cut short begins.
-        at: usize,
-    },
-    /// The entry at `at` names a tag an entry before it named.
-    #[error("the ICC profile's tag table names the tag {tag} again at byte {at}")]
-    Repeated {
-        /// Where the entry begins.
-        at: usize,
-        /// The tag it names again.
-        tag: Tag,
-    },
-    /// The entry at `at` places its tag's data outside the profile's
-    /// bytes.
-    #[error("the ICC profile's tag {tag}, named at byte {at}, lies outside the profile")]
-    Outside {
-        /// Where the entry begins.
-        at: usize,
-        /// The tag it names.
-        tag: Tag,
-    },
-    /// The values the engine would build of the tags up to the entry at
-    /// `at` pass [`VALUES_PER_BYTE`] for each byte of the profile.
-    #[error(
-        "the ICC profile's tags, to the tag {tag} named at byte {at}, declare more values \
-         than the {VALUES_PER_BYTE} a byte of the profile may"
-    )]
-    Values {
-        /// Where the entry begins.
-        at: usize,
-        /// The tag it names.
-        tag: Tag,
-    },
+atomos_error::error! {
+    /// Why a profile's tag table is refused: where, as a byte offset of the
+    /// profile, and the tag's kind -- never a value read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Table {
+        /// The count at byte 128 names more tags than [`MOST_TAGS`].
+        #[error(
+            "the ICC profile's tag table, counted at byte {HEADER_BYTES}, names more than the \
+             {MOST_TAGS} tags a profile may"
+        )]
+        Count,
+        /// The table ends past the profile's bytes: the entry at `at` is cut
+        /// short.
+        #[error("the ICC profile's tag table is cut short at byte {at}")]
+        Cut {
+            /// Where the entry cut short begins.
+            at: usize,
+        },
+        /// The entry at `at` names a tag an entry before it named.
+        #[error("the ICC profile's tag table names the tag {tag} again at byte {at}")]
+        Repeated {
+            /// Where the entry begins.
+            at: usize,
+            /// The tag it names again.
+            tag: Tag,
+        },
+        /// The entry at `at` places its tag's data outside the profile's
+        /// bytes.
+        #[error("the ICC profile's tag {tag}, named at byte {at}, lies outside the profile")]
+        Outside {
+            /// Where the entry begins.
+            at: usize,
+            /// The tag it names.
+            tag: Tag,
+        },
+        /// The values the engine would build of the tags up to the entry at
+        /// `at` pass [`VALUES_PER_BYTE`] for each byte of the profile.
+        #[error(
+            "the ICC profile's tags, to the tag {tag} named at byte {at}, declare more values \
+             than the {VALUES_PER_BYTE} a byte of the profile may"
+        )]
+        Values {
+            /// Where the entry begins.
+            at: usize,
+            /// The tag it names.
+            tag: Tag,
+        },
+    }
 }
 
 /// `bytes`, a profile's, held to the table's bounds: nothing of a

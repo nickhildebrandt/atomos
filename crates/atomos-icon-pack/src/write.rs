@@ -12,61 +12,65 @@ use crate::model::{
 use crate::read::{CLOSE, CUBIC, LINE, MOVE, QUAD};
 use crate::{COLOUR, MAGIC, SYMBOLIC, varint};
 
-/// Why a pack could not be written: a value the reader would refuse.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// More icons than a pack holds.
-    #[error("{count} icons are more than a pack holds")]
-    Icons {
-        /// How many.
-        count: usize,
-    },
-    /// A name that is no icon's name.
-    #[error("`{name}` is no icon's name")]
-    Name {
-        /// It.
-        name: String,
-    },
-    /// An icon past one of its bounds: more layers, segments or pictures
-    /// than one holds, a side or a coordinate past its bound, a layer that
-    /// does not begin with a move, pictures not each larger than the one
-    /// before, or pixels other than a picture's size.
-    #[error("the icon `{name}` is past a bound of the pack: {what}")]
-    Icon {
-        /// Its name.
-        name: String,
-        /// What of it.
-        what: Past,
-    },
+atomos_error::error! {
+    /// Why a pack could not be written: a value the reader would refuse.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// More icons than a pack holds.
+        #[error("{count} icons are more than a pack holds")]
+        Icons {
+            /// How many.
+            count: usize,
+        },
+        /// A name that is no icon's name.
+        #[error("`{name}` is no icon's name")]
+        Name {
+            /// It.
+            name: String,
+        },
+        /// An icon past one of its bounds: more layers, segments or pictures
+        /// than one holds, a side or a coordinate past its bound, a layer that
+        /// does not begin with a move, pictures not each larger than the one
+        /// before, or pixels other than a picture's size.
+        #[error("the icon `{name}` is past a bound of the pack: {what}")]
+        Icon {
+            /// Its name.
+            name: String,
+            /// What of it.
+            what: Past,
+        },
+    }
 }
 
-/// What of an icon is past a bound the reader holds it to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Past {
-    /// More layers than an icon holds.
-    #[error("more layers than an icon holds")]
-    Layers,
-    /// More segments than a layer holds.
-    #[error("more segments than a layer holds")]
-    Segments,
-    /// A layer whose first segment is no move.
-    #[error("a layer that does not begin with a move")]
-    Unmoved,
-    /// A coordinate past its bound.
-    #[error("a coordinate past its bound")]
-    Coordinate,
-    /// No picture, or more than an icon holds.
-    #[error("no picture, or more than an icon holds")]
-    Pictures,
-    /// Pictures not each larger than the one before.
-    #[error("pictures not each larger than the one before")]
-    Unordered,
-    /// Pixels other than the picture's size.
-    #[error("pixels other than the picture's size")]
-    Pixels,
-    /// A side past its bound.
-    #[error("a side past its bound")]
-    Side,
+atomos_error::error! {
+    /// What of an icon is past a bound the reader holds it to.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Past {
+        /// More layers than an icon holds.
+        #[error("more layers than an icon holds")]
+        Layers,
+        /// More segments than a layer holds.
+        #[error("more segments than a layer holds")]
+        Segments,
+        /// A layer whose first segment is no move.
+        #[error("a layer that does not begin with a move")]
+        Unmoved,
+        /// A coordinate past its bound.
+        #[error("a coordinate past its bound")]
+        Coordinate,
+        /// No picture, or more than an icon holds.
+        #[error("no picture, or more than an icon holds")]
+        Pictures,
+        /// Pictures not each larger than the one before.
+        #[error("pictures not each larger than the one before")]
+        Unordered,
+        /// Pixels other than the picture's size.
+        #[error("pixels other than the picture's size")]
+        Pixels,
+        /// A side past its bound.
+        #[error("a side past its bound")]
+        Side,
+    }
 }
 
 /// `pack` written as the reader reads it.

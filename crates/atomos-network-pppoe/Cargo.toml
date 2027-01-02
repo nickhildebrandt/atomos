@@ -18,6 +18,7 @@ kind = "own"
 # The box a password is wiped in, and CHAP's MD5 (RFC 1994), which the
 # provider dictates (A-7, EX-5): the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # Whether an address the concentrator names can be one host's, by the one
 # vocabulary of an address's scope (decision 0364).
 atomos-ip-address = { workspace = true }
@@ -38,7 +39,6 @@ atomos-secret = { workspace = true }
 # wait spread by a number the client draws -- the network manager's own
 # serving crate, which links it already.
 atomos-serving = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The card the interoperability measurement drives the client over, its

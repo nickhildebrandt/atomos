@@ -130,30 +130,32 @@ pub fn read(bytes: &[u8]) -> Result<Object<'_>, Error> {
     Object::read_indirect(&mut reader, Origin::Detached).ok_or(Error::NoObject { offset })
 }
 
-/// Why bytes read on their own are no object, or no date.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No object of section 7.3 starts at byte `offset`, or the one that
-    /// starts there nests deeper than the default limits allow.
-    #[error(
-        "no object of ISO 32000-2 section 7.3 starts at byte {offset}, or it nests deeper than {} levels",
-        Limits::DEFAULT.nesting()
-    )]
-    NoObject {
-        /// Where the object was looked for, after white space and comments.
-        offset: usize,
-    },
-    /// A date string breaks section 7.9.4 at byte `offset`, where
-    /// `expected` should stand.
-    #[error(
-        "the date breaks ISO 32000-2 section 7.9.4 at byte {offset}, where {expected} should stand"
-    )]
-    Date {
-        /// The first byte that breaks the form.
-        offset: usize,
-        /// What the form wants there.
-        expected: &'static str,
-    },
+atomos_error::error! {
+    /// Why bytes read on their own are no object, or no date.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// No object of section 7.3 starts at byte `offset`, or the one that
+        /// starts there nests deeper than the default limits allow.
+        #[error(
+            "no object of ISO 32000-2 section 7.3 starts at byte {offset}, or it nests deeper than {} levels",
+            Limits::DEFAULT.nesting()
+        )]
+        NoObject {
+            /// Where the object was looked for, after white space and comments.
+            offset: usize,
+        },
+        /// A date string breaks section 7.9.4 at byte `offset`, where
+        /// `expected` should stand.
+        #[error(
+            "the date breaks ISO 32000-2 section 7.9.4 at byte {offset}, where {expected} should stand"
+        )]
+        Date {
+            /// The first byte that breaks the form.
+            offset: usize,
+            /// What the form wants there.
+            expected: &'static str,
+        },
+    }
 }
 
 /// An object of section 7.3.

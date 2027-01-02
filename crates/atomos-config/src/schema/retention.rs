@@ -835,10 +835,12 @@ pub struct Hold {
     closed: Option<i64>,
 }
 
-/// A hold asked for a kind that is not personal detail.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{} is {}, not personal detail: a hold freezes personal detail alone (decision 0160)", .0.word(), .0.class().word())]
-pub struct NotPersonalDetail(pub DataKind);
+atomos_error::error! {
+    /// A hold asked for a kind that is not personal detail.
+    #[error("{} is {}, not personal detail: a hold freezes personal detail alone (decision 0160)", .0.word(), .0.class().word())]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NotPersonalDetail(pub DataKind);
+}
 
 impl Hold {
     /// A hold for the incident `incident`, open, of `kinds` of `subjects`

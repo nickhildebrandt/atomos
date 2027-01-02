@@ -41,38 +41,40 @@ pub struct Compared {
     pub allowed: Vec<String>,
 }
 
-/// Why a question of a build could not be answered.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// Cargo could not be run.
-    #[error("cargo could not be run")]
-    Started(#[source] atomos_syscall_process::supervision::Error),
-    /// Cargo failed: its command and the last lines it said.
-    #[error("{command} failed: {said}")]
-    Failed {
-        /// The command, as a person types it.
-        command: String,
-        /// The last lines Cargo said, joined.
-        said: String,
-    },
-    /// `cargo metadata`'s answer is not in its form: the kind of the fault
-    /// and where it is, and never the text, which the error would say.
-    #[error("cargo metadata's answer is not in its form")]
-    Json(#[source] crate::json::Unparsed),
-    /// A file of the comparison's own could not be written: the file, and
-    /// why.
-    #[error("{} could not be written", .0.display())]
-    Written(std::path::PathBuf, #[source] std::io::Error),
-    /// The tree before the move, or after T alone, could not be written
-    /// where the two are built in turn.
-    #[error("a tree to be built in turn could not be written")]
-    Alone(#[source] super::tree::Error),
-    /// The tree after T alone, as built, could not be read back.
-    #[error("the tree after T alone could not be read back")]
-    Read(#[source] super::tree::Error),
-    /// The tree after T alone could not be laid out by rustfmt.
-    #[error("the tree after T alone could not be laid out")]
-    Formatted(#[source] Box<super::Error>),
+atomos_error::error! {
+    /// Why a question of a build could not be answered.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// Cargo could not be run.
+        #[error("cargo could not be run")]
+        Started(#[source] atomos_syscall_process::supervision::Error),
+        /// Cargo failed: its command and the last lines it said.
+        #[error("{command} failed: {said}")]
+        Failed {
+            /// The command, as a person types it.
+            command: String,
+            /// The last lines Cargo said, joined.
+            said: String,
+        },
+        /// `cargo metadata`'s answer is not in its form: the kind of the fault
+        /// and where it is, and never the text, which the error would say.
+        #[error("cargo metadata's answer is not in its form")]
+        Json(#[source] crate::json::Unparsed),
+        /// A file of the comparison's own could not be written: the file, and
+        /// why.
+        #[error("{} could not be written", .0.display())]
+        Written(std::path::PathBuf, #[source] std::io::Error),
+        /// The tree before the move, or after T alone, could not be written
+        /// where the two are built in turn.
+        #[error("a tree to be built in turn could not be written")]
+        Alone(#[source] super::tree::Error),
+        /// The tree after T alone, as built, could not be read back.
+        #[error("the tree after T alone could not be read back")]
+        Read(#[source] super::tree::Error),
+        /// The tree after T alone could not be laid out by rustfmt.
+        #[error("the tree after T alone could not be laid out")]
+        Formatted(#[source] Box<super::Error>),
+    }
 }
 
 /// The checks of `only` -- names of

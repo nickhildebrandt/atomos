@@ -336,19 +336,21 @@ pub struct Grown {
     pub machines: usize,
 }
 
-/// Why a project's file was not grown by [`desks_added`].
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum Ungrown {
-    /// The file does not read as a project's list of machines.
-    #[error("it does not read as a project's machines")]
-    Unread(#[from] atomos_yaml::Error),
-    /// Its `machines:` lists no entry [`DESK`].
-    #[error("its `machines:` lists no machine `{DESK}`")]
-    Undesked,
-    /// Its entry [`DESK`] is no item of a block list, `- name: desk` on
-    /// a line of its own.
-    #[error("its machine `{DESK}` is no item of a list written as a block, `- name: {DESK}`")]
-    Unblocked,
+atomos_error::error! {
+    /// Why a project's file was not grown by [`desks_added`].
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum Ungrown {
+        /// The file does not read as a project's list of machines.
+        #[error("it does not read as a project's machines")]
+        Unread(#[from] atomos_yaml::Error),
+        /// Its `machines:` lists no entry [`DESK`].
+        #[error("its `machines:` lists no machine `{DESK}`")]
+        Undesked,
+        /// Its entry [`DESK`] is no item of a block list, `- name: desk` on
+        /// a line of its own.
+        #[error("its machine `{DESK}` is no item of a list written as a block, `- name: {DESK}`")]
+        Unblocked,
+    }
 }
 
 /// A project's file, as far as [`desks_added`] reads it.

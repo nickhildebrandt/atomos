@@ -20,46 +20,48 @@
 
 use crate::squashfs::{Compressor, Decompressor, Uncompressed, Undecompressed};
 
-/// What is wrong with a metadata block that [`read`] was given.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The stream ends before the block's header.
-    #[error("metadata block at {at} has no header")]
-    Headless {
-        /// Where the block was to start.
-        at: usize,
-    },
-    /// The header declares an empty block.
-    #[error("metadata block at {at} declares a length of zero")]
-    Empty {
-        /// Where the block starts.
-        at: usize,
-    },
-    /// The header declares more than the stream holds.
-    #[error("metadata block at {at} declares {length} bytes it does not have")]
-    Short {
-        /// Where the block starts.
-        at: usize,
-        /// What its header declares.
-        length: usize,
-    },
-    /// The body does not decompress.
-    #[error("{why}")]
-    Undecompressed {
-        /// What the decompressor said.
-        why: Undecompressed,
-    },
-    /// The block is larger than the format allows.
-    #[error(
-        "metadata block at {at} decompresses to {length} bytes, past the {BLOCK_SIZE} the format \
-         allows"
-    )]
-    Overlong {
-        /// Where the block starts.
-        at: usize,
-        /// How long it is.
-        length: usize,
-    },
+atomos_error::error! {
+    /// What is wrong with a metadata block that [`read`] was given.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The stream ends before the block's header.
+        #[error("metadata block at {at} has no header")]
+        Headless {
+            /// Where the block was to start.
+            at: usize,
+        },
+        /// The header declares an empty block.
+        #[error("metadata block at {at} declares a length of zero")]
+        Empty {
+            /// Where the block starts.
+            at: usize,
+        },
+        /// The header declares more than the stream holds.
+        #[error("metadata block at {at} declares {length} bytes it does not have")]
+        Short {
+            /// Where the block starts.
+            at: usize,
+            /// What its header declares.
+            length: usize,
+        },
+        /// The body does not decompress.
+        #[error("{why}")]
+        Undecompressed {
+            /// What the decompressor said.
+            why: Undecompressed,
+        },
+        /// The block is larger than the format allows.
+        #[error(
+            "metadata block at {at} decompresses to {length} bytes, past the {BLOCK_SIZE} the format \
+             allows"
+        )]
+        Overlong {
+            /// Where the block starts.
+            at: usize,
+            /// How long it is.
+            length: usize,
+        },
+    }
 }
 
 /// The largest a metadata block is before compression. Fixed by the format.

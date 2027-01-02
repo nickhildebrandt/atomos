@@ -474,39 +474,41 @@ pub enum Constant {
     NoPicture,
 }
 
-/// What is wrong with a declaration: found by [`Definition::faults`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unsound {
-    /// The name is no word of lower-case letters, digits and `_`, starting
-    /// with a letter.
-    #[error("its name is no word of lower-case letters, digits and underscores")]
-    Name,
-    /// The summary is empty or longer than one line.
-    #[error("its summary is no one line")]
-    Summary,
-    /// A bound is wrong: a minimum above its maximum, a text or list over
-    /// the file's bound, a float bound not finite.
-    #[error("its bounds hold no value or pass the file's")]
-    Bounds,
-    /// A choice is not a word, or two are the same.
-    #[error("its choices are no list of distinct words")]
-    Choices,
-    /// A record's field is not a word, is named twice, or is a record, a
-    /// list or a picture.
-    #[error("its record's fields are no list of distinct words of plain kinds")]
-    Fields,
-    /// The standard or initial value is not of its kind or outside its
-    /// bounds.
-    #[error("its {0} is not a value of its kind")]
-    Value(&'static str),
-    /// A reason, a sentence of a stay or of `command_only`, the admitting
-    /// decision, or a part of a person's setting's admission is empty.
-    #[error("its {0} is empty")]
-    Empty(&'static str),
-    /// A setting a program executes is declared to travel, or a reason of
-    /// staying does not match what it is.
-    #[error("it travels where it may not, or stays for a reason it does not have")]
-    Travels,
+atomos_error::error! {
+    /// What is wrong with a declaration: found by [`Definition::faults`].
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unsound {
+        /// The name is no word of lower-case letters, digits and `_`, starting
+        /// with a letter.
+        #[error("its name is no word of lower-case letters, digits and underscores")]
+        Name,
+        /// The summary is empty or longer than one line.
+        #[error("its summary is no one line")]
+        Summary,
+        /// A bound is wrong: a minimum above its maximum, a text or list over
+        /// the file's bound, a float bound not finite.
+        #[error("its bounds hold no value or pass the file's")]
+        Bounds,
+        /// A choice is not a word, or two are the same.
+        #[error("its choices are no list of distinct words")]
+        Choices,
+        /// A record's field is not a word, is named twice, or is a record, a
+        /// list or a picture.
+        #[error("its record's fields are no list of distinct words of plain kinds")]
+        Fields,
+        /// The standard or initial value is not of its kind or outside its
+        /// bounds.
+        #[error("its {0} is not a value of its kind")]
+        Value(&'static str),
+        /// A reason, a sentence of a stay or of `command_only`, the admitting
+        /// decision, or a part of a person's setting's admission is empty.
+        #[error("its {0} is empty")]
+        Empty(&'static str),
+        /// A setting a program executes is declared to travel, or a reason of
+        /// staying does not match what it is.
+        #[error("it travels where it may not, or stays for a reason it does not have")]
+        Travels,
+    }
 }
 
 impl Definition {

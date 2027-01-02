@@ -47,78 +47,82 @@ use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
 
-/// A helper that could not be started, waited for or ended.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The program's path is not absolute.
-    #[error(
-        "the helper {path:?} is no absolute path: a helper is a file of the image, never looked for"
-    )]
-    Relative {
-        /// The path.
-        path: String,
-    },
-    /// A path, an argument or a variable holds a NUL, which no C string
-    /// can.
-    #[error("an argument or a variable of the helper {path:?} holds a NUL")]
-    Nul {
-        /// The program's path.
-        path: String,
-    },
-    /// The helper could not be started.
-    #[error("the helper {path:?} could not be started")]
-    Start {
-        /// The program's path.
-        path: String,
-        /// Why.
-        #[source]
-        source: Errno,
-    },
-    /// The helper's descriptors could not be copied for the thread that
-    /// starts it.
-    #[error("the helper's descriptors could not be copied")]
-    Copied(#[source] std::io::Error),
-    /// The thread helpers are started from could not be made.
-    #[error("the thread helpers are started from could not be made")]
-    Thread(#[source] std::io::Error),
-    /// The thread helpers are started from is gone.
-    #[error("the thread helpers are started from is gone")]
-    Gone,
-    /// The helper could not be waited for.
-    #[error("the helper could not be waited for")]
-    Wait(#[source] Errno),
-    /// The helper could not be ended.
-    #[error("the helper could not be ended")]
-    End(#[source] Errno),
+atomos_error::error! {
+    /// A helper that could not be started, waited for or ended.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The program's path is not absolute.
+        #[error(
+            "the helper {path:?} is no absolute path: a helper is a file of the image, never looked for"
+        )]
+        Relative {
+            /// The path.
+            path: String,
+        },
+        /// A path, an argument or a variable holds a NUL, which no C string
+        /// can.
+        #[error("an argument or a variable of the helper {path:?} holds a NUL")]
+        Nul {
+            /// The program's path.
+            path: String,
+        },
+        /// The helper could not be started.
+        #[error("the helper {path:?} could not be started")]
+        Start {
+            /// The program's path.
+            path: String,
+            /// Why.
+            #[source]
+            source: Errno,
+        },
+        /// The helper's descriptors could not be copied for the thread that
+        /// starts it.
+        #[error("the helper's descriptors could not be copied")]
+        Copied(#[source] std::io::Error),
+        /// The thread helpers are started from could not be made.
+        #[error("the thread helpers are started from could not be made")]
+        Thread(#[source] std::io::Error),
+        /// The thread helpers are started from is gone.
+        #[error("the thread helpers are started from is gone")]
+        Gone,
+        /// The helper could not be waited for.
+        #[error("the helper could not be waited for")]
+        Wait(#[source] Errno),
+        /// The helper could not be ended.
+        #[error("the helper could not be ended")]
+        End(#[source] Errno),
+    }
 }
 
-/// A file a parent was to hand its helper that it did not: refused before
-/// anything is started.
-#[derive(Debug, thiserror::Error)]
-pub enum Input {
-    /// The file could not be opened, or its status read.
-    #[error("the file {path:?} could not be opened")]
-    Open {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is no regular file: a folder, a device, a pipe.
-    #[error("the file {path:?} is no regular file")]
-    Special {
-        /// The file.
-        path: PathBuf,
-    },
-    /// The file is longer than the helper reads.
-    #[error("the file {path:?} is {bytes} bytes long, more than the helper reads")]
-    TooLarge {
-        /// The file.
-        path: PathBuf,
-        /// Its length.
-        bytes: u64,
-    },
+atomos_error::error! {
+    /// A file a parent was to hand its helper that it did not: refused before
+    /// anything is started.
+    #[derive(Debug)]
+    pub enum Input {
+        /// The file could not be opened, or its status read.
+        #[error("the file {path:?} could not be opened")]
+        Open {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file is no regular file: a folder, a device, a pipe.
+        #[error("the file {path:?} is no regular file")]
+        Special {
+            /// The file.
+            path: PathBuf,
+        },
+        /// The file is longer than the helper reads.
+        #[error("the file {path:?} is {bytes} bytes long, more than the helper reads")]
+        TooLarge {
+            /// The file.
+            path: PathBuf,
+            /// Its length.
+            bytes: u64,
+        },
+    }
 }
 
 /// The file at `path` opened to be handed to a helper that reads no more

@@ -68,14 +68,16 @@ impl std::fmt::Display for Component {
     }
 }
 
-/// A key of an identity that OpenSSL would not make of its seed.
-#[derive(Debug, thiserror::Error)]
-#[error("the {component} could not be made from the seed: {why}")]
-pub struct Unmade {
-    /// Which key.
-    pub component: Component,
-    /// What OpenSSL said.
-    pub why: crate::Refused,
+atomos_error::error! {
+    /// A key of an identity that OpenSSL would not make of its seed.
+    #[error("the {component} could not be made from the seed: {why}")]
+    #[derive(Debug)]
+    pub struct Unmade {
+        /// Which key.
+        pub component: Component,
+        /// What OpenSSL said.
+        pub why: crate::Refused,
+    }
 }
 
 /// Every private key one seed makes. Printed as its name alone.

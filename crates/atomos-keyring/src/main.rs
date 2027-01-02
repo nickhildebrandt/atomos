@@ -149,67 +149,69 @@ type Wrapped<'a> = &'a dyn Fn() -> wrapped::Kept;
 const NO_KEYBOARD: &str = "the unit names no keyboard layout the passphrase is typed in \
                            (`--keyboard <layout>` before the way)";
 
-/// Why the vault did not open.
-#[derive(Debug, thiserror::Error)]
-enum Failure {
-    /// The keyring's configuration cannot be read, or is not its.
-    #[error(transparent)]
-    Configuration(#[from] configuration::Error),
-    /// The image carries no vault, or one that cannot be read.
-    #[error("the vault at {VAULT} cannot be read")]
-    Unreadable(#[source] std::io::Error),
-    /// The hypervisor's credential gave no passphrase.
-    #[error(transparent)]
-    Credential(#[from] hypervisor::Missing),
-    /// The password agents could not be asked.
-    #[error("the passphrase could not be asked for")]
-    Asking(#[source] std::io::Error),
-    /// The TPM opened no unlock key: nothing else opens a vault the TPM
-    /// opens (Q-484).
-    #[error(
-        "the TPM opened no unlock key of the vault at this start, and a vault the TPM opens is \
+atomos_error::error! {
+    /// Why the vault did not open.
+    #[derive(Debug)]
+    enum Failure {
+        /// The keyring's configuration cannot be read, or is not its.
+        #[error(transparent)]
+        Configuration(#[from] configuration::Error),
+        /// The image carries no vault, or one that cannot be read.
+        #[error("the vault at {VAULT} cannot be read")]
+        Unreadable(#[source] std::io::Error),
+        /// The hypervisor's credential gave no passphrase.
+        #[error(transparent)]
+        Credential(#[from] hypervisor::Missing),
+        /// The password agents could not be asked.
+        #[error("the passphrase could not be asked for")]
+        Asking(#[source] std::io::Error),
+        /// The TPM opened no unlock key: nothing else opens a vault the TPM
+        /// opens (Q-484).
+        #[error(
+            "the TPM opened no unlock key of the vault at this start, and a vault the TPM opens is \
          never asked for on the machine (Q-484): recover it through atomos Setup (M8.24)"
-    )]
-    Unsealed(#[source] sealed::Unopened),
-    /// Asking was given up: nobody will type it.
-    #[error("asking for the passphrase was given up, and nothing opens the vault without it")]
-    Withdrawn,
-    /// The vault refused.
-    #[error("the vault does not open")]
-    Vault(#[from] atomos_vault::Error),
-    /// The kernel made no timer for the watch over what the keyring issued.
-    #[error("the watch over the certificates the keyring issues has no timer")]
-    Watch(#[source] atomos_event_loop::Error),
-    /// The table of NetworkManager's secrets cannot be read.
-    #[error("the table at {TABLE} cannot be read")]
-    Table(#[source] std::io::Error),
-    /// Nor read as one.
-    #[error(transparent)]
-    Malformed(#[from] secrets::Malformed),
-    /// It names an entry the vault does not hold, which the build checked.
-    #[error("the table at {TABLE} names {0}, which the vault does not hold")]
-    NotHeld(String),
-    /// The device vault did not open, or could not be made.
-    #[error(transparent)]
-    DeviceVault(#[from] device_vault::Failure),
-    /// A table of credentials cannot be read.
-    #[error("the tables at {TABLES} cannot be read")]
-    Tables(#[source] std::io::Error),
-    /// Nor read as one.
-    #[error("a table at {TABLES}")]
-    Credentials(#[from] credentials::Malformed),
-    /// A socket could not be made.
-    #[error("the socket at {} cannot be made", .0.display())]
-    Socket(PathBuf, #[source] std::io::Error),
-    /// The mark of the machine's measured state could not be left.
-    #[error("the mark at {} cannot be left", .0.display())]
-    Mark(PathBuf, #[source] std::io::Error),
-    /// The early key was not derived.
-    #[error(transparent)]
-    Early(#[from] early::Unopened),
-    /// Nor held while it is given.
-    #[error("the early key could not be given")]
-    Giving(#[source] std::io::Error),
+        )]
+        Unsealed(#[source] sealed::Unopened),
+        /// Asking was given up: nobody will type it.
+        #[error("asking for the passphrase was given up, and nothing opens the vault without it")]
+        Withdrawn,
+        /// The vault refused.
+        #[error("the vault does not open")]
+        Vault(#[from] atomos_vault::Error),
+        /// The kernel made no timer for the watch over what the keyring issued.
+        #[error("the watch over the certificates the keyring issues has no timer")]
+        Watch(#[source] atomos_event_loop::Error),
+        /// The table of NetworkManager's secrets cannot be read.
+        #[error("the table at {TABLE} cannot be read")]
+        Table(#[source] std::io::Error),
+        /// Nor read as one.
+        #[error(transparent)]
+        Malformed(#[from] secrets::Malformed),
+        /// It names an entry the vault does not hold, which the build checked.
+        #[error("the table at {TABLE} names {0}, which the vault does not hold")]
+        NotHeld(String),
+        /// The device vault did not open, or could not be made.
+        #[error(transparent)]
+        DeviceVault(#[from] device_vault::Failure),
+        /// A table of credentials cannot be read.
+        #[error("the tables at {TABLES} cannot be read")]
+        Tables(#[source] std::io::Error),
+        /// Nor read as one.
+        #[error("a table at {TABLES}")]
+        Credentials(#[from] credentials::Malformed),
+        /// A socket could not be made.
+        #[error("the socket at {} cannot be made", .0.display())]
+        Socket(PathBuf, #[source] std::io::Error),
+        /// The mark of the machine's measured state could not be left.
+        #[error("the mark at {} cannot be left", .0.display())]
+        Mark(PathBuf, #[source] std::io::Error),
+        /// The early key was not derived.
+        #[error(transparent)]
+        Early(#[from] early::Unopened),
+        /// Nor held while it is given.
+        #[error("the early key could not be given")]
+        Giving(#[source] std::io::Error),
+    }
 }
 
 impl Failure {

@@ -71,7 +71,6 @@ atomos-tsv = { workspace = true }
 jiff = { workspace = true }
 # crates.io's index lines, read as JSON.
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 # A `.crate`'s manifest, read for its repository.
 
 [dev-dependencies]

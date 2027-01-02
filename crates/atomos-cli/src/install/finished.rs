@@ -20,7 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_installer::held::Held;
 use atomos_output::Output;
 
@@ -35,13 +35,13 @@ use crate::reading;
 /// Root without a finished build, naming the two steps.
 pub(super) fn not_built_by_root(given: Option<&Path>, root: bool) -> Result<(), Error> {
     if root && given.is_none() {
-        anyhow::bail!(
+        return Err(Error::message(
             "atomos install builds nothing when it runs as root: building and writing are two \
              privileges, and the project's keys are yours. Build the machine as yourself first, \
              `atomos build <machine> --settings <file>`, then install what it wrote as root, \
              `atomos install <machine> --settings <file> --image <machine>.efi` with --disk or \
-             --beside as before"
-        );
+             --beside as before",
+        ));
     }
     Ok(())
 }
@@ -184,12 +184,12 @@ fn held_to(
     let record = atomos_engine::manifest::Finished::read(record)
         .with_context(|| format!("{}", record_at.display()))?;
     if record.configuration != machine {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} is the record of a build of {}, and this installs {machine}: build {machine} \
              with `atomos build --settings` and name what it wrote",
             record_at.display(),
             record.configuration
-        );
+        )));
     }
     // The file named is the record's `uki`; the system, its verity
     // partition and the boot loader are its `root`, `root-verity` and
@@ -197,13 +197,13 @@ fn held_to(
     let held = |file: PathBuf, names: Vec<&str>| -> Result<Held, Error> {
         let opened = Held::opened(&file)?;
         if !names.contains(&opened.sha256.as_str()) {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "{} is not the file {} names: its SHA-256 is {}, and nothing has been written \
                  -- build it again, or name the build the record is of",
                 file.display(),
                 record_at.display(),
                 opened.sha256
-            );
+            )));
         }
         Ok(opened)
     };
@@ -280,6 +280,7 @@ fn signed_by(
 pub(crate) mod tests {
     use std::path::{Path, PathBuf};
 
+    use atomos_error::Error;
     use atomos_output::Output;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -314,7 +315,7 @@ pub(crate) mod tests {
         let at = directory.path();
         laptop(at);
         let uki = at.join("laptop.efi");
-        let alone = |file: &Path| anyhow::anyhow!("{} is no machine", file.display());
+        let alone = |file: &Path| Error::message(format!("{} is no machine", file.display()));
         let machine = at.join("laptop.atomos.yaml");
         let refused =
             super::places_of_the_image(Some(&machine), &uki, alone).expect_err("no record");

@@ -82,41 +82,43 @@ pub const BSS_EXPIRY: (u32, u32) = (250, 2);
 /// unicast).
 pub const RANDOM_SCAN_MASK: [u8; 6] = [0; 6];
 
-/// Why a call to the supplicant failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus failed, or did not answer in time.
-    #[error("the bus failed")]
-    Bus(#[from] connection::Error),
-    /// A message could not be made.
-    #[error("a message to the supplicant could not be made")]
-    Message(#[from] message::Error),
-    /// A match rule could not be made.
-    #[error("a match rule could not be made")]
-    Rule(#[from] matching::Error),
-    /// A value could not be made.
-    #[error("a value could not be made")]
-    Value(#[from] value::Error),
-    /// The supplicant refused the call.
-    #[error("wpa_supplicant refused {method}: {refusal}")]
-    Refused {
-        /// The method.
-        method: &'static str,
-        /// What it said.
-        refusal: Refusal,
-    },
-    /// An answer of another shape than its method's.
-    #[error("wpa_supplicant's answer to {method} is not of its method's shape")]
-    Answer {
-        /// The method.
-        method: &'static str,
-    },
-    /// Nobody holds the supplicant's name.
-    #[error("wpa_supplicant is not on the bus")]
-    Absent,
-    /// Properties it answered with that cannot be read.
-    #[error("wpa_supplicant answered with properties that cannot be read")]
-    Properties(#[from] properties::Error),
+atomos_error::error! {
+    /// Why a call to the supplicant failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus failed, or did not answer in time.
+        #[error("the bus failed")]
+        Bus(#[from] connection::Error),
+        /// A message could not be made.
+        #[error("a message to the supplicant could not be made")]
+        Message(#[from] message::Error),
+        /// A match rule could not be made.
+        #[error("a match rule could not be made")]
+        Rule(#[from] matching::Error),
+        /// A value could not be made.
+        #[error("a value could not be made")]
+        Value(#[from] value::Error),
+        /// The supplicant refused the call.
+        #[error("wpa_supplicant refused {method}: {refusal}")]
+        Refused {
+            /// The method.
+            method: &'static str,
+            /// What it said.
+            refusal: Refusal,
+        },
+        /// An answer of another shape than its method's.
+        #[error("wpa_supplicant's answer to {method} is not of its method's shape")]
+        Answer {
+            /// The method.
+            method: &'static str,
+        },
+        /// Nobody holds the supplicant's name.
+        #[error("wpa_supplicant is not on the bus")]
+        Absent,
+        /// Properties it answered with that cannot be read.
+        #[error("wpa_supplicant answered with properties that cannot be read")]
+        Properties(#[from] properties::Error),
+    }
 }
 
 /// What `wpa_supplicant` refused a call with, by its error's name.

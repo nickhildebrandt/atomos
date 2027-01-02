@@ -51,8 +51,6 @@ atomos-pooler = { workspace = true }
 diesel = { features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"], workspace = true }
 # A document's type described to its JSON.
 serde = { workspace = true }
-# A refused migration's, name's and document's errors (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The error a failed wait on a connection's socket carries

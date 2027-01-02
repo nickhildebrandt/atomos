@@ -54,18 +54,20 @@ impl Entry {
 /// builds write (`.gitignore`), which no transform reads.
 const UNREAD: [&str; 4] = [".git", "target", "fuzz/target", "fuzz/artifacts"];
 
-/// Why a tree could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A directory or file could not be read.
-    #[error("{} could not be read", .0.display())]
-    Read(PathBuf, #[source] std::io::Error),
-    /// A directory or file could not be written.
-    #[error("{} could not be written", .0.display())]
-    Written(PathBuf, #[source] std::io::Error),
-    /// A name that is not UTF-8, which no path of the repository is.
-    #[error("{} has a name that is not UTF-8", .0.display())]
-    Name(PathBuf),
+atomos_error::error! {
+    /// Why a tree could not be read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A directory or file could not be read.
+        #[error("{} could not be read", .0.display())]
+        Read(PathBuf, #[source] std::io::Error),
+        /// A directory or file could not be written.
+        #[error("{} could not be written", .0.display())]
+        Written(PathBuf, #[source] std::io::Error),
+        /// A name that is not UTF-8, which no path of the repository is.
+        #[error("{} has a name that is not UTF-8", .0.display())]
+        Name(PathBuf),
+    }
 }
 
 /// A repository's files, by their paths from the root.

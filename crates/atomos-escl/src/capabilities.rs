@@ -141,10 +141,12 @@ impl FromStr for Mode {
     }
 }
 
-/// A word that is no colour mode eSCL names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("no colour mode eSCL names")]
-pub struct Unknown;
+atomos_error::error! {
+    /// A word that is no colour mode eSCL names.
+    #[error("no colour mode eSCL names")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unknown;
+}
 
 /// The compression factors a scanner takes for a lossy format: the lower,
 /// the less compressed.

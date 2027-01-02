@@ -34,122 +34,124 @@ use std::path::{Path, PathBuf};
 
 use crate::process::ProcessorTime;
 
-/// What reading, making, writing or removing a group met.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or a directory of the hierarchy could not be read, made,
-    /// written or removed.
-    #[error("{} could not be {what}", path.display())]
-    Io {
-        /// What could not be.
-        path: PathBuf,
-        /// What could not be done to it: read, made, written or removed.
-        what: &'static str,
-        /// What the kernel said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A group's `cpu.stat` says nothing [`cpu_stat::read`] can take: the
-    /// kernel never writes it so.
-    #[error("{} says no processor time its reader can take", path.display())]
-    ProcessorTimeUnread {
-        /// The file.
-        path: PathBuf,
-        /// What the reader refused.
-        #[source]
-        source: cpu_stat::Error,
-    },
-    /// A group's `memory.peak` says nothing [`memory_peak::read`] can take:
-    /// the kernel never writes it so.
-    #[error("{} says no peak its reader can take", path.display())]
-    MemoryPeakUnread {
-        /// The file.
-        path: PathBuf,
-        /// What the reader refused.
-        #[source]
-        source: memory_peak::Error,
-    },
-    /// A group's single-value file of memory -- `memory.current`, or
-    /// `memory.max` where it does not say `max` -- says no count of bytes
-    /// [`memory_peak::read`] can take: the kernel never writes it so.
-    #[error("{} says no count of bytes its reader can take", path.display())]
-    Uncounted {
-        /// The file.
-        path: PathBuf,
-        /// What the reader refused.
-        #[source]
-        source: memory_peak::Error,
-    },
-    /// A group's `memory.stat` says nothing [`memory_stat::reclaimable`]
-    /// can take: the kernel never writes it so.
-    #[error("{} says no memory the kernel takes back", path.display())]
-    MemoryStatUnread {
-        /// The file.
-        path: PathBuf,
-        /// What the reader refused.
-        #[source]
-        source: memory_stat::Error,
-    },
-    /// A group's `memory.events` says nothing [`memory_events::read`] can
-    /// take: the kernel never writes it so.
-    #[error("{} says no counts of memory events its reader can take", path.display())]
-    MemoryEventsUnread {
-        /// The file.
-        path: PathBuf,
-        /// What the reader refused.
-        #[source]
-        source: memory_events::Error,
-    },
-    /// A group's pressure file says nothing [`pressure::read`] can take:
-    /// the kernel never writes it so.
-    #[error("{} says no pressure its reader can take", path.display())]
-    PressureUnread {
-        /// The file.
-        path: PathBuf,
-        /// What the reader refused.
-        #[source]
-        source: pressure::Error,
-    },
-    /// A file of the hierarchy says nothing its reader can take: the kernel
-    /// never writes it so.
-    #[error("{}: {why}", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What it says, and why it cannot be taken.
-        why: String,
-    },
-    /// A process's list of groups names none of the unified hierarchy.
-    #[error(
-        "{} names no group of the unified hierarchy: it has no line `0::<path>`",
-        path.display()
-    )]
-    Ungrouped {
-        /// The list.
-        path: PathBuf,
-    },
-    /// A group's path, as a process's list of groups gives it, that climbs
-    /// (`..`) or names the current directory (`.`): a group outside the
-    /// process's control-group namespace is listed by `..`
-    /// (`cgroup_namespaces(7)`), and no file outside the hierarchy's mount is
-    /// read.
-    #[error(
-        "`{group}` names no group beneath the hierarchy's mount: a part of it climbs (`..`) or \
+atomos_error::error! {
+    /// What reading, making, writing or removing a group met.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or a directory of the hierarchy could not be read, made,
+        /// written or removed.
+        #[error("{} could not be {what}", path.display())]
+        Io {
+            /// What could not be.
+            path: PathBuf,
+            /// What could not be done to it: read, made, written or removed.
+            what: &'static str,
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A group's `cpu.stat` says nothing [`cpu_stat::read`] can take: the
+        /// kernel never writes it so.
+        #[error("{} says no processor time its reader can take", path.display())]
+        ProcessorTimeUnread {
+            /// The file.
+            path: PathBuf,
+            /// What the reader refused.
+            #[source]
+            source: cpu_stat::Error,
+        },
+        /// A group's `memory.peak` says nothing [`memory_peak::read`] can take:
+        /// the kernel never writes it so.
+        #[error("{} says no peak its reader can take", path.display())]
+        MemoryPeakUnread {
+            /// The file.
+            path: PathBuf,
+            /// What the reader refused.
+            #[source]
+            source: memory_peak::Error,
+        },
+        /// A group's single-value file of memory -- `memory.current`, or
+        /// `memory.max` where it does not say `max` -- says no count of bytes
+        /// [`memory_peak::read`] can take: the kernel never writes it so.
+        #[error("{} says no count of bytes its reader can take", path.display())]
+        Uncounted {
+            /// The file.
+            path: PathBuf,
+            /// What the reader refused.
+            #[source]
+            source: memory_peak::Error,
+        },
+        /// A group's `memory.stat` says nothing [`memory_stat::reclaimable`]
+        /// can take: the kernel never writes it so.
+        #[error("{} says no memory the kernel takes back", path.display())]
+        MemoryStatUnread {
+            /// The file.
+            path: PathBuf,
+            /// What the reader refused.
+            #[source]
+            source: memory_stat::Error,
+        },
+        /// A group's `memory.events` says nothing [`memory_events::read`] can
+        /// take: the kernel never writes it so.
+        #[error("{} says no counts of memory events its reader can take", path.display())]
+        MemoryEventsUnread {
+            /// The file.
+            path: PathBuf,
+            /// What the reader refused.
+            #[source]
+            source: memory_events::Error,
+        },
+        /// A group's pressure file says nothing [`pressure::read`] can take:
+        /// the kernel never writes it so.
+        #[error("{} says no pressure its reader can take", path.display())]
+        PressureUnread {
+            /// The file.
+            path: PathBuf,
+            /// What the reader refused.
+            #[source]
+            source: pressure::Error,
+        },
+        /// A file of the hierarchy says nothing its reader can take: the kernel
+        /// never writes it so.
+        #[error("{}: {why}", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What it says, and why it cannot be taken.
+            why: String,
+        },
+        /// A process's list of groups names none of the unified hierarchy.
+        #[error(
+            "{} names no group of the unified hierarchy: it has no line `0::<path>`",
+            path.display()
+        )]
+        Ungrouped {
+            /// The list.
+            path: PathBuf,
+        },
+        /// A group's path, as a process's list of groups gives it, that climbs
+        /// (`..`) or names the current directory (`.`): a group outside the
+        /// process's control-group namespace is listed by `..`
+        /// (`cgroup_namespaces(7)`), and no file outside the hierarchy's mount is
+        /// read.
+        #[error(
+            "`{group}` names no group beneath the hierarchy's mount: a part of it climbs (`..`) or \
          names the current directory (`.`)"
-    )]
-    Climbs {
-        /// The path.
-        group: String,
-    },
-    /// A name that cannot name a group beneath another.
-    #[error(
-        "`{name}` names no group beneath another: a group's name is one part of a path of up \
+        )]
+        Climbs {
+            /// The path.
+            group: String,
+        },
+        /// A name that cannot name a group beneath another.
+        #[error(
+            "`{name}` names no group beneath another: a group's name is one part of a path of up \
          to 255 bytes, without a NUL or a line's end, never `.` or `..`"
-    )]
-    Unnamed {
-        /// The name.
-        name: String,
-    },
+        )]
+        Unnamed {
+            /// The name.
+            name: String,
+        },
+    }
 }
 
 /// Where the unified hierarchy is mounted and where the processes are

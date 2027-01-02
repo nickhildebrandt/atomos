@@ -944,11 +944,13 @@ fn a_rule_s_challenge_is_met_by_the_authorisation_kept_from_its_answer() {
 /// A mechanism's caller, root.
 const ROOT: Caller<u64> = Caller { process: 1, uid: 0 };
 
-/// Why a subject did not resolve, as the authority's own resolution would
-/// say it.
-#[derive(Debug, thiserror::Error)]
-#[error("the process ended before its pidfd was had")]
-struct Ended;
+atomos_error::error! {
+    /// Why a subject did not resolve, as the authority's own resolution would
+    /// say it.
+    #[error("the process ended before its pidfd was had")]
+    #[derive(Debug)]
+    struct Ended;
+}
 
 /// The details `entries` as the bus carries them.
 fn carried(entries: &[(&str, &str)]) -> Value {

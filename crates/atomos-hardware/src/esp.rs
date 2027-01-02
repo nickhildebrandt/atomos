@@ -52,43 +52,45 @@ pub struct Started {
     pub others: Vec<String>,
 }
 
-/// Why the ESP the boot loader started from is not known.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unknown {
-    /// No `LoaderDevicePartUUID`: the boot loader did not say it.
-    #[error("the boot loader did not say the partition it started from")]
-    Unsaid,
-    /// No partition udev knows carries the GUID.
-    #[error(
-        "the partition the boot loader started from, {0}, is not among the machine's partitions"
-    )]
-    Partition(String),
-    /// The partitions carrying the GUID are on disks the running root is
-    /// not read from.
-    #[error(
-        "the boot loader's ESP is on {esp}, the running root on {root}: none carrying its GUID \
-         is on the disk the machine runs from"
-    )]
-    Disk {
-        /// The disks of the partitions carrying the GUID.
-        esp: String,
-        /// The root's disks, or that none was found.
-        root: String,
-    },
-    /// More than one partition carrying the GUID is on the root's disks.
-    #[error(
-        "udev knows {count} partitions by the boot loader's PARTUUID {uuid}, and more than one \
-         on the disks the running root is read from, {partitions}: which of them the machine \
-         started from is not known"
-    )]
-    Ambiguous {
-        /// The GUID.
-        uuid: String,
-        /// How many partitions udev knows by it.
-        count: usize,
-        /// The ones on the root's disks, by name.
-        partitions: String,
-    },
+atomos_error::error! {
+    /// Why the ESP the boot loader started from is not known.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unknown {
+        /// No `LoaderDevicePartUUID`: the boot loader did not say it.
+        #[error("the boot loader did not say the partition it started from")]
+        Unsaid,
+        /// No partition udev knows carries the GUID.
+        #[error(
+            "the partition the boot loader started from, {0}, is not among the machine's partitions"
+        )]
+        Partition(String),
+        /// The partitions carrying the GUID are on disks the running root is
+        /// not read from.
+        #[error(
+            "the boot loader's ESP is on {esp}, the running root on {root}: none carrying its GUID \
+             is on the disk the machine runs from"
+        )]
+        Disk {
+            /// The disks of the partitions carrying the GUID.
+            esp: String,
+            /// The root's disks, or that none was found.
+            root: String,
+        },
+        /// More than one partition carrying the GUID is on the root's disks.
+        #[error(
+            "udev knows {count} partitions by the boot loader's PARTUUID {uuid}, and more than one \
+             on the disks the running root is read from, {partitions}: which of them the machine \
+             started from is not known"
+        )]
+        Ambiguous {
+            /// The GUID.
+            uuid: String,
+            /// How many partitions udev knows by it.
+            count: usize,
+            /// The ones on the root's disks, by name.
+            partitions: String,
+        },
+    }
 }
 
 /// The ESP the boot loader started the machine whose files are under

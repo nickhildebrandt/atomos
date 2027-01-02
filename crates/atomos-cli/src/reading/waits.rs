@@ -8,9 +8,9 @@
 
 use std::collections::BTreeSet;
 
-use anyhow::Error;
 use atomos_config::error::Location;
 use atomos_config::substitution::Standing;
+use atomos_error::Error;
 use atomos_output::Output;
 
 /// The names of the variables of `resolved` whose command was not run.
@@ -84,13 +84,15 @@ impl Waiting {
     }
 }
 
-/// What a reading's refusals left once those that wait were taken out
-/// was nothing: the remaining checks of what it read wait for the build
-/// (R139-7). Every waiting refusal is said as it is found ([`waiting`]).
-#[derive(Debug)]
-pub(crate) struct Waits {
-    /// Each refusal that waits.
-    pub(crate) waiting: Vec<Waiting>,
+atomos_error::error! {
+    /// What a reading's refusals left once those that wait were taken out
+    /// was nothing: the remaining checks of what it read wait for the build
+    /// (R139-7). Every waiting refusal is said as it is found ([`waiting`]).
+    #[derive(Debug)]
+    pub(crate) struct Waits {
+        /// Each refusal that waits.
+        pub(crate) waiting: Vec<Waiting>,
+    }
 }
 
 impl Waits {
@@ -162,7 +164,7 @@ pub(super) fn waited(
     WAITED.with_borrow_mut(|waited| waited.extend(waiting.iter().cloned()));
     match left {
         Some(left) => left.into(),
-        None => anyhow::anyhow!(Waits { waiting }),
+        None => Error::from(Waits { waiting }),
     }
 }
 

@@ -33,10 +33,10 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_config::expectations::SSH_CLIENT_POLICY;
 use atomos_config::schema::Config;
 use atomos_config::warnings::Warning;
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Route, Summary, Verbatim};
 use atomos_vault::administrator::PublicKey;
 use atomos_vault::ssh::{HostAuthority, HostCertificate, Issuing, RENEWED_DAYS};
@@ -239,13 +239,14 @@ fn authority_of(
     })?;
     let authority = HostAuthority::read(entry.expose_secret())?;
     let public = authority.public()?;
-    anyhow::ensure!(
-        trusted == Some(&public),
-        "{SSH_HOST_AUTHORITY_FILE} is not the public half of the authority the vault holds, \
+    if trusted != Some(&public) {
+        return Err(Error::message(format!(
+            "{SSH_HOST_AUTHORITY_FILE} is not the public half of the authority the vault holds, \
          {}: an image would trust one key and carry a certificate of another -- take the file \
          out, and the next build writes it from the vault",
-        public.fingerprint()
-    );
+            public.fingerprint()
+        )));
+    }
     Ok(authority)
 }
 
@@ -344,7 +345,7 @@ pub(crate) fn issued(
             )?;
             let line = format!("{certificate}\n");
             crate::material::replace_file(machine_keys, CERTIFICATE_FILE, &line, 0o644)?;
-            Ok::<_, anyhow::Error>(line)
+            Ok::<_, atomos_error::Error>(line)
         },
     )?;
     config.ssh_hosts.certificate = Some(line.trim_end().to_owned());
@@ -419,22 +420,24 @@ pub(crate) fn admit(
     output: &Output,
 ) -> Result<(), Error> {
     let key = given_key(key)?;
-    anyhow::ensure!(
-        key.fingerprint() == fingerprint,
-        "the key's fingerprint is {}, and you vouched for {fingerprint}: read it again on the \
+    if key.fingerprint() != fingerprint {
+        return Err(Error::message(format!(
+            "the key's fingerprint is {}, and you vouched for {fingerprint}: read it again on the \
          machine's own console, `ssh-keygen -lf \
          /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub`, and give the key it is the \
          fingerprint of",
-        key.fingerprint()
-    );
+            key.fingerprint()
+        )));
+    }
     let read = crate::admin::read(project)?;
-    anyhow::ensure!(
-        !read.revoked_ssh_host_keys().contains(&key),
-        "{} is revoked in {}: a revoked key is never a machine's again -- the machine makes a \
+    if read.revoked_ssh_host_keys().contains(&key) {
+        return Err(Error::message(format!(
+            "{} is revoked in {}: a revoked key is never a machine's again -- the machine makes a \
          new one, and that is the one to admit",
-        key.fingerprint(),
-        project.display()
-    );
+            key.fingerprint(),
+            project.display()
+        )));
+    }
     let before = read.recorded_ssh_host_key(machine);
     let mut summary = Summary::new("SSH host key admitted");
     summary.row(["Machine", machine]);
@@ -601,7 +604,7 @@ fn overlapping(before: &str, name: &str, patterns: &[String]) -> Option<(String,
 /// That project, its patterns and the name, named.
 fn alone(known: &Path, before: &str, name: &str, patterns: &[String]) -> Result<(), Error> {
     if let Some((other, theirs, taken)) = overlapping(before, name, patterns) {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} trusts the SSH host authority of the project {other} for {theirs}, and {name}'s \
              names, {}, take a name that does too -- {taken:?}: either authority would vouch \
              for the other's machine of that name, and this computer would take it as its own. \
@@ -609,7 +612,7 @@ fn alone(known: &Path, before: &str, name: &str, patterns: &[String]) -> Result<
              ssh trust` each again",
             known.display(),
             patterns.join(",")
-        );
+        )));
     }
     Ok(())
 }
@@ -691,18 +694,20 @@ pub(crate) fn trust(
     let previous = public_in(&[&keys], SSH_HOST_AUTHORITY_PREVIOUS_FILE)?
         .filter(|previous| *previous != authority);
     let patterns = read.ssh_host_patterns();
-    anyhow::ensure!(
-        !patterns.is_empty(),
-        "{} names no machine a certificate is for: only classes, and no domain",
-        project.display()
-    );
+    if patterns.is_empty() {
+        return Err(Error::message(format!(
+            "{} names no machine a certificate is for: only classes, and no domain",
+            project.display()
+        )));
+    }
     let directory = ssh_directory(directory, std::env::var_os("HOME"))?;
     let shown = directory.display().to_string();
-    anyhow::ensure!(
-        !shown.contains(['"', '%', '\n']),
-        "{shown} cannot be named in an OpenSSH client's settings, which read a quotation mark \
+    if shown.contains(['"', '%', '\n']) {
+        return Err(Error::message(format!(
+            "{shown} cannot be named in an OpenSSH client's settings, which read a quotation mark \
          as the path's end and a percent sign as a token: name another directory"
-    );
+        )));
+    }
     let name = &read.name.value;
     let revoked = read.revoked_ssh_host_keys();
     let authorities: Vec<&PublicKey> = [Some(&authority), previous.as_ref()]
@@ -841,13 +846,14 @@ pub(crate) fn retire(project: &Path, output: &Output) -> Result<(), Error> {
             behind.push(machine);
         }
     }
-    anyhow::ensure!(
-        behind.is_empty(),
-        "{} still carry a certificate of the authority the rotation replaced, {}: build each \
+    if !behind.is_empty() {
+        return Err(Error::message(format!(
+            "{} still carry a certificate of the authority the rotation replaced, {}: build each \
          first -- once the transition ends, every machine and every client refuses it",
-        behind.join(", "),
-        previous.fingerprint()
-    );
+            behind.join(", "),
+            previous.fingerprint()
+        )));
+    }
     let file = keys.join(SSH_HOST_AUTHORITY_PREVIOUS_FILE);
     crate::writing::replaced(&[Replacement::of(&file, None, 0o644)?])?;
     let mut summary = Summary::new("SSH host authority retired");

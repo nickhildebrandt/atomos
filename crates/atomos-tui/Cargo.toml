@@ -22,6 +22,7 @@ harness = false
 name = "prompt"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The terminal's signals held while the echo is off by the one hold of
 # signals for a scope -- made only where every other thread blocks them,
 # the mask put back exactly -- and waited for beside the terminal
@@ -37,11 +38,8 @@ atomos-syscall = { workspace = true }
 # The terminal's echo, turned off while a secret is typed (decision 0028),
 # and the terminal's signals: what each does, and raised again.
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, with the causes under it (§5d rule 16).
-atomos-error = { workspace = true }
 # The tests the `harness = false` target lists and runs, on the main
 # thread the prompt asks on (decision 0104).
 atomos-test-harness = { workspace = true }

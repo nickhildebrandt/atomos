@@ -294,15 +294,17 @@ impl fmt::Display for Interruption {
     }
 }
 
-/// Why a model cannot be made of a project.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The project's workloads and entries do not place.
-    #[error("the project's workloads and entries do not place")]
-    Workloads(#[source] crate::error::Error),
-    /// The graph refused what the derivations drew.
-    #[error("the graph of the project's machines cannot be made")]
-    Graph(#[source] Box<atomos_graph::Error<Node>>),
+atomos_error::error! {
+    /// Why a model cannot be made of a project.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The project's workloads and entries do not place.
+        #[error("the project's workloads and entries do not place")]
+        Workloads(#[source] crate::error::Error),
+        /// The graph refused what the derivations drew.
+        #[error("the graph of the project's machines cannot be made")]
+        Graph(#[source] Box<atomos_graph::Error<Node>>),
+    }
 }
 
 /// A project's machine graph, made once and read by every question.

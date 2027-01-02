@@ -193,12 +193,14 @@ pub struct Event {
     pub limit: Option<String>,
 }
 
-/// Why a record does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the OSV record does not read: {why}")]
-pub struct Error {
-    /// What the reader said.
-    pub why: String,
+atomos_error::error! {
+    /// Why a record does not read.
+    #[error("the OSV record does not read: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What the reader said.
+        pub why: String,
+    }
 }
 
 /// The OSV record `input` holds.

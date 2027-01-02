@@ -36,6 +36,7 @@ atomos-cryptography = { workspace = true }
 # relative or absolute (decision 0271): what a key exchange's answer names
 # its NTP server by.
 atomos-dns = { workspace = true }
+atomos-error = { workspace = true }
 # The box a cookie's session keys are held in, wiped when they go (decision
 # 0156).
 atomos-secret = { workspace = true }
@@ -43,12 +44,8 @@ atomos-secret = { workspace = true }
 # month's last day, as the one time home of atomos reckons it (decision
 # 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it, as the tests hold the server's
-# reasons to (§5d rule 39).
-atomos-error = { workspace = true }
 # The workspace's one seeded stream, which a simulated world of servers and
 # their paths is drawn from (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }

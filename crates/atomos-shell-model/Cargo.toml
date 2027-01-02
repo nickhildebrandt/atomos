@@ -38,6 +38,7 @@ atomos-dbus = { workspace = true }
 # The desktop's one presentation of a sound device: the volume's icon,
 # the same as Settings' (clarity round 3, root D1).
 atomos-device-presentation = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one message type, which the engine names gnome-shell's and
 # gnome-desktop's messages by (§5d rule 28).
 atomos-gettext = { workspace = true }
@@ -57,11 +58,8 @@ atomos-palette = { workspace = true }
 atomos-programs = { workspace = true }
 # The calendar's dates, weekdays and ISO weeks (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The longest identifier the person's search service writes, held to the
 # longest the shell keeps (decision 0205 point 8): the service's interface
 # crate, never its program's library (§5d rule 4).

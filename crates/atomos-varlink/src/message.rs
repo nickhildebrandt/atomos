@@ -56,35 +56,37 @@ pub enum Message {
     Reply(Reply),
 }
 
-/// Why a message could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is not JSON: where its reading stopped, and nothing of what was
-    /// read, which may be a secret -- an answer a person typed (§6).
-    #[error("the message is not JSON: its reading stopped at line {line}, column {column}")]
-    Malformed {
-        /// The line, counted from one.
-        line: usize,
-        /// The column, counted from one.
-        column: usize,
-    },
-    /// It is JSON, and no object.
-    #[error("the message is JSON, but no object")]
-    NoObject,
-    /// It has a field the protocol does not define for its kind.
-    #[error("the {kind} has a field Varlink does not define: {field:?}")]
-    Unknown {
-        /// A call or a reply.
-        kind: &'static str,
-        /// The field.
-        field: String,
-    },
-    /// A field of the protocol's holds another type than the protocol's.
-    #[error("the message's field {0} is not {1}")]
-    Mistyped(&'static str, &'static str),
-    /// A name is no interface's name and member's.
-    #[error("{0:?} is no interface's name followed by a member's")]
-    Name(String),
+atomos_error::error! {
+    /// Why a message could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is not JSON: where its reading stopped, and nothing of what was
+        /// read, which may be a secret -- an answer a person typed (§6).
+        #[error("the message is not JSON: its reading stopped at line {line}, column {column}")]
+        Malformed {
+            /// The line, counted from one.
+            line: usize,
+            /// The column, counted from one.
+            column: usize,
+        },
+        /// It is JSON, and no object.
+        #[error("the message is JSON, but no object")]
+        NoObject,
+        /// It has a field the protocol does not define for its kind.
+        #[error("the {kind} has a field Varlink does not define: {field:?}")]
+        Unknown {
+            /// A call or a reply.
+            kind: &'static str,
+            /// The field.
+            field: String,
+        },
+        /// A field of the protocol's holds another type than the protocol's.
+        #[error("the message's field {0} is not {1}")]
+        Mistyped(&'static str, &'static str),
+        /// A name is no interface's name and member's.
+        #[error("{0:?} is no interface's name followed by a member's")]
+        Name(String),
+    }
 }
 
 /// Whether `component` is one part of an interface's name between its

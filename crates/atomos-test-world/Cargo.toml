@@ -16,12 +16,12 @@ kind = "own"
 
 [dependencies]
 
+atomos-error = { workspace = true }
 # A copy's source's SHA-256 in the record of the copies' sources
 # (`sources`), written and read as lower-case hexadecimal by the
 # workspace's one codec (decision 0053), as an answer's digest and the
 # audit record's hexadecimal fields are.
 atomos-hexadecimal = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The workspace's one seeded stream, which the endurance tests' noise is

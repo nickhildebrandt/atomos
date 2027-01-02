@@ -46,7 +46,6 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # Which atomos made it, `--version` (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The lane, which the end to end runs beside the signer as the publishing

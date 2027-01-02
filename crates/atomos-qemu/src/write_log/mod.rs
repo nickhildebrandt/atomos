@@ -235,89 +235,91 @@ impl Bytes for std::fs::File {
     }
 }
 
-/// A log that is not one the target writes.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be read.
-    #[error("the log could not be read")]
-    Unread(#[source] io::Error),
-    /// It is too short for its superblock.
-    #[error("the log has {length} bytes, fewer than a superblock's {SUPERBLOCK}")]
-    Short {
-        /// Its bytes.
-        length: u64,
-    },
-    /// Its superblock's magic is another.
-    #[error("the log's magic is {magic:#x}, not dm-log-writes' {MAGIC:#x}")]
-    Magic {
-        /// The magic it has.
-        magic: u64,
-    },
-    /// Its version is another.
-    #[error("the log is of version {version}, and the format has version {VERSION} alone")]
-    Version {
-        /// The version it has.
-        version: u64,
-    },
-    /// Its sector size is none the format lays a log out in.
-    #[error(
-        "the log's sectors are of {sector} bytes, not a power of two from {LEAST_SECTOR} to \
-         {LARGEST_SECTOR}"
-    )]
-    Sector {
-        /// The sector size it has.
-        sector: u32,
-    },
-    /// An entry with a flag the format does not have.
-    #[error("entry {entry} has the flags {flags:#x}, beyond the format's {FLAGS:#x}")]
-    Flags {
-        /// The entry, from 0.
-        entry: usize,
-        /// Its flags.
-        flags: u64,
-    },
-    /// An entry whose numbers make no request the target writes: a mark
-    /// or a discard with something else, a mark with sectors, a write or
-    /// a discard of none, an entry asking nothing and not flushing, a name
-    /// where there is no mark, or none past its sector.
-    #[error(
-        "entry {entry} (sector {sector}, {sectors} sectors, flags {flags:#x}, a name of {named} \
-         bytes) is no request dm-log-writes writes"
-    )]
-    Unformed {
-        /// The entry, from 0.
-        entry: usize,
-        /// The disk's sector it names.
-        sector: u64,
-        /// How many sectors.
-        sectors: u64,
-        /// Its flags.
-        flags: u64,
-        /// The length of its name.
-        named: u64,
-    },
-    /// An entry whose sectors lie past what 64-bit bytes count.
-    #[error("entry {entry} names sectors past what 64-bit bytes count")]
-    Overflow {
-        /// The entry, from 0.
-        entry: usize,
-    },
-    /// An entry, or its data, ends past the log's end: the log was cut.
-    #[error("entry {entry} ends past the log's {length} bytes")]
-    Cut {
-        /// The entry, from 0.
-        entry: usize,
-        /// The log's bytes.
-        length: u64,
-    },
-    /// Fewer entries than the superblock counts.
-    #[error("the log holds {held} entries, and its superblock counts {counted}")]
-    Fewer {
-        /// The entries it holds.
-        held: usize,
-        /// The entries its superblock counts.
-        counted: u64,
-    },
+atomos_error::error! {
+    /// A log that is not one the target writes.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be read.
+        #[error("the log could not be read")]
+        Unread(#[source] io::Error),
+        /// It is too short for its superblock.
+        #[error("the log has {length} bytes, fewer than a superblock's {SUPERBLOCK}")]
+        Short {
+            /// Its bytes.
+            length: u64,
+        },
+        /// Its superblock's magic is another.
+        #[error("the log's magic is {magic:#x}, not dm-log-writes' {MAGIC:#x}")]
+        Magic {
+            /// The magic it has.
+            magic: u64,
+        },
+        /// Its version is another.
+        #[error("the log is of version {version}, and the format has version {VERSION} alone")]
+        Version {
+            /// The version it has.
+            version: u64,
+        },
+        /// Its sector size is none the format lays a log out in.
+        #[error(
+            "the log's sectors are of {sector} bytes, not a power of two from {LEAST_SECTOR} to \
+             {LARGEST_SECTOR}"
+        )]
+        Sector {
+            /// The sector size it has.
+            sector: u32,
+        },
+        /// An entry with a flag the format does not have.
+        #[error("entry {entry} has the flags {flags:#x}, beyond the format's {FLAGS:#x}")]
+        Flags {
+            /// The entry, from 0.
+            entry: usize,
+            /// Its flags.
+            flags: u64,
+        },
+        /// An entry whose numbers make no request the target writes: a mark
+        /// or a discard with something else, a mark with sectors, a write or
+        /// a discard of none, an entry asking nothing and not flushing, a name
+        /// where there is no mark, or none past its sector.
+        #[error(
+            "entry {entry} (sector {sector}, {sectors} sectors, flags {flags:#x}, a name of {named} \
+             bytes) is no request dm-log-writes writes"
+        )]
+        Unformed {
+            /// The entry, from 0.
+            entry: usize,
+            /// The disk's sector it names.
+            sector: u64,
+            /// How many sectors.
+            sectors: u64,
+            /// Its flags.
+            flags: u64,
+            /// The length of its name.
+            named: u64,
+        },
+        /// An entry whose sectors lie past what 64-bit bytes count.
+        #[error("entry {entry} names sectors past what 64-bit bytes count")]
+        Overflow {
+            /// The entry, from 0.
+            entry: usize,
+        },
+        /// An entry, or its data, ends past the log's end: the log was cut.
+        #[error("entry {entry} ends past the log's {length} bytes")]
+        Cut {
+            /// The entry, from 0.
+            entry: usize,
+            /// The log's bytes.
+            length: u64,
+        },
+        /// Fewer entries than the superblock counts.
+        #[error("the log holds {held} entries, and its superblock counts {counted}")]
+        Fewer {
+            /// The entries it holds.
+            held: usize,
+            /// The entries its superblock counts.
+            counted: u64,
+        },
+    }
 }
 
 /// The 64-bit little-endian number at `at` in `bytes`, which holds it.

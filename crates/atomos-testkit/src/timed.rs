@@ -101,28 +101,30 @@ fn gap(pair: &[(Duration, &str)]) -> Duration {
     pair[1].0.saturating_sub(pair[0].0)
 }
 
-/// A point of a boot not reached within a test's patience: a boot that
-/// hangs, its liveness bound passed. The whole failure, with no cause
-/// beneath it.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-#[error(
-    "no line holding {marker:?} within {patience:?} of waiting for it: a boot that hangs, past \
-     its liveness bound\n\
-     its slowest stretch: {stretch}\n\
-     the load it met: {contention}\n\
-     what it said, the journal on its console:\n{said}",
-    stretch = slowest_said(said)
-)]
-pub struct Unreached {
-    /// What the line that marks the point holds.
-    pub marker: String,
-    /// How long the test waited for it, on its own clock.
-    pub patience: Duration,
-    /// Everything the machine said by then, escape sequences taken out:
-    /// the journal on its console.
-    pub said: String,
-    /// The load it met when the patience ran out.
-    pub contention: Contention,
+atomos_error::error! {
+    /// A point of a boot not reached within a test's patience: a boot that
+    /// hangs, its liveness bound passed. The whole failure, with no cause
+    /// beneath it.
+    #[error(
+        "no line holding {marker:?} within {patience:?} of waiting for it: a boot that hangs, past \
+         its liveness bound\n\
+         its slowest stretch: {stretch}\n\
+         the load it met: {contention}\n\
+         what it said, the journal on its console:\n{said}",
+        stretch = slowest_said(said)
+    )]
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Unreached {
+        /// What the line that marks the point holds.
+        pub marker: String,
+        /// How long the test waited for it, on its own clock.
+        pub patience: Duration,
+        /// Everything the machine said by then, escape sequences taken out:
+        /// the journal on its console.
+        pub said: String,
+        /// The load it met when the patience ran out.
+        pub contention: Contention,
+    }
 }
 
 /// The slowest stretch of all a machine `said`, as a failure says it.
@@ -256,35 +258,37 @@ fn waited_on<'said>(said: &'said str, reason: &str) -> Option<&'said str> {
         })
 }
 
-/// A stop held up: a machine that did not stop within [`STOP_BOUND`] of
-/// the reason it stopped for, or whose systemd said it waited on a unit
-/// ([`stopped_within`]).
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-#[error(
-    "a stop held up: from {reason:?} to the kernel's last word{took}, its liveness bound \
-     {within:?}{waited}\n\
-     its slowest stretch since: {stretch}\n\
-     what it said, the journal on its console:\n{said}",
-    took = took.map_or_else(
-        || " no stamped time: it said no last word after it".to_owned(),
-        |took| format!(" {:.2} s by the kernel's clock", took.as_secs_f64())
-    ),
-    waited = waited.as_ref().map_or_else(String::new, |line| format!(
-        "; systemd waited on a unit its stop did not end: {line:?}"
-    )),
-    stretch = since(said, reason)
-)]
-pub struct HeldStop {
-    /// What the line holds that the machine stopped for.
-    pub reason: String,
-    /// How long it may take.
-    pub within: Duration,
-    /// How long it took, where it stopped at all.
-    pub took: Option<Duration>,
-    /// The line in which systemd said its stop waited on a unit, if any.
-    pub waited: Option<String>,
-    /// Everything the machine said, escape sequences taken out.
-    pub said: String,
+atomos_error::error! {
+    /// A stop held up: a machine that did not stop within [`STOP_BOUND`] of
+    /// the reason it stopped for, or whose systemd said it waited on a unit
+    /// ([`stopped_within`]).
+    #[error(
+        "a stop held up: from {reason:?} to the kernel's last word{took}, its liveness bound \
+         {within:?}{waited}\n\
+         its slowest stretch since: {stretch}\n\
+         what it said, the journal on its console:\n{said}",
+        took = took.map_or_else(
+            || " no stamped time: it said no last word after it".to_owned(),
+            |took| format!(" {:.2} s by the kernel's clock", took.as_secs_f64())
+        ),
+        waited = waited.as_ref().map_or_else(String::new, |line| format!(
+            "; systemd waited on a unit its stop did not end: {line:?}"
+        )),
+        stretch = since(said, reason)
+    )]
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct HeldStop {
+        /// What the line holds that the machine stopped for.
+        pub reason: String,
+        /// How long it may take.
+        pub within: Duration,
+        /// How long it took, where it stopped at all.
+        pub took: Option<Duration>,
+        /// The line in which systemd said its stop waited on a unit, if any.
+        pub waited: Option<String>,
+        /// Everything the machine said, escape sequences taken out.
+        pub said: String,
+    }
 }
 
 /// The slowest stretch of what a machine `said` from the first line

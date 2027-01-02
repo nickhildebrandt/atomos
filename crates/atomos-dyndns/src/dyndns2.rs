@@ -22,43 +22,45 @@ pub const LATER: Duration = Duration::from_mins(30);
 pub const ANSWER: atomos_http_agent::Bound =
     atomos_http_agent::Bound::new(4096, atomos_http_agent::policy::DYNDNS.deadline());
 
-/// Why the provider could not be asked, or its answer not read. Each says
-/// the provider's server -- by the host and port the client's failure
-/// names, or by its address without its query, which may carry a token
-/// ([`crate::without_query`], §6) -- once.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be asked: the client's failure beneath names the host
-    /// and port it concerns.
-    #[error("asking the provider's server")]
-    Unasked {
-        /// What the client said.
-        #[source]
-        why: atomos_http_agent::Failure,
-    },
-    /// It answered with a status that is neither a success (`2xx`) nor
-    /// one the update reads as an outcome (`401`, `429`).
-    #[error("{server} answered HTTP {status}")]
-    Status {
-        /// The provider's server.
-        server: String,
-        /// The status.
-        status: u16,
-    },
-    /// Its answer could not be read: the client's refusal beneath names
-    /// the host and port it came from.
-    #[error("reading what the provider's server answered")]
-    Unread {
-        /// Why it was not read.
-        #[source]
-        why: atomos_http_agent::Unread,
-    },
-    /// Its answer is no text: a return code is written in ASCII.
-    #[error("{server} answered something that is no UTF-8 text")]
-    NotText {
-        /// The provider's server.
-        server: String,
-    },
+atomos_error::error! {
+    /// Why the provider could not be asked, or its answer not read. Each says
+    /// the provider's server -- by the host and port the client's failure
+    /// names, or by its address without its query, which may carry a token
+    /// ([`crate::without_query`], §6) -- once.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be asked: the client's failure beneath names the host
+        /// and port it concerns.
+        #[error("asking the provider's server")]
+        Unasked {
+            /// What the client said.
+            #[source]
+            why: atomos_http_agent::Failure,
+        },
+        /// It answered with a status that is neither a success (`2xx`) nor
+        /// one the update reads as an outcome (`401`, `429`).
+        #[error("{server} answered HTTP {status}")]
+        Status {
+            /// The provider's server.
+            server: String,
+            /// The status.
+            status: u16,
+        },
+        /// Its answer could not be read: the client's refusal beneath names
+        /// the host and port it came from.
+        #[error("reading what the provider's server answered")]
+        Unread {
+            /// Why it was not read.
+            #[source]
+            why: atomos_http_agent::Unread,
+        },
+        /// Its answer is no text: a return code is written in ASCII.
+        #[error("{server} answered something that is no UTF-8 text")]
+        NotText {
+            /// The provider's server.
+            server: String,
+        },
+    }
 }
 
 /// What an answer means for what happens next.

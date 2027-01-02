@@ -29,10 +29,12 @@ pub enum Accuracy {
     Exact,
 }
 
-/// A word that names no level, or a number the portal does not have.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no accuracy: none, country, city, neighbourhood, street or exact")]
-pub struct Unknown(pub String);
+atomos_error::error! {
+    /// A word that names no level, or a number the portal does not have.
+    #[error("{0:?} is no accuracy: none, country, city, neighbourhood, street or exact")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown(pub String);
+}
 
 impl Accuracy {
     /// Every level, coarsest first.
@@ -110,10 +112,12 @@ pub enum Grant {
     Precise,
 }
 
-/// A word that names no grant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no grant: approximate or precise")]
-pub struct UnknownGrant(pub String);
+atomos_error::error! {
+    /// A word that names no grant.
+    #[error("{0:?} is no grant: approximate or precise")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UnknownGrant(pub String);
+}
 
 impl Grant {
     /// The word it is written with on atomos's own interface.

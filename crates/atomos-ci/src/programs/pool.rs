@@ -237,46 +237,48 @@ fn tokened(
     Ok(starting.iter().map(|index| chosen[*index]).collect())
 }
 
-/// Why the jobserver could not be drawn on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its end could not be opened.
-    #[error("the run's jobserver's {end} end, {path}, could not be opened")]
-    Opened {
-        /// Which end.
-        end: &'static str,
-        /// The path it was opened by.
-        path: String,
-        /// What the kernel answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What the variables name is no named pipe: another file, whose
-    /// bytes are no tokens and which no token may be written to.
-    #[error("the run's jobserver, {path}, is no named pipe")]
-    Unpiped {
-        /// The path it is named by.
-        path: String,
-    },
-    /// The variables name a pipe by its descriptors: a form the driver
-    /// never makes, and a jobserver no recipe's build could find by a path.
-    #[error(
-        "the jobserver the runner is handed is a pipe by its descriptors ({read},{write}), not \
-         the run's: the driver names its jobserver by the path of a named pipe \
-         (--jobserver-auth=fifo:PATH)"
-    )]
-    Piped {
-        /// The end tokens are read from.
-        read: i32,
-        /// The end they are given back to.
-        write: i32,
-    },
-    /// A token could not be read.
-    #[error("a token of the run's jobserver could not be read")]
-    Taken(#[source] std::io::Error),
-    /// A token could not be given back.
-    #[error("a token could not be given back to the run's jobserver")]
-    Given(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the jobserver could not be drawn on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its end could not be opened.
+        #[error("the run's jobserver's {end} end, {path}, could not be opened")]
+        Opened {
+            /// Which end.
+            end: &'static str,
+            /// The path it was opened by.
+            path: String,
+            /// What the kernel answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What the variables name is no named pipe: another file, whose
+        /// bytes are no tokens and which no token may be written to.
+        #[error("the run's jobserver, {path}, is no named pipe")]
+        Unpiped {
+            /// The path it is named by.
+            path: String,
+        },
+        /// The variables name a pipe by its descriptors: a form the driver
+        /// never makes, and a jobserver no recipe's build could find by a path.
+        #[error(
+            "the jobserver the runner is handed is a pipe by its descriptors ({read},{write}), not \
+             the run's: the driver names its jobserver by the path of a named pipe \
+             (--jobserver-auth=fifo:PATH)"
+        )]
+        Piped {
+            /// The end tokens are read from.
+            read: i32,
+            /// The end they are given back to.
+            write: i32,
+        },
+        /// A token could not be read.
+        #[error("a token of the run's jobserver could not be read")]
+        Taken(#[source] std::io::Error),
+        /// A token could not be given back.
+        #[error("a token could not be given back to the run's jobserver")]
+        Given(#[source] std::io::Error),
+    }
 }
 
 /// The run's jobserver, as the runner holds its tokens.

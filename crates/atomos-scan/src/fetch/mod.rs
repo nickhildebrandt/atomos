@@ -121,89 +121,91 @@ struct Known {
     dated: Option<String>,
 }
 
-/// Why a feed could not be taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The store the feeds are kept in.
-    #[error("the store of the feeds")]
-    Store(#[from] atomos_cache::Error),
-    /// The publisher could not be asked.
-    #[error("{feed} could not be fetched from {url}: {why}")]
-    Fetch {
-        /// The feed.
-        feed: String,
-        /// Where it was asked for.
-        url: String,
-        /// What went wrong.
-        why: String,
-    },
-    /// The publisher answered with a status that is no feed.
-    #[error("{feed}: {url} answered {status}")]
-    Status {
-        /// The feed.
-        feed: String,
-        /// Where it was asked for.
-        url: String,
-        /// The status.
-        status: u16,
-    },
-    /// A document that does not unpack, or is not what NVD's `.meta` says.
-    #[error("{feed} is not what its publisher says it is: {why}")]
-    Unlike {
-        /// The feed.
-        feed: String,
-        /// What is unlike.
-        why: String,
-    },
-    /// A feed the report a scan is pinned to does not name.
-    #[error("the report the scan is to take its feeds from names no {feed}, which it needs")]
-    Unpinned {
-        /// The feed.
-        feed: String,
-    },
-    /// A feed's document that is no longer kept, or not as its digest says.
-    #[error(
-        "{feed} of SHA-256 {sha256} is not kept here (any more): only a scan that fetches anew \
+atomos_error::error! {
+    /// Why a feed could not be taken.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The store the feeds are kept in.
+        #[error("the store of the feeds")]
+        Store(#[from] atomos_cache::Error),
+        /// The publisher could not be asked.
+        #[error("{feed} could not be fetched from {url}: {why}")]
+        Fetch {
+            /// The feed.
+            feed: String,
+            /// Where it was asked for.
+            url: String,
+            /// What went wrong.
+            why: String,
+        },
+        /// The publisher answered with a status that is no feed.
+        #[error("{feed}: {url} answered {status}")]
+        Status {
+            /// The feed.
+            feed: String,
+            /// Where it was asked for.
+            url: String,
+            /// The status.
+            status: u16,
+        },
+        /// A document that does not unpack, or is not what NVD's `.meta` says.
+        #[error("{feed} is not what its publisher says it is: {why}")]
+        Unlike {
+            /// The feed.
+            feed: String,
+            /// What is unlike.
+            why: String,
+        },
+        /// A feed the report a scan is pinned to does not name.
+        #[error("the report the scan is to take its feeds from names no {feed}, which it needs")]
+        Unpinned {
+            /// The feed.
+            feed: String,
+        },
+        /// A feed's document that is no longer kept, or not as its digest says.
+        #[error(
+            "{feed} of SHA-256 {sha256} is not kept here (any more): only a scan that fetches anew \
          can take {feed}"
-    )]
-    Unkept {
-        /// The feed.
-        feed: String,
-        /// The digest it is named by.
-        sha256: String,
-    },
-    /// A document that does not read.
-    #[error("{feed} does not read: {why}")]
-    Unread {
-        /// The feed.
-        feed: String,
-        /// What its reader said.
-        why: String,
-    },
-    /// The feeds' reader could not be asked of a feed's document: the
-    /// scan could not seal its request, or what it held of the feed -- NVD's
-    /// `.meta` --, into the memory file it hands the reader. No reader was
-    /// started; nothing of the feed is taken.
-    #[error("{feed}'s reader could not be asked")]
-    Request {
-        /// The feed.
-        feed: String,
-        /// Why the request, or what the scan held, could not be sealed.
-        #[source]
-        source: NotRead,
-    },
-    /// The feeds' reader did not answer of a feed's document: it could
-    /// not be started, ended -- its filter's end said as such -- or was
-    /// ended at its deadline before its answer was whole, or broke its
-    /// protocol. Nothing it said of the feed is taken.
-    #[error("{feed} could not be read")]
-    Reader {
-        /// The feed.
-        feed: String,
-        /// How the reader failed.
-        #[source]
-        failure: Box<Unanswered>,
-    },
+        )]
+        Unkept {
+            /// The feed.
+            feed: String,
+            /// The digest it is named by.
+            sha256: String,
+        },
+        /// A document that does not read.
+        #[error("{feed} does not read: {why}")]
+        Unread {
+            /// The feed.
+            feed: String,
+            /// What its reader said.
+            why: String,
+        },
+        /// The feeds' reader could not be asked of a feed's document: the
+        /// scan could not seal its request, or what it held of the feed -- NVD's
+        /// `.meta` --, into the memory file it hands the reader. No reader was
+        /// started; nothing of the feed is taken.
+        #[error("{feed}'s reader could not be asked")]
+        Request {
+            /// The feed.
+            feed: String,
+            /// Why the request, or what the scan held, could not be sealed.
+            #[source]
+            source: NotRead,
+        },
+        /// The feeds' reader did not answer of a feed's document: it could
+        /// not be started, ended -- its filter's end said as such -- or was
+        /// ended at its deadline before its answer was whole, or broke its
+        /// protocol. Nothing it said of the feed is taken.
+        #[error("{feed} could not be read")]
+        Reader {
+            /// The feed.
+            feed: String,
+            /// How the reader failed.
+            #[source]
+            failure: Box<Unanswered>,
+        },
+    }
 }
 
 /// The feeds a scan matches against, read.

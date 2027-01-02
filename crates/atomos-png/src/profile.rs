@@ -16,24 +16,26 @@ use atomos_archive_methods::Zlib;
 /// The longest name a profile may have (section 11.3.2.3, a keyword).
 const LONGEST_NAME: usize = 79;
 
-/// Why a PNG's profile was not found whole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The framing broke before the first `IDAT`.
-    #[error("the PNG's profile could not be found, as its framing breaks")]
-    Framing(#[source] crate::Error),
-    /// The `iCCP` at `at` has no name of one to 79 bytes ended by a nought.
-    #[error("the PNG's `iCCP` chunk at byte {at} names its profile by no keyword")]
-    Name {
-        /// Where the chunk begins.
-        at: usize,
-    },
-    /// The `iCCP` at `at` names a compression method other than zlib's.
-    #[error("the PNG's `iCCP` chunk at byte {at} names a compression method PNG has not")]
-    Method {
-        /// Where the chunk begins.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a PNG's profile was not found whole.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The framing broke before the first `IDAT`.
+        #[error("the PNG's profile could not be found, as its framing breaks")]
+        Framing(#[source] crate::Error),
+        /// The `iCCP` at `at` has no name of one to 79 bytes ended by a nought.
+        #[error("the PNG's `iCCP` chunk at byte {at} names its profile by no keyword")]
+        Name {
+            /// Where the chunk begins.
+            at: usize,
+        },
+        /// The `iCCP` at `at` names a compression method other than zlib's.
+        #[error("the PNG's `iCCP` chunk at byte {at} names a compression method PNG has not")]
+        Method {
+            /// Where the chunk begins.
+            at: usize,
+        },
+    }
 }
 
 /// The profile of `png`: the stream of its first `iCCP` before the first

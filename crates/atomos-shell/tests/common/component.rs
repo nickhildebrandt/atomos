@@ -46,15 +46,17 @@ pub(crate) fn started_by(command: &Command, said: BorrowedFd<'_>) -> OwnedFd {
 /// -- all a `Command` says of what it starts that a unit says too.
 type Described = (Vec<OsString>, Vec<(OsString, Option<OsString>)>);
 
-/// A part of a `Command` a unit's start does not take.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Unread {
-    /// A working directory: a component's unit starts it where systemd
-    /// starts every service, at the root, and the test where it runs.
-    #[error(
-        "the launcher names a working directory of its own, {0:?}, which a unit's start does not take"
-    )]
-    Directory(std::path::PathBuf),
+atomos_error::error! {
+    /// A part of a `Command` a unit's start does not take.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(crate) enum Unread {
+        /// A working directory: a component's unit starts it where systemd
+        /// starts every service, at the root, and the test where it runs.
+        #[error(
+            "the launcher names a working directory of its own, {0:?}, which a unit's start does not take"
+        )]
+        Directory(std::path::PathBuf),
+    }
 }
 
 /// What `command` says of what it starts, read as a unit's start takes it

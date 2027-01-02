@@ -39,8 +39,8 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error, anyhow};
 use atomos_engine::signing::Signing;
+use atomos_error::{Context as _, Error};
 use atomos_image::load_option::LoadOption;
 use atomos_image::signed_data::Vouching;
 use atomos_output::Output;
@@ -186,11 +186,11 @@ pub(crate) fn enrolled(
 ) -> Result<Enrolled, Error> {
     use crate::material::SECURE_BOOT_CERTIFICATE;
     let keys = keys.ok_or_else(|| {
-        anyhow!(
+        Error::message(format!(
             "{display}: every machine is tested under Secure Boot, on firmware that trusts its \
              project's key: name the keys directory it was built with, \
              atomos.project.keys/<machine>/, with --keys"
-        )
+        ))
     })?;
     // The certificate alone: testing signs nothing with the db key, and
     // never reads it.
@@ -658,7 +658,7 @@ pub(crate) mod tests {
             [1, 0, 0, 0]
         );
         // What is no store, and a boot order that is no list, refused.
-        let said = |error: anyhow::Error| atomos_error::said(error.as_ref());
+        let said = |error: atomos_error::Error| atomos_error::said(error.as_ref());
         assert!(
             said(super::with_entry(b"no store", &entry).expect_err("no store"))
                 .starts_with("reading the firmware's variables")

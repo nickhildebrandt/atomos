@@ -67,7 +67,6 @@ atomos-version = { workspace = true }
 # The table, the build's JSON (as the network plan is between its module
 # and its program).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A datagram waited for within a bound, a signal never ending the wait

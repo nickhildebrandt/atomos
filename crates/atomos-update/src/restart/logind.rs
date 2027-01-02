@@ -87,32 +87,34 @@ pub const SESSION: ReverseDomainName =
 /// How long logind is given to answer a question.
 const ANSWER: Duration = Duration::from_secs(25);
 
-/// Why a seat failed the restart's run.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus, or logind on it.
-    #[error("logind could not be asked")]
-    Bus(#[from] atomos_dbus::connection::Error),
-    /// A message that could not be made.
-    #[error("a message to logind could not be made")]
-    Message(#[from] atomos_dbus::message::Error),
-    /// A match rule that could not be made.
-    #[error("a match rule for logind could not be made")]
-    Rule(#[from] atomos_dbus::matching::Error),
-    /// The clock.
-    #[error("the restart's wait failed")]
-    Wait(#[from] atomos_syscall_process::Errno),
-    /// The event loop it waits on, its timer, the reasons' watch or another
-    /// source of it.
-    #[error("the restart's wait failed")]
-    Loop(#[from] atomos_event_loop::Error),
-    /// The bus's descriptor, which the loop waits on beside the
-    /// connection's own.
-    #[error("the bus could not be waited on")]
-    Duplicated(#[source] std::io::Error),
-    /// An answer of logind's of no shape it gives.
-    #[error("logind's answer to {0} is of no shape it gives")]
-    Answer(&'static str),
+atomos_error::error! {
+    /// Why a seat failed the restart's run.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus, or logind on it.
+        #[error("logind could not be asked")]
+        Bus(#[from] atomos_dbus::connection::Error),
+        /// A message that could not be made.
+        #[error("a message to logind could not be made")]
+        Message(#[from] atomos_dbus::message::Error),
+        /// A match rule that could not be made.
+        #[error("a match rule for logind could not be made")]
+        Rule(#[from] atomos_dbus::matching::Error),
+        /// The clock.
+        #[error("the restart's wait failed")]
+        Wait(#[from] atomos_syscall_process::Errno),
+        /// The event loop it waits on, its timer, the reasons' watch or another
+        /// source of it.
+        #[error("the restart's wait failed")]
+        Loop(#[from] atomos_event_loop::Error),
+        /// The bus's descriptor, which the loop waits on beside the
+        /// connection's own.
+        #[error("the bus could not be waited on")]
+        Duplicated(#[source] std::io::Error),
+        /// An answer of logind's of no shape it gives.
+        #[error("logind's answer to {0} is of no shape it gives")]
+        Answer(&'static str),
+    }
 }
 
 /// What the restart asks and waits on.

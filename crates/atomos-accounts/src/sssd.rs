@@ -79,43 +79,67 @@ pub enum Command {
     SubidRanges = 0x0130,
 }
 
-/// What makes a request one SSSD cannot be asked, or a reply none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A name SSSD's client would not send.
-    #[error(
-        "the name {0:?} is none SSSD's client sends: it holds a NUL byte or is longer than \
+atomos_error::error! {
+    /// What makes a request one SSSD cannot be asked, or a reply none.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A name SSSD's client would not send.
+        Name(String),
+        /// The responder answered with an error: errno(3)'s number, which the
+        /// caller names as its system names it.
+        Status(u32),
+        /// The reply is to another command than the one asked.
+        Command {
+            /// What was asked.
+            asked: u32,
+            /// What the reply says it answers.
+            answered: u32,
+        },
+        /// The reply claims a body longer than [`LONGEST_BODY`].
+        TooLong(u32),
+        /// The body is not the form version [`VERSION`] gives the command's
+        /// reply: shorter, longer, or other than it says. Refused by name,
+        /// never read as no answer.
+        Form {
+            /// The command it answers.
+            command: Command,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// The responder speaks another version.
+        Version(u32),
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Name(text) => write!(
+                formatter,
+                "the name {text:?} is none SSSD's client sends: it holds a NUL byte or is longer than \
          {LONGEST_NAME} bytes"
-    )]
-    Name(String),
-    /// The responder answered with an error: errno(3)'s number, which the
-    /// caller names as its system names it.
-    #[error("SSSD's responder answered with an error, no answer")]
-    Status(u32),
-    /// The reply is to another command than the one asked.
-    #[error("SSSD's responder answered the command {answered:#06x}, and {asked:#06x} was asked")]
-    Command {
-        /// What was asked.
-        asked: u32,
-        /// What the reply says it answers.
-        answered: u32,
-    },
-    /// The reply claims a body longer than [`LONGEST_BODY`].
-    #[error("SSSD's responder announced a reply of {0} bytes, more than any answer asked for")]
-    TooLong(u32),
-    /// The body is not the form version [`VERSION`] gives the command's
-    /// reply: shorter, longer, or other than it says. Refused by name,
-    /// never read as no answer.
-    #[error("SSSD answered {command:?} in a form this atomos does not know: {why}")]
-    Form {
-        /// The command it answers.
-        command: Command,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// The responder speaks another version.
-    #[error("SSSD's responder speaks version {0} of its protocol, and atomos version {VERSION}")]
-    Version(u32),
+            ),
+            Self::Status(..) => {
+                formatter.write_str("SSSD's responder answered with an error, no answer")
+            }
+            Self::Command { asked, answered } => write!(
+                formatter,
+                "SSSD's responder answered the command {answered:#06x}, and {asked:#06x} was asked"
+            ),
+            Self::TooLong(number) => write!(
+                formatter,
+                "SSSD's responder announced a reply of {number} bytes, more than any answer asked for"
+            ),
+            Self::Form { command, why } => write!(
+                formatter,
+                "SSSD answered {command:?} in a form this atomos does not know: {why}"
+            ),
+            Self::Version(number) => write!(
+                formatter,
+                "SSSD's responder speaks version {number} of its protocol, and atomos version {VERSION}"
+            ),
+        }
+    }
 }
 
 /// A request: the header, then the body.
@@ -323,8 +347,8 @@ fn words(header: &[u8; HEADER]) -> [u32; 4] {
 #[cfg(test)]
 mod tests {
     use super::{
-        Command, Error, HEADER, LONGEST_BODY, Range, Ranges, agreed, body_length, name,
-        passwd_by_uid, ranges, request, subid_ranges, version,
+        Command, Error, HEADER, LONGEST_BODY, LONGEST_NAME, Range, Ranges, VERSION, agreed,
+        body_length, name, passwd_by_uid, ranges, request, subid_ranges, version,
     };
 
     /// The words, in the machine's byte order, as SSSD's
@@ -633,5 +657,35 @@ mod tests {
                 prop_assert_eq!(ranges(&body).is_err(), after > 0);
             }
         }
+    }
+
+    /// Verifies: REQ-BUILD-737. Technique: partition (a name the client
+    /// cannot send, an error's status, a reply longer than any answer,
+    /// another version).
+    /// Oracle: specification -- each refusal says what was wrong, with the
+    /// bound it broke.
+    #[test]
+    fn a_refusal_of_the_protocol_says_the_bound_it_broke() {
+        assert_eq!(
+            Error::Name("ada\0".to_owned()).to_string(),
+            format!(
+                "the name \"ada\\0\" is none SSSD's client sends: it holds a NUL byte or is \
+                 longer than {LONGEST_NAME} bytes"
+            )
+        );
+        assert_eq!(
+            Error::Status(5).to_string(),
+            "SSSD's responder answered with an error, no answer"
+        );
+        assert_eq!(
+            Error::TooLong(70_000).to_string(),
+            "SSSD's responder announced a reply of 70000 bytes, more than any answer asked for"
+        );
+        assert_eq!(
+            Error::Version(2).to_string(),
+            format!(
+                "SSSD's responder speaks version 2 of its protocol, and atomos version {VERSION}"
+            )
+        );
     }
 }

@@ -109,7 +109,6 @@ atomos-yaml = { workspace = true }
 # the time saved, in the steerer's journal line.
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The time servers `atomos init` recommends and the image's date of a build

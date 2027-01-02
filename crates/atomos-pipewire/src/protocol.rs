@@ -35,44 +35,46 @@ pub const CORE: u32 = 0;
 /// (`PW_ID_CLIENT`).
 pub const CLIENT: u32 = 1;
 
-/// Why a message is not the event of its object's interface.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An opcode the interface defines no event for.
-    #[error("the {interface} has no event {opcode}")]
-    Opcode {
-        /// The interface, its word.
-        interface: &'static str,
-        /// The opcode.
-        opcode: u8,
-    },
-    /// An event whose fields are not of its shape.
-    #[error("the {interface}'s event {event} is not of its shape")]
-    Shape {
-        /// The interface, its word.
-        interface: &'static str,
-        /// The event.
-        event: &'static str,
-    },
-    /// An event's dictionary that is not one.
-    #[error("the {interface}'s event {event} carries a dictionary that is not one")]
-    Dictionary {
-        /// The interface, its word.
-        interface: &'static str,
-        /// The event.
-        event: &'static str,
-        /// What broke it.
-        #[source]
-        source: properties::Error,
-    },
-    /// A state no version of the protocol defines.
-    #[error("the {interface}'s state {state} is none the protocol defines")]
-    State {
-        /// The interface, its word.
-        interface: &'static str,
-        /// The state's number.
-        state: i64,
-    },
+atomos_error::error! {
+    /// Why a message is not the event of its object's interface.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An opcode the interface defines no event for.
+        #[error("the {interface} has no event {opcode}")]
+        Opcode {
+            /// The interface, its word.
+            interface: &'static str,
+            /// The opcode.
+            opcode: u8,
+        },
+        /// An event whose fields are not of its shape.
+        #[error("the {interface}'s event {event} is not of its shape")]
+        Shape {
+            /// The interface, its word.
+            interface: &'static str,
+            /// The event.
+            event: &'static str,
+        },
+        /// An event's dictionary that is not one.
+        #[error("the {interface}'s event {event} carries a dictionary that is not one")]
+        Dictionary {
+            /// The interface, its word.
+            interface: &'static str,
+            /// The event.
+            event: &'static str,
+            /// What broke it.
+            #[source]
+            source: properties::Error,
+        },
+        /// A state no version of the protocol defines.
+        #[error("the {interface}'s state {state} is none the protocol defines")]
+        State {
+            /// The interface, its word.
+            interface: &'static str,
+            /// The state's number.
+            state: i64,
+        },
+    }
 }
 
 /// The interfaces of the daemon's objects this client knows.

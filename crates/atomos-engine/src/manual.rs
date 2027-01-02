@@ -40,21 +40,23 @@ impl std::fmt::Debug for Manual {
     }
 }
 
-/// Why the manual could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The directory could not be read as a release lays it out.
-    #[error(transparent)]
-    Tree(#[from] crate::tree::Unread),
-    /// A page every app's Help opens, missing: the manual is not this
-    /// atomos's, or not whole.
-    #[error("{} has no {page}, a page of its desktop part: it is no manual this atomos built", directory.display())]
-    Unpaged {
-        /// The manual's directory.
-        directory: PathBuf,
-        /// The page.
-        page: String,
-    },
+atomos_error::error! {
+    /// Why the manual could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The directory could not be read as a release lays it out.
+        #[error(transparent)]
+        Tree(#[from] crate::tree::Unread),
+        /// A page every app's Help opens, missing: the manual is not this
+        /// atomos's, or not whole.
+        #[error("{} has no {page}, a page of its desktop part: it is no manual this atomos built", directory.display())]
+        Unpaged {
+            /// The manual's directory.
+            directory: PathBuf,
+            /// The page.
+            page: String,
+        },
+    }
 }
 
 impl Manual {

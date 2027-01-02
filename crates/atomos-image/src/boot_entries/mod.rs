@@ -140,24 +140,26 @@ pub struct Entry {
     pub title: Option<String>,
 }
 
-/// Why the entry systemd-boot starts is not known.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Two entries of different files that systemd-boot ranks the same,
-    /// first in its menu: which of them starts is the order the ESP's
-    /// directory lists them in, which any rename changes, and the files are
-    /// not the same bytes.
-    #[error(
-        "systemd-boot ranks {one} and {other} the same, and which of them it starts is only \
-         the order the ESP's directory lists them in, which a rename changes: they are not the \
-         same bytes, so which version starts is not known"
-    )]
-    Tie {
-        /// The file the directory lists first.
-        one: String,
-        /// The other.
-        other: String,
-    },
+atomos_error::error! {
+    /// Why the entry systemd-boot starts is not known.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Two entries of different files that systemd-boot ranks the same,
+        /// first in its menu: which of them starts is the order the ESP's
+        /// directory lists them in, which any rename changes, and the files are
+        /// not the same bytes.
+        #[error(
+            "systemd-boot ranks {one} and {other} the same, and which of them it starts is only \
+             the order the ESP's directory lists them in, which a rename changes: they are not the \
+             same bytes, so which version starts is not known"
+        )]
+        Tie {
+            /// The file the directory lists first.
+            one: String,
+            /// The other.
+            other: String,
+        },
+    }
 }
 
 /// The keys of a UKI's `.osrel` systemd-boot takes an entry's sort key

@@ -28,10 +28,10 @@
 use std::io::IsTerminal as _;
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
 use atomos_config::schema::wireguard::{Tunnel, preshared_entry};
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::wireguard::{Pair, PresharedKey};
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Summary};
 use atomos_secret::Buffer;
 use atomos_yaml_edit::{Path as At, Placement, Value};
@@ -264,24 +264,25 @@ fn planned(project: &Path, adding: &Adding<'_>) -> Result<Planned, Error> {
         (None, Written::New) => {
             Device::Made(Pair::made(KeyKind::WireGuardPeer).context("making the device's pair")?)
         }
-        (None, Written::By(_)) => anyhow::bail!(
-            "{} is let into {} already: give its key with --key to keep a preshared key anew \
+        (None, Written::By(_)) => {
+            return Err(Error::message(format!(
+                "{} is let into {} already: give its key with --key to keep a preshared key anew \
              for it; a new pair for it is a device removed and added again",
-            adding.name,
-            adding.network
-        ),
+                adding.name, adding.network
+            )));
+        }
     };
     let changed = match &written {
         // Read, with the machines, by `writable` below.
         Written::New => Some(with_device(&source, adding, device.public())?),
         Written::By(key) => {
-            anyhow::ensure!(
-                key == device.public(),
-                "{} is let into {} by another key, {key}: a device's key is changed by removing \
+            if key != device.public() {
+                return Err(Error::message(format!(
+                    "{} is let into {} by another key, {key}: a device's key is changed by removing \
                  it and adding it again, never written over",
-                adding.name,
-                adding.network
-            );
+                    adding.name, adding.network
+                )));
+            }
             None
         }
     };
@@ -507,21 +508,19 @@ fn written_of(
                 .find(|peer| peer.name.value == adding.name)
         })
         .map_or(Written::New, |peer| Written::By(peer.key.value.clone()));
-    anyhow::ensure!(
-        written == Written::New || (adding.address.is_none() && adding.tunnel.is_none()),
-        "{} is let into {} already, its address and its tunnel as the project's file writes \
+    if !(written == Written::New || (adding.address.is_none() && adding.tunnel.is_none())) {
+        return Err(Error::message(format!(
+            "{} is let into {} already, its address and its tunnel as the project's file writes \
          them: leave out --address and --tunnel, or change them in the file",
-        adding.name,
-        adding.network
-    );
-    if written == Written::New {
-        anyhow::ensure!(
-            adding.address.is_some(),
+            adding.name, adding.network
+        )));
+    }
+    if written == Written::New && adding.address.is_none() {
+        return Err(Error::message(format!(
             "{} is not let into {} yet: give the one address it sends from on the network with \
-             --address",
-            adding.name,
-            adding.network
-        );
+         --address",
+            adding.name, adding.network
+        )));
     }
     Ok(written)
 }
@@ -717,7 +716,7 @@ fn let_in_as(
             there.push(format!("{} (on {})", peer.name.value, network.name.value));
         }
     }
-    anyhow::bail!(
+    Err(Error::message(format!(
         "{display} lets no device {:?} into {}: {}",
         removing.name,
         removing.network,
@@ -726,7 +725,7 @@ fn let_in_as(
         } else {
             format!("the devices it lets in are {}", there.join(", "))
         }
-    )
+    )))
 }
 
 /// `source`, the project's file, without the device `name` of `network`:
@@ -759,7 +758,7 @@ fn without_device(source: &str, network: &str, name: &str, last: bool) -> Result
 /// Text that is no preshared key.
 fn preshared_of(read: &Buffer) -> Result<PresharedKey, Error> {
     let text = std::str::from_utf8(read.expose_secret())
-        .map_err(|_| anyhow::anyhow!("the preshared key given is not text"))?;
+        .map_err(|_| Error::message("the preshared key given is not text"))?;
     PresharedKey::read(text).context(
         "the preshared key given is none -- 32 bytes in base64, as `wg genpsk` prints them",
     )

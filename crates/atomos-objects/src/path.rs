@@ -11,14 +11,16 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TreePath(String);
 
-/// Why a text is no [`TreePath`]: what is wrong with it, never the text,
-/// which may be a secret written in the wrong place (C-SECRET-1): the
-/// reader that read it says where.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the text is no absolute path in its one spelling: {why}")]
-pub struct Unspelled {
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a text is no [`TreePath`]: what is wrong with it, never the text,
+    /// which may be a secret written in the wrong place (C-SECRET-1): the
+    /// reader that read it says where.
+    #[error("the text is no absolute path in its one spelling: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unspelled {
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 impl TreePath {

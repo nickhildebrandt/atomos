@@ -20,20 +20,22 @@ pub struct Map {
     moves: BTreeMap<String, String>,
 }
 
-/// Why the structure's map could not be made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// Members whose declarations could not be read: the deps stage's
-    /// rule C-CRATES-3 says each.
-    #[error("the members do not all declare their places: {}", .0.join("; "))]
-    Undeclared(Vec<String>),
-    /// No member is flat: the tree is no workspace of atomos, or it has
-    /// moved already.
-    #[error("no member is flat: the tree has no crate left to move")]
-    Nothing,
-    /// A place the move would write over.
-    #[error("{0} is in the tree already, and the move would put a crate there")]
-    Occupied(String),
+atomos_error::error! {
+    /// Why the structure's map could not be made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// Members whose declarations could not be read: the deps stage's
+        /// rule C-CRATES-3 says each.
+        #[error("the members do not all declare their places: {}", .0.join("; "))]
+        Undeclared(Vec<String>),
+        /// No member is flat: the tree is no workspace of atomos, or it has
+        /// moved already.
+        #[error("no member is flat: the tree has no crate left to move")]
+        Nothing,
+        /// A place the move would write over.
+        #[error("{0} is in the tree already, and the move would put a crate there")]
+        Occupied(String),
+    }
 }
 
 impl Map {

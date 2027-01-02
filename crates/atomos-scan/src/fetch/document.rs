@@ -47,12 +47,14 @@ pub(super) fn document(payload: &Payload) -> Document<'_> {
     }
 }
 
-/// Why the feeds' reader refused a document: what the feed's reader said.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{why}")]
-pub(super) struct Refusal {
-    /// What it said.
-    pub(super) why: String,
+atomos_error::error! {
+    /// Why the feeds' reader refused a document: what the feed's reader said.
+    #[error("{why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(super) struct Refusal {
+        /// What it said.
+        pub(super) why: String,
+    }
 }
 
 /// What `answer` says, where the reader held the document to `sha256` of

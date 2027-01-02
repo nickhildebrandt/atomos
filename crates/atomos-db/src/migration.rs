@@ -250,123 +250,125 @@ impl fmt::Display for File {
     }
 }
 
-/// A migration set refused, by the rule it breaks.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A name that marks no phase.
-    #[error(
-        "DAS-900: the migration {name} is not named <version>_<expand|contract>_<subject>, \
-         its version YYYY-MM-DD-HHMMSS and its subject in snake_case"
-    )]
-    Unmarked {
-        /// The name.
-        name: &'static str,
-    },
-    /// A version not after the one before it.
-    #[error(
-        "DAS-900: the migration {name} comes after {before} and is not later: a set is given \
-         in the order Diesel applies it, each version once"
-    )]
-    Unordered {
-        /// The name.
-        name: &'static str,
-        /// The migration before it.
-        before: &'static str,
-    },
-    /// An expand whose `up.sql` says it completes one: a contract alone
-    /// completes an expand.
-    #[error(
-        "DAS-900: the expanding migration {name} says it completes another; a contracting one \
-         alone completes an expand"
-    )]
-    Completing {
-        /// The name.
-        name: &'static str,
-    },
-    /// A contract that comes before the expand it completes.
-    #[error(
-        "DAS-900: the contracting migration {contract} comes before {expand}, the expanding one \
-         it completes"
-    )]
-    ContractBeforeExpand {
-        /// The contract.
-        contract: &'static str,
-        /// The first expand of that name, after it.
-        expand: &'static str,
-    },
-    /// A contract that completes an expand the set has none of.
-    #[error(
-        "DAS-900: the contracting migration {contract} completes {expand}, which the set has no \
-         expanding migration of"
-    )]
-    ContractWithoutExpand {
-        /// The contract.
-        contract: &'static str,
-        /// The expand it names.
-        expand: &'static str,
-    },
-    /// A `metadata.toml` that says anything but the one line.
-    #[error(
-        "DAS-902: the metadata.toml of {name} says something else than \
-         `run_in_transaction = false`, the one thing it may say"
-    )]
-    Metadata {
-        /// The name.
-        name: &'static str,
-    },
-    /// A migration outside a transaction of more or fewer statements than
-    /// one.
-    #[error(
-        "DAS-902: the {file} of {name}, which runs outside a transaction, holds {count} \
-         statements; its up.sql holds the one PostgreSQL refuses in a transaction, its \
-         down.sql at most one"
-    )]
-    NotOneStatement {
-        /// The name.
-        name: &'static str,
-        /// The file.
-        file: File,
-        /// How many statements it holds.
-        count: usize,
-    },
-    /// A migration outside a transaction whose statement runs in one.
-    #[error(
-        "DAS-902: the {file} of {name} runs outside a transaction, and its statement runs in \
-         one: only a statement PostgreSQL refuses in a transaction runs outside"
-    )]
-    OutsideNeedlessly {
-        /// The name.
-        name: &'static str,
-        /// The file.
-        file: File,
-    },
-    /// A migration in a transaction holding a statement PostgreSQL refuses
-    /// in one.
-    #[error(
-        "DAS-902: the {file} of {name} runs in a transaction and holds a statement PostgreSQL \
-         refuses in one: alone in its migration, with `run_in_transaction = false`"
-    )]
-    RefusedInTransaction {
-        /// The name.
-        name: &'static str,
-        /// The file.
-        file: File,
-    },
-    /// SQL the server's lexer refuses too, named by its file and the place
-    /// in it.
-    #[error(
-        "DAS-902: the {file} of {name}, at {}, is no SQL the server reads: {}",
-        why.location(),
-        why.fault()
-    )]
-    Unlexed {
-        /// The name.
-        name: &'static str,
-        /// The file.
-        file: File,
-        /// Why it cannot be read, and where.
-        why: lexer::Error,
-    },
+atomos_error::error! {
+    /// A migration set refused, by the rule it breaks.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A name that marks no phase.
+        #[error(
+            "DAS-900: the migration {name} is not named <version>_<expand|contract>_<subject>, \
+             its version YYYY-MM-DD-HHMMSS and its subject in snake_case"
+        )]
+        Unmarked {
+            /// The name.
+            name: &'static str,
+        },
+        /// A version not after the one before it.
+        #[error(
+            "DAS-900: the migration {name} comes after {before} and is not later: a set is given \
+             in the order Diesel applies it, each version once"
+        )]
+        Unordered {
+            /// The name.
+            name: &'static str,
+            /// The migration before it.
+            before: &'static str,
+        },
+        /// An expand whose `up.sql` says it completes one: a contract alone
+        /// completes an expand.
+        #[error(
+            "DAS-900: the expanding migration {name} says it completes another; a contracting one \
+             alone completes an expand"
+        )]
+        Completing {
+            /// The name.
+            name: &'static str,
+        },
+        /// A contract that comes before the expand it completes.
+        #[error(
+            "DAS-900: the contracting migration {contract} comes before {expand}, the expanding one \
+             it completes"
+        )]
+        ContractBeforeExpand {
+            /// The contract.
+            contract: &'static str,
+            /// The first expand of that name, after it.
+            expand: &'static str,
+        },
+        /// A contract that completes an expand the set has none of.
+        #[error(
+            "DAS-900: the contracting migration {contract} completes {expand}, which the set has no \
+             expanding migration of"
+        )]
+        ContractWithoutExpand {
+            /// The contract.
+            contract: &'static str,
+            /// The expand it names.
+            expand: &'static str,
+        },
+        /// A `metadata.toml` that says anything but the one line.
+        #[error(
+            "DAS-902: the metadata.toml of {name} says something else than \
+             `run_in_transaction = false`, the one thing it may say"
+        )]
+        Metadata {
+            /// The name.
+            name: &'static str,
+        },
+        /// A migration outside a transaction of more or fewer statements than
+        /// one.
+        #[error(
+            "DAS-902: the {file} of {name}, which runs outside a transaction, holds {count} \
+             statements; its up.sql holds the one PostgreSQL refuses in a transaction, its \
+             down.sql at most one"
+        )]
+        NotOneStatement {
+            /// The name.
+            name: &'static str,
+            /// The file.
+            file: File,
+            /// How many statements it holds.
+            count: usize,
+        },
+        /// A migration outside a transaction whose statement runs in one.
+        #[error(
+            "DAS-902: the {file} of {name} runs outside a transaction, and its statement runs in \
+             one: only a statement PostgreSQL refuses in a transaction runs outside"
+        )]
+        OutsideNeedlessly {
+            /// The name.
+            name: &'static str,
+            /// The file.
+            file: File,
+        },
+        /// A migration in a transaction holding a statement PostgreSQL refuses
+        /// in one.
+        #[error(
+            "DAS-902: the {file} of {name} runs in a transaction and holds a statement PostgreSQL \
+             refuses in one: alone in its migration, with `run_in_transaction = false`"
+        )]
+        RefusedInTransaction {
+            /// The name.
+            name: &'static str,
+            /// The file.
+            file: File,
+        },
+        /// SQL the server's lexer refuses too, named by its file and the place
+        /// in it.
+        #[error(
+            "DAS-902: the {file} of {name}, at {}, is no SQL the server reads: {}",
+            why.location(),
+            why.fault()
+        )]
+        Unlexed {
+            /// The name.
+            name: &'static str,
+            /// The file.
+            file: File,
+            /// Why it cannot be read, and where.
+            why: lexer::Error,
+        },
+    }
 }
 
 impl Refusal {

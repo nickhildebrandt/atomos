@@ -31,7 +31,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_programs::Program;
 
 use crate::material;
@@ -386,7 +386,7 @@ pub(crate) fn refused(machines: Vec<(String, Vec<Lacking>)>, lead: &str) -> Resu
         .iter()
         .map(|(lacking, of)| format!("  {}: {}", of.join(", "), lacking.said))
         .collect();
-    anyhow::bail!("{lead}:\n{}", lines.join("\n"))
+    Err(Error::message(format!("{lead}:\n{}", lines.join("\n"))))
 }
 
 /// Refused, before a build of any of them begins, where a machine of

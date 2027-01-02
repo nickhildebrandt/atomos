@@ -49,7 +49,6 @@ atomos-test-world = { workspace = true }
 # The one calendar (decision 0107): a machine's clock is set to a moment
 # of a day it has, with no month table here.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

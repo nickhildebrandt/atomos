@@ -129,21 +129,23 @@ fn firmware(rootfs: &Rootfs) -> Result<Vec<Laid>, Unread> {
     Ok(laid)
 }
 
-/// A finished release's licence table, as the image holds it, with a line
-/// that is no row of its form ([`FILES`]): the bill of materials names
-/// every file with its licence, or the build stops.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "{release}'s licence table in the image ({table}): {refused} -- the bill of materials \
-     names every file of it with its licence, so the build stops"
-)]
-pub struct Unread {
-    /// The release.
-    release: String,
-    /// The table's path in the image.
-    table: String,
-    /// Its line, and why it is no row.
-    refused: atomos_tsv::Refused,
+atomos_error::error! {
+    /// A finished release's licence table, as the image holds it, with a line
+    /// that is no row of its form ([`FILES`]): the bill of materials names
+    /// every file with its licence, or the build stops.
+    #[error(
+        "{release}'s licence table in the image ({table}): {refused} -- the bill of materials \
+         names every file of it with its licence, so the build stops"
+    )]
+    #[derive(Debug)]
+    pub struct Unread {
+        /// The release.
+        release: String,
+        /// The table's path in the image.
+        table: String,
+        /// Its line, and why it is no row.
+        refused: atomos_tsv::Refused,
+    }
 }
 
 /// What atomos laid into the finished tree `rootfs` and the initramfs

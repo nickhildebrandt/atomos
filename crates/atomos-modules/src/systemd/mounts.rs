@@ -283,18 +283,20 @@ fn keyed_by(about: &mut Part, started: Option<&str>) {
     }
 }
 
-/// What a mount unit cannot say of a path and the lines beside it.
-#[derive(Debug, thiserror::Error)]
-enum Unmountable {
-    /// A path that does not begin at the root.
-    #[error("not an absolute path")]
-    Relative,
-    /// A path with a `..` part, which systemd names no unit after.
-    #[error("a path with a `..` part, which no unit is named after")]
-    Climbing,
-    /// A line systemd would read back as something else.
-    #[error("{0:?} cannot be one line of a unit")]
-    Line(String),
+atomos_error::error! {
+    /// What a mount unit cannot say of a path and the lines beside it.
+    #[derive(Debug)]
+    enum Unmountable {
+        /// A path that does not begin at the root.
+        #[error("not an absolute path")]
+        Relative,
+        /// A path with a `..` part, which systemd names no unit after.
+        #[error("a path with a `..` part, which no unit is named after")]
+        Climbing,
+        /// A line systemd would read back as something else.
+        #[error("{0:?} cannot be one line of a unit")]
+        Line(String),
+    }
 }
 
 /// Where a mount at `path` is, as systemd writes it -- no empty part, no `.`

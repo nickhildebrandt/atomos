@@ -95,7 +95,6 @@ atomos-usb = { workspace = true }
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The interfaces of IPP over USB a scanner is simulated on, as the

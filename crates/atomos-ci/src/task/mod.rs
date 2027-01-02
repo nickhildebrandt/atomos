@@ -412,56 +412,58 @@ fn handed_to_manual(path: &[&str]) -> bool {
     )
 }
 
-/// A usage error of a run of the pipeline the tree cannot say: what its
-/// flags and its stages say of each other.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// `--part` beside another stage than the effect stage, or none.
-    #[error("--part runs a part of the effect stage, named alone: --part 1/2 effect")]
-    Parted,
-    /// `--message` or `--commits` without the commit stage named first.
-    #[error(
-        "--message and --commits are the commit stage's, named first: test --message <FILE> commit"
-    )]
-    Uncommitted,
-    /// `--message` and `--commits` both.
-    #[error("the commit stage checks a message or a range of commits, not both")]
-    Both,
-    /// `--record` beside a stage: a test run again is no run of stages.
-    #[error(
-        "--record runs one test of a run again, never a stage: test --record <RUN> --only <TEST>"
-    )]
-    Recorded,
-    /// `--condition` beyond the flakes stage's rows.
-    #[error(
-        "--condition names a row of the flakes stage's conditions, 1 to {rows}",
-        rows = crate::flakes::conditions::ROWS.len()
-    )]
-    Row,
-    /// `--first` beside a stage: the first answer is no run of stages.
-    #[error("--first answers the change's tests first, never a stage: test --first")]
-    First,
-    /// `--after-landing` beside a stage: the tier is run whole.
-    #[error(
-        "--after-landing runs the whole tier after landing, never a stage: test --after-landing"
-    )]
-    AfterLanding,
-    /// `--build-only` with no stage named: it builds the stages named,
-    /// whole, and no tier's run, so that no verdict takes its jobs for the
-    /// tier's.
-    #[error("--build-only builds the stages named, whole and in no tier: name at least one")]
-    BuiltUnnamed,
-    /// `--build-only` with a stage a job of which builds only where its
-    /// checks run ([`crate::building::Building::Unseparated`]).
-    #[error(
-        "--build-only cannot build {0} apart from its checks: name the stages whose every job \
+atomos_error::error! {
+    /// A usage error of a run of the pipeline the tree cannot say: what its
+    /// flags and its stages say of each other.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misused {
+        /// `--part` beside another stage than the effect stage, or none.
+        #[error("--part runs a part of the effect stage, named alone: --part 1/2 effect")]
+        Parted,
+        /// `--message` or `--commits` without the commit stage named first.
+        #[error(
+            "--message and --commits are the commit stage's, named first: test --message <FILE> commit"
+        )]
+        Uncommitted,
+        /// `--message` and `--commits` both.
+        #[error("the commit stage checks a message or a range of commits, not both")]
+        Both,
+        /// `--record` beside a stage: a test run again is no run of stages.
+        #[error(
+            "--record runs one test of a run again, never a stage: test --record <RUN> --only <TEST>"
+        )]
+        Recorded,
+        /// `--condition` beyond the flakes stage's rows.
+        #[error(
+            "--condition names a row of the flakes stage's conditions, 1 to {rows}",
+            rows = crate::flakes::conditions::ROWS.len()
+        )]
+        Row,
+        /// `--first` beside a stage: the first answer is no run of stages.
+        #[error("--first answers the change's tests first, never a stage: test --first")]
+        First,
+        /// `--after-landing` beside a stage: the tier is run whole.
+        #[error(
+            "--after-landing runs the whole tier after landing, never a stage: test --after-landing"
+        )]
+        AfterLanding,
+        /// `--build-only` with no stage named: it builds the stages named,
+        /// whole, and no tier's run, so that no verdict takes its jobs for the
+        /// tier's.
+        #[error("--build-only builds the stages named, whole and in no tier: name at least one")]
+        BuiltUnnamed,
+        /// `--build-only` with a stage a job of which builds only where its
+        /// checks run ([`crate::building::Building::Unseparated`]).
+        #[error(
+            "--build-only cannot build {0} apart from its checks: name the stages whose every job \
          builds alone or builds nothing"
-    )]
-    Unseparated(String),
-    /// `--build-only` with a stage every job of which builds nothing
-    /// ([`crate::building::builds_nothing`]): the run would run nothing of it.
-    #[error("--build-only would run nothing of the {0} stage, which builds nothing: leave it out")]
-    BuildsNothing(Stage),
+        )]
+        Unseparated(String),
+        /// `--build-only` with a stage every job of which builds nothing
+        /// ([`crate::building::builds_nothing`]): the run would run nothing of it.
+        #[error("--build-only would run nothing of the {0} stage, which builds nothing: leave it out")]
+        BuildsNothing(Stage),
+    }
 }
 
 /// What a run of the pipeline asks, as `invocation` reads it: the `tier`
@@ -1428,14 +1430,16 @@ const QUIET_WITHIN: Duration = Duration::from_mins(20);
 /// coordinator's ruling 4 of 2026-12-30).
 const AGAIN_MOST_BUSY: u64 = 599;
 
-/// Why the driver waits for no quiet machine: the caller named the wait in
-/// no whole number of minutes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{variable}={0} names no whole number of minutes to wait for a quiet machine",
-    variable = inputs::QUIET_WITHIN
-)]
-struct Unwaitable(String);
+atomos_error::error! {
+    /// Why the driver waits for no quiet machine: the caller named the wait in
+    /// no whole number of minutes.
+    #[error(
+        "{variable}={0} names no whole number of minutes to wait for a quiet machine", .0,
+        variable = inputs::QUIET_WITHIN
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Unwaitable(String);
+}
 
 /// How long the driver waits for a loaded machine to be quiet: the whole
 /// minutes `named` ([`inputs::QUIET_WITHIN`]) says, [`QUIET_WITHIN`] where

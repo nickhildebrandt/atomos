@@ -21,18 +21,20 @@ pub const CONTROL: &str = "/dev/mapper/control";
 /// name beside it (`dm/name`).
 const BLOCK: &str = "/sys/block";
 
-/// A request the device-mapper did not take.
-#[derive(Debug, thiserror::Error)]
-#[error("{doing} {name:?} through {CONTROL}")]
-pub struct Unmade {
-    /// What was asked, a verb the device's name follows: `making`,
-    /// `loading the table of`, `starting`, `finding` or `taking away`.
-    pub doing: &'static str,
-    /// The device.
-    pub name: String,
-    /// What the kernel said.
-    #[source]
-    pub source: std::io::Error,
+atomos_error::error! {
+    /// A request the device-mapper did not take.
+    #[error("{doing} {name:?} through {CONTROL}")]
+    #[derive(Debug)]
+    pub struct Unmade {
+        /// What was asked, a verb the device's name follows: `making`,
+        /// `loading the table of`, `starting`, `finding` or `taking away`.
+        pub doing: &'static str,
+        /// The device.
+        pub name: String,
+        /// What the kernel said.
+        #[source]
+        pub source: std::io::Error,
+    }
 }
 
 /// The system `root` names, read from its slot's system partition `data`

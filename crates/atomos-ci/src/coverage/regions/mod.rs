@@ -147,23 +147,25 @@ impl Rates for Higher<'_> {
 /// The name an export of llvm-cov's gives its kind.
 const KIND: &str = "llvm.coverage.json.export";
 
-/// Why an export could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// No JSON of an export's form.
-    #[error("the region export {name} is no export of llvm-cov's that reads: {why}")]
-    Unparsed {
-        /// The export, as a finding names it.
-        name: String,
-        /// Where and how it does not read, never what it held.
-        why: crate::json::Unparsed,
-    },
-    /// JSON of an export's form whose kind is another than llvm-cov's.
-    #[error("the region export {name} names a kind other than {KIND}")]
-    Kind {
-        /// The export, as a finding names it.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why an export could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// No JSON of an export's form.
+        #[error("the region export {name} is no export of llvm-cov's that reads: {why}")]
+        Unparsed {
+            /// The export, as a finding names it.
+            name: String,
+            /// Where and how it does not read, never what it held.
+            why: crate::json::Unparsed,
+        },
+        /// JSON of an export's form whose kind is another than llvm-cov's.
+        #[error("the region export {name} names a kind other than {KIND}")]
+        Kind {
+            /// The export, as a finding names it.
+            name: String,
+        },
+    }
 }
 
 /// The regions of every function of an export, as read: by each file's

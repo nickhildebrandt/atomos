@@ -79,34 +79,36 @@ impl std::fmt::Display for Given {
     }
 }
 
-/// Why no host ID was written: OpenZFS imports no pool another host ID had
-/// last, and `atomos-pools` creates none.
-#[derive(Debug, thiserror::Error)]
-pub enum Unhosted {
-    /// The machine ID could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file holds no machine ID.
-    #[error("{} holds no machine ID", path.display())]
-    NotAnId {
-        /// The file.
-        path: PathBuf,
-    },
-    /// The host ID's file could not be written.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why no host ID was written: OpenZFS imports no pool another host ID had
+    /// last, and `atomos-pools` creates none.
+    #[derive(Debug)]
+    pub enum Unhosted {
+        /// The machine ID could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file holds no machine ID.
+        #[error("{} holds no machine ID", path.display())]
+        NotAnId {
+            /// The file.
+            path: PathBuf,
+        },
+        /// The host ID's file could not be written.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The host ID [`of`] the machine ID in the file at `machine_id`, a line as

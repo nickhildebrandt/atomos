@@ -28,15 +28,17 @@ impl InterfaceName {
     }
 }
 
-/// Why a name is no link's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{name:?} is no link's name: a link is named with 1 to 15 bytes, none of them a slash, a \
-     colon, white space or a zero, and neither `.` nor `..` (the kernel's dev_valid_name)"
-)]
-pub struct Unnamed {
-    /// The name as it was given.
-    pub name: String,
+atomos_error::error! {
+    /// Why a name is no link's.
+    #[error(
+        "{name:?} is no link's name: a link is named with 1 to 15 bytes, none of them a slash, a \
+         colon, white space or a zero, and neither `.` nor `..` (the kernel's dev_valid_name)"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed {
+        /// The name as it was given.
+        pub name: String,
+    }
 }
 
 impl TryFrom<String> for InterfaceName {
@@ -123,10 +125,12 @@ impl VlanId {
     }
 }
 
-/// Why a number is no VLAN id.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{0} is no VLAN id: an id is 1 to 4094 (IEEE 802.1Q reserves 0 and 4095)")]
-pub struct Untagged(pub u16);
+atomos_error::error! {
+    /// Why a number is no VLAN id.
+    #[error("{0} is no VLAN id: an id is 1 to 4094 (IEEE 802.1Q reserves 0 and 4095)")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Untagged(pub u16);
+}
 
 impl TryFrom<u16> for VlanId {
     type Error = Untagged;
@@ -164,14 +168,16 @@ impl SecretReference {
     }
 }
 
-/// Why a name is no vault entry's: said without the name given, which may
-/// be the secret itself written where its reference belongs (C-SECRET-1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the name is no vault entry's: an entry is named with 1 to 64 characters of a-z, 0-9, \
-     underscore and hyphen"
-)]
-pub struct Unreferenced;
+atomos_error::error! {
+    /// Why a name is no vault entry's: said without the name given, which may
+    /// be the secret itself written where its reference belongs (C-SECRET-1).
+    #[error(
+        "the name is no vault entry's: an entry is named with 1 to 64 characters of a-z, 0-9, \
+         underscore and hyphen"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unreferenced;
+}
 
 impl TryFrom<String> for SecretReference {
     type Error = Unreferenced;
@@ -234,12 +240,14 @@ impl Country {
     }
 }
 
-/// Why a word is no country's code.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{0:?} is no country's code: a country is named by two capital letters (ISO 3166-1 alpha-2)"
-)]
-pub struct Uncountried(pub String);
+atomos_error::error! {
+    /// Why a word is no country's code.
+    #[error(
+        "{0:?} is no country's code: a country is named by two capital letters (ISO 3166-1 alpha-2)"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Uncountried(pub String);
+}
 
 impl TryFrom<String> for Country {
     type Error = Uncountried;

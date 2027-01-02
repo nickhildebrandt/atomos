@@ -129,15 +129,17 @@ pub enum Asked {
     Programs(atomos_programs::built_by::Request),
 }
 
-/// A command line of `build release` its tree takes and the release does
-/// not: what `--environment` and `--tested-by` say of each other.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// The release VM's build names no stage-3 run, or a rebuild names one.
-    #[error(
-        "the release VM's build names the stage-3 run that tested it, as a file is named (--tested-by RUN), and a rebuild (--environment changed) names none"
-    )]
-    Tested,
+atomos_error::error! {
+    /// A command line of `build release` its tree takes and the release does
+    /// not: what `--environment` and `--tested-by` say of each other.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misused {
+        /// The release VM's build names no stage-3 run, or a rebuild names one.
+        #[error(
+            "the release VM's build names the stage-3 run that tested it, as a file is named (--tested-by RUN), and a rebuild (--environment changed) names none"
+        )]
+        Tested,
+    }
 }
 
 /// What the command line `invocation` reads asks of `build release`,

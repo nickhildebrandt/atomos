@@ -60,70 +60,72 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::upstream::{Fetch, ReleaseFile, Unfetched};
 
-/// Why the archive cannot be had as a record names it.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A release file of no archive snapshot.debian.org keeps.
-    #[error(
-        "{path} is not a release file of Debian's archives, whose history snapshot.debian.org \
-         keeps: it cannot be had as it was"
-    )]
-    Unarchived {
-        /// Its path below the archives' root.
-        path: String,
-    },
-    /// The list of an archive's imports could not be fetched.
-    #[error(transparent)]
-    Unfetched(#[from] Unfetched),
-    /// The list of an archive's imports does not read.
-    #[error("{url} answered with no list of imports: {why}")]
-    Unlisted {
-        /// Where it was asked for.
-        url: String,
-        /// What reading it said.
-        why: atomos_json::Error,
-    },
-    /// No import has been made since the release file was signed.
-    #[error(
-        "snapshot.debian.org has made no import of {name} since {}, when the record's release \
-         file of it was signed",
-        crate::moment::readable(*signed)
-    )]
-    NoImport {
-        /// The archive.
-        name: String,
-        /// When its release file was signed.
-        signed: SystemTime,
-    },
-    /// A file of no archive the record names.
-    #[error("{path} is in none of the archives the record names, so it cannot be had as recorded")]
-    Unrecorded {
-        /// Its path below the archives' root.
-        path: String,
-    },
-    /// No import of the record's archives answered with the file.
-    #[error(
-        "{path} is in no import of snapshot.debian.org the record's archive state is in: {}",
-        said(refused)
-    )]
-    Unserved {
-        /// Its path below the archives' root.
-        path: String,
-        /// What each import answered.
-        refused: Vec<Unfetched>,
-    },
-    /// snapshot.debian.org had not imported, or not yet served, the state
-    /// the record names when the build had waited as long as it waits.
-    #[error(
-        "snapshot.debian.org did not catch up with Debian's archive in {waited:.0?} of waiting"
-    )]
-    Unimported {
-        /// How long the build waited, all told.
-        waited: Duration,
-        /// What it still answered at the end.
-        #[source]
-        cause: Box<Error>,
-    },
+atomos_error::error! {
+    /// Why the archive cannot be had as a record names it.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A release file of no archive snapshot.debian.org keeps.
+        #[error(
+            "{path} is not a release file of Debian's archives, whose history snapshot.debian.org \
+             keeps: it cannot be had as it was"
+        )]
+        Unarchived {
+            /// Its path below the archives' root.
+            path: String,
+        },
+        /// The list of an archive's imports could not be fetched.
+        #[error(transparent)]
+        Unfetched(#[from] Unfetched),
+        /// The list of an archive's imports does not read.
+        #[error("{url} answered with no list of imports: {why}")]
+        Unlisted {
+            /// Where it was asked for.
+            url: String,
+            /// What reading it said.
+            why: atomos_json::Error,
+        },
+        /// No import has been made since the release file was signed.
+        #[error(
+            "snapshot.debian.org has made no import of {name} since {}, when the record's release \
+             file of it was signed",
+            crate::moment::readable(*signed)
+        )]
+        NoImport {
+            /// The archive.
+            name: String,
+            /// When its release file was signed.
+            signed: SystemTime,
+        },
+        /// A file of no archive the record names.
+        #[error("{path} is in none of the archives the record names, so it cannot be had as recorded")]
+        Unrecorded {
+            /// Its path below the archives' root.
+            path: String,
+        },
+        /// No import of the record's archives answered with the file.
+        #[error(
+            "{path} is in no import of snapshot.debian.org the record's archive state is in: {}",
+            said(refused)
+        )]
+        Unserved {
+            /// Its path below the archives' root.
+            path: String,
+            /// What each import answered.
+            refused: Vec<Unfetched>,
+        },
+        /// snapshot.debian.org had not imported, or not yet served, the state
+        /// the record names when the build had waited as long as it waits.
+        #[error(
+            "snapshot.debian.org did not catch up with Debian's archive in {waited:.0?} of waiting"
+        )]
+        Unimported {
+            /// How long the build waited, all told.
+            waited: Duration,
+            /// What it still answered at the end.
+            #[source]
+            cause: Box<Error>,
+        },
+    }
 }
 
 /// Each of `refused`, between semicolons.

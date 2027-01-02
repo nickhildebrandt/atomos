@@ -79,62 +79,68 @@ pub use ycbcr::{
 /// said here so that a caller can refuse a larger one before it reads it.
 pub const MOST_PROFILE_BYTES: usize = 10 * 1024 * 1024 - 1;
 
-/// Why a profile, or a transform of one, cannot be used.
-#[derive(Debug, thiserror::Error)]
-pub enum Unusable {
-    /// The profile is larger than [`MOST_PROFILE_BYTES`].
-    #[error(
-        "the ICC profile is {bytes} bytes, more than the {MOST_PROFILE_BYTES} a profile may be"
-    )]
-    Large {
-        /// The profile's bytes.
-        bytes: usize,
-    },
-    /// The profile's tag table asks more of its reading than a profile
-    /// may ([`table`]), where and what [`table::Table`] names.
-    #[error("the ICC profile's tag table is refused")]
-    Table(#[source] table::Table),
-    /// The profile does not read: the kind of the engine's reason.
-    #[error("the ICC profile does not read")]
-    Unread(#[source] Unreadable),
-    /// The profile is of a space no colour of the caller's has: neither
-    /// grey, RGB nor CMYK.
-    #[error("the ICC profile describes a space of no grey, RGB or CMYK colour")]
-    Space,
-    /// No transform can be made of it into the profile asked for.
-    #[error("no transform can be made of the ICC profile")]
-    Transform(#[source] Engine),
-    /// The samples given are no whole pixels of the transform's layouts.
-    #[error("the samples are no whole pixels of the transform")]
-    Samples(#[source] Engine),
-    /// The profile cannot be written as ICC bytes.
-    #[error("the ICC profile cannot be written")]
-    Unwritten(#[source] Engine),
+atomos_error::error! {
+    /// Why a profile, or a transform of one, cannot be used.
+    #[derive(Debug)]
+    pub enum Unusable {
+        /// The profile is larger than [`MOST_PROFILE_BYTES`].
+        #[error(
+            "the ICC profile is {bytes} bytes, more than the {MOST_PROFILE_BYTES} a profile may be"
+        )]
+        Large {
+            /// The profile's bytes.
+            bytes: usize,
+        },
+        /// The profile's tag table asks more of its reading than a profile
+        /// may ([`table`]), where and what [`table::Table`] names.
+        #[error("the ICC profile's tag table is refused")]
+        Table(#[source] table::Table),
+        /// The profile does not read: the kind of the engine's reason.
+        #[error("the ICC profile does not read")]
+        Unread(#[source] Unreadable),
+        /// The profile is of a space no colour of the caller's has: neither
+        /// grey, RGB nor CMYK.
+        #[error("the ICC profile describes a space of no grey, RGB or CMYK colour")]
+        Space,
+        /// No transform can be made of it into the profile asked for.
+        #[error("no transform can be made of the ICC profile")]
+        Transform(#[source] Engine),
+        /// The samples given are no whole pixels of the transform's layouts.
+        #[error("the samples are no whole pixels of the transform")]
+        Samples(#[source] Engine),
+        /// The profile cannot be written as ICC bytes.
+        #[error("the ICC profile cannot be written")]
+        Unwritten(#[source] Engine),
+    }
 }
 
-/// The engine's refusal, its own reason the cause beneath it.
-#[derive(Debug, thiserror::Error)]
-#[error("the ICC engine refused")]
-pub struct Engine(#[source] CmsError);
+atomos_error::error! {
+    /// The engine's refusal, its own reason the cause beneath it.
+    #[error("the ICC engine refused")]
+    #[derive(Debug)]
+    pub struct Engine(#[source] CmsError);
+}
 
-/// The kind of the engine's reason for bytes that do not read as a
-/// profile: never its words, which quote values the bytes hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// The bytes break the format: a header, tag, curve or table of another
-    /// shape than it declares.
-    #[error("the ICC engine finds the profile malformed")]
-    Malformed,
-    /// A curve or table larger than the engine takes.
-    #[error("the ICC engine finds a curve or table of the profile larger than it takes")]
-    Large,
-    /// A code point, connection space, set of channels or intent the
-    /// engine does not take.
-    #[error("the ICC engine does not take what the profile names")]
-    Unsupported,
-    /// A curve whose function divides by nought.
-    #[error("the ICC engine finds a curve of the profile that divides by nought")]
-    Arithmetic,
+atomos_error::error! {
+    /// The kind of the engine's reason for bytes that do not read as a
+    /// profile: never its words, which quote values the bytes hold.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// The bytes break the format: a header, tag, curve or table of another
+        /// shape than it declares.
+        #[error("the ICC engine finds the profile malformed")]
+        Malformed,
+        /// A curve or table larger than the engine takes.
+        #[error("the ICC engine finds a curve or table of the profile larger than it takes")]
+        Large,
+        /// A code point, connection space, set of channels or intent the
+        /// engine does not take.
+        #[error("the ICC engine does not take what the profile names")]
+        Unsupported,
+        /// A curve whose function divides by nought.
+        #[error("the ICC engine finds a curve of the profile that divides by nought")]
+        Arithmetic,
+    }
 }
 
 impl Unreadable {

@@ -15,6 +15,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # Sealed names, digests, objects and roots written as hexadecimal, and read
 # back in lower case alone (decision 0053, as amended on 2026-12-27).
 atomos-hexadecimal = { workspace = true }
@@ -26,11 +27,8 @@ atomos-ledger = { workspace = true }
 atomos-lookup = { workspace = true }
 # The one statement form every entry and every opening is (decision 0349).
 atomos-statement = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# What a test says of an error, whole (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, and the exhaustive
 # exploration of small histories on every core (decision 0259, §5d rule
 # 51).

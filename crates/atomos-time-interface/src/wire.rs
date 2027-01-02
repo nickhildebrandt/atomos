@@ -32,40 +32,42 @@ pub const TEXT: usize = 512;
 /// The reply's one parameter.
 pub const PARAMETER: &str = "synchronisation";
 
-/// Why a reply carries no synchronisation.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A field the type must have, missing.
-    #[error("{0} is not said")]
-    Missing(&'static str),
-    /// A field that is not of its type, or outside its range.
-    #[error("{0} is not of its type")]
-    Type(&'static str),
-    /// A field the type does not have.
-    #[error("{0:?} is no field of it")]
-    Unknown(String),
-    /// A word that is none of its field's.
-    #[error("{word:?} is none of the words of {field}")]
-    Word {
-        /// The field.
-        field: &'static str,
-        /// The word.
-        word: String,
-    },
-    /// A text or a list longer than the interface takes.
-    #[error("{0} is longer than the interface takes")]
-    Long(&'static str),
-    /// A text with a control character in it.
-    #[error("{0} holds a control character")]
-    Control(&'static str),
-    /// A reason where the clock is not unsettable, or none where it is.
-    #[error("a reason is said with unsettable alone, and always with it")]
-    Reason,
-    /// A length of time below zero: a root delay or dispersion, which RFC
-    /// 5905 has never negative, and which a negative one would lower the
-    /// root distance by, so that a clock past its bound would pass.
-    #[error("{0} is below zero")]
-    Negative(&'static str),
+atomos_error::error! {
+    /// Why a reply carries no synchronisation.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A field the type must have, missing.
+        #[error("{0} is not said")]
+        Missing(&'static str),
+        /// A field that is not of its type, or outside its range.
+        #[error("{0} is not of its type")]
+        Type(&'static str),
+        /// A field the type does not have.
+        #[error("{0:?} is no field of it")]
+        Unknown(String),
+        /// A word that is none of its field's.
+        #[error("{word:?} is none of the words of {field}")]
+        Word {
+            /// The field.
+            field: &'static str,
+            /// The word.
+            word: String,
+        },
+        /// A text or a list longer than the interface takes.
+        #[error("{0} is longer than the interface takes")]
+        Long(&'static str),
+        /// A text with a control character in it.
+        #[error("{0} holds a control character")]
+        Control(&'static str),
+        /// A reason where the clock is not unsettable, or none where it is.
+        #[error("a reason is said with unsettable alone, and always with it")]
+        Reason,
+        /// A length of time below zero: a root delay or dispersion, which RFC
+        /// 5905 has never negative, and which a negative one would lower the
+        /// root distance by, so that a clock past its bound would pass.
+        #[error("{0} is below zero")]
+        Negative(&'static str),
+    }
 }
 
 impl Synchronisation {

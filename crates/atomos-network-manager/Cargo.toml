@@ -137,7 +137,6 @@ atomos-version = { workspace = true }
 # The model's objects, as the interface carries them and the
 # file-descriptor store keeps them (decision 0136).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The own DHCP client's policy, asked what it keeps of a lease's routes

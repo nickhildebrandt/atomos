@@ -113,10 +113,12 @@ impl Piece<'_> {
     }
 }
 
-/// Why a piece does not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a piece of an answer that is neither its bytes nor its end")]
-pub struct Unpieced;
+atomos_error::error! {
+    /// Why a piece does not read.
+    #[error("a piece of an answer that is neither its bytes nor its end")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unpieced;
+}
 
 /// The messages the reader sends: pieces of its answer.
 #[derive(Debug)]
@@ -143,11 +145,13 @@ impl Messages for Pieces {
     }
 }
 
-/// Why a message came to the reader, which is asked nothing on its
-/// channel: its request is the file it was handed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a message to the reader, which is asked nothing on its channel")]
-pub struct Unasked;
+atomos_error::error! {
+    /// Why a message came to the reader, which is asked nothing on its
+    /// channel: its request is the file it was handed.
+    #[error("a message to the reader, which is asked nothing on its channel")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unasked;
+}
 
 impl Messages for Unasked {
     const LONGEST: usize = 1;
@@ -163,47 +167,51 @@ impl Messages for Unasked {
     }
 }
 
-/// How a reader broke its protocol.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Breach {
-    /// A message that is no piece of an answer.
-    #[error(transparent)]
-    Piece(#[from] Unpieced),
-    /// More bytes than an answer may be.
-    #[error("it answered more than the {} bytes an answer may be", answer::MOST)]
-    Long,
-    /// An end that says another length than came.
-    #[error("it ended its answer of {came} bytes saying {said}")]
-    Length {
-        /// What the end said.
-        said: u64,
-        /// What came.
-        came: u64,
-    },
-    /// An answer that does not read.
-    #[error(transparent)]
-    Answer(#[from] answer::Malformed),
+atomos_error::error! {
+    /// How a reader broke its protocol.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Breach {
+        /// A message that is no piece of an answer.
+        #[error(transparent)]
+        Piece(#[from] Unpieced),
+        /// More bytes than an answer may be.
+        #[error("it answered more than the {} bytes an answer may be", answer::MOST)]
+        Long,
+        /// An end that says another length than came.
+        #[error("it ended its answer of {came} bytes saying {said}")]
+        Length {
+            /// What the end said.
+            said: u64,
+            /// What came.
+            came: u64,
+        },
+        /// An answer that does not read.
+        #[error(transparent)]
+        Answer(#[from] answer::Malformed),
+    }
 }
 
 /// Why a reader did not answer: the one failure of a helper's, its breach
 /// the reader's own.
 pub type Unanswered = Failure<Breach>;
 
-/// Why the scan did not have a document read: its request could not be
-/// made, or the reader did not answer.
-#[derive(Debug, thiserror::Error)]
-pub enum NotRead {
-    /// The request, or the bytes the scan held in memory, could not be
-    /// sealed into the memory file the reader is handed it in: the scan's
-    /// own failure, before any reader started.
-    #[error(
-        "the scan could not seal its request, or what it held, into a memory file for its reader \
+atomos_error::error! {
+    /// Why the scan did not have a document read: its request could not be
+    /// made, or the reader did not answer.
+    #[derive(Debug)]
+    pub enum NotRead {
+        /// The request, or the bytes the scan held in memory, could not be
+        /// sealed into the memory file the reader is handed it in: the scan's
+        /// own failure, before any reader started.
+        #[error(
+            "the scan could not seal its request, or what it held, into a memory file for its reader \
          of its feeds"
-    )]
-    Request(#[source] atomos_confinement::sealed::Error),
-    /// The reader did not answer.
-    #[error(transparent)]
-    Unanswered(#[from] Unanswered),
+        )]
+        Request(#[source] atomos_confinement::sealed::Error),
+        /// The reader did not answer.
+        #[error(transparent)]
+        Unanswered(#[from] Unanswered),
+    }
 }
 
 /// A document as the reader is handed it: the file it lies in, open for

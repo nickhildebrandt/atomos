@@ -200,21 +200,25 @@ struct Scenario {
     first: usize,
 }
 
-/// A broken property: its number, and what broke it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("property {property} broken at tick {tick}: {what}")]
-struct Broken {
-    property: u8,
-    tick: u32,
-    what: String,
+atomos_error::error! {
+    /// A broken property: its number, and what broke it.
+    #[error("property {property} broken at tick {tick}: {what}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Broken {
+        property: u8,
+        tick: u32,
+        what: String,
+    }
 }
 
-/// A broken property, with the scenario it broke in.
-#[derive(Debug, thiserror::Error)]
-#[error("{broken}, under {scenario:?}")]
-struct Found {
-    broken: Broken,
-    scenario: Box<Scenario>,
+atomos_error::error! {
+    /// A broken property, with the scenario it broke in.
+    #[error("{broken}, under {scenario:?}")]
+    #[derive(Debug)]
+    struct Found {
+        broken: Broken,
+        scenario: Box<Scenario>,
+    }
 }
 
 /// One volume's datasets on one machine.

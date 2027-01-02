@@ -556,18 +556,20 @@ pub fn run_lock(repository: &Path) -> Result<File, std::io::Error> {
     opened(&directory.join(RUN_LOCK), true)
 }
 
-/// Why a sweep did not take the run lock alone, and so swept nothing.
-#[derive(Debug, thiserror::Error)]
-enum Untaken {
-    /// The lock's file could not be opened.
-    #[error("not swept: target/{RUN_LOCK} could not be opened")]
-    Unopened(#[source] std::io::Error),
-    /// A run of the CI in the worktree holds it.
-    #[error("not swept: a run of the CI in this worktree holds target/{RUN_LOCK}")]
-    Held,
-    /// The kernel refused to lock it.
-    #[error("not swept: target/{RUN_LOCK} could not be locked")]
-    Refused(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a sweep did not take the run lock alone, and so swept nothing.
+    #[derive(Debug)]
+    enum Untaken {
+        /// The lock's file could not be opened.
+        #[error("not swept: target/{RUN_LOCK} could not be opened")]
+        Unopened(#[source] std::io::Error),
+        /// A run of the CI in the worktree holds it.
+        #[error("not swept: a run of the CI in this worktree holds target/{RUN_LOCK}")]
+        Held,
+        /// The kernel refused to lock it.
+        #[error("not swept: target/{RUN_LOCK} could not be locked")]
+        Refused(#[source] std::io::Error),
+    }
 }
 
 /// The run lock taken alone for a sweep.
@@ -726,19 +728,21 @@ fn asked_to_end() -> bool {
     atomos_syscall_process::process::noted_signal().is_some()
 }
 
-/// Why a run could not hold its build directories.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unheld {
-    /// The run lock could not be opened, or the kernel refused it: no
-    /// holder to wait for.
-    #[error("target/{RUN_LOCK} could not be opened and locked: {0}")]
-    Unopened(String),
-    /// A sweep held it past the wait.
-    #[error("a sweep held target/{RUN_LOCK} for more than {} s", .0.as_secs())]
-    Swept(Duration),
-    /// The run was asked to end, by this signal, while it waited.
-    #[error("the run was asked to end by signal {0} while it waited for the run lock")]
-    Interrupted(i32),
+atomos_error::error! {
+    /// Why a run could not hold its build directories.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unheld {
+        /// The run lock could not be opened, or the kernel refused it: no
+        /// holder to wait for.
+        #[error("target/{RUN_LOCK} could not be opened and locked: {0}")]
+        Unopened(String),
+        /// A sweep held it past the wait.
+        #[error("a sweep held target/{RUN_LOCK} for more than {} s", .0.as_secs())]
+        Swept(Duration),
+        /// The run was asked to end, by this signal, while it waited.
+        #[error("the run was asked to end by signal {0} while it waited for the run lock")]
+        Interrupted(i32),
+    }
 }
 
 /// The run lock held shared for a run, so that no sweep takes away the

@@ -76,7 +76,6 @@ glib = { workspace = true }
 # The end the service manager asks for, on GLib's main loop.
 glib-unix = { workspace = true }
 gtk = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The one catalogue's entries, which the window tests' fakes say as the

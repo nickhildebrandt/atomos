@@ -152,165 +152,169 @@ pub struct MessageLimits {
     pub interim: usize,
 }
 
-/// Why what was read is no head, named by the line it fails at, the first
-/// line 1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line longer than the limit.
-    #[error("line {line} is longer than {most} bytes")]
-    Long {
-        /// The line.
-        line: usize,
-        /// The limit.
-        most: usize,
-    },
-    /// A head longer than the limit.
-    #[error("the head is longer than {most} bytes")]
-    Large {
-        /// The limit.
-        most: usize,
-    },
-    /// More fields than the limit.
-    #[error("the head holds more than {most} fields")]
-    Crowded {
-        /// The limit.
-        most: usize,
-    },
-    /// A line ended by a line feed alone.
-    #[error(
-        "line {line} ends in a line feed alone, where a line ends in a carriage return and a line feed (RFC 9112 section 2.2)"
-    )]
-    BareLineFeed {
-        /// The line.
-        line: usize,
-    },
-    /// A carriage return that no line feed follows.
-    #[error("line {line} holds a carriage return that no line feed follows (RFC 9112 section 2.2)")]
-    BareCarriageReturn {
-        /// The line.
-        line: usize,
-    },
-    /// A line after the start line that begins with white space: a field
-    /// folded over lines, or white space before the first field.
-    #[error(
-        "line {line} begins with white space, a field folded over lines, which RFC 9112 sections 2.2 and 5.2 refuse"
-    )]
-    Folded {
-        /// The line.
-        line: usize,
-    },
-    /// The first line is no request line.
-    #[error(
-        "the first line is no request line, `method SP request-target SP HTTP-version` (RFC 9112 section 3)"
-    )]
-    RequestLine,
-    /// The first line is no status line.
-    #[error(
-        "the first line is no status line, `HTTP-version SP status-code SP reason-phrase` (RFC 9112 section 4)"
-    )]
-    StatusLine,
-    /// A method that is no token.
-    #[error("the method is no token (RFC 9110 section 9.1)")]
-    Method,
-    /// A request target that holds a character no request target holds.
-    #[error(
-        "the request target is empty or holds a character no request target holds (RFC 9112 section 3.2, RFC 3986 section 2)"
-    )]
-    Target,
-    /// A version of HTTP other than 1.1: HTTP/1.0 among them, which atomos
-    /// neither reads nor writes (the owner, D-20261226-1648).
-    #[error("the version is not HTTP/1.1, the one version atomos speaks over HTTP/1's syntax")]
-    Version,
-    /// A status that is not three digits from 100 to 599.
-    #[error("the status is not three digits from 100 to 599 (RFC 9110 section 15)")]
-    Status,
-    /// A reason phrase that holds a control character.
-    #[error("the reason phrase holds a control character (RFC 9112 section 4)")]
-    Reason,
-    /// A line that is no field line.
-    #[error("line {line} is no field line, `field-name: field-value` (RFC 9112 section 5)")]
-    FieldLine {
-        /// The line.
-        line: usize,
-    },
-    /// A field's name that is no token, or white space before its colon.
-    #[error(
-        "line {line} names its field with no token, or with white space before its colon (RFC 9112 section 5.1)"
-    )]
-    FieldName {
-        /// The line.
-        line: usize,
-    },
-    /// A field's value that holds a control character.
-    #[error(
-        "line {line} gives its field a value that holds a control character (RFC 9110 section 5.5)"
-    )]
-    FieldValue {
-        /// The line.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why what was read is no head, named by the line it fails at, the first
+    /// line 1.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A line longer than the limit.
+        #[error("line {line} is longer than {most} bytes")]
+        Long {
+            /// The line.
+            line: usize,
+            /// The limit.
+            most: usize,
+        },
+        /// A head longer than the limit.
+        #[error("the head is longer than {most} bytes")]
+        Large {
+            /// The limit.
+            most: usize,
+        },
+        /// More fields than the limit.
+        #[error("the head holds more than {most} fields")]
+        Crowded {
+            /// The limit.
+            most: usize,
+        },
+        /// A line ended by a line feed alone.
+        #[error(
+            "line {line} ends in a line feed alone, where a line ends in a carriage return and a line feed (RFC 9112 section 2.2)"
+        )]
+        BareLineFeed {
+            /// The line.
+            line: usize,
+        },
+        /// A carriage return that no line feed follows.
+        #[error("line {line} holds a carriage return that no line feed follows (RFC 9112 section 2.2)")]
+        BareCarriageReturn {
+            /// The line.
+            line: usize,
+        },
+        /// A line after the start line that begins with white space: a field
+        /// folded over lines, or white space before the first field.
+        #[error(
+            "line {line} begins with white space, a field folded over lines, which RFC 9112 sections 2.2 and 5.2 refuse"
+        )]
+        Folded {
+            /// The line.
+            line: usize,
+        },
+        /// The first line is no request line.
+        #[error(
+            "the first line is no request line, `method SP request-target SP HTTP-version` (RFC 9112 section 3)"
+        )]
+        RequestLine,
+        /// The first line is no status line.
+        #[error(
+            "the first line is no status line, `HTTP-version SP status-code SP reason-phrase` (RFC 9112 section 4)"
+        )]
+        StatusLine,
+        /// A method that is no token.
+        #[error("the method is no token (RFC 9110 section 9.1)")]
+        Method,
+        /// A request target that holds a character no request target holds.
+        #[error(
+            "the request target is empty or holds a character no request target holds (RFC 9112 section 3.2, RFC 3986 section 2)"
+        )]
+        Target,
+        /// A version of HTTP other than 1.1: HTTP/1.0 among them, which atomos
+        /// neither reads nor writes (the owner, D-20261226-1648).
+        #[error("the version is not HTTP/1.1, the one version atomos speaks over HTTP/1's syntax")]
+        Version,
+        /// A status that is not three digits from 100 to 599.
+        #[error("the status is not three digits from 100 to 599 (RFC 9110 section 15)")]
+        Status,
+        /// A reason phrase that holds a control character.
+        #[error("the reason phrase holds a control character (RFC 9112 section 4)")]
+        Reason,
+        /// A line that is no field line.
+        #[error("line {line} is no field line, `field-name: field-value` (RFC 9112 section 5)")]
+        FieldLine {
+            /// The line.
+            line: usize,
+        },
+        /// A field's name that is no token, or white space before its colon.
+        #[error(
+            "line {line} names its field with no token, or with white space before its colon (RFC 9112 section 5.1)"
+        )]
+        FieldName {
+            /// The line.
+            line: usize,
+        },
+        /// A field's value that holds a control character.
+        #[error(
+            "line {line} gives its field a value that holds a control character (RFC 9110 section 5.5)"
+        )]
+        FieldValue {
+            /// The line.
+            line: usize,
+        },
+    }
 }
 
-/// Why a part of a message cannot be built as it was given: it would not
-/// read, or would say what its machine says itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Invalid {
-    /// A method that is no token.
-    #[error("a method is a token (RFC 9110 section 9.1)")]
-    Method,
-    /// A request target that holds a character no request target holds.
-    #[error(
-        "a request target is one character or more of those a URI holds, no fragment's (RFC 9112 section 3.2)"
-    )]
-    Target,
-    /// A status that is not from 100 to 599.
-    #[error("a status is from 100 to 599 (RFC 9110 section 15)")]
-    Status,
-    /// A reason phrase that holds a control character.
-    #[error("a reason phrase holds no control character (RFC 9112 section 4)")]
-    Reason,
-    /// A field's name that is no token.
-    #[error("a field's name is a token (RFC 9110 section 5.1)")]
-    FieldName,
-    /// A field's value with a control character, or white space around it.
-    #[error(
-        "a field's value holds no control character and no white space before or after it (RFC 9110 section 5.5)"
-    )]
-    FieldValue,
-    /// A field line of no colon, or one that begins with white space: a
-    /// field folded over lines.
-    #[error(
-        "a field line is a name, a colon and a value, and begins with no white space (RFC 9112 section 5)"
-    )]
-    FieldLine,
-    /// A field that frames the message or rules its connection --
-    /// `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`,
-    /// `Expect`, `TE`, `Trailer`, `Keep-Alive`, `Proxy-Connection` --
-    /// given by a caller: the machine that sends the message writes them
-    /// from what it is told, so that what is said and what is sent cannot
-    /// differ.
-    #[error(
-        "the field {name} frames the message or rules its connection, and the machine that sends it writes it"
-    )]
-    Framing {
-        /// The field, as RFC 9110 spells it.
-        name: &'static str,
-    },
-    /// A field that says whom a forwarded request asks or which proxies
-    /// it came through -- `Host`, `Via` -- given by a caller: the
-    /// forwarding machine writes them from what the server read and the
-    /// proxy's pseudonym, so that the next hop is told no other host and
-    /// no other path than the proxy judged.
-    #[error(
-        "the field {name} says whom a forwarded request asks or which proxies it came through, and the forwarding machine writes it"
-    )]
-    Forwarding {
-        /// The field, as RFC 9110 spells it.
-        name: &'static str,
-    },
-    /// A proxy's pseudonym in `Via` that is no token.
-    #[error("a proxy's pseudonym in Via is a token (RFC 9110 section 7.6.3)")]
-    Pseudonym,
+atomos_error::error! {
+    /// Why a part of a message cannot be built as it was given: it would not
+    /// read, or would say what its machine says itself.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Invalid {
+        /// A method that is no token.
+        #[error("a method is a token (RFC 9110 section 9.1)")]
+        Method,
+        /// A request target that holds a character no request target holds.
+        #[error(
+            "a request target is one character or more of those a URI holds, no fragment's (RFC 9112 section 3.2)"
+        )]
+        Target,
+        /// A status that is not from 100 to 599.
+        #[error("a status is from 100 to 599 (RFC 9110 section 15)")]
+        Status,
+        /// A reason phrase that holds a control character.
+        #[error("a reason phrase holds no control character (RFC 9112 section 4)")]
+        Reason,
+        /// A field's name that is no token.
+        #[error("a field's name is a token (RFC 9110 section 5.1)")]
+        FieldName,
+        /// A field's value with a control character, or white space around it.
+        #[error(
+            "a field's value holds no control character and no white space before or after it (RFC 9110 section 5.5)"
+        )]
+        FieldValue,
+        /// A field line of no colon, or one that begins with white space: a
+        /// field folded over lines.
+        #[error(
+            "a field line is a name, a colon and a value, and begins with no white space (RFC 9112 section 5)"
+        )]
+        FieldLine,
+        /// A field that frames the message or rules its connection --
+        /// `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`,
+        /// `Expect`, `TE`, `Trailer`, `Keep-Alive`, `Proxy-Connection` --
+        /// given by a caller: the machine that sends the message writes them
+        /// from what it is told, so that what is said and what is sent cannot
+        /// differ.
+        #[error(
+            "the field {name} frames the message or rules its connection, and the machine that sends it writes it"
+        )]
+        Framing {
+            /// The field, as RFC 9110 spells it.
+            name: &'static str,
+        },
+        /// A field that says whom a forwarded request asks or which proxies
+        /// it came through -- `Host`, `Via` -- given by a caller: the
+        /// forwarding machine writes them from what the server read and the
+        /// proxy's pseudonym, so that the next hop is told no other host and
+        /// no other path than the proxy judged.
+        #[error(
+            "the field {name} says whom a forwarded request asks or which proxies it came through, and the forwarding machine writes it"
+        )]
+        Forwarding {
+            /// The field, as RFC 9110 spells it.
+            name: &'static str,
+        },
+        /// A proxy's pseudonym in `Via` that is no token.
+        #[error("a proxy's pseudonym in Via is a token (RFC 9110 section 7.6.3)")]
+        Pseudonym,
+    }
 }
 
 /// A field of a head: its name, a token, and its value, without the white
@@ -619,21 +623,23 @@ pub trait Head: Sized {
     fn written(&self) -> Vec<u8>;
 }
 
-/// Why no head was taken off a stream.
-#[derive(Debug, thiserror::Error)]
-pub enum Unreceived {
-    /// The stream ended inside a head.
-    #[error("the stream ended after {read} bytes of a head")]
-    Ended {
-        /// How many bytes of it had come.
-        read: usize,
-    },
-    /// What came is no head.
-    #[error("what came is no head")]
-    Malformed(#[source] Error),
-    /// The stream could not be read.
-    #[error("the head could not be read")]
-    Unread(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why no head was taken off a stream.
+    #[derive(Debug)]
+    pub enum Unreceived {
+        /// The stream ended inside a head.
+        #[error("the stream ended after {read} bytes of a head")]
+        Ended {
+            /// How many bytes of it had come.
+            read: usize,
+        },
+        /// What came is no head.
+        #[error("what came is no head")]
+        Malformed(#[source] Error),
+        /// The stream could not be read.
+        #[error("the head could not be read")]
+        Unread(#[source] std::io::Error),
+    }
 }
 
 /// The head that comes next on `stream`, held to `limits`; none where the

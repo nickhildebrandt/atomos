@@ -3,8 +3,8 @@
 //! `atomos validate`: whether a configuration would build, here and now,
 //! without building anything.
 
-use anyhow::{Context as _, Error};
 use atomos_config::{advisories, expectations};
+use atomos_error::{Context as _, Error};
 use atomos_modulekit::module::Asking;
 use atomos_modulekit::proofs::Kept;
 use atomos_output::{Output, Summary};
@@ -476,7 +476,7 @@ fn unmade(platform: bool) -> Summary {
 }
 
 /// Each of `held`, the errors machines were held by, said as an error.
-fn said(held: &[anyhow::Error], output: &Output) {
+fn said(held: &[atomos_error::Error], output: &Output) {
     for error in held {
         crate::reading::failed(output, error);
     }

@@ -63,45 +63,48 @@ pub const WAIT_SECONDS: u64 = 120;
 /// The word of flannel's file that says the member's subnet.
 const SAID: &str = "FLANNEL_SUBNET=";
 
-/// What could not be done.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Flannel wrote no subnet in the time it was given.
-    #[error(
-        "{path} was not written within {seconds} s: k3s's flannel gives it once the member's node has a subnet"
-    )]
-    Unwritten {
-        /// Where it is looked for.
-        path: String,
-        /// How long it was waited for.
-        seconds: u64,
-    },
-    /// The file says no subnet of the kind flannel writes.
-    #[error("{path} says no subnet as `{SAID}<address>/<length>`: {said:?}")]
-    Unsaid {
-        /// Where.
-        path: String,
-        /// What it says, its first line.
-        said: String,
-    },
-    /// The subnet is not within the pods' range.
-    #[error("the member's subnet {subnet} is not within the pods' range {range}")]
-    Outside {
-        /// The member's subnet.
-        subnet: String,
-        /// The pods' range.
-        range: String,
-    },
-    /// A file could not be read or written.
-    #[error("{doing} {path}")]
-    File {
-        /// What was being done.
-        doing: &'static str,
-        /// Where.
-        path: String,
-        /// Why not.
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// What could not be done.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Flannel wrote no subnet in the time it was given.
+        #[error(
+            "{path} was not written within {seconds} s: k3s's flannel gives it once the member's node has a subnet"
+        )]
+        Unwritten {
+            /// Where it is looked for.
+            path: String,
+            /// How long it was waited for.
+            seconds: u64,
+        },
+        /// The file says no subnet of the kind flannel writes.
+        #[error("{path} says no subnet as `{SAID}<address>/<length>`: {said:?}")]
+        Unsaid {
+            /// Where.
+            path: String,
+            /// What it says, its first line.
+            said: String,
+        },
+        /// The subnet is not within the pods' range.
+        #[error("the member's subnet {subnet} is not within the pods' range {range}")]
+        Outside {
+            /// The member's subnet.
+            subnet: String,
+            /// The pods' range.
+            range: String,
+        },
+        /// A file could not be read or written.
+        #[error("{doing} {path}")]
+        File {
+            /// What was being done.
+            doing: &'static str,
+            /// Where.
+            path: String,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// An IPv4 network: its address, the bits past its length cleared, and its

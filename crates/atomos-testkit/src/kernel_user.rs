@@ -57,58 +57,60 @@ const ROOT: &str = "root";
 /// The stage that runs the test: the namespace's last ID.
 const OWN: &str = "own";
 
-/// Why a test could not run as a kernel user of its own, or did not pass
-/// there; or why descriptors could not be put in flight.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The test's own binary could not be named, or copied where its own
-    /// user reaches it.
-    #[error("the test's own binary could not be named or copied")]
-    Binary(#[source] std::io::Error),
-    /// The lock the tests entered take one at a time could not be taken.
-    #[error("the lock {} could not be taken", .0.display())]
-    Locked(PathBuf, #[source] std::io::Error),
-    /// A map of the namespace could not be read.
-    #[error("{0} could not be read")]
-    Unread(&'static str, #[source] std::io::Error),
-    /// A map of the namespace maps no ID but root.
-    #[error("{0} maps no ID but root")]
-    Unmapped(&'static str),
-    /// The namespace's `/tmp` of its own could not be mounted.
-    #[error("a /tmp of its own could not be mounted")]
-    Unmounted(#[source] Errno),
-    /// A stage's program could not be run.
-    #[error("{0} could not be run")]
-    Unrun(&'static str, #[source] Box<crate::run::Error>),
-    /// The test failed as its own user, or a stage refused: all it said.
-    #[error("as a kernel user of its own ({runner}): {said}")]
-    Failed {
-        /// The stage's program.
-        runner: &'static str,
-        /// What the run said.
-        said: String,
-    },
-    /// A coverage record could not be read or copied out.
-    #[error("the coverage records of {} could not be copied out", .0.display())]
-    Records(PathBuf, #[source] std::io::Error),
-    /// The process's limit of open files could not be read or raised.
-    #[error("the limit of open files could not be raised")]
-    Limit(#[source] Errno),
-    /// `/dev/null`, the descriptor sent, could not be opened.
-    #[error("/dev/null could not be opened")]
-    Null(#[source] std::io::Error),
-    /// A pair of sockets to send into could not be made.
-    #[error("a pair of sockets could not be made")]
-    Pair(#[source] Errno),
-    /// The kernel refused a send before the count was past what was asked.
-    #[error("{held} descriptors in flight, then the kernel refused another")]
-    Refused {
-        /// How many were in flight.
-        held: u64,
-        /// The kernel's answer.
-        #[source]
-        errno: Errno,
-    },
+atomos_error::error! {
+    /// Why a test could not run as a kernel user of its own, or did not pass
+    /// there; or why descriptors could not be put in flight.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The test's own binary could not be named, or copied where its own
+        /// user reaches it.
+        #[error("the test's own binary could not be named or copied")]
+        Binary(#[source] std::io::Error),
+        /// The lock the tests entered take one at a time could not be taken.
+        #[error("the lock {} could not be taken", .0.display())]
+        Locked(PathBuf, #[source] std::io::Error),
+        /// A map of the namespace could not be read.
+        #[error("{0} could not be read")]
+        Unread(&'static str, #[source] std::io::Error),
+        /// A map of the namespace maps no ID but root.
+        #[error("{0} maps no ID but root")]
+        Unmapped(&'static str),
+        /// The namespace's `/tmp` of its own could not be mounted.
+        #[error("a /tmp of its own could not be mounted")]
+        Unmounted(#[source] Errno),
+        /// A stage's program could not be run.
+        #[error("{0} could not be run")]
+        Unrun(&'static str, #[source] Box<crate::run::Error>),
+        /// The test failed as its own user, or a stage refused: all it said.
+        #[error("as a kernel user of its own ({runner}): {said}")]
+        Failed {
+            /// The stage's program.
+            runner: &'static str,
+            /// What the run said.
+            said: String,
+        },
+        /// A coverage record could not be read or copied out.
+        #[error("the coverage records of {} could not be copied out", .0.display())]
+        Records(PathBuf, #[source] std::io::Error),
+        /// The process's limit of open files could not be read or raised.
+        #[error("the limit of open files could not be raised")]
+        Limit(#[source] Errno),
+        /// `/dev/null`, the descriptor sent, could not be opened.
+        #[error("/dev/null could not be opened")]
+        Null(#[source] std::io::Error),
+        /// A pair of sockets to send into could not be made.
+        #[error("a pair of sockets could not be made")]
+        Pair(#[source] Errno),
+        /// The kernel refused a send before the count was past what was asked.
+        #[error("{held} descriptors in flight, then the kernel refused another")]
+        Refused {
+            /// How many were in flight.
+            held: u64,
+            /// The kernel's answer.
+            #[source]
+            errno: Errno,
+        },
+    }
 }
 
 /// Where the test `name` of this binary runs as a kernel user of its own:

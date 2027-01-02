@@ -168,54 +168,56 @@ impl fmt::Display for Base {
     }
 }
 
-/// Why no base could be chosen.
-#[derive(Debug, thiserror::Error)]
-pub enum Unchosen {
-    /// Git could not be asked, or refused.
-    #[error(transparent)]
-    Git(#[from] repository::Error),
-    /// The list could not be read.
-    #[error("{} could not be read", .0.display())]
-    Unread(PathBuf, #[source] std::io::Error),
-    /// The list is not as its form says.
-    #[error("{}:{}: {}", .0.display(), .1.number, .1.why)]
-    Pin(PathBuf, Wrong),
-    /// Neither `main` nor a pin.
-    #[error(
-        "main names no commit, and the release before is what the candidate is compared with: \
+atomos_error::error! {
+    /// Why no base could be chosen.
+    #[derive(Debug)]
+    pub enum Unchosen {
+        /// Git could not be asked, or refused.
+        #[error(transparent)]
+        Git(#[from] repository::Error),
+        /// The list could not be read.
+        #[error("{} could not be read", .0.display())]
+        Unread(PathBuf, #[source] std::io::Error),
+        /// The list is not as its form says.
+        #[error("{}:{}: {}", .0.display(), .1.number, .1.why)]
+        Pin(PathBuf, Wrong),
+        /// Neither `main` nor a pin.
+        #[error(
+            "main names no commit, and the release before is what the candidate is compared with: \
          {unnamed}, and {LIST} pins no base where no release is"
-    )]
-    Baseless {
-        /// Where `main` was looked for.
-        unnamed: String,
-    },
-    /// The pin names a commit the checkout does not hold.
-    #[error("{LIST}:{line} pins {pin}, a commit this checkout does not hold")]
-    Unheld {
-        /// The list's line, from 1.
-        line: usize,
-        /// The commit.
-        pin: String,
-    },
-    /// The checkout's `HEAD` names no commit: there is no candidate.
-    #[error("the checkout's HEAD names no commit: no candidate to compare with {pin}")]
-    Headless {
-        /// The pinned commit.
-        pin: String,
-    },
-    /// The pin names a commit outside the candidate's history.
-    #[error(
-        "{LIST}:{line} pins {pin}, which the candidate, {head}, was not made from: the base is \
+        )]
+        Baseless {
+            /// Where `main` was looked for.
+            unnamed: String,
+        },
+        /// The pin names a commit the checkout does not hold.
+        #[error("{LIST}:{line} pins {pin}, a commit this checkout does not hold")]
+        Unheld {
+            /// The list's line, from 1.
+            line: usize,
+            /// The commit.
+            pin: String,
+        },
+        /// The checkout's `HEAD` names no commit: there is no candidate.
+        #[error("the checkout's HEAD names no commit: no candidate to compare with {pin}")]
+        Headless {
+            /// The pinned commit.
+            pin: String,
+        },
+        /// The pin names a commit outside the candidate's history.
+        #[error(
+            "{LIST}:{line} pins {pin}, which the candidate, {head}, was not made from: the base is \
          a commit of the candidate's own history"
-    )]
-    Foreign {
-        /// The list's line, from 1.
-        line: usize,
-        /// The commit.
-        pin: String,
-        /// The candidate's commit.
-        head: String,
-    },
+        )]
+        Foreign {
+            /// The list's line, from 1.
+            line: usize,
+            /// The commit.
+            pin: String,
+            /// The candidate's commit.
+            head: String,
+        },
+    }
 }
 
 /// `main` as it was found: its commit, the repository it was fetched from

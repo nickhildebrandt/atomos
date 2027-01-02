@@ -161,51 +161,53 @@ impl fmt::Display for Prohibited {
     }
 }
 
-/// Why a password cannot be prepared: the rule it breaks and the place,
-/// counted in characters from 0, never the character itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A stored password holds a code point Unicode 3.2 left unassigned
-    /// (table A.1), at this place of the password as given.
-    #[error(
-        "the character at {at} of the password is unassigned in Unicode 3.2 (RFC 3454 table A.1), which a password being set may not hold"
-    )]
-    Unassigned {
-        /// Its place in the password as given.
-        at: usize,
-    },
-    /// The prepared password holds a prohibited character, at this place
-    /// of the prepared password.
-    #[error("the character at {at} of the prepared password is prohibited by RFC 3454 {table}")]
-    Prohibited {
-        /// The table that prohibits it.
-        table: Prohibited,
-        /// Its place in the prepared password.
-        at: usize,
-    },
-    /// The prepared password holds right-to-left characters and a
-    /// left-to-right one, at this place (RFC 3454 section 6, its second
-    /// requirement).
-    #[error(
-        "the prepared password holds right-to-left characters and a left-to-right one at {at} (RFC 3454 section 6)"
-    )]
-    MixedDirection {
-        /// The left-to-right character's place in the prepared password.
-        at: usize,
-    },
-    /// The prepared password holds right-to-left characters but does not
-    /// both begin and end with one (RFC 3454 section 6, its third
-    /// requirement).
-    #[error(
-        "the prepared password holds right-to-left characters but does not both begin and end with one (RFC 3454 section 6)"
-    )]
-    UnenclosedRightToLeft,
-    /// The password is longer than [`INPUT_MOST`] bytes of UTF-8.
-    #[error("the password is longer than {most} bytes, the most prepared")]
-    TooLong {
-        /// [`INPUT_MOST`].
-        most: usize,
-    },
+atomos_error::error! {
+    /// Why a password cannot be prepared: the rule it breaks and the place,
+    /// counted in characters from 0, never the character itself.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A stored password holds a code point Unicode 3.2 left unassigned
+        /// (table A.1), at this place of the password as given.
+        #[error(
+            "the character at {at} of the password is unassigned in Unicode 3.2 (RFC 3454 table A.1), which a password being set may not hold"
+        )]
+        Unassigned {
+            /// Its place in the password as given.
+            at: usize,
+        },
+        /// The prepared password holds a prohibited character, at this place
+        /// of the prepared password.
+        #[error("the character at {at} of the prepared password is prohibited by RFC 3454 {table}")]
+        Prohibited {
+            /// The table that prohibits it.
+            table: Prohibited,
+            /// Its place in the prepared password.
+            at: usize,
+        },
+        /// The prepared password holds right-to-left characters and a
+        /// left-to-right one, at this place (RFC 3454 section 6, its second
+        /// requirement).
+        #[error(
+            "the prepared password holds right-to-left characters and a left-to-right one at {at} (RFC 3454 section 6)"
+        )]
+        MixedDirection {
+            /// The left-to-right character's place in the prepared password.
+            at: usize,
+        },
+        /// The prepared password holds right-to-left characters but does not
+        /// both begin and end with one (RFC 3454 section 6, its third
+        /// requirement).
+        #[error(
+            "the prepared password holds right-to-left characters but does not both begin and end with one (RFC 3454 section 6)"
+        )]
+        UnenclosedRightToLeft,
+        /// The password is longer than [`INPUT_MOST`] bytes of UTF-8.
+        #[error("the password is longer than {most} bytes, the most prepared")]
+        TooLong {
+            /// [`INPUT_MOST`].
+            most: usize,
+        },
+    }
 }
 
 /// `input` prepared by SASLprep, as `usage` asks: its UTF-8, the bytes a

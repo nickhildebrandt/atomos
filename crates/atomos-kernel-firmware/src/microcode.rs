@@ -173,70 +173,74 @@ pub fn debug(revision: u32) -> bool {
     revision & DEBUG != 0
 }
 
-/// A file the kernel's loader would refuse: where, and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the update at byte {at}: {problem}")]
-pub struct Unread {
-    /// The byte the update starts at.
-    pub at: usize,
-    /// What is wrong with it.
-    pub problem: Malformed,
+atomos_error::error! {
+    /// A file the kernel's loader would refuse: where, and why.
+    #[error("the update at byte {at}: {problem}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The byte the update starts at.
+        pub at: usize,
+        /// What is wrong with it.
+        pub problem: Malformed,
+    }
 }
 
-/// What an update is not, each a refusal of the kernel's loader.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// No update at all.
-    #[error("the file holds no update")]
-    Empty,
-    /// Bytes left that are no header.
-    #[error("{0} bytes are left, fewer than a header's 48")]
-    Short(usize),
-    /// A data size the total does not hold with the header.
-    #[error("its data of {data} bytes and its header do not fit its total of {total}")]
-    Sizes {
-        /// The data's bytes, as the kernel takes them.
-        data: u64,
-        /// The update's bytes, as the kernel takes them.
-        total: u64,
-    },
-    /// A header or loader version the kernel does not load as microcode.
-    #[error(
-        "its header version is {header} and its loader version {loader}, where the kernel loads 1 and 1"
-    )]
-    Version {
-        /// The header's version.
-        header: u32,
-        /// The loader's version.
-        loader: u32,
-    },
-    /// An update that runs past the file's end.
-    #[error("its {total} bytes run past the {left} the file has left")]
-    Beyond {
-        /// The update's bytes.
-        total: u64,
-        /// What the file has left.
-        left: usize,
-    },
-    /// An extended signature table that is no header and whole
-    /// signatures, or whose count is not its size.
-    #[error(
-        "its extended signature table of {size} bytes is not a header and the signatures its count names"
-    )]
-    Extended {
-        /// The table's bytes.
-        size: u64,
-    },
-    /// An extended signature table that does not sum to zero.
-    #[error("its extended signature table's checksum does not hold")]
-    ExtendedChecksum,
-    /// A header and data that do not sum to zero.
-    #[error("its checksum does not hold")]
-    Checksum,
-    /// An extended signature whose checksum does not stand for the
-    /// header's.
-    #[error("its extended signature {0}'s checksum does not hold")]
-    SignatureChecksum(usize),
+atomos_error::error! {
+    /// What an update is not, each a refusal of the kernel's loader.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// No update at all.
+        #[error("the file holds no update")]
+        Empty,
+        /// Bytes left that are no header.
+        #[error("{0} bytes are left, fewer than a header's 48")]
+        Short(usize),
+        /// A data size the total does not hold with the header.
+        #[error("its data of {data} bytes and its header do not fit its total of {total}")]
+        Sizes {
+            /// The data's bytes, as the kernel takes them.
+            data: u64,
+            /// The update's bytes, as the kernel takes them.
+            total: u64,
+        },
+        /// A header or loader version the kernel does not load as microcode.
+        #[error(
+            "its header version is {header} and its loader version {loader}, where the kernel loads 1 and 1"
+        )]
+        Version {
+            /// The header's version.
+            header: u32,
+            /// The loader's version.
+            loader: u32,
+        },
+        /// An update that runs past the file's end.
+        #[error("its {total} bytes run past the {left} the file has left")]
+        Beyond {
+            /// The update's bytes.
+            total: u64,
+            /// What the file has left.
+            left: usize,
+        },
+        /// An extended signature table that is no header and whole
+        /// signatures, or whose count is not its size.
+        #[error(
+            "its extended signature table of {size} bytes is not a header and the signatures its count names"
+        )]
+        Extended {
+            /// The table's bytes.
+            size: u64,
+        },
+        /// An extended signature table that does not sum to zero.
+        #[error("its extended signature table's checksum does not hold")]
+        ExtendedChecksum,
+        /// A header and data that do not sum to zero.
+        #[error("its checksum does not hold")]
+        Checksum,
+        /// An extended signature whose checksum does not stand for the
+        /// header's.
+        #[error("its extended signature {0}'s checksum does not hold")]
+        SignatureChecksum(usize),
+    }
 }
 
 /// Every update of the file `bytes`, in its order.

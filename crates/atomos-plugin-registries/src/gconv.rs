@@ -75,57 +75,61 @@ impl Module {
     }
 }
 
-/// Why a text is no list glibc reads as it is written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Error {
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong there.
-    pub why: Refusal,
+atomos_error::error! {
+    /// Why a text is no list glibc reads as it is written.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, from 1.
+        pub line: usize,
+        /// What is wrong there.
+        pub why: Refusal,
+    }
 }
 
-/// What is wrong with a line; glibc passes each by in silence.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A first word other than `alias` or `module` (`gconv_parseconfdir.h:100-107`).
-    #[error("{0:?} is neither alias nor module")]
-    Keyword(String),
-    /// An alias without the set it names (`gconv_conf.c:164-175`).
-    #[error("an alias without the set it names")]
-    NoSet,
-    /// A module without the sets or the file (`gconv_conf.c:264-301`).
-    #[error("a module without its sets and its file")]
-    NoFile,
-    /// Words after an alias's set or a module's cost.
-    #[error("words after the line's last, {0:?}")]
-    Trailing(String),
-    /// A cost that is no number from 1 to 2147483647, which glibc makes 1
-    /// (`gconv_conf.c:281-297`).
-    #[error("the cost {0:?} is no number from 1")]
-    Cost(String),
-    /// An alias of a set a module converts from (`gconv_conf.c:126-129`).
-    #[error("{0} is a set a module converts from")]
-    AliasOfModule(String),
-    /// A module from an alias's name (`gconv_conf.c:313-318`).
-    #[error("{0} is an alias's name")]
-    ModuleOfAlias(String),
-    /// An alias a second time, of which glibc keeps the first
-    /// (`gconv_conf.c:142-146`).
-    #[error("the alias {0} a second time")]
-    Twice(String),
-    /// A conversion a second time, of which glibc keeps the cheaper
-    /// (`gconv_conf.c:207-225`).
-    #[error("the conversion from {from} to {to} a second time")]
-    Conversion {
-        /// From.
-        from: String,
-        /// To.
-        to: String,
-    },
-    /// A NUL, after which glibc reads nothing of the line.
-    #[error("a NUL, after which glibc reads nothing of the line")]
-    Nul,
+atomos_error::error! {
+    /// What is wrong with a line; glibc passes each by in silence.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A first word other than `alias` or `module` (`gconv_parseconfdir.h:100-107`).
+        #[error("{0:?} is neither alias nor module")]
+        Keyword(String),
+        /// An alias without the set it names (`gconv_conf.c:164-175`).
+        #[error("an alias without the set it names")]
+        NoSet,
+        /// A module without the sets or the file (`gconv_conf.c:264-301`).
+        #[error("a module without its sets and its file")]
+        NoFile,
+        /// Words after an alias's set or a module's cost.
+        #[error("words after the line's last, {0:?}")]
+        Trailing(String),
+        /// A cost that is no number from 1 to 2147483647, which glibc makes 1
+        /// (`gconv_conf.c:281-297`).
+        #[error("the cost {0:?} is no number from 1")]
+        Cost(String),
+        /// An alias of a set a module converts from (`gconv_conf.c:126-129`).
+        #[error("{0} is a set a module converts from")]
+        AliasOfModule(String),
+        /// A module from an alias's name (`gconv_conf.c:313-318`).
+        #[error("{0} is an alias's name")]
+        ModuleOfAlias(String),
+        /// An alias a second time, of which glibc keeps the first
+        /// (`gconv_conf.c:142-146`).
+        #[error("the alias {0} a second time")]
+        Twice(String),
+        /// A conversion a second time, of which glibc keeps the cheaper
+        /// (`gconv_conf.c:207-225`).
+        #[error("the conversion from {from} to {to} a second time")]
+        Conversion {
+            /// From.
+            from: String,
+            /// To.
+            to: String,
+        },
+        /// A NUL, after which glibc reads nothing of the line.
+        #[error("a NUL, after which glibc reads nothing of the line")]
+        Nul,
+    }
 }
 
 /// A list, `text`.

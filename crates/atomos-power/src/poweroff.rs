@@ -64,40 +64,42 @@ pub const MODE: Mode = Mode::ReplaceIrreversibly;
 /// left.
 pub const ANSWER: Duration = Duration::from_secs(5);
 
-/// Why the machine could not be powered off.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus could not be reached: no socket there, or a connection
-    /// refused or ended before its greeting.
-    #[error("systemd's manager could not be reached at {address}")]
-    Unreached {
-        /// Where it was looked for.
-        address: String,
-        /// What failed.
-        #[source]
-        source: connection::Error,
-    },
-    /// The bus, or the manager on it, did not answer within the call's
-    /// bound: the bus hangs, and no orderly power-off comes while it does.
-    #[error(
-        "systemd's manager did not answer on the bus at {address} within {} s",
-        .within.as_secs_f64()
-    )]
-    Unanswered {
-        /// Where it was asked.
-        address: String,
-        /// The bound, of the connection and the call together.
-        within: Duration,
-        /// What was left of it for the part that went unanswered: the
-        /// connection's greeting, or the call.
-        left: Duration,
-    },
-    /// It did not start the target.
-    #[error("systemd's manager did not start {TARGET}")]
-    Refused(#[source] atomos_systemd_client::Error),
-    /// It answered with something other than a job.
-    #[error("systemd's manager answered the start of {TARGET} with no job")]
-    NoJob,
+atomos_error::error! {
+    /// Why the machine could not be powered off.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus could not be reached: no socket there, or a connection
+        /// refused or ended before its greeting.
+        #[error("systemd's manager could not be reached at {address}")]
+        Unreached {
+            /// Where it was looked for.
+            address: String,
+            /// What failed.
+            #[source]
+            source: connection::Error,
+        },
+        /// The bus, or the manager on it, did not answer within the call's
+        /// bound: the bus hangs, and no orderly power-off comes while it does.
+        #[error(
+            "systemd's manager did not answer on the bus at {address} within {} s",
+            within.as_secs_f64()
+        )]
+        Unanswered {
+            /// Where it was asked.
+            address: String,
+            /// The bound, of the connection and the call together.
+            within: Duration,
+            /// What was left of it for the part that went unanswered: the
+            /// connection's greeting, or the call.
+            left: Duration,
+        },
+        /// It did not start the target.
+        #[error("systemd's manager did not start {TARGET}")]
+        Refused(#[source] atomos_systemd_client::Error),
+        /// It answered with something other than a job.
+        #[error("systemd's manager answered the start of {TARGET} with no job")]
+        NoJob,
+    }
 }
 
 /// The machine powered off through the manager on the bus at `address`,

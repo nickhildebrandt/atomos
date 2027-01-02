@@ -18,24 +18,26 @@ use serde::Deserialize;
 
 use crate::NotJson;
 
-/// Why a body is no `Status`.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is no JSON, or none of the form a `Status` has.
-    #[error(transparent)]
-    NotJson(#[from] NotJson),
-    /// It is an object of another kind.
-    #[error("the answer is a {kind}, no Status")]
-    OtherKind {
-        /// The kind it says it is.
-        kind: String,
-    },
-    /// Its code is no HTTP status.
-    #[error("the Status's code {code} is no HTTP status")]
-    Uncoded {
-        /// The code it says.
-        code: i64,
-    },
+atomos_error::error! {
+    /// Why a body is no `Status`.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is no JSON, or none of the form a `Status` has.
+        #[error(transparent)]
+        NotJson(#[from] NotJson),
+        /// It is an object of another kind.
+        #[error("the answer is a {kind}, no Status")]
+        OtherKind {
+            /// The kind it says it is.
+            kind: String,
+        },
+        /// Its code is no HTTP status.
+        #[error("the Status's code {code} is no HTTP status")]
+        Uncoded {
+            /// The code it says.
+            code: i64,
+        },
+    }
 }
 
 /// A refusal of the API server's.

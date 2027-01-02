@@ -67,54 +67,56 @@ const STAGED: &str = "/run/atomos-setup";
 const WAY_OUT: &str =
     "Nothing more happens here: hold the power button until the machine turns off.";
 
-/// What stops an installation.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// A file it reads that does not read.
-    #[error("{what}")]
-    Read {
-        /// What was read, and why.
-        what: String,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What the image declares, refused.
-    #[error(transparent)]
-    Declared(#[from] declared::Unread),
-    /// What the machine started from, not found as `atomos-init` left it.
-    #[error(transparent)]
-    Started(#[from] started::Error),
-    /// The floor the image holds its machine to, not read from the image.
-    #[error("reading the floor the image holds its machine to")]
-    Floor(#[source] atomos_update::machine::Error),
-    /// The installation.
-    #[error(transparent)]
-    Installer(#[from] atomos_installer::Error),
-    /// Its stop, which it could not make one it hears.
-    #[error(transparent)]
-    Unheard(#[from] atomos_installer::installation::stop::Unheard),
-    /// Installed, and no boot entry written: the firmware would start the
-    /// medium again.
-    #[error(
-        "every disk is installed, and no boot entry was written -- {0}: the machine is not \
-         started again, as its firmware would start what it started before; choose the disk in \
-         its boot menu"
-    )]
-    NotFirst(Unwritten),
-    /// Installed, its boot entry first, and the mark the machine is started
-    /// again on not written.
-    #[error(
-        "every disk is installed and its boot entry is first, and {path} could not be written: \
-         the machine is not started again; start it again yourself"
-    )]
-    Unmarked {
-        /// The mark.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// What stops an installation.
+    #[derive(Debug)]
+    enum Error {
+        /// A file it reads that does not read.
+        #[error("{what}")]
+        Read {
+            /// What was read, and why.
+            what: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What the image declares, refused.
+        #[error(transparent)]
+        Declared(#[from] declared::Unread),
+        /// What the machine started from, not found as `atomos-init` left it.
+        #[error(transparent)]
+        Started(#[from] started::Error),
+        /// The floor the image holds its machine to, not read from the image.
+        #[error("reading the floor the image holds its machine to")]
+        Floor(#[source] atomos_update::machine::Error),
+        /// The installation.
+        #[error(transparent)]
+        Installer(#[from] atomos_installer::Error),
+        /// Its stop, which it could not make one it hears.
+        #[error(transparent)]
+        Unheard(#[from] atomos_installer::installation::stop::Unheard),
+        /// Installed, and no boot entry written: the firmware would start the
+        /// medium again.
+        #[error(
+            "every disk is installed, and no boot entry was written -- {0}: the machine is not \
+             started again, as its firmware would start what it started before; choose the disk in \
+             its boot menu"
+        )]
+        NotFirst(Unwritten),
+        /// Installed, its boot entry first, and the mark the machine is started
+        /// again on not written.
+        #[error(
+            "every disk is installed and its boot entry is first, and {path} could not be written: \
+             the machine is not started again; start it again yourself", path = path.display()
+        )]
+        Unmarked {
+            /// The mark.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 fn main() {

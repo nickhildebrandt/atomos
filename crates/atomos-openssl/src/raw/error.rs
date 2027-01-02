@@ -40,12 +40,14 @@ use std::{fmt, ptr};
 use crate::raw::sys as ffi;
 use crate::raw::sys::ERR_get_error_all;
 
-/// The errors OpenSSL queued on this thread, oldest first, taken off the
-/// queue. Its text is each error's, joined by ", ", or "OpenSSL error"
-/// where OpenSSL queued none.
-#[derive(Debug, Clone, thiserror::Error)]
-#[error("{}", Joined(&.0))]
-pub struct ErrorStack(Vec<Error>);
+atomos_error::error! {
+    /// The errors OpenSSL queued on this thread, oldest first, taken off the
+    /// queue. Its text is each error's, joined by ", ", or "OpenSSL error"
+    /// where OpenSSL queued none.
+    #[error("{}", Joined(&.0))]
+    #[derive(Debug, Clone)]
+    pub struct ErrorStack(Vec<Error>);
+}
 
 impl ErrorStack {
     /// `ERR_get_error_all()` (`openssl/err.h`): takes every error OpenSSL
@@ -115,74 +117,83 @@ impl fmt::Display for Joined<'_> {
     }
 }
 
-/// What the crate refuses itself, before OpenSSL is reached: each kind of
-/// refusal a variant, which a caller matches, and the words that say the
-/// one case.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A text handed to OpenSSL as a C string holds a NUL byte, which
-    /// would end it early (OS-7).
-    #[error("{0}")]
-    InteriorNul(&'static str),
-    /// A length beyond what OpenSSL counts in its type (a C `int`), or
-    /// beyond the buffer it reads into (OS-6).
-    #[error("{0}")]
-    TooLong(&'static str),
-    /// A buffer shorter than OpenSSL may write into (OS-6).
-    #[error("{0}")]
-    ShortBuffer(&'static str),
-    /// A key, an IV or a tag of another length than its cipher's.
-    #[error("{0}")]
-    WrongLength(&'static str),
-    /// A cipher context asked for what only a cipher can say before it
-    /// was given one.
-    #[error("a cipher context of no cipher yet: give it one first")]
-    NoCipher,
-    /// An operation the object's algorithm does not take.
-    #[error("{0}")]
-    Unsupported(&'static str),
-    /// A call the object takes, but not at this point of its operation:
-    /// a cipher context's associated data after the message's data.
-    #[error("{0}")]
-    OutOfOrder(&'static str),
-    /// Bytes after the one DER encoding a reader was given (X.690, 10).
-    #[error("bytes after the one DER encoding")]
-    TrailingBytes,
-    /// A name that is no UTF-8.
-    #[error("{0}")]
-    NotUtf8(&'static str),
-    /// Input that is not of its form.
-    #[error("{0}")]
-    Malformed(&'static str),
-    /// A value outside the range its type holds.
-    #[error("{0}")]
-    OutOfRange(&'static str),
-    /// A parameter, named, that the key's scheme does not take: OpenSSL
-    /// would ignore it and answer success (`OSSL_PARAM(3)`).
-    #[error("the parameter {0} is not one the key's scheme takes")]
-    Unsettable(&'static str),
-    /// An operation asked of an object before its state allows it.
-    #[error("{0}")]
-    Premature(&'static str),
+atomos_error::error! {
+    /// What the crate refuses itself, before OpenSSL is reached: each kind of
+    /// refusal a variant, which a caller matches, and the words that say the
+    /// one case.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A text handed to OpenSSL as a C string holds a NUL byte, which
+        /// would end it early (OS-7).
+        #[error("{0}")]
+        InteriorNul(&'static str),
+        /// A length beyond what OpenSSL counts in its type (a C `int`), or
+        /// beyond the buffer it reads into (OS-6).
+        #[error("{0}")]
+        TooLong(&'static str),
+        /// A buffer shorter than OpenSSL may write into (OS-6).
+        #[error("{0}")]
+        ShortBuffer(&'static str),
+        /// A key, an IV or a tag of another length than its cipher's.
+        #[error("{0}")]
+        WrongLength(&'static str),
+        /// A cipher context asked for what only a cipher can say before it
+        /// was given one.
+        #[error("a cipher context of no cipher yet: give it one first")]
+        NoCipher,
+        /// An operation the object's algorithm does not take.
+        #[error("{0}")]
+        Unsupported(&'static str),
+        /// A call the object takes, but not at this point of its operation:
+        /// a cipher context's associated data after the message's data.
+        #[error("{0}")]
+        OutOfOrder(&'static str),
+        /// Bytes after the one DER encoding a reader was given (X.690, 10).
+        #[error("bytes after the one DER encoding")]
+        TrailingBytes,
+        /// A name that is no UTF-8.
+        #[error("{0}")]
+        NotUtf8(&'static str),
+        /// Input that is not of its form.
+        #[error("{0}")]
+        Malformed(&'static str),
+        /// A value outside the range its type holds.
+        #[error("{0}")]
+        OutOfRange(&'static str),
+        /// A parameter, named, that the key's scheme does not take: OpenSSL
+        /// would ignore it and answer success (`OSSL_PARAM(3)`).
+        #[error("the parameter {0} is not one the key's scheme takes")]
+        Unsettable(&'static str),
+        /// An operation asked of an object before its state allows it.
+        #[error("{0}")]
+        Premature(&'static str),
+    }
 }
 
-/// One error OpenSSL queued: its packed code, and where in OpenSSL's sources
-/// it was raised, with the text it was given.
-#[derive(Clone, thiserror::Error)]
-#[error("{}", Text(self))]
-pub struct Error {
-    /// The packed code, library and reason (`ERR_PACK`).
-    code: c_ulong,
-    /// OpenSSL's source file that raised it.
-    file: String,
-    /// The line of that file.
-    line: c_int,
-    /// The function that raised it, where OpenSSL names one.
-    function: Option<String>,
-    /// The text it was raised with, if any.
-    data: Option<Cow<'static, str>>,
-    /// The crate's own refusal it is, where it is one.
-    refusal: Option<Refusal>,
+atomos_error::error! {
+    /// One error OpenSSL queued: its packed code, and where in OpenSSL's sources
+    /// it was raised, with the text it was given.
+    #[derive(Clone)]
+    pub struct Error {
+        /// The packed code, library and reason (`ERR_PACK`).
+        code: c_ulong,
+        /// OpenSSL's source file that raised it.
+        file: String,
+        /// The line of that file.
+        line: c_int,
+        /// The function that raised it, where OpenSSL names one.
+        function: Option<String>,
+        /// The text it was raised with, if any.
+        data: Option<Cow<'static, str>>,
+        /// The crate's own refusal it is, where it is one.
+        refusal: Option<Refusal>,
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", Text(self))
+    }
 }
 
 /// A C string OpenSSL answered, copied; none where the pointer is null.

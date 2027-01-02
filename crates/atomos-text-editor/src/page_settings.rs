@@ -703,32 +703,34 @@ struct EditorconfigRead {
     passed_over: Vec<Unread>,
 }
 
-/// Why an `.editorconfig` file above a document was passed over: the file
-/// said by how many folders above the document's own it stands, never by
-/// its path, which is below the person's home and so their content, which
-/// no journal entry holds (CONTRIBUTING §12d).
-#[derive(Debug, thiserror::Error)]
-enum Unread {
-    /// It could not be opened, asked about or read as UTF-8.
-    #[error("{} could not be read", placed(*.above))]
-    Read {
-        /// How many folders above the document's own it stands: none for
-        /// the document's own folder.
-        above: usize,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It is no `EditorConfig` file the model takes.
-    #[error("{} is no EditorConfig file this reader takes", placed(*.above))]
-    Parse {
-        /// How many folders above the document's own it stands: none for
-        /// the document's own folder.
-        above: usize,
-        /// Why.
-        #[source]
-        source: editorconfig::Error,
-    },
+atomos_error::error! {
+    /// Why an `.editorconfig` file above a document was passed over: the file
+    /// said by how many folders above the document's own it stands, never by
+    /// its path, which is below the person's home and so their content, which
+    /// no journal entry holds (CONTRIBUTING §12d).
+    #[derive(Debug)]
+    enum Unread {
+        /// It could not be opened, asked about or read as UTF-8.
+        #[error("{} could not be read", placed(*above))]
+        Read {
+            /// How many folders above the document's own it stands: none for
+            /// the document's own folder.
+            above: usize,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It is no `EditorConfig` file the model takes.
+        #[error("{} is no EditorConfig file this reader takes", placed(*above))]
+        Parse {
+            /// How many folders above the document's own it stands: none for
+            /// the document's own folder.
+            above: usize,
+            /// Why.
+            #[source]
+            source: editorconfig::Error,
+        },
+    }
 }
 
 /// The `.editorconfig` file `above` folders above a document's own, as

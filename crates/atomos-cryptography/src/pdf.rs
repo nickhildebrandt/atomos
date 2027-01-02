@@ -295,36 +295,38 @@ pub enum Authentication {
     PermissionsForged,
 }
 
-/// Why a derivation or an encryption could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An entry of the encryption dictionary is shorter than its revision
-    /// writes it, or its key length is none the revision allows.
-    #[error("the encryption dictionary's {entry} is not as revision {revision:?} writes it")]
-    Malformed {
-        /// The entry: `/O`, `/U`, `/OE`, `/UE`, `/Perms` or `/Length`.
-        entry: &'static str,
-        /// The revision.
-        revision: Revision,
-    },
-    /// A public-key handler's `/Length`, in bytes, that its digest cannot
-    /// give: under 5, or longer than the digest (ISO 32000-2 section
-    /// 7.6.5.3).
-    #[error("a public-key handler's key of {0} bytes is none its digest gives")]
-    RecipientsLength(usize),
-    /// A key of another kind than the one asked for: an older handler's,
-    /// for an encryption atomos writes with AES-256 alone.
-    #[error("atomos encrypts with AES-256 alone, and this key is a key of {0} bytes")]
-    NotAes256(usize),
-    /// No salt, IV or key could be made.
-    #[error(transparent)]
-    Unrandom(#[from] random::Unavailable),
-    /// OpenSSL refused.
-    #[error("OpenSSL refused PDF's cryptography: {why}")]
-    Library {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
+atomos_error::error! {
+    /// Why a derivation or an encryption could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An entry of the encryption dictionary is shorter than its revision
+        /// writes it, or its key length is none the revision allows.
+        #[error("the encryption dictionary's {entry} is not as revision {revision:?} writes it")]
+        Malformed {
+            /// The entry: `/O`, `/U`, `/OE`, `/UE`, `/Perms` or `/Length`.
+            entry: &'static str,
+            /// The revision.
+            revision: Revision,
+        },
+        /// A public-key handler's `/Length`, in bytes, that its digest cannot
+        /// give: under 5, or longer than the digest (ISO 32000-2 section
+        /// 7.6.5.3).
+        #[error("a public-key handler's key of {0} bytes is none its digest gives")]
+        RecipientsLength(usize),
+        /// A key of another kind than the one asked for: an older handler's,
+        /// for an encryption atomos writes with AES-256 alone.
+        #[error("atomos encrypts with AES-256 alone, and this key is a key of {0} bytes")]
+        NotAes256(usize),
+        /// No salt, IV or key could be made.
+        #[error(transparent)]
+        Unrandom(#[from] random::Unavailable),
+        /// OpenSSL refused.
+        #[error("OpenSSL refused PDF's cryptography: {why}")]
+        Library {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+    }
 }
 
 impl From<ErrorStack> for Error {
@@ -333,11 +335,13 @@ impl From<ErrorStack> for Error {
     }
 }
 
-/// Why a string or a stream did not decrypt: deliberately nothing more --
-/// a padding oracle is told nothing but that it failed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the string or stream did not decrypt")]
-pub struct Undecrypted;
+atomos_error::error! {
+    /// Why a string or a stream did not decrypt: deliberately nothing more --
+    /// a padding oracle is told nothing but that it failed.
+    #[error("the string or stream did not decrypt")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Undecrypted;
+}
 
 /// Loads OpenSSL's legacy provider, which RC4 comes from, into this
 /// module's library context: what a confined program calls before it gives

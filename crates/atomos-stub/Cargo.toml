@@ -15,6 +15,7 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # Where the stub lays the signed PCR policy in the initramfs, named once.
 atomos-image-names = { workspace = true }
 # The policy's archive, by the initramfs's one writer.
@@ -24,12 +25,8 @@ atomos-initramfs = { workspace = true }
 atomos-pe = { workspace = true }
 # The variables the stub sets, each named once.
 atomos-uefi-identifiers = { workspace = true }
-# The errors' Display and their Error, the trait core and std share.
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said whole in a test's message (§6).
-atomos-error = { workspace = true }
 # The workspace's one form of a property test's cases (C-TESTCODE-5).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

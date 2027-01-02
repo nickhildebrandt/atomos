@@ -115,73 +115,79 @@ pub struct Changed {
     pub lines: Vec<(u64, u64)>,
 }
 
-/// Why what decides a change's mutants cannot be told.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Undecided {
-    /// A changed file in no member's directory: no crate's tests are the
-    /// ones its mutants are given.
-    #[error(
-        "{0} is in no crate of the workspace at the commit, so what decides its mutants cannot be \
-         told"
-    )]
-    Crateless(String),
+atomos_error::error! {
+    /// Why what decides a change's mutants cannot be told.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Undecided {
+        /// A changed file in no member's directory: no crate's tests are the
+        /// ones its mutants are given.
+        #[error(
+            "{0} is in no crate of the workspace at the commit, so what decides its mutants cannot be \
+             told"
+        )]
+        Crateless(String),
+    }
 }
 
-/// Why Git's answer could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A path Git quoted: one with a character it escapes, which the core's
-    /// list never holds.
-    #[error("git diff names a path it quoted, {0}, which no file of the core's list is")]
-    Quoted(String),
-    /// A line that is no line of a diff's header where one is expected.
-    #[error("git diff wrote {0:?} where a file's header or a hunk was to come")]
-    Line(String),
-    /// A commit's record of `git log` out of its form.
-    #[error("git log wrote a record out of its form: {0:?}")]
-    Logged(String),
+atomos_error::error! {
+    /// Why Git's answer could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// A path Git quoted: one with a character it escapes, which the core's
+        /// list never holds.
+        #[error("git diff names a path it quoted, {0}, which no file of the core's list is")]
+        Quoted(String),
+        /// A line that is no line of a diff's header where one is expected.
+        #[error("git diff wrote {0:?} where a file's header or a hunk was to come")]
+        Line(String),
+        /// A commit's record of `git log` out of its form.
+        #[error("git log wrote a record out of its form: {0:?}")]
+        Logged(String),
+    }
 }
 
-/// Why a unit or its key could not be told.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Git could not be run.
-    #[error("{program} could not be run")]
-    Run {
-        /// The program, as a person types it.
-        program: String,
-        /// Why.
-        #[source]
-        source: atomos_syscall_process::supervision::Error,
-    },
-    /// Git refused.
-    #[error("{program} failed: {said}")]
-    Refused {
-        /// The program, as a person types it.
-        program: String,
-        /// What it said.
-        said: String,
-    },
-    /// What Git said could not be read.
-    #[error("what git said could not be read")]
-    Unread(#[from] Unread),
-    /// A commit of the range has more than one parent: its own change is
-    /// no one diff.
-    #[error(
-        "{0} is a merge: the mutation stage judges each commit's change against its one parent, \
-         and a merge has no one change -- a block is a line of commits"
-    )]
-    Merge(String),
-    /// A commit of the range has no parent: the repository's first, whose
-    /// change has nothing to be measured from.
-    #[error(
-        "{0} has no parent: the mutation stage judges each commit's change against its one \
-         parent, and a first commit has none -- a base is a commit the block parted from"
-    )]
-    Root(String),
-    /// Git named an object as no key is named.
-    #[error("git hash-object named the key {0:?}, which is no name of an object")]
-    Unnamed(String),
+atomos_error::error! {
+    /// Why a unit or its key could not be told.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Git could not be run.
+        #[error("{program} could not be run")]
+        Run {
+            /// The program, as a person types it.
+            program: String,
+            /// Why.
+            #[source]
+            source: atomos_syscall_process::supervision::Error,
+        },
+        /// Git refused.
+        #[error("{program} failed: {said}")]
+        Refused {
+            /// The program, as a person types it.
+            program: String,
+            /// What it said.
+            said: String,
+        },
+        /// What Git said could not be read.
+        #[error("what git said could not be read")]
+        Unread(#[from] Unread),
+        /// A commit of the range has more than one parent: its own change is
+        /// no one diff.
+        #[error(
+            "{0} is a merge: the mutation stage judges each commit's change against its one parent, \
+             and a merge has no one change -- a block is a line of commits"
+        )]
+        Merge(String),
+        /// A commit of the range has no parent: the repository's first, whose
+        /// change has nothing to be measured from.
+        #[error(
+            "{0} has no parent: the mutation stage judges each commit's change against its one \
+             parent, and a first commit has none -- a base is a commit the block parted from"
+        )]
+        Root(String),
+        /// Git named an object as no key is named.
+        #[error("git hash-object named the key {0:?}, which is no name of an object")]
+        Unnamed(String),
+    }
 }
 
 /// `git`, with `arguments`, in `root` with `environment`, its standard

@@ -23,14 +23,9 @@ harness = false
 name = "kernel"
 
 [dependencies]
-# Its refusals' type (CONTRIBUTING.md 5d, rule 22): a derive, run when it
-# is built, and nothing in the program.
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# A refusal of the kernel's or a test's step said with every cause under it
-# (§5d rule 39).
-atomos-error = { workspace = true }
 # The names the kernel holds for its cards (`if_nameindex(3)`), read back
 # after each rename, and the socket a card's index is asked through.
 atomos-syscall = { workspace = true }

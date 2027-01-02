@@ -141,77 +141,81 @@ impl Header {
     }
 }
 
-/// Why a frame was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Error {
-    /// Fewer bytes than its header, than its header says, or than its
-    /// fields say.
-    #[error("the frame ends before its header, its body or a field does")]
-    Short,
-    /// Bytes that do not begin with the format's name: no frame of this
-    /// format, a former form of it among them (decision 0082).
-    #[error("the bytes are no frame of the instance channel: they do not begin with its name")]
-    Magic,
-    /// A kind's number no kind has.
-    #[error("no frame is of kind {number}")]
-    Kind {
-        /// The number the frame says.
-        number: u8,
-    },
-    /// A kind that does not travel this way.
-    #[error("a frame of kind {kind:?} is no {way:?}")]
-    Direction {
-        /// The frame's kind.
-        kind: Kind,
-        /// The way the reader reads.
-        way: Direction,
-    },
-    /// A body longer than its kind's bound.
-    #[error("a body of kind {kind:?} is at most {} bytes, and this one says {length}", kind.longest_body())]
-    Length {
-        /// The frame's kind.
-        kind: Kind,
-        /// The length the header says.
-        length: usize,
-    },
-    /// A field of bytes empty or past its bound.
-    #[error("the {field} is {length} bytes, outside 1 to {longest}")]
-    Field {
-        /// The field.
-        field: &'static str,
-        /// Its length as the frame says it.
-        length: usize,
-        /// Its bound.
-        longest: usize,
-    },
-    /// A count of certificates outside 1 to [`LONGEST_CHAIN`].
-    #[error("an answer carries 1 to {LONGEST_CHAIN} certificates, and this one says {count}")]
-    Count {
-        /// The count the frame says.
-        count: u8,
-    },
-    /// A reason's number no reason has.
-    #[error("no refusal is of reason {number}")]
-    Reason {
-        /// The number the frame says.
-        number: u8,
-    },
-    /// Bytes after the last field.
-    #[error("{count} bytes follow the frame's last field")]
-    Trailing {
-        /// How many.
-        count: usize,
-    },
+atomos_error::error! {
+    /// Why a frame was refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Error {
+        /// Fewer bytes than its header, than its header says, or than its
+        /// fields say.
+        #[error("the frame ends before its header, its body or a field does")]
+        Short,
+        /// Bytes that do not begin with the format's name: no frame of this
+        /// format, a former form of it among them (decision 0082).
+        #[error("the bytes are no frame of the instance channel: they do not begin with its name")]
+        Magic,
+        /// A kind's number no kind has.
+        #[error("no frame is of kind {number}")]
+        Kind {
+            /// The number the frame says.
+            number: u8,
+        },
+        /// A kind that does not travel this way.
+        #[error("a frame of kind {kind:?} is no {way:?}")]
+        Direction {
+            /// The frame's kind.
+            kind: Kind,
+            /// The way the reader reads.
+            way: Direction,
+        },
+        /// A body longer than its kind's bound.
+        #[error("a body of kind {kind:?} is at most {} bytes, and this one says {length}", kind.longest_body())]
+        Length {
+            /// The frame's kind.
+            kind: Kind,
+            /// The length the header says.
+            length: usize,
+        },
+        /// A field of bytes empty or past its bound.
+        #[error("the {field} is {length} bytes, outside 1 to {longest}")]
+        Field {
+            /// The field.
+            field: &'static str,
+            /// Its length as the frame says it.
+            length: usize,
+            /// Its bound.
+            longest: usize,
+        },
+        /// A count of certificates outside 1 to [`LONGEST_CHAIN`].
+        #[error("an answer carries 1 to {LONGEST_CHAIN} certificates, and this one says {count}")]
+        Count {
+            /// The count the frame says.
+            count: u8,
+        },
+        /// A reason's number no reason has.
+        #[error("no refusal is of reason {number}")]
+        Reason {
+            /// The number the frame says.
+            number: u8,
+        },
+        /// Bytes after the last field.
+        #[error("{count} bytes follow the frame's last field")]
+        Trailing {
+            /// How many.
+            count: usize,
+        },
+    }
 }
 
-/// A field of bytes made empty or longer than its bound.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("{length} bytes, outside 1 to {longest}")]
-pub struct OutOfBounds {
-    /// The bytes given.
-    pub length: usize,
-    /// The field's bound.
-    pub longest: usize,
+atomos_error::error! {
+    /// A field of bytes made empty or longer than its bound.
+    #[error("{length} bytes, outside 1 to {longest}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct OutOfBounds {
+        /// The bytes given.
+        pub length: usize,
+        /// The field's bound.
+        pub longest: usize,
+    }
 }
 
 /// A frame's body, read field by field.

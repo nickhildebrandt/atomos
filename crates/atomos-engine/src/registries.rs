@@ -62,51 +62,53 @@ use atomos_recipe::BASE;
 
 use crate::edges::{Owner, Undrawn};
 
-/// Why a registry's reader refuses it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// Bytes that are no UTF-8 text, which every registry is.
-    #[error("it is no UTF-8 text")]
-    Text,
-    /// glibc's cache of converters, which it reads in place of the lists
-    /// where the cache is whole (`gconv_conf.c:467-473`), and which is not
-    /// read here: the lists are drawn, as `iconvconfig` makes the cache of
-    /// them.
-    #[error("it is glibc's cache of converters, which is not read here")]
-    Cache,
-    /// A PAM stack.
-    #[error(transparent)]
-    Pam(#[from] pam::Error),
-    /// The name service switch.
-    #[error(transparent)]
-    Nss(#[from] nss::Error),
-    /// A list of glibc's converters.
-    #[error(transparent)]
-    Gconv(#[from] gconv::Error),
-    /// An EGL vendor's manifest.
-    #[error(transparent)]
-    Egl(#[from] egl::Error),
-    /// A Vulkan driver's manifest.
-    #[error(transparent)]
-    Driver(#[from] vulkan::driver::Error),
-    /// A Vulkan layer's manifest.
-    #[error(transparent)]
-    Layer(#[from] vulkan::layer::Error),
-    /// GIO's cache of modules.
-    #[error(transparent)]
-    Gio(#[from] gio::Error),
-    /// gdk-pixbuf's cache of loaders.
-    #[error(transparent)]
-    Pixbuf(#[from] pixbuf::Error),
-    /// A p11-kit module's configuration.
-    #[error(transparent)]
-    P11(#[from] p11::Error),
-    /// PipeWire's configuration.
-    #[error(transparent)]
-    Pipewire(#[from] pipewire::Error),
-    /// WirePlumber's configuration.
-    #[error(transparent)]
-    Wireplumber(#[from] wireplumber::Error),
+atomos_error::error! {
+    /// Why a registry's reader refuses it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// Bytes that are no UTF-8 text, which every registry is.
+        #[error("it is no UTF-8 text")]
+        Text,
+        /// glibc's cache of converters, which it reads in place of the lists
+        /// where the cache is whole (`gconv_conf.c:467-473`), and which is not
+        /// read here: the lists are drawn, as `iconvconfig` makes the cache of
+        /// them.
+        #[error("it is glibc's cache of converters, which is not read here")]
+        Cache,
+        /// A PAM stack.
+        #[error(transparent)]
+        Pam(#[from] pam::Error),
+        /// The name service switch.
+        #[error(transparent)]
+        Nss(#[from] nss::Error),
+        /// A list of glibc's converters.
+        #[error(transparent)]
+        Gconv(#[from] gconv::Error),
+        /// An EGL vendor's manifest.
+        #[error(transparent)]
+        Egl(#[from] egl::Error),
+        /// A Vulkan driver's manifest.
+        #[error(transparent)]
+        Driver(#[from] vulkan::driver::Error),
+        /// A Vulkan layer's manifest.
+        #[error(transparent)]
+        Layer(#[from] vulkan::layer::Error),
+        /// GIO's cache of modules.
+        #[error(transparent)]
+        Gio(#[from] gio::Error),
+        /// gdk-pixbuf's cache of loaders.
+        #[error(transparent)]
+        Pixbuf(#[from] pixbuf::Error),
+        /// A p11-kit module's configuration.
+        #[error(transparent)]
+        P11(#[from] p11::Error),
+        /// PipeWire's configuration.
+        #[error(transparent)]
+        Pipewire(#[from] pipewire::Error),
+        /// WirePlumber's configuration.
+        #[error(transparent)]
+        Wireplumber(#[from] wireplumber::Error),
+    }
 }
 
 /// GTK's extension point of media backends (`gtk/gtkmediafileprivate.h`).

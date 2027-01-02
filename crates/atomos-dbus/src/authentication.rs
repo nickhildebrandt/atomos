@@ -46,59 +46,61 @@ pub const GREETING: &[u8] = b"\0AUTH EXTERNAL\r\nDATA\r\nNEGOTIATE_UNIX_FD\r\nBE
 /// The one mechanism there is.
 const EXTERNAL: &str = "EXTERNAL";
 
-/// Why authentication failed or could not go on.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line longer than [`LONGEST_LINE`].
-    #[error("a line of the authentication is longer than its 16 KiB")]
-    LineTooLong,
-    /// A line with a byte that is not printable ASCII.
-    #[error("a line of the authentication holds a byte that is not printable ASCII")]
-    NotAscii,
-    /// The client's first byte is not the NUL.
-    #[error("the client's first byte is {byte:#04x}, not the NUL")]
-    NoNul {
-        /// The byte.
-        byte: u8,
-    },
-    /// A line no command or reply reads as.
-    #[error("{line:?} is no line of the authentication: {why}")]
-    Malformed {
-        /// The line.
-        line: String,
-        /// What of the grammar it breaks.
-        why: &'static str,
-    },
-    /// A GUID that is not 32 hexadecimal digits.
-    #[error("{text:?} is no GUID of 32 hexadecimal digits")]
-    Guid {
-        /// The text.
-        text: String,
-    },
-    /// The client began before it was authenticated.
-    #[error("the client began before it was authenticated")]
-    Early,
-    /// The client failed too often.
-    #[error("the client was rejected or answered ERROR sixteen times")]
-    TooManyFailures,
-    /// The server rejected the client.
-    #[error("the server rejected EXTERNAL, offering {mechanisms:?}")]
-    Rejected {
-        /// The mechanisms it offers.
-        mechanisms: Vec<String>,
-    },
-    /// The server answered `ERROR` where it was to authenticate.
-    #[error("the server refused the authentication: {text:?}")]
-    Refused {
-        /// What it said.
-        text: String,
-    },
-    /// The server answered what nothing asked.
-    #[error("the server answered {reply:?}, which nothing asked for")]
-    Unexpected {
-        /// Its line.
-        reply: String,
-    },
+atomos_error::error! {
+    /// Why authentication failed or could not go on.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line longer than [`LONGEST_LINE`].
+        #[error("a line of the authentication is longer than its 16 KiB")]
+        LineTooLong,
+        /// A line with a byte that is not printable ASCII.
+        #[error("a line of the authentication holds a byte that is not printable ASCII")]
+        NotAscii,
+        /// The client's first byte is not the NUL.
+        #[error("the client's first byte is {byte:#04x}, not the NUL")]
+        NoNul {
+            /// The byte.
+            byte: u8,
+        },
+        /// A line no command or reply reads as.
+        #[error("{line:?} is no line of the authentication: {why}")]
+        Malformed {
+            /// The line.
+            line: String,
+            /// What of the grammar it breaks.
+            why: &'static str,
+        },
+        /// A GUID that is not 32 hexadecimal digits.
+        #[error("{text:?} is no GUID of 32 hexadecimal digits")]
+        Guid {
+            /// The text.
+            text: String,
+        },
+        /// The client began before it was authenticated.
+        #[error("the client began before it was authenticated")]
+        Early,
+        /// The client failed too often.
+        #[error("the client was rejected or answered ERROR sixteen times")]
+        TooManyFailures,
+        /// The server rejected the client.
+        #[error("the server rejected EXTERNAL, offering {mechanisms:?}")]
+        Rejected {
+            /// The mechanisms it offers.
+            mechanisms: Vec<String>,
+        },
+        /// The server answered `ERROR` where it was to authenticate.
+        #[error("the server refused the authentication: {text:?}")]
+        Refused {
+            /// What it said.
+            text: String,
+        },
+        /// The server answered what nothing asked.
+        #[error("the server answered {reply:?}, which nothing asked for")]
+        Unexpected {
+            /// Its line.
+            reply: String,
+        },
+    }
 }
 
 /// A server's GUID: 16 bytes, written as 32 hexadecimal digits.

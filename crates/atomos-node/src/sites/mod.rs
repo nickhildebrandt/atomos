@@ -158,30 +158,32 @@ pub struct Settings {
     pub peers: Vec<Peer>,
 }
 
-/// Why settings were refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line of the form refused.
-    #[error(transparent)]
-    Lines(#[from] atomos_setting_lines::Error),
-    /// A seat that is no seat: its line.
-    #[error("line {line}: a seat is `<name> <site> member|learner <address>...`")]
-    Seat {
-        /// Its line.
-        line: usize,
-    },
-    /// Its own name holds no seat.
-    #[error("{name} holds no seat of the group")]
-    Unseated {
-        /// Its name.
-        name: String,
-    },
-    /// A name seated twice, or a site with two members.
-    #[error("{what} is seated twice")]
-    Twice {
-        /// The name, or the site.
-        what: String,
-    },
+atomos_error::error! {
+    /// Why settings were refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line of the form refused.
+        #[error(transparent)]
+        Lines(#[from] atomos_setting_lines::Error),
+        /// A seat that is no seat: its line.
+        #[error("line {line}: a seat is `<name> <site> member|learner <address>...`")]
+        Seat {
+            /// Its line.
+            line: usize,
+        },
+        /// Its own name holds no seat.
+        #[error("{name} holds no seat of the group")]
+        Unseated {
+            /// Its name.
+            name: String,
+        },
+        /// A name seated twice, or a site with two members.
+        #[error("{what} is seated twice")]
+        Twice {
+            /// The name, or the site.
+            what: String,
+        },
+    }
 }
 
 impl Settings {

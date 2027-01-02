@@ -10,9 +10,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::expectations::wire::{NETWORKS, Network};
 use atomos_config::schema::networks::Addressing;
+use atomos_error::{Context as _, Error};
 
 use super::{Neighbour, plan, switch};
 
@@ -124,12 +124,16 @@ pub(super) fn provider_beside(
         .providers
         .iter()
         .find(|provider| provider.network == network)
-        .ok_or_else(|| anyhow!("{name} dials {network}, and its world names no provider"))?;
+        .ok_or_else(|| {
+            Error::message(format!(
+                "{name} dials {network}, and its world names no provider"
+            ))
+        })?;
     let Some(copy) = &neighbour.vault else {
-        bail!(
+        return Err(Error::message(format!(
             "{name} dials {network} through a provider whose password is in a vault, and its \
              build wrote none"
-        );
+        )));
     };
     let password = atomos_vault::Vault::open(&copy.written, &copy.passphrase)
         .and_then(|vault| vault.get(&provider.entry))
@@ -164,7 +168,7 @@ pub(super) fn way_out_on<'n>(
     for (machine, _) in &segment.ports {
         let neighbour = &neighbours[machine - 1];
         let found = way_out(&neighbour.carried.networks, &segment.name)
-            .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
+            .map_err(|why| Error::message(format!("{}: its networks, {why}", neighbour.name)))?;
         if let Some((line, dialled)) = found {
             return Ok(Some((line, dialled, neighbour)));
         }
@@ -238,10 +242,9 @@ pub(super) fn world_end(
     prober: usize,
 ) -> Result<atomos_qemu::machine::Network, Error> {
     match provider {
-        Some(provider) => provider
-            .beyond()
-            .cloned()
-            .ok_or_else(|| anyhow!("the provider in front of a neighbour stands for no world")),
+        Some(provider) => provider.beyond().cloned().ok_or_else(|| {
+            Error::message("the provider in front of a neighbour stands for no world")
+        }),
         None => Ok(switch.network(prober)),
     }
 }
@@ -259,7 +262,7 @@ pub(super) fn run_beside(neighbours: &[Neighbour]) -> Result<BTreeMap<&str, Netw
     let mut run = BTreeMap::new();
     for neighbour in neighbours {
         let networks = Network::all(&neighbour.carried.networks)
-            .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
+            .map_err(|why| Error::message(format!("{}: its networks, {why}", neighbour.name)))?;
         run.extend(
             networks
                 .into_iter()
@@ -284,7 +287,7 @@ pub(super) fn taken_beside(
     let mut taken: BTreeMap<&str, Vec<std::net::Ipv4Addr>> = BTreeMap::new();
     for neighbour in neighbours {
         let networks = Network::all(&neighbour.carried.networks)
-            .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
+            .map_err(|why| Error::message(format!("{}: its networks, {why}", neighbour.name)))?;
         for it in networks.into_iter().filter(|it| it.role != "provider") {
             if let Ok(Addressing::Fixed(fixed)) = it.address.parse() {
                 taken.entry(it.name).or_default().push(fixed.host());

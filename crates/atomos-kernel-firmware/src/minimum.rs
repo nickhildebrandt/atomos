@@ -138,47 +138,51 @@ impl Table {
     }
 }
 
-/// A line of the file that is no comment and no entry of the generator's
-/// form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}, line {line}: {problem}", FILE)]
-pub struct Unread {
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong there.
-    pub problem: Malformed,
+atomos_error::error! {
+    /// A line of the file that is no comment and no entry of the generator's
+    /// form.
+    #[error("{}, line {line}: {problem}", FILE)]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The line, from 1.
+        pub line: usize,
+        /// What is wrong there.
+        pub problem: Malformed,
+    }
 }
 
-/// What a line of the table is not.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line that is neither a comment of its own nor an entry in braces
-    /// followed by a comma.
-    #[error("{0:?} is neither a comment nor an entry")]
-    Line(String),
-    /// A field the reader does not know, or one given twice.
-    #[error(
-        "the field {0:?} is not one of the seven the table's generator writes, or is given twice"
-    )]
-    Field(String),
-    /// An entry without one of the seven fields.
-    #[error("the entry names no {0}")]
-    Missing(&'static str),
-    /// A value that is no number of its field's width, or a flag or vendor
-    /// other than the one the table names.
-    #[error(
-        "{field} = {value:?} is no value the kernel's matching reads as the table's generator writes it"
-    )]
-    Value {
-        /// The field.
-        field: &'static str,
-        /// Its value, as written.
-        value: String,
-    },
-    /// A file of no entry, which would give every processor a pass: said
-    /// at its last line, or its first where it has none.
-    #[error("the table holds no entry")]
-    Empty,
+atomos_error::error! {
+    /// What a line of the table is not.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line that is neither a comment of its own nor an entry in braces
+        /// followed by a comma.
+        #[error("{0:?} is neither a comment nor an entry")]
+        Line(String),
+        /// A field the reader does not know, or one given twice.
+        #[error(
+            "the field {0:?} is not one of the seven the table's generator writes, or is given twice"
+        )]
+        Field(String),
+        /// An entry without one of the seven fields.
+        #[error("the entry names no {0}")]
+        Missing(&'static str),
+        /// A value that is no number of its field's width, or a flag or vendor
+        /// other than the one the table names.
+        #[error(
+            "{field} = {value:?} is no value the kernel's matching reads as the table's generator writes it"
+        )]
+        Value {
+            /// The field.
+            field: &'static str,
+            /// Its value, as written.
+            value: String,
+        },
+        /// A file of no entry, which would give every processor a pass: said
+        /// at its last line, or its first where it has none.
+        #[error("the table holds no entry")]
+        Empty,
+    }
 }
 
 /// The table `text`, the file [`FILE`] as the kernel's release holds it.

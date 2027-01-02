@@ -130,17 +130,19 @@ pub trait Watched {
     fn watch(&self) -> Watch<'_>;
 }
 
-/// Why a watched thing could not be made a [`Source`].
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is borrowed mutably as it is made one: its socket cannot be
-    /// read.
-    #[error("the connection is in use as its source is made")]
-    Busy,
-    /// Its socket could not be duplicated: the process holds as many
-    /// descriptors as it may, among the causes.
-    #[error("the connection's socket could not be duplicated")]
-    Duplicated(#[source] io::Error),
+atomos_error::error! {
+    /// Why a watched thing could not be made a [`Source`].
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is borrowed mutably as it is made one: its socket cannot be
+        /// read.
+        #[error("the connection is in use as its source is made")]
+        Busy,
+        /// Its socket could not be duplicated: the process holds as many
+        /// descriptors as it may, among the causes.
+        #[error("the connection's socket could not be duplicated")]
+        Duplicated(#[source] io::Error),
+    }
 }
 
 /// A watched thing, shared, as a source of an [`atomos_event_loop`] loop:

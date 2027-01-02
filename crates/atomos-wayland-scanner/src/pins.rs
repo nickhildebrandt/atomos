@@ -136,104 +136,108 @@ impl Pinned {
     }
 }
 
-/// Why pins are refused, or a protocol is not the one pinned.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The pins are not atomos's YAML, or not the pins' shape.
-    #[error("{file} is not read as the pins")]
-    Malformed {
-        /// The pins' file.
-        file: String,
-        /// Why, and where: boxed, as a refusal of YAML is large and
-        /// every other is small.
-        #[source]
-        cause: Box<atomos_yaml::Error>,
-    },
-    /// A pin is refused: the file, the line and the column of its value,
-    /// then why.
-    #[error("{file}:{}:{}", at.line(), at.column())]
-    Pin {
-        /// The pins' file.
-        file: String,
-        /// Where the value refused is written.
-        at: Location,
-        /// Why.
-        #[source]
-        why: Invalid,
-    },
-    /// A file is not read.
-    #[error("{path} is not read")]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A file is not UTF-8, as the pins and every protocol's XML are.
-    #[error("{path} is not UTF-8")]
-    Encoding {
-        /// The file.
-        path: PathBuf,
-    },
-    /// A protocol's XML is not the file pinned.
-    #[error("{path} has the SHA-256 {found}, and the pins name {pinned}")]
-    Changed {
-        /// The file.
-        path: PathBuf,
-        /// The SHA-256 pinned.
-        pinned: String,
-        /// The SHA-256 found.
-        found: String,
-    },
-    /// A protocol's XML is refused by the reader, which names the file,
-    /// the line and the column.
-    #[error(transparent)]
-    Refused(Box<Refused>),
-    /// The protocols' code is not generated.
-    #[error("the code is not generated")]
-    Ungenerated(#[source] crate::Error),
+atomos_error::error! {
+    /// Why pins are refused, or a protocol is not the one pinned.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The pins are not atomos's YAML, or not the pins' shape.
+        #[error("{file} is not read as the pins")]
+        Malformed {
+            /// The pins' file.
+            file: String,
+            /// Why, and where: boxed, as a refusal of YAML is large and
+            /// every other is small.
+            #[source]
+            cause: Box<atomos_yaml::Error>,
+        },
+        /// A pin is refused: the file, the line and the column of its value,
+        /// then why.
+        #[error("{file}:{}:{}", at.line(), at.column())]
+        Pin {
+            /// The pins' file.
+            file: String,
+            /// Where the value refused is written.
+            at: Location,
+            /// Why.
+            #[source]
+            why: Invalid,
+        },
+        /// A file is not read.
+        #[error("{path} is not read", path = path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A file is not UTF-8, as the pins and every protocol's XML are.
+        #[error("{path} is not UTF-8", path = path.display())]
+        Encoding {
+            /// The file.
+            path: PathBuf,
+        },
+        /// A protocol's XML is not the file pinned.
+        #[error("{path} has the SHA-256 {found}, and the pins name {pinned}", path = path.display())]
+        Changed {
+            /// The file.
+            path: PathBuf,
+            /// The SHA-256 pinned.
+            pinned: String,
+            /// The SHA-256 found.
+            found: String,
+        },
+        /// A protocol's XML is refused by the reader, which names the file,
+        /// the line and the column.
+        #[error(transparent)]
+        Refused(Box<Refused>),
+        /// The protocols' code is not generated.
+        #[error("the code is not generated")]
+        Ungenerated(#[source] crate::Error),
+    }
 }
 
-/// Why a pin is refused: what [`Error::Pin`] says after the place.
-#[derive(Debug, thiserror::Error)]
-pub enum Invalid {
-    /// A value is not one its field takes.
-    #[error("{field} {value:?} is no {takes}")]
-    Value {
-        /// The field.
-        field: &'static str,
-        /// The value.
-        value: String,
-        /// What the field takes.
-        takes: &'static str,
-    },
-    /// A value that names one thing is given twice.
-    #[error("{field} {value:?} is pinned twice")]
-    Twice {
-        /// The field.
-        field: &'static str,
-        /// The value.
-        value: String,
-    },
-    /// A protocol names a release that is not pinned.
-    #[error("the protocol {module} comes from {release}, which is not pinned")]
-    Unreleased {
-        /// The protocol's module.
-        module: String,
-        /// The release it names.
-        release: String,
-    },
-    /// The core protocol's client side is asked for: it is
-    /// `wayland-client`'s own, which hands out its display and registry.
-    #[error("the core protocol's client side is wayland-client's own, and never generated")]
-    CoreClient,
-    /// Interfaces are listed for a side that is not generated.
-    #[error("interfaces are listed for the {side} side, which is not generated", side = side.word())]
-    Unchosen {
-        /// The side.
-        side: Side,
-    },
+atomos_error::error! {
+    /// Why a pin is refused: what [`Error::Pin`] says after the place.
+    #[derive(Debug)]
+    pub enum Invalid {
+        /// A value is not one its field takes.
+        #[error("{field} {value:?} is no {takes}")]
+        Value {
+            /// The field.
+            field: &'static str,
+            /// The value.
+            value: String,
+            /// What the field takes.
+            takes: &'static str,
+        },
+        /// A value that names one thing is given twice.
+        #[error("{field} {value:?} is pinned twice")]
+        Twice {
+            /// The field.
+            field: &'static str,
+            /// The value.
+            value: String,
+        },
+        /// A protocol names a release that is not pinned.
+        #[error("the protocol {module} comes from {release}, which is not pinned")]
+        Unreleased {
+            /// The protocol's module.
+            module: String,
+            /// The release it names.
+            release: String,
+        },
+        /// The core protocol's client side is asked for: it is
+        /// `wayland-client`'s own, which hands out its display and registry.
+        #[error("the core protocol's client side is wayland-client's own, and never generated")]
+        CoreClient,
+        /// Interfaces are listed for a side that is not generated.
+        #[error("interfaces are listed for the {side} side, which is not generated", side = side.word())]
+        Unchosen {
+            /// The side.
+            side: Side,
+        },
+    }
 }
 
 /// The pins as written: each value with where it is, for a refusal to

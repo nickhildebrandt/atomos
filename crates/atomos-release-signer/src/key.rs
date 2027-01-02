@@ -33,37 +33,39 @@ pub const KEPT: Access = Access {
     owner: None,
 };
 
-/// Why the release key was not opened.
-#[derive(Debug, thiserror::Error)]
-pub enum Unopened {
-    /// The command runs as root, whom no file of the owner's is to be
-    /// opened by: the key is his own account's, and the command is his.
-    #[error(
-        "the release key is opened only by the owner's own account, never by root: run the command as your own account, which owns the key's file"
-    )]
-    Root,
-    /// The path names no file in a directory: it ends in `/`, `.` or `..`,
-    /// or its name is no text, which the one reader of a key takes a name
-    /// as.
-    #[error("{} names no file of a key", path.display())]
-    Unnamed {
-        /// The path as given.
-        path: PathBuf,
-    },
-    /// The file is no key of the owner's: not there, a link, no regular
-    /// file, another account's, open to others, not a seed's length, or
-    /// not read -- the reader's own refusal, with every cause under it.
-    #[error("the release key {} is refused", path.display())]
-    Refused {
-        /// Where.
-        path: PathBuf,
-        /// Why, as the one reader of a key said it.
-        #[source]
-        source: credential::Error,
-    },
-    /// The composite's key was not made from the seed.
-    #[error(transparent)]
-    Unmade(#[from] Unmade),
+atomos_error::error! {
+    /// Why the release key was not opened.
+    #[derive(Debug)]
+    pub enum Unopened {
+        /// The command runs as root, whom no file of the owner's is to be
+        /// opened by: the key is his own account's, and the command is his.
+        #[error(
+            "the release key is opened only by the owner's own account, never by root: run the command as your own account, which owns the key's file"
+        )]
+        Root,
+        /// The path names no file in a directory: it ends in `/`, `.` or `..`,
+        /// or its name is no text, which the one reader of a key takes a name
+        /// as.
+        #[error("{} names no file of a key", path.display())]
+        Unnamed {
+            /// The path as given.
+            path: PathBuf,
+        },
+        /// The file is no key of the owner's: not there, a link, no regular
+        /// file, another account's, open to others, not a seed's length, or
+        /// not read -- the reader's own refusal, with every cause under it.
+        #[error("the release key {} is refused", path.display())]
+        Refused {
+            /// Where.
+            path: PathBuf,
+            /// Why, as the one reader of a key said it.
+            #[source]
+            source: credential::Error,
+        },
+        /// The composite's key was not made from the seed.
+        #[error(transparent)]
+        Unmade(#[from] Unmade),
+    }
 }
 
 /// The release key in the file `path`, `owner`'s -- the account that runs

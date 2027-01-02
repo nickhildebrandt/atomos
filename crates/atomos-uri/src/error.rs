@@ -6,18 +6,20 @@
 
 use std::fmt;
 
-/// A text refused, or a reference that has no normal form: what is wrong,
-/// and the byte -- counted from the text's first, or the written
-/// reference's for [`Reference::normalised`](crate::Reference::normalised)
-/// -- where it is; for a `%` not followed by two hexadecimal digits, the
-/// `%`'s.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{fault}, at byte {offset}")]
-pub struct Error {
-    /// What is wrong.
-    pub fault: Fault,
-    /// Where it stands.
-    pub offset: usize,
+atomos_error::error! {
+    /// A text refused, or a reference that has no normal form: what is wrong,
+    /// and the byte -- counted from the text's first, or the written
+    /// reference's for [`Reference::normalised`](crate::Reference::normalised)
+    /// -- where it is; for a `%` not followed by two hexadecimal digits, the
+    /// `%`'s.
+    #[error("{fault}, at byte {offset}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What is wrong.
+        pub fault: Fault,
+        /// Where it stands.
+        pub offset: usize,
+    }
 }
 
 impl Error {
@@ -219,32 +221,34 @@ impl Fault {
     }
 }
 
-/// An [`Error`] said without any text of what was read: the part the fault
-/// stands in, what the part takes, the byte, and where it stands -- the
-/// form for a text that may hold a secret, an address a person wrote with
-/// an account in it, a token in its query.
-///
-/// The plain form quotes a host, a port or an IP literal it refuses
-/// ([`Fault::Port`], [`Fault::Numeric`], [`Fault::Unbracketed`],
-/// [`Fault::Literal`]); a quoted host or port may be user information cut
-/// off before its `@`. The reader ends an authority at the first `/`, `?`
-/// or `#` and looks for its `@` only before them (RFC 3986 section 3.2), so
-/// a password holding one of them is read as a host and a port:
-/// `https://ship:s3cret#PW@example.com` names the port `s3cret`, which this
-/// form leaves out.
-///
-/// ```
-/// use atomos_uri::Reference;
-///
-/// let refused = Reference::read("https://ship:s3cret#PW@example.com").map_err(|error| error.unquoted());
-/// assert_eq!(
-///     refused.map_err(|unquoted| unquoted.to_string()),
-///     Err("the port is no number from 0 to 65535, at byte 13".to_owned()),
-/// );
-/// ```
-#[derive(Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}, at byte {}", Unquoting(&.0.fault), .0.offset)]
-pub struct Unquoted(Error);
+atomos_error::error! {
+    /// An [`Error`] said without any text of what was read: the part the fault
+    /// stands in, what the part takes, the byte, and where it stands -- the
+    /// form for a text that may hold a secret, an address a person wrote with
+    /// an account in it, a token in its query.
+    ///
+    /// The plain form quotes a host, a port or an IP literal it refuses
+    /// ([`Fault::Port`], [`Fault::Numeric`], [`Fault::Unbracketed`],
+    /// [`Fault::Literal`]); a quoted host or port may be user information cut
+    /// off before its `@`. The reader ends an authority at the first `/`, `?`
+    /// or `#` and looks for its `@` only before them (RFC 3986 section 3.2), so
+    /// a password holding one of them is read as a host and a port:
+    /// `https://ship:s3cret#PW@example.com` names the port `s3cret`, which this
+    /// form leaves out.
+    ///
+    /// ```
+    /// use atomos_uri::Reference;
+    ///
+    /// let refused = Reference::read("https://ship:s3cret#PW@example.com").map_err(|error| error.unquoted());
+    /// assert_eq!(
+    ///     refused.map_err(|unquoted| unquoted.to_string()),
+    ///     Err("the port is no number from 0 to 65535, at byte 13".to_owned()),
+    /// );
+    /// ```
+    #[error("{}, at byte {}", Unquoting(&.0.fault), .0.offset)]
+    #[derive(Clone, PartialEq, Eq)]
+    pub struct Unquoted(Error);
+}
 
 impl Unquoted {
     /// What is wrong, to judge by: its sentence ([`fmt::Display`]) quotes

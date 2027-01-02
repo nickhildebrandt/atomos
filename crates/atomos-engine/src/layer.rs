@@ -78,69 +78,71 @@ const NO_BASE: u8 = 0;
 const DEBIAN_BASE: u8 = 1;
 const RECIPE_BASE: u8 = 2;
 
-/// Why a layer could not be read back.
-///
-/// Every one of these means the same thing to a build — do the work instead —
-/// so they are here for the message rather than for the handling.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not a layer: it does not begin with the format's name.
-    #[error("not a layer: it does not begin with \"atomos-layer\"")]
-    Foreign,
+atomos_error::error! {
+    /// Why a layer could not be read back.
+    ///
+    /// Every one of these means the same thing to a build — do the work instead —
+    /// so they are here for the message rather than for the handling.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not a layer: it does not begin with the format's name.
+        #[error("not a layer: it does not begin with \"atomos-layer\"")]
+        Foreign,
 
-    /// A layer that stops in the middle of something.
-    #[error("a layer that ends in the middle of {what}")]
-    Truncated {
-        /// What it was in the middle of.
-        what: &'static str,
-    },
+        /// A layer that stops in the middle of something.
+        #[error("a layer that ends in the middle of {what}")]
+        Truncated {
+            /// What it was in the middle of.
+            what: &'static str,
+        },
 
-    /// A layer whose bytes could not be read, as opposed to ones that were
-    /// read and are wrong.
-    #[error("a layer that could not be read")]
-    Unread(#[source] std::io::Error),
+        /// A layer whose bytes could not be read, as opposed to ones that were
+        /// read and are wrong.
+        #[error("a layer that could not be read")]
+        Unread(#[source] std::io::Error),
 
-    /// A layer naming something the image cannot hold.
-    #[error("a layer that names {path:?}, which an image cannot hold: {why}")]
-    Unusable {
-        /// The path, as the layer spells it.
-        path: String,
-        /// What is wrong with it.
-        why: String,
-    },
+        /// A layer naming something the image cannot hold.
+        #[error("a layer that names {path:?}, which an image cannot hold: {why}")]
+        Unusable {
+            /// The path, as the layer spells it.
+            path: String,
+            /// What is wrong with it.
+            why: String,
+        },
 
-    /// A layer noting a package atomos built that no record could name by
-    /// it.
-    #[error("a layer that notes {name:?} as a package atomos built, with {why}")]
-    Unnoted {
-        /// The package's name, as the layer spells it.
-        name: String,
-        /// What is wrong with the note.
-        why: &'static str,
-    },
+        /// A layer noting a package atomos built that no record could name by
+        /// it.
+        #[error("a layer that notes {name:?} as a package atomos built, with {why}")]
+        Unnoted {
+            /// The package's name, as the layer spells it.
+            name: String,
+            /// What is wrong with the note.
+            why: &'static str,
+        },
 
-    /// A layer noting a base laid from the line's recipes by a recipe no
-    /// line could hold, named by what it was read as and why it is none,
-    /// never by the text (C-SECRET-1).
-    #[error("a layer that notes a base laid from a recipe's {what} that is none: {why}")]
-    Unbased {
-        /// What it was read as: a recipe's name or its version.
-        what: &'static str,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+        /// A layer noting a base laid from the line's recipes by a recipe no
+        /// line could hold, named by what it was read as and why it is none,
+        /// never by the text (C-SECRET-1).
+        #[error("a layer that notes a base laid from a recipe's {what} that is none: {why}")]
+        Unbased {
+            /// What it was read as: a recipe's name or its version.
+            what: &'static str,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// A layer that read back whole and could not be put back: the image has
-    /// been changed part of the way. Unlike the others, this is not a miss —
-    /// running the step over a tree that is half one state and half another is
-    /// not what the step would do anyway.
-    #[error("the layer could not be put back at {path:?}, part of the way through: {why}")]
-    Midway {
-        /// The path, as the layer spells it.
-        path: String,
-        /// What is wrong with it.
-        why: String,
-    },
+        /// A layer that read back whole and could not be put back: the image has
+        /// been changed part of the way. Unlike the others, this is not a miss —
+        /// running the step over a tree that is half one state and half another is
+        /// not what the step would do anyway.
+        #[error("the layer could not be put back at {path:?}, part of the way through: {why}")]
+        Midway {
+            /// The path, as the layer spells it.
+            path: String,
+            /// What is wrong with it.
+            why: String,
+        },
+    }
 }
 
 /// Everything a step did, in the order the image keeps it, with what its

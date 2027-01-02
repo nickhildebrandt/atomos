@@ -160,10 +160,12 @@ impl Access {
     }
 }
 
-/// A word that names no [`Access`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("`{0}` is no access the record knows")]
-pub struct UnknownAccess(String);
+atomos_error::error! {
+    /// A word that names no [`Access`].
+    #[error("`{0}` is no access the record knows")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UnknownAccess(String);
+}
 
 impl std::str::FromStr for Access {
     type Err = UnknownAccess;
@@ -199,10 +201,12 @@ impl Trace {
     }
 }
 
-/// A word that names no [`Trace`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("`{0}` is no trace the record knows")]
-pub struct UnknownTrace(String);
+atomos_error::error! {
+    /// A word that names no [`Trace`].
+    #[error("`{0}` is no trace the record knows")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct UnknownTrace(String);
+}
 
 impl std::str::FromStr for Trace {
     type Err = UnknownTrace;
@@ -273,30 +277,34 @@ impl Row {
     }
 }
 
-/// A row the record cannot hold, or must not.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a row of the record of observed reach that is no row, {row}: {why}")]
-pub struct Unfit {
-    /// The row's fields, quoted.
-    row: String,
-    /// What makes it none.
-    why: String,
+atomos_error::error! {
+    /// A row the record cannot hold, or must not.
+    #[error("a row of the record of observed reach that is no row, {row}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unfit {
+        /// The row's fields, quoted.
+        row: String,
+        /// What makes it none.
+        why: String,
+    }
 }
 
-/// A line of the record that does not read as a row: refused whole, never
-/// passed over, since a row that read otherwise than it was written could
-/// grant what nobody wrote (coretech-r93 A93-1).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of {of}, {row:?}, is no row of it: {why}")]
-pub struct Unread {
-    /// What it is a line of: [`RECORD_NAMED`] or [`KEPT_NAMED`].
-    of: &'static str,
-    /// Its line, counted from one.
-    line: usize,
-    /// The line, as the record holds it.
-    row: String,
-    /// What makes it none.
-    why: String,
+atomos_error::error! {
+    /// A line of the record that does not read as a row: refused whole, never
+    /// passed over, since a row that read otherwise than it was written could
+    /// grant what nobody wrote (coretech-r93 A93-1).
+    #[error("line {line} of {of}, {row:?}, is no row of it: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// What it is a line of: [`RECORD_NAMED`] or [`KEPT_NAMED`].
+        of: &'static str,
+        /// Its line, counted from one.
+        line: usize,
+        /// The line, as the record holds it.
+        row: String,
+        /// What makes it none.
+        why: String,
+    }
 }
 
 /// Why `row` is none the record holds, if it is none: a field with a control
@@ -640,15 +648,17 @@ pub struct Tracing {
     pub silent: Vec<String>,
 }
 
-/// Why what a trace saw could not be made of the record ([`traced`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unadded {
-    /// The record held does not read.
-    #[error(transparent)]
-    Unread(#[from] Unread),
-    /// A row seen is none the record holds.
-    #[error(transparent)]
-    Unfit(#[from] Unfit),
+atomos_error::error! {
+    /// Why what a trace saw could not be made of the record ([`traced`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unadded {
+        /// The record held does not read.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+        /// A row seen is none the record holds.
+        #[error(transparent)]
+        Unfit(#[from] Unfit),
+    }
 }
 
 /// What `record` -- the build's is [`RECORD`] -- and the reach kept by

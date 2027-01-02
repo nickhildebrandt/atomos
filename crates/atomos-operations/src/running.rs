@@ -54,27 +54,33 @@ use crate::work::Kind;
 /// The copy's helper, as what the service says of it names it.
 pub const NAME: &str = "the copy's helper";
 
-/// Why a job could not be run in its helper, or the helper not be believed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The helper failed: it could not be started, its channel failed, it
-    /// ended without saying how its run did, or it said what is no
-    /// report. It was ended.
-    #[error(transparent)]
-    Helper(#[from] parent::Failure<Unreported>),
+atomos_error::error! {
+    /// Why a job could not be run in its helper, or the helper not be believed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The helper failed: it could not be started, its channel failed, it
+        /// ended without saying how its run did, or it said what is no
+        /// report. It was ended.
+        #[error(transparent)]
+        Helper(#[from] parent::Failure<Unreported>),
+    }
 }
 
-/// What the helper said that is no report: the helper is not to be
-/// believed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("it said what is no report: {0:02x?}")]
-pub struct Unreported(pub Vec<u8>);
+atomos_error::error! {
+    /// What the helper said that is no report: the helper is not to be
+    /// believed.
+    #[error("it said what is no report: {0:02x?}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unreported(pub Vec<u8>);
+}
 
-/// What the service said that is no order: the service is not to be
-/// believed, and the helper ends.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("it was told what is no order: {0:02x?}")]
-pub struct Unordered(pub Vec<u8>);
+atomos_error::error! {
+    /// What the service said that is no order: the service is not to be
+    /// believed, and the helper ends.
+    #[error("it was told what is no order: {0:02x?}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unordered(pub Vec<u8>);
+}
 
 /// The logical path the job's journal is anchored at: no work's path, as
 /// every one of those is absolute.

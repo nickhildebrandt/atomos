@@ -31,41 +31,43 @@ pub const RUNNER: &str = "runner";
 /// The groups of the slots, `slot-<n>`.
 const SLOT: &str = "slot-";
 
-/// What went wrong with the starved row's groups.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The job's own group could not be found.
-    #[error("the job's own control group could not be found")]
-    Own(#[source] control_group::Error),
-    /// The job runs outside a scope its processor's controller was handed
-    /// to.
-    #[error(
-        "the job runs in {}, no scope its processor's controller was handed to; the driver \
+atomos_error::error! {
+    /// What went wrong with the starved row's groups.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The job's own group could not be found.
+        #[error("the job's own control group could not be found")]
+        Own(#[source] control_group::Error),
+        /// The job runs outside a scope its processor's controller was handed
+        /// to.
+        #[error(
+            "the job runs in {}, no scope its processor's controller was handed to; the driver \
          starts it in one (systemd-run --user --scope --slice-inherit -p Delegate=yes): run \
          it through cargo xtask test flakes",
-        group.display()
-    )]
-    Undelegated {
-        /// The group it runs in.
-        group: PathBuf,
-    },
-    /// The job runs where a person's apps run.
-    #[error(
-        "the job runs in {}, where a person's apps run ({APPS}): a program under test that \
+            group.display()
+        )]
+        Undelegated {
+            /// The group it runs in.
+            group: PathBuf,
+        },
+        /// The job runs where a person's apps run.
+        #[error(
+            "the job runs in {}, where a person's apps run ({APPS}): a program under test that \
          tells an app by its unit refuses a process there that runs as no app; the driver \
          starts the job in the slice it runs in itself (systemd-run --slice-inherit), and \
          cargo xtask starts the driver apart from the apps: run it through cargo xtask test \
          flakes",
-        group.display()
-    )]
-    AmongApps {
-        /// The group it runs in.
-        group: PathBuf,
-    },
-    /// A group or a file of it met what the one module of control groups
-    /// says.
-    #[error(transparent)]
-    Group(#[from] control_group::Error),
+            group.display()
+        )]
+        AmongApps {
+            /// The group it runs in.
+            group: PathBuf,
+        },
+        /// A group or a file of it met what the one module of control groups
+        /// says.
+        #[error(transparent)]
+        Group(#[from] control_group::Error),
+    }
 }
 
 /// The group process `own`, the job, runs in, apart from a person's apps:

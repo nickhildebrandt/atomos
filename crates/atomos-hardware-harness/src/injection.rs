@@ -164,88 +164,91 @@ impl Device {
     }
 }
 
-/// Why the session was not driven.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The frame recorder failed.
-    #[error("the kernel's frame recorder failed")]
-    Recorder(#[from] tracefs::Error),
-    /// The vblank interrupt could not be kept on for the recording: its
-    /// delay could not be read or written.
-    #[error("the vblank interrupt could not be kept on for the recording")]
-    NotKeptOn(#[from] crate::machine::Error),
-    /// The vblank interrupt's delay, kept 0 for a recording, could not be
-    /// written back: the machine is left with the interrupt on until it is.
-    #[error(
-        "the vblank interrupt's delay could not be written back to {found} ({}): it stays on",
-        VBLANK_OFF_DELAY
-    )]
-    LeftOn {
-        /// The delay the recording found.
-        found: i64,
-        /// Why it could not be written.
-        source: crate::machine::Error,
-    },
-    /// The injector failed.
-    #[error("the injector failed")]
-    Injector(#[from] input::Error),
-    /// sysfs names no event node for the device.
-    #[error("/sys/class/input/{0} names no event node")]
-    NoNode(String),
-    /// No compositor said it took the device in time.
-    #[error("no compositor said it took {node} within {bound:?}")]
-    Unread {
-        /// The node.
-        node: String,
-        /// How long it was waited for: [`ATTACHING`] on a machine.
-        bound: Duration,
-    },
-    /// The machine's journal, which says whether a compositor took the
-    /// device, could not be read.
-    #[error("whether a compositor took the device is not known")]
-    Journal(#[from] journal_reader::Error),
-    /// No compositor said it took the device in time, and some of the
-    /// journal that would say so could not be read.
-    #[error(
-        "whether a compositor took {node} is not known: none said so within {bound:?}, and the journal could not be read whole: {}",
-        unread.join("; ")
-    )]
-    Unreadable {
-        /// The node.
-        node: String,
-        /// How long it was waited for.
-        bound: Duration,
-        /// What could not be read, a line each.
-        unread: Vec<String>,
-    },
-    /// A step or a key was asked of no device.
-    #[error("no device is attached")]
-    Detached,
-    /// The monotonic clock was not read, or its wait not made.
-    #[error("the monotonic clock's {what} failed")]
-    Clock {
-        /// What of it.
-        what: &'static str,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
-    /// A folder's listing could not be heard.
-    #[error("{} could not be watched", path.display())]
-    Watched {
-        /// The folder.
-        path: PathBuf,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
-    /// What the watched folder's watch told could not be read: the
-    /// kernel's answer to the read, or events it told that are not whole.
-    #[error("what the watched folder's watch told could not be read")]
-    Unheard(#[source] Unreadable),
-    /// A listing was waited for with nothing watched.
-    #[error("no folder is watched")]
-    Unwatched,
+atomos_error::error! {
+    /// Why the session was not driven.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The frame recorder failed.
+        #[error("the kernel's frame recorder failed")]
+        Recorder(#[from] tracefs::Error),
+        /// The vblank interrupt could not be kept on for the recording: its
+        /// delay could not be read or written.
+        #[error("the vblank interrupt could not be kept on for the recording")]
+        NotKeptOn(#[from] crate::machine::Error),
+        /// The vblank interrupt's delay, kept 0 for a recording, could not be
+        /// written back: the machine is left with the interrupt on until it is.
+        #[error(
+            "the vblank interrupt's delay could not be written back to {found} ({}): it stays on",
+            VBLANK_OFF_DELAY
+        )]
+        LeftOn {
+            /// The delay the recording found.
+            found: i64,
+            /// Why it could not be written.
+            #[source]
+            source: crate::machine::Error,
+        },
+        /// The injector failed.
+        #[error("the injector failed")]
+        Injector(#[from] input::Error),
+        /// sysfs names no event node for the device.
+        #[error("/sys/class/input/{0} names no event node")]
+        NoNode(String),
+        /// No compositor said it took the device in time.
+        #[error("no compositor said it took {node} within {bound:?}")]
+        Unread {
+            /// The node.
+            node: String,
+            /// How long it was waited for: [`ATTACHING`] on a machine.
+            bound: Duration,
+        },
+        /// The machine's journal, which says whether a compositor took the
+        /// device, could not be read.
+        #[error("whether a compositor took the device is not known")]
+        Journal(#[from] journal_reader::Error),
+        /// No compositor said it took the device in time, and some of the
+        /// journal that would say so could not be read.
+        #[error(
+            "whether a compositor took {node} is not known: none said so within {bound:?}, and the journal could not be read whole: {}",
+            unread.join("; ")
+        )]
+        Unreadable {
+            /// The node.
+            node: String,
+            /// How long it was waited for.
+            bound: Duration,
+            /// What could not be read, a line each.
+            unread: Vec<String>,
+        },
+        /// A step or a key was asked of no device.
+        #[error("no device is attached")]
+        Detached,
+        /// The monotonic clock was not read, or its wait not made.
+        #[error("the monotonic clock's {what} failed")]
+        Clock {
+            /// What of it.
+            what: &'static str,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// A folder's listing could not be heard.
+        #[error("{} could not be watched", path.display())]
+        Watched {
+            /// The folder.
+            path: PathBuf,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// What the watched folder's watch told could not be read: the
+        /// kernel's answer to the read, or events it told that are not whole.
+        #[error("what the watched folder's watch told could not be read")]
+        Unheard(#[source] Unreadable),
+        /// A listing was waited for with nothing watched.
+        #[error("no folder is watched")]
+        Unwatched,
+    }
 }
 
 impl Error {

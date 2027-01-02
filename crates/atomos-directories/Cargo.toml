@@ -15,14 +15,12 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
 # roadmap M3.403): user-dirs.dirs, read to its bound.
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, as a program reports it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the bound of the oracle's wait on
 # the shell (§5d rule 35).

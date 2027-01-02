@@ -17,68 +17,69 @@ use crate::process::Program;
 /// How long Git may take to answer.
 const WITHIN: Duration = Duration::from_secs(300);
 
-/// Why the repository could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Git could not be started, or ran too long.
-    #[error("Git could not be asked")]
-    Asked(#[from] supervision::Error),
-    /// Git refused.
-    #[error("{asked} failed: {said}")]
-    Refused {
-        /// What was asked.
-        asked: String,
-        /// What Git said.
-        said: String,
-    },
-    /// The files written out could not be made read-only.
-    #[error("the index's files written out could not be made read-only")]
-    Unmoded(#[source] std::io::Error),
-    /// No directory could be made to write the index's files into.
-    #[error(
-        "no directory could be made in {} to write the index's files into",
-        .within.display()
-    )]
-    Scratch {
-        /// Where it was to be made.
-        within: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The directory a commit's tree was to be laid out in could not be
-    /// made.
-    #[error("the directory {} could not be made", .directory.display())]
-    Unmade {
-        /// The directory.
-        directory: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Neither `XDG_CACHE_HOME` nor `HOME` names a directory of the
-    /// person's own to write the index's files into.
-    #[error("no directory of the person's own to write the index's files into")]
-    Placeless(#[source] atomos_directories::Error),
-    /// Symbolic links stand where the rules or the tools read: above a path
-    /// a place names, which hides every file beneath it from the rules, or,
-    /// for the tools, among the files themselves. Cargo, the compiler and
-    /// the tools would follow them, where the rules read a link's text
-    /// alone.
-    #[error(
-        "the tree read holds symbolic links that Cargo and the tools would follow and the rules do not read: {}",
-        .0.join(", ")
-    )]
-    Linked(Vec<String>),
-    /// Git answered what is not its form.
-    #[error("Git's answer to {asked} is not in its form")]
-    Malformed {
-        /// What was asked.
-        asked: String,
-        /// Why.
-        #[source]
-        source: Malformed,
-    },
+atomos_error::error! {
+    /// Why the repository could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Git could not be started, or ran too long.
+        #[error("Git could not be asked")]
+        Asked(#[from] supervision::Error),
+        /// Git refused.
+        #[error("{asked} failed: {said}")]
+        Refused {
+            /// What was asked.
+            asked: String,
+            /// What Git said.
+            said: String,
+        },
+        /// The files written out could not be made read-only.
+        #[error("the index's files written out could not be made read-only")]
+        Unmoded(#[source] std::io::Error),
+        /// No directory could be made to write the index's files into.
+        #[error(
+            "no directory could be made in {} to write the index's files into",
+            within.display()
+        )]
+        Scratch {
+            /// Where it was to be made.
+            within: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The directory a commit's tree was to be laid out in could not be
+        /// made.
+        #[error("the directory {} could not be made", directory.display())]
+        Unmade {
+            /// The directory.
+            directory: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Neither `XDG_CACHE_HOME` nor `HOME` names a directory of the
+        /// person's own to write the index's files into.
+        #[error("no directory of the person's own to write the index's files into")]
+        Placeless(#[source] atomos_directories::Error),
+        /// Symbolic links stand where the rules or the tools read: above a path
+        /// a place names, which hides every file beneath it from the rules, or,
+        /// for the tools, among the files themselves. Cargo, the compiler and
+        /// the tools would follow them, where the rules read a link's text
+        /// alone.
+        #[error(
+            "the tree read holds symbolic links that Cargo and the tools would follow and the rules do not read: {}", .0.join(", ")
+        )]
+        Linked(Vec<String>),
+        /// Git answered what is not its form.
+        #[error("Git's answer to {asked} is not in its form")]
+        Malformed {
+            /// What was asked.
+            asked: String,
+            /// Why.
+            #[source]
+            source: Malformed,
+        },
+    }
 }
 
 /// Which Git a question is asked of.
@@ -833,38 +834,40 @@ pub fn tree_of(
     Ok(tree)
 }
 
-/// What Git answered out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line of `ls-files --stage` that is not mode, object, stage and
-    /// path.
-    #[error("an entry that is not a mode, an object, a stage and a path: {0:?}")]
-    Entry(String),
-    /// A header of `cat-file --batch` that is not an object, its type and
-    /// size.
-    #[error("a header that is not an object, its type and its size: {0:?}")]
-    Header(String),
-    /// An object's bytes cut short.
-    #[error("an object cut short: {0} bytes said, fewer there")]
-    Short(usize),
-    /// Fewer or more objects than were asked for.
-    #[error("{asked} objects asked for, {answered} answered")]
-    Count {
-        /// Asked.
-        asked: usize,
-        /// Answered.
-        answered: usize,
-    },
-    /// A line of `diff --unified=0` that is neither a file's header nor a
-    /// hunk's in their form.
-    #[error("a line of the difference that is not in its form: {0:?}")]
-    Difference(String),
-    /// A line of `log --format=%H %ct` that is not a commit and its time.
-    #[error("a line that is not a commit and its time in seconds since the epoch: {0:?}")]
-    Stamp(String),
-    /// A field of a raw difference that is not a header with its paths.
-    #[error("a raw difference's entry that is not a header and its paths: {0:?}")]
-    Raw(String),
+atomos_error::error! {
+    /// What Git answered out of its form.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line of `ls-files --stage` that is not mode, object, stage and
+        /// path.
+        #[error("an entry that is not a mode, an object, a stage and a path: {0:?}")]
+        Entry(String),
+        /// A header of `cat-file --batch` that is not an object, its type and
+        /// size.
+        #[error("a header that is not an object, its type and its size: {0:?}")]
+        Header(String),
+        /// An object's bytes cut short.
+        #[error("an object cut short: {0} bytes said, fewer there")]
+        Short(usize),
+        /// Fewer or more objects than were asked for.
+        #[error("{asked} objects asked for, {answered} answered")]
+        Count {
+            /// Asked.
+            asked: usize,
+            /// Answered.
+            answered: usize,
+        },
+        /// A line of `diff --unified=0` that is neither a file's header nor a
+        /// hunk's in their form.
+        #[error("a line of the difference that is not in its form: {0:?}")]
+        Difference(String),
+        /// A line of `log --format=%H %ct` that is not a commit and its time.
+        #[error("a line that is not a commit and its time in seconds since the epoch: {0:?}")]
+        Stamp(String),
+        /// A field of a raw difference that is not a header with its paths.
+        #[error("a raw difference's entry that is not a header and its paths: {0:?}")]
+        Raw(String),
+    }
 }
 
 /// The lines of each file under `crates/` that the working tree at `root`

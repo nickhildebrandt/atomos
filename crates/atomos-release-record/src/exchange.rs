@@ -93,92 +93,94 @@ pub fn is_commit(name: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// Why a request's build is no release to be signed.
-#[derive(Debug, thiserror::Error)]
-pub enum Unreleased {
-    /// A file could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file or directory is a link, or another kind of file, where a
-    /// request or an answer holds a file or a directory of its own.
-    #[error("{} is no file or directory of its own: a link, or another kind of file, which no request or answer holds", path.display())]
-    Irregular {
-        /// It.
-        path: PathBuf,
-    },
-    /// A file is longer than any of a request or an answer.
-    #[error("{} is longer than {LONGEST_FILE} bytes, which no file of a request or an answer is", path.display())]
-    Oversized {
-        /// It.
-        path: PathBuf,
-    },
-    /// The request names no commit as Git does.
-    #[error("the request names no commit")]
-    NoCommit,
-    /// The request asks for nothing the signer gives.
-    #[error(
-        "the request asks for {kind:?}, which is nothing the signer gives (it gives {:?})",
-        Request::SIGN_RELEASE
-    )]
-    Unasked {
-        /// What it asks, as its [`KIND`] says it.
-        kind: String,
-    },
-    /// The build's list is not one.
-    #[error("the release build's SHA256SUMS is not a list of sums")]
-    List {
-        /// Why.
-        #[source]
-        why: Malformed,
-    },
-    /// The build's statement is not one; where, without what it held.
-    #[error(
-        "the release build's statement is not an in-toto statement of this form, at line {line}, column {column}"
-    )]
-    Statement {
-        /// The line, from one.
-        line: usize,
-        /// The column, from one.
-        column: usize,
-    },
-    /// The statement does not attest the list and the commit.
-    #[error(transparent)]
-    Unattested(#[from] Unattested),
-    /// The build's claims are not a list of them.
-    #[error(transparent)]
-    Claims(#[from] MalformedClaims),
-    /// The build's statement records no claims of the run that tested it.
-    #[error(
-        "the release build's statement records no claims of the run that tested it, which the release VM's build writes beside its list from that run's records"
-    )]
-    Unrecorded,
-    /// The build's claims are not the file its statement records.
-    #[error(
-        "the release build's claims are not the ones its statement records: their SHA-256 is {found}, the statement's {recorded}; claims are taken only as the release VM's build wrote them from its tested run's records"
-    )]
-    Unmatched {
-        /// The SHA-256 the statement records.
-        recorded: String,
-        /// The claims' own.
-        found: String,
-    },
-    /// The build's claims are another run's than the one its statement
-    /// names.
-    #[error(
-        "the release build's claims are the run {claimed}'s, where its statement names the run {tested}"
-    )]
-    AnotherRun {
-        /// The run the claims say answered them.
-        claimed: String,
-        /// The run the statement names.
-        tested: String,
-    },
+atomos_error::error! {
+    /// Why a request's build is no release to be signed.
+    #[derive(Debug)]
+    pub enum Unreleased {
+        /// A file could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file or directory is a link, or another kind of file, where a
+        /// request or an answer holds a file or a directory of its own.
+        #[error("{} is no file or directory of its own: a link, or another kind of file, which no request or answer holds", path.display())]
+        Irregular {
+            /// It.
+            path: PathBuf,
+        },
+        /// A file is longer than any of a request or an answer.
+        #[error("{} is longer than {LONGEST_FILE} bytes, which no file of a request or an answer is", path.display())]
+        Oversized {
+            /// It.
+            path: PathBuf,
+        },
+        /// The request names no commit as Git does.
+        #[error("the request names no commit")]
+        NoCommit,
+        /// The request asks for nothing the signer gives.
+        #[error(
+            "the request asks for {kind:?}, which is nothing the signer gives (it gives {:?})",
+            Request::SIGN_RELEASE
+        )]
+        Unasked {
+            /// What it asks, as its [`KIND`] says it.
+            kind: String,
+        },
+        /// The build's list is not one.
+        #[error("the release build's SHA256SUMS is not a list of sums")]
+        List {
+            /// Why.
+            #[source]
+            why: Malformed,
+        },
+        /// The build's statement is not one; where, without what it held.
+        #[error(
+            "the release build's statement is not an in-toto statement of this form, at line {line}, column {column}"
+        )]
+        Statement {
+            /// The line, from one.
+            line: usize,
+            /// The column, from one.
+            column: usize,
+        },
+        /// The statement does not attest the list and the commit.
+        #[error(transparent)]
+        Unattested(#[from] Unattested),
+        /// The build's claims are not a list of them.
+        #[error(transparent)]
+        Claims(#[from] MalformedClaims),
+        /// The build's statement records no claims of the run that tested it.
+        #[error(
+            "the release build's statement records no claims of the run that tested it, which the release VM's build writes beside its list from that run's records"
+        )]
+        Unrecorded,
+        /// The build's claims are not the file its statement records.
+        #[error(
+            "the release build's claims are not the ones its statement records: their SHA-256 is {found}, the statement's {recorded}; claims are taken only as the release VM's build wrote them from its tested run's records"
+        )]
+        Unmatched {
+            /// The SHA-256 the statement records.
+            recorded: String,
+            /// The claims' own.
+            found: String,
+        },
+        /// The build's claims are another run's than the one its statement
+        /// names.
+        #[error(
+            "the release build's claims are the run {claimed}'s, where its statement names the run {tested}"
+        )]
+        AnotherRun {
+            /// The run the claims say answered them.
+            claimed: String,
+            /// The run the statement names.
+            tested: String,
+        },
+    }
 }
 
 /// The directory at `path` held to be one of its own: no link, which a

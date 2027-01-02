@@ -250,54 +250,56 @@ impl Material {
     }
 }
 
-/// What can go wrong producing material.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Something in the operator's directory is not a private key.
-    ///
-    /// Never replaced and never worked around: it is their file, it is where
-    /// the key for this name would be, and a build that quietly made a second
-    /// one would leave them with a machine their key does not open.
-    #[error(
-        "{name:?} is where this build would keep a key and is not one: {why}. \
-         Move it aside and build again to have a new pair made, or put the right \
-         key back -- nothing here will overwrite it"
-    )]
-    NotAKey {
-        /// The name, which is also the file.
-        name: String,
-        /// What the parser said.
-        why: String,
-    },
+atomos_error::error! {
+    /// What can go wrong producing material.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Something in the operator's directory is not a private key.
+        ///
+        /// Never replaced and never worked around: it is their file, it is where
+        /// the key for this name would be, and a build that quietly made a second
+        /// one would leave them with a machine their key does not open.
+        #[error(
+            "{name:?} is where this build would keep a key and is not one: {why}. \
+             Move it aside and build again to have a new pair made, or put the right \
+             key back -- nothing here will overwrite it"
+        )]
+        NotAKey {
+            /// The name, which is also the file.
+            name: String,
+            /// What the parser said.
+            why: String,
+        },
 
-    /// A key of a kind the register makes of another algorithm than the
-    /// one asked for.
-    #[error("{kind} is not made as {asked}: the register makes its keys of another algorithm")]
-    Unkinded {
-        /// The kind.
-        kind: KeyKind,
-        /// What was asked for.
-        asked: &'static str,
-    },
+        /// A key of a kind the register makes of another algorithm than the
+        /// one asked for.
+        #[error("{kind} is not made as {asked}: the register makes its keys of another algorithm")]
+        Unkinded {
+            /// The kind.
+            kind: KeyKind,
+            /// What was asked for.
+            asked: &'static str,
+        },
 
-    /// The signer did not answer the pair `name`, saying why.
-    #[error("the signer beside the build did not answer the key pair {name}")]
-    Unpaired {
-        /// The pair's name.
-        name: String,
-        /// What asking said.
-        #[source]
-        source: Box<crate::signing::Error>,
-    },
+        /// The signer did not answer the pair `name`, saying why.
+        #[error("the signer beside the build did not answer the key pair {name}")]
+        Unpaired {
+            /// The pair's name.
+            name: String,
+            /// What asking said.
+            #[source]
+            source: Box<crate::signing::Error>,
+        },
 
-    /// The machine could not do something a build cannot do without.
-    #[error("{what} failed: {errno}")]
-    Unusable {
-        /// What was being done.
-        what: &'static str,
-        /// What the system or the library said.
-        errno: String,
-    },
+        /// The machine could not do something a build cannot do without.
+        #[error("{what} failed: {errno}")]
+        Unusable {
+            /// What was being done.
+            what: &'static str,
+            /// What the system or the library said.
+            errno: String,
+        },
+    }
 }
 
 #[cfg(test)]

@@ -72,148 +72,152 @@ const BOTH_WAYS: &str = "Give the user a range of 65536 one of two ways. A local
                          none, a line in /etc/subuid and /etc/subgid above the directory's \
                          highest uidNumber";
 
-/// Why this machine cannot map the sandbox's ids, each with the way to make
-/// it able to.
-#[derive(Debug, thiserror::Error)]
-pub enum Unready {
-    /// `no_new_privs` is set: the set-user-ID helpers run without their
-    /// privilege, and the kernel refuses what they write.
-    #[error(
-        "no_new_privs is set on this process, and under it the set-user-ID {NEWUIDMAP} and \
-         {NEWGIDMAP} cannot map the sandbox's subordinate ids (decision 0055). A step that \
-         installs packages runs in that sandbox, so a build here finishes only where every \
-         such step is in the cache. Build from a process without no_new_privs -- a login \
-         shell, a systemd service, a container or CI job run without `no-new-privileges` -- \
-         or on a machine whose cache already holds the steps"
-    )]
-    NoNewPrivileges,
+atomos_error::error! {
+    /// Why this machine cannot map the sandbox's ids, each with the way to make
+    /// it able to.
+    #[derive(Debug)]
+    pub enum Unready {
+        /// `no_new_privs` is set: the set-user-ID helpers run without their
+        /// privilege, and the kernel refuses what they write.
+        #[error(
+            "no_new_privs is set on this process, and under it the set-user-ID {NEWUIDMAP} and \
+             {NEWGIDMAP} cannot map the sandbox's subordinate ids (decision 0055). A step that \
+             installs packages runs in that sandbox, so a build here finishes only where every \
+             such step is in the cache. Build from a process without no_new_privs -- a login \
+             shell, a systemd service, a container or CI job run without `no-new-privileges` -- \
+             or on a machine whose cache already holds the steps"
+        )]
+        NoNewPrivileges,
 
-    /// One of the two helpers is not where the distribution installs it.
-    #[error(
-        "{program} is not installed, and it maps the sandbox's subordinate ids (§15's fourth \
-         exception). Debian and Ubuntu have it in the `uidmap` package, Fedora in \
-         `shadow-utils`"
-    )]
-    Missing {
-        /// Which, by its path.
-        program: &'static str,
-    },
+        /// One of the two helpers is not where the distribution installs it.
+        #[error(
+            "{program} is not installed, and it maps the sandbox's subordinate ids (§15's fourth \
+             exception). Debian and Ubuntu have it in the `uidmap` package, Fedora in \
+             `shadow-utils`"
+        )]
+        Missing {
+            /// Which, by its path.
+            program: &'static str,
+        },
+    }
 }
 
-/// What atomos read of this user's ranges where it found none the sandbox
-/// can take, or where what it read may not be what the programs read: said
-/// beside their verdict where they refuse the range asked for, and the two
-/// ways to a range after them ([`Range::said`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(super) enum Unlisted {
-    /// The files give this user no line of one kind.
-    #[error(
-        "{file} gives this user no range of ids, and the sandbox maps {MAPPED} besides the user's own"
-    )]
-    NoRange {
-        /// The file, `/etc/subuid` or `/etc/subgid`.
-        file: &'static str,
-    },
+atomos_error::error! {
+    /// What atomos read of this user's ranges where it found none the sandbox
+    /// can take, or where what it read may not be what the programs read: said
+    /// beside their verdict where they refuse the range asked for, and the two
+    /// ways to a range after them ([`Range::said`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(super) enum Unlisted {
+        /// The files give this user no line of one kind.
+        #[error(
+            "{file} gives this user no range of ids, and the sandbox maps {MAPPED} besides the user's own"
+        )]
+        NoRange {
+            /// The file, `/etc/subuid` or `/etc/subgid`.
+            file: &'static str,
+        },
 
-    /// The files give this user no range of one kind that the programs map
-    /// [`MAPPED`] ids from.
-    #[error(
-        "{file} gives this user {count} ids from {first} at most, and the sandbox maps \
-         {MAPPED}: every id a Debian package or an account can give a file"
-    )]
-    TooFew {
-        /// The file, `/etc/subuid` or `/etc/subgid`.
-        file: &'static str,
-        /// Where the user's largest range starts.
-        first: u64,
-        /// How many ids it has.
-        count: u64,
-    },
+        /// The files give this user no range of one kind that the programs map
+        /// [`MAPPED`] ids from.
+        #[error(
+            "{file} gives this user {count} ids from {first} at most, and the sandbox maps \
+             {MAPPED}: every id a Debian package or an account can give a file"
+        )]
+        TooFew {
+            /// The file, `/etc/subuid` or `/etc/subgid`.
+            file: &'static str,
+            /// Where the user's largest range starts.
+            first: u64,
+            /// How many ids it has.
+            count: u64,
+        },
 
-    /// The files give this user [`MAPPED`] ids, and the sandbox maps none
-    /// of them: the range holds root's id 0 or the user's own id, which is
-    /// root inside, or ends past the 32 bits of an id.
-    #[error(
-        "{file} gives this user {count} ids from {first}, and the sandbox maps none of them: a \
-         range it maps holds neither root's id 0 nor the user's own id {own}, which is root \
-         inside, and ends within the 32 bits of an id"
-    )]
-    Unmappable {
-        /// The file, `/etc/subuid` or `/etc/subgid`.
-        file: &'static str,
-        /// Where the first such range starts.
-        first: u64,
-        /// How many ids its line gives.
-        count: u64,
-        /// The user's own id of the kind.
-        own: u32,
-    },
+        /// The files give this user [`MAPPED`] ids, and the sandbox maps none
+        /// of them: the range holds root's id 0 or the user's own id, which is
+        /// root inside, or ends past the 32 bits of an id.
+        #[error(
+            "{file} gives this user {count} ids from {first}, and the sandbox maps none of them: a \
+             range it maps holds neither root's id 0 nor the user's own id {own}, which is root \
+             inside, and ends within the 32 bits of an id"
+        )]
+        Unmappable {
+            /// The file, `/etc/subuid` or `/etc/subgid`.
+            file: &'static str,
+            /// Where the first such range starts.
+            first: u64,
+            /// How many ids its line gives.
+            count: u64,
+            /// The user's own id of the kind.
+            own: u32,
+        },
 
-    /// SSSD, the source `/etc/nsswitch.conf` names, gives this user no
-    /// range of one kind the sandbox maps: the range asked for was chosen
-    /// from the files, which the programs read where `libsubid_sss.so` is
-    /// not installed.
-    #[error(
-        "SSSD, the subid source /etc/nsswitch.conf names (`subid: sss`), gives {user} {given}, \
-         and none the sandbox maps: {MAPPED} ids in one range, holding neither root's id 0 nor \
-         the user's own. Where libsubid_sss.so is installed, newuidmap and newgidmap ask SSSD \
-         alone and read neither {SUBUID} nor {SUBGID}; where it is not, they read those \
-         files, and the range asked for was chosen from them",
-        given = largest.map_or_else(
-            || "no range of ids".to_owned(),
-            |largest| format!("{} ids from {} as its largest range", largest.count, largest.first)
-        )
-    )]
-    Directory {
-        /// The user, by the name SSSD was asked by.
-        user: String,
-        /// Their largest range of this kind, where SSSD gives one.
-        largest: Option<sssd::Range>,
-    },
+        /// SSSD, the source `/etc/nsswitch.conf` names, gives this user no
+        /// range of one kind the sandbox maps: the range asked for was chosen
+        /// from the files, which the programs read where `libsubid_sss.so` is
+        /// not installed.
+        #[error(
+            "SSSD, the subid source /etc/nsswitch.conf names (`subid: sss`), gives {user} {given}, \
+             and none the sandbox maps: {MAPPED} ids in one range, holding neither root's id 0 nor \
+             the user's own. Where libsubid_sss.so is installed, newuidmap and newgidmap ask SSSD \
+             alone and read neither {SUBUID} nor {SUBGID}; where it is not, they read those \
+             files, and the range asked for was chosen from them",
+            given = largest.map_or_else(
+                || "no range of ids".to_owned(),
+                |largest| format!("{} ids from {} as its largest range", largest.count, largest.first)
+            )
+        )]
+        Directory {
+            /// The user, by the name SSSD was asked by.
+            user: String,
+            /// Their largest range of this kind, where SSSD gives one.
+            largest: Option<sssd::Range>,
+        },
 
-    /// `/etc/nsswitch.conf` names SSSD, and it gave no answer atomos can
-    /// use -- none, an error, or one in a form atomos does not know: the
-    /// range was chosen from the files, which the programs read where
-    /// `libsubid_sss.so` is not installed.
-    #[error(
-        "/etc/nsswitch.conf names `subid: sss`, and SSSD gave no answer atomos can use \
-         ({why}). newuidmap \
-         and newgidmap ask SSSD alone where libsubid_sss.so is installed, and read {SUBUID} \
-         and {SUBGID} where it is not; the range asked for was chosen from those files"
-    )]
-    Unreached {
-        /// What the conversation ended on.
-        why: String,
-    },
+        /// `/etc/nsswitch.conf` names SSSD, and it gave no answer atomos can
+        /// use -- none, an error, or one in a form atomos does not know: the
+        /// range was chosen from the files, which the programs read where
+        /// `libsubid_sss.so` is not installed.
+        #[error(
+            "/etc/nsswitch.conf names `subid: sss`, and SSSD gave no answer atomos can use \
+             ({why}). newuidmap \
+             and newgidmap ask SSSD alone where libsubid_sss.so is installed, and read {SUBUID} \
+             and {SUBGID} where it is not; the range asked for was chosen from those files"
+        )]
+        Unreached {
+            /// What the conversation ended on.
+            why: String,
+        },
 
-    /// Neither `/etc/passwd` nor SSSD names the user: the files were read
-    /// for lines naming their id.
-    #[error(
-        "neither /etc/passwd nor SSSD names the user id {uid} ({why}), and newuidmap and \
-         newgidmap map ids only for a user with a name; the range was looked for by the id \
-         alone"
-    )]
-    Unnamed {
-        /// The user id.
-        uid: u32,
-        /// What SSSD said.
-        why: String,
-    },
+        /// Neither `/etc/passwd` nor SSSD names the user: the files were read
+        /// for lines naming their id.
+        #[error(
+            "neither /etc/passwd nor SSSD names the user id {uid} ({why}), and newuidmap and \
+             newgidmap map ids only for a user with a name; the range was looked for by the id \
+             alone"
+        )]
+        Unnamed {
+            /// The user id.
+            uid: u32,
+            /// What SSSD said.
+            why: String,
+        },
 
-    /// `/etc/nsswitch.conf` names a source other than SSSD, whose library
-    /// atomos does not ask: the range was chosen from the files, which the
-    /// programs read where that library is not installed.
-    #[error(
-        "/etc/nsswitch.conf names the subid source `{shown}`, which newuidmap and newgidmap ask \
-         through libsubid_{shown}.so instead of {SUBUID} and {SUBGID} where that library is \
-         installed, and read those files where it is not; atomos asks SSSD's `sss` alone, so \
-         the range asked for was chosen from the files",
-        shown = name.escape_debug()
-    )]
-    Unasked {
-        /// The source's name.
-        name: String,
-    },
+        /// `/etc/nsswitch.conf` names a source other than SSSD, whose library
+        /// atomos does not ask: the range was chosen from the files, which the
+        /// programs read where that library is not installed.
+        #[error(
+            "/etc/nsswitch.conf names the subid source `{shown}`, which newuidmap and newgidmap ask \
+             through libsubid_{shown}.so instead of {SUBUID} and {SUBGID} where that library is \
+             installed, and read those files where it is not; atomos asks SSSD's `sss` alone, so \
+             the range asked for was chosen from the files",
+            shown = name.escape_debug()
+        )]
+        Unasked {
+            /// The source's name.
+            name: String,
+        },
+    }
 }
 
 /// One kind of id's mapping: the person building's own id, which is root
@@ -559,39 +563,41 @@ fn from_file(
     }))
 }
 
-/// Why SSSD gave no answer.
-#[derive(Debug, thiserror::Error)]
-enum Unreached {
-    /// Its socket could not be connected to.
-    #[error("SSSD's socket {} could not be connected to", socket.display())]
-    Connect {
-        /// The socket.
-        socket: PathBuf,
-        /// What the system said.
-        #[source]
-        source: Errno,
-    },
-    /// A request could not be sent, or its reply not read whole.
-    #[error("the exchange of {command:?} with SSSD broke off")]
-    Exchange {
-        /// What was asked.
-        command: Command,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The responder answered with an error.
-    #[error("SSSD's responder answered {command:?} with an error")]
-    Refused {
-        /// What was asked.
-        command: Command,
-        /// The error, errno(3)'s.
-        #[source]
-        errno: Errno,
-    },
-    /// The responder's answer is none to go by.
-    #[error("SSSD's answer could not be read")]
-    Answer(#[source] sssd::Error),
+atomos_error::error! {
+    /// Why SSSD gave no answer.
+    #[derive(Debug)]
+    enum Unreached {
+        /// Its socket could not be connected to.
+        #[error("SSSD's socket {} could not be connected to", socket.display())]
+        Connect {
+            /// The socket.
+            socket: PathBuf,
+            /// What the system said.
+            #[source]
+            source: Errno,
+        },
+        /// A request could not be sent, or its reply not read whole.
+        #[error("the exchange of {command:?} with SSSD broke off")]
+        Exchange {
+            /// What was asked.
+            command: Command,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The responder answered with an error.
+        #[error("SSSD's responder answered {command:?} with an error")]
+        Refused {
+            /// What was asked.
+            command: Command,
+            /// The error, errno(3)'s.
+            #[source]
+            errno: Errno,
+        },
+        /// The responder's answer is none to go by.
+        #[error("SSSD's answer could not be read")]
+        Answer(#[source] sssd::Error),
+    }
 }
 
 /// SSSD's NSS responder at its socket, every question to it answered

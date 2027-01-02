@@ -136,67 +136,71 @@ impl Places {
     }
 }
 
-/// Why the service ended.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A bus failed.
-    #[error("the {bus} bus failed")]
-    Bus {
-        /// Which.
-        bus: &'static str,
-        /// What failed.
-        #[source]
-        source: connection::Error,
-    },
-    /// A message could not be made.
-    #[error("a message could not be made")]
-    Message(#[from] message::Error),
-    /// A match rule could not be made.
-    #[error("a match rule could not be made")]
-    Rule(#[from] matching::Error),
-    /// An answer could not be made.
-    #[error("an answer could not be made")]
-    Answer(#[from] interface::Error),
-    /// Nothing names the session bus, or a bus's variable holds what is no
-    /// text.
-    #[error(transparent)]
-    Unnamed(#[from] address::Unnamed),
-    /// Another holds the service's name.
-    #[error("another process holds {name} on the session bus")]
-    Taken {
-        /// The name.
-        name: &'static str,
-    },
-    /// The kernel failed the wait.
-    #[error("the kernel failed the wait")]
-    Kernel(#[from] atomos_syscall_process::Errno),
+atomos_error::error! {
+    /// Why the service ended.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A bus failed.
+        #[error("the {bus} bus failed")]
+        Bus {
+            /// Which.
+            bus: &'static str,
+            /// What failed.
+            #[source]
+            source: connection::Error,
+        },
+        /// A message could not be made.
+        #[error("a message could not be made")]
+        Message(#[from] message::Error),
+        /// A match rule could not be made.
+        #[error("a match rule could not be made")]
+        Rule(#[from] matching::Error),
+        /// An answer could not be made.
+        #[error("an answer could not be made")]
+        Answer(#[from] interface::Error),
+        /// Nothing names the session bus, or a bus's variable holds what is no
+        /// text.
+        #[error(transparent)]
+        Unnamed(#[from] address::Unnamed),
+        /// Another holds the service's name.
+        #[error("another process holds {name} on the session bus")]
+        Taken {
+            /// The name.
+            name: &'static str,
+        },
+        /// The kernel failed the wait.
+        #[error("the kernel failed the wait")]
+        Kernel(#[from] atomos_syscall_process::Errno),
+    }
 }
 
-/// Why the session's end asked for was not made: the call's refusal.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// Busy apps hold it off, and no desktop shell is there to ask the person.
-    #[error(
-        "busy apps hold the {end} off ({apps}), and no desktop shell is there to ask the person"
-    )]
-    NoShell {
-        /// The end, as the journal says it.
-        end: &'static str,
-        /// The busy apps, by their identifiers.
-        apps: String,
-    },
-    /// The shell did not open its dialog.
-    #[error("the desktop shell did not ask the person")]
-    NotAsked(#[source] connection::Error),
-    /// logind refused it, or could not be asked.
-    #[error("logind refused the {end}")]
-    Refused {
-        /// The end, as the journal says it.
-        end: &'static str,
-        /// What logind answered, or what failed.
-        #[source]
-        source: connection::Error,
-    },
+atomos_error::error! {
+    /// Why the session's end asked for was not made: the call's refusal.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// Busy apps hold it off, and no desktop shell is there to ask the person.
+        #[error(
+            "busy apps hold the {end} off ({apps}), and no desktop shell is there to ask the person"
+        )]
+        NoShell {
+            /// The end, as the journal says it.
+            end: &'static str,
+            /// The busy apps, by their identifiers.
+            apps: String,
+        },
+        /// The shell did not open its dialog.
+        #[error("the desktop shell did not ask the person")]
+        NotAsked(#[source] connection::Error),
+        /// logind refused it, or could not be asked.
+        #[error("logind refused the {end}")]
+        Refused {
+            /// The end, as the journal says it.
+            end: &'static str,
+            /// What logind answered, or what failed.
+            #[source]
+            source: connection::Error,
+        },
+    }
 }
 
 /// The end-session dialog asked: which end, who asks the person, and

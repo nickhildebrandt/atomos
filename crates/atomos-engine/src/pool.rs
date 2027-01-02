@@ -34,47 +34,49 @@ use crate::upstream::Unfetched;
 /// The directory, inside the package cache, the pool is.
 pub const DIRECTORY: &str = "pool";
 
-/// Why a package could not be handed over.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be fetched.
-    #[error("{path} could not be fetched")]
-    Unfetched {
-        /// Its path below the archives' root.
-        path: String,
-        /// Why not.
-        #[source]
-        source: Unfetched,
-    },
-    /// What was fetched is not the file the verified index names.
-    #[error("{path} is not the file the index this build verified names")]
-    NotNamed {
-        /// Its path below the archives' root.
-        path: String,
-    },
-    /// What was asked for is not a package the pool can keep or hand over:
-    /// its hash or the name apt looks for it under cannot be a file's name.
-    #[error("{file} ({sha256}) cannot be a file of the pool or of apt's archives")]
-    Unnameable {
-        /// The name apt looks for it under.
-        file: String,
-        /// Its SHA-256, as given.
-        sha256: String,
-    },
-    /// A package kept that cannot be marked used, which is never handed
-    /// over unmarked: what keeps a collection beside the build from taking
-    /// it.
-    #[error(transparent)]
-    Unmarked(#[from] atomos_cache::Error),
-    /// A file could not be written, handed over or read.
-    #[error("{}", path.display())]
-    Io {
-        /// Where.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a package could not be handed over.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be fetched.
+        #[error("{path} could not be fetched")]
+        Unfetched {
+            /// Its path below the archives' root.
+            path: String,
+            /// Why not.
+            #[source]
+            source: Unfetched,
+        },
+        /// What was fetched is not the file the verified index names.
+        #[error("{path} is not the file the index this build verified names")]
+        NotNamed {
+            /// Its path below the archives' root.
+            path: String,
+        },
+        /// What was asked for is not a package the pool can keep or hand over:
+        /// its hash or the name apt looks for it under cannot be a file's name.
+        #[error("{file} ({sha256}) cannot be a file of the pool or of apt's archives")]
+        Unnameable {
+            /// The name apt looks for it under.
+            file: String,
+            /// Its SHA-256, as given.
+            sha256: String,
+        },
+        /// A package kept that cannot be marked used, which is never handed
+        /// over unmarked: what keeps a collection beside the build from taking
+        /// it.
+        #[error(transparent)]
+        Unmarked(#[from] atomos_cache::Error),
+        /// A file could not be written, handed over or read.
+        #[error("{}", path.display())]
+        Io {
+            /// Where.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// One package a step's programs are about to install from, as the index

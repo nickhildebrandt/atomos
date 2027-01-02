@@ -185,25 +185,27 @@ pub struct Root {
     parity: (u64, u8),
 }
 
-/// A command line that names a verified root and says it wrong.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// One of the words is not there.
-    #[error("the command line names a root hash and not {0}")]
-    Missing(&'static str),
-    /// An option atomos does not write, or one with a value it does not.
-    #[error("{OPTIONS}: {0} is not an option atomos writes")]
-    Option(String),
-    /// A hash, a salt or a number that is not one.
-    #[error("{0} is not what it should be")]
-    Value(&'static str),
-    /// A command line that names no verified root: every machine reads its
-    /// system from its slot, and there is no other place to start one from
-    /// (decision 0063).
-    #[error(
-        "the command line names no verified root, and every machine reads its system from its slot"
-    )]
-    Unnamed,
+atomos_error::error! {
+    /// A command line that names a verified root and says it wrong.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// One of the words is not there.
+        #[error("the command line names a root hash and not {0}")]
+        Missing(&'static str),
+        /// An option atomos does not write, or one with a value it does not.
+        #[error("{OPTIONS}: {0} is not an option atomos writes")]
+        Option(String),
+        /// A hash, a salt or a number that is not one.
+        #[error("{0} is not what it should be")]
+        Value(&'static str),
+        /// A command line that names no verified root: every machine reads its
+        /// system from its slot, and there is no other place to start one from
+        /// (decision 0063).
+        #[error(
+            "the command line names no verified root, and every machine reads its system from its slot"
+        )]
+        Unnamed,
+    }
 }
 
 /// The system's root, as the signed command line names it: read from its

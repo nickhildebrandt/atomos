@@ -133,45 +133,47 @@ pub const COMPONENTS: &[(&str, &str)] = &[
     ("libpq", include_str!("../data/libpq.pin")),
 ];
 
-/// Why the sysroot cannot be linked against.
-#[derive(Debug, thiserror::Error)]
-pub enum Unlinkable {
-    /// The build was not given a variable it needs: [`VARIABLE`], which
-    /// `.cargo/config.toml` sets for every build, or `OUT_DIR`, which cargo
-    /// gives every build script.
-    #[error(
-        "{0} is not set: `.cargo/config.toml` names the sysroot, and cargo gives a build script its OUT_DIR"
-    )]
-    Unnamed(&'static str),
-    /// A pin of this crate does not read.
-    #[error("the pin of {component}")]
-    Pin {
-        /// Which.
-        component: &'static str,
-        /// What is wrong with it.
-        #[source]
-        source: pin::Malformed,
-    },
-    /// A library asked for is in no component, or its development link
-    /// leads to no file of its pin.
-    #[error("no component of the sysroot lays a file for lib{0}.so")]
-    Unknown(String),
-    /// The sysroot is not its pins'.
-    #[error(transparent)]
-    Stale(#[from] laid::Stale),
-    /// An earlier directory the linker was pointed at could not be taken
-    /// away.
-    #[error(transparent)]
-    Removed(#[from] atomos_removal::Error),
-    /// The directory the linker is pointed at could not be made.
-    #[error("making {}", path.display())]
-    Linked {
-        /// Where.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the sysroot cannot be linked against.
+    #[derive(Debug)]
+    pub enum Unlinkable {
+        /// The build was not given a variable it needs: [`VARIABLE`], which
+        /// `.cargo/config.toml` sets for every build, or `OUT_DIR`, which cargo
+        /// gives every build script.
+        #[error(
+            "{0} is not set: `.cargo/config.toml` names the sysroot, and cargo gives a build script its OUT_DIR"
+        )]
+        Unnamed(&'static str),
+        /// A pin of this crate does not read.
+        #[error("the pin of {component}")]
+        Pin {
+            /// Which.
+            component: &'static str,
+            /// What is wrong with it.
+            #[source]
+            source: pin::Malformed,
+        },
+        /// A library asked for is in no component, or its development link
+        /// leads to no file of its pin.
+        #[error("no component of the sysroot lays a file for lib{0}.so")]
+        Unknown(String),
+        /// The sysroot is not its pins'.
+        #[error(transparent)]
+        Stale(#[from] laid::Stale),
+        /// An earlier directory the linker was pointed at could not be taken
+        /// away.
+        #[error(transparent)]
+        Removed(#[from] atomos_removal::Error),
+        /// The directory the linker is pointed at could not be made.
+        #[error("making {}", path.display())]
+        Linked {
+            /// Where.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// Every component's pin.

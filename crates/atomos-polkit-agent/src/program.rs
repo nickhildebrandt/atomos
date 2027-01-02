@@ -153,16 +153,18 @@ pub fn serve(
     code.get()
 }
 
-/// Why the agent could not serve its session.
-#[derive(Debug, thiserror::Error)]
-enum Unserved {
-    /// The system bus could not be connected to.
-    #[error("the system bus cannot be reached")]
-    Unreached(#[source] std::io::Error),
-    /// polkitd, or the polkitd that took its place, did not take the
-    /// agent's registration.
-    #[error("the agent could not register")]
-    Unregistered(#[source] agent::Error),
+atomos_error::error! {
+    /// Why the agent could not serve its session.
+    #[derive(Debug)]
+    enum Unserved {
+        /// The system bus could not be connected to.
+        #[error("the system bus cannot be reached")]
+        Unreached(#[source] std::io::Error),
+        /// polkitd, or the polkitd that took its place, did not take the
+        /// agent's registration.
+        #[error("the agent could not register")]
+        Unregistered(#[source] agent::Error),
+    }
 }
 
 /// The agent served until `until`: connected, registered, and unregistered

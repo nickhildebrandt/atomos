@@ -50,10 +50,12 @@ pub enum Environment {
     Changed,
 }
 
-/// A word that names no surroundings.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("unknown environment: {0} (expected reference or changed)")]
-pub struct Unknown(pub String);
+atomos_error::error! {
+    /// A word that names no surroundings.
+    #[error("unknown environment: {0} (expected reference or changed)")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown(pub String);
+}
 
 impl std::str::FromStr for Environment {
     type Err = Unknown;
@@ -440,84 +442,86 @@ fn file(name: &str, digest: &Digest) -> Dependency {
     }
 }
 
-/// Why a build's statement does not attest its list.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unattested {
-    /// It is not a statement of this form.
-    #[error(
-        "{side}'s statement is not an in-toto statement of SLSA provenance v1 of a nightly release"
-    )]
-    Form {
-        /// Whose.
-        side: Side,
-    },
-    /// It names another commit, or none consistently.
-    #[error("{side}'s statement says it built {said:?}, not the commit to be released, {commit}")]
-    Commit {
-        /// Whose.
-        side: Side,
-        /// What it says.
-        said: String,
-        /// The commit to be released.
-        commit: String,
-    },
-    /// Its subjects are not its list's artefacts.
-    #[error("{side}'s statement is not about exactly the artefacts of its list, with their sums")]
-    Subjects {
-        /// Whose.
-        side: Side,
-    },
-    /// It names no lock list's SHA-256.
-    #[error("{side}'s statement names no SHA-256 of Cargo.lock")]
-    Lock {
-        /// Whose.
-        side: Side,
-    },
-    /// The two name other versions or lock lists.
-    #[error("the two statements name other inputs: {what}")]
-    Inputs {
-        /// Which.
-        what: &'static str,
-    },
-    /// The release's statement is not of the reference surroundings.
-    #[error(
-        "{side}'s statement says it was built in the {said:?} surroundings: a release is the package of the programs stage 3 tested, in the reference surroundings (decision 0115)"
-    )]
-    Surroundings {
-        /// Whose.
-        side: Side,
-        /// What it says.
-        said: String,
-    },
-    /// The release's statement names no stage-3 run as a run is named.
-    #[error("{side}'s statement names no stage-3 run that tested what it packaged")]
-    Untested {
-        /// Whose.
-        side: Side,
-    },
-    /// An artefact of the release bears the name of a file the release
-    /// lays beside its artefacts, which it would stand in for.
-    #[error(
-        "{side}'s artefact {name:?} bears the name of a file the release lays beside its artefacts"
-    )]
-    Reserved {
-        /// Whose.
-        side: Side,
-        /// The artefact's name.
-        name: String,
-    },
-    /// It names another version or lock list than its commit makes.
-    #[error("{side}'s statement names {what} {said:?}, where the commit makes {made:?}")]
-    Source {
-        /// Whose.
-        side: Side,
-        /// Which: the version, or the lock list's SHA-256.
-        what: &'static str,
-        /// What it names.
-        said: String,
-        /// What the commit makes.
-        made: String,
-    },
+atomos_error::error! {
+    /// Why a build's statement does not attest its list.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unattested {
+        /// It is not a statement of this form.
+        #[error(
+            "{side}'s statement is not an in-toto statement of SLSA provenance v1 of a nightly release"
+        )]
+        Form {
+            /// Whose.
+            side: Side,
+        },
+        /// It names another commit, or none consistently.
+        #[error("{side}'s statement says it built {said:?}, not the commit to be released, {commit}")]
+        Commit {
+            /// Whose.
+            side: Side,
+            /// What it says.
+            said: String,
+            /// The commit to be released.
+            commit: String,
+        },
+        /// Its subjects are not its list's artefacts.
+        #[error("{side}'s statement is not about exactly the artefacts of its list, with their sums")]
+        Subjects {
+            /// Whose.
+            side: Side,
+        },
+        /// It names no lock list's SHA-256.
+        #[error("{side}'s statement names no SHA-256 of Cargo.lock")]
+        Lock {
+            /// Whose.
+            side: Side,
+        },
+        /// The two name other versions or lock lists.
+        #[error("the two statements name other inputs: {what}")]
+        Inputs {
+            /// Which.
+            what: &'static str,
+        },
+        /// The release's statement is not of the reference surroundings.
+        #[error(
+            "{side}'s statement says it was built in the {said:?} surroundings: a release is the package of the programs stage 3 tested, in the reference surroundings (decision 0115)"
+        )]
+        Surroundings {
+            /// Whose.
+            side: Side,
+            /// What it says.
+            said: String,
+        },
+        /// The release's statement names no stage-3 run as a run is named.
+        #[error("{side}'s statement names no stage-3 run that tested what it packaged")]
+        Untested {
+            /// Whose.
+            side: Side,
+        },
+        /// An artefact of the release bears the name of a file the release
+        /// lays beside its artefacts, which it would stand in for.
+        #[error(
+            "{side}'s artefact {name:?} bears the name of a file the release lays beside its artefacts"
+        )]
+        Reserved {
+            /// Whose.
+            side: Side,
+            /// The artefact's name.
+            name: String,
+        },
+        /// It names another version or lock list than its commit makes.
+        #[error("{side}'s statement names {what} {said:?}, where the commit makes {made:?}")]
+        Source {
+            /// Whose.
+            side: Side,
+            /// Which: the version, or the lock list's SHA-256.
+            what: &'static str,
+            /// What it names.
+            said: String,
+            /// What the commit makes.
+            made: String,
+        },
+    }
 }
 
 /// What a commit makes a release's version and lock list, as read from the

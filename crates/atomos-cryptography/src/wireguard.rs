@@ -28,28 +28,30 @@ const KEY: usize = 32;
 /// What a key's text is: 32 bytes in standard base64.
 const TEXT: usize = 44;
 
-/// Why a key is not made or not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The machine produced no randomness, or OpenSSL would not take the
-    /// scalar.
-    #[error("{what} failed: {why}")]
-    Unusable {
-        /// What was being done.
-        what: &'static str,
-        /// What the library said.
-        why: String,
-    },
-    /// The register makes the kind's keys of another algorithm than
-    /// X25519, or makes none of them, or the machine produced no randomness.
-    #[error(transparent)]
-    Unmade(#[from] crate::random::Unmade),
-    /// The text is no key as `wg` writes one.
-    #[error("not a WireGuard key: {why}")]
-    NotAKey {
-        /// What it is instead.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a key is not made or not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The machine produced no randomness, or OpenSSL would not take the
+        /// scalar.
+        #[error("{what} failed: {why}")]
+        Unusable {
+            /// What was being done.
+            what: &'static str,
+            /// What the library said.
+            why: String,
+        },
+        /// The register makes the kind's keys of another algorithm than
+        /// X25519, or makes none of them, or the machine produced no randomness.
+        #[error(transparent)]
+        Unmade(#[from] crate::random::Unmade),
+        /// The text is no key as `wg` writes one.
+        #[error("not a WireGuard key: {why}")]
+        NotAKey {
+            /// What it is instead.
+            why: &'static str,
+        },
+    }
 }
 
 /// [`Error::Unusable`] for `what`, with what the library said.

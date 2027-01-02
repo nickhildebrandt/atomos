@@ -391,27 +391,31 @@ impl Connection {
     }
 }
 
-/// Why a session with the sound server ended, or a server was not reached.
-#[derive(Debug, thiserror::Error)]
-enum Ended {
-    /// Something asked was not answered in time.
-    #[error("a request was not answered within {} s", .0.as_secs_f64())]
-    Unanswered(Duration),
-    /// The connection failed: the server ended it, or broke its protocol
-    /// -- or the session asked of an object it never bound, its own fault.
-    #[error("the connection failed")]
-    Session(#[from] session::Error),
+atomos_error::error! {
+    /// Why a session with the sound server ended, or a server was not reached.
+    #[derive(Debug)]
+    enum Ended {
+        /// Something asked was not answered in time.
+        #[error("a request was not answered within {} s", .0.as_secs_f64())]
+        Unanswered(Duration),
+        /// The connection failed: the server ended it, or broke its protocol
+        /// -- or the session asked of an object it never bound, its own fault.
+        #[error("the connection failed")]
+        Session(#[from] session::Error),
+    }
 }
 
-/// Why the server was not reached.
-#[derive(Debug, thiserror::Error)]
-enum Unreached {
-    /// The runtime directory could not be opened.
-    #[error("the runtime directory could not be opened")]
-    Directory(#[from] std::io::Error),
-    /// The socket could not be connected to.
-    #[error(transparent)]
-    Socket(#[from] connection::Error),
+atomos_error::error! {
+    /// Why the server was not reached.
+    #[derive(Debug)]
+    enum Unreached {
+        /// The runtime directory could not be opened.
+        #[error("the runtime directory could not be opened")]
+        Directory(#[from] std::io::Error),
+        /// The socket could not be connected to.
+        #[error(transparent)]
+        Socket(#[from] connection::Error),
+    }
 }
 
 /// A connection to the server's socket in `runtime` started -- connected,

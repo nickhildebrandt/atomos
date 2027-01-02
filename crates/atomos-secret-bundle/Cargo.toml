@@ -40,7 +40,6 @@ atomos-statement = { workspace = true }
 # admission in Setup is held to (roadmap M8.14), and the signature of the
 # administrator who writes a bundle.
 atomos-vault = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A register's checkpoint, signed as its writer signs one.

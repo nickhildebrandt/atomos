@@ -194,39 +194,41 @@ pub struct StepLine {
     pub network: Network,
 }
 
-/// Why the steps could not be read or run.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A line names no step.
-    #[error("{line:?} names no step: <number> <deadline in seconds> <recording> [own|machine]")]
-    Step {
-        /// The line.
-        line: String,
-    },
-    /// A recording could not be read.
-    #[error(transparent)]
-    Recorded(#[from] recorded::Error),
-    /// A step's files could not be written.
-    #[error("{} could not be written", path.display())]
-    Written {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The run's signals could not be noted.
-    #[error("the run's signals could not be noted")]
-    Signals(#[source] Errno),
-    /// No thread could be started to wait for a program's end.
-    #[error("no thread could be started to wait for a program's end")]
-    Watched(#[source] std::io::Error),
-    /// A program's end could not be asked of the kernel.
-    #[error("a program's end could not be asked of the kernel")]
-    Waited(#[source] std::io::Error),
-    /// The run's jobserver could not be drawn on.
-    #[error(transparent)]
-    Pool(#[from] pool::Error),
+atomos_error::error! {
+    /// Why the steps could not be read or run.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A line names no step.
+        #[error("{line:?} names no step: <number> <deadline in seconds> <recording> [own|machine]")]
+        Step {
+            /// The line.
+            line: String,
+        },
+        /// A recording could not be read.
+        #[error(transparent)]
+        Recorded(#[from] recorded::Error),
+        /// A step's files could not be written.
+        #[error("{} could not be written", path.display())]
+        Written {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The run's signals could not be noted.
+        #[error("the run's signals could not be noted")]
+        Signals(#[source] Errno),
+        /// No thread could be started to wait for a program's end.
+        #[error("no thread could be started to wait for a program's end")]
+        Watched(#[source] std::io::Error),
+        /// A program's end could not be asked of the kernel.
+        #[error("a program's end could not be asked of the kernel")]
+        Waited(#[source] std::io::Error),
+        /// The run's jobserver could not be drawn on.
+        #[error(transparent)]
+        Pool(#[from] pool::Error),
+    }
 }
 
 /// The steps `text` names, a line each: `<number> <deadline> <recording>

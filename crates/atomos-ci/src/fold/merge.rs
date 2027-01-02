@@ -68,63 +68,65 @@ pub struct Conflict {
     pub why: String,
 }
 
-/// Why both sides' versions of one element cannot be made one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unresolved {
-    /// A row both sides changed, its cells not as many in each.
-    #[error("the row {key}: both sides changed it, and its cells differ in number")]
-    Cells {
-        /// The row's key.
-        key: String,
-    },
-    /// Units of a cell -- sentences, or the items of a list -- both sides
-    /// changed apart ([`super::cell`]).
-    #[error(
-        "the row {key}: both sides changed the same {units} of a cell, ours to \"{ours}\" and theirs to \"{theirs}\""
-    )]
-    Units {
-        /// The row's key.
-        key: String,
-        /// What the cell is made of: sentences, or items.
-        units: &'static str,
-        /// Ours' units there.
-        ours: String,
-        /// Theirs' units there.
-        theirs: String,
-    },
-    /// Units of a cell the merge put side by side that would read as one
-    /// sentence no side wrote.
-    #[error(
-        "the row {key}: merged, the cell would read \"{sentence}\" as one sentence, which no side wrote"
-    )]
-    Joined {
-        /// The row's key.
-        key: String,
-        /// The sentence the merged cell would read.
-        sentence: String,
-    },
-    /// A unit of a cell each side inserted at a place of its own.
-    #[error(
-        "the row {key}: both sides inserted \"{unit}\" into a cell, each at a place of its own"
-    )]
-    Twice {
-        /// The row's key.
-        key: String,
-        /// The unit.
-        unit: String,
-    },
-    /// A count both sides changed that would fall below nought.
-    #[error("\"{line}\": {ours} + {theirs} - {base} is no count of nought or more")]
-    Count {
-        /// The line, as ours has it.
-        line: String,
-        /// The count as the base has it.
-        base: String,
-        /// The count as ours has it.
-        ours: String,
-        /// The count as theirs has it.
-        theirs: String,
-    },
+atomos_error::error! {
+    /// Why both sides' versions of one element cannot be made one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unresolved {
+        /// A row both sides changed, its cells not as many in each.
+        #[error("the row {key}: both sides changed it, and its cells differ in number")]
+        Cells {
+            /// The row's key.
+            key: String,
+        },
+        /// Units of a cell -- sentences, or the items of a list -- both sides
+        /// changed apart ([`super::cell`]).
+        #[error(
+            "the row {key}: both sides changed the same {units} of a cell, ours to \"{ours}\" and theirs to \"{theirs}\""
+        )]
+        Units {
+            /// The row's key.
+            key: String,
+            /// What the cell is made of: sentences, or items.
+            units: &'static str,
+            /// Ours' units there.
+            ours: String,
+            /// Theirs' units there.
+            theirs: String,
+        },
+        /// Units of a cell the merge put side by side that would read as one
+        /// sentence no side wrote.
+        #[error(
+            "the row {key}: merged, the cell would read \"{sentence}\" as one sentence, which no side wrote"
+        )]
+        Joined {
+            /// The row's key.
+            key: String,
+            /// The sentence the merged cell would read.
+            sentence: String,
+        },
+        /// A unit of a cell each side inserted at a place of its own.
+        #[error(
+            "the row {key}: both sides inserted \"{unit}\" into a cell, each at a place of its own"
+        )]
+        Twice {
+            /// The row's key.
+            key: String,
+            /// The unit.
+            unit: String,
+        },
+        /// A count both sides changed that would fall below nought.
+        #[error("\"{line}\": {ours} + {theirs} - {base} is no count of nought or more")]
+        Count {
+            /// The line, as ours has it.
+            line: String,
+            /// The count as the base has it.
+            base: String,
+            /// The count as ours has it.
+            ours: String,
+            /// The count as theirs has it.
+            theirs: String,
+        },
+    }
 }
 
 /// How a kind of file resolves what both sides changed apart.

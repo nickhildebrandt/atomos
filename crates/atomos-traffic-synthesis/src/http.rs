@@ -120,20 +120,22 @@ impl Response {
     }
 }
 
-/// Why a message could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// Its head would not read: a method that is no token, a target of a
-    /// character no target holds, a status out of range, a field's name
-    /// or value of the wrong characters.
-    #[error("the message's head would not read as HTTP/1.1")]
-    Head(#[source] atomos_http::Invalid),
-    /// Its body could not be framed as its framing says.
-    #[error("the message's body could not be framed")]
-    Body(#[source] atomos_http::Unwritten),
-    /// Its body could not be compressed by gzip.
-    #[error("the message's body could not be compressed by gzip")]
-    Gzip(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a message could not be written.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// Its head would not read: a method that is no token, a target of a
+        /// character no target holds, a status out of range, a field's name
+        /// or value of the wrong characters.
+        #[error("the message's head would not read as HTTP/1.1")]
+        Head(#[source] atomos_http::Invalid),
+        /// Its body could not be framed as its framing says.
+        #[error("the message's body could not be framed")]
+        Body(#[source] atomos_http::Unwritten),
+        /// Its body could not be compressed by gzip.
+        #[error("the message's body could not be compressed by gzip")]
+        Gzip(#[source] std::io::Error),
+    }
 }
 
 /// `request` as it is sent: its head, with `Content-Length` or

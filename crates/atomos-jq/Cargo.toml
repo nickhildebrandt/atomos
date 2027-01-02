@@ -93,8 +93,6 @@ jiff = { workspace = true }
 # The one interface of serialisation the workspace shares (decision 0007):
 # a value read and written through atomos-json.
 serde = { workspace = true }
-# The errors of the command line, each a type of the crate's own.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

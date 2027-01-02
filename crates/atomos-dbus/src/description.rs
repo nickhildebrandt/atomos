@@ -359,46 +359,48 @@ pub(crate) const PROPERTIES_INTERFACE: Interface = Interface::new(
 /// The standard interfaces every object has, as its document lists them.
 const STANDARD: [&Interface; 3] = [&PEERING, &INTROSPECTION, &PROPERTIES_INTERFACE];
 
-/// Why a description describes no object that may be served.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// One of the interfaces the crate answers for every object.
-    #[error("{0} is answered by atomos-dbus for every object, never by a description's own")]
-    Standard(ReverseDomainName),
-    /// An interface described twice.
-    #[error("the interface {0} is described twice")]
-    Twice(ReverseDomainName),
-    /// A member that is no member name, or named twice in its interface.
-    #[error("the interface {interface} names the member {member:?} wrongly or twice")]
-    Member {
-        /// The interface.
-        interface: ReverseDomainName,
-        /// The member, as described.
-        member: &'static str,
-    },
-    /// A signature that is no single complete type.
-    #[error(
-        "the member {member} of {interface} has a type {signature:?} that is no single complete type"
-    )]
-    Signature {
-        /// The interface.
-        interface: ReverseDomainName,
-        /// The member the argument or the property is of.
-        member: &'static str,
-        /// The signature, as described.
-        signature: &'static str,
-    },
-    /// An argument whose name is no name the introspection data may
-    /// write.
-    #[error("the member {member} of {interface} has an argument named {argument:?}")]
-    Argument {
-        /// The interface.
-        interface: ReverseDomainName,
-        /// The member.
-        member: &'static str,
-        /// The argument's name, as described.
-        argument: &'static str,
-    },
+atomos_error::error! {
+    /// Why a description describes no object that may be served.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// One of the interfaces the crate answers for every object.
+        #[error("{0} is answered by atomos-dbus for every object, never by a description's own")]
+        Standard(ReverseDomainName),
+        /// An interface described twice.
+        #[error("the interface {0} is described twice")]
+        Twice(ReverseDomainName),
+        /// A member that is no member name, or named twice in its interface.
+        #[error("the interface {interface} names the member {member:?} wrongly or twice")]
+        Member {
+            /// The interface.
+            interface: ReverseDomainName,
+            /// The member, as described.
+            member: &'static str,
+        },
+        /// A signature that is no single complete type.
+        #[error(
+            "the member {member} of {interface} has a type {signature:?} that is no single complete type"
+        )]
+        Signature {
+            /// The interface.
+            interface: ReverseDomainName,
+            /// The member the argument or the property is of.
+            member: &'static str,
+            /// The signature, as described.
+            signature: &'static str,
+        },
+        /// An argument whose name is no name the introspection data may
+        /// write.
+        #[error("the member {member} of {interface} has an argument named {argument:?}")]
+        Argument {
+            /// The interface.
+            interface: ReverseDomainName,
+            /// The member.
+            member: &'static str,
+            /// The argument's name, as described.
+            argument: &'static str,
+        },
+    }
 }
 
 /// An object's interfaces, held to the grammars, and its `Introspect`

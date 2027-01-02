@@ -57,36 +57,38 @@ pub const MOST_ITEMS: usize = 1 << 16;
 /// long chains of long names, a cost the file's size does not bound.
 pub const MOST_NAME_BYTES: usize = MOST_ITEMS * 128;
 
-/// Why bytes are no GVDB file, or a table in one no table.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Bytes that do not begin with the header of version 0.
-    #[error("the file does not begin with GVDB's header")]
-    Header,
-    /// A pointer outside the file, backwards, or off its alignment.
-    #[error("a pointer from {start} to {end} is outside the file or off its alignment")]
-    Pointer {
-        /// Where it begins.
-        start: u32,
-        /// Where it ends.
-        end: u32,
-    },
-    /// A hash table whose header, filter and buckets do not fit it, or
-    /// whose items are not whole.
-    #[error("a hash table's parts do not fit it")]
-    Table,
-    /// More items than [`MOST_ITEMS`].
-    #[error("a hash table has {0} items, more than a database has")]
-    TooMany(usize),
-    /// Full names longer together than [`MOST_NAME_BYTES`].
-    #[error("a hash table's names are longer together than a database's")]
-    Names,
-    /// An item whose name does not lead to the root, or is not UTF-8.
-    #[error("item {0} has no name that leads to the root")]
-    Unnamed(usize),
-    /// Two items of one full name.
-    #[error("two items are named {0:?}")]
-    Twice(String),
+atomos_error::error! {
+    /// Why bytes are no GVDB file, or a table in one no table.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Bytes that do not begin with the header of version 0.
+        #[error("the file does not begin with GVDB's header")]
+        Header,
+        /// A pointer outside the file, backwards, or off its alignment.
+        #[error("a pointer from {start} to {end} is outside the file or off its alignment")]
+        Pointer {
+            /// Where it begins.
+            start: u32,
+            /// Where it ends.
+            end: u32,
+        },
+        /// A hash table whose header, filter and buckets do not fit it, or
+        /// whose items are not whole.
+        #[error("a hash table's parts do not fit it")]
+        Table,
+        /// More items than [`MOST_ITEMS`].
+        #[error("a hash table has {0} items, more than a database has")]
+        TooMany(usize),
+        /// Full names longer together than [`MOST_NAME_BYTES`].
+        #[error("a hash table's names are longer together than a database's")]
+        Names,
+        /// An item whose name does not lead to the root, or is not UTF-8.
+        #[error("item {0} has no name that leads to the root")]
+        Unnamed(usize),
+        /// Two items of one full name.
+        #[error("two items are named {0:?}")]
+        Twice(String),
+    }
 }
 
 /// A GVDB file: its bytes, and the byte order of its values.

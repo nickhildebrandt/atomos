@@ -340,30 +340,32 @@ pub struct Line {
     pub fields: Vec<String>,
 }
 
-/// A world that is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line of no kind there is.
-    #[error(
-        "world, line {line}: {word:?} is no kind of line -- a line is {}, and its fields",
-        Kind::listed()
-    )]
-    Unknown {
-        /// The line, counted from one.
-        line: usize,
-        /// The word it starts with.
-        word: String,
-    },
-    /// A line of a kind, with another number of fields than the kind has.
-    #[error("world, line {line}: a `{}` line has {} field(s) after its word, not {given}", kind.word(), kind.fields())]
-    Fields {
-        /// The line, counted from one.
-        line: usize,
-        /// Its kind.
-        kind: Kind,
-        /// How many fields it has after its word.
-        given: usize,
-    },
+atomos_error::error! {
+    /// A world that is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line of no kind there is.
+        #[error(
+            "world, line {line}: {word:?} is no kind of line -- a line is {}, and its fields",
+            Kind::listed()
+        )]
+        Unknown {
+            /// The line, counted from one.
+            line: usize,
+            /// The word it starts with.
+            word: String,
+        },
+        /// A line of a kind, with another number of fields than the kind has.
+        #[error("world, line {line}: a `{}` line has {} field(s) after its word, not {given}", kind.word(), kind.fields())]
+        Fields {
+            /// The line, counted from one.
+            line: usize,
+            /// Its kind.
+            kind: Kind,
+            /// How many fields it has after its word.
+            given: usize,
+        },
+    }
 }
 
 /// The line of `kind` with `fields`, each escaped, ended by a newline.

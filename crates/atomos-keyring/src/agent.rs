@@ -116,58 +116,60 @@ struct Places<'a> {
     adding: &'a Path,
 }
 
-/// Why the agent holds no key: said, and the unit fails.
-#[derive(Debug, thiserror::Error)]
-enum Unheld {
-    /// The keyring gave nothing, and no record of this boot was handed back.
-    #[error(
-        "the keyring gave no host key at {give} and systemd handed back no record of this boot"
-    )]
-    Ungiven {
-        /// The keyring's socket.
-        give: String,
-        /// What asking said, where it failed.
-        #[source]
-        why: Option<std::io::Error>,
-    },
-    /// What the keyring gave is no key.
-    #[error("what the keyring gave is no host key")]
-    NoKey(#[source] atomos_cryptography::ssh::key_file::Error),
-    /// The record was refused: no other key is served.
-    #[error("the record systemd handed back was refused, and no other key is served")]
-    Refused(#[source] host_key::Refused),
-    /// The boot's identifier was not handed in.
-    #[error("the unit handed in no boot identifier (${})", host_key::BOOT)]
-    Unbooted,
-    /// The descriptors systemd handed in could not be taken.
-    #[error(transparent)]
-    Untaken(#[from] atomos_journal::notify::NotTaken),
-    /// The unit's own socket, or the agent's, could not be had.
-    #[error("{what} at {path}")]
-    Socket {
-        /// What it is.
-        what: &'static str,
-        /// Where.
-        path: String,
-        /// What the system said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// The agent did not take the key.
-    #[error(transparent)]
-    Unadded(#[from] host_key::Unadded),
-    /// The public half was not written.
-    #[error("the public half was not written at {path}")]
-    Unwritten {
-        /// Where.
-        path: String,
-        /// What the system said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// The record could not be handed to the store.
-    #[error("the record could not be handed to systemd's store")]
-    Unstored(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the agent holds no key: said, and the unit fails.
+    #[derive(Debug)]
+    enum Unheld {
+        /// The keyring gave nothing, and no record of this boot was handed back.
+        #[error(
+            "the keyring gave no host key at {give} and systemd handed back no record of this boot"
+        )]
+        Ungiven {
+            /// The keyring's socket.
+            give: String,
+            /// What asking said, where it failed.
+            #[source]
+            why: Option<std::io::Error>,
+        },
+        /// What the keyring gave is no key.
+        #[error("what the keyring gave is no host key")]
+        NoKey(#[source] atomos_cryptography::ssh::key_file::Error),
+        /// The record was refused: no other key is served.
+        #[error("the record systemd handed back was refused, and no other key is served")]
+        Refused(#[source] host_key::Refused),
+        /// The boot's identifier was not handed in.
+        #[error("the unit handed in no boot identifier (${})", host_key::BOOT)]
+        Unbooted,
+        /// The descriptors systemd handed in could not be taken.
+        #[error(transparent)]
+        Untaken(#[from] atomos_journal::notify::NotTaken),
+        /// The unit's own socket, or the agent's, could not be had.
+        #[error("{what} at {path}")]
+        Socket {
+            /// What it is.
+            what: &'static str,
+            /// Where.
+            path: String,
+            /// What the system said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// The agent did not take the key.
+        #[error(transparent)]
+        Unadded(#[from] host_key::Unadded),
+        /// The public half was not written.
+        #[error("the public half was not written at {path}")]
+        Unwritten {
+            /// Where.
+            path: String,
+            /// What the system said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// The record could not be handed to the store.
+        #[error("the record could not be handed to systemd's store")]
+        Unstored(#[source] std::io::Error),
+    }
 }
 
 /// Where the key came from.

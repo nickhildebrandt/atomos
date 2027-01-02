@@ -46,43 +46,45 @@ pub(crate) const BOUND: LabelName = LabelName(Cow::Borrowed("le"));
 /// The longest name, in bytes: a family's whole name, or a field's.
 pub const LONGEST: usize = 255;
 
-/// Why a name is not one atomos reads or writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An empty name, or an empty part of one.
-    #[error("a name, or a part of one, is empty")]
-    Empty,
-    /// A name longer than [`LONGEST`].
-    #[error("a name is longer than {LONGEST} bytes")]
-    Long,
-    /// A name, or a part of one, that begins with other than a letter.
-    #[error("a name begins with {found:?}, not a letter")]
-    Initial {
-        /// The first character.
-        found: char,
-    },
-    /// A character a name may not hold: other than an ASCII letter, a
-    /// digit, an underscore, and the dots between its parts -- in an
-    /// interface's name a hyphen within a part, as Varlink allows.
-    #[error("a name holds {found:?} at byte {at}, where it may not stand")]
-    Character {
-        /// The character.
-        found: char,
-        /// Where it is, counted from 0.
-        at: usize,
-    },
-    /// A family's name that is not under the interface it is read from,
-    /// or an interface's name of fewer than two parts.
-    #[error("a family's name is not under its provider's interface")]
-    Unplaced,
-    /// A field name the receiver or the shipper sets itself
-    /// ([`RESERVED`]).
-    #[error("the field name {0:?} is the receiver's own")]
-    Reserved(&'static str),
-    /// A declared family's name that ends in a histogram's member: the
-    /// name of one of the families a histogram is written as.
-    #[error("a family's name ends in {0:?}, which names a histogram's family")]
-    Member(&'static str),
+atomos_error::error! {
+    /// Why a name is not one atomos reads or writes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// An empty name, or an empty part of one.
+        #[error("a name, or a part of one, is empty")]
+        Empty,
+        /// A name longer than [`LONGEST`].
+        #[error("a name is longer than {LONGEST} bytes")]
+        Long,
+        /// A name, or a part of one, that begins with other than a letter.
+        #[error("a name begins with {found:?}, not a letter")]
+        Initial {
+            /// The first character.
+            found: char,
+        },
+        /// A character a name may not hold: other than an ASCII letter, a
+        /// digit, an underscore, and the dots between its parts -- in an
+        /// interface's name a hyphen within a part, as Varlink allows.
+        #[error("a name holds {found:?} at byte {at}, where it may not stand")]
+        Character {
+            /// The character.
+            found: char,
+            /// Where it is, counted from 0.
+            at: usize,
+        },
+        /// A family's name that is not under the interface it is read from,
+        /// or an interface's name of fewer than two parts.
+        #[error("a family's name is not under its provider's interface")]
+        Unplaced,
+        /// A field name the receiver or the shipper sets itself
+        /// ([`RESERVED`]).
+        #[error("the field name {0:?} is the receiver's own")]
+        Reserved(&'static str),
+        /// A declared family's name that ends in a histogram's member: the
+        /// name of one of the families a histogram is written as.
+        #[error("a family's name ends in {0:?}, which names a histogram's family")]
+        Member(&'static str),
+    }
 }
 
 /// Whether `bytes[from..to]` is a part of an interface's name, as Varlink

@@ -174,20 +174,22 @@ impl Joining {
     }
 }
 
-/// What a device's file lacks of what joining takes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A field is not there.
-    #[error("no {key} in its {section}")]
-    Missing {
-        /// The section it belongs in, `[Peer]`.
-        section: &'static str,
-        /// The field, `Endpoint`.
-        key: &'static str,
-    },
-    /// The endpoint ends in no port.
-    #[error("an endpoint without a port")]
-    Portless,
+atomos_error::error! {
+    /// What a device's file lacks of what joining takes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A field is not there.
+        #[error("no {key} in its {section}")]
+        Missing {
+            /// The section it belongs in, `[Peer]`.
+            section: &'static str,
+            /// The field, `Endpoint`.
+            key: &'static str,
+        },
+        /// The endpoint ends in no port.
+        #[error("an endpoint without a port")]
+        Portless,
+    }
 }
 
 /// A device's file read back: its `[Interface]`'s key and address, and its

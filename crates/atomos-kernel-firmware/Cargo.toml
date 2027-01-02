@@ -15,10 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A module's name as kmod compares one, which a `Driver:` line of WHENCE
 # is matched to.
 atomos-kernel-modules = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A real kernel's modules, compressed as Debian's are, read for the
@@ -27,8 +27,6 @@ atomos-archive-decoder = { features = ["xz"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The property tests' one configuration, which keeps a failing case beside
 # its test (§5d rule 51).
 atomos-testkit = { workspace = true }

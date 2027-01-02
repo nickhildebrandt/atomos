@@ -61,15 +61,17 @@ impl Asked {
     }
 }
 
-/// What kept the transaction from being asked.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error("the password could not be read from standard input")]
-    Unread(#[source] std::io::Error),
-    #[error("the password is longer than the {LONGEST} bytes PAM's modules take")]
-    Long,
-    #[error("PAM's transaction for the service {0:?} could not be started")]
-    Unstarted(String, #[source] Status),
+atomos_error::error! {
+    /// What kept the transaction from being asked.
+    #[derive(Debug)]
+    enum Error {
+        #[error("the password could not be read from standard input")]
+        Unread(#[source] std::io::Error),
+        #[error("the password is longer than the {LONGEST} bytes PAM's modules take")]
+        Long,
+        #[error("PAM's transaction for the service {0:?} could not be started")]
+        Unstarted(String, #[source] Status),
+    }
 }
 
 /// `pam-asks`, run: both statuses, on standard output, or why they could

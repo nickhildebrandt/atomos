@@ -153,24 +153,26 @@ pub(crate) struct Security {
     handler: Handler,
 }
 
-/// Why atomos does not encrypt a document with the passwords given.
-#[derive(Debug, thiserror::Error)]
-pub enum Unprotected {
-    /// A password SASLprep does not store, by the rule it breaks and the
-    /// place, never the character.
-    #[error("the password cannot be set: {0}")]
-    Password(Refusal),
-    /// The owner's password is empty and the user's is not: the empty
-    /// password, which every reader tries before it asks, would open the
-    /// document as its owner, past the user's password (qpdf writes no
-    /// such document unless it is told `--allow-insecure`).
-    #[error(
-        "the owner's password is empty and the user's is not: the document would open as its owner without a password"
-    )]
-    OwnerEmpty,
-    /// No key or salt could be made, or OpenSSL refused.
-    #[error(transparent)]
-    Cryptography(#[from] cryptography::Error),
+atomos_error::error! {
+    /// Why atomos does not encrypt a document with the passwords given.
+    #[derive(Debug)]
+    pub enum Unprotected {
+        /// A password SASLprep does not store, by the rule it breaks and the
+        /// place, never the character.
+        #[error("the password cannot be set: {0}")]
+        Password(Refusal),
+        /// The owner's password is empty and the user's is not: the empty
+        /// password, which every reader tries before it asks, would open the
+        /// document as its owner, past the user's password (qpdf writes no
+        /// such document unless it is told `--allow-insecure`).
+        #[error(
+            "the owner's password is empty and the user's is not: the document would open as its owner without a password"
+        )]
+        OwnerEmpty,
+        /// No key or salt could be made, or OpenSSL refused.
+        #[error(transparent)]
+        Cryptography(#[from] cryptography::Error),
+    }
 }
 
 /// A new protection for a document encrypted with AES-256: a fresh file

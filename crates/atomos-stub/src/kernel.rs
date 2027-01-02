@@ -62,67 +62,69 @@ pub struct Plan {
     pub protected: bool,
 }
 
-/// Why `.linux` is no kernel the stub starts: each a sentence about "the
-/// kernel".
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is no PE image whose headers can be read.
-    #[error("the kernel is no PE image: {0}")]
-    Unreadable(pe::Error),
-    /// It is not for x86-64, or not a 64-bit image.
-    #[error("the kernel is not a 64-bit image for x86-64: its machine is {machine:#06x}")]
-    Machine {
-        /// Its `Machine`.
-        machine: u16,
-    },
-    /// Its sections are aligned to more than a page, which is what memory
-    /// of its own is aligned to.
-    #[error(
-        "the kernel's sections are aligned to {alignment} bytes, more than the {PAGE} of a page \
+atomos_error::error! {
+    /// Why `.linux` is no kernel the stub starts: each a sentence about "the
+    /// kernel".
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// It is no PE image whose headers can be read.
+        #[error("the kernel is no PE image: {0}")]
+        Unreadable(pe::Error),
+        /// It is not for x86-64, or not a 64-bit image.
+        #[error("the kernel is not a 64-bit image for x86-64: its machine is {machine:#06x}")]
+        Machine {
+            /// Its `Machine`.
+            machine: u16,
+        },
+        /// Its sections are aligned to more than a page, which is what memory
+        /// of its own is aligned to.
+        #[error(
+            "the kernel's sections are aligned to {alignment} bytes, more than the {PAGE} of a page \
          it is laid out on"
-    )]
-    Alignment {
-        /// Its `SectionAlignment`.
-        alignment: u32,
-    },
-    /// It takes no memory, or more than any kernel.
-    #[error("the kernel says it takes {size} bytes loaded, none or more than {LARGEST}")]
-    Size {
-        /// Its `SizeOfImage`.
-        size: u32,
-    },
-    /// Its headers run past the file or past the memory it takes.
-    #[error("the kernel's headers are {size} bytes, past its file or the memory it takes")]
-    Headers {
-        /// Its `SizeOfHeaders`.
-        size: u32,
-    },
-    /// A section lies over the headers or a section before it in the
-    /// table, or past the memory it takes.
-    #[error(
-        "the kernel's section {index} lies over its headers or a section before it, or past the \
+        )]
+        Alignment {
+            /// Its `SectionAlignment`.
+            alignment: u32,
+        },
+        /// It takes no memory, or more than any kernel.
+        #[error("the kernel says it takes {size} bytes loaded, none or more than {LARGEST}")]
+        Size {
+            /// Its `SizeOfImage`.
+            size: u32,
+        },
+        /// Its headers run past the file or past the memory it takes.
+        #[error("the kernel's headers are {size} bytes, past its file or the memory it takes")]
+        Headers {
+            /// Its `SizeOfHeaders`.
+            size: u32,
+        },
+        /// A section lies over the headers or a section before it in the
+        /// table, or past the memory it takes.
+        #[error(
+            "the kernel's section {index} lies over its headers or a section before it, or past the \
          memory it takes"
-    )]
-    Section {
-        /// The section's index in its table, from nought.
-        index: usize,
-    },
-    /// Its entry lies in no code.
-    #[error("the kernel's entry, {entry:#x} from its base, lies in no section of code")]
-    Entry {
-        /// Its `AddressOfEntryPoint`.
-        entry: u32,
-    },
-    /// It says it runs with its data not executable, and a section does
-    /// not start on a page, which the firmware's attributes are given by.
-    #[error(
-        "the kernel says it runs with its data not executable, and its section {index} does not \
+        )]
+        Section {
+            /// The section's index in its table, from nought.
+            index: usize,
+        },
+        /// Its entry lies in no code.
+        #[error("the kernel's entry, {entry:#x} from its base, lies in no section of code")]
+        Entry {
+            /// Its `AddressOfEntryPoint`.
+            entry: u32,
+        },
+        /// It says it runs with its data not executable, and a section does
+        /// not start on a page, which the firmware's attributes are given by.
+        #[error(
+            "the kernel says it runs with its data not executable, and its section {index} does not \
          start on a page of {PAGE} bytes, which memory is protected by"
-    )]
-    Unaligned {
-        /// The section's index in its table, from nought.
-        index: usize,
-    },
+        )]
+        Unaligned {
+            /// The section's index in its table, from nought.
+            index: usize,
+        },
+    }
 }
 
 // The PE reader's refusal is said in the kernel's own text alone, never a

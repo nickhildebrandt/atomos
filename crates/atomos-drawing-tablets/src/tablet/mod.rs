@@ -340,132 +340,136 @@ pub const FALLBACK_PEN: StylusId = StylusId::new(0, 0xfffff);
 /// The eraser end of [`FALLBACK_PEN`].
 pub const FALLBACK_ERASER: StylusId = StylusId::new(0, 0xffffe);
 
-/// Why a tablet file does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is no key file.
-    #[error(transparent)]
-    KeyFile(#[from] keyfile::Error),
-    /// A line of it says what no tablet is.
-    #[error("line {line}: {refusal}")]
-    Refused {
-        /// The line, counted from one.
-        line: usize,
-        /// What it says.
-        refusal: Refusal,
-    },
+atomos_error::error! {
+    /// Why a tablet file does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is no key file.
+        #[error(transparent)]
+        KeyFile(#[from] keyfile::Error),
+        /// A line of it says what no tablet is.
+        #[error("line {line}: {refusal}")]
+        Refused {
+            /// The line, counted from one.
+            line: usize,
+            /// What it says.
+            refusal: Refusal,
+        },
+    }
 }
 
-/// What a line of a tablet file says that no tablet is.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A group libwacom reads in no tablet.
-    #[error("[{0}] is no group of a tablet: Device, Features, Buttons or Keys")]
-    Group(String),
-    /// A key libwacom reads in no tablet.
-    #[error("{key:?} is no key of a tablet's [{group}]")]
-    Key {
-        /// The group.
-        group: String,
-        /// The key.
-        key: String,
-    },
-    /// A key given for a language.
-    #[error("{0:?} is given for a language, and a tablet's facts are not")]
-    Localised(String),
-    /// A key every tablet gives that this one does not.
-    #[error("[Device] gives no {0}")]
-    Missing(&'static str),
-    /// A value that is not of its key's type.
-    #[error("{key}: {malformed}")]
-    Malformed {
-        /// The key.
-        key: &'static str,
-        /// Why.
-        malformed: Malformed,
-    },
-    /// A device's match that is none.
-    #[error(transparent)]
-    Match(#[from] Unmatched),
-    /// A stylus that is no stylus's identifier.
-    #[error(transparent)]
-    Stylus(#[from] Unidentified),
-    /// A stylus named neither by its identifier nor by its group.
-    #[error("{0:?} names no stylus: `0x` and its identifier, or `@` and its group")]
-    StylusNamed(String),
-    /// A number out of its range.
-    #[error("{key} is {value}, and is from 0 to {most}")]
-    Range {
-        /// The key.
-        key: &'static str,
-        /// Its value.
-        value: i32,
-        /// The most it may be.
-        most: i32,
-    },
-    /// A size that is no number of millimetres: libwacom warns of one below
-    /// 20, and takes it for inches.
-    #[error("{key} is {value}, which is no number of millimetres")]
-    Inches {
-        /// The key.
-        key: &'static str,
-        /// Its value.
-        value: i32,
-    },
-    /// A class libwacom does not name.
-    #[error("{0:?} is no tablet's class")]
-    Class(String),
-    /// An integration that is none of `Display`, `System` and `Remote`.
-    #[error("{0:?} is no integration: Display, System or Remote")]
-    Integration(String),
-    /// A layout's name with a path in it.
-    #[error("the layout {0:?} holds a path")]
-    Layout(String),
-    /// Two features libwacom calls impossible together.
-    #[error("{0}")]
-    Impossible(&'static str),
-    /// A status LED of no control.
-    #[error("{0:?} is no control with a status LED: Ring, Ring2, Strip, Strip2, Dial or Dial2")]
-    Led(String),
-    /// A button that is no capital letter.
-    #[error("{0:?} is no button: a capital letter from A to Z")]
-    Letter(String),
-    /// Buttons whose letters leave a gap.
-    #[error("the buttons skip {0}: a pad's are A and the letters after it")]
-    Gap(char),
-    /// A button given two positions.
-    #[error("the button {0} is given two positions")]
-    Positions(char),
-    /// A button that switches two controls' modes.
-    #[error("the button {0} switches two controls' modes")]
-    Switches(char),
-    /// More buttons switching one control to a mode each than libinput
-    /// knows modes of: it takes a fifth's for the next.
-    #[error("{0} buttons switch one control to a mode each, and libinput knows four modes")]
-    Targets(usize),
-    /// A code that is no pad's button.
-    #[error(
-        "{0:?} is no pad's button: BTN_ and its name, or `0x` and its code, from BTN_MISC to before BTN_DIGI"
-    )]
-    Code(String),
-    /// Codes for fewer or more buttons than the pad has.
-    #[error("{codes} codes are given for {buttons} buttons")]
-    Codes {
-        /// The codes given.
-        codes: usize,
-        /// The pad's buttons.
-        buttons: usize,
-    },
-    /// A button the kernel's order gives no code, where no codes are
-    /// given.
-    #[error("no codes are given, and the kernel's order gives the button {0} none")]
-    Uncoded(char),
-    /// A key or a switch that is none.
-    #[error("{0:?} is no pad's key or switch: KEY_ or SW_ and its name, or `0x` and a key's code")]
-    KeyCode(String),
-    /// More keys than libwacom holds.
-    #[error("{0} keys are more than the {KEYS_MOST} a pad's description gives")]
-    Keys(usize),
+atomos_error::error! {
+    /// What a line of a tablet file says that no tablet is.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A group libwacom reads in no tablet.
+        #[error("[{0}] is no group of a tablet: Device, Features, Buttons or Keys")]
+        Group(String),
+        /// A key libwacom reads in no tablet.
+        #[error("{key:?} is no key of a tablet's [{group}]")]
+        Key {
+            /// The group.
+            group: String,
+            /// The key.
+            key: String,
+        },
+        /// A key given for a language.
+        #[error("{0:?} is given for a language, and a tablet's facts are not")]
+        Localised(String),
+        /// A key every tablet gives that this one does not.
+        #[error("[Device] gives no {0}")]
+        Missing(&'static str),
+        /// A value that is not of its key's type.
+        #[error("{key}: {malformed}")]
+        Malformed {
+            /// The key.
+            key: &'static str,
+            /// Why.
+            malformed: Malformed,
+        },
+        /// A device's match that is none.
+        #[error(transparent)]
+        Match(#[from] Unmatched),
+        /// A stylus that is no stylus's identifier.
+        #[error(transparent)]
+        Stylus(#[from] Unidentified),
+        /// A stylus named neither by its identifier nor by its group.
+        #[error("{0:?} names no stylus: `0x` and its identifier, or `@` and its group")]
+        StylusNamed(String),
+        /// A number out of its range.
+        #[error("{key} is {value}, and is from 0 to {most}")]
+        Range {
+            /// The key.
+            key: &'static str,
+            /// Its value.
+            value: i32,
+            /// The most it may be.
+            most: i32,
+        },
+        /// A size that is no number of millimetres: libwacom warns of one below
+        /// 20, and takes it for inches.
+        #[error("{key} is {value}, which is no number of millimetres")]
+        Inches {
+            /// The key.
+            key: &'static str,
+            /// Its value.
+            value: i32,
+        },
+        /// A class libwacom does not name.
+        #[error("{0:?} is no tablet's class")]
+        Class(String),
+        /// An integration that is none of `Display`, `System` and `Remote`.
+        #[error("{0:?} is no integration: Display, System or Remote")]
+        Integration(String),
+        /// A layout's name with a path in it.
+        #[error("the layout {0:?} holds a path")]
+        Layout(String),
+        /// Two features libwacom calls impossible together.
+        #[error("{0}")]
+        Impossible(&'static str),
+        /// A status LED of no control.
+        #[error("{0:?} is no control with a status LED: Ring, Ring2, Strip, Strip2, Dial or Dial2")]
+        Led(String),
+        /// A button that is no capital letter.
+        #[error("{0:?} is no button: a capital letter from A to Z")]
+        Letter(String),
+        /// Buttons whose letters leave a gap.
+        #[error("the buttons skip {0}: a pad's are A and the letters after it")]
+        Gap(char),
+        /// A button given two positions.
+        #[error("the button {0} is given two positions")]
+        Positions(char),
+        /// A button that switches two controls' modes.
+        #[error("the button {0} switches two controls' modes")]
+        Switches(char),
+        /// More buttons switching one control to a mode each than libinput
+        /// knows modes of: it takes a fifth's for the next.
+        #[error("{0} buttons switch one control to a mode each, and libinput knows four modes")]
+        Targets(usize),
+        /// A code that is no pad's button.
+        #[error(
+            "{0:?} is no pad's button: BTN_ and its name, or `0x` and its code, from BTN_MISC to before BTN_DIGI"
+        )]
+        Code(String),
+        /// Codes for fewer or more buttons than the pad has.
+        #[error("{codes} codes are given for {buttons} buttons")]
+        Codes {
+            /// The codes given.
+            codes: usize,
+            /// The pad's buttons.
+            buttons: usize,
+        },
+        /// A button the kernel's order gives no code, where no codes are
+        /// given.
+        #[error("no codes are given, and the kernel's order gives the button {0} none")]
+        Uncoded(char),
+        /// A key or a switch that is none.
+        #[error("{0:?} is no pad's key or switch: KEY_ or SW_ and its name, or `0x` and a key's code")]
+        KeyCode(String),
+        /// More keys than libwacom holds.
+        #[error("{0} keys are more than the {KEYS_MOST} a pad's description gives")]
+        Keys(usize),
+    }
 }
 
 /// The tablet the tablet file `text`, named `file`, describes.

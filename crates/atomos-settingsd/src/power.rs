@@ -41,12 +41,14 @@ pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-power", "Powe
 /// The method that answers the state, and again at each change.
 pub const SUBSCRIBE: &str = atomos_namespace::reverse_domain!("Power", "Subscribe");
 
-/// Why the power service's state could not be read.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A field missing, or of another type than the interface's.
-    #[error("the power service's state has no {0} of its interface's type")]
-    Field(&'static str),
+atomos_error::error! {
+    /// Why the power service's state could not be read.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A field missing, or of another type than the interface's.
+        #[error("the power service's state has no {0} of its interface's type")]
+        Field(&'static str),
+    }
 }
 
 /// The machine's power, as far as the settings daemon uses it.

@@ -10,7 +10,6 @@
 use std::fmt;
 
 use bytes::{Buf, BufMut};
-use thiserror::Error;
 
 use crate::coding::{Codec, UnexpectedEnd};
 
@@ -124,10 +123,12 @@ impl fmt::Display for VarInt {
     }
 }
 
-/// A value of 2^62 or more, which no variable-length integer can hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-#[error("the value is 2^62 or more, beyond what a QUIC variable-length integer holds")]
-pub struct VarIntBoundsExceeded;
+atomos_error::error! {
+    /// A value of 2^62 or more, which no variable-length integer can hold.
+    #[error("the value is 2^62 or more, beyond what a QUIC variable-length integer holds")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct VarIntBoundsExceeded;
+}
 
 impl Codec for VarInt {
     /// Reads one variable-length integer: the first byte's two high bits

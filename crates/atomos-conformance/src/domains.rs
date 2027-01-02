@@ -613,74 +613,76 @@ pub(crate) fn laid(place: &str, path: &str) -> String {
     }
 }
 
-/// What a member's declaration of its place cannot be.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No `[package.metadata.atomos]` table, or no `domain` in it.
-    #[error(
-        "declares no domain: write [package.metadata.atomos] with domain = \"<domain>[/<group>[/<component>]]\", a place of atomos_conformance::domains::DOMAINS"
-    )]
-    Undeclared,
-    /// `[package.metadata.atomos]` that is no table.
-    #[error("[package.metadata.atomos] is no table")]
-    NotATable,
-    /// A value that is no string.
-    #[error("[package.metadata.atomos] {0} is no string")]
-    NotAString(&'static str),
-    /// A domain the table does not have.
-    #[error("{0:?} is no domain of the table")]
-    Domain(String),
-    /// A group of a flat domain.
-    #[error("{0} holds its crates directly, in no group")]
-    Flat(&'static str),
-    /// A grouped domain without its group.
-    #[error("{0} holds groups, never a crate: name the group")]
-    Ungrouped(&'static str),
-    /// A group its domain does not have.
-    #[error("{group:?} is no group of {domain}")]
-    Group {
-        /// The domain.
-        domain: &'static str,
-        /// The group asked for.
-        group: String,
-    },
-    /// A group of components without the component.
-    #[error("{domain}/{group} holds a folder per component: name the component")]
-    Component {
-        /// The domain.
-        domain: &'static str,
-        /// The group.
-        group: &'static str,
-    },
-    /// A component in a group of crates.
-    #[error("{domain}/{group} holds its crates directly, in no component")]
-    ComponentInCrateGroup {
-        /// The domain.
-        domain: &'static str,
-        /// The group.
-        group: &'static str,
-    },
-    /// A component's name that is no product's name in kebab-case.
-    #[error(
-        "{0:?} is no component's name: a product's name in lowercase words joined by hyphens, never beginning with atomos"
-    )]
-    ComponentName(String),
-    /// More than a component deep.
-    #[error("{0:?} goes deeper than a component")]
-    Deeper(String),
-    /// A declaration written as dotted keys of `[package]`.
-    #[error(
-        "declares its place in dotted keys of [package]: write it as the section [package.metadata.atomos], its one form (§5d rule 2)"
-    )]
-    Dotted,
-    /// A member in its place's folder that declares the place as well.
-    #[error(
-        "its folder says its place: remove domain from [package.metadata.atomos], which says it a second time"
-    )]
-    Twice,
-    /// A member in a place's folder named other than its package.
-    #[error("its folder {0:?} is not named as its package")]
-    Folder(String),
+atomos_error::error! {
+    /// What a member's declaration of its place cannot be.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No `[package.metadata.atomos]` table, or no `domain` in it.
+        #[error(
+            "declares no domain: write [package.metadata.atomos] with domain = \"<domain>[/<group>[/<component>]]\", a place of atomos_conformance::domains::DOMAINS"
+        )]
+        Undeclared,
+        /// `[package.metadata.atomos]` that is no table.
+        #[error("[package.metadata.atomos] is no table")]
+        NotATable,
+        /// A value that is no string.
+        #[error("[package.metadata.atomos] {0} is no string")]
+        NotAString(&'static str),
+        /// A domain the table does not have.
+        #[error("{0:?} is no domain of the table")]
+        Domain(String),
+        /// A group of a flat domain.
+        #[error("{0} holds its crates directly, in no group")]
+        Flat(&'static str),
+        /// A grouped domain without its group.
+        #[error("{0} holds groups, never a crate: name the group")]
+        Ungrouped(&'static str),
+        /// A group its domain does not have.
+        #[error("{group:?} is no group of {domain}")]
+        Group {
+            /// The domain.
+            domain: &'static str,
+            /// The group asked for.
+            group: String,
+        },
+        /// A group of components without the component.
+        #[error("{domain}/{group} holds a folder per component: name the component")]
+        Component {
+            /// The domain.
+            domain: &'static str,
+            /// The group.
+            group: &'static str,
+        },
+        /// A component in a group of crates.
+        #[error("{domain}/{group} holds its crates directly, in no component")]
+        ComponentInCrateGroup {
+            /// The domain.
+            domain: &'static str,
+            /// The group.
+            group: &'static str,
+        },
+        /// A component's name that is no product's name in kebab-case.
+        #[error(
+            "{0:?} is no component's name: a product's name in lowercase words joined by hyphens, never beginning with atomos"
+        )]
+        ComponentName(String),
+        /// More than a component deep.
+        #[error("{0:?} goes deeper than a component")]
+        Deeper(String),
+        /// A declaration written as dotted keys of `[package]`.
+        #[error(
+            "declares its place in dotted keys of [package]: write it as the section [package.metadata.atomos], its one form (§5d rule 2)"
+        )]
+        Dotted,
+        /// A member in its place's folder that declares the place as well.
+        #[error(
+            "its folder says its place: remove domain from [package.metadata.atomos], which says it a second time"
+        )]
+        Twice,
+        /// A member in a place's folder named other than its package.
+        #[error("its folder {0:?} is not named as its package")]
+        Folder(String),
+    }
 }
 
 /// A member's declaration: its place.

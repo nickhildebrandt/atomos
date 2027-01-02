@@ -259,203 +259,207 @@ pub struct CertificateFile<'a> {
     pub pem: &'a [u8],
 }
 
-/// Why a run of the line stopped.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The graph goes round.
-    #[error("the line's recipes are built from themselves: {0}")]
-    Cyclic(String),
-    /// The toolchain cannot be planned.
-    #[error("the toolchain cannot be planned")]
-    Toolchain(#[source] atomos_recipe::toolchain::Unplanned),
-    /// A recipe cannot be keyed.
-    #[error("a recipe cannot be keyed")]
-    Unkeyed(#[source] key::Unkeyed),
-    /// A proof cannot be keyed.
-    #[error("a proof cannot be keyed")]
-    Unproved(#[source] proof::Unkeyed),
-    /// An input that names no recipe of the line.
-    #[error("{0} is no recipe of the line")]
-    Unknown(String),
-    /// No token of the run's job server could be had.
-    #[error("the line's recipes could not be given their jobs")]
-    Jobs(#[source] crate::jobs::Error),
-    /// The run could not wait for its recipes' ends.
-    #[error("the line's run could not wait for its recipes' ends")]
-    Unwaited(#[source] atomos_syscall_process::Errno),
-    /// A node was not made.
-    #[error("{item} was not made")]
-    Unmade {
-        /// The node.
-        item: Item,
-        /// Why.
-        #[source]
-        cause: Box<Unmade>,
-    },
+atomos_error::error! {
+    /// Why a run of the line stopped.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The graph goes round.
+        #[error("the line's recipes are built from themselves: {0}")]
+        Cyclic(String),
+        /// The toolchain cannot be planned.
+        #[error("the toolchain cannot be planned")]
+        Toolchain(#[source] atomos_recipe::toolchain::Unplanned),
+        /// A recipe cannot be keyed.
+        #[error("a recipe cannot be keyed")]
+        Unkeyed(#[source] key::Unkeyed),
+        /// A proof cannot be keyed.
+        #[error("a proof cannot be keyed")]
+        Unproved(#[source] proof::Unkeyed),
+        /// An input that names no recipe of the line.
+        #[error("{0} is no recipe of the line")]
+        Unknown(String),
+        /// No token of the run's job server could be had.
+        #[error("the line's recipes could not be given their jobs")]
+        Jobs(#[source] crate::jobs::Error),
+        /// The run could not wait for its recipes' ends.
+        #[error("the line's run could not wait for its recipes' ends")]
+        Unwaited(#[source] atomos_syscall_process::Errno),
+        /// A node was not made.
+        #[error("{item} was not made")]
+        Unmade {
+            /// The node.
+            item: Item,
+            /// Why.
+            #[source]
+            cause: Box<Unmade>,
+        },
+    }
 }
 
-/// Why a node was not made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// Its releases could not be had.
-    #[error("its releases could not be had")]
-    Releases(#[source] atomos_modulekit::sandbox::Refusal),
-    /// A fragment a kernel's recipe pins is none the line carries.
-    #[error(
-        "the line carries no kernel configuration's fragment {file} of SHA-256 {sha256}: lay \
-         the file the recipe pins into the line's configurations, or pin the one the line \
-         carries"
-    )]
-    Unconfigured {
-        /// The file its recipe names.
-        file: String,
-        /// The SHA-256 its recipe pins.
-        sha256: Sha256,
-    },
-    /// Its build failed.
-    #[error("its build failed: {step}")]
-    Sandbox {
-        /// The plan's title.
-        step: String,
-        /// What the sandbox said.
-        #[source]
-        cause: crate::sandbox::Error,
-    },
-    /// What it built is not what its recipe declares.
-    #[error("what it built is not what its recipe declares")]
-    Held(#[source] crate::base::Error),
-    /// What the store keeps of it is no build's.
-    #[error("what the store keeps of it is no build's result")]
-    Kept(#[source] Packed),
-    /// Its build ended without saying how: its thread unwound.
-    #[error("its build ended without a result")]
-    Ended,
-    /// Two of what a proof's system lays hold the same path, and one of
-    /// them no directory.
-    #[error("/{path} is laid by {recipe} over another's")]
-    Overlaid {
-        /// The path.
-        path: String,
-        /// The recipe that lays it the second time.
-        recipe: String,
-    },
-    /// Two recipes of a build's closure lay one path otherwise.
-    #[error("/{path} is laid by {first} and by {second}, otherwise: one root holds one of them")]
-    LaidTwice {
-        /// The path.
-        path: String,
-        /// The recipe that lays it first, in the order of their names.
-        first: String,
-        /// The recipe that lays it otherwise.
-        second: String,
-    },
-    /// A recipe of an image's recipe's closure lays a path the toolchain's
-    /// root holds otherwise.
-    #[error("/{path} is laid by {recipe}, and the toolchain's root holds it otherwise")]
-    OverRoot {
-        /// The path, below the root.
-        path: String,
-        /// The recipe.
-        recipe: String,
-    },
-    /// A recipe of a build's closure lays a path the build environment
-    /// holds otherwise.
-    #[error("/{path} is laid by {recipe}, and the build environment holds it otherwise")]
-    OverEnvironment {
-        /// The path.
-        path: String,
-        /// The recipe.
-        recipe: String,
-    },
-    /// The build environment holds a package (`.pc`) where pkg-config looks
-    /// for a recipe's inputs, which it would find as one of them.
-    #[error(
-        "the build environment holds /{0}, where pkg-config looks for the recipe's inputs alone"
-    )]
-    Searched(String),
-    /// The build environment holds a `CMake` package where `find_package`
-    /// looks below the line's prefix -- anything in `lib/cmake`,
-    /// `lib/<multiarch>/cmake` or `share/cmake`, a package file at every
-    /// other place its config mode looks -- which it would find as one of
-    /// the recipe's inputs: all but the environment's own LLVM release's,
-    /// its compilers', where the closure lays no LLVM or Clang package of
-    /// its own (the coordinator's ruling of 2026-12-31 on the review's
-    /// decision 2, (b); the interdiff review's decision 1 (a)).
-    #[error(
-        "the build environment holds /{path}{}, where CMake looks for the recipe's inputs as \
-         packages",
-        leading(.path, .leads_to)
-    )]
-    Packaged {
-        /// The path, below the root.
-        path: String,
-        /// What it resolves to: itself, or the path a link names.
-        leads_to: String,
-    },
-    /// The build environment holds, where its compilers look first, a
-    /// header or a library to link by the name of one a recipe of the
-    /// closure lays.
-    #[error(
-        "the build environment holds /{environment}, which its compilers take before /{path} \
-         that {recipe} lays"
-    )]
-    Shadowed {
-        /// The environment's file.
-        environment: String,
-        /// The path the recipe lays.
-        path: String,
-        /// The recipe.
-        recipe: String,
-    },
-    /// A result of Debian's environment -- built by [`part`], its compilers'
-    /// own runtime let needed ([`Made::environment_runtime`]) -- which the
-    /// line's own build or its root would take.
-    #[error(
-        "{recipe} was built in Debian's environment, its files let need {}, and the line takes \
-         nothing built there",
-        runtime.join(", ")
-    )]
-    BuiltInDebian {
-        /// The recipe whose result it is.
-        recipe: String,
-        /// What its record names.
-        runtime: Vec<String>,
-    },
-    /// A file it built needs a library that is none of its own, of the
-    /// toolchain's root or of an input it declares.
-    #[error("/{file} needs {library}, {whose}")]
-    Undeclared {
-        /// The file, in its destination.
-        file: String,
-        /// The library, as the file names it.
-        library: String,
-        /// Whose it is.
-        whose: Whose,
-    },
-    /// A file it built is a program or a library of this machine that the
-    /// one reader of ELF cannot read: what it needs cannot be said.
-    #[error("/{file} cannot be read for the libraries it needs")]
-    Unread {
-        /// The file, in its destination.
-        file: String,
-        /// Why.
-        #[source]
-        why: atomos_elf::Error,
-    },
-    /// A file it built names its build environment: of the toolchain's
-    /// root, or of a recipe's destination.
-    #[error("/{path} of what it built")]
-    Contaminated {
-        /// The file.
-        path: String,
-        /// How it names the environment.
-        #[source]
-        why: crate::contamination::Contamination,
-    },
-    /// The store: a look, a keeping, or a refusal where its recipes are
-    /// served only.
-    #[error(transparent)]
-    Store(#[from] atomos_modulekit::module::Error),
+atomos_error::error! {
+    /// Why a node was not made.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// Its releases could not be had.
+        #[error("its releases could not be had")]
+        Releases(#[source] atomos_modulekit::sandbox::Refusal),
+        /// A fragment a kernel's recipe pins is none the line carries.
+        #[error(
+            "the line carries no kernel configuration's fragment {file} of SHA-256 {sha256}: lay \
+             the file the recipe pins into the line's configurations, or pin the one the line \
+             carries"
+        )]
+        Unconfigured {
+            /// The file its recipe names.
+            file: String,
+            /// The SHA-256 its recipe pins.
+            sha256: Sha256,
+        },
+        /// Its build failed.
+        #[error("its build failed: {step}")]
+        Sandbox {
+            /// The plan's title.
+            step: String,
+            /// What the sandbox said.
+            #[source]
+            cause: crate::sandbox::Error,
+        },
+        /// What it built is not what its recipe declares.
+        #[error("what it built is not what its recipe declares")]
+        Held(#[source] crate::base::Error),
+        /// What the store keeps of it is no build's.
+        #[error("what the store keeps of it is no build's result")]
+        Kept(#[source] Packed),
+        /// Its build ended without saying how: its thread unwound.
+        #[error("its build ended without a result")]
+        Ended,
+        /// Two of what a proof's system lays hold the same path, and one of
+        /// them no directory.
+        #[error("/{path} is laid by {recipe} over another's")]
+        Overlaid {
+            /// The path.
+            path: String,
+            /// The recipe that lays it the second time.
+            recipe: String,
+        },
+        /// Two recipes of a build's closure lay one path otherwise.
+        #[error("/{path} is laid by {first} and by {second}, otherwise: one root holds one of them")]
+        LaidTwice {
+            /// The path.
+            path: String,
+            /// The recipe that lays it first, in the order of their names.
+            first: String,
+            /// The recipe that lays it otherwise.
+            second: String,
+        },
+        /// A recipe of an image's recipe's closure lays a path the toolchain's
+        /// root holds otherwise.
+        #[error("/{path} is laid by {recipe}, and the toolchain's root holds it otherwise")]
+        OverRoot {
+            /// The path, below the root.
+            path: String,
+            /// The recipe.
+            recipe: String,
+        },
+        /// A recipe of a build's closure lays a path the build environment
+        /// holds otherwise.
+        #[error("/{path} is laid by {recipe}, and the build environment holds it otherwise")]
+        OverEnvironment {
+            /// The path.
+            path: String,
+            /// The recipe.
+            recipe: String,
+        },
+        /// The build environment holds a package (`.pc`) where pkg-config looks
+        /// for a recipe's inputs, which it would find as one of them.
+        #[error(
+            "the build environment holds /{0}, where pkg-config looks for the recipe's inputs alone"
+        )]
+        Searched(String),
+        /// The build environment holds a `CMake` package where `find_package`
+        /// looks below the line's prefix -- anything in `lib/cmake`,
+        /// `lib/<multiarch>/cmake` or `share/cmake`, a package file at every
+        /// other place its config mode looks -- which it would find as one of
+        /// the recipe's inputs: all but the environment's own LLVM release's,
+        /// its compilers', where the closure lays no LLVM or Clang package of
+        /// its own (the coordinator's ruling of 2026-12-31 on the review's
+        /// decision 2, (b); the interdiff review's decision 1 (a)).
+        #[error(
+            "the build environment holds /{path}{}, where CMake looks for the recipe's inputs as \
+             packages",
+            leading(path, leads_to)
+        )]
+        Packaged {
+            /// The path, below the root.
+            path: String,
+            /// What it resolves to: itself, or the path a link names.
+            leads_to: String,
+        },
+        /// The build environment holds, where its compilers look first, a
+        /// header or a library to link by the name of one a recipe of the
+        /// closure lays.
+        #[error(
+            "the build environment holds /{environment}, which its compilers take before /{path} \
+             that {recipe} lays"
+        )]
+        Shadowed {
+            /// The environment's file.
+            environment: String,
+            /// The path the recipe lays.
+            path: String,
+            /// The recipe.
+            recipe: String,
+        },
+        /// A result of Debian's environment -- built by [`part`], its compilers'
+        /// own runtime let needed ([`Made::environment_runtime`]) -- which the
+        /// line's own build or its root would take.
+        #[error(
+            "{recipe} was built in Debian's environment, its files let need {}, and the line takes \
+             nothing built there",
+            runtime.join(", ")
+        )]
+        BuiltInDebian {
+            /// The recipe whose result it is.
+            recipe: String,
+            /// What its record names.
+            runtime: Vec<String>,
+        },
+        /// A file it built needs a library that is none of its own, of the
+        /// toolchain's root or of an input it declares.
+        #[error("/{file} needs {library}, {whose}")]
+        Undeclared {
+            /// The file, in its destination.
+            file: String,
+            /// The library, as the file names it.
+            library: String,
+            /// Whose it is.
+            whose: Whose,
+        },
+        /// A file it built is a program or a library of this machine that the
+        /// one reader of ELF cannot read: what it needs cannot be said.
+        #[error("/{file} cannot be read for the libraries it needs")]
+        Unread {
+            /// The file, in its destination.
+            file: String,
+            /// Why.
+            #[source]
+            why: atomos_elf::Error,
+        },
+        /// A file it built names its build environment: of the toolchain's
+        /// root, or of a recipe's destination.
+        #[error("/{path} of what it built")]
+        Contaminated {
+            /// The file.
+            path: String,
+            /// How it names the environment.
+            #[source]
+            why: crate::contamination::Contamination,
+        },
+        /// The store: a look, a keeping, or a refusal where its recipes are
+        /// served only.
+        #[error(transparent)]
+        Store(#[from] atomos_modulekit::module::Error),
+    }
 }
 
 /// Whose a library a built file needs is, where it is no library of the
@@ -1237,23 +1241,25 @@ fn ordered<'a>(recipes: &'a [Recipe], names: &[&str]) -> Result<Vec<&'a Recipe>,
     Ok(order)
 }
 
-/// Why the destinations of a part of the line are no one tree.
-#[derive(Debug, thiserror::Error)]
-pub enum Unjoined {
-    /// Two recipes lay one path otherwise.
-    #[error("/{path} is laid by {first} and by {second}, otherwise")]
-    Twice {
-        /// The path.
-        path: String,
-        /// The recipe that lays it first, in the order of their names.
-        first: String,
-        /// The recipe that lays it otherwise.
-        second: String,
-    },
-    /// The destinations together are no tree, or one the line's checked
-    /// door refuses: a unit in systemd's directories among them.
-    #[error("the recipes' destinations together")]
-    Tree(#[source] atomos_modulekit::rootfs::Error),
+atomos_error::error! {
+    /// Why the destinations of a part of the line are no one tree.
+    #[derive(Debug)]
+    pub enum Unjoined {
+        /// Two recipes lay one path otherwise.
+        #[error("/{path} is laid by {first} and by {second}, otherwise")]
+        Twice {
+            /// The path.
+            path: String,
+            /// The recipe that lays it first, in the order of their names.
+            first: String,
+            /// The recipe that lays it otherwise.
+            second: String,
+        },
+        /// The destinations together are no tree, or one the line's checked
+        /// door refuses: a unit in systemd's directories among them.
+        #[error("the recipes' destinations together")]
+        Tree(#[source] atomos_modulekit::rootfs::Error),
+    }
 }
 
 /// Every recipe's destination of `built` as one tree, as a part of the
@@ -2185,20 +2191,22 @@ fn crates_of<'a>(
     (crates, released)
 }
 
-/// Why what the store keeps of a node is no build's result.
-#[derive(Debug, thiserror::Error)]
-pub enum Packed {
-    /// A place none of a build's is.
-    #[error("the store keeps /{0}, which is no place of a build")]
-    Placeless(String),
-    /// A hard link to a file of another place.
-    #[error("/{path} is a link to /{first}, in another place")]
-    Across {
-        /// The link.
-        path: String,
-        /// What it names.
-        first: String,
-    },
+atomos_error::error! {
+    /// Why what the store keeps of a node is no build's result.
+    #[derive(Debug)]
+    pub enum Packed {
+        /// A place none of a build's is.
+        #[error("the store keeps /{0}, which is no place of a build")]
+        Placeless(String),
+        /// A hard link to a file of another place.
+        #[error("/{path} is a link to /{first}, in another place")]
+        Across {
+            /// The link.
+            path: String,
+            /// What it names.
+            first: String,
+        },
+    }
 }
 
 /// Where a node's destination is kept, in the tree the store keeps of it.

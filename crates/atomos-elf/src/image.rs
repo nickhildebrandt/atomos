@@ -173,16 +173,18 @@ pub struct OnDisk<'a> {
     disk: Disk<'a>,
 }
 
-/// Why a question of an ELF file on its disk has no answer.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// A place of the file a question asked for could not be read.
-    #[error("it could not be read")]
-    Unread(#[source] std::io::Error),
-    /// What the file holds is not what the question reads, as of its bytes
-    /// in memory.
-    #[error(transparent)]
-    Elf(Error),
+atomos_error::error! {
+    /// Why a question of an ELF file on its disk has no answer.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// A place of the file a question asked for could not be read.
+        #[error("it could not be read")]
+        Unread(#[source] std::io::Error),
+        /// What the file holds is not what the question reads, as of its bytes
+        /// in memory.
+        #[error(transparent)]
+        Elf(Error),
+    }
 }
 
 impl<'a> OnDisk<'a> {

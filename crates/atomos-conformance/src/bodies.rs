@@ -82,14 +82,16 @@ pub enum Place {
     Outside,
 }
 
-/// Why a file's functions could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{path} is no Rust whose functions can be read: {why}")]
-pub struct Unread {
-    /// The file.
-    pub path: String,
-    /// Why, as the reader of Rust says it.
-    pub why: String,
+atomos_error::error! {
+    /// Why a file's functions could not be read.
+    #[error("{path} is no Rust whose functions can be read: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The file.
+        pub path: String,
+        /// Why, as the reader of Rust says it.
+        pub why: String,
+    }
 }
 
 /// The finding's rule an unreadable file is said under: none of the rules,

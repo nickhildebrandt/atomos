@@ -61,45 +61,47 @@ const ADMISSION: Admission<'static> = Admission {
     form: Some(Form::Deterministic),
 };
 
-/// Why bytes are no index.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// They are no CBOR the index admits.
-    #[error("the index is not CBOR of its form")]
-    Cbor(#[from] atomos_cbor::Error),
-    /// The item is not the index's shape: a map of `given`, a number, and
-    /// `parts` alone, each part a pair of a text and a number.
-    #[error("the index is not a map of the highest number given and its parts")]
-    Shape,
-    /// It names more parts than a draft holds.
-    #[error("the index names {count} parts, more than the {MOST_PARTS} a draft holds")]
-    TooManyParts {
-        /// How many it names.
-        count: usize,
-    },
-    /// A label is no label.
-    #[error("a part's label is refused")]
-    Label(#[source] crate::names::Unnamed),
-    /// A number is no part's.
-    #[error("a part's number {number} is no part's")]
-    Number {
-        /// The number.
-        number: i128,
-    },
-    /// It names a part twice.
-    #[error("the index names part {part} twice")]
-    PartTwice {
-        /// The part.
-        part: Part,
-    },
-    /// It names a part above the highest number it says was given.
-    #[error("the index names part {part}, above the highest number {given} it gave")]
-    Beyond {
-        /// The part.
-        part: Part,
-        /// The highest number given.
-        given: u64,
-    },
+atomos_error::error! {
+    /// Why bytes are no index.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// They are no CBOR the index admits.
+        #[error("the index is not CBOR of its form")]
+        Cbor(#[from] atomos_cbor::Error),
+        /// The item is not the index's shape: a map of `given`, a number, and
+        /// `parts` alone, each part a pair of a text and a number.
+        #[error("the index is not a map of the highest number given and its parts")]
+        Shape,
+        /// It names more parts than a draft holds.
+        #[error("the index names {count} parts, more than the {MOST_PARTS} a draft holds")]
+        TooManyParts {
+            /// How many it names.
+            count: usize,
+        },
+        /// A label is no label.
+        #[error("a part's label is refused")]
+        Label(#[source] crate::names::Unnamed),
+        /// A number is no part's.
+        #[error("a part's number {number} is no part's")]
+        Number {
+            /// The number.
+            number: i128,
+        },
+        /// It names a part twice.
+        #[error("the index names part {part} twice")]
+        PartTwice {
+            /// The part.
+            part: Part,
+        },
+        /// It names a part above the highest number it says was given.
+        #[error("the index names part {part}, above the highest number {given} it gave")]
+        Beyond {
+            /// The part.
+            part: Part,
+            /// The highest number given.
+            given: u64,
+        },
+    }
 }
 
 /// A draft's index: its parts in its app's order, and the highest number

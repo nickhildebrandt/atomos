@@ -122,266 +122,268 @@ const OCCUPIED: Message = Message::counted(
     "the image holds %s paths already",
 );
 
-/// What a lay refuses.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The build installed something its recipe does not declare.
-    #[error("{recipe}: its build installed /{path}, which the recipe does not declare")]
-    Undeclared {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-    },
-    /// The recipe declares something its build did not install.
-    #[error("{recipe}: the recipe declares {path}, which its build did not install")]
-    Missing {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-    },
-    /// The build installed another kind than declared.
-    #[error("{recipe}: the recipe declares {path} a {declared}, and its build installed a {built}")]
-    Kind {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-        /// What the recipe declares.
-        declared: &'static str,
-        /// What the build installed.
-        built: &'static str,
-    },
-    /// A link the build made points elsewhere than declared.
-    #[error(
-        "{recipe}: the recipe declares the link {path} to {declared}, and its build made it to \
+atomos_error::error! {
+    /// What a lay refuses.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The build installed something its recipe does not declare.
+        #[error("{recipe}: its build installed /{path}, which the recipe does not declare")]
+        Undeclared {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+        },
+        /// The recipe declares something its build did not install.
+        #[error("{recipe}: the recipe declares {path}, which its build did not install")]
+        Missing {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+        },
+        /// The build installed another kind than declared.
+        #[error("{recipe}: the recipe declares {path} a {declared}, and its build installed a {built}")]
+        Kind {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+            /// What the recipe declares.
+            declared: &'static str,
+            /// What the build installed.
+            built: &'static str,
+        },
+        /// A link the build made points elsewhere than declared.
+        #[error(
+            "{recipe}: the recipe declares the link {path} to {declared}, and its build made it to \
          {built}"
-    )]
-    Target {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-        /// The declared target.
-        declared: String,
-        /// The target the build made.
-        built: String,
-    },
-    /// A file below a directory installed whole with a mode no such file
-    /// has.
-    #[error(
-        "{recipe}: /{path} is installed with mode {mode:04o} below a directory installed whole, \
+        )]
+        Target {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+            /// The declared target.
+            declared: String,
+            /// The target the build made.
+            built: String,
+        },
+        /// A file below a directory installed whole with a mode no such file
+        /// has.
+        #[error(
+            "{recipe}: /{path} is installed with mode {mode:04o} below a directory installed whole, \
          whose files are 0644 or 0755: it is declared as a file of its own"
-    )]
-    Mode {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-        /// The mode it was installed with.
-        mode: u32,
-    },
-    /// A hard link the build made: no output declares one.
-    #[error(
-        "{recipe}: its build installed /{path} as a second name of a file, and a recipe \
+        )]
+        Mode {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+            /// The mode it was installed with.
+            mode: u32,
+        },
+        /// A hard link the build made: no output declares one.
+        #[error(
+            "{recipe}: its build installed /{path} as a second name of a file, and a recipe \
          declares no hard link"
-    )]
-    HardLink {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-    },
-    /// A recipe that declares one path twice, or one below a directory it
-    /// installs whole.
-    #[error(
-        "{recipe}: /{path} is declared twice{}",
-        within
-            .as_ref()
-            .map_or_else(String::new, |whole| format!(", once below /{whole}, installed whole"))
-    )]
-    Overlap {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-        /// The directory installed whole it is below, where it is.
-        within: Option<String>,
-    },
-    /// A path a recipe both declares and leaves out, or declares below a
-    /// path it leaves out.
-    #[error(
-        "{recipe}: /{path} is declared and left out (/{left}): a path is laid or left out, never \
+        )]
+        HardLink {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+        },
+        /// A recipe that declares one path twice, or one below a directory it
+        /// installs whole.
+        #[error(
+            "{recipe}: /{path} is declared twice{}",
+            within
+                .as_ref()
+                .map_or_else(String::new, |whole| format!(", once below /{whole}, installed whole"))
+        )]
+        Overlap {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+            /// The directory installed whole it is below, where it is.
+            within: Option<String>,
+        },
+        /// A path a recipe both declares and leaves out, or declares below a
+        /// path it leaves out.
+        #[error(
+            "{recipe}: /{path} is declared and left out (/{left}): a path is laid or left out, never \
          both"
-    )]
-    LeftOutDeclared {
-        /// The recipe's name.
-        recipe: String,
-        /// The declared path.
-        path: String,
-        /// The path left out it is, or is below.
-        left: String,
-    },
-    /// A daemon laid whose actions atomos's authority does not answer yet.
-    #[error(
-        "{recipe}: /{path} is laid, a daemon whose actions every local user is allowed while no \
+        )]
+        LeftOutDeclared {
+            /// The recipe's name.
+            recipe: String,
+            /// The declared path.
+            path: String,
+            /// The path left out it is, or is below.
+            left: String,
+        },
+        /// A daemon laid whose actions atomos's authority does not answer yet.
+        #[error(
+            "{recipe}: /{path} is laid, a daemon whose actions every local user is allowed while no \
          authority answers them: no image carries it before atomos's authority answers them for \
          the session in front alone and a claim shows the refusal"
-    )]
-    Unanswered {
-        /// The recipe that lays it.
-        recipe: String,
-        /// Its path.
-        path: String,
-    },
-    /// A base whose accounts lack root or nobody at their fixed ids.
-    #[error(
-        "the base declares no {account} with the user and group id {id}: every base has root 0 \
+        )]
+        Unanswered {
+            /// The recipe that lays it.
+            recipe: String,
+            /// Its path.
+            path: String,
+        },
+        /// A base whose accounts lack root or nobody at their fixed ids.
+        #[error(
+            "the base declares no {account} with the user and group id {id}: every base has root 0 \
          and nobody 65534, which systemd's basic.conf declares"
-    )]
-    Unfounded {
-        /// The account's name.
-        account: &'static str,
-        /// Its fixed id.
-        id: u32,
-    },
-    /// An extended attribute the build set, which no output declares.
-    #[error(
-        "{recipe}: its build gave /{path} an extended attribute, which no output declares: what \
+        )]
+        Unfounded {
+            /// The account's name.
+            account: &'static str,
+            /// Its fixed id.
+            id: u32,
+        },
+        /// An extended attribute the build set, which no output declares.
+        #[error(
+            "{recipe}: its build gave /{path} an extended attribute, which no output declares: what \
          a file of the image carries besides its bytes, mode and owner is atomos's to give"
-    )]
-    Attributes {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-    },
-    /// A file declared to open no libraries that takes `dlopen` or
-    /// `dlmopen`.
-    #[error(
-        "{recipe}: /{path} is declared to open no libraries ({reason}), and its build made it \
+        )]
+        Attributes {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+        },
+        /// A file declared to open no libraries that takes `dlopen` or
+        /// `dlmopen`.
+        #[error(
+            "{recipe}: /{path} is declared to open no libraries ({reason}), and its build made it \
          take dlopen or dlmopen from another object"
-    )]
-    Opens {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-        /// The declaration's reason, as a reviewer reads it.
-        reason: String,
-    },
-    /// A file declared to open no libraries that is no object to be read.
-    #[error(
-        "{recipe}: /{path} is declared to open no libraries, and what its build installed there \
+        )]
+        Opens {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+            /// The declaration's reason, as a reviewer reads it.
+            reason: String,
+        },
+        /// A file declared to open no libraries that is no object to be read.
+        #[error(
+            "{recipe}: /{path} is declared to open no libraries, and what its build installed there \
          is no object whose symbols can be read"
-    )]
-    Unread {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-        /// Why it was not read.
-        #[source]
-        why: atomos_elf::Error,
-    },
-    /// An owner declared for a link, which is root's.
-    #[error("{recipe}: the link {path} is declared with an owner: a link is root's")]
-    LinkOwner {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-    },
-    /// A lay into an image that holds something already.
-    #[error(
-        "{}: layer zero is laid into an empty image, never over another base",
-        OCCUPIED.english_counted(*.0 as u64)
-    )]
-    Occupied(usize),
-    /// A sysusers.d(5) file outside `/usr/lib/sysusers.d/`.
-    #[error(
-        "/{path} is a sysusers.d(5) file outside /usr/lib/sysusers.d: the base declares its \
+        )]
+        Unread {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+            /// Why it was not read.
+            #[source]
+            why: atomos_elf::Error,
+        },
+        /// An owner declared for a link, which is root's.
+        #[error("{recipe}: the link {path} is declared with an owner: a link is root's")]
+        LinkOwner {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+        },
+        /// A lay into an image that holds something already.
+        #[error(
+            "{}: layer zero is laid into an empty image, never over another base",
+            OCCUPIED.english_counted(*.0 as u64)
+        )]
+        Occupied(usize),
+        /// A sysusers.d(5) file outside `/usr/lib/sysusers.d/`.
+        #[error(
+            "/{path} is a sysusers.d(5) file outside /usr/lib/sysusers.d: the base declares its \
          accounts there alone, where nothing overrides them"
-    )]
-    Elsewhere {
-        /// Its path.
-        path: String,
-    },
-    /// A recipe's path below a link of the root: a second spelling of a
-    /// path below the directory the link leads to.
-    #[error(
-        "{recipe}: /{path} is declared below {link}, a link of the root to {directory}: a path \
+        )]
+        Elsewhere {
+            /// Its path.
+            path: String,
+        },
+        /// A recipe's path below a link of the root: a second spelling of a
+        /// path below the directory the link leads to.
+        #[error(
+            "{recipe}: /{path} is declared below {link}, a link of the root to {directory}: a path \
          is declared where it lies"
-    )]
-    BelowLink {
-        /// The recipe's name.
-        recipe: String,
-        /// The path, as the tree keys it.
-        path: String,
-        /// The link, from the root.
-        link: &'static str,
-        /// The directory it leads to, from the root.
-        directory: String,
-    },
-    /// Two recipes, or a recipe and the line, lay one path.
-    #[error("/{path} is laid by {first} and by {second}: a path is laid by one")]
-    Twice {
-        /// The path.
-        path: String,
-        /// Who laid it first, in the order of names.
-        first: String,
-        /// Who laid it again.
-        second: String,
-    },
-    /// An owner that no declaration of the base makes.
-    #[error(
-        "{recipe}: {path} belongs to {account}, which no sysusers.d(5) file of the base declares"
-    )]
-    Owner {
-        /// The recipe's name.
-        recipe: String,
-        /// The path.
-        path: String,
-        /// The account's name.
-        account: String,
-    },
-    /// A sysusers.d(5) file of the base that is no such file.
-    #[error("/{path}")]
-    Declarations {
-        /// Its path.
-        path: String,
-        /// Why.
-        #[source]
-        why: sysusers::Refused,
-    },
-    /// A sysusers.d(5) name laid as something other than a file.
-    #[error(
-        "/{path} is a sysusers.d(5) name laid as a link or a directory: the base lays each \
+        )]
+        BelowLink {
+            /// The recipe's name.
+            recipe: String,
+            /// The path, as the tree keys it.
+            path: String,
+            /// The link, from the root.
+            link: &'static str,
+            /// The directory it leads to, from the root.
+            directory: String,
+        },
+        /// Two recipes, or a recipe and the line, lay one path.
+        #[error("/{path} is laid by {first} and by {second}: a path is laid by one")]
+        Twice {
+            /// The path.
+            path: String,
+            /// Who laid it first, in the order of names.
+            first: String,
+            /// Who laid it again.
+            second: String,
+        },
+        /// An owner that no declaration of the base makes.
+        #[error(
+            "{recipe}: {path} belongs to {account}, which no sysusers.d(5) file of the base declares"
+        )]
+        Owner {
+            /// The recipe's name.
+            recipe: String,
+            /// The path.
+            path: String,
+            /// The account's name.
+            account: String,
+        },
+        /// A sysusers.d(5) file of the base that is no such file.
+        #[error("/{path}")]
+        Declarations {
+            /// Its path.
+            path: String,
+            /// Why.
+            #[source]
+            why: sysusers::Refused,
+        },
+        /// A sysusers.d(5) name laid as something other than a file.
+        #[error(
+            "/{path} is a sysusers.d(5) name laid as a link or a directory: the base lays each \
          declaration as a file, never a mask or a second name"
-    )]
-    Unfiled {
-        /// Its path.
-        path: String,
-    },
-    /// A sysusers.d(5) file of the base that is no text.
-    #[error("/{path} is a sysusers.d(5) file that is no UTF-8 text")]
-    Text {
-        /// Its path.
-        path: String,
-    },
-    /// The base's declarations that make no one set of accounts.
-    #[error("the base's accounts")]
-    Accounts(#[source] sysusers::Unresolved),
-    /// What could not be laid into the image.
-    #[error("/{path}")]
-    Unlaid {
-        /// The path.
-        path: String,
-        /// Why.
-        #[source]
-        why: atomos_modulekit::rootfs::Error,
-    },
+        )]
+        Unfiled {
+            /// Its path.
+            path: String,
+        },
+        /// A sysusers.d(5) file of the base that is no text.
+        #[error("/{path} is a sysusers.d(5) file that is no UTF-8 text")]
+        Text {
+            /// Its path.
+            path: String,
+        },
+        /// The base's declarations that make no one set of accounts.
+        #[error("the base's accounts")]
+        Accounts(#[source] sysusers::Unresolved),
+        /// What could not be laid into the image.
+        #[error("/{path}")]
+        Unlaid {
+            /// The path.
+            path: String,
+            /// Why.
+            #[source]
+            why: atomos_modulekit::rootfs::Error,
+        },
+    }
 }
 
 /// `bytes`, the file `recipe`'s build installed at `path`, held to its

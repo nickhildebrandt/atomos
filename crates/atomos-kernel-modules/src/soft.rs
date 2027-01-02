@@ -123,38 +123,40 @@ pub struct Soft {
     weakdeps: Vec<(Vec<String>, String)>,
 }
 
-/// Why a text is no `modules.softdep` or `modules.weakdep`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line gives a command other than `softdep` and `weakdep`, which
-    /// `depmod` never writes into these files.
-    #[error("line {line} gives {command:?}, where depmod writes only softdep and weakdep")]
-    Command {
-        /// The line, from 1.
-        line: usize,
-        /// The command.
-        command: String,
-    },
-    /// A line names no module, or one whose pattern kmod cannot compare.
-    #[error("line {line} names no module kmod can compare a name with")]
-    NoModule {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A word ends in a backslash: at a line's end kmod reads it as the
-    /// line going on on the next, and `depmod` writes neither.
-    #[error("line {line} has a word ending in a backslash, which depmod never writes")]
-    Backslash {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A line names a module and nothing for it, which kmod passes over
-    /// as wrong and `depmod` never writes.
-    #[error("line {line} names a module and nothing for it, which kmod passes over")]
-    Nothing {
-        /// The line, from 1.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a text is no `modules.softdep` or `modules.weakdep`.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line gives a command other than `softdep` and `weakdep`, which
+        /// `depmod` never writes into these files.
+        #[error("line {line} gives {command:?}, where depmod writes only softdep and weakdep")]
+        Command {
+            /// The line, from 1.
+            line: usize,
+            /// The command.
+            command: String,
+        },
+        /// A line names no module, or one whose pattern kmod cannot compare.
+        #[error("line {line} names no module kmod can compare a name with")]
+        NoModule {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A word ends in a backslash: at a line's end kmod reads it as the
+        /// line going on on the next, and `depmod` writes neither.
+        #[error("line {line} has a word ending in a backslash, which depmod never writes")]
+        Backslash {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A line names a module and nothing for it, which kmod passes over
+        /// as wrong and `depmod` never writes.
+        #[error("line {line} names a module and nothing for it, which kmod passes over")]
+        Nothing {
+            /// The line, from 1.
+            line: usize,
+        },
+    }
 }
 
 /// Read a `modules.softdep` or a `modules.weakdep`, or both one after the

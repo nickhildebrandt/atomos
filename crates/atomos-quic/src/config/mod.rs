@@ -15,7 +15,6 @@ use std::{fmt, sync::Arc};
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::{mac, random};
 use atomos_secret::Key;
-use thiserror::Error;
 
 use crate::{Duration, Instant, VarInt, crypto::Cryptography};
 
@@ -256,20 +255,22 @@ impl fmt::Debug for ClientConfig {
     }
 }
 
-/// A configuration refused, or its keys not made.
-#[derive(Debug, Error)]
-pub enum Misconfigured {
-    /// A value outside the bounds the protocol or the implementation keeps.
-    #[error(
-        "the value lies outside the bounds RFC 9000 allows it: a UDP payload of 1,200 to 65,527 bytes"
-    )]
-    OutOfBounds,
-    /// No key of the register's kind drawn.
-    #[error(transparent)]
-    Unmade(#[from] random::Unmade),
-    /// OpenSSL would not hold a MAC's key.
-    #[error(transparent)]
-    Unkeyed(#[from] mac::Refused),
+atomos_error::error! {
+    /// A configuration refused, or its keys not made.
+    #[derive(Debug)]
+    pub enum Misconfigured {
+        /// A value outside the bounds the protocol or the implementation keeps.
+        #[error(
+            "the value lies outside the bounds RFC 9000 allows it: a UDP payload of 1,200 to 65,527 bytes"
+        )]
+        OutOfBounds,
+        /// No key of the register's kind drawn.
+        #[error(transparent)]
+        Unmade(#[from] random::Unmade),
+        /// OpenSSL would not hold a MAC's key.
+        #[error(transparent)]
+        Unkeyed(#[from] mac::Refused),
+    }
 }
 
 #[cfg(test)]

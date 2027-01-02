@@ -92,19 +92,21 @@ impl FromStr for DomainName {
     }
 }
 
-/// Why text or labels are no domain's name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No label at all.
-    #[error("a name of no label")]
-    Empty,
-    /// A label that is not one of letters, digits and hyphens.
-    #[error(
-        "a label that is not one to 63 letters, digits and hyphens, beginning and ending with \
-         no hyphen"
-    )]
-    Label,
-    /// Longer than a name may be: 253 bytes as text, 255 on the wire.
-    #[error("a name longer than 253 bytes")]
-    Long,
+atomos_error::error! {
+    /// Why text or labels are no domain's name.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// No label at all.
+        #[error("a name of no label")]
+        Empty,
+        /// A label that is not one of letters, digits and hyphens.
+        #[error(
+            "a label that is not one to 63 letters, digits and hyphens, beginning and ending with \
+             no hyphen"
+        )]
+        Label,
+        /// Longer than a name may be: 253 bytes as text, 255 on the wire.
+        #[error("a name longer than 253 bytes")]
+        Long,
+    }
 }

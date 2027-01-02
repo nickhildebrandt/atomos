@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_provider_simulator::Concentrator;
 
 use super::super::qemu::Asked;
@@ -132,6 +132,7 @@ fn settled_by(
 
 #[cfg(test)]
 mod tests {
+    use atomos_error::Error;
     use atomos_monotonic::Clock;
 
     use super::super::tests::reading;
@@ -319,11 +320,11 @@ mod tests {
     }
 
     impl super::Asked for Taking {
-        fn said(&self) -> Result<String, anyhow::Error> {
+        fn said(&self) -> Result<String, atomos_error::Error> {
             super::Asked::said(&self.line)
         }
 
-        fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {
+        fn tell(&mut self, line: &str) -> Result<(), atomos_error::Error> {
             super::Asked::tell(&mut self.line, line)
         }
 
@@ -332,13 +333,13 @@ mod tests {
             waiting_for: &str,
             patience: std::time::Duration,
             enough: &dyn Fn(&str) -> bool,
-        ) -> Result<String, anyhow::Error> {
+        ) -> Result<String, atomos_error::Error> {
             self.clock.set(self.clock.get() + self.takes.min(patience));
             if patience < self.takes {
-                anyhow::bail!(
+                return Err(Error::message(format!(
                     "image did not get as far as {waiting_for} in {}",
                     atomos_output::duration(patience)
-                );
+                )));
             }
             super::Asked::until(&mut self.line, waiting_for, patience, enough)
         }
@@ -348,7 +349,7 @@ mod tests {
             line: &str,
             patience: std::time::Duration,
             answered: &dyn Fn(&str) -> bool,
-        ) -> Result<String, anyhow::Error> {
+        ) -> Result<String, atomos_error::Error> {
             super::Asked::told(&mut self.line, line, patience, answered)
         }
 

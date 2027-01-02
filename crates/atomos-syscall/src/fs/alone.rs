@@ -51,41 +51,43 @@ pub enum Laid {
     Found,
 }
 
-/// Why a directory is not one a user keeps to themself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum NotAlone {
-    /// It was not there, and it, or a directory above it, could not be
-    /// made.
-    #[error("it could not be made")]
-    Unmade(#[source] Errno),
-    /// It could not be opened without following a link, or its status
-    /// read.
-    #[error("it could not be opened without following a link, or its status read")]
-    Unopened(#[source] Errno),
-    /// It is no directory: a link, among others.
-    #[error("it is a {found:?}, not a directory: what is in its place is to be moved away")]
-    Kind {
-        /// What it is.
-        found: FileType,
-    },
-    /// It is somebody else's, which the user cannot change.
-    #[error("it is uid {owner}'s, not uid {wanted}'s: an administrator gives it back")]
-    Owner {
-        /// Whose it is.
-        owner: u32,
-        /// Whose it was to be.
-        wanted: u32,
-    },
-    /// Its mode lets somebody else in, or keeps its owner out: left as it
-    /// is, never set again by the program that found it.
-    #[error(
-        "its mode is {found:04o}, not {ALONE:04o} (its owner's alone), and is left as it is: its \
-         owner sets it back with `chmod 700`"
-    )]
-    Mode {
-        /// Its permission bits.
-        found: u32,
-    },
+atomos_error::error! {
+    /// Why a directory is not one a user keeps to themself.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum NotAlone {
+        /// It was not there, and it, or a directory above it, could not be
+        /// made.
+        #[error("it could not be made")]
+        Unmade(#[source] Errno),
+        /// It could not be opened without following a link, or its status
+        /// read.
+        #[error("it could not be opened without following a link, or its status read")]
+        Unopened(#[source] Errno),
+        /// It is no directory: a link, among others.
+        #[error("it is a {found:?}, not a directory: what is in its place is to be moved away")]
+        Kind {
+            /// What it is.
+            found: FileType,
+        },
+        /// It is somebody else's, which the user cannot change.
+        #[error("it is uid {owner}'s, not uid {wanted}'s: an administrator gives it back")]
+        Owner {
+            /// Whose it is.
+            owner: u32,
+            /// Whose it was to be.
+            wanted: u32,
+        },
+        /// Its mode lets somebody else in, or keeps its owner out: left as it
+        /// is, never set again by the program that found it.
+        #[error(
+            "its mode is {found:04o}, not {ALONE:04o} (its owner's alone), and is left as it is: its \
+             owner sets it back with `chmod 700`"
+        )]
+        Mode {
+            /// Its permission bits.
+            found: u32,
+        },
+    }
 }
 
 /// The directory `directory` made `user`'s alone, [`ALONE`] under the

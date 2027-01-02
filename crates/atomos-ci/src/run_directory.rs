@@ -66,14 +66,16 @@ impl Name {
     }
 }
 
-/// A name of a directory that is no run's: not named as a run names its
-/// own.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a run's directory is named <seconds>.<nanoseconds>-<process>, nine digits of nanoseconds \
-     and no leading zero elsewhere: not {0:?}"
-)]
-pub struct Unnamed(pub String);
+atomos_error::error! {
+    /// A name of a directory that is no run's: not named as a run names its
+    /// own.
+    #[error(
+        "a run's directory is named <seconds>.<nanoseconds>-<process>, nine digits of nanoseconds \
+         and no leading zero elsewhere: not {0:?}"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed(pub String);
+}
 
 /// The start a run's directory is named by, where it is named as a run
 /// names its own, byte for byte -- nine digits of nanoseconds, no leading
@@ -128,41 +130,45 @@ pub fn said(directory: &Path) -> String {
     format!("{SAID}{}", directory.display())
 }
 
-/// Why a run's directory is not found in its output ([`found`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unfound {
-    /// No line of the output is the run's note of its directory.
-    #[error("the output says no run's directory: no line begins `note: {SAID}`")]
-    Unsaid,
-    /// The note says a path that does not read back as the directory's.
-    #[error(
-        "the run's directory was said as {said:?}, which does not read back as its path: it holds {holds}"
-    )]
-    Unreadable {
-        /// The path as the note says it.
-        said: String,
-        /// What in it does not read back.
-        holds: Unreadable,
-    },
+atomos_error::error! {
+    /// Why a run's directory is not found in its output ([`found`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unfound {
+        /// No line of the output is the run's note of its directory.
+        #[error("the output says no run's directory: no line begins `note: {SAID}`")]
+        Unsaid,
+        /// The note says a path that does not read back as the directory's.
+        #[error(
+            "the run's directory was said as {said:?}, which does not read back as its path: it holds {holds}"
+        )]
+        Unreadable {
+            /// The path as the note says it.
+            said: String,
+            /// What in it does not read back.
+            holds: Unreadable,
+        },
+    }
 }
 
-/// What in a said path does not read back as the path's own: the output's
-/// escaping or the path's display stands in for it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// U+FFFD, the display's stand-in for bytes that are no UTF-8.
-    #[error("U+FFFD, which stands for bytes of the path that are no UTF-8")]
-    Replacement,
-    /// An escape the output writes for a control character: `\t`, `\r`,
-    /// `\x` and two digits, `\u{..}`.
-    #[error(
-        "a control character's escape (\\t, \\r, \\x.., \\u{{..}}), which stands for the character"
-    )]
-    Escape,
-    /// A backslash, which the output doubles where an escape could be read
-    /// after it.
-    #[error("a backslash, which the output doubles where an escape could be read after it")]
-    Backslash,
+atomos_error::error! {
+    /// What in a said path does not read back as the path's own: the output's
+    /// escaping or the path's display stands in for it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// U+FFFD, the display's stand-in for bytes that are no UTF-8.
+        #[error("U+FFFD, which stands for bytes of the path that are no UTF-8")]
+        Replacement,
+        /// An escape the output writes for a control character: `\t`, `\r`,
+        /// `\x` and two digits, `\u{..}`.
+        #[error(
+            "a control character's escape (\\t, \\r, \\x.., \\u{{..}}), which stands for the character"
+        )]
+        Escape,
+        /// A backslash, which the output doubles where an escape could be read
+        /// after it.
+        #[error("a backslash, which the output doubles where an escape could be read after it")]
+        Backslash,
+    }
 }
 
 /// The directory of the run whose output is `output`, as it said it

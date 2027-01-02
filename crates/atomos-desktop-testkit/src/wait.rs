@@ -73,22 +73,23 @@ use gtk::{gio, glib};
 /// (§5d rule 35). It ends a wait that would hang; it never judges speed.
 pub const LIVENESS: Timeout = Timeout::Answer;
 
-/// What a wait missed: why what it waited for was not seen to hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Missed {
-    /// The bound passed, and what the wait waited for did not hold.
-    #[error("did not happen within {duration:?}, {0:?}'s bound", duration = .0.duration())]
-    Out(Timeout),
-    /// What the wait waited for was found holding only when the bound woke
-    /// it: nothing dispatched on the main context told of it, and a test
-    /// that passed so would pass a bound late.
-    #[error(
-        "was found only when the wait's bound woke it, after {duration:?}, {0:?}'s bound: \
-         nothing dispatched on the main context told of it, so the test waits on the event \
-         that does (atomos_desktop_testkit::wait)",
-        duration = .0.duration()
-    )]
-    Late(Timeout),
+atomos_error::error! {
+    /// What a wait missed: why what it waited for was not seen to hold.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Missed {
+        /// The bound passed, and what the wait waited for did not hold.
+        #[error("did not happen within {duration:?}, {0:?}'s bound", .0, duration = .0.duration())]
+        Out(Timeout),
+        /// What the wait waited for was found holding only when the bound woke
+        /// it: nothing dispatched on the main context told of it, and a test
+        /// that passed so would pass a bound late.
+        #[error(
+            "was found only when the wait's bound woke it, after {duration:?}, {0:?}'s bound: \
+             nothing dispatched on the main context told of it, so the test waits on the event \
+             that does (atomos_desktop_testkit::wait)", .0, duration = .0.duration()
+        )]
+        Late(Timeout),
+    }
 }
 
 /// Dispatches what the default main context has ready, and what that makes

@@ -63,38 +63,40 @@ pub const ANSWER: Duration = Duration::from_secs(60);
 /// bounds a page by ten minutes.
 pub const PAGE: Duration = Duration::from_mins(11);
 
-/// What a call to the service failed with.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The service's socket could not be connected to.
-    #[error("the scan service's socket could not be connected to")]
-    Socket(#[source] io::Error),
-    /// The connection failed.
-    #[error("the scan service could not be spoken to")]
-    Connection(#[source] connection::Error),
-    /// The service answered with a refusal or a reply the app cannot take.
-    #[error("the scan service's answer was not taken")]
-    Answer(#[source] reply::Error),
-    /// A page's descriptor could not be read.
-    #[error("a page could not be read from the scan service")]
-    Page(#[source] io::Error),
-    /// A page was longer than the app takes, or than the service said.
-    #[error("a page was longer than {limit} bytes")]
-    TooLong {
-        /// The bound.
-        limit: u64,
-    },
-    /// A page was shorter than the service said.
-    #[error("a page ended after {read} of {said} bytes")]
-    Truncated {
-        /// The bytes read.
-        read: u64,
-        /// The bytes the service said.
-        said: u64,
-    },
-    /// The service broke the order of a scan's replies.
-    #[error("the scan service's replies came out of order")]
-    OutOfOrder,
+atomos_error::error! {
+    /// What a call to the service failed with.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The service's socket could not be connected to.
+        #[error("the scan service's socket could not be connected to")]
+        Socket(#[source] io::Error),
+        /// The connection failed.
+        #[error("the scan service could not be spoken to")]
+        Connection(#[source] connection::Error),
+        /// The service answered with a refusal or a reply the app cannot take.
+        #[error("the scan service's answer was not taken")]
+        Answer(#[source] reply::Error),
+        /// A page's descriptor could not be read.
+        #[error("a page could not be read from the scan service")]
+        Page(#[source] io::Error),
+        /// A page was longer than the app takes, or than the service said.
+        #[error("a page was longer than {limit} bytes")]
+        TooLong {
+            /// The bound.
+            limit: u64,
+        },
+        /// A page was shorter than the service said.
+        #[error("a page ended after {read} of {said} bytes")]
+        Truncated {
+            /// The bytes read.
+            read: u64,
+            /// The bytes the service said.
+            said: u64,
+        },
+        /// The service broke the order of a scan's replies.
+        #[error("the scan service's replies came out of order")]
+        OutOfOrder,
+    }
 }
 
 impl Error {

@@ -46,7 +46,6 @@ atomos-tpm = { workspace = true }
 atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The tests' own TPM, `swtpm` on the loopback (`tpm::Device::Emulator`):

@@ -94,7 +94,6 @@ gtk = { workspace = true }
 # The local time a file is put in the trash, as the trash specification
 # writes it.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The window tests' stand-in for the person's search on the display's

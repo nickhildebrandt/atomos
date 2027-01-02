@@ -292,31 +292,33 @@ pub fn judged(model: &Model, variant: Variant<'_>, found: &[Verdict]) -> Vec<Fin
         .collect()
 }
 
-/// How a run of `ProVerif` ended without its verdicts.
-#[derive(Debug, thiserror::Error)]
-pub enum Unproven {
-    /// The model could not be written for it.
-    #[error("could not be handed the model")]
-    Unhanded(#[source] std::io::Error),
-    /// It could not be started or waited for.
-    #[error("could not be run")]
-    Unstarted(#[source] supervision::Error),
-    /// It waited past the clock's bound.
-    #[error("waited past {} s of the clock and was ended", .0.as_secs())]
-    Overran(Duration),
-    /// It ran past the processor's bound.
-    #[error(
-        "ran past {PROCESSOR} s of the processor and was ended: the model no longer terminates"
-    )]
-    Exceeded,
-    /// It ended without its summary.
-    #[error("{how} without its summary: {words}")]
-    Unsummarised {
-        /// How it ended.
-        how: String,
-        /// The last words it said.
-        words: String,
-    },
+atomos_error::error! {
+    /// How a run of `ProVerif` ended without its verdicts.
+    #[derive(Debug)]
+    pub enum Unproven {
+        /// The model could not be written for it.
+        #[error("could not be handed the model")]
+        Unhanded(#[source] std::io::Error),
+        /// It could not be started or waited for.
+        #[error("could not be run")]
+        Unstarted(#[source] supervision::Error),
+        /// It waited past the clock's bound.
+        #[error("waited past {} s of the clock and was ended", .0.as_secs())]
+        Overran(Duration),
+        /// It ran past the processor's bound.
+        #[error(
+            "ran past {PROCESSOR} s of the processor and was ended: the model no longer terminates"
+        )]
+        Exceeded,
+        /// It ended without its summary.
+        #[error("{how} without its summary: {words}")]
+        Unsummarised {
+            /// How it ended.
+            how: String,
+            /// The last words it said.
+            words: String,
+        },
+    }
 }
 
 /// How a run of `ProVerif` ended, where it came to no summary: none where it

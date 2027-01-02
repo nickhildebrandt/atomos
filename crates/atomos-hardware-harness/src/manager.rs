@@ -90,57 +90,59 @@ pub fn private(uid: u32) -> String {
 /// root's alone (`bus_check_peercred`, systemd 257).
 pub const SYSTEM: &str = "/run/systemd/private";
 
-/// Why the manager could not be asked, or did not do what it was asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its socket was not reached, or did not authenticate.
-    #[error("the service manager at {address} was not reached")]
-    Unreached {
-        /// The address.
-        address: String,
-        /// Why not.
-        #[source]
-        source: Bus,
-    },
-    /// A call failed: refused, unanswered, or the connection lost.
-    #[error("the service manager did not answer {method}")]
-    Unanswered {
-        /// The method.
-        method: &'static str,
-        /// Why not.
-        #[source]
-        source: Bus,
-    },
-    /// An answer was of another shape than its method's.
-    #[error("the service manager answered {method} with no {what}")]
-    Shape {
-        /// The method.
-        method: &'static str,
-        /// What it lacked.
-        what: &'static str,
-    },
-    /// A job ended with another result than [`DONE`].
-    #[error("{unit}'s job ended {result}")]
-    Job {
-        /// The unit.
-        unit: String,
-        /// The job's result: `failed`, `timeout`, `canceled`, ...
-        result: String,
-    },
-    /// A job did not end within [`JOB`].
-    #[error("{unit}'s job did not end within its time")]
-    Unended {
-        /// The unit.
-        unit: String,
-    },
-    /// A message could not be made: a unit's name that breaks D-Bus's
-    /// grammar of a string, which no unit's name does.
-    #[error(transparent)]
-    Message(#[from] message::Error),
-    /// A list could not be made of an item of another type than its
-    /// element's, which a list of texts never holds.
-    #[error(transparent)]
-    Value(#[from] atomos_dbus::value::Error),
+atomos_error::error! {
+    /// Why the manager could not be asked, or did not do what it was asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its socket was not reached, or did not authenticate.
+        #[error("the service manager at {address} was not reached")]
+        Unreached {
+            /// The address.
+            address: String,
+            /// Why not.
+            #[source]
+            source: Bus,
+        },
+        /// A call failed: refused, unanswered, or the connection lost.
+        #[error("the service manager did not answer {method}")]
+        Unanswered {
+            /// The method.
+            method: &'static str,
+            /// Why not.
+            #[source]
+            source: Bus,
+        },
+        /// An answer was of another shape than its method's.
+        #[error("the service manager answered {method} with no {what}")]
+        Shape {
+            /// The method.
+            method: &'static str,
+            /// What it lacked.
+            what: &'static str,
+        },
+        /// A job ended with another result than [`DONE`].
+        #[error("{unit}'s job ended {result}")]
+        Job {
+            /// The unit.
+            unit: String,
+            /// The job's result: `failed`, `timeout`, `canceled`, ...
+            result: String,
+        },
+        /// A job did not end within [`JOB`].
+        #[error("{unit}'s job did not end within its time")]
+        Unended {
+            /// The unit.
+            unit: String,
+        },
+        /// A message could not be made: a unit's name that breaks D-Bus's
+        /// grammar of a string, which no unit's name does.
+        #[error(transparent)]
+        Message(#[from] message::Error),
+        /// A list could not be made of an item of another type than its
+        /// element's, which a list of texts never holds.
+        #[error(transparent)]
+        Value(#[from] atomos_dbus::value::Error),
+    }
 }
 
 /// What a claim asks a service manager: the seam its tests replace.

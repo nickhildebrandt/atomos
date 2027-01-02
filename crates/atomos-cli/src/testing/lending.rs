@@ -42,7 +42,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Error, anyhow, bail};
+use atomos_error::{Context as _, Error};
 use atomos_qemu::launch::{Launched, Patience, Unsaid, Waiting, Wall, Watching, said_last};
 use atomos_qemu::serial::Log;
 use atomos_syscall::event::{EventfdFlags, eventfd};
@@ -362,7 +362,7 @@ impl DaemonLine {
                 )
             })
             .collect();
-        Err(anyhow!("{}", why.join("\nand ")))
+        Err(Error::message(why.join("\nand ")))
     }
 
     /// Whose turn it is: a holder that panicked left a turn whole, which
@@ -515,14 +515,16 @@ impl DaemonLine {
         let taken = {
             let mut turn = self.turn();
             if *turn != Turn::Lent {
-                bail!(
+                return Err(Error::message(format!(
                     "{line:?} is not the pulls' to ask now: the line is the run's, or an ask is \
                      under way"
-                );
+                )));
             }
             // An ask not said is no ask under way.
             let Some(taken) = self.taken() else {
-                bail!("no line to its daemon yet: its machine has not started");
+                return Err(Error::message(
+                    "no line to its daemon yet: its machine has not started",
+                ));
             };
             *turn = Turn::Asking;
             *lock(&self.asked) = Some((Instant::now(), taken.asked_within().saturating_mul(2)));
@@ -693,10 +695,10 @@ impl DaemonLine {
         match self.watch(waiting_for, patience, told, enough)? {
             Watched::Enough(said) => Ok(said),
             Watched::Waited(_) => {
-                let taken = self
-                    .taken()
-                    .ok_or_else(|| anyhow!("its machine did not start before {waiting_for}"))?;
-                bail!("{}", taken.waited_out(waiting_for, patience))
+                let taken = self.taken().ok_or_else(|| {
+                    Error::message(format!("its machine did not start before {waiting_for}"))
+                })?;
+                Err(Error::message(taken.waited_out(waiting_for, patience)))
             }
         }
     }

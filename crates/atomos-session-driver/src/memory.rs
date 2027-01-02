@@ -19,44 +19,46 @@ pub const CGROUP: &str = "/sys/fs/cgroup";
 /// Where the kernel shows its processes.
 pub const PROC: &str = "/proc";
 
-/// Why a unit's memory was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No group of the hierarchy is the unit's.
-    #[error("no control group beneath {} is {unit}'s", hierarchy.display())]
-    Unfound {
-        /// The unit.
-        unit: String,
-        /// The hierarchy searched.
-        hierarchy: PathBuf,
-    },
-    /// Two groups bear the unit's name: which is the app's is not known.
-    #[error("{unit} names two control groups, {} and {}", first.display(), second.display())]
-    Twice {
-        /// The unit.
-        unit: String,
-        /// The one found first.
-        first: PathBuf,
-        /// The other.
-        second: PathBuf,
-    },
-    /// A file or a directory of the kernel's was not read.
-    #[error("{} was not read", path.display())]
-    Unread {
-        /// What.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of the kernel's does not say what it is read for.
-    #[error("{} does not read: {what}", path.display())]
-    Malformed {
-        /// The file.
-        path: PathBuf,
-        /// What it lacks.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// Why a unit's memory was not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No group of the hierarchy is the unit's.
+        #[error("no control group beneath {} is {unit}'s", hierarchy.display())]
+        Unfound {
+            /// The unit.
+            unit: String,
+            /// The hierarchy searched.
+            hierarchy: PathBuf,
+        },
+        /// Two groups bear the unit's name: which is the app's is not known.
+        #[error("{unit} names two control groups, {} and {}", first.display(), second.display())]
+        Twice {
+            /// The unit.
+            unit: String,
+            /// The one found first.
+            first: PathBuf,
+            /// The other.
+            second: PathBuf,
+        },
+        /// A file or a directory of the kernel's was not read.
+        #[error("{} was not read", path.display())]
+        Unread {
+            /// What.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file of the kernel's does not say what it is read for.
+        #[error("{} does not read: {what}", path.display())]
+        Malformed {
+            /// The file.
+            path: PathBuf,
+            /// What it lacks.
+            what: &'static str,
+        },
+    }
 }
 
 /// What a group's processes hold.

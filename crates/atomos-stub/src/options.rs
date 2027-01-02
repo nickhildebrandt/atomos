@@ -18,12 +18,14 @@
 /// The most digits a profile's number is read with: a `u32`'s ten.
 const DIGITS: usize = 10;
 
-/// Why load options name no profile that can be started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// `@` and digits that are no `u32`.
-    #[error("the load options ask for a profile past the largest number a profile has")]
-    TooLarge,
+atomos_error::error! {
+    /// Why load options name no profile that can be started.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// `@` and digits that are no `u32`.
+        #[error("the load options ask for a profile past the largest number a profile has")]
+        TooLarge,
+    }
 }
 
 /// The profile `options`, the load options as handed, ask for.

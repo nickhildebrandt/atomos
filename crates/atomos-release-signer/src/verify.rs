@@ -20,27 +20,29 @@ use atomos_release_record::provenance::Release;
 
 use crate::namespace;
 
-/// Why an answer is no signature of the release.
-#[derive(Debug, thiserror::Error)]
-pub enum Rejected {
-    /// A file of the build or the answer could not be read, or the build
-    /// is no release of the commit.
-    #[error(transparent)]
-    Unreleased(#[from] Unreleased),
-    /// The answer is of another commit.
-    #[error("the answer is of {answered}, not of {asked}")]
-    Commit {
-        /// The commit it answers.
-        answered: String,
-        /// The commit asked for.
-        asked: String,
-    },
-    /// A file differs from the one written from the same inputs.
-    #[error("the answer holds another {0} than the one written from the same inputs")]
-    Another(String),
-    /// A signature does not verify.
-    #[error("the signature of {0} does not verify with the release key's public half")]
-    Unverified(String),
+atomos_error::error! {
+    /// Why an answer is no signature of the release.
+    #[derive(Debug)]
+    pub enum Rejected {
+        /// A file of the build or the answer could not be read, or the build
+        /// is no release of the commit.
+        #[error(transparent)]
+        Unreleased(#[from] Unreleased),
+        /// The answer is of another commit.
+        #[error("the answer is of {answered}, not of {asked}")]
+        Commit {
+            /// The commit it answers.
+            answered: String,
+            /// The commit asked for.
+            asked: String,
+        },
+        /// A file differs from the one written from the same inputs.
+        #[error("the answer holds another {0} than the one written from the same inputs")]
+        Another(String),
+        /// A signature does not verify.
+        #[error("the signature of {0} does not verify with the release key's public half")]
+        Unverified(String),
+    }
 }
 
 /// The answer in `answer` to the request of `commit` and its build in

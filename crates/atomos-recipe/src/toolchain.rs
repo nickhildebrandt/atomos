@@ -396,129 +396,131 @@ impl Pass {
     }
 }
 
-/// Why the toolchain cannot be planned with the line's recipes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unplanned {
-    /// A pass names no recipe of the line.
-    #[error("pass {pass} builds {recipe}, which is no recipe of the line")]
-    Unknown {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// The name it gives.
-        recipe: String,
-    },
-    /// A pass of a recipe that no pass of the toolchain can build: the C
-    /// library's GNU build, the kernel's headers, and the runtime's `CMake`
-    /// builds.
-    #[error(
-        "pass {pass} builds {recipe}, a {build} build: a pass is an autotools, headers or cmake \
+atomos_error::error! {
+    /// Why the toolchain cannot be planned with the line's recipes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unplanned {
+        /// A pass names no recipe of the line.
+        #[error("pass {pass} builds {recipe}, which is no recipe of the line")]
+        Unknown {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// The name it gives.
+            recipe: String,
+        },
+        /// A pass of a recipe that no pass of the toolchain can build: the C
+        /// library's GNU build, the kernel's headers, and the runtime's `CMake`
+        /// builds.
+        #[error(
+            "pass {pass} builds {recipe}, a {build} build: a pass is an autotools, headers or cmake \
          build"
-    )]
-    Kind {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// The recipe.
-        recipe: String,
-        /// Its build's kind.
-        build: &'static str,
-    },
-    /// A pass of the kernel's headers that names switches of its own.
-    #[error("pass {pass} installs the kernel's headers, which take no switches of a pass")]
-    Headers {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-    },
-    /// A pass whose recipe declares inputs: a pass is built from the
-    /// passes before it and the environment, and the toolchain's key holds
-    /// no input's artefact.
-    #[error(
-        "pass {pass} builds {recipe}, which declares inputs: a pass is built from the passes \
+        )]
+        Kind {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// The recipe.
+            recipe: String,
+            /// Its build's kind.
+            build: &'static str,
+        },
+        /// A pass of the kernel's headers that names switches of its own.
+        #[error("pass {pass} installs the kernel's headers, which take no switches of a pass")]
+        Headers {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+        },
+        /// A pass whose recipe declares inputs: a pass is built from the
+        /// passes before it and the environment, and the toolchain's key holds
+        /// no input's artefact.
+        #[error(
+            "pass {pass} builds {recipe}, which declares inputs: a pass is built from the passes \
          before it, never from another recipe's artefact"
-    )]
-    Inputs {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// The recipe named.
-        recipe: String,
-    },
-    /// A pass that says what only a `CMake` pass takes -- a root that links
-    /// nothing yet, a directory of its own, install components, the root's
-    /// C++ library -- of a build that is not `CMake`'s.
-    #[error("pass {pass} names {what}, which only a cmake pass takes")]
-    NotCmake {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// What it names.
-        what: &'static str,
-    },
-    /// A pass that lays a locale but is not the C library's last pass: an
-    /// autotools build apart from its source, whose make target lays it,
-    /// of a recipe whose outputs ship the locale's directory.
-    #[error(
-        "pass {pass} lays the locale {laid}, which only its recipe's last pass lays, an autotools \
+        )]
+        Inputs {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// The recipe named.
+            recipe: String,
+        },
+        /// A pass that says what only a `CMake` pass takes -- a root that links
+        /// nothing yet, a directory of its own, install components, the root's
+        /// C++ library -- of a build that is not `CMake`'s.
+        #[error("pass {pass} names {what}, which only a cmake pass takes")]
+        NotCmake {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// What it names.
+            what: &'static str,
+        },
+        /// A pass that lays a locale but is not the C library's last pass: an
+        /// autotools build apart from its source, whose make target lays it,
+        /// of a recipe whose outputs ship the locale's directory.
+        #[error(
+            "pass {pass} lays the locale {laid}, which only its recipe's last pass lays, an autotools \
          build apart from its source, of a recipe that ships it"
-    )]
-    LocaleMisplaced {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// The directory the locale is laid as.
-        laid: &'static str,
-    },
-    /// A recipe that ships a locale no pass of it lays.
-    #[error("{recipe} ships the locale {laid}, which no pass of it lays")]
-    LocaleUnlaid {
-        /// The recipe.
-        recipe: String,
-        /// The directory it ships.
-        laid: &'static str,
-    },
-    /// A switch of the pass that its recipe's build does not take.
-    #[error("pass {pass} has a switch its recipe's build does not take")]
-    Switch {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// What the build says of it.
-        #[source]
-        cause: Unbuildable,
-    },
-    /// A pass that says no reason.
-    #[error("pass {pass} says no reason: why it is needed is part of the toolchain")]
-    Unreasoned {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-    },
-    /// A requirement of the environment on a recipe the toolchain builds
-    /// in no pass.
-    #[error("{tool} is required by {recipe}, which no pass builds")]
-    Unrequired {
-        /// The tool.
-        tool: String,
-        /// The recipe named.
-        recipe: String,
-    },
-    /// A requirement on a package the environment is not laid with.
-    #[error(
-        "{tool} is required in the package {package}, which is neither of the environment's \
+        )]
+        LocaleMisplaced {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// The directory the locale is laid as.
+            laid: &'static str,
+        },
+        /// A recipe that ships a locale no pass of it lays.
+        #[error("{recipe} ships the locale {laid}, which no pass of it lays")]
+        LocaleUnlaid {
+            /// The recipe.
+            recipe: String,
+            /// The directory it ships.
+            laid: &'static str,
+        },
+        /// A switch of the pass that its recipe's build does not take.
+        #[error("pass {pass} has a switch its recipe's build does not take")]
+        Switch {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// What the build says of it.
+            #[source]
+            cause: Unbuildable,
+        },
+        /// A pass that says no reason.
+        #[error("pass {pass} says no reason: why it is needed is part of the toolchain")]
+        Unreasoned {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+        },
+        /// A requirement of the environment on a recipe the toolchain builds
+        /// in no pass.
+        #[error("{tool} is required by {recipe}, which no pass builds")]
+        Unrequired {
+            /// The tool.
+            tool: String,
+            /// The recipe named.
+            recipe: String,
+        },
+        /// A requirement on a package the environment is not laid with.
+        #[error(
+            "{tool} is required in the package {package}, which is neither of the environment's \
          packages nor of Debian's required set it names"
-    )]
-    Unlaid {
-        /// The tool.
-        tool: String,
-        /// The package named.
-        package: String,
-    },
-    /// The environment's GCC is of no package the environment is laid with.
-    #[error(
-        "the environment's GCC is the package {package}, which is not among the environment's \
+        )]
+        Unlaid {
+            /// The tool.
+            tool: String,
+            /// The package named.
+            package: String,
+        },
+        /// The environment's GCC is of no package the environment is laid with.
+        #[error(
+            "the environment's GCC is the package {package}, which is not among the environment's \
          packages"
-    )]
-    UnlaidGcc {
-        /// The package named.
-        package: String,
-    },
-    /// No pass at all: the toolchain makes nothing the line ships.
-    #[error("no pass builds the line's root: the toolchain makes nothing the line ships")]
-    NothingShipped,
+        )]
+        UnlaidGcc {
+            /// The package named.
+            package: String,
+        },
+        /// No pass at all: the toolchain makes nothing the line ships.
+        #[error("no pass builds the line's root: the toolchain makes nothing the line ships")]
+        NothingShipped,
+    }
 }
 
 impl Toolchain {

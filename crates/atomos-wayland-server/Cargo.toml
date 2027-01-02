@@ -34,12 +34,12 @@ source = "crates.io"
 version = "0.31.14"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The sockets' messages and the descriptors beside them (recvmsg(2),
 # sendmsg(2)), and the epoll instance the clients are watched by: every
 # call through atomos's one interface to the kernel (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 # The protocol's vocabulary -- an interface's table, a message and its
 # arguments -- which the protocol's client side is written in too: one
 # vocabulary for both sides while the client side is wayland-backend's
@@ -47,9 +47,6 @@ thiserror = { workspace = true }
 wayland-backend = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it, as a test's failure says it
-# (§5d rule 39).
-atomos-error = { workspace = true }
 # The tests' sets of objects known by an address (roadmap M0.784).
 atomos-lookup = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

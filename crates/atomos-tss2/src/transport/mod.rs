@@ -50,45 +50,47 @@ const HEADER: usize = 10;
 /// Where a message's size stands in its header.
 const SIZE: core::ops::Range<usize> = 2..6;
 
-/// What went wrong with a message of TPM 2.0 as it came, in the words of its
-/// own header.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The channel ended before the first byte of the message: the TPM, or
-    /// the emulator, closed its end.
-    #[error("no byte of the message came")]
-    Closed,
-    /// The channel ended within the message: a partial read, of so many
-    /// bytes, that nothing completes.
-    #[error("the channel ended after {after} of its bytes")]
-    Partial {
-        /// The bytes that came.
-        after: usize,
-    },
-    /// A size shorter than the header it is read from.
-    #[error("a size of {declared} bytes, shorter than its own header of 10")]
-    Short {
-        /// The size the header declared.
-        declared: u32,
-    },
-    /// A size beyond the most a message may be: a response longer than the
-    /// ESAPI asked for, refused before a byte of its body is read.
-    #[error("a size of {declared} bytes, beyond the {most} a message may be")]
-    Longer {
-        /// The size the header declared.
-        declared: u32,
-        /// The most a message may be.
-        most: usize,
-    },
-    /// Bytes past the size the header declared, where a message was handed
-    /// whole: a command longer than it says.
-    #[error("{length} bytes, where its size says {declared}")]
-    Beyond {
-        /// The size the header declared.
-        declared: u32,
-        /// The bytes handed.
-        length: usize,
-    },
+atomos_error::error! {
+    /// What went wrong with a message of TPM 2.0 as it came, in the words of its
+    /// own header.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The channel ended before the first byte of the message: the TPM, or
+        /// the emulator, closed its end.
+        #[error("no byte of the message came")]
+        Closed,
+        /// The channel ended within the message: a partial read, of so many
+        /// bytes, that nothing completes.
+        #[error("the channel ended after {after} of its bytes")]
+        Partial {
+            /// The bytes that came.
+            after: usize,
+        },
+        /// A size shorter than the header it is read from.
+        #[error("a size of {declared} bytes, shorter than its own header of 10")]
+        Short {
+            /// The size the header declared.
+            declared: u32,
+        },
+        /// A size beyond the most a message may be: a response longer than the
+        /// ESAPI asked for, refused before a byte of its body is read.
+        #[error("a size of {declared} bytes, beyond the {most} a message may be")]
+        Longer {
+            /// The size the header declared.
+            declared: u32,
+            /// The most a message may be.
+            most: usize,
+        },
+        /// Bytes past the size the header declared, where a message was handed
+        /// whole: a command longer than it says.
+        #[error("{length} bytes, where its size says {declared}")]
+        Beyond {
+            /// The size the header declared.
+            declared: u32,
+            /// The bytes handed.
+            length: usize,
+        },
+    }
 }
 
 /// A message of TPM 2.0 taken in as a channel hands it: whole once its
@@ -238,50 +240,52 @@ impl Message {
     }
 }
 
-/// What kept a command from its answer: the channel, or the message.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// The device or the emulator could not be opened or connected to.
-    #[error("{at} could not be reached: {said}")]
-    Unreached {
-        /// The device's path, or the emulator's address.
-        at: String,
-        /// What the kernel answered, as its kind.
-        kind: ErrorKind,
-        /// What the kernel answered, in its words.
-        said: String,
-    },
-    /// The command could not be written whole.
-    #[error("the command could not be sent: {said}")]
-    Unsent {
-        /// What the kernel answered, as its kind.
-        kind: ErrorKind,
-        /// What the kernel answered, in its words.
-        said: String,
-    },
-    /// The answer could not be read.
-    #[error("the answer could not be read: {said}")]
-    Unread {
-        /// What the kernel answered, as its kind.
-        kind: ErrorKind,
-        /// What the kernel answered, in its words.
-        said: String,
-    },
-    /// The command the ESAPI handed over is no whole message.
-    #[error("the command: {0}")]
-    Command(Malformed),
-    /// The answer is no whole message.
-    #[error("the answer: {0}")]
-    Answer(Malformed),
-    /// A callback the ESAPI called out of the order TCG's TCTI specification
-    /// gives them: a command while another waits for its answer, an answer
-    /// asked with no command sent.
-    #[error("{0} called out of its order")]
-    Sequence(&'static str),
-    /// A callback panicked; the panic is resumed where the call that called
-    /// it back returns.
-    #[error("a callback of the transport panicked")]
-    Panicked,
+atomos_error::error! {
+    /// What kept a command from its answer: the channel, or the message.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Fault {
+        /// The device or the emulator could not be opened or connected to.
+        #[error("{at} could not be reached: {said}")]
+        Unreached {
+            /// The device's path, or the emulator's address.
+            at: String,
+            /// What the kernel answered, as its kind.
+            kind: ErrorKind,
+            /// What the kernel answered, in its words.
+            said: String,
+        },
+        /// The command could not be written whole.
+        #[error("the command could not be sent: {said}")]
+        Unsent {
+            /// What the kernel answered, as its kind.
+            kind: ErrorKind,
+            /// What the kernel answered, in its words.
+            said: String,
+        },
+        /// The answer could not be read.
+        #[error("the answer could not be read: {said}")]
+        Unread {
+            /// What the kernel answered, as its kind.
+            kind: ErrorKind,
+            /// What the kernel answered, in its words.
+            said: String,
+        },
+        /// The command the ESAPI handed over is no whole message.
+        #[error("the command: {0}")]
+        Command(Malformed),
+        /// The answer is no whole message.
+        #[error("the answer: {0}")]
+        Answer(Malformed),
+        /// A callback the ESAPI called out of the order TCG's TCTI specification
+        /// gives them: a command while another waits for its answer, an answer
+        /// asked with no command sent.
+        #[error("{0} called out of its order")]
+        Sequence(&'static str),
+        /// A callback panicked; the panic is resumed where the call that called
+        /// it back returns.
+        #[error("a callback of the transport panicked")]
+        Panicked,
+    }
 }
 
 impl Fault {

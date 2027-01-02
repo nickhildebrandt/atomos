@@ -70,7 +70,6 @@ atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables, read and written at their one place: the boot
 # entries and the boot order.
 atomos-uefi-variables = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The case of a stop, listed and run with libtest's arguments and output, on

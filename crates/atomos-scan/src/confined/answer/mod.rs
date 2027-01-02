@@ -110,50 +110,52 @@ pub enum Answer<T> {
     },
 }
 
-/// Why an answer is none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// An item that is no CBOR the answer admits.
-    #[error("item {item} of the answer is no CBOR it admits")]
-    Cbor {
-        /// The item, counted from nought.
-        item: u64,
-        /// What the reader of CBOR said.
-        #[source]
-        error: atomos_cbor::Error,
-    },
-    /// An item not of its place's shape.
-    #[error("item {item} of the answer is no {expected}")]
-    Shape {
-        /// The item, counted from nought.
-        item: u64,
-        /// What it should have been.
-        expected: &'static str,
-    },
-    /// More records than an answer may hold.
-    #[error("the answer says it holds {count} records, more than the {RECORDS} one may")]
-    Records {
-        /// How many it says.
-        count: u64,
-    },
-    /// Longer than an answer may be.
-    #[error("the answer is {length} bytes, more than the {MOST} one may be")]
-    Long {
-        /// How long it is.
-        length: usize,
-    },
-    /// Bytes after its last item.
-    #[error("the answer holds bytes after its last item, at byte {at}")]
-    Trailing {
-        /// Where they begin.
-        at: usize,
-    },
-    /// More values than an answer may hold, in its items so far.
-    #[error("item {item} of the answer holds more values than the {VALUES} an answer may")]
-    Values {
-        /// The item, counted from nought.
-        item: u64,
-    },
+atomos_error::error! {
+    /// Why an answer is none.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// An item that is no CBOR the answer admits.
+        #[error("item {item} of the answer is no CBOR it admits")]
+        Cbor {
+            /// The item, counted from nought.
+            item: u64,
+            /// What the reader of CBOR said.
+            #[source]
+            error: atomos_cbor::Error,
+        },
+        /// An item not of its place's shape.
+        #[error("item {item} of the answer is no {expected}")]
+        Shape {
+            /// The item, counted from nought.
+            item: u64,
+            /// What it should have been.
+            expected: &'static str,
+        },
+        /// More records than an answer may hold.
+        #[error("the answer says it holds {count} records, more than the {RECORDS} one may")]
+        Records {
+            /// How many it says.
+            count: u64,
+        },
+        /// Longer than an answer may be.
+        #[error("the answer is {length} bytes, more than the {MOST} one may be")]
+        Long {
+            /// How long it is.
+            length: usize,
+        },
+        /// Bytes after its last item.
+        #[error("the answer holds bytes after its last item, at byte {at}")]
+        Trailing {
+            /// Where they begin.
+            at: usize,
+        },
+        /// More values than an answer may hold, in its items so far.
+        #[error("item {item} of the answer holds more values than the {VALUES} an answer may")]
+        Values {
+            /// The item, counted from nought.
+            item: u64,
+        },
+    }
 }
 
 /// A kind of value an answer carries: how the reader writes it, as a head

@@ -15,7 +15,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 // What a release calls the atomos Manual's HTML and the atomos Desktop's
 // tree in the directory: the names the one build of the programs lays them
 // under, named once for it and for this program.
@@ -75,19 +75,22 @@ impl<'a> Directory<'a> {
                 if error.kind() == std::io::ErrorKind::NotFound
                     && path.symlink_metadata().is_err() =>
             {
-                anyhow::bail!("{}", not_in(&directory, name, &made));
+                return Err(Error::message(format!(
+                    "{}",
+                    not_in(&directory, name, &made)
+                )));
             }
             Err(error) => {
                 return Err(error).with_context(|| format!("cannot read {}", path.display()));
             }
         };
         if let Err(error) = atomos_elf::read(&binary) {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "{} is not usable: {}. It runs on the machine the image is for -- {}",
                 path.display(),
                 atomos_error::said(&error),
                 advice(&directory, &made)
-            );
+            )));
         }
         Ok(binary)
     }

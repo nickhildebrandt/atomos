@@ -37,33 +37,35 @@ use atomos_image::load_option::{self, LoadOption};
 use atomos_uefi_identifiers::{Name, Variable, Vendor};
 use atomos_uefi_variables::{Attributes, Value, Variables};
 
-/// Why the firmware's boot entries were not read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A variable could not be read or written.
-    #[error(transparent)]
-    Variables(#[from] atomos_uefi_variables::Error),
-    /// No number is free for another entry.
-    #[error("every boot entry from Boot0000 to BootFFFF is taken in {}", at.display())]
-    Taken {
-        /// Where efivarfs has the variables.
-        at: std::path::PathBuf,
-    },
-    /// atomos's entry does not fit a load option.
-    #[error("atomos's boot entry is longer than a load option holds")]
-    Long(#[source] load_option::Error),
-    /// The boot order is no list of entries.
-    #[error(
-        "the firmware's boot order in {} is no list of entries, and nothing of it was changed",
-        at.display()
-    )]
-    Order {
-        /// Where efivarfs has the variables.
-        at: std::path::PathBuf,
-        /// What the reader of a boot order said.
-        #[source]
-        source: boot_order::Error,
-    },
+atomos_error::error! {
+    /// Why the firmware's boot entries were not read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A variable could not be read or written.
+        #[error(transparent)]
+        Variables(#[from] atomos_uefi_variables::Error),
+        /// No number is free for another entry.
+        #[error("every boot entry from Boot0000 to BootFFFF is taken in {}", at.display())]
+        Taken {
+            /// Where efivarfs has the variables.
+            at: std::path::PathBuf,
+        },
+        /// atomos's entry does not fit a load option.
+        #[error("atomos's boot entry is longer than a load option holds")]
+        Long(#[source] load_option::Error),
+        /// The boot order is no list of entries.
+        #[error(
+            "the firmware's boot order in {} is no list of entries, and nothing of it was changed",
+            at.display()
+        )]
+        Order {
+            /// Where efivarfs has the variables.
+            at: std::path::PathBuf,
+            /// What the reader of a boot order said.
+            #[source]
+            source: boot_order::Error,
+        },
+    }
 }
 
 /// The firmware's boot entries in its variables, and what was written into

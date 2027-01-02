@@ -40,15 +40,17 @@ pub const LOCKED: &str = "Locked";
 /// The signal sent at each change of the lock.
 pub const CHANGED: &str = "Changed";
 
-/// Why a call is not one of the interface's.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The interface has no such method.
-    #[error("the interface {INTERFACE} has no method {0}")]
-    UnknownMethod(String),
-    /// The method was given arguments; it takes none.
-    #[error("{LOCKED} takes no arguments, not ({0})")]
-    InvalidArgs(String),
+atomos_error::error! {
+    /// Why a call is not one of the interface's.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The interface has no such method.
+        #[error("the interface {INTERFACE} has no method {0}")]
+        UnknownMethod(String),
+        /// The method was given arguments; it takes none.
+        #[error("{LOCKED} takes no arguments, not ({0})")]
+        InvalidArgs(String),
+    }
 }
 
 /// The answer to a call of `member` with `signature` while the session is

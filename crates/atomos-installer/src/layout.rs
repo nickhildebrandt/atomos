@@ -21,16 +21,18 @@ use atomos_image::disk;
 
 use crate::declared::Pool;
 
-/// Why a disk was not laid out.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An installed machine's disk does not hold what it is to (Q-070).
-    #[error("the disk")]
-    TooSmall(#[from] disk::TooSmall),
+atomos_error::error! {
+    /// Why a disk was not laid out.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An installed machine's disk does not hold what it is to (Q-070).
+        #[error("the disk")]
+        TooSmall(#[from] disk::TooSmall),
 
-    /// No randomness to draw a member's GUID from.
-    #[error("drawing the GUID of a member of a pool")]
-    Drawn(#[source] atomos_cryptography::random::Unavailable),
+        /// No randomness to draw a member's GUID from.
+        #[error("drawing the GUID of a member of a pool")]
+        Drawn(#[source] atomos_cryptography::random::Unavailable),
+    }
 }
 
 /// One disk of an installed machine (V4): its partition table, an ESP with

@@ -599,20 +599,22 @@ fn stored(file: &gio::File, bytes: &glib::Bytes) -> Result<(), Unstored> {
         .map_err(Unstored::Unwritten)
 }
 
-/// Why the stopwatches were not written: in atomos's own words, which the
-/// journal says whole -- never made an error of GLib's, whose text the
-/// journal withholds (CONTRIBUTING §12d).
-#[derive(Debug, thiserror::Error)]
-enum Unstored {
-    /// The file is none of the file system's.
-    #[error("the stopwatches' file has no path")]
-    Pathless,
-    /// Its directory could not be made, or the file not replaced.
-    #[error("the stopwatches' file could not be replaced")]
-    Unwritten(#[source] std::io::Error),
-    /// The worker thread that wrote it panicked.
-    #[error("the writer of the stopwatches panicked")]
-    Panicked,
+atomos_error::error! {
+    /// Why the stopwatches were not written: in atomos's own words, which the
+    /// journal says whole -- never made an error of GLib's, whose text the
+    /// journal withholds (CONTRIBUTING §12d).
+    #[derive(Debug)]
+    enum Unstored {
+        /// The file is none of the file system's.
+        #[error("the stopwatches' file has no path")]
+        Pathless,
+        /// Its directory could not be made, or the file not replaced.
+        #[error("the stopwatches' file could not be replaced")]
+        Unwritten(#[source] std::io::Error),
+        /// The worker thread that wrote it panicked.
+        #[error("the writer of the stopwatches panicked")]
+        Panicked,
+    }
 }
 
 /// What the worker thread that wrote the stopwatches returned; its panic

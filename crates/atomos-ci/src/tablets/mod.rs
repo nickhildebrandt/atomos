@@ -32,55 +32,57 @@ pub const RELEASE: &str = "libwacom.release";
 /// The archive as published, in [`DIRECTORY`].
 pub const ARCHIVE: &str = "libwacom.tar.xz";
 
-/// Why the release could not be taken in.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The directory the task was started in could not be read.
-    #[error("the working directory could not be read")]
-    Unplaced(#[source] std::io::Error),
-    /// The repository could not be found.
-    #[error(transparent)]
-    Repository(#[from] crate::repository::Error),
-    /// A file could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file could not be written.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of the record is not a release, its place and its SHA-256.
-    #[error("{RELEASE} holds a line that is not a release, its place and its SHA-256")]
-    Malformed(#[source] atomos_tsv::Refused),
-    /// The record names no release, or more than one.
-    #[error("{RELEASE} names {0} releases, and names one")]
-    Releases(usize),
-    /// The archive is not the one libwacom published.
-    #[error(
-        "{} is not the archive libwacom published: its SHA-256 is {found}, and {RELEASE} \
+atomos_error::error! {
+    /// Why the release could not be taken in.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The directory the task was started in could not be read.
+        #[error("the working directory could not be read")]
+        Unplaced(#[source] std::io::Error),
+        /// The repository could not be found.
+        #[error(transparent)]
+        Repository(#[from] crate::repository::Error),
+        /// A file could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file could not be written.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of the record is not a release, its place and its SHA-256.
+        #[error("{RELEASE} holds a line that is not a release, its place and its SHA-256")]
+        Malformed(#[source] atomos_tsv::Refused),
+        /// The record names no release, or more than one.
+        #[error("{RELEASE} names {0} releases, and names one")]
+        Releases(usize),
+        /// The archive is not the one libwacom published.
+        #[error(
+            "{} is not the archive libwacom published: its SHA-256 is {found}, and {RELEASE} \
          records {recorded}; fetch it again from {place}",
-        archive.display()
-    )]
-    Digest {
-        /// The archive.
-        archive: PathBuf,
-        /// Where libwacom publishes it.
-        place: String,
-        /// The published digest the record holds.
-        recorded: String,
-        /// The archive's.
-        found: String,
-    },
+            archive.display()
+        )]
+        Digest {
+            /// The archive.
+            archive: PathBuf,
+            /// Where libwacom publishes it.
+            place: String,
+            /// The published digest the record holds.
+            recorded: String,
+            /// The archive's.
+            found: String,
+        },
+    }
 }
 
 /// The record's one row.

@@ -83,7 +83,6 @@ atomos-uri = { workspace = true }
 # The local time a redo, an undo or a version restored puts a file in the
 # trash at.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The launcher's and the parent's refusals a thumbnail's client says,

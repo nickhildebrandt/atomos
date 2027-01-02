@@ -82,7 +82,6 @@ atomos-syscall-process = { workspace = true }
 # and authority, the key of its host's queue, and a redirect's scheme.
 atomos-uri = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Layers written as a registry serves them, gzip-compressed, by the one

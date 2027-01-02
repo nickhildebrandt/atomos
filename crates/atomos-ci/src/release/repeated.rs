@@ -81,88 +81,90 @@ const WITNESS_WITHIN: Duration = Duration::from_mins(30);
 /// The names the two lists of sums are kept under in the job's directory.
 pub const LISTS: [&str; 2] = ["first.SHA256SUMS", "second.SHA256SUMS"];
 
-/// Why the release programs could not be built twice and compared.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A build of the set failed, or its set, revision or paths could not
-    /// be read.
-    #[error("the {which} build")]
-    Built {
-        /// `first` or `second`.
-        which: &'static str,
-        /// Why.
-        #[source]
-        why: programs::Error,
-    },
-    /// No second checkout of the revision could be made.
-    #[error("no second checkout of this revision could be made: {said}")]
-    Unwitnessed {
-        /// What `ci/revision.py` said.
-        said: String,
-    },
-    /// A program could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] atomos_syscall_process::supervision::Error),
-    /// A program's SHA-256 could not be had: its file could not be read.
-    #[error("{} could not be read for its sum", path.display())]
-    Unsummed {
-        /// The program's file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file or directory of the job's could not be made.
-    #[error("{} could not be made", path.display())]
-    Unmade {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The second build, which agreed with the first, could not be removed.
-    #[error("{} could not be removed", path.display())]
-    Unremoved {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The list of the programs not asked could not be read.
-    #[error("{} could not be read", path.display())]
-    Unlisted {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of the list of the programs not asked is no row of its form,
-    /// a program and why ([`UNASKED_FORM`]).
-    #[error("{UNASKED} holds a line that is no row of its form")]
-    Misread(#[source] atomos_tsv::Refused),
-    /// A program the list leaves unasked that the release does not ship.
-    #[error(
-        "{program} is left unasked by {UNASKED}, and the release ships no program of that name: take it out"
-    )]
-    Unshipped {
-        /// It.
-        program: String,
-    },
-    /// What the release set is built from, or what the change touches,
-    /// could not be read.
-    #[error(
-        "what the change since the run's base reaches of the release set could not be said: {why}"
-    )]
-    Unreachable {
-        /// Why.
-        why: String,
-    },
-    /// The workspace's manifest names no version.
-    #[error("the workspace's Cargo.toml names no version of [workspace.package]")]
-    Unversioned,
+atomos_error::error! {
+    /// Why the release programs could not be built twice and compared.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A build of the set failed, or its set, revision or paths could not
+        /// be read.
+        #[error("the {which} build")]
+        Built {
+            /// `first` or `second`.
+            which: &'static str,
+            /// Why.
+            #[source]
+            why: programs::Error,
+        },
+        /// No second checkout of the revision could be made.
+        #[error("no second checkout of this revision could be made: {said}")]
+        Unwitnessed {
+            /// What `ci/revision.py` said.
+            said: String,
+        },
+        /// A program could not be started or waited for.
+        #[error(transparent)]
+        Program(#[from] atomos_syscall_process::supervision::Error),
+        /// A program's SHA-256 could not be had: its file could not be read.
+        #[error("{} could not be read for its sum", path.display())]
+        Unsummed {
+            /// The program's file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file or directory of the job's could not be made.
+        #[error("{} could not be made", path.display())]
+        Unmade {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The second build, which agreed with the first, could not be removed.
+        #[error("{} could not be removed", path.display())]
+        Unremoved {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The list of the programs not asked could not be read.
+        #[error("{} could not be read", path.display())]
+        Unlisted {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of the list of the programs not asked is no row of its form,
+        /// a program and why ([`UNASKED_FORM`]).
+        #[error("{UNASKED} holds a line that is no row of its form")]
+        Misread(#[source] atomos_tsv::Refused),
+        /// A program the list leaves unasked that the release does not ship.
+        #[error(
+            "{program} is left unasked by {UNASKED}, and the release ships no program of that name: take it out"
+        )]
+        Unshipped {
+            /// It.
+            program: String,
+        },
+        /// What the release set is built from, or what the change touches,
+        /// could not be read.
+        #[error(
+            "what the change since the run's base reaches of the release set could not be said: {why}"
+        )]
+        Unreachable {
+            /// Why.
+            why: String,
+        },
+        /// The workspace's manifest names no version.
+        #[error("the workspace's Cargo.toml names no version of [workspace.package]")]
+        Unversioned,
+    }
 }
 
 /// What reads the release set of a checkout.

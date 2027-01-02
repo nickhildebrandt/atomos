@@ -336,18 +336,20 @@ pub enum Change {
     Device(Direction, String),
 }
 
-/// Why a change cannot be asked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// No sound server is reached, or it has said nothing yet.
-    #[error("no sound server is reached")]
-    NoServer,
-    /// The direction has no default device.
-    #[error("there is no default device to change")]
-    NoDevice,
-    /// The entry named is none the server lists for the direction.
-    #[error("the sound server lists no device {0:?} to choose")]
-    Unknown(String),
+atomos_error::error! {
+    /// Why a change cannot be asked.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// No sound server is reached, or it has said nothing yet.
+        #[error("no sound server is reached")]
+        NoServer,
+        /// The direction has no default device.
+        #[error("there is no default device to change")]
+        NoDevice,
+        /// The entry named is none the server lists for the direction.
+        #[error("the sound server lists no device {0:?} to choose")]
+        Unknown(String),
+    }
 }
 
 /// The requests that make `change` of what the server said, `snapshot`:

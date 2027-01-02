@@ -146,15 +146,17 @@ impl Caller {
     }
 }
 
-/// Why a connection was ended.
-#[derive(Debug, thiserror::Error)]
-enum Ended {
-    /// It failed.
-    #[error(transparent)]
-    Connection(#[from] atomos_varlink::connection::Error),
-    /// Its peer sent a reply where calls are answered.
-    #[error("it sent a reply where calls are answered")]
-    Reply,
+atomos_error::error! {
+    /// Why a connection was ended.
+    #[derive(Debug)]
+    enum Ended {
+        /// It failed.
+        #[error(transparent)]
+        Connection(#[from] atomos_varlink::connection::Error),
+        /// Its peer sent a reply where calls are answered.
+        #[error("it sent a reply where calls are answered")]
+        Reply,
+    }
 }
 
 /// The interface's socket, in the serving core's loop, and its

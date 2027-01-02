@@ -228,80 +228,82 @@ pub const TSIG_SECRET: Floor = Floor {
               2026-12-13 holds to 256 bits at least, whoever made it (REQ-CRYPTO-166)",
 };
 
-/// Why a secret falls short of its floor: named by the vault's entry and the
-/// place that refers to it, never by the secret; a key a provider gave by
-/// its length too ([`Error::ShortKey`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer characters or bytes than the floor.
-    #[error(
-        "the vault's entry {entry:?}, which {place} refers to, is shorter than the {} {} {} \
-         needs: {}. Put a longer one in with `atomos vault set`, or have one made with \
-         `atomos vault set --generate`",
-        floor.least,
-        floor.measure,
-        floor.field,
-        floor.because
-    )]
-    Short {
-        /// The vault's entry.
-        entry: String,
-        /// Where its field refers to it.
-        place: String,
-        /// The floor it falls short of.
-        floor: Floor,
-    },
-    /// Fewer bytes than the floor, decoded from base64: a key a provider
-    /// gave, said with its length, never its value, and with what makes a
-    /// key that reaches the floor.
-    #[error(
-        "the vault's entry {entry:?}, which {place} refers to, is a key of {length} bytes, \
-         decoded from its base64, and {} needs at least {}: {}. Ask the DNS provider for a \
-         secret of at least {} bytes -- `tsig-keygen -a hmac-sha256` makes one that long -- and \
-         put its base64 in with `atomos vault set {entry}` in the project's directory",
-        floor.field,
-        floor.least,
-        floor.because,
-        floor.least
-    )]
-    ShortKey {
-        /// The vault's entry.
-        entry: String,
-        /// Where its field refers to it.
-        place: String,
-        /// How many bytes it decodes to.
-        length: usize,
-        /// The floor it falls short of.
-        floor: Floor,
-    },
-    /// Not base64, where the floor counts the bytes a key in base64
-    /// decodes to.
-    #[error(
-        "the vault's entry {entry:?}, which {place} refers to, is no key in base64, as \
-         `tsig-keygen` prints a secret, and {field} is one: put the DNS provider's secret in \
-         again with `atomos vault set {entry}` in the project's directory"
-    )]
-    NotBase64 {
-        /// The vault's entry.
-        entry: String,
-        /// Where its field refers to it.
-        place: String,
-        /// The field.
-        field: SecretField,
-    },
-    /// Not text, where the floor counts characters or text is asked for.
-    #[error(
-        "the vault's entry {entry:?}, which {place} refers to, is not text, and {field} is a \
-         passphrase: put it in again with `atomos vault set`"
-    )]
-    NotText {
-        /// The vault's entry.
-        entry: String,
-        /// Where its field refers to it.
-        place: String,
-        /// The field.
-        field: SecretField,
-    },
+atomos_error::error! {
+    /// Why a secret falls short of its floor: named by the vault's entry and the
+    /// place that refers to it, never by the secret; a key a provider gave by
+    /// its length too ([`Error::ShortKey`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer characters or bytes than the floor.
+        #[error(
+            "the vault's entry {entry:?}, which {place} refers to, is shorter than the {} {} {} \
+             needs: {}. Put a longer one in with `atomos vault set`, or have one made with \
+             `atomos vault set --generate`",
+            floor.least,
+            floor.measure,
+            floor.field,
+            floor.because
+        )]
+        Short {
+            /// The vault's entry.
+            entry: String,
+            /// Where its field refers to it.
+            place: String,
+            /// The floor it falls short of.
+            floor: Floor,
+        },
+        /// Fewer bytes than the floor, decoded from base64: a key a provider
+        /// gave, said with its length, never its value, and with what makes a
+        /// key that reaches the floor.
+        #[error(
+            "the vault's entry {entry:?}, which {place} refers to, is a key of {length} bytes, \
+             decoded from its base64, and {} needs at least {}: {}. Ask the DNS provider for a \
+             secret of at least {} bytes -- `tsig-keygen -a hmac-sha256` makes one that long -- and \
+             put its base64 in with `atomos vault set {entry}` in the project's directory",
+            floor.field,
+            floor.least,
+            floor.because,
+            floor.least
+        )]
+        ShortKey {
+            /// The vault's entry.
+            entry: String,
+            /// Where its field refers to it.
+            place: String,
+            /// How many bytes it decodes to.
+            length: usize,
+            /// The floor it falls short of.
+            floor: Floor,
+        },
+        /// Not base64, where the floor counts the bytes a key in base64
+        /// decodes to.
+        #[error(
+            "the vault's entry {entry:?}, which {place} refers to, is no key in base64, as \
+             `tsig-keygen` prints a secret, and {field} is one: put the DNS provider's secret in \
+             again with `atomos vault set {entry}` in the project's directory"
+        )]
+        NotBase64 {
+            /// The vault's entry.
+            entry: String,
+            /// Where its field refers to it.
+            place: String,
+            /// The field.
+            field: SecretField,
+        },
+        /// Not text, where the floor counts characters or text is asked for.
+        #[error(
+            "the vault's entry {entry:?}, which {place} refers to, is not text, and {field} is a \
+             passphrase: put it in again with `atomos vault set`"
+        )]
+        NotText {
+            /// The vault's entry.
+            entry: String,
+            /// Where its field refers to it.
+            place: String,
+            /// The field.
+            field: SecretField,
+        },
+    }
 }
 
 impl Floor {

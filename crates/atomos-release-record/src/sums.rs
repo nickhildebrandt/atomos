@@ -107,31 +107,33 @@ pub struct Sums {
     entries: Vec<Entry>,
 }
 
-/// Why bytes are not a list of sums.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Nothing in it.
-    #[error("it lists no artefact")]
-    Empty,
-    /// Its last line has no newline.
-    #[error("its last line is not ended by a newline")]
-    Unended,
-    /// A line not of the form.
-    #[error(
-        "line {line} is not a SHA-256 in lower-case hexadecimal, two spaces and an artefact's file name"
-    )]
-    Line {
-        /// The line's number, from 1.
-        line: usize,
-    },
-    /// A line out of the order of the names, or a name a second time.
-    #[error("line {line} names {name}, which is not after the line before it in byte order")]
-    Order {
-        /// The line's number, from 1.
-        line: usize,
-        /// The name.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why bytes are not a list of sums.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Nothing in it.
+        #[error("it lists no artefact")]
+        Empty,
+        /// Its last line has no newline.
+        #[error("its last line is not ended by a newline")]
+        Unended,
+        /// A line not of the form.
+        #[error(
+            "line {line} is not a SHA-256 in lower-case hexadecimal, two spaces and an artefact's file name"
+        )]
+        Line {
+            /// The line's number, from 1.
+            line: usize,
+        },
+        /// A line out of the order of the names, or a name a second time.
+        #[error("line {line} names {name}, which is not after the line before it in byte order")]
+        Order {
+            /// The line's number, from 1.
+            line: usize,
+            /// The name.
+            name: String,
+        },
+    }
 }
 
 impl Sums {

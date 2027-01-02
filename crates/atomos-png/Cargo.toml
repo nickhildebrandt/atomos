@@ -27,7 +27,7 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 atomos-archive-methods = { workspace = true }
 # A chunk's CRC-32, the one CRC of atomos (decision 0234).
 atomos-checksum = { workspace = true }
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

@@ -357,31 +357,33 @@ pub fn said_in(
     }
 }
 
-/// Why a landing could not be judged: it does not land.
-#[derive(Debug, thiserror::Error)]
-enum Unjudged {
-    /// Git could not be asked, or refused.
-    #[error("Git could not be asked")]
-    Git(#[from] repository::Error),
-    /// A commit the repository does not hold.
-    #[error("{0} names no commit of the repository")]
-    NoCommit(String),
-    /// The candidate is not laid on what it lands onto.
-    #[error("{candidate} does not lie on {onto}: a landing is laid on the commit it lands onto")]
-    NotOn {
-        /// The landing's last commit.
-        candidate: String,
-        /// What it lands onto.
-        onto: String,
-    },
-    /// The known reds' list of a commit does not read.
-    #[error("{list} of {commit} does not read: {wrong}", list = quarantine::LIST)]
-    Unread {
-        /// The commit whose list it is.
-        commit: String,
-        /// Each line that does not read, and why.
-        wrong: String,
-    },
+atomos_error::error! {
+    /// Why a landing could not be judged: it does not land.
+    #[derive(Debug)]
+    enum Unjudged {
+        /// Git could not be asked, or refused.
+        #[error("Git could not be asked")]
+        Git(#[from] repository::Error),
+        /// A commit the repository does not hold.
+        #[error("{0} names no commit of the repository")]
+        NoCommit(String),
+        /// The candidate is not laid on what it lands onto.
+        #[error("{candidate} does not lie on {onto}: a landing is laid on the commit it lands onto")]
+        NotOn {
+            /// The landing's last commit.
+            candidate: String,
+            /// What it lands onto.
+            onto: String,
+        },
+        /// The known reds' list of a commit does not read.
+        #[error("{list} of {commit} does not read: {wrong}", list = quarantine::LIST)]
+        Unread {
+            /// The commit whose list it is.
+            commit: String,
+            /// Each line that does not read, and why.
+            wrong: String,
+        },
+    }
 }
 
 /// A judgement said, and whether a row holds the landing.

@@ -68,7 +68,6 @@ atomos-syscall-process = { workspace = true }
 atomos-tpm = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A quote the signer answered read and its signature verified by the one

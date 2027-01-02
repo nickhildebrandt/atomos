@@ -36,36 +36,39 @@ pub const ANSWERED_FIRST_WITHIN: Duration = Duration::from_secs(10);
 /// an hour while the clock is synchronised, and written once a day.
 pub const VOUCHED_WITHIN: Duration = Duration::from_secs(10);
 
-/// Why the steerer did not do what it was asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The steerer's socket could not be reached.
-    #[error("the steerer's socket could not be reached")]
-    Unreached(#[source] Errno),
-    /// The request could not be sent: it was not made.
-    #[error("the request could not be sent to the steerer")]
-    Unsent(#[source] Errno),
-    /// The request was sent and no answer could be read.
-    #[error("the steerer's connection failed")]
-    Lost(#[source] Errno),
-    /// No answer within [`ANSWERED_WITHIN`], or [`ANSWERED_FIRST_WITHIN`]
-    /// for a connection's first request.
-    #[error("the steerer did not answer in time")]
-    Silent,
-    /// The steerer closed the connection.
-    #[error("the steerer closed the connection")]
-    Closed,
-    /// What came back is no reply.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
-    /// The steerer refused.
-    #[error("the steerer refused {request}")]
-    Refused {
-        /// What was asked.
-        request: Request,
-        /// Why it was refused.
-        source: Refusal,
-    },
+atomos_error::error! {
+    /// Why the steerer did not do what it was asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The steerer's socket could not be reached.
+        #[error("the steerer's socket could not be reached")]
+        Unreached(#[source] Errno),
+        /// The request could not be sent: it was not made.
+        #[error("the request could not be sent to the steerer")]
+        Unsent(#[source] Errno),
+        /// The request was sent and no answer could be read.
+        #[error("the steerer's connection failed")]
+        Lost(#[source] Errno),
+        /// No answer within [`ANSWERED_WITHIN`], or [`ANSWERED_FIRST_WITHIN`]
+        /// for a connection's first request.
+        #[error("the steerer did not answer in time")]
+        Silent,
+        /// The steerer closed the connection.
+        #[error("the steerer closed the connection")]
+        Closed,
+        /// What came back is no reply.
+        #[error(transparent)]
+        Malformed(#[from] Malformed),
+        /// The steerer refused.
+        #[error("the steerer refused {request}")]
+        Refused {
+            /// What was asked.
+            request: Request,
+            /// Why it was refused.
+            #[source]
+            source: Refusal,
+        },
+    }
 }
 
 impl Error {

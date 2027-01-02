@@ -116,36 +116,38 @@ impl Settings {
     }
 }
 
-/// What is wrong with the file: the line, or the setting that is missing.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A file that is no file of settings, or says too much or too little.
-    #[error("{FILE}")]
-    Lines(#[from] atomos_setting_lines::Error),
-    /// A protocol there is none of.
-    #[error("{FILE}, line {line}: {protocol:?} is no protocol")]
-    Protocol {
-        /// The line, counted from one.
-        line: usize,
-        /// What it says.
-        protocol: String,
-    },
-    /// `every` that is not a number.
-    #[error("{FILE}, line {line}: every is a number of seconds")]
-    Every {
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// An interface that is no interface's name.
-    #[error("{FILE}, line {line}: the interface {name:?}: {refused}")]
-    Interface {
-        /// The line, counted from one.
-        line: usize,
-        /// The name, as the line says it.
-        name: String,
-        /// Why the name is none.
-        refused: atomos_interface_name::Error,
-    },
+atomos_error::error! {
+    /// What is wrong with the file: the line, or the setting that is missing.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A file that is no file of settings, or says too much or too little.
+        #[error("{FILE}")]
+        Lines(#[from] atomos_setting_lines::Error),
+        /// A protocol there is none of.
+        #[error("{FILE}, line {line}: {protocol:?} is no protocol")]
+        Protocol {
+            /// The line, counted from one.
+            line: usize,
+            /// What it says.
+            protocol: String,
+        },
+        /// `every` that is not a number.
+        #[error("{FILE}, line {line}: every is a number of seconds")]
+        Every {
+            /// The line, counted from one.
+            line: usize,
+        },
+        /// An interface that is no interface's name.
+        #[error("{FILE}, line {line}: the interface {name:?}: {refused}")]
+        Interface {
+            /// The line, counted from one.
+            line: usize,
+            /// The name, as the line says it.
+            name: String,
+            /// Why the name is none.
+            refused: atomos_interface_name::Error,
+        },
+    }
 }
 
 /// The file, read.
@@ -203,19 +205,21 @@ pub fn read(input: &[u8]) -> Result<Settings, Error> {
     })
 }
 
-/// What the writer refuses: settings [`read`] would read as other settings.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A value no line holds.
-    #[error(transparent)]
-    Line(#[from] atomos_setting_lines::Unwritable),
-    /// An interval of a fraction of a second, which `every` cannot say: it
-    /// is a whole number of seconds.
-    #[error("every {every:?} is no whole number of seconds")]
-    Every {
-        /// The interval.
-        every: Duration,
-    },
+atomos_error::error! {
+    /// What the writer refuses: settings [`read`] would read as other settings.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A value no line holds.
+        #[error(transparent)]
+        Line(#[from] atomos_setting_lines::Unwritable),
+        /// An interval of a fraction of a second, which `every` cannot say: it
+        /// is a whole number of seconds.
+        #[error("every {every:?} is no whole number of seconds")]
+        Every {
+            /// The interval.
+            every: Duration,
+        },
+    }
 }
 
 impl Settings {

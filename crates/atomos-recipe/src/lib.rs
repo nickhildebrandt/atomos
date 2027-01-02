@@ -307,146 +307,148 @@ struct RawRecipe {
     outputs: Outputs,
 }
 
-/// Why a recipe as written contradicts itself.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Contradiction {
-    /// A recipe of the kernel's own build -- the kernel, its headers -- that
-    /// changes the profile, which reaches nothing of it.
-    #[error(
-        "the kernel is built by its own configuration and Makefile: a departure or a \
+atomos_error::error! {
+    /// Why a recipe as written contradicts itself.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Contradiction {
+        /// A recipe of the kernel's own build -- the kernel, its headers -- that
+        /// changes the profile, which reaches nothing of it.
+        #[error(
+            "the kernel is built by its own configuration and Makefile: a departure or a \
          constraint of the profile reaches no compile line of it"
-    )]
-    KernelProfile,
-    /// A GN build's recipe that changes the profile, which reaches nothing
-    /// of it: GN takes its compiler and flags from its build files.
-    #[error(
-        "a gn build takes its compiler and every flag from its build files and its arguments: \
+        )]
+        KernelProfile,
+        /// A GN build's recipe that changes the profile, which reaches nothing
+        /// of it: GN takes its compiler and flags from its build files.
+        #[error(
+            "a gn build takes its compiler and every flag from its build files and its arguments: \
          a departure or a constraint of the profile reaches no compile line of it; a measured \
          departure is a switch of its own"
-    )]
-    GnProfile,
-    /// A change of the profile that does not fit it.
-    #[error(transparent)]
-    Profile(#[from] profile::Unfit),
-    /// No tuning row: neither why its release stands nor a departure.
-    #[error(
-        "every recipe has its tuning row (M24.55): kept, with why its project's release \
+        )]
+        GnProfile,
+        /// A change of the profile that does not fit it.
+        #[error(transparent)]
+        Profile(#[from] profile::Unfit),
+        /// No tuning row: neither why its release stands nor a departure.
+        #[error(
+            "every recipe has its tuning row (M24.55): kept, with why its project's release \
          configuration stands without a departure, or its departures, each with its measurement"
-    )]
-    Untuned,
-    /// A tuning row that says the release stands, beside a departure.
-    #[error(
-        "kept says the project's release configuration stands without a departure, and the \
+        )]
+        Untuned,
+        /// A tuning row that says the release stands, beside a departure.
+        #[error(
+            "kept says the project's release configuration stands without a departure, and the \
          recipe departs from it: its departures are its tuning row"
-    )]
-    KeptBesideDeparture,
-    /// No release flags where the build system has no option for its
-    /// release.
-    #[error(
-        "a {0} build names the flags its project's configuration sets for its release, with \
+        )]
+        KeptBesideDeparture,
+        /// No release flags where the build system has no option for its
+        /// release.
+        #[error(
+            "a {0} build names the flags its project's configuration sets for its release, with \
          where: that configuration sets them only where the environment names none, and the \
          line's CFLAGS replace them"
-    )]
-    ReleaseFlagsUnnamed(&'static str),
-    /// Release flags where the build system asks its release by its own
-    /// option, builds by its own profile, or takes no flag of the profile.
-    #[error(
-        "a {0} build names no release flags: its build system is asked for its release by its \
+        )]
+        ReleaseFlagsUnnamed(&'static str),
+        /// Release flags where the build system asks its release by its own
+        /// option, builds by its own profile, or takes no flag of the profile.
+        #[error(
+            "a {0} build names no release flags: its build system is asked for its release by its \
          own option or profile, or is built by its own configuration"
-    )]
-    ReleaseFlagsNamed(&'static str),
-    /// An optimisation level added where the build system's own option sets
-    /// it: why the option is the one way, said for the kind.
-    #[error(
-        "{1}: a {0} build's optimisation is its build system's option -- {2}: depart by that \
+        )]
+        ReleaseFlagsNamed(&'static str),
+        /// An optimisation level added where the build system's own option sets
+        /// it: why the option is the one way, said for the kind.
+        #[error(
+            "{1}: a {0} build's optimisation is its build system's option -- {2}: depart by that \
          option, a switch whose reason is the measurement"
-    )]
-    LevelBesideOption(&'static str, profile::Setting, &'static str),
-    /// A directory of a build that installs nothing itself -- cargo's or
-    /// Go's -- which no install would lay.
-    #[error(
-        "{0}: cargo and go install nothing themselves, so no directory of their build is \
+        )]
+        LevelBesideOption(&'static str, profile::Setting, &'static str),
+        /// A directory of a build that installs nothing itself -- cargo's or
+        /// Go's -- which no install would lay.
+        #[error(
+            "{0}: cargo and go install nothing themselves, so no directory of their build is \
          installed whole: each file is declared with where the build leaves it"
-    )]
-    UninstalledDirectory(String),
-    /// A file of a build that installs nothing itself -- cargo's, Go's or
-    /// GN's -- without its `from`.
-    #[error(
-        "{0}: a file says where the build leaves it (from) where cargo, go or gn builds, which \
+        )]
+        UninstalledDirectory(String),
+        /// A file of a build that installs nothing itself -- cargo's, Go's or
+        /// GN's -- without its `from`.
+        #[error(
+            "{0}: a file says where the build leaves it (from) where cargo, go or gn builds, which \
          install nothing themselves"
-    )]
-    Unplaced(String),
-    /// A file of the release that a build which installs itself does not
-    /// install, laid without its reason.
-    #[error(
-        "{0}: a file of the release the build does not install says why it is laid (reason), \
+        )]
+        Unplaced(String),
+        /// A file of the release that a build which installs itself does not
+        /// install, laid without its reason.
+        #[error(
+            "{0}: a file of the release the build does not install says why it is laid (reason), \
          as a switch says why it is set"
-    )]
-    UnreasonedFrom(String),
-    /// A reason on a file a build that installs nothing itself leaves,
-    /// which is what the build makes, not an addition to it.
-    #[error(
-        "{0}: a file cargo, go or gn leaves is what the build makes and says no reason: only a \
+        )]
+        UnreasonedFrom(String),
+        /// A reason on a file a build that installs nothing itself leaves,
+        /// which is what the build makes, not an addition to it.
+        #[error(
+            "{0}: a file cargo, go or gn leaves is what the build makes and says no reason: only a \
          file of the release that a build which installs itself does not install says why it \
          is laid"
-    )]
-    ReasonedBuilt(String),
-    /// A file's `from` that leaves the release's directory.
-    #[error(
-        "{0}: a file is taken from within the release's directory: its from is relative and \
+        )]
+        ReasonedBuilt(String),
+        /// A file's `from` that leaves the release's directory.
+        #[error(
+            "{0}: a file is taken from within the release's directory: its from is relative and \
          climbs no higher than that directory"
-    )]
-    FromOutsideSource(String),
-    /// No output at all.
-    #[error("a recipe makes something: its runtime and its development outputs are both empty")]
-    NothingMade,
-    /// An input that is the recipe itself.
-    #[error("{0} is its own input: a recipe is built from what was built before it")]
-    OwnInput(String),
-    /// A switch whose value, taken from the release, cannot be given: a
-    /// part of it the recipe does not say.
-    #[error(transparent)]
-    Derivation(#[from] system::Unbuildable),
-    /// A release's file without its tag's tree, or a tag's own archive with
-    /// one.
-    #[error(
-        "{}",
-        if *file {
-            "a source that is a release's file names its tag's tree (tag_tree), which the file \
+        )]
+        FromOutsideSource(String),
+        /// No output at all.
+        #[error("a recipe makes something: its runtime and its development outputs are both empty")]
+        NothingMade,
+        /// An input that is the recipe itself.
+        #[error("{0} is its own input: a recipe is built from what was built before it")]
+        OwnInput(String),
+        /// A switch whose value, taken from the release, cannot be given: a
+        /// part of it the recipe does not say.
+        #[error(transparent)]
+        Derivation(#[from] system::Unbuildable),
+        /// A release's file without its tag's tree, or a tag's own archive with
+        /// one.
+        #[error(
+            "{}",
+            if *file {
+                "a source that is a release's file names its tag's tree (tag_tree), which the file \
              is held to"
-        } else {
-            "a source that is its tag's own archive -- a signed tag, a branch's commit -- is \
+            } else {
+                "a source that is its tag's own archive -- a signed tag, a branch's commit -- is \
              its tree, and names no tag_tree"
-        }
-    )]
-    TagTree {
-        /// Whether the source is a release's file.
-        file: bool,
-    },
-    /// A file regenerated where the build regenerates nothing.
-    #[error(
-        "{0}: a file is regenerated by a build that makes its build files anew before it builds \
+            }
+        )]
+        TagTree {
+            /// Whether the source is a release's file.
+            file: bool,
+        },
+        /// A file regenerated where the build regenerates nothing.
+        #[error(
+            "{0}: a file is regenerated by a build that makes its build files anew before it builds \
          -- an autotools build's bootstrap -- and by no other"
-    )]
-    Unregenerated(String),
-    /// A file regenerated that the bootstrap writes empty.
-    #[error(
-        "{0}: a file is regenerated where the release has it, and written empty by the \
+        )]
+        Unregenerated(String),
+        /// A file regenerated that the bootstrap writes empty.
+        #[error(
+            "{0}: a file is regenerated where the release has it, and written empty by the \
          bootstrap where the release has none: not both"
-    )]
-    RegeneratedEmpty(String),
-    /// A switch whose value names the place of an input the recipe does
-    /// not declare as `run`, the one way an input is laid there.
-    #[error(
-        "{switch}: its value names {place}, the place of an input the recipe does not \
+        )]
+        RegeneratedEmpty(String),
+        /// A switch whose value names the place of an input the recipe does
+        /// not declare as `run`, the one way an input is laid there.
+        #[error(
+            "{switch}: its value names {place}, the place of an input the recipe does not \
          declare as `run`: only a declared `run` input is laid there"
-    )]
-    UndeclaredPlace {
-        /// The switch, as spelled.
-        switch: String,
-        /// The place it names, `/inputs/<recipe>`.
-        place: String,
-    },
+        )]
+        UndeclaredPlace {
+            /// The switch, as spelled.
+            switch: String,
+            /// The place it names, `/inputs/<recipe>`.
+            place: String,
+        },
+    }
 }
 
 impl TryFrom<RawRecipe> for Recipe {
@@ -661,82 +663,84 @@ fn within(from: &str, depth: usize) -> bool {
     true
 }
 
-/// Why a recipe is refused: where, and what it is not.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// Its text is not a recipe, or not a finished release.
-    #[error("{name}: the recipe is refused")]
-    Read {
-        /// The recipe's file.
-        name: String,
-        /// What the reader says, at its line and column.
-        #[source]
-        cause: Box<atomos_yaml::Error>,
-    },
-    /// It names itself otherwise than its file is named.
-    #[error("{name}: the recipe names itself {said}, and its file is {name}.yaml")]
-    Misnamed {
-        /// The recipe's file.
-        name: String,
-        /// The name it says.
-        said: String,
-    },
-    /// A recipe whose build names a component list it is not read with.
-    #[error("{name}: its build names the component list {list}, which it is not read with")]
-    Unlisted {
-        /// The recipe's file.
-        name: String,
-        /// The list.
-        list: String,
-    },
-    /// A component list of the line that is no list.
-    #[error(transparent)]
-    ComponentList(#[from] components::Refused),
-    /// A recipe whose components its list does not hold.
-    #[error("{name}: its components are refused")]
-    Components {
-        /// The recipe's file.
-        name: String,
-        /// Why.
-        #[source]
-        cause: system::Unbuildable,
-    },
-    /// The toolchain names what the line's recipes cannot build.
-    #[error("toolchain: the toolchain is refused")]
-    Toolchain(#[source] toolchain::Unplanned),
-    /// An input that is no recipe of the line: the edge from the recipe
-    /// to it, as the one dependency model's engine refuses it.
-    #[error("an input is no recipe of the line")]
-    Unlined(#[source] atomos_graph::Error<String>),
-    /// The line's inputs make a cycle: a recipe built, through its inputs,
-    /// from itself -- each cycle by its way round, edge by edge.
-    #[error("the line's inputs cannot be built each after its own: {}", .0.join("; "))]
-    Cyclic(Vec<String>),
-    /// A fragment of a kernel recipe's configuration is not the one the
-    /// line carries under its file's name: its name is no file's of the
-    /// line's configurations, or the file carried there has another
-    /// SHA-256 than the recipe's.
-    #[error("{name}: the fragment {file} {why}")]
-    Fragment {
-        /// The recipe's file.
-        name: String,
-        /// The fragment's file, as the recipe names it.
-        file: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// A fragment of a kernel recipe's configuration that cannot be read
-    /// from the line's data.
-    #[error("{name}: the fragment {file} cannot be read from the line's data")]
-    FragmentUnread {
-        /// The recipe's file.
-        name: String,
-        /// The fragment's file, as the recipe names it.
-        file: String,
-        /// Why.
-        #[source]
-        error: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a recipe is refused: where, and what it is not.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// Its text is not a recipe, or not a finished release.
+        #[error("{name}: the recipe is refused")]
+        Read {
+            /// The recipe's file.
+            name: String,
+            /// What the reader says, at its line and column.
+            #[source]
+            cause: Box<atomos_yaml::Error>,
+        },
+        /// It names itself otherwise than its file is named.
+        #[error("{name}: the recipe names itself {said}, and its file is {name}.yaml")]
+        Misnamed {
+            /// The recipe's file.
+            name: String,
+            /// The name it says.
+            said: String,
+        },
+        /// A recipe whose build names a component list it is not read with.
+        #[error("{name}: its build names the component list {list}, which it is not read with")]
+        Unlisted {
+            /// The recipe's file.
+            name: String,
+            /// The list.
+            list: String,
+        },
+        /// A component list of the line that is no list.
+        #[error(transparent)]
+        ComponentList(#[from] components::Refused),
+        /// A recipe whose components its list does not hold.
+        #[error("{name}: its components are refused")]
+        Components {
+            /// The recipe's file.
+            name: String,
+            /// Why.
+            #[source]
+            cause: system::Unbuildable,
+        },
+        /// The toolchain names what the line's recipes cannot build.
+        #[error("toolchain: the toolchain is refused")]
+        Toolchain(#[source] toolchain::Unplanned),
+        /// An input that is no recipe of the line: the edge from the recipe
+        /// to it, as the one dependency model's engine refuses it.
+        #[error("an input is no recipe of the line")]
+        Unlined(#[source] atomos_graph::Error<String>),
+        /// The line's inputs make a cycle: a recipe built, through its inputs,
+        /// from itself -- each cycle by its way round, edge by edge.
+        #[error("the line's inputs cannot be built each after its own: {}", .0.join("; "))]
+        Cyclic(Vec<String>),
+        /// A fragment of a kernel recipe's configuration is not the one the
+        /// line carries under its file's name: its name is no file's of the
+        /// line's configurations, or the file carried there has another
+        /// SHA-256 than the recipe's.
+        #[error("{name}: the fragment {file} {why}")]
+        Fragment {
+            /// The recipe's file.
+            name: String,
+            /// The fragment's file, as the recipe names it.
+            file: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// A fragment of a kernel recipe's configuration that cannot be read
+        /// from the line's data.
+        #[error("{name}: the fragment {file} cannot be read from the line's data")]
+        FragmentUnread {
+            /// The recipe's file.
+            name: String,
+            /// The fragment's file, as the recipe names it.
+            file: String,
+            /// Why.
+            #[source]
+            error: std::io::Error,
+        },
+    }
 }
 
 /// The recipe `text`, from the file named `name`: one whose build names no

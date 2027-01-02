@@ -22,14 +22,12 @@ atomos-config = { workspace = true }
 # The project's one name rule, DNS's label (`name::is_name`, decision
 # 0271): a device's and a role's name are held to it.
 atomos-dns = { workspace = true }
+atomos-error = { workspace = true }
 # An identifier written as RFC 9562 writes a UUID: its bytes in hexadecimal
 # by the one writer of hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# What a test says of an error, whole (section 5d rule 39).
-atomos-error = { workspace = true }
 # The tier's case count for every property test (section 5d rule 34).
 atomos-testkit = { workspace = true }
 # Random sequences of acts that leave no reference dangling, no name of a

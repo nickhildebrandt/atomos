@@ -103,47 +103,51 @@ pub struct Function {
     pub mapping: Mapping,
 }
 
-/// Why a program's coverage mapping could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The program could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// It.
-        path: std::path::PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The one reader of ELF had no answer of it: it could not be read
-    /// where the reader asked, is no program the reader reads, or its notes
-    /// or its mapping section cannot be read -- compressed, which rustc
-    /// never makes it, among them.
-    #[error("{} could not be read as a program by the one reader of ELF", path.display())]
-    Elf {
-        /// It.
-        path: std::path::PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_elf::Unanswered,
-    },
-    /// Its mapping is malformed.
-    #[error("{}'s __llvm_covfun section is malformed", path.display())]
-    Malformed {
-        /// It.
-        path: std::path::PathBuf,
-        /// Where.
-        #[source]
-        source: Malformed,
-    },
+atomos_error::error! {
+    /// Why a program's coverage mapping could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The program could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// It.
+            path: std::path::PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The one reader of ELF had no answer of it: it could not be read
+        /// where the reader asked, is no program the reader reads, or its notes
+        /// or its mapping section cannot be read -- compressed, which rustc
+        /// never makes it, among them.
+        #[error("{} could not be read as a program by the one reader of ELF", path.display())]
+        Elf {
+            /// It.
+            path: std::path::PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_elf::Unanswered,
+        },
+        /// Its mapping is malformed.
+        #[error("{}'s __llvm_covfun section is malformed", path.display())]
+        Malformed {
+            /// It.
+            path: std::path::PathBuf,
+            /// Where.
+            #[source]
+            source: Malformed,
+        },
+    }
 }
 
-/// Where a `__llvm_covfun` section is not what LLVM's reader reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a record or its mapping is malformed at byte {at}")]
-pub struct Malformed {
-    /// The byte, from the section's start: the record's, or its mapping's.
-    pub at: usize,
+atomos_error::error! {
+    /// Where a `__llvm_covfun` section is not what LLVM's reader reads.
+    #[error("a record or its mapping is malformed at byte {at}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The byte, from the section's start: the record's, or its mapping's.
+        pub at: usize,
+    }
 }
 
 /// The little-endian number of `N` bytes at `at` in `bytes`.

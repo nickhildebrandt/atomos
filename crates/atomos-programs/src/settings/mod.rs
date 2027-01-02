@@ -80,86 +80,88 @@ fn declared_in(table: &[Declared], program: &Program) -> &'static [Definition] {
         .map_or(&[], |declared| declared.settings)
 }
 
-/// What is wrong with a table of declarations.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A program's settings are declared twice.
-    #[error("{program}'s settings are declared twice")]
-    ProgramTwice {
-        /// The program.
-        program: &'static str,
-    },
-    /// A setting's name is declared twice by one program.
-    #[error("{program} declares {setting} twice")]
-    SettingTwice {
-        /// The program.
-        program: &'static str,
-        /// The setting.
-        setting: &'static str,
-    },
-    /// A declaration is unsound.
-    #[error("{program}'s {setting}: {unsound}")]
-    Unsound {
-        /// The program.
-        program: &'static str,
-        /// The setting.
-        setting: &'static str,
-        /// What is wrong.
-        unsound: Unsound,
-    },
-    /// An app is said to run outside every person's session.
-    #[error("{program} is an app: it runs in a person's session")]
-    AppOutside {
-        /// The program.
-        program: &'static str,
-    },
-    /// A program declares settings and its manifest does not say where it
-    /// runs.
-    #[error("{program} declares settings: its manifest says its `session`, persons or outside")]
-    SessionUnsaid {
-        /// The program.
-        program: &'static str,
-    },
-    /// A person's setting of a program that runs outside every person's
-    /// session.
-    #[error("{program} runs outside every person's session: {setting} is no person's to set")]
-    PersonOutside {
-        /// The program.
-        program: &'static str,
-        /// The setting.
-        setting: &'static str,
-    },
-    /// A machine's setting that is not on the closed list, or is there with
-    /// another bound or decision.
-    #[error("{program}'s {setting} is no machine's setting the owner admits")]
-    MachineNotAdmitted {
-        /// The program.
-        program: &'static str,
-        /// The setting.
-        setting: &'static str,
-    },
-    /// A source names a measurement that is not in `docs/measurements`.
-    #[error(
-        "{program}'s {setting} cites measurement {number}, which docs/measurements does not hold"
-    )]
-    UnknownMeasurement {
-        /// The program.
-        program: &'static str,
-        /// The setting.
-        setting: &'static str,
-        /// The measurement's number.
-        number: u16,
-    },
-    /// A source names a decision that is not in `docs/decisions`.
-    #[error("{program}'s {setting} cites decision {number}, which docs/decisions does not hold")]
-    UnknownDecision {
-        /// The program.
-        program: &'static str,
-        /// The setting.
-        setting: &'static str,
-        /// The decision's number.
-        number: u16,
-    },
+atomos_error::error! {
+    /// What is wrong with a table of declarations.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A program's settings are declared twice.
+        #[error("{program}'s settings are declared twice")]
+        ProgramTwice {
+            /// The program.
+            program: &'static str,
+        },
+        /// A setting's name is declared twice by one program.
+        #[error("{program} declares {setting} twice")]
+        SettingTwice {
+            /// The program.
+            program: &'static str,
+            /// The setting.
+            setting: &'static str,
+        },
+        /// A declaration is unsound.
+        #[error("{program}'s {setting}: {unsound}")]
+        Unsound {
+            /// The program.
+            program: &'static str,
+            /// The setting.
+            setting: &'static str,
+            /// What is wrong.
+            unsound: Unsound,
+        },
+        /// An app is said to run outside every person's session.
+        #[error("{program} is an app: it runs in a person's session")]
+        AppOutside {
+            /// The program.
+            program: &'static str,
+        },
+        /// A program declares settings and its manifest does not say where it
+        /// runs.
+        #[error("{program} declares settings: its manifest says its `session`, persons or outside")]
+        SessionUnsaid {
+            /// The program.
+            program: &'static str,
+        },
+        /// A person's setting of a program that runs outside every person's
+        /// session.
+        #[error("{program} runs outside every person's session: {setting} is no person's to set")]
+        PersonOutside {
+            /// The program.
+            program: &'static str,
+            /// The setting.
+            setting: &'static str,
+        },
+        /// A machine's setting that is not on the closed list, or is there with
+        /// another bound or decision.
+        #[error("{program}'s {setting} is no machine's setting the owner admits")]
+        MachineNotAdmitted {
+            /// The program.
+            program: &'static str,
+            /// The setting.
+            setting: &'static str,
+        },
+        /// A source names a measurement that is not in `docs/measurements`.
+        #[error(
+            "{program}'s {setting} cites measurement {number}, which docs/measurements does not hold"
+        )]
+        UnknownMeasurement {
+            /// The program.
+            program: &'static str,
+            /// The setting.
+            setting: &'static str,
+            /// The measurement's number.
+            number: u16,
+        },
+        /// A source names a decision that is not in `docs/decisions`.
+        #[error("{program}'s {setting} cites decision {number}, which docs/decisions does not hold")]
+        UnknownDecision {
+            /// The program.
+            program: &'static str,
+            /// The setting.
+            setting: &'static str,
+            /// The decision's number.
+            number: u16,
+        },
+    }
 }
 
 /// Everything wrong with `declared`, held to the closed list `admitted`,

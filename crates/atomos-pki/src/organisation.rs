@@ -45,65 +45,67 @@ const CERTIFICATE: &str = "CERTIFICATE";
 /// What a PEM block's opening line begins with (RFC 7468, 2).
 const BEGIN: &str = "-----BEGIN ";
 
-/// Why a text is no authority a project's machines trust.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// It holds a private key: what signs in the authority's name, which is
-    /// never given to a machine that trusts it.
-    #[error(
-        "it holds a private key ({label}): an authority is trusted by its certificate alone, and \
-         its key stays with the organisation; take the key out and keep it secret"
-    )]
-    PrivateKey {
-        /// The block's label, as written.
-        label: String,
-    },
-    /// It holds a block that is no certificate.
-    #[error("it holds a {label} block, and an authority is given as one certificate alone")]
-    Other {
-        /// The block's label, as written.
-        label: String,
-    },
-    /// It holds no certificate, or more than one.
-    #[error(
-        "it holds {found} certificates, and an authority is given as one; give each its own entry"
-    )]
-    NotOne {
-        /// How many it holds.
-        found: usize,
-    },
-    /// OpenSSL could not read it as a certificate, or it carries its
-    /// `nameConstraints` more than once, which RFC 5280 (4.2) forbids.
-    #[error("it is no certificate OpenSSL can read: {0}")]
-    Unread(atomos_cryptography::Refused),
-    /// The certificate is no authority's, or its key may sign none.
-    #[error(
-        "{name} is not a certificate authority: its basicConstraints do not say it may sign \
-         certificates (RFC 5280, 4.2.1.9), or its keyUsage leaves keyCertSign out (4.2.1.3)"
-    )]
-    NotAuthority {
-        /// Its name, as [`Authority::name`] says it.
-        name: String,
-    },
-    /// Its days are over.
-    #[error("{name} expired on {ended}, and nothing it signed is valid any more")]
-    Expired {
-        /// Its name.
-        name: String,
-        /// When it ended, as a certificate writes it.
-        ended: String,
-    },
-    /// Its key is weaker than the policy allows.
-    #[error(
-        "{name}'s key has {bits} bits of security, and an authority's has {STRENGTH} at the \
-         least (NIST SP 800-57): RSA of 3072 bits, or a curve of 256"
-    )]
-    Weak {
-        /// Its name.
-        name: String,
-        /// Its bits of security.
-        bits: u32,
-    },
+atomos_error::error! {
+    /// Why a text is no authority a project's machines trust.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// It holds a private key: what signs in the authority's name, which is
+        /// never given to a machine that trusts it.
+        #[error(
+            "it holds a private key ({label}): an authority is trusted by its certificate alone, and \
+             its key stays with the organisation; take the key out and keep it secret"
+        )]
+        PrivateKey {
+            /// The block's label, as written.
+            label: String,
+        },
+        /// It holds a block that is no certificate.
+        #[error("it holds a {label} block, and an authority is given as one certificate alone")]
+        Other {
+            /// The block's label, as written.
+            label: String,
+        },
+        /// It holds no certificate, or more than one.
+        #[error(
+            "it holds {found} certificates, and an authority is given as one; give each its own entry"
+        )]
+        NotOne {
+            /// How many it holds.
+            found: usize,
+        },
+        /// OpenSSL could not read it as a certificate, or it carries its
+        /// `nameConstraints` more than once, which RFC 5280 (4.2) forbids.
+        #[error("it is no certificate OpenSSL can read: {0}")]
+        Unread(atomos_cryptography::Refused),
+        /// The certificate is no authority's, or its key may sign none.
+        #[error(
+            "{name} is not a certificate authority: its basicConstraints do not say it may sign \
+             certificates (RFC 5280, 4.2.1.9), or its keyUsage leaves keyCertSign out (4.2.1.3)"
+        )]
+        NotAuthority {
+            /// Its name, as [`Authority::name`] says it.
+            name: String,
+        },
+        /// Its days are over.
+        #[error("{name} expired on {ended}, and nothing it signed is valid any more")]
+        Expired {
+            /// Its name.
+            name: String,
+            /// When it ended, as a certificate writes it.
+            ended: String,
+        },
+        /// Its key is weaker than the policy allows.
+        #[error(
+            "{name}'s key has {bits} bits of security, and an authority's has {STRENGTH} at the \
+             least (NIST SP 800-57): RSA of 3072 bits, or a curve of 256"
+        )]
+        Weak {
+            /// Its name.
+            name: String,
+            /// Its bits of security.
+            bits: u32,
+        },
+    }
 }
 
 /// An organisation's authority, read and judged.
@@ -303,25 +305,27 @@ pub struct Constrained {
     cross: Certificate,
 }
 
-/// Why a kept pair is not the one an authority is held to its domain by.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkept {
-    /// It is not two certificates OpenSSL can read.
-    #[error("it is not the two certificates atomos writes, an anchor and a cross-certificate")]
-    Unread,
-    /// Its cross-certificate is of another authority, or another domain's,
-    /// or its anchor did not sign it.
-    #[error("it holds the anchor of another authority or domain: {why}")]
-    Another {
-        /// What does not hold.
-        why: String,
-    },
-    /// The pair ended, by the anchor's profile, before the authority did.
-    #[error("the pair ended on {ended}, seconds since 1970")]
-    Ended {
-        /// When.
-        ended: i64,
-    },
+atomos_error::error! {
+    /// Why a kept pair is not the one an authority is held to its domain by.
+    #[derive(Debug)]
+    pub enum Unkept {
+        /// It is not two certificates OpenSSL can read.
+        #[error("it is not the two certificates atomos writes, an anchor and a cross-certificate")]
+        Unread,
+        /// Its cross-certificate is of another authority, or another domain's,
+        /// or its anchor did not sign it.
+        #[error("it holds the anchor of another authority or domain: {why}")]
+        Another {
+            /// What does not hold.
+            why: String,
+        },
+        /// The pair ended, by the anchor's profile, before the authority did.
+        #[error("the pair ended on {ended}, seconds since 1970")]
+        Ended {
+            /// When.
+            ended: i64,
+        },
+    }
 }
 
 impl Constrained {

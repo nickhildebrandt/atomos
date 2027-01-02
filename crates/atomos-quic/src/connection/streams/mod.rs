@@ -16,7 +16,6 @@ use std::collections::BinaryHeap;
 use std::fmt;
 
 use atomos_lookup::Entry;
-use thiserror::Error;
 
 use super::spaces::{Retransmits, ThinRetransmits};
 use crate::{Dir, StreamId, VarInt, frame};
@@ -426,11 +425,13 @@ impl ShouldTransmit {
     }
 }
 
-/// A stream that has not been opened, or was finished or reset already.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Error)]
-#[error("the stream is not open: never opened, or finished or reset already")]
-pub struct ClosedStream {
-    _private: (),
+atomos_error::error! {
+    /// A stream that has not been opened, or was finished or reset already.
+    #[error("the stream is not open: never opened, or finished or reset already")]
+    #[derive(Debug, Clone, PartialEq, Eq, Default)]
+    pub struct ClosedStream {
+        _private: (),
+    }
 }
 
 /// One of a stream's two halves.

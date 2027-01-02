@@ -71,42 +71,44 @@ impl Sharing {
     }
 }
 
-/// Why a program with a listed test could not list the tests its step
-/// asks for, which the runner then does not start.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlisted {
-    /// It could not be started, or did not end within its bound.
-    #[error("its listing could not be run: {why}")]
-    Unrun {
-        /// Why, as the process said it.
-        why: String,
-    },
-    /// It ended failed.
-    #[error("its listing ended with status {status}: {said}")]
-    Failed {
-        /// Its status.
-        status: String,
-        /// What it said on its standard error.
-        said: String,
-    },
-    /// It named other than its count.
-    #[error("its listing counted {counted} tests and named {named}")]
-    Miscounted {
-        /// libtest's count.
-        counted: usize,
-        /// The tests it named.
-        named: usize,
-    },
-    /// It ended without libtest's count.
-    #[error("its listing ended without libtest's count of its tests")]
-    Uncounted,
-    /// It lacks tests the list names of it, its step's words choosing none
-    /// of its tests: each a test renamed or gone, whose row stays behind.
-    #[error("the list names tests it does not have: {}", tests.join(", "))]
-    Lacked {
-        /// The tests, in the list's order.
-        tests: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why a program with a listed test could not list the tests its step
+    /// asks for, which the runner then does not start.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unlisted {
+        /// It could not be started, or did not end within its bound.
+        #[error("its listing could not be run: {why}")]
+        Unrun {
+            /// Why, as the process said it.
+            why: String,
+        },
+        /// It ended failed.
+        #[error("its listing ended with status {status}: {said}")]
+        Failed {
+            /// Its status.
+            status: String,
+            /// What it said on its standard error.
+            said: String,
+        },
+        /// It named other than its count.
+        #[error("its listing counted {counted} tests and named {named}")]
+        Miscounted {
+            /// libtest's count.
+            counted: usize,
+            /// The tests it named.
+            named: usize,
+        },
+        /// It ended without libtest's count.
+        #[error("its listing ended without libtest's count of its tests")]
+        Uncounted,
+        /// It lacks tests the list names of it, its step's words choosing none
+        /// of its tests: each a test renamed or gone, whose row stays behind.
+        #[error("the list names tests it does not have: {}", tests.join(", "))]
+        Lacked {
+            /// The tests, in the list's order.
+            tests: Vec<String>,
+        },
+    }
 }
 
 impl Unlisted {

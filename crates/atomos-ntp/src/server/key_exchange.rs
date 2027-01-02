@@ -38,50 +38,52 @@ pub const COOKIES: usize = 8;
 /// order deciding between them.
 const ALGORITHMS: [Algorithm; 2] = [Algorithm::SivCmac512, Algorithm::SivCmac256];
 
-/// Why a request is none this server answers with keys: each said to the
-/// client as an Error record (section 4.1.3), of [`Error::code`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A critical record this server does not know: error 0.
-    #[error("a critical record of unknown type {record_type}")]
-    Critical {
-        /// Its type.
-        record_type: u16,
-    },
-    /// Longer than 1024 bytes without its end.
-    #[error("a request longer than {LONGEST} bytes")]
-    Oversized,
-    /// A record whose body is not the shape its type has.
-    #[error("a record of type {record_type} with a body of the wrong shape")]
-    Malformed {
-        /// Its type.
-        record_type: u16,
-    },
-    /// A record that appears once, twice.
-    #[error("its {record} twice")]
-    Repeated {
-        /// The record.
-        record: &'static str,
-    },
-    /// A record a request needs, missing.
-    #[error("no {record}")]
-    Missing {
-        /// The record.
-        record: &'static str,
-    },
-    /// A record only a server sends: an error, a warning or a cookie.
-    #[error("a {record} record, which only a server sends")]
-    Misplaced {
-        /// The record.
-        record: &'static str,
-    },
-    /// A Next Protocol Negotiation record that lists no protocol, which
-    /// section 4.1.2 says a request must.
-    #[error("a next protocol record that lists none")]
-    Unlisted,
-    /// Bytes after End of Message.
-    #[error("bytes after the end of the request")]
-    Trailing,
+atomos_error::error! {
+    /// Why a request is none this server answers with keys: each said to the
+    /// client as an Error record (section 4.1.3), of [`Error::code`].
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A critical record this server does not know: error 0.
+        #[error("a critical record of unknown type {record_type}")]
+        Critical {
+            /// Its type.
+            record_type: u16,
+        },
+        /// Longer than 1024 bytes without its end.
+        #[error("a request longer than {LONGEST} bytes")]
+        Oversized,
+        /// A record whose body is not the shape its type has.
+        #[error("a record of type {record_type} with a body of the wrong shape")]
+        Malformed {
+            /// Its type.
+            record_type: u16,
+        },
+        /// A record that appears once, twice.
+        #[error("its {record} twice")]
+        Repeated {
+            /// The record.
+            record: &'static str,
+        },
+        /// A record a request needs, missing.
+        #[error("no {record}")]
+        Missing {
+            /// The record.
+            record: &'static str,
+        },
+        /// A record only a server sends: an error, a warning or a cookie.
+        #[error("a {record} record, which only a server sends")]
+        Misplaced {
+            /// The record.
+            record: &'static str,
+        },
+        /// A Next Protocol Negotiation record that lists no protocol, which
+        /// section 4.1.2 says a request must.
+        #[error("a next protocol record that lists none")]
+        Unlisted,
+        /// Bytes after End of Message.
+        #[error("bytes after the end of the request")]
+        Trailing,
+    }
 }
 
 impl Error {

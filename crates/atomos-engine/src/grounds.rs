@@ -71,40 +71,42 @@ impl std::fmt::Debug for Means<'_> {
     }
 }
 
-/// Why the grounds could not be assembled.
-#[derive(Debug, thiserror::Error)]
-pub enum Unassembled {
-    /// The environment could not be laid.
-    #[error("the build environment could not be laid")]
-    Environment(#[source] crate::environment::Error),
-    /// The environment lays a tool below what a release of the toolchain
-    /// asks.
-    #[error("the build environment does not meet what the toolchain's releases ask: {}", said(.0))]
-    Unmet(Vec<crate::requirement::Unmet>),
-    /// The probe could not describe the machine a build sees on it.
-    #[error("the machine a build sees could not be described")]
-    Undescribed(#[source] crate::sandbox::Error),
-    /// The official LLVM's archive could not be had or does not hold.
-    #[error("the official LLVM could not be had: {}", .0.0)]
-    Compiler(atomos_modulekit::sandbox::Refusal),
-    /// Its archive does not unpack into a tree.
-    #[error("the official LLVM's archive {file} does not unpack")]
-    Unpacked {
-        /// The archive's file.
-        file: String,
-        /// Why.
-        #[source]
-        why: crate::programs::Unpacked,
-    },
-    /// What it unpacks to is no tree.
-    #[error("the official LLVM's archive {file} unpacks to no tree")]
-    Untreed {
-        /// The archive's file.
-        file: String,
-        /// Why.
-        #[source]
-        why: atomos_modulekit::rootfs::Error,
-    },
+atomos_error::error! {
+    /// Why the grounds could not be assembled.
+    #[derive(Debug)]
+    pub enum Unassembled {
+        /// The environment could not be laid.
+        #[error("the build environment could not be laid")]
+        Environment(#[source] crate::environment::Error),
+        /// The environment lays a tool below what a release of the toolchain
+        /// asks.
+        #[error("the build environment does not meet what the toolchain's releases ask: {}", said(.0))]
+        Unmet(Vec<crate::requirement::Unmet>),
+        /// The probe could not describe the machine a build sees on it.
+        #[error("the machine a build sees could not be described")]
+        Undescribed(#[source] crate::sandbox::Error),
+        /// The official LLVM's archive could not be had or does not hold.
+        #[error("the official LLVM could not be had: {}", .0.0)]
+        Compiler(atomos_modulekit::sandbox::Refusal),
+        /// Its archive does not unpack into a tree.
+        #[error("the official LLVM's archive {file} does not unpack")]
+        Unpacked {
+            /// The archive's file.
+            file: String,
+            /// Why.
+            #[source]
+            why: crate::programs::Unpacked,
+        },
+        /// What it unpacks to is no tree.
+        #[error("the official LLVM's archive {file} unpacks to no tree")]
+        Untreed {
+            /// The archive's file.
+            file: String,
+            /// Why.
+            #[source]
+            why: atomos_modulekit::rootfs::Error,
+        },
+    }
 }
 
 /// Each requirement not met, said one after another.

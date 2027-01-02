@@ -72,17 +72,19 @@ pub struct Signature {
     pub data: Vec<u8>,
 }
 
-/// Why bytes are no run of signature lists.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The bytes are not signature lists as UEFI lays them out.
-    #[error("not a UEFI signature database: at byte {at}, {what}")]
-    Malformed {
-        /// Where, from its start.
-        at: usize,
-        /// What is wrong there.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// Why bytes are no run of signature lists.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The bytes are not signature lists as UEFI lays them out.
+        #[error("not a UEFI signature database: at byte {at}, {what}")]
+        Malformed {
+            /// Where, from its start.
+            at: usize,
+            /// What is wrong there.
+            what: &'static str,
+        },
+    }
 }
 
 /// The signature lists `input` holds, first to last.

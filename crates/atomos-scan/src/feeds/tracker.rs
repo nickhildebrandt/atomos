@@ -100,12 +100,14 @@ pub enum Urgency {
     Unassigned,
 }
 
-/// Why the tracker's export does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the security tracker's data does not read: {why}")]
-pub struct Error {
-    /// What the reader said.
-    pub why: String,
+atomos_error::error! {
+    /// Why the tracker's export does not read.
+    #[error("the security tracker's data does not read: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What the reader said.
+        pub why: String,
+    }
 }
 
 #[derive(Deserialize)]

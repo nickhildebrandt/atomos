@@ -49,11 +49,13 @@ use atomos_intrusion_rules::{
     Base, ByteOrder, ByteTest, Comparison, Content, DataAt, Match, Operand, Operator, Transform,
 };
 
-/// A match or a transform this evaluator does not give a meaning, by its
-/// keyword.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("{0} is not evaluated by the generator")]
-pub struct Unevaluated(pub &'static str);
+atomos_error::error! {
+    /// A match or a transform this evaluator does not give a meaning, by its
+    /// keyword.
+    #[error("{0} is not evaluated by the generator")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct Unevaluated(pub &'static str);
+}
 
 /// Whether `matches`, after `transforms`, hold in `raw`, the buffer as the
 /// traffic carries it.

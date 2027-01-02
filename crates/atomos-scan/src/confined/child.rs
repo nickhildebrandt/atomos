@@ -394,16 +394,18 @@ fn concluded<T, E: std::error::Error>(held: Option<Held>, parsed: Result<T, E>) 
     }
 }
 
-/// Why Google's listing of releases does not read: reading it, or the
-/// listing's one reader.
-#[derive(Debug, thiserror::Error)]
-enum Listing {
-    /// Reading it.
-    #[error(transparent)]
-    Read(#[from] io::Error),
-    /// Its reader.
-    #[error(transparent)]
-    Unread(#[from] chromiumdash::Unread),
+atomos_error::error! {
+    /// Why Google's listing of releases does not read: reading it, or the
+    /// listing's one reader.
+    #[derive(Debug)]
+    enum Listing {
+        /// Reading it.
+        #[error(transparent)]
+        Read(#[from] io::Error),
+        /// Its reader.
+        #[error(transparent)]
+        Unread(#[from] chromiumdash::Unread),
+    }
 }
 
 /// Google's releases of Chromium's Stable channel for Linux, read by the

@@ -114,62 +114,64 @@ pub fn gate(give: &Path, measured: &Path) -> Gate {
     }
 }
 
-/// Why the vault, or the early key, did not open at this start.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Cause {
-    /// The TPM's seal was made for this image under another PCR 7: the
-    /// machine's measured Secure Boot state changed since it was sealed --
-    /// what the TPM said, each seal with why.
-    #[error(
-        "this machine's Secure Boot state is not the one the vault was sealed in -- a firmware \
-         update, a certificate enrolled in db or dbx, Secure Boot turned off -- and the TPM \
-         opens its seal in that state alone: {0}"
-    )]
-    MeasuredStateChanged(String),
-    /// The TPM's way opened no unlock key for any other cause: no seal that
-    /// reads, the image's PCR key or signature unfit, a TPM that does not
-    /// answer, a seal refused as not this moment's, a secret that is no
-    /// unlock key -- said as it stands.
-    #[error("the TPM opened no unlock key of the vault: {0}")]
-    Unsealed(String),
-    /// The passphrase is the image's, and no key wrap the device keeps
-    /// opens with it to a key its master wrap opens with
-    /// (D-20261224-0120): the device's installation was cut short, or its
-    /// files were changed -- said as it stands.
-    #[error(
-        "the passphrase is this image's, and the device's own key it reaches on the ESP does \
-         not open: {0}"
-    )]
-    Unwrapped(String),
-    /// The hypervisor handed over no passphrase (Q-123).
-    #[error("the hypervisor handed over no passphrase as the credential atomos.vault")]
-    NoCredential,
-    /// A passphrase was there, and it does not open it.
-    #[error("the passphrase it was given does not open it")]
-    PassphraseRefused,
-    /// Nobody could be asked, or asking was given up.
-    #[error("its passphrase could not be asked for, or asking was given up")]
-    NotAsked,
-    /// What the image or the pool carries cannot be read, or is damaged:
-    /// what was found.
-    #[error("what it is kept as cannot be read, or is damaged: {0}")]
-    Unreadable(String),
-    /// The vault this version carries is sealed under another master key
-    /// than the one this device was installed with (D-20261224-0120).
-    #[error(
-        "the vault this version carries is sealed under another master key than the one this \
-         device keeps"
-    )]
-    AnotherMaster,
-    /// The image's passphrase, and none of the device's key wraps opens
-    /// with it: a vault made anew, or key wraps changed, which look alike
-    /// (D-20261224-0120).
-    #[error(
-        "the passphrase is this image's, and none of the key wraps on this device's ESPs opens \
-         with it: the vault was made anew since the device was installed, or the key wraps were \
-         changed"
-    )]
-    KeyWrapsUnopened,
+atomos_error::error! {
+    /// Why the vault, or the early key, did not open at this start.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Cause {
+        /// The TPM's seal was made for this image under another PCR 7: the
+        /// machine's measured Secure Boot state changed since it was sealed --
+        /// what the TPM said, each seal with why.
+        #[error(
+            "this machine's Secure Boot state is not the one the vault was sealed in -- a firmware \
+             update, a certificate enrolled in db or dbx, Secure Boot turned off -- and the TPM \
+             opens its seal in that state alone: {0}"
+        )]
+        MeasuredStateChanged(String),
+        /// The TPM's way opened no unlock key for any other cause: no seal that
+        /// reads, the image's PCR key or signature unfit, a TPM that does not
+        /// answer, a seal refused as not this moment's, a secret that is no
+        /// unlock key -- said as it stands.
+        #[error("the TPM opened no unlock key of the vault: {0}")]
+        Unsealed(String),
+        /// The passphrase is the image's, and no key wrap the device keeps
+        /// opens with it to a key its master wrap opens with
+        /// (D-20261224-0120): the device's installation was cut short, or its
+        /// files were changed -- said as it stands.
+        #[error(
+            "the passphrase is this image's, and the device's own key it reaches on the ESP does \
+             not open: {0}"
+        )]
+        Unwrapped(String),
+        /// The hypervisor handed over no passphrase (Q-123).
+        #[error("the hypervisor handed over no passphrase as the credential atomos.vault")]
+        NoCredential,
+        /// A passphrase was there, and it does not open it.
+        #[error("the passphrase it was given does not open it")]
+        PassphraseRefused,
+        /// Nobody could be asked, or asking was given up.
+        #[error("its passphrase could not be asked for, or asking was given up")]
+        NotAsked,
+        /// What the image or the pool carries cannot be read, or is damaged:
+        /// what was found.
+        #[error("what it is kept as cannot be read, or is damaged: {0}")]
+        Unreadable(String),
+        /// The vault this version carries is sealed under another master key
+        /// than the one this device was installed with (D-20261224-0120).
+        #[error(
+            "the vault this version carries is sealed under another master key than the one this \
+             device keeps"
+        )]
+        AnotherMaster,
+        /// The image's passphrase, and none of the device's key wraps opens
+        /// with it: a vault made anew, or key wraps changed, which look alike
+        /// (D-20261224-0120).
+        #[error(
+            "the passphrase is this image's, and none of the key wraps on this device's ESPs opens \
+             with it: the vault was made anew since the device was installed, or the key wraps were \
+             changed"
+        )]
+        KeyWrapsUnopened,
+    }
 }
 
 impl Cause {

@@ -168,31 +168,33 @@ pub struct Printed {
     pub lowered: Lowered,
 }
 
-/// Why a command cannot be printed.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum Error {
-    /// One of its expressions has no algebraic meaning.
-    #[error(transparent)]
-    Lowering(#[from] lowering::Error),
-    /// Its variable is no name of the language.
-    #[error("{name:?} is no variable: a variable is a name of letters")]
-    Variable {
-        /// What was given.
-        name: String,
-    },
-    /// It declares one variable twice, as a transform into its own
-    /// variable.
-    #[error("{name} is declared twice: the variables of a command differ")]
-    Repeated {
-        /// The variable.
-        name: String,
-    },
-    /// Its order is zero or beyond [`HIGHEST_ORDER`].
-    #[error("the order {order} is not between 1 and {HIGHEST_ORDER}")]
-    Order {
-        /// The order given.
-        order: u32,
-    },
+atomos_error::error! {
+    /// Why a command cannot be printed.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum Error {
+        /// One of its expressions has no algebraic meaning.
+        #[error(transparent)]
+        Lowering(#[from] lowering::Error),
+        /// Its variable is no name of the language.
+        #[error("{name:?} is no variable: a variable is a name of letters")]
+        Variable {
+            /// What was given.
+            name: String,
+        },
+        /// It declares one variable twice, as a transform into its own
+        /// variable.
+        #[error("{name} is declared twice: the variables of a command differ")]
+        Repeated {
+            /// The variable.
+            name: String,
+        },
+        /// Its order is zero or beyond [`HIGHEST_ORDER`].
+        #[error("the order {order} is not between 1 and {HIGHEST_ORDER}")]
+        Order {
+            /// The order given.
+            order: u32,
+        },
+    }
 }
 
 /// The command lowered and printed in Giac's language, in the

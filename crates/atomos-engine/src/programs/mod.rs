@@ -20,92 +20,98 @@ use atomos_oci::digest::Digest;
 use crate::run::Download;
 use crate::store::{Cache, Retention, Undownloaded};
 
-/// Why Rust's toolchain could not be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Rust's toolchain could not be had, or did not hold.
-    #[error("Rust's toolchain {version}: {why}")]
-    Toolchain {
-        /// The release asked for.
-        version: String,
-        /// Why.
-        why: toolchain::Refused,
-    },
+atomos_error::error! {
+    /// Why Rust's toolchain could not be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Rust's toolchain could not be had, or did not hold.
+        #[error("Rust's toolchain {version}: {why}")]
+        Toolchain {
+            /// The release asked for.
+            version: String,
+            /// Why.
+            why: toolchain::Refused,
+        },
+    }
 }
 
-/// Why a file a build fetches could not be had as it is named.
-#[derive(Debug, thiserror::Error)]
-pub enum Unheld {
-    /// The hash it is named by is no SHA-256.
-    #[error("the SHA-256 of {url}: {why}")]
-    Unnamed {
-        /// Where it is.
-        url: String,
-        /// What reading the hash said.
-        why: atomos_oci::digest::Error,
-    },
-    /// It could not be fetched.
-    #[error(transparent)]
-    Unfetched(crate::upstream::Unfetched),
-    /// What was fetched is another file than the one named.
-    #[error("{url} has the SHA-256 {found}, and {named} is named")]
-    Mismatched {
-        /// Where it was fetched from.
-        url: String,
-        /// The SHA-256 of what was fetched.
-        found: String,
-        /// The SHA-256 it is named by.
-        named: String,
-    },
+atomos_error::error! {
+    /// Why a file a build fetches could not be had as it is named.
+    #[derive(Debug)]
+    pub enum Unheld {
+        /// The hash it is named by is no SHA-256.
+        #[error("the SHA-256 of {url}: {why}")]
+        Unnamed {
+            /// Where it is.
+            url: String,
+            /// What reading the hash said.
+            why: atomos_oci::digest::Error,
+        },
+        /// It could not be fetched.
+        #[error(transparent)]
+        Unfetched(crate::upstream::Unfetched),
+        /// What was fetched is another file than the one named.
+        #[error("{url} has the SHA-256 {found}, and {named} is named")]
+        Mismatched {
+            /// Where it was fetched from.
+            url: String,
+            /// The SHA-256 of what was fetched.
+            found: String,
+            /// The SHA-256 it is named by.
+            named: String,
+        },
+    }
 }
 
-/// Why a tarball did not unpack.
-#[derive(Debug, thiserror::Error)]
-pub enum Unpacked {
-    /// The tarball does not read as one.
-    #[error("it does not read: {0}")]
-    Unreadable(Box<atomos_archive_read::tar::Error>),
-    /// A member's name is not UTF-8.
-    #[error("a name in it is not UTF-8")]
-    NameNotText,
-    /// A member is not below the folder every member must be in, or would
-    /// leave it.
-    #[error("{name} is no path below {outer}")]
-    Outside {
-        /// The member.
-        name: String,
-        /// The folder.
-        outer: String,
-        /// Why its name is none below the folder.
-        #[source]
-        refusal: atomos_archive::name::Refusal,
-    },
-    /// A member's bytes do not read.
-    #[error("{name} does not read: {why}")]
-    Member {
-        /// The member.
-        name: String,
-        /// What reading it said.
-        why: Box<atomos_archive_read::tar::Error>,
-    },
-    /// A member is past what the tarball may hold unpacked.
-    #[error("{name} is past what it may hold unpacked")]
-    Oversized {
-        /// The member.
-        name: String,
-    },
-    /// A link points at a name that is not UTF-8.
-    #[error("the link {name} points at no UTF-8 name")]
-    LinkNotText {
-        /// The link.
-        name: String,
-    },
-    /// A member is no file, folder or link.
-    #[error("{name} is no file, folder or link")]
-    Kind {
-        /// The member.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a tarball did not unpack.
+    #[derive(Debug)]
+    pub enum Unpacked {
+        /// The tarball does not read as one.
+        #[error("it does not read: {0}")]
+        Unreadable(Box<atomos_archive_read::tar::Error>),
+        /// A member's name is not UTF-8.
+        #[error("a name in it is not UTF-8")]
+        NameNotText,
+        /// A member is not below the folder every member must be in, or would
+        /// leave it.
+        #[error("{name} is no path below {outer}")]
+        Outside {
+            /// The member.
+            name: String,
+            /// The folder.
+            outer: String,
+            /// Why its name is none below the folder.
+            #[source]
+            refusal: atomos_archive::name::Refusal,
+        },
+        /// A member's bytes do not read.
+        #[error("{name} does not read: {why}")]
+        Member {
+            /// The member.
+            name: String,
+            /// What reading it said.
+            why: Box<atomos_archive_read::tar::Error>,
+        },
+        /// A member is past what the tarball may hold unpacked.
+        #[error("{name} is past what it may hold unpacked")]
+        Oversized {
+            /// The member.
+            name: String,
+        },
+        /// A link points at a name that is not UTF-8.
+        #[error("the link {name} points at no UTF-8 name")]
+        LinkNotText {
+            /// The link.
+            name: String,
+        },
+        /// A member is no file, folder or link.
+        #[error("{name} is no file, folder or link")]
+        Kind {
+            /// The member.
+            name: String,
+        },
+    }
 }
 
 /// The file at `url`, held to `sha256`: from the blob store, where an

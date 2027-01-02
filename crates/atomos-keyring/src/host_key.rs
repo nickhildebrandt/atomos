@@ -117,36 +117,38 @@ pub enum Recorded {
     AnotherBoot,
 }
 
-/// Why a record handed back was refused: no key is served then.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// It is no record systemd keeps: no file of secret memory, or not as
-    /// long as a record.
-    #[error("the record systemd handed back could not be read")]
-    Unread(#[from] atomos_secret::Unhanded),
-    /// No public half was written beside the name `sshd` is told, to hold
-    /// it to.
-    #[error("no public half was written at {path} to hold the record to")]
-    Unwritten {
-        /// Where the first start writes it.
-        path: String,
-        /// What reading it said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// Its seed makes no Ed25519 key.
-    #[error("its seed makes no Ed25519 key")]
-    Unmade,
-    /// Its key's public half is not the one the first start wrote.
-    #[error(
-        "its key's public half {recorded} is not the one written beside the name sshd is told, {written}"
-    )]
-    AnotherKey {
-        /// The record's key's public line.
-        recorded: String,
-        /// The first start's.
-        written: String,
-    },
+atomos_error::error! {
+    /// Why a record handed back was refused: no key is served then.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// It is no record systemd keeps: no file of secret memory, or not as
+        /// long as a record.
+        #[error("the record systemd handed back could not be read")]
+        Unread(#[from] atomos_secret::Unhanded),
+        /// No public half was written beside the name `sshd` is told, to hold
+        /// it to.
+        #[error("no public half was written at {path} to hold the record to")]
+        Unwritten {
+            /// Where the first start writes it.
+            path: String,
+            /// What reading it said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// Its seed makes no Ed25519 key.
+        #[error("its seed makes no Ed25519 key")]
+        Unmade,
+        /// Its key's public half is not the one the first start wrote.
+        #[error(
+            "its key's public half {recorded} is not the one written beside the name sshd is told, {written}"
+        )]
+        AnotherKey {
+            /// The record's key's public line.
+            recorded: String,
+            /// The first start's.
+            written: String,
+        },
+    }
 }
 
 /// Whether the record `bytes` is one of the boot `boot`: what it names
@@ -196,21 +198,23 @@ pub fn read(
     Ok(Recorded::This(key))
 }
 
-/// Why the agent did not take the key.
-#[derive(Debug, thiserror::Error)]
-pub enum Unadded {
-    /// Its socket could not be talked to.
-    #[error("the agent could not be asked")]
-    Unasked(#[source] std::io::Error),
-    /// It answered that it did not take it.
-    #[error("the agent refused the key")]
-    Refused,
-    /// Its answer is no answer of the agent protocol to a key added.
-    #[error(transparent)]
-    Unanswered(#[from] protocol::Unanswered),
-    /// The request could not be written.
-    #[error(transparent)]
-    Unwritten(#[from] protocol::Unwritten),
+atomos_error::error! {
+    /// Why the agent did not take the key.
+    #[derive(Debug)]
+    pub enum Unadded {
+        /// Its socket could not be talked to.
+        #[error("the agent could not be asked")]
+        Unasked(#[source] std::io::Error),
+        /// It answered that it did not take it.
+        #[error("the agent refused the key")]
+        Refused,
+        /// Its answer is no answer of the agent protocol to a key added.
+        #[error(transparent)]
+        Unanswered(#[from] protocol::Unanswered),
+        /// The request could not be written.
+        #[error(transparent)]
+        Unwritten(#[from] protocol::Unwritten),
+    }
 }
 
 /// The key added to the agent at the other end of `agent`, which answers

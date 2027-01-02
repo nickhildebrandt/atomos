@@ -123,10 +123,12 @@ impl Periods {
     }
 }
 
-/// Why a word is no periods' of the keyring's.
-#[derive(Debug, thiserror::Error)]
-#[error("{0:?} names none of the periods the keyring keeps")]
-pub struct Unknown(String);
+atomos_error::error! {
+    /// Why a word is no periods' of the keyring's.
+    #[error("{0:?} names none of the periods the keyring keeps")]
+    #[derive(Debug)]
+    pub struct Unknown(String);
+}
 
 impl TryFrom<String> for Periods {
     type Error = Unknown;

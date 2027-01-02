@@ -80,19 +80,21 @@ fn edited(setting: &Setting, said: &mut Said) -> Option<(String, Vec<String>)> {
     Some((since, packages))
 }
 
-/// Why the packages a change edits could not be told.
-#[derive(Debug, thiserror::Error)]
-enum Unowned {
-    /// Cargo could not say the workspace's members.
-    #[error(transparent)]
-    Members(#[from] crate::deps::metadata::Error),
-    /// Cargo named members, none of them below the checkout: a change's
-    /// paths would lie in none, and it would pass unread.
-    #[error("cargo metadata names no member below {}", .root.display())]
-    Outside {
-        /// The checkout's root, as the job read it.
-        root: std::path::PathBuf,
-    },
+atomos_error::error! {
+    /// Why the packages a change edits could not be told.
+    #[derive(Debug)]
+    enum Unowned {
+        /// Cargo could not say the workspace's members.
+        #[error(transparent)]
+        Members(#[from] crate::deps::metadata::Error),
+        /// Cargo named members, none of them below the checkout: a change's
+        /// paths would lie in none, and it would pass unread.
+        #[error("cargo metadata names no member below {}", root.display())]
+        Outside {
+            /// The checkout's root, as the job read it.
+            root: std::path::PathBuf,
+        },
+    }
 }
 
 /// The members of the workspace at `root`, as `cargo` says them, that a

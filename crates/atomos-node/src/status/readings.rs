@@ -79,27 +79,29 @@ pub struct Room {
     pub size: u64,
 }
 
-/// Why a source was not read, as its reader says it.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The kernel did not say the machine's name.
-    #[error("the machine's name could not be asked")]
-    Name(#[source] Errno),
-    /// The name it said is no text.
-    #[error("the machine's name is not text")]
-    NameNotText,
-    /// The time service has said nothing yet since the agent started.
-    #[error("the time service at {} has not answered yet", .0.display())]
-    Unanswered(PathBuf),
-    /// It said no clock, as its client says why.
-    #[error("the time service at {} says no clock: {}", .0.display(), .1)]
-    Time(PathBuf, String),
-    /// The kernel did not say a file system's room.
-    #[error("the room at {} could not be asked", .0.display())]
-    Room(PathBuf, #[source] Errno),
-    /// A power supply could not be read.
-    #[error(transparent)]
-    Supply(#[from] atomos_power::supply::Unread),
+atomos_error::error! {
+    /// Why a source was not read, as its reader says it.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The kernel did not say the machine's name.
+        #[error("the machine's name could not be asked")]
+        Name(#[source] Errno),
+        /// The name it said is no text.
+        #[error("the machine's name is not text")]
+        NameNotText,
+        /// The time service has said nothing yet since the agent started.
+        #[error("the time service at {} has not answered yet", .0.display())]
+        Unanswered(PathBuf),
+        /// It said no clock, as its client says why.
+        #[error("the time service at {} says no clock: {}", .0.display(), .1)]
+        Time(PathBuf, String),
+        /// The kernel did not say a file system's room.
+        #[error("the room at {} could not be asked", .0.display())]
+        Room(PathBuf, #[source] Errno),
+        /// A power supply could not be read.
+        #[error(transparent)]
+        Supply(#[from] atomos_power::supply::Unread),
+    }
 }
 
 /// One evaluation's readings, each its value or why it was not read.

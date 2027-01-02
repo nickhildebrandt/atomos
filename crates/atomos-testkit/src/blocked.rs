@@ -287,18 +287,20 @@ fn ended(error: &std::io::Error) -> bool {
     error.kind() == ErrorKind::NotFound || error.raw_os_error() == Some(Errno::SRCH.raw_os_error())
 }
 
-/// Why a look at a thread's call says nothing a test can go on from.
-#[derive(Debug, thiserror::Error)]
-enum Unread {
-    /// The kernel refused the look.
-    #[error("the kernel refused the look")]
-    Refused(#[source] std::io::Error),
-    /// It said a line of no form proc(5) gives.
-    #[error("{said:?} is no call proc(5) names")]
-    Unknown {
-        /// The line.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why a look at a thread's call says nothing a test can go on from.
+    #[derive(Debug)]
+    enum Unread {
+        /// The kernel refused the look.
+        #[error("the kernel refused the look")]
+        Refused(#[source] std::io::Error),
+        /// It said a line of no form proc(5) gives.
+        #[error("{said:?} is no call proc(5) names")]
+        Unknown {
+            /// The line.
+            said: String,
+        },
+    }
 }
 
 /// What the kernel says of a thread's call at one look.
@@ -364,14 +366,16 @@ impl Call {
     }
 }
 
-/// Why a wait for what the kernel says of threads ended at its bound.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("not said within {within:?}; the last look said {last:?}")]
-pub struct Unseen {
-    /// What the kernel said of each thread waited for, at the last look.
-    pub last: Vec<Call>,
-    /// The bound.
-    pub within: Duration,
+atomos_error::error! {
+    /// Why a wait for what the kernel says of threads ended at its bound.
+    #[error("not said within {within:?}; the last look said {last:?}")]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unseen {
+        /// What the kernel said of each thread waited for, at the last look.
+        pub last: Vec<Call>,
+        /// The bound.
+        pub within: Duration,
+    }
 }
 
 /// What `look` finds, looked for now and again after each yield between

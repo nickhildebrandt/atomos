@@ -57,25 +57,27 @@ pub struct Reading {
     pub cards: Vec<Card>,
 }
 
-/// Why the sources are read no more: the connection failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket could not be reached, read or written.
-    #[error("the sound server's socket failed")]
-    Socket(#[source] glib::Error),
-    /// The server ended the connection.
-    #[error("the sound server ended the connection")]
-    Ended,
-    /// What came breaks the protocol: a packet's frame, or a reply of the
-    /// handshake.
-    #[error("the sound server's packet breaks the protocol")]
-    Protocol(#[from] pulse::Error),
-    /// The server answered a request with an error.
-    #[error("the sound server answered error {0}")]
-    Failed(u32),
-    /// The server answered a request not within [`ANSWER`].
-    #[error("the sound server did not answer within {0:?}")]
-    Silent(Duration),
+atomos_error::error! {
+    /// Why the sources are read no more: the connection failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket could not be reached, read or written.
+        #[error("the sound server's socket failed")]
+        Socket(#[source] glib::Error),
+        /// The server ended the connection.
+        #[error("the sound server ended the connection")]
+        Ended,
+        /// What came breaks the protocol: a packet's frame, or a reply of the
+        /// handshake.
+        #[error("the sound server's packet breaks the protocol")]
+        Protocol(#[from] pulse::Error),
+        /// The server answered a request with an error.
+        #[error("the sound server answered error {0}")]
+        Failed(u32),
+        /// The server answered a request not within [`ANSWER`].
+        #[error("the sound server did not answer within {0:?}")]
+        Silent(Duration),
+    }
 }
 
 /// A part of a reading, as it is asked of the server.
@@ -101,17 +103,19 @@ impl std::fmt::Display for Part {
     }
 }
 
-/// A reading that came whole, on a connection followed on, of which a part
-/// cannot be read: as where a device is described with bytes that are no
-/// UTF-8. The next reading may read it.
-#[derive(Debug, thiserror::Error)]
-#[error("{part} cannot be read")]
-pub struct Unreadable {
-    /// The part.
-    pub part: Part,
-    /// Why it cannot be read.
-    #[source]
-    pub source: pulse::Error,
+atomos_error::error! {
+    /// A reading that came whole, on a connection followed on, of which a part
+    /// cannot be read: as where a device is described with bytes that are no
+    /// UTF-8. The next reading may read it.
+    #[error("{part} cannot be read")]
+    #[derive(Debug)]
+    pub struct Unreadable {
+        /// The part.
+        pub part: Part,
+        /// Why it cannot be read.
+        #[source]
+        pub source: pulse::Error,
+    }
 }
 
 /// The server's state read from the values of the replies to its three

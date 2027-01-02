@@ -22,13 +22,15 @@ use crate::messages;
 use crate::names::Names;
 use crate::settings::{self, NumberFormat, keys};
 
-/// Why an expression has no answer.
-#[derive(Debug, thiserror::Error)]
-#[error("{said}")]
-pub struct Unanswered {
-    /// What the display would say under the expression, in the person's
-    /// language.
-    pub said: String,
+atomos_error::error! {
+    /// Why an expression has no answer.
+    #[error("{said}")]
+    #[derive(Debug)]
+    pub struct Unanswered {
+        /// What the display would say under the expression, in the person's
+        /// language.
+        pub said: String,
+    }
 }
 
 /// Solves an expression with the settings' preferences, prints its answer

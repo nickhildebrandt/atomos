@@ -84,46 +84,48 @@ pub struct Setting {
     pub bound: Duration,
 }
 
-/// Why a measurement could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or a directory could not be read, written or made.
-    #[error("{} could not be {what}", path.display())]
-    File {
-        /// It.
-        path: PathBuf,
-        /// What was asked of it.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program could not be started, or ran past its bound.
-    #[error(transparent)]
-    Process(#[from] atomos_syscall_process::supervision::Error),
-    /// A recorded program has no target or crate.
-    #[error("{0} was recorded without the target and crate cargo built it of")]
-    Untargeted(String),
-    /// An LLVM tool refused.
-    #[error("{tool} refused: {said}")]
-    Refused {
-        /// Which, with its arguments.
-        tool: String,
-        /// Its first lines of error.
-        said: String,
-    },
-    /// The tree's files could not be read.
-    #[error(transparent)]
-    Repository(#[from] crate::repository::Error),
-    /// LLVM's listing of a profile names a function without its hash.
-    #[error("LLVM's listing names a function without its hash")]
-    NameWithoutHash,
-    /// A profile's records and the names LLVM lists of it do not pair.
-    #[error("the profile's records and the names LLVM lists of it do not pair")]
-    Unpaired,
-    /// A program's profile could not be kept for llvm-cov's export.
-    #[error("the profile could not be kept for llvm-cov's export")]
-    Kept(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a measurement could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or a directory could not be read, written or made.
+        #[error("{} could not be {what}", path.display())]
+        File {
+            /// It.
+            path: PathBuf,
+            /// What was asked of it.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program could not be started, or ran past its bound.
+        #[error(transparent)]
+        Process(#[from] atomos_syscall_process::supervision::Error),
+        /// A recorded program has no target or crate.
+        #[error("{0} was recorded without the target and crate cargo built it of")]
+        Untargeted(String),
+        /// An LLVM tool refused.
+        #[error("{tool} refused: {said}")]
+        Refused {
+            /// Which, with its arguments.
+            tool: String,
+            /// Its first lines of error.
+            said: String,
+        },
+        /// The tree's files could not be read.
+        #[error(transparent)]
+        Repository(#[from] crate::repository::Error),
+        /// LLVM's listing of a profile names a function without its hash.
+        #[error("LLVM's listing names a function without its hash")]
+        NameWithoutHash,
+        /// A profile's records and the names LLVM lists of it do not pair.
+        #[error("the profile's records and the names LLVM lists of it do not pair")]
+        Unpaired,
+        /// A program's profile could not be kept for llvm-cov's export.
+        #[error("the profile could not be kept for llvm-cov's export")]
+        Kept(#[source] std::io::Error),
+    }
 }
 
 /// A test to run: its program and its name.

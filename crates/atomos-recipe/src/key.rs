@@ -206,60 +206,62 @@ impl Given<'_> {
     }
 }
 
-/// Why a recipe cannot be keyed with what it is given.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unkeyed {
-    /// A recipe of its closure whose artefact is not given.
-    #[error("{recipe}: {input}, of its closure, is not built, so it has no key yet")]
-    Unbuilt {
-        /// The recipe.
-        recipe: String,
-        /// The input: one it declares, or an input of one in turn.
-        input: String,
-    },
-    /// A recipe its closure reaches again: inputs that form a cycle.
-    #[error(
-        "{0}: its inputs, in turn, reach it again; a recipe is built from what was built before it"
-    )]
-    Cycle(String),
-    /// An input of a recipe of its closure that names no recipe of the
-    /// line.
-    #[error("{recipe}: {input}, an input of its closure, is no recipe of the line")]
-    Unknown {
-        /// The recipe.
-        recipe: String,
-        /// The input named.
-        input: String,
-    },
-    /// An artefact given of a recipe that is none of its closure.
-    #[error(
-        "{recipe}: {input} is given as an input and is none of its closure; what is laid for a \
-         build is its inputs and, in turn, theirs"
-    )]
-    Undeclared {
-        /// The recipe.
-        recipe: String,
-        /// The artefact's recipe.
-        input: String,
-    },
-    /// A cargo build where the line holds no Rust release to lay for it.
-    #[error(
-        "{recipe}: cargo builds it, and the line holds no official Rust release to lay at \
-         {RUST}: the line's Rust toolchain lays one (01-linerust)"
-    )]
-    Unreleased {
-        /// The recipe.
-        recipe: String,
-    },
-    /// A kernel's build given no certificate to trust its modules by.
-    #[error(
-        "{recipe}: a kernel is built trusting the certificate its modules are signed for, and \
-         none is given: the release's signer issues it before the build (roadmap M24.11)"
-    )]
-    Uncertified {
-        /// The recipe.
-        recipe: String,
-    },
+atomos_error::error! {
+    /// Why a recipe cannot be keyed with what it is given.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unkeyed {
+        /// A recipe of its closure whose artefact is not given.
+        #[error("{recipe}: {input}, of its closure, is not built, so it has no key yet")]
+        Unbuilt {
+            /// The recipe.
+            recipe: String,
+            /// The input: one it declares, or an input of one in turn.
+            input: String,
+        },
+        /// A recipe its closure reaches again: inputs that form a cycle.
+        #[error(
+            "{0}: its inputs, in turn, reach it again; a recipe is built from what was built before it"
+        )]
+        Cycle(String),
+        /// An input of a recipe of its closure that names no recipe of the
+        /// line.
+        #[error("{recipe}: {input}, an input of its closure, is no recipe of the line")]
+        Unknown {
+            /// The recipe.
+            recipe: String,
+            /// The input named.
+            input: String,
+        },
+        /// An artefact given of a recipe that is none of its closure.
+        #[error(
+            "{recipe}: {input} is given as an input and is none of its closure; what is laid for a \
+             build is its inputs and, in turn, theirs"
+        )]
+        Undeclared {
+            /// The recipe.
+            recipe: String,
+            /// The artefact's recipe.
+            input: String,
+        },
+        /// A cargo build where the line holds no Rust release to lay for it.
+        #[error(
+            "{recipe}: cargo builds it, and the line holds no official Rust release to lay at \
+             {RUST}: the line's Rust toolchain lays one (01-linerust)"
+        )]
+        Unreleased {
+            /// The recipe.
+            recipe: String,
+        },
+        /// A kernel's build given no certificate to trust its modules by.
+        #[error(
+            "{recipe}: a kernel is built trusting the certificate its modules are signed for, and \
+             none is given: the release's signer issues it before the build (roadmap M24.11)"
+        )]
+        Uncertified {
+            /// The recipe.
+            recipe: String,
+        },
+    }
 }
 
 /// One part of a key: its name and its digest.

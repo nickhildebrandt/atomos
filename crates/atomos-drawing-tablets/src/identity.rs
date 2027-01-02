@@ -89,14 +89,16 @@ pub struct Match {
     pub(crate) uniq: Option<Cow<'static, str>>,
 }
 
-/// Why a match does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{0:?} is no match: a bus (`usb`, `serial`, `bluetooth` or `i2c`), the vendor's and the \
+atomos_error::error! {
+    /// Why a match does not read.
+    #[error(
+        "{0:?} is no match: a bus (`usb`, `serial`, `bluetooth` or `i2c`), the vendor's and the \
      product's identifiers in hexadecimal digits within 16 bits, and the device's name and \
      unique identifier where they are given, separated by `|`"
-)]
-pub struct Unmatched(pub String);
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unmatched(pub String);
+}
 
 /// The generic description's match, which no device is looked up by.
 pub const GENERIC: &str = "generic";
@@ -275,13 +277,15 @@ pub struct StylusId {
     pub(crate) tool: u32,
 }
 
-/// Why a stylus's identifier does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{0:?} is no stylus: a tool's identifier, or a vendor's and a tool's separated by `:`, each \
+atomos_error::error! {
+    /// Why a stylus's identifier does not read.
+    #[error(
+        "{0:?} is no stylus: a tool's identifier, or a vendor's and a tool's separated by `:`, each \
      `0x` and hexadecimal digits"
-)]
-pub struct Unidentified(pub String);
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unidentified(pub String);
+}
 
 impl StylusId {
     /// The stylus of `vendor` with the tool identifier `tool`.

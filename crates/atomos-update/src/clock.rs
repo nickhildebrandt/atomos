@@ -47,18 +47,20 @@ use atomos_vault::administrator::Day;
 
 use crate::floor::Clock;
 
-/// Why the time service did not say how the clock stands: it was not
-/// reached within the time, ended the connection before its first answer,
-/// gave none within [`ANSWERED_WITHIN`], or answered what is no
-/// synchronisation.
-#[derive(Debug, thiserror::Error)]
-#[error("the time service at {} would not say how the clock stands", at.display())]
-pub struct Error {
-    /// Its interface's socket.
-    pub at: PathBuf,
-    /// Why.
-    #[source]
-    pub source: client::Error,
+atomos_error::error! {
+    /// Why the time service did not say how the clock stands: it was not
+    /// reached within the time, ended the connection before its first answer,
+    /// gave none within [`ANSWERED_WITHIN`], or answered what is no
+    /// synchronisation.
+    #[error("the time service at {} would not say how the clock stands", at.display())]
+    #[derive(Debug)]
+    pub struct Error {
+        /// Its interface's socket.
+        pub at: PathBuf,
+        /// Why.
+        #[source]
+        pub source: client::Error,
+    }
 }
 
 /// Where the time service's interface is, under the machine's root `root`:

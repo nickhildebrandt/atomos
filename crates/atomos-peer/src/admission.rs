@@ -374,17 +374,19 @@ fn display_session(users: &Path, uid: u32) -> Result<Option<String>, Refusal> {
         .map(str::to_owned))
 }
 
-/// Why [`placed_session`] places a process in no session it can name.
-#[derive(Debug, thiserror::Error)]
-pub enum Unplaced {
-    /// A group of the person's manager that is no unit's: a slice, or the
-    /// manager itself.
-    #[error(transparent)]
-    Unit(#[from] unit::Error),
-    /// logind's record of the person, which names their display session,
-    /// is there and does not read.
-    #[error(transparent)]
-    Record(Box<Refusal>),
+atomos_error::error! {
+    /// Why [`placed_session`] places a process in no session it can name.
+    #[derive(Debug)]
+    pub enum Unplaced {
+        /// A group of the person's manager that is no unit's: a slice, or the
+        /// manager itself.
+        #[error(transparent)]
+        Unit(#[from] unit::Error),
+        /// logind's record of the person, which names their display session,
+        /// is there and does not read.
+        #[error(transparent)]
+        Record(Box<Refusal>),
+    }
 }
 
 /// Whether process `pid` is in the group of `unit` of user `uid`'s own

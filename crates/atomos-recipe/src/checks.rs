@@ -142,17 +142,19 @@ impl fmt::Display for Run {
     }
 }
 
-/// Why a log is not one: its line, counting from one, and what is wrong
-/// there.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{log}, line {line}: {what}")]
-pub struct Unlogged {
-    /// The log's kind.
-    pub log: Log,
-    /// The line.
-    pub line: usize,
-    /// What is wrong there.
-    pub what: String,
+atomos_error::error! {
+    /// Why a log is not one: its line, counting from one, and what is wrong
+    /// there.
+    #[error("{log}, line {line}: {what}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unlogged {
+        /// The log's kind.
+        pub log: Log,
+        /// The line.
+        pub line: usize,
+        /// What is wrong there.
+        pub what: String,
+    }
 }
 
 impl Log {
@@ -395,19 +397,20 @@ fn meson(text: &str, refused: impl Fn(usize, &str) -> Unlogged) -> Result<Vec<Ru
     Ok(runs)
 }
 
-/// Why a configuration's run-checks are refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The log is not one of its kind.
-    #[error("the configuration's log of its checks cannot be read")]
-    Unlogged(#[from] Unlogged),
-    /// A run-check whose program did not run.
-    #[error(
-        "a run-check's program did not run -- {}: what it loads is an input the build runs, \
-         not only links against, and is declared so",
-        .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
-    )]
-    NotRun(Vec<Run>),
+atomos_error::error! {
+    /// Why a configuration's run-checks are refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// The log is not one of its kind.
+        #[error("the configuration's log of its checks cannot be read")]
+        Unlogged(#[from] Unlogged),
+        /// A run-check whose program did not run.
+        #[error(
+            "a run-check's program did not run -- {}: what it loads is an input the build runs, \
+             not only links against, and is declared so", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
+        )]
+        NotRun(Vec<Run>),
+    }
 }
 
 /// The log `text` of a configuration's checks, of kind `log`, read and

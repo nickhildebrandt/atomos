@@ -104,55 +104,52 @@ enum Ending {
     Wrapped(String),
 }
 
-/// Why a device's key was not made, kept or sealed.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The image's vault did not open with what the installation was
-    /// handed, or the master wrap or the escrow could not be made.
-    #[error(transparent)]
-    Vault(#[from] atomos_vault::Error),
-    /// The TPM refused, or the seal did not hold.
-    #[error(transparent)]
-    Tpm(#[from] crate::Error),
-    /// The kernel's generator gave nothing.
-    #[error("the kernel's random number generator gave nothing: {0}")]
-    Kernel(String),
-    /// The seal of an installation before could not be taken away from a
-    /// place: nothing is written, so that no seal is ever left beside the
-    /// files of another key.
-    #[error(
-        "the seal of an installation before could not be taken away from {}: {why} -- nothing \
-         is installed, so that no seal of another key is left on the boot set",
-        place.display()
-    )]
-    Unremoved {
-        /// The seal's place.
-        place: PathBuf,
-        /// What the file system said.
-        why: std::io::Error,
-    },
-    /// No ESP kept the master wrap and the escrow whole: nothing is sealed
-    /// or wrapped. Each place of the seal, with what the file system said
-    /// of the file of it that was not put.
-    #[error(
-        "the vault's master wrap and the key's escrow were written whole on none of the {count} \
-         ESPs they were to be: the device's key is kept nowhere ({said})",
-        count = .0.len(),
-        said = each_said(.0)
-    )]
-    Nowhere(Vec<(PathBuf, std::io::Error)>),
-    /// The seal or the key wrap was written on none of the ESPs whose
-    /// master wrap and escrow were whole: the installation is not whole,
-    /// and no start opens it. How it was to be kept, and each place of the
-    /// seal with what the file system said of it.
-    #[error(
-        "the device's key was {how} on none of the {count} ESPs it was to be: the installation \
-         is not whole ({said})",
-        how = .0,
-        count = .1.len(),
-        said = each_said(.1)
-    )]
-    KeptNowhere(&'static str, Vec<(PathBuf, std::io::Error)>),
+atomos_error::error! {
+    /// Why a device's key was not made, kept or sealed.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The image's vault did not open with what the installation was
+        /// handed, or the master wrap or the escrow could not be made.
+        #[error(transparent)]
+        Vault(#[from] atomos_vault::Error),
+        /// The TPM refused, or the seal did not hold.
+        #[error(transparent)]
+        Tpm(#[from] crate::Error),
+        /// The kernel's generator gave nothing.
+        #[error("the kernel's random number generator gave nothing: {0}")]
+        Kernel(String),
+        /// The seal of an installation before could not be taken away from a
+        /// place: nothing is written, so that no seal is ever left beside the
+        /// files of another key.
+        #[error(
+            "the seal of an installation before could not be taken away from {}: {why} -- nothing \
+             is installed, so that no seal of another key is left on the boot set",
+            place.display()
+        )]
+        Unremoved {
+            /// The seal's place.
+            place: PathBuf,
+            /// What the file system said.
+            why: std::io::Error,
+        },
+        /// No ESP kept the master wrap and the escrow whole: nothing is sealed
+        /// or wrapped. Each place of the seal, with what the file system said
+        /// of the file of it that was not put.
+        #[error(
+            "the vault's master wrap and the key's escrow were written whole on none of the {count} \
+             ESPs they were to be: the device's key is kept nowhere ({said})", count = .0.len(), said = each_said(.0)
+        )]
+        Nowhere(Vec<(PathBuf, std::io::Error)>),
+        /// The seal or the key wrap was written on none of the ESPs whose
+        /// master wrap and escrow were whole: the installation is not whole,
+        /// and no start opens it. How it was to be kept, and each place of the
+        /// seal with what the file system said of it.
+        #[error(
+            "the device's key was {how} on none of the {count} ESPs it was to be: the installation \
+             is not whole ({said})", how = .0, count = .1.len(), said = each_said(.1)
+        )]
+        KeptNowhere(&'static str, Vec<(PathBuf, std::io::Error)>),
+    }
 }
 
 /// What the file system said of each place of `lacking`, whole, one after
@@ -169,31 +166,33 @@ fn each_said(lacking: &[(PathBuf, std::io::Error)]) -> String {
         .join("; ")
 }
 
-/// Why the firmware's event log says nothing of the firmware's debug mode
-/// in the PCR 7 a seal binds ([`firmware_debug_mode`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Unjudged {
-    /// The log could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The log's path.
-        path: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// The log is no event log of the PFP's.
-    #[error("the firmware's event log is not read")]
-    Unreadable(#[from] event_log::Error),
-    /// The log is not the record of the PCR 7 the TPM holds.
-    #[error("the firmware's event log is not held to the PCR 7 the TPM holds")]
-    Unheld(#[from] replay::Disagreement),
-    /// The log's events of PCR 7 are not believed for what they say: one
-    /// of a type its digest does not bind, an SPDM event of no variable of
-    /// `devdb`, or the firmware's measurement error
-    /// ([`replay::Verified::believed`]).
-    #[error("the firmware's event log's PCR 7 is not believed for what it says")]
-    Unbelieved(#[from] prediction::Error),
+atomos_error::error! {
+    /// Why the firmware's event log says nothing of the firmware's debug mode
+    /// in the PCR 7 a seal binds ([`firmware_debug_mode`]).
+    #[derive(Debug)]
+    pub enum Unjudged {
+        /// The log could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The log's path.
+            path: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// The log is no event log of the PFP's.
+        #[error("the firmware's event log is not read")]
+        Unreadable(#[from] event_log::Error),
+        /// The log is not the record of the PCR 7 the TPM holds.
+        #[error("the firmware's event log is not held to the PCR 7 the TPM holds")]
+        Unheld(#[from] replay::Disagreement),
+        /// The log's events of PCR 7 are not believed for what they say: one
+        /// of a type its digest does not bind, an SPDM event of no variable of
+        /// `devdb`, or the firmware's measurement error
+        /// ([`replay::Verified::believed`]).
+        #[error("the firmware's event log's PCR 7 is not believed for what it says")]
+        Unbelieved(#[from] prediction::Error),
+    }
 }
 
 /// The firmware's event log of `device`'s TPM, where a firmware measured
@@ -299,23 +298,24 @@ pub struct Installed {
     pub record: Result<crate::record::Written, Unrecorded>,
 }
 
-/// Why an installation wrote no machine record: said, and never a reason
-/// to undo it -- until the writers move the vault's files into the record,
-/// the ESP's tree keeps them, and the vault opens from there.
-#[derive(Debug, thiserror::Error)]
-pub enum Unrecorded {
-    /// No ESP that keeps the key was found as a partition.
-    #[error(
-        "no ESP that keeps the device's key was found as a partition: {}",
-        unfound(.0)
-    )]
-    Unfound(Vec<(PathBuf, atomos_init_interface::partition::Unfound)>),
-    /// The record's key could not be derived.
-    #[error("the machine record's key: {0}")]
-    Key(atomos_vault::Error),
-    /// The record was not written.
-    #[error(transparent)]
-    Unwritten(#[from] crate::record::Unwritten),
+atomos_error::error! {
+    /// Why an installation wrote no machine record: said, and never a reason
+    /// to undo it -- until the writers move the vault's files into the record,
+    /// the ESP's tree keeps them, and the vault opens from there.
+    #[derive(Debug)]
+    pub enum Unrecorded {
+        /// No ESP that keeps the key was found as a partition.
+        #[error(
+            "no ESP that keeps the device's key was found as a partition: {}", unfound(.0)
+        )]
+        Unfound(Vec<(PathBuf, atomos_init_interface::partition::Unfound)>),
+        /// The record's key could not be derived.
+        #[error("the machine record's key: {0}")]
+        Key(atomos_vault::Error),
+        /// The record was not written.
+        #[error(transparent)]
+        Unwritten(#[from] crate::record::Unwritten),
+    }
 }
 
 /// `unfound` said, each place with why.

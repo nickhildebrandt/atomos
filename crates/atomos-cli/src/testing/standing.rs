@@ -11,8 +11,8 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use anyhow::{Error, anyhow};
 use atomos_config::expectations::wire::{NETWORKS, Network};
+use atomos_error::Error;
 
 use super::neighbouring::world_beyond;
 use super::{Neighbour, plan};
@@ -50,7 +50,7 @@ pub(super) fn stood_on(
         if !linked.contains(&neighbour.name) {
             continue;
         }
-        let said = |why: Error| anyhow!("{}: its networks, {why}", neighbour.name);
+        let said = |why: Error| Error::message(format!("{}: its networks, {why}", neighbour.name));
         for (network, tagged) in &segment.carries {
             if let Some(line) = served(&neighbour.carried.networks, network).map_err(said)? {
                 stood.push((line, network.clone(), *tagged));

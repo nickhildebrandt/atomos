@@ -29,6 +29,7 @@ atomos-arguments = { workspace = true }
 # the nouns of devices, the same as the quick settings' (clarity round 3,
 # root D1).
 atomos-device-presentation = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
@@ -62,11 +63,8 @@ atomos-syscall-process = { workspace = true }
 # A service's state as its Varlink interface sends it, read into the
 # model's own types (decision 0136: a Varlink message is a JSON object).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

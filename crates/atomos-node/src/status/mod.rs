@@ -71,25 +71,27 @@ pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-node", "Statu
 /// minute, as its metrics are read.
 pub const ROUND: Duration = Duration::from_mins(1);
 
-/// Why the agent cannot serve.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The boot clock's timer could not be made.
-    #[error("a timer of the boot clock could not be made")]
-    Timer(#[source] Errno),
-    /// The boot clock's timer could not be set.
-    #[error("the boot clock's timer could not be set")]
-    Set(#[source] Errno),
-    /// A descriptor could not be had a second time, for the loop to wait
-    /// on.
-    #[error("a descriptor could not be had a second time for the loop to wait on")]
-    Duplicated(#[source] io::Error),
-    /// The serving loop failed.
-    #[error("the socket and its connections could not be waited for")]
-    Loop(#[from] atomos_serving::Error),
-    /// No thread could be started to follow the time service on.
-    #[error("the time service could not be followed on a thread of its own")]
-    Followed(#[source] io::Error),
+atomos_error::error! {
+    /// Why the agent cannot serve.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The boot clock's timer could not be made.
+        #[error("a timer of the boot clock could not be made")]
+        Timer(#[source] Errno),
+        /// The boot clock's timer could not be set.
+        #[error("the boot clock's timer could not be set")]
+        Set(#[source] Errno),
+        /// A descriptor could not be had a second time, for the loop to wait
+        /// on.
+        #[error("a descriptor could not be had a second time for the loop to wait on")]
+        Duplicated(#[source] io::Error),
+        /// The serving loop failed.
+        #[error("the socket and its connections could not be waited for")]
+        Loop(#[from] atomos_serving::Error),
+        /// No thread could be started to follow the time service on.
+        #[error("the time service could not be followed on a thread of its own")]
+        Followed(#[source] io::Error),
+    }
 }
 
 /// How many words of the time service the loop holds before it reads

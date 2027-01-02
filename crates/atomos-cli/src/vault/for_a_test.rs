@@ -9,7 +9,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::Output;
 use atomos_secret::SecretBox;
 use atomos_vault::compartment::Compartment;
@@ -190,20 +190,22 @@ fn kept_for_a_test(
 ) -> Result<(String, SecretBox<str>, Vault), Error> {
     let file = vault.with_file_name(atomos_config::project::FILE);
     let named = beside(&file);
-    anyhow::ensure!(
-        named == vault,
-        "{} is a project's vault, which a test opens by the name its project keeps it under, \
+    if named != vault {
+        return Err(Error::message(format!(
+            "{} is a project's vault, which a test opens by the name its project keeps it under, \
          {}, beside the project's file",
-        vault.display(),
-        named.display()
-    );
-    anyhow::ensure!(
-        file.is_file(),
-        "{} is a project's vault, which a test opens beside its project's file, {}, and there \
+            vault.display(),
+            named.display()
+        )));
+    }
+    if !file.is_file() {
+        return Err(Error::message(format!(
+            "{} is a project's vault, which a test opens beside its project's file, {}, and there \
          is none there: name the vault beside the file of the project the image's machine is of",
-        vault.display(),
-        file.display()
-    );
+            vault.display(),
+            file.display()
+        )));
+    }
     let project_keys = crate::material::beside(&file);
     let keys = keys.with_context(|| {
         format!(
@@ -215,13 +217,13 @@ fn kept_for_a_test(
     })?;
     let name = machine_of_keys(keys, &project_keys)?;
     if let Some(image) = image.filter(|image| *image != name) {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "--keys names {}, the keys directory of {name}, and the image is {image}, as it says \
              itself (its IMAGE_ID): {image}'s vault is not {name}'s. Name its own keys \
              directory, {}",
             keys.display(),
             project_keys.join(image).display()
-        );
+        )));
     }
     let project = crate::reading::resolution(&file)?;
     let Some(entry) = project
@@ -230,7 +232,7 @@ fn kept_for_a_test(
         .iter()
         .find(|entry| entry.name.value == name)
     else {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "--keys names {}, the keys directory of {name}, and {} has no machine called so: \
              its machines are {}",
             keys.display(),
@@ -242,7 +244,7 @@ fn kept_for_a_test(
                 .map(|entry| entry.name.value.to_string())
                 .collect::<Vec<_>>()
                 .join(", ")
-        );
+        )));
     };
     let compartment = Compartment::machine(&name)?;
     let held = project::read(written)
@@ -251,14 +253,15 @@ fn kept_for_a_test(
         .any(|kept| *kept == compartment);
     // Gone where a build here kept it, as a build is refused.
     kept_where_witnessed(project.file(), (&compartment, &name), held)?;
-    anyhow::ensure!(
-        held,
-        "{} keeps no {compartment}/{MACHINE_PASSPHRASE}: no build of {name} kept its vault there. \
+    if !held {
+        return Err(Error::message(format!(
+            "{} keeps no {compartment}/{MACHINE_PASSPHRASE}: no build of {name} kept its vault there. \
          `atomos test {}` builds {name} from its configuration and tests it, with `--settings \
          <file>` where a settings file binds it",
-        vault.display(),
-        vault.with_file_name(entry.file()).display()
-    );
+            vault.display(),
+            vault.with_file_name(entry.file()).display()
+        )));
+    }
     output.note(&opened_for_a_test(&name, &compartment));
     let (passphrase, opened, written) = kept_opened(
         &project,
@@ -298,11 +301,13 @@ fn machine_of_keys(keys: &Path, project_keys: &Path) -> Result<String, Error> {
         machine.file_name().and_then(std::ffi::OsStr::to_str),
     ) {
         (Some(parent), Some(name)) if parent == within => Ok(name.to_owned()),
-        _ => anyhow::bail!(
-            "--keys names {}, which is no machine's keys directory of the project whose vault \
+        _ => {
+            return Err(Error::message(format!(
+                "--keys names {}, which is no machine's keys directory of the project whose vault \
              --vault names: its machines' are in {}",
-            keys.display(),
-            project_keys.display()
-        ),
+                keys.display(),
+                project_keys.display()
+            )));
+        }
     }
 }

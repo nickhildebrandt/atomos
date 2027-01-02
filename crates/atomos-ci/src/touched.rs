@@ -53,30 +53,32 @@ pub struct Package {
     pub directory: String,
 }
 
-/// Why the workspace's packages could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A manifest could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The manifest.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A manifest is no manifest Cargo reads.
-    #[error("{} is no manifest the driver reads", path.display())]
-    Unmanifested {
-        /// The manifest.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_cargo_workspace::Error,
-    },
-    /// The workspace's members could not be found.
-    #[error("the workspace's members could not be found")]
-    Members(#[from] atomos_cargo_workspace::members::Error),
+atomos_error::error! {
+    /// Why the workspace's packages could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A manifest could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The manifest.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A manifest is no manifest Cargo reads.
+        #[error("{} is no manifest the driver reads", path.display())]
+        Unmanifested {
+            /// The manifest.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_cargo_workspace::Error,
+        },
+        /// The workspace's members could not be found.
+        #[error("the workspace's members could not be found")]
+        Members(#[from] atomos_cargo_workspace::members::Error),
+    }
 }
 
 /// Every member of the workspace whose root `root` is, by the manifests in
@@ -285,68 +287,70 @@ pub enum Reading {
     WorkingTree,
 }
 
-/// Why what a change touched could not be read, or judges every package.
-#[derive(Debug, thiserror::Error)]
-pub enum Unjudged {
-    /// No commit of develop is an ancestor of HEAD.
-    #[error(
-        "the tree has no ancestor on develop -- no branch develop, no commit, or no history shared with it"
-    )]
-    Baseless,
-    /// The tree is a commit as it stands, judged whole.
-    #[error("the tree is clean, HEAD's commit as it stands (its newest ancestor on develop: {0})")]
-    Clean(String),
-    /// Git could not say what was asked.
-    #[error("{what} could not be read")]
-    Unread {
-        /// What was asked.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: repository::Error,
-    },
-    /// The workspace's manifest of one side could not be read from Git.
-    #[error("the workspace's manifest {which} could not be read by its keys")]
-    ManifestUnread {
-        /// Which side: `at <commit>`, or `of the tree`.
-        which: String,
-        /// Why.
-        #[source]
-        source: repository::Error,
-    },
-    /// The workspace's manifest of the working tree could not be read.
-    #[error("the workspace's manifest of the tree could not be read by its keys")]
-    ManifestUnopened(#[source] std::io::Error),
-    /// The one reader of a manifest refuses one side's.
-    #[error("the workspace's manifest {which} could not be read by its keys")]
-    ManifestRefused {
-        /// Which side: `at <commit>`, or `of the tree`.
-        which: String,
-        /// Why.
-        #[source]
-        source: atomos_cargo_workspace::Error,
-    },
-    /// The manifest is a package's too, whose every key its files are
-    /// read by.
-    #[error(
-        "the change touches {MANIFEST}, the workspace's manifest and a package's, which the job \
-         reads whole"
-    )]
-    PackageManifest,
-    /// The edition the workspace gives its members moved.
-    #[error(
-        "the change moves [workspace.package].edition of {MANIFEST} ({before} to {after}), which \
-         every package that inherits it is read in"
-    )]
-    EditionMoved {
-        /// The base's, or `none`.
-        before: String,
-        /// The tree's, or `none`.
-        after: String,
-    },
-    /// The members before the change could not be found.
-    #[error("the workspace's members before the change could not be found")]
-    MembersUnfound(#[source] atomos_cargo_workspace::members::Error),
+atomos_error::error! {
+    /// Why what a change touched could not be read, or judges every package.
+    #[derive(Debug)]
+    pub enum Unjudged {
+        /// No commit of develop is an ancestor of HEAD.
+        #[error(
+            "the tree has no ancestor on develop -- no branch develop, no commit, or no history shared with it"
+        )]
+        Baseless,
+        /// The tree is a commit as it stands, judged whole.
+        #[error("the tree is clean, HEAD's commit as it stands (its newest ancestor on develop: {0})")]
+        Clean(String),
+        /// Git could not say what was asked.
+        #[error("{what} could not be read")]
+        Unread {
+            /// What was asked.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: repository::Error,
+        },
+        /// The workspace's manifest of one side could not be read from Git.
+        #[error("the workspace's manifest {which} could not be read by its keys")]
+        ManifestUnread {
+            /// Which side: `at <commit>`, or `of the tree`.
+            which: String,
+            /// Why.
+            #[source]
+            source: repository::Error,
+        },
+        /// The workspace's manifest of the working tree could not be read.
+        #[error("the workspace's manifest of the tree could not be read by its keys")]
+        ManifestUnopened(#[source] std::io::Error),
+        /// The one reader of a manifest refuses one side's.
+        #[error("the workspace's manifest {which} could not be read by its keys")]
+        ManifestRefused {
+            /// Which side: `at <commit>`, or `of the tree`.
+            which: String,
+            /// Why.
+            #[source]
+            source: atomos_cargo_workspace::Error,
+        },
+        /// The manifest is a package's too, whose every key its files are
+        /// read by.
+        #[error(
+            "the change touches {MANIFEST}, the workspace's manifest and a package's, which the job \
+             reads whole"
+        )]
+        PackageManifest,
+        /// The edition the workspace gives its members moved.
+        #[error(
+            "the change moves [workspace.package].edition of {MANIFEST} ({before} to {after}), which \
+             every package that inherits it is read in"
+        )]
+        EditionMoved {
+            /// The base's, or `none`.
+            before: String,
+            /// The tree's, or `none`.
+            after: String,
+        },
+        /// The members before the change could not be found.
+        #[error("the workspace's members before the change could not be found")]
+        MembersUnfound(#[source] atomos_cargo_workspace::members::Error),
+    }
 }
 
 /// What the commit tier judges of `packages` of the repository at `root`,

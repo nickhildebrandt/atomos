@@ -708,378 +708,380 @@ struct RawSwitch {
     records: Option<Recorded>,
 }
 
-/// Why a build or a switch as written is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unbuildable {
-    /// A switch of a Dickey configure held where its log keeps nothing.
-    #[error(
-        "{0}: Thomas Dickey's configure logs no output variables, conditionals or summary: its \
+atomos_error::error! {
+    /// Why a build or a switch as written is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unbuildable {
+        /// A switch of a Dickey configure held where its log keeps nothing.
+        #[error(
+            "{0}: Thomas Dickey's configure logs no output variables, conditionals or summary: its \
          switch is held to a define, an inverse_define or a check's result (checked)"
-    )]
-    DickeySymbol(String),
-    /// A path of the build that is not one within the release.
-    #[error(
-        "{0}: a build's directory or file is one within the release, relative to its top: parts \
+        )]
+        DickeySymbol(String),
+        /// A path of the build that is not one within the release.
+        #[error(
+            "{0}: a build's directory or file is one within the release, relative to its top: parts \
          apart by /, none empty, . or .., and not beginning with -"
-    )]
-    ReleasePath(String),
-    /// A `set` or a `variable` without its value.
-    #[error("{0} names no value")]
-    Valueless(String),
-    /// None, or more than one, of the switch's kinds.
-    #[error(
-        "a switch is one of enable, disable, with, without, set, clear or variable -- exactly one"
-    )]
-    NotOneToggle,
-    /// An autoconf named that is no older one: a current one is said by
-    /// naming none.
-    #[error(
-        "autoconf {0} is named, but only a configure older than autoconf 2.70 is: a current one \
+        )]
+        ReleasePath(String),
+        /// A `set` or a `variable` without its value.
+        #[error("{0} names no value")]
+        Valueless(String),
+        /// None, or more than one, of the switch's kinds.
+        #[error(
+            "a switch is one of enable, disable, with, without, set, clear or variable -- exactly one"
+        )]
+        NotOneToggle,
+        /// An autoconf named that is no older one: a current one is said by
+        /// naming none.
+        #[error(
+            "autoconf {0} is named, but only a configure older than autoconf 2.70 is: a current one \
          is said by naming none"
-    )]
-    CurrentAutoconf(String),
-    /// A value given to a switch that takes none.
-    #[error("{kind}: {name} takes no value")]
-    TakesNoValue {
-        /// The switch's kind, `enable`.
-        kind: &'static str,
-        /// What it switches.
-        name: String,
-    },
-    /// A feature's or a package's switch given `yes` or `no`, which
-    /// configure takes as the switch alone or as its opposite.
-    #[error(
-        "{kind}: {name} with value {value} is {kind}: {name} alone or its opposite (disable, \
+        )]
+        CurrentAutoconf(String),
+        /// A value given to a switch that takes none.
+        #[error("{kind}: {name} takes no value")]
+        TakesNoValue {
+            /// The switch's kind, `enable`.
+            kind: &'static str,
+            /// What it switches.
+            name: String,
+        },
+        /// A feature's or a package's switch given `yes` or `no`, which
+        /// configure takes as the switch alone or as its opposite.
+        #[error(
+            "{kind}: {name} with value {value} is {kind}: {name} alone or its opposite (disable, \
          without) written otherwise -- one spelling each"
-    )]
-    Respelled {
-        /// The switch's kind, `enable` or `with`.
-        kind: &'static str,
-        /// What it switches.
-        name: String,
-        /// `yes` or `no`.
-        value: String,
-    },
-    /// None, or more than one, build system.
-    #[error(
-        "a build is one of autotools, meson, cmake, make, makefile, cargo, kernel, headers, go, gn \
+        )]
+        Respelled {
+            /// The switch's kind, `enable` or `with`.
+            kind: &'static str,
+            /// What it switches.
+            name: String,
+            /// `yes` or `no`.
+            value: String,
+        },
+        /// None, or more than one, build system.
+        #[error(
+            "a build is one of autotools, meson, cmake, make, makefile, cargo, kernel, headers, go, gn \
          or configure -- exactly one"
-    )]
-    NotOneKind,
-    /// A configure build that names no record.
-    #[error(
-        "a configure build names the files of its build directory its script records what it \
+        )]
+        NotOneKind,
+        /// A configure build that names no record.
+        #[error(
+            "a configure build names the files of its build directory its script records what it \
          took in (records): at least one"
-    )]
-    Unrecorded,
-    /// A configure build's record that is neither a header nor a make
-    /// fragment.
-    #[error("{0}: a configure's record is a C header (.h) or a make fragment (.mak, .mk)")]
-    RecordKind(String),
-    /// Components without `disable: everything`, or it without them.
-    #[error(
-        "a configure build names its components (components) exactly where it turns every other \
+        )]
+        Unrecorded,
+        /// A configure build's record that is neither a header nor a make
+        /// fragment.
+        #[error("{0}: a configure's record is a C header (.h) or a make fragment (.mak, .mk)")]
+        RecordKind(String),
+        /// Components without `disable: everything`, or it without them.
+        #[error(
+            "a configure build names its components (components) exactly where it turns every other \
          one off, once (disable: everything): the list is then the build's whole"
-    )]
-    Everything,
-    /// A build of components that holds no licence.
-    #[error(
-        "a configure build of components holds the licence its header records (licence): a \
+        )]
+        Everything,
+        /// A build of components that holds no licence.
+        #[error(
+            "a configure build of components holds the licence its header records (licence): a \
          component of another licence changes the whole library's"
-    )]
-    Unlicensed,
-    /// A build's components resolved a second time.
-    #[error("{0}: the build's components are its switches already")]
-    Resolved(String),
-    /// A build the component list does not name.
-    #[error("{0}: no build of the component list the recipe names")]
-    ComponentBuild(String),
-    /// A configure switch whose name makes no definition, or that names a
-    /// symbol its record has none of.
-    #[error(
-        "{0}: a configure switch is held to the definition CONFIG_<NAME> of its header, or names \
+        )]
+        Unlicensed,
+        /// A build's components resolved a second time.
+        #[error("{0}: the build's components are its switches already")]
+        Resolved(String),
+        /// A build the component list does not name.
+        #[error("{0}: no build of the component list the recipe names")]
+        ComponentBuild(String),
+        /// A configure switch whose name makes no definition, or that names a
+        /// symbol its record has none of.
+        #[error(
+            "{0}: a configure switch is held to the definition CONFIG_<NAME> of its header, or names \
          the define or make fragment's output that records it -- a conditional, a summary line \
          or a check's result is autoconf's"
-    )]
-    ConfigureSymbol(String),
-    /// A configure switch with a value, held to no value.
-    #[error(
-        "{0}: a configure switch that sets a value names the define or the make fragment's \
+        )]
+        ConfigureSymbol(String),
+        /// A configure switch with a value, held to no value.
+        #[error(
+            "{0}: a configure switch that sets a value names the define or the make fragment's \
          output that records it, with the value it keeps there (records)"
-    )]
-    ConfigureValue(String),
-    /// A switch the build system does not spell.
-    #[error("{toggle}: {name} is no switch a {build} build spells{why}")]
-    Unspelled {
-        /// The switch's kind.
-        toggle: &'static str,
-        /// What it switches.
-        name: String,
-        /// The build system's kind.
-        build: &'static str,
-        /// What the kind takes instead, where that is not plain.
-        why: &'static str,
-    },
-    /// More than one of a switch's symbols.
-    #[error(
-        "{0}: a switch names one of conditional, define, inverse_define, summary, output or \
+        )]
+        ConfigureValue(String),
+        /// A switch the build system does not spell.
+        #[error("{toggle}: {name} is no switch a {build} build spells{why}")]
+        Unspelled {
+            /// The switch's kind.
+            toggle: &'static str,
+            /// What it switches.
+            name: String,
+            /// The build system's kind.
+            build: &'static str,
+            /// What the kind takes instead, where that is not plain.
+            why: &'static str,
+        },
+        /// More than one of a switch's symbols.
+        #[error(
+            "{0}: a switch names one of conditional, define, inverse_define, summary, output or \
          checked -- at most one"
-    )]
-    NotOneSymbol(String),
-    /// A value a symbol records that is not one.
-    #[error(
-        "records: {0:?} is no value a record keeps -- printable ASCII and spaces, at most 256 \
+        )]
+        NotOneSymbol(String),
+        /// A value a symbol records that is not one.
+        #[error(
+            "records: {0:?} is no value a record keeps -- printable ASCII and spaces, at most 256 \
          characters"
-    )]
-    RecordedValue(String),
-    /// A recorded value where the symbol holds none, or none where it
-    /// needs one.
-    #[error(
-        "{name}: {}",
-        if *needed {
-            "a check's result is held to the value the recipe says it records: records names it"
-        } else {
-            "records names the value a define, an inverse_define, an output variable or a \
+        )]
+        RecordedValue(String),
+        /// A recorded value where the symbol holds none, or none where it
+        /// needs one.
+        #[error(
+            "{name}: {}",
+            if *needed {
+                "a check's result is held to the value the recipe says it records: records names it"
+            } else {
+                "records names the value a define, an inverse_define, an output variable or a \
              check's result keeps: a conditional and a summary line say on or off, and a switch \
              without a symbol keeps none"
-        }
-    )]
-    Records {
-        /// What the switch switches.
-        name: String,
-        /// Whether its symbol needs one.
-        needed: bool,
-    },
-    /// A recorded value of a definition its switch does not make.
-    #[error(
-        "{name}: records names the value a definition keeps where it is made, and {}",
-        if *inverse {
-            "an inverse_define is not made where its switch turns something on"
-        } else {
-            "a define is not made where its switch turns something off"
-        }
-    )]
-    RecordsUnmade {
-        /// What the switch switches.
-        name: String,
-        /// Whether the symbol is an inverse define.
-        inverse: bool,
-    },
-    /// A summary's label that is not one.
-    #[error(
-        "{0:?} is no label of configure's summary: printable ASCII and spaces, no colon, \
+            }
+        )]
+        Records {
+            /// What the switch switches.
+            name: String,
+            /// Whether its symbol needs one.
+            needed: bool,
+        },
+        /// A recorded value of a definition its switch does not make.
+        #[error(
+            "{name}: records names the value a definition keeps where it is made, and {}",
+            if *inverse {
+                "an inverse_define is not made where its switch turns something on"
+            } else {
+                "a define is not made where its switch turns something off"
+            }
+        )]
+        RecordsUnmade {
+            /// What the switch switches.
+            name: String,
+            /// Whether the symbol is an inverse define.
+            inverse: bool,
+        },
+        /// A summary's label that is not one.
+        #[error(
+            "{0:?} is no label of configure's summary: printable ASCII and spaces, no colon, \
          nothing around it"
-    )]
-    Label(String),
-    /// An autotools switch without its symbol, or another kind's with one.
-    #[error(
-        "{name}: {}",
-        if *autotools {
-            "an autotools switch names what of config.log it decides -- a conditional, a define, \
+        )]
+        Label(String),
+        /// An autotools switch without its symbol, or another kind's with one.
+        #[error(
+            "{name}: {}",
+            if *autotools {
+                "an autotools switch names what of config.log it decides -- a conditional, a define, \
              an inverse_define, an output variable, a check's result or a line of configure's \
              summary"
-        } else {
-            "only an autotools switch names a symbol of config.log: every other build's record \
+            } else {
+                "only an autotools switch names a symbol of config.log: every other build's record \
              names the switch itself"
-        }
-    )]
-    Symbol {
-        /// What the switch switches.
-        name: String,
-        /// Whether the build is an autotools one.
-        autotools: bool,
-    },
-    /// An autotools switch that sets a value, held to a symbol that does
-    /// not hold one.
-    #[error(
-        "{0}: a conditional, an inverse_define, a summary line and a define without records each \
+            }
+        )]
+        Symbol {
+            /// What the switch switches.
+            name: String,
+            /// Whether the build is an autotools one.
+            autotools: bool,
+        },
+        /// An autotools switch that sets a value, held to a symbol that does
+        /// not hold one.
+        #[error(
+            "{0}: a conditional, an inverse_define, a summary line and a define without records each \
          say whether something is built, not a value: a switch that sets one names an output \
          variable, a define with the value it records, or a check's result"
-    )]
-    ValuedSymbol(String),
-    /// A switch on an option the plan sets and holds itself.
-    #[error(
-        "{name}: every {kind} build is configured with {passed}, which its plan sets and holds; \
+        )]
+        ValuedSymbol(String),
+        /// A switch on an option the plan sets and holds itself.
+        #[error(
+            "{name}: every {kind} build is configured with {passed}, which its plan sets and holds; \
          {instead}"
-    )]
-    PlanOwned {
-        /// What the switch switches.
-        name: String,
-        /// The kind of build.
-        kind: &'static str,
-        /// What the plan passes.
-        passed: &'static str,
-        /// What a recipe does instead.
-        instead: &'static str,
-    },
-    /// A Makefile's variable of the compiler or its flags, which the plan
-    /// gives.
-    #[error(
-        "{0}: a Makefile is given the recipe's compiler on every make line and the profile's \
+        )]
+        PlanOwned {
+            /// What the switch switches.
+            name: String,
+            /// The kind of build.
+            kind: &'static str,
+            /// What the plan passes.
+            passed: &'static str,
+            /// What a recipe does instead.
+            instead: &'static str,
+        },
+        /// A Makefile's variable of the compiler or its flags, which the plan
+        /// gives.
+        #[error(
+            "{0}: a Makefile is given the recipe's compiler on every make line and the profile's \
          flags in the environment by its plan -- a command-line CFLAGS would take the place of \
          what the Makefile adds -- so no switch sets them"
-    )]
-    CompilerOwned(String),
-    /// A name of the recipe's that is not one its tool takes there.
-    #[error(
-        "{name}: {what} is {grammar}, so that it reaches its command line as the one name it is"
-    )]
-    Name {
-        /// The name.
-        name: String,
-        /// What it names: `an autotools switch's name`.
-        what: &'static str,
-        /// What it may be made of.
-        grammar: &'static str,
-    },
-    /// A Makefile's target that make would take as something else.
-    #[error(
-        "{0}: a Makefile's target begins with no - and holds no =, which make would take as an \
+        )]
+        CompilerOwned(String),
+        /// A name of the recipe's that is not one its tool takes there.
+        #[error(
+            "{name}: {what} is {grammar}, so that it reaches its command line as the one name it is"
+        )]
+        Name {
+            /// The name.
+            name: String,
+            /// What it names: `an autotools switch's name`.
+            what: &'static str,
+            /// What it may be made of.
+            grammar: &'static str,
+        },
+        /// A Makefile's target that make would take as something else.
+        #[error(
+            "{0}: a Makefile's target begins with no - and holds no =, which make would take as an \
          option or a variable"
-    )]
-    Target(String),
-    /// A kernel's fragments that are none, or one named twice.
-    #[error(
-        "fragments: a kernel is configured from one fragment at least, each file named once, \
+        )]
+        Target(String),
+        /// A kernel's fragments that are none, or one named twice.
+        #[error(
+            "fragments: a kernel is configured from one fragment at least, each file named once, \
          in the order Kconfig reads them"
-    )]
-    Fragments,
-    /// A Makefile's directories that are not the line's.
-    #[error(
-        "directories: a Makefile names the variables it reads the line's prefix and libdir from, \
+        )]
+        Fragments,
+        /// A Makefile's directories that are not the line's.
+        #[error(
+            "directories: a Makefile names the variables it reads the line's prefix and libdir from, \
          at least, each variable once, and none relative to the prefix that is the prefix"
-    )]
-    MakefileDirectories,
-    /// A Makefile's switch on a variable its directories name.
-    #[error(
-        "{0}: the Makefile reads one of the line's directories from it, which the plan gives \
+        )]
+        MakefileDirectories,
+        /// A Makefile's switch on a variable its directories name.
+        #[error(
+            "{0}: the Makefile reads one of the line's directories from it, which the plan gives \
          from the line's layout (directories), so no switch sets it"
-    )]
-    LayoutOwned(String),
-    /// A list of a Makefile's targets that names none.
-    #[error(
-        "a list of a Makefile's targets names at least one: none would make its default goal \
+        )]
+        LayoutOwned(String),
+        /// A list of a Makefile's targets that names none.
+        #[error(
+            "a list of a Makefile's targets names at least one: none would make its default goal \
          instead"
-    )]
-    NoTargets,
-    /// A switch on a setting of the build system's own, not its project's.
-    #[error(
-        "{0}: a setting of the build system's own, not its project's -- the compiler, the \
+        )]
+        NoTargets,
+        /// A switch on a setting of the build system's own, not its project's.
+        #[error(
+            "{0}: a setting of the build system's own, not its project's -- the compiler, the \
          compile and link flags, instrumentation, what the build system includes -- which the \
          plan and the build profile decide: a recipe switches its project's options, and changes \
          the flags in its profile, by a departure or a constraint"
-    )]
-    BuildSystemOwned(String),
-    /// A switch on a security measure of the release configuration.
-    #[error(
-        "{0}: a security measure of the release configuration -- control flow integrity, \
+        )]
+        BuildSystemOwned(String),
+        /// A switch on a security measure of the release configuration.
+        #[error(
+            "{0}: a security measure of the release configuration -- control flow integrity, \
          MiraclePtr and its allocator, the hardened libc++, initialised stack variables -- which \
          no switch turns off (decision 0300: the release unpatched, its protections kept)"
-    )]
-    HardeningOwned(String),
-    /// A switch on an option of the build's release configuration whose
-    /// reason is no measurement.
-    #[error(
-        "{0}: an option of the build's release configuration -- its optimisation level, LTO, \
+        )]
+        HardeningOwned(String),
+        /// A switch on an option of the build's release configuration whose
+        /// reason is no measurement.
+        #[error(
+            "{0}: an option of the build's release configuration -- its optimisation level, LTO, \
          PGO or assertions -- departs from its project's release only by a measurement: the \
          switch's reason is the measurement"
-    )]
-    ReleaseUnmeasured(String),
-    /// A Go build that does not say whether it builds with cgo, or says
-    /// it twice.
-    #[error(
-        "a go build says once whether it builds with cgo -- enable: cgo or disable: cgo -- since \
+        )]
+        ReleaseUnmeasured(String),
+        /// A Go build that does not say whether it builds with cgo, or says
+        /// it twice.
+        #[error(
+            "a go build says once whether it builds with cgo -- enable: cgo or disable: cgo -- since \
          Go's own default is whether the build host has a C compiler"
-    )]
-    CgoUnsaid,
-    /// A Go build whose tag or variable is given twice, or a GN build's
-    /// argument said twice.
-    #[error(
-        "{0}: a go build gives each tag and each variable once, a gn build each argument -- by \
+        )]
+        CgoUnsaid,
+        /// A Go build whose tag or variable is given twice, or a GN build's
+        /// argument said twice.
+        #[error(
+            "{0}: a go build gives each tag and each variable once, a gn build each argument -- by \
          the plan, by a switch or as implied"
-    )]
-    Twice(String),
-    /// A Go program's name that is no file of `bin`, or one said twice.
-    #[error(
-        "{0}: a go build's program is a file its build makes in bin, named once: no slash, \
+        )]
+        Twice(String),
+        /// A Go program's name that is no file of `bin`, or one said twice.
+        #[error(
+            "{0}: a go build's program is a file its build makes in bin, named once: no slash, \
          not . or .."
-    )]
-    ProgramName(String),
-    /// A Go program's package that is no directory of the main module.
-    #[error(
-        "{0}: a go build's program is a main package of its own module, as go build takes a \
+        )]
+        ProgramName(String),
+        /// A Go program's package that is no directory of the main module.
+        #[error(
+            "{0}: a go build's program is a main package of its own module, as go build takes a \
          directory: . or ./<directory>"
-    )]
-    Package(String),
-    /// A Go build that builds no program.
-    #[error("a go build builds one program at least: its programs are empty")]
-    NoProgram,
-    /// A C definition for a Go build's cgo, or an autotools build's
-    /// `CPPFLAGS`, that is not one.
-    #[error(
-        "{0}: what a go build adds to its cgo's C compile, or an autotools build to its CPPFLAGS, \
+        )]
+        Package(String),
+        /// A Go build that builds no program.
+        #[error("a go build builds one program at least: its programs are empty")]
+        NoProgram,
+        /// A C definition for a Go build's cgo, or an autotools build's
+        /// `CPPFLAGS`, that is not one.
+        #[error(
+            "{0}: what a go build adds to its cgo's C compile, or an autotools build to its CPPFLAGS, \
          is a definition, -DNAME or -DNAME=VALUE, and nothing else -- every other flag is the \
          profile's"
-    )]
-    NotADefinition(String),
-    /// A definition given an autotools build that the value it is held to
-    /// does not hold.
-    #[error(
-        "{0}: each definition given in CPPFLAGS is a word of the value configure's log keeps of \
+        )]
+        NotADefinition(String),
+        /// A definition given an autotools build that the value it is held to
+        /// does not hold.
+        #[error(
+            "{0}: each definition given in CPPFLAGS is a word of the value configure's log keeps of \
          CPPFLAGS (records), which the build is held to"
-    )]
-    DefinitionUnrecorded(String),
-    /// A string the link sets that does not name a variable.
-    #[error(
-        "{0}: a string a go build's link sets names its variable as importpath.name -- the \
+        )]
+        DefinitionUnrecorded(String),
+        /// A string the link sets that does not name a variable.
+        #[error(
+            "{0}: a string a go build's link sets names its variable as importpath.name -- the \
          import path of its package, a dot, and the variable's identifier"
-    )]
-    NotAPackageVariable(String),
-    /// C definitions where the build does not compile C.
-    #[error("a go build without cgo compiles no C: its definitions reach nothing")]
-    DefinitionsWithoutCgo,
-    /// A value written and taken from the release, or taken from it by
-    /// another switch than a `set`, or digits of what is not a commit.
-    #[error(
-        "{0}: a set takes its value one way -- value, or release: tag, commit or date, with \
+        )]
+        NotAPackageVariable(String),
+        /// C definitions where the build does not compile C.
+        #[error("a go build without cgo compiles no C: its definitions reach nothing")]
+        DefinitionsWithoutCgo,
+        /// A value written and taken from the release, or taken from it by
+        /// another switch than a `set`, or digits of what is not a commit.
+        #[error(
+            "{0}: a set takes its value one way -- value, or release: tag, commit or date, with \
          digits, 1 to 40, of a commit alone -- and only a set takes one"
-    )]
-    NotOneValue(String),
-    /// A part of the release its recipe does not say.
-    #[error("set: {name} takes the release's {part}, which its recipe's source does not name")]
-    Underived {
-        /// What the switch sets.
-        name: String,
-        /// The part: `commit` or `date`.
-        part: &'static str,
-    },
-    /// A module named by what is no Go `set` with its value written.
-    #[error(
-        "{0}: a module's version or replacement is held of a go build's set alone, its value \
+        )]
+        NotOneValue(String),
+        /// A part of the release its recipe does not say.
+        #[error("set: {name} takes the release's {part}, which its recipe's source does not name")]
+        Underived {
+            /// What the switch sets.
+            name: String,
+            /// The part: `commit` or `date`.
+            part: &'static str,
+        },
+        /// A module named by what is no Go `set` with its value written.
+        #[error(
+            "{0}: a module's version or replacement is held of a go build's set alone, its value \
          written"
-    )]
-    Module(String),
-    /// A value GN's record would not write so.
-    #[error(
-        "{0}: a gn argument's value is written as GN's record writes it -- true, false, an \
+        )]
+        Module(String),
+        /// A value GN's record would not write so.
+        #[error(
+            "{0}: a gn argument's value is written as GN's record writes it -- true, false, an \
          integer, or a string in double quotes"
-    )]
-    NotAGnValue(String),
-    /// An argument implied that GN would not name so.
-    #[error("{0}: a gn argument is an identifier -- a letter or _, then letters, digits and _")]
-    NotAGnArgument(String),
-    /// A target named otherwise than GN labels one.
-    #[error(
-        "{0}: a gn target is named by its label -- //, its directory in the release, : and its \
+        )]
+        NotAGnValue(String),
+        /// An argument implied that GN would not name so.
+        #[error("{0}: a gn argument is an identifier -- a letter or _, then letters, digits and _")]
+        NotAGnArgument(String),
+        /// A target named otherwise than GN labels one.
+        #[error(
+            "{0}: a gn target is named by its label -- //, its directory in the release, : and its \
          name, of letters, digits, _, -, . and / alone"
-    )]
-    NotAGnLabel(String),
-    /// A flag of a link that GN would not give it as one.
-    #[error("{0}: a flag of a link is one word of printable ASCII, beginning with -")]
-    NotALinkFlag(String),
-    /// A link held to no flag.
-    #[error("a target's link is held to one flag at least: none would hold nothing")]
-    NoLinkFlags,
+        )]
+        NotAGnLabel(String),
+        /// A flag of a link that GN would not give it as one.
+        #[error("{0}: a flag of a link is one word of printable ASCII, beginning with -")]
+        NotALinkFlag(String),
+        /// A link held to no flag.
+        #[error("a target's link is held to one flag at least: none would hold nothing")]
+        NoLinkFlags,
+    }
 }
 
 /// Who decides a build system's option, where no recipe's switch decides it

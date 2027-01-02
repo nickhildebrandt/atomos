@@ -35,66 +35,68 @@ const UNIQUE_IDENTIFIER: usize = 32;
 /// a word -- 16 for AES-SIV-CMAC, whose nonce RFC 5297 does not bound.
 const NONCE_ROOM: usize = 16;
 
-/// Why a packet was not read or not written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A version other than NTP version 4's, or, for a server's request,
-    /// other than 4 or 3.
-    #[error("an NTP packet of version {0}, which is no version it is read in here")]
-    Version(u8),
-    /// Shorter than its header, or a field framed past what is there.
-    #[error("an NTP packet cut short, or a field framed past its end")]
-    Length,
-    /// An authenticator inside an authenticator (RFC 8915 section 5.6).
-    #[error("an NTS authenticator inside another")]
-    Nested,
-    /// A second authenticator, refused before any is opened (RFC 8915
-    /// section 5.7: a packet carries exactly one).
-    #[error("an NTP packet carrying a second NTS authenticator, where it carries one")]
-    SecondAuthenticator,
-    /// A message authentication code after the header or the last field
-    /// (RFC 7822 section 7.5.1.4 tells it by its length, 4 to 24 bytes;
-    /// RFC 5905 section 7.3): of a symmetric key, which no end of atomos's
-    /// holds, and no extension field.
-    #[error(
-        "an NTP packet ending in a message authentication code of {length} bytes, under a \
+atomos_error::error! {
+    /// Why a packet was not read or not written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A version other than NTP version 4's, or, for a server's request,
+        /// other than 4 or 3.
+        #[error("an NTP packet of version {0}, which is no version it is read in here")]
+        Version(u8),
+        /// Shorter than its header, or a field framed past what is there.
+        #[error("an NTP packet cut short, or a field framed past its end")]
+        Length,
+        /// An authenticator inside an authenticator (RFC 8915 section 5.6).
+        #[error("an NTS authenticator inside another")]
+        Nested,
+        /// A second authenticator, refused before any is opened (RFC 8915
+        /// section 5.7: a packet carries exactly one).
+        #[error("an NTP packet carrying a second NTS authenticator, where it carries one")]
+        SecondAuthenticator,
+        /// A message authentication code after the header or the last field
+        /// (RFC 7822 section 7.5.1.4 tells it by its length, 4 to 24 bytes;
+        /// RFC 5905 section 7.3): of a symmetric key, which no end of atomos's
+        /// holds, and no extension field.
+        #[error(
+            "an NTP packet ending in a message authentication code of {length} bytes, under a \
          symmetric key no end of atomos's holds"
-    )]
-    MessageAuthenticationCode {
-        /// How long it is.
-        length: usize,
-    },
-    /// An authenticator that did not open with the session's key: changed
-    /// on the way, or sealed by another. A negative acknowledgement (RFC
-    /// 8915 section 5.7) carries none, and is read.
-    #[error("an NTP packet whose NTS authenticator did not open with this session's key")]
-    Unauthenticated,
-    /// No authenticator at all: nothing vouches for the packet. A negative
-    /// acknowledgement carries none (RFC 8915 section 5.7), and is read
-    /// unopened.
-    #[error("an NTP packet that carries no NTS authenticator")]
-    Unsealed,
-    /// A client's authenticator whose nonce and additional padding take
-    /// fewer than 16 octets: a request RFC 8915 section 5.6 bids a server
-    /// discard, since its answer could not choose a nonce long enough
-    /// without growing longer than the request.
-    #[error("an NTS request whose nonce and its padding take fewer than {NONCE_ROOM} octets")]
-    Unpadded,
-    /// A field longer than its length field can say.
-    #[error("an extension field of {length} bytes, more than its length field holds")]
-    Oversized {
-        /// Its length.
-        length: usize,
-    },
-    /// Fields to seal and no key to seal them with.
-    #[error("extension fields to seal, and no NTS key to seal them with")]
-    Keyless,
-    /// The cipher refused.
-    #[error(transparent)]
-    Sealed(#[from] atomos_cryptography::nts::Error),
-    /// The machine produced no randomness for the nonce.
-    #[error(transparent)]
-    Unrandom(#[from] atomos_cryptography::random::Unavailable),
+        )]
+        MessageAuthenticationCode {
+            /// How long it is.
+            length: usize,
+        },
+        /// An authenticator that did not open with the session's key: changed
+        /// on the way, or sealed by another. A negative acknowledgement (RFC
+        /// 8915 section 5.7) carries none, and is read.
+        #[error("an NTP packet whose NTS authenticator did not open with this session's key")]
+        Unauthenticated,
+        /// No authenticator at all: nothing vouches for the packet. A negative
+        /// acknowledgement carries none (RFC 8915 section 5.7), and is read
+        /// unopened.
+        #[error("an NTP packet that carries no NTS authenticator")]
+        Unsealed,
+        /// A client's authenticator whose nonce and additional padding take
+        /// fewer than 16 octets: a request RFC 8915 section 5.6 bids a server
+        /// discard, since its answer could not choose a nonce long enough
+        /// without growing longer than the request.
+        #[error("an NTS request whose nonce and its padding take fewer than {NONCE_ROOM} octets")]
+        Unpadded,
+        /// A field longer than its length field can say.
+        #[error("an extension field of {length} bytes, more than its length field holds")]
+        Oversized {
+            /// Its length.
+            length: usize,
+        },
+        /// Fields to seal and no key to seal them with.
+        #[error("extension fields to seal, and no NTS key to seal them with")]
+        Keyless,
+        /// The cipher refused.
+        #[error(transparent)]
+        Sealed(#[from] atomos_cryptography::nts::Error),
+        /// The machine produced no randomness for the nonce.
+        #[error(transparent)]
+        Unrandom(#[from] atomos_cryptography::random::Unavailable),
+    }
 }
 
 /// The leap indicator (RFC 5905 section 7.3): whether the last minute of

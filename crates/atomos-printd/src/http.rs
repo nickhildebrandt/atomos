@@ -63,26 +63,28 @@ pub enum Framing {
     Chunked,
 }
 
-/// Why a request was refused: each names the status it is answered with.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The request is no HTTP/1.1 request: a line that is none, a field
-    /// without a name, a framing that cannot be read.
-    #[error("the request is malformed: {0}")]
-    Malformed(&'static str),
-    /// The head is longer than [`LONGEST_HEAD`] or holds more than
-    /// [`MOST_FIELDS`] fields.
-    #[error("the request's head is too large")]
-    HeadTooLarge,
-    /// The request speaks another version of HTTP than 1.1 and 1.0.
-    #[error("the request speaks another version of HTTP than 1.1")]
-    Version,
-    /// The body is coded in another way than chunked.
-    #[error("the request's body is coded in a way the service does not read")]
-    Coding,
-    /// The body is longer than the service takes.
-    #[error("the request's body is longer than the service takes")]
-    BodyTooLarge,
+atomos_error::error! {
+    /// Why a request was refused: each names the status it is answered with.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// The request is no HTTP/1.1 request: a line that is none, a field
+        /// without a name, a framing that cannot be read.
+        #[error("the request is malformed: {0}")]
+        Malformed(&'static str),
+        /// The head is longer than [`LONGEST_HEAD`] or holds more than
+        /// [`MOST_FIELDS`] fields.
+        #[error("the request's head is too large")]
+        HeadTooLarge,
+        /// The request speaks another version of HTTP than 1.1 and 1.0.
+        #[error("the request speaks another version of HTTP than 1.1")]
+        Version,
+        /// The body is coded in another way than chunked.
+        #[error("the request's body is coded in a way the service does not read")]
+        Coding,
+        /// The body is longer than the service takes.
+        #[error("the request's body is longer than the service takes")]
+        BodyTooLarge,
+    }
 }
 
 impl Refused {

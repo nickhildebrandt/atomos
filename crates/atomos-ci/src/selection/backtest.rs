@@ -52,33 +52,35 @@ pub const REACH: Form<3> = Form::new(["path", "crates", "readers"]);
 /// The reds' table: a lane, and a test its stage 2 saw fail.
 pub const REDS: Form<4> = Form::new(["lane", "crate", "program", "test"]);
 
-/// Why the backtest could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A table's line is out of its form.
-    #[error("{table}'s line {line} is out of its form: {misfit}")]
-    Table {
-        /// Which table.
-        table: &'static str,
-        /// The line, from one.
-        line: usize,
-        /// What is wrong with it.
-        misfit: atomos_tsv::Misfit,
-    },
-    /// A path changed that the reach table does not hold.
-    #[error("the reach table holds no answer for {0}")]
-    Unreached(String),
-    /// The map is of another tree than the block's base.
-    #[error("the map is of the tree {map}, the base of the tree {base}")]
-    Tree {
-        /// The map's tree.
-        map: String,
-        /// The base's.
-        base: String,
-    },
-    /// Git could not be asked.
-    #[error(transparent)]
-    Repository(#[from] repository::Error),
+atomos_error::error! {
+    /// Why the backtest could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A table's line is out of its form.
+        #[error("{table}'s line {line} is out of its form: {misfit}")]
+        Table {
+            /// Which table.
+            table: &'static str,
+            /// The line, from one.
+            line: usize,
+            /// What is wrong with it.
+            misfit: atomos_tsv::Misfit,
+        },
+        /// A path changed that the reach table does not hold.
+        #[error("the reach table holds no answer for {0}")]
+        Unreached(String),
+        /// The map is of another tree than the block's base.
+        #[error("the map is of the tree {map}, the base of the tree {base}")]
+        Tree {
+            /// The map's tree.
+            map: String,
+            /// The base's.
+            base: String,
+        },
+        /// Git could not be asked.
+        #[error(transparent)]
+        Repository(#[from] repository::Error),
+    }
 }
 
 /// `affected`'s answers, by path.

@@ -43,7 +43,7 @@
 //! inside a continued line -- and written twice. The repository's rules may
 //! link only leaves (decision 0200), and the module kit is none, so the one
 //! reader and writer is a leaf on nothing of the product: the place type of
-//! its refusals and `thiserror`. A Desktop Entry's key file is another
+//! its refusals and `atomos-error`. A Desktop Entry's key file is another
 //! dialect -- no continuation, a key's locale, its own escapes -- and has
 //! its own reader (decision 0342).
 

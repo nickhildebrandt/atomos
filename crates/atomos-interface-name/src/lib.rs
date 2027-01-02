@@ -155,47 +155,49 @@ impl fmt::Display for InterfaceName {
     }
 }
 
-/// Why bytes are no interface's name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No byte at all.
-    #[error("an interface's name has one byte at least, and this has none")]
-    Empty,
-    /// More bytes than [`InterfaceName::LONGEST`], which the kernel's field
-    /// would cut short to another name.
-    #[error(
-        "an interface's name has 15 bytes at most -- the kernel's field holds 16 with the NUL \
+atomos_error::error! {
+    /// Why bytes are no interface's name.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// No byte at all.
+        #[error("an interface's name has one byte at least, and this has none")]
+        Empty,
+        /// More bytes than [`InterfaceName::LONGEST`], which the kernel's field
+        /// would cut short to another name.
+        #[error(
+            "an interface's name has 15 bytes at most -- the kernel's field holds 16 with the NUL \
          that ends it -- and this has {length}"
-    )]
-    Long {
-        /// The bytes given.
-        length: usize,
-    },
-    /// A byte no name has, and its offset in the bytes given, counted from
-    /// nought: the first such byte.
-    #[error("{} at offset {offset} is in no interface's name: {}", Shown(*byte), why(*byte))]
-    Byte {
-        /// The byte.
-        byte: u8,
-        /// Where it stands.
-        offset: usize,
-    },
-    /// A word the kernel gives a meaning of its own.
-    #[error(
-        "`{word}` is no interface's name: the kernel reserves it, as {}",
-        reserved_for(word)
-    )]
-    Reserved {
-        /// The word.
-        word: &'static str,
-    },
-    /// A number, which a tool that takes an interface by its name or its
-    /// index reads as the index.
-    #[error(
-        "a number is no interface's name: a tool that takes an interface by its name or its \
+        )]
+        Long {
+            /// The bytes given.
+            length: usize,
+        },
+        /// A byte no name has, and its offset in the bytes given, counted from
+        /// nought: the first such byte.
+        #[error("{} at offset {offset} is in no interface's name: {}", Shown(*byte), why(*byte))]
+        Byte {
+            /// The byte.
+            byte: u8,
+            /// Where it stands.
+            offset: usize,
+        },
+        /// A word the kernel gives a meaning of its own.
+        #[error(
+            "`{word}` is no interface's name: the kernel reserves it, as {}",
+            reserved_for(word)
+        )]
+        Reserved {
+            /// The word.
+            word: &'static str,
+        },
+        /// A number, which a tool that takes an interface by its name or its
+        /// index reads as the index.
+        #[error(
+            "a number is no interface's name: a tool that takes an interface by its name or its \
          index would read it as an index"
-    )]
-    Number,
+        )]
+        Number,
+    }
 }
 
 /// What `bytes` are as a name: nothing to refuse, or the first refusal,

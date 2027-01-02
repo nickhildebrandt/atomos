@@ -314,15 +314,17 @@ pub struct Proven {
     pub ipv6_off: usize,
 }
 
-/// Why a ruleset was not proved.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It cannot be evaluated.
-    #[error("the ruleset cannot be evaluated")]
-    Unmodelled(#[source] Unmodelled),
-    /// It breaks a property.
-    #[error("{}", said(.0))]
-    Refuted(Vec<Finding>),
+atomos_error::error! {
+    /// Why a ruleset was not proved.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It cannot be evaluated.
+        #[error("the ruleset cannot be evaluated")]
+        Unmodelled(#[source] Unmodelled),
+        /// It breaks a property.
+        #[error("{}", said(.0))]
+        Refuted(Vec<Finding>),
+    }
 }
 
 /// `findings`, one to a line.

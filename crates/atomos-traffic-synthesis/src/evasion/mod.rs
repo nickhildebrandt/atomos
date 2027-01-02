@@ -291,20 +291,22 @@ pub struct Evasion {
     pub capture: Capture,
 }
 
-/// Why the catalogue was not written: a message the one writer of its
-/// protocol refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// An HTTP message.
-    #[error("an HTTP message of the evasions was not written")]
-    Http(#[from] crate::http::Unwritten),
-    /// A DNS message.
-    #[error("a DNS message of the evasions was not written")]
-    Dns(#[from] atomos_dns::Error),
-    /// A DNS message the framing of TCP refused: one too long for its
-    /// two bytes of length.
-    #[error("a DNS message of the evasions was not framed for TCP")]
-    DnsOverTcp(#[from] std::io::Error),
+atomos_error::error! {
+    /// Why the catalogue was not written: a message the one writer of its
+    /// protocol refused.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// An HTTP message.
+        #[error("an HTTP message of the evasions was not written")]
+        Http(#[from] crate::http::Unwritten),
+        /// A DNS message.
+        #[error("a DNS message of the evasions was not written")]
+        Dns(#[from] atomos_dns::Error),
+        /// A DNS message the framing of TCP refused: one too long for its
+        /// two bytes of length.
+        #[error("a DNS message of the evasions was not framed for TCP")]
+        DnsOverTcp(#[from] std::io::Error),
+    }
 }
 
 /// Every evasion, written from `seed`: the stream's, the fragments', and

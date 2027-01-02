@@ -24,42 +24,44 @@ use std::path::{Path, PathBuf};
 use crate::manifest::Part;
 use crate::source::{Request, Source};
 
-/// Why the stick's version is not one the writer can be handed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its directory, or its UKI, does not read.
-    #[error("reading {}", path.display())]
-    Read {
-        /// What.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Its directory holds no UKI of a version, or more than one.
-    #[error(
-        "{} holds {count} UKIs of a version, where the stick carries one for each machine: write \
-         the stick again with `atomos installer write`",
-        directory.display()
-    )]
-    Uki {
-        /// The machine's directory on the stick's ESP.
-        directory: PathBuf,
-        /// How many it holds.
-        count: usize,
-    },
-    /// Its UKI says no version, or names no system as a build of atomos
-    /// does.
-    #[error(
-        "{}, the stick's UKI, {why}: write the stick again with `atomos installer write`",
-        uki.display()
-    )]
-    Unsaid {
-        /// Where it is.
-        uki: PathBuf,
-        /// What it says instead.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why the stick's version is not one the writer can be handed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its directory, or its UKI, does not read.
+        #[error("reading {}", path.display())]
+        Read {
+            /// What.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Its directory holds no UKI of a version, or more than one.
+        #[error(
+            "{} holds {count} UKIs of a version, where the stick carries one for each machine: write \
+             the stick again with `atomos installer write`",
+            directory.display()
+        )]
+        Uki {
+            /// The machine's directory on the stick's ESP.
+            directory: PathBuf,
+            /// How many it holds.
+            count: usize,
+        },
+        /// Its UKI says no version, or names no system as a build of atomos
+        /// does.
+        #[error(
+            "{}, the stick's UKI, {why}: write the stick again with `atomos installer write`",
+            uki.display()
+        )]
+        Unsaid {
+            /// Where it is.
+            uki: PathBuf,
+            /// What it says instead.
+            why: &'static str,
+        },
+    }
 }
 
 /// The version the installer stick carries for one machine, as the writer

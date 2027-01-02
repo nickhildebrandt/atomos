@@ -119,34 +119,36 @@ pub struct Steps {
     pub steps: Vec<Step>,
 }
 
-/// Why a claims file's steps could not be read: the two halves disagree.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A test of steps' field that names no role.
-    #[error("{id}: {word:?} is no step's role; a step is check, checked-act or act")]
-    Role {
-        /// The test's claim.
-        id: String,
-        /// The field.
-        word: String,
-    },
-    /// A test of steps that has none.
-    #[error("{0}: a test of steps with no step")]
-    Empty(String),
-    /// A step the file has no line of.
-    #[error("{0}: a step the claims file has no line of")]
-    Missing(String),
-    /// An act's line of another kind than an act's.
-    #[error("{id}: an act's line of kind {kind:?}, or without its one field")]
-    NoAct {
-        /// The step's claim.
-        id: String,
-        /// The kind its line has.
-        kind: String,
-    },
-    /// A step's line of no test of steps.
-    #[error("{0}: a step of no test of steps")]
-    Orphan(String),
+atomos_error::error! {
+    /// Why a claims file's steps could not be read: the two halves disagree.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A test of steps' field that names no role.
+        #[error("{id}: {word:?} is no step's role; a step is check, checked-act or act")]
+        Role {
+            /// The test's claim.
+            id: String,
+            /// The field.
+            word: String,
+        },
+        /// A test of steps that has none.
+        #[error("{0}: a test of steps with no step")]
+        Empty(String),
+        /// A step the file has no line of.
+        #[error("{0}: a step the claims file has no line of")]
+        Missing(String),
+        /// An act's line of another kind than an act's.
+        #[error("{id}: an act's line of kind {kind:?}, or without its one field")]
+        NoAct {
+            /// The step's claim.
+            id: String,
+            /// The kind its line has.
+            kind: String,
+        },
+        /// A step's line of no test of steps.
+        #[error("{0}: a step of no test of steps")]
+        Orphan(String),
+    }
 }
 
 /// One line of the claims file, its fields unescaped: id, level, origin,

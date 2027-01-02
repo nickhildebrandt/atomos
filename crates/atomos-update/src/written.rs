@@ -272,282 +272,284 @@ pub enum TakenUp {
     Unheld(String),
 }
 
-/// Why nothing was written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The machine could not be read.
-    #[error(transparent)]
-    Machine(#[from] machine::Error),
-    /// The reasons to start the machine again earlier runs left could not
-    /// be taken away as the free slot was first to change: nothing is
-    /// changed, so that no reason of a version overwritten starts the
-    /// machine again ([`Machine::restart_cleared`]).
-    #[error(
-        "a reason to start the machine again an earlier run left is not taken away, so this \
-         push changes nothing and fails"
-    )]
-    Uncleared(#[source] machine::Error),
-    /// The version that runs is on trial.
-    #[error(
-        "{version}, which runs, is on trial: nothing is written until a boot of it completes \
-         and it is marked good, as the slot an update writes is the one the machine falls back \
-         to"
-    )]
-    OnTrial {
-        /// It.
-        version: String,
-    },
-    /// No UKI on the ESP is under the name of the version that runs, as its
-    /// image says it, with a system entry that starts it.
-    #[error(
-        "{version} runs, as its image says, and no UKI on the ESP is under its name with a \
-         system entry that starts it: the UKI that started was laid or renamed under another \
-         version's, or its entry taken away, and nothing is written, as tidying the ESP around \
-         {version} would take away what starts it"
-    )]
-    Unplaced {
-        /// It.
-        version: String,
-    },
-    /// The source could not be asked, or did not answer: the
-    /// administrator's command that pushes.
-    #[error("asking for the {asked}, and nothing is written")]
-    Asked {
-        /// What was asked for.
-        asked: String,
-        /// What the way to it said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The source stopped answering while the system was written: what
-    /// was written of it is kept for the next push ([`crate::prefix`]).
-    #[error(
-        "asking for the {asked}, cut after {} of its {} bytes: those are kept in the free \
-         slot for the next push to take up, and nothing starts the slot",
-        written.bytes,
-        system.bytes
-    )]
-    Cut {
-        /// What was asked for.
-        asked: String,
-        /// The system, as the manifest holds it.
-        system: manifest::Held,
-        /// What of it is written and synced, and their SHA-256.
-        written: manifest::Held,
-        /// What the way to it said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A part taken up past what a push cut short left, whose rest does not
-    /// complete it as the manifest says: refused, never stitched.
-    #[error(
-        "the {part} taken up at byte {from}, past what a push cut short left, does not \
-         complete it as the manifest says: it is not taken, the slot is left cleared, and the \
-         next push writes it whole"
-    )]
-    Resumed {
-        /// Which part.
-        part: &'static str,
-        /// Where it was taken up.
-        from: u64,
-        /// What its whole was, or what stopped it before a byte more came.
-        #[source]
-        source: Box<Error>,
-    },
-    /// The manifest does not read.
-    #[error("the manifest handed over, and nothing is written")]
-    Manifest(#[from] manifest::Error),
-    /// The manifest does not hold.
-    #[error(transparent)]
-    Refused(#[from] Refusal),
-    /// It follows another publication than the one this machine took last
-    /// ([`crate::published`]).
-    #[error("{superseded}")]
-    Superseded {
-        /// Which publication it follows, and which the machine took last.
-        superseded: crate::published::Superseded,
-        /// What the brake's pass knew of the ledger and the clocks, said
-        /// whatever it decided -- nothing where no pass was made.
-        kept: Box<braked::Kept>,
-    },
-    /// The velocity brake could not judge it.
-    #[error("the velocity brake could not judge the newest version, and nothing is written")]
-    Braked(#[from] braked::Error),
-    /// The boot's clock, `CLOCK_BOOTTIME`, which the velocity brake judges
-    /// by, did not read.
-    #[error("reading the boot's clock for the velocity brake, and nothing is written")]
-    Clock(#[from] atomos_syscall_process::Errno),
-    /// Asked to write into the slot the machine runs from.
-    #[error(
-        "slot {slot} is the one the machine runs from: an update is written only into the free \
-         one, {free}, and nothing is written"
-    )]
-    Running {
-        /// The slot asked for.
-        slot: SlotName,
-        /// The free one.
-        free: SlotName,
-    },
-    /// The boot loader told to start another entry than the newest version
-    /// ([`Esp::pinned`]).
-    #[error(
-        "{version} is not written: {by} tells the boot loader to start {entry}, so a version \
-         written would not be started, or not kept -- `bootctl set-default ''` and \
-         `bootctl set-oneshot ''` let the newest version start, and so does a `default` \
-         taken out of loader.conf"
-    )]
-    Pinned {
-        /// The newest version.
-        version: String,
-        /// Where the boot loader is told.
-        by: String,
-        /// What it is told to start.
-        entry: String,
-    },
-    /// Newer and signed, and blocked by the velocity brake (decision
-    /// 0097): not written until an approval names its acts.
-    #[error(
-        "{version}, signed by {signer}, is not written: the velocity brake holds it until an \
-         approval names its acts (`atomos approve {}`)",
-        atomos_hexadecimal::encode(blocked.statement)
-    )]
-    Blocked {
-        /// It.
-        version: String,
-        /// Who signed it.
-        signer: String,
-        /// What the brake decided of it.
-        blocked: Box<Blocked>,
-    },
-    /// Asked to write, and there is nothing newer to write.
-    #[error("there is no newer version to write: {why}")]
-    Nothing {
-        /// What there is instead.
-        why: String,
-    },
-    /// A part larger than the partition it goes into.
-    #[error(
-        "the {part} is {bytes} bytes, and the free slot's partition {} holds {holds}: nothing \
-         is written",
-        device.display()
-    )]
-    TooLarge {
-        /// Which part.
-        part: &'static str,
-        /// How large it is.
-        bytes: u64,
-        /// The partition.
-        device: PathBuf,
-        /// What it holds.
-        holds: u64,
-    },
-    /// A device refused something.
-    #[error("{what} {}", path.display())]
-    Device {
-        /// What was being done.
-        what: &'static str,
-        /// To what.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A partition the kernel takes no I/O past its page cache on.
-    #[error(transparent)]
-    PastTheCache(#[from] atomos_init::direct::Error),
-    /// What came is not what the manifest says.
-    #[error(transparent)]
-    Unheld(#[from] Unheld),
-    /// What was written is not what reads back.
-    #[error(
-        "{what} on {} does not read back as it was written: the disk is failing, and the slot \
-         is left cleared",
-        path.display()
-    )]
-    ReadBack {
-        /// What.
-        what: &'static str,
-        /// Where.
-        path: PathBuf,
-    },
-    /// The ESP refused something.
-    #[error(transparent)]
-    Esp(#[from] crate::esp::Error),
-    /// The UKI pushed is not one the running image admits (roadmap M8.51).
-    #[error("the UKI pushed for {version}: {refusal}")]
-    Unadmitted {
-        /// The version the manifest is signed for.
-        version: String,
-        /// What the UKI was found to be.
-        refusal: atomos_image::admission::Refusal,
-    },
-    /// The UKI starts another system than the manifest names.
-    #[error(
-        "the UKI's command line names the root hash {said}, and the manifest {named}: it starts \
-         another system than the manifest is signed for, and nothing is written"
-    )]
-    RootHash {
-        /// What the UKI's command line says: `none` where it is no UKI with
-        /// one.
-        said: String,
-        /// What the manifest names.
-        named: String,
-    },
-    /// The UKI says another version than the manifest is signed for, or
-    /// none.
-    #[error(
-        "the UKI's signed os-release says the version {said}, and the manifest is signed for \
-         {named}: an image is the version it says, an image that says none is no version, and \
-         nothing is written (decision 0078)"
-    )]
-    OtherVersion {
-        /// What the UKI's `.osrel` says: `none` where it says none.
-        said: String,
-        /// The version the manifest is signed for.
-        named: String,
-    },
-    /// The UKI's image declares other administrators, another recovery key
-    /// or other limits than the manifest does.
-    #[error(
-        "the UKI's signed os-release carries the declaration {said}, and the manifest declares \
-         {named}: its image carries other administrators, another recovery key or other limits \
-         of the velocity brake than the manifest declares, which the brake counted it by, and \
-         nothing is written (decision 0097)"
-    )]
-    Understated {
-        /// The digest the UKI's `.osrel` carries: `none` where it carries
+atomos_error::error! {
+    /// Why nothing was written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The machine could not be read.
+        #[error(transparent)]
+        Machine(#[from] machine::Error),
+        /// The reasons to start the machine again earlier runs left could not
+        /// be taken away as the free slot was first to change: nothing is
+        /// changed, so that no reason of a version overwritten starts the
+        /// machine again ([`Machine::restart_cleared`]).
+        #[error(
+            "a reason to start the machine again an earlier run left is not taken away, so this \
+             push changes nothing and fails"
+        )]
+        Uncleared(#[source] machine::Error),
+        /// The version that runs is on trial.
+        #[error(
+            "{version}, which runs, is on trial: nothing is written until a boot of it completes \
+             and it is marked good, as the slot an update writes is the one the machine falls back \
+             to"
+        )]
+        OnTrial {
+            /// It.
+            version: String,
+        },
+        /// No UKI on the ESP is under the name of the version that runs, as its
+        /// image says it, with a system entry that starts it.
+        #[error(
+            "{version} runs, as its image says, and no UKI on the ESP is under its name with a \
+             system entry that starts it: the UKI that started was laid or renamed under another \
+             version's, or its entry taken away, and nothing is written, as tidying the ESP around \
+             {version} would take away what starts it"
+        )]
+        Unplaced {
+            /// It.
+            version: String,
+        },
+        /// The source could not be asked, or did not answer: the
+        /// administrator's command that pushes.
+        #[error("asking for the {asked}, and nothing is written")]
+        Asked {
+            /// What was asked for.
+            asked: String,
+            /// What the way to it said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The source stopped answering while the system was written: what
+        /// was written of it is kept for the next push ([`crate::prefix`]).
+        #[error(
+            "asking for the {asked}, cut after {} of its {} bytes: those are kept in the free \
+             slot for the next push to take up, and nothing starts the slot",
+            written.bytes,
+            system.bytes
+        )]
+        Cut {
+            /// What was asked for.
+            asked: String,
+            /// The system, as the manifest holds it.
+            system: manifest::Held,
+            /// What of it is written and synced, and their SHA-256.
+            written: manifest::Held,
+            /// What the way to it said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A part taken up past what a push cut short left, whose rest does not
+        /// complete it as the manifest says: refused, never stitched.
+        #[error(
+            "the {part} taken up at byte {from}, past what a push cut short left, does not \
+             complete it as the manifest says: it is not taken, the slot is left cleared, and the \
+             next push writes it whole"
+        )]
+        Resumed {
+            /// Which part.
+            part: &'static str,
+            /// Where it was taken up.
+            from: u64,
+            /// What its whole was, or what stopped it before a byte more came.
+            #[source]
+            source: Box<Error>,
+        },
+        /// The manifest does not read.
+        #[error("the manifest handed over, and nothing is written")]
+        Manifest(#[from] manifest::Error),
+        /// The manifest does not hold.
+        #[error(transparent)]
+        Refused(#[from] Refusal),
+        /// It follows another publication than the one this machine took last
+        /// ([`crate::published`]).
+        #[error("{superseded}")]
+        Superseded {
+            /// Which publication it follows, and which the machine took last.
+            superseded: crate::published::Superseded,
+            /// What the brake's pass knew of the ledger and the clocks, said
+            /// whatever it decided -- nothing where no pass was made.
+            kept: Box<braked::Kept>,
+        },
+        /// The velocity brake could not judge it.
+        #[error("the velocity brake could not judge the newest version, and nothing is written")]
+        Braked(#[from] braked::Error),
+        /// The boot's clock, `CLOCK_BOOTTIME`, which the velocity brake judges
+        /// by, did not read.
+        #[error("reading the boot's clock for the velocity brake, and nothing is written")]
+        Clock(#[from] atomos_syscall_process::Errno),
+        /// Asked to write into the slot the machine runs from.
+        #[error(
+            "slot {slot} is the one the machine runs from: an update is written only into the free \
+             one, {free}, and nothing is written"
+        )]
+        Running {
+            /// The slot asked for.
+            slot: SlotName,
+            /// The free one.
+            free: SlotName,
+        },
+        /// The boot loader told to start another entry than the newest version
+        /// ([`Esp::pinned`]).
+        #[error(
+            "{version} is not written: {by} tells the boot loader to start {entry}, so a version \
+             written would not be started, or not kept -- `bootctl set-default ''` and \
+             `bootctl set-oneshot ''` let the newest version start, and so does a `default` \
+             taken out of loader.conf"
+        )]
+        Pinned {
+            /// The newest version.
+            version: String,
+            /// Where the boot loader is told.
+            by: String,
+            /// What it is told to start.
+            entry: String,
+        },
+        /// Newer and signed, and blocked by the velocity brake (decision
+        /// 0097): not written until an approval names its acts.
+        #[error(
+            "{version}, signed by {signer}, is not written: the velocity brake holds it until an \
+             approval names its acts (`atomos approve {}`)",
+            atomos_hexadecimal::encode(blocked.statement)
+        )]
+        Blocked {
+            /// It.
+            version: String,
+            /// Who signed it.
+            signer: String,
+            /// What the brake decided of it.
+            blocked: Box<Blocked>,
+        },
+        /// Asked to write, and there is nothing newer to write.
+        #[error("there is no newer version to write: {why}")]
+        Nothing {
+            /// What there is instead.
+            why: String,
+        },
+        /// A part larger than the partition it goes into.
+        #[error(
+            "the {part} is {bytes} bytes, and the free slot's partition {} holds {holds}: nothing \
+             is written",
+            device.display()
+        )]
+        TooLarge {
+            /// Which part.
+            part: &'static str,
+            /// How large it is.
+            bytes: u64,
+            /// The partition.
+            device: PathBuf,
+            /// What it holds.
+            holds: u64,
+        },
+        /// A device refused something.
+        #[error("{what} {}", path.display())]
+        Device {
+            /// What was being done.
+            what: &'static str,
+            /// To what.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A partition the kernel takes no I/O past its page cache on.
+        #[error(transparent)]
+        PastTheCache(#[from] atomos_init::direct::Error),
+        /// What came is not what the manifest says.
+        #[error(transparent)]
+        Unheld(#[from] Unheld),
+        /// What was written is not what reads back.
+        #[error(
+            "{what} on {} does not read back as it was written: the disk is failing, and the slot \
+             is left cleared",
+            path.display()
+        )]
+        ReadBack {
+            /// What.
+            what: &'static str,
+            /// Where.
+            path: PathBuf,
+        },
+        /// The ESP refused something.
+        #[error(transparent)]
+        Esp(#[from] crate::esp::Error),
+        /// The UKI pushed is not one the running image admits (roadmap M8.51).
+        #[error("the UKI pushed for {version}: {refusal}")]
+        Unadmitted {
+            /// The version the manifest is signed for.
+            version: String,
+            /// What the UKI was found to be.
+            refusal: atomos_image::admission::Refusal,
+        },
+        /// The UKI starts another system than the manifest names.
+        #[error(
+            "the UKI's command line names the root hash {said}, and the manifest {named}: it starts \
+             another system than the manifest is signed for, and nothing is written"
+        )]
+        RootHash {
+            /// What the UKI's command line says: `none` where it is no UKI with
+            /// one.
+            said: String,
+            /// What the manifest names.
+            named: String,
+        },
+        /// The UKI says another version than the manifest is signed for, or
         /// none.
-        said: String,
-        /// The digest of what the manifest declares.
-        named: String,
-    },
-    /// systemd-boot makes no entry of the system entry the version pushed
-    /// would be written with (`ranked_first`).
-    #[error(
-        "the system entry {version} would be written with is no entry systemd-boot lists, so it \
-         would never start the version, and nothing is written"
-    )]
-    Unentered {
-        /// The version pushed.
-        version: String,
-    },
-    /// systemd-boot would not start the version pushed first, put in place
-    /// beside the version that runs (`ranked_first`).
-    #[error(
-        "systemd-boot would start {before} before the system entry of {version}, which is sorted \
-         by the key {key} and {before} by {before_key}: the boot loader would never start the \
-         version by itself, and nothing is written"
-    )]
-    RankedBehind {
-        /// The version pushed.
-        version: String,
-        /// The entry systemd-boot would rank before it: its file.
-        before: String,
-        /// The sort key its system entry says: `none` where it says none.
-        key: String,
-        /// The sort key of the entry before it: `none` where it says none.
-        before_key: String,
-    },
+        #[error(
+            "the UKI's signed os-release says the version {said}, and the manifest is signed for \
+             {named}: an image is the version it says, an image that says none is no version, and \
+             nothing is written (decision 0078)"
+        )]
+        OtherVersion {
+            /// What the UKI's `.osrel` says: `none` where it says none.
+            said: String,
+            /// The version the manifest is signed for.
+            named: String,
+        },
+        /// The UKI's image declares other administrators, another recovery key
+        /// or other limits than the manifest does.
+        #[error(
+            "the UKI's signed os-release carries the declaration {said}, and the manifest declares \
+             {named}: its image carries other administrators, another recovery key or other limits \
+             of the velocity brake than the manifest declares, which the brake counted it by, and \
+             nothing is written (decision 0097)"
+        )]
+        Understated {
+            /// The digest the UKI's `.osrel` carries: `none` where it carries
+            /// none.
+            said: String,
+            /// The digest of what the manifest declares.
+            named: String,
+        },
+        /// systemd-boot makes no entry of the system entry the version pushed
+        /// would be written with (`ranked_first`).
+        #[error(
+            "the system entry {version} would be written with is no entry systemd-boot lists, so it \
+             would never start the version, and nothing is written"
+        )]
+        Unentered {
+            /// The version pushed.
+            version: String,
+        },
+        /// systemd-boot would not start the version pushed first, put in place
+        /// beside the version that runs (`ranked_first`).
+        #[error(
+            "systemd-boot would start {before} before the system entry of {version}, which is sorted \
+             by the key {key} and {before} by {before_key}: the boot loader would never start the \
+             version by itself, and nothing is written"
+        )]
+        RankedBehind {
+            /// The version pushed.
+            version: String,
+            /// The entry systemd-boot would rank before it: its file.
+            before: String,
+            /// The sort key its system entry says: `none` where it says none.
+            key: String,
+            /// The sort key of the entry before it: `none` where it says none.
+            before_key: String,
+        },
+    }
 }
 
 /// The newer version `manifest`, signed by `signer` as `read` -- the

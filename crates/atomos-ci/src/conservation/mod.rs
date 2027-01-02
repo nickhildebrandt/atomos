@@ -179,82 +179,86 @@ pub struct Whole {
     pub size: u64,
 }
 
-/// Why a run could not be settled.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or directory of the run could not be read, written, made or
-    /// moved.
-    #[error("{} could not be read, written, made or moved", path.display())]
-    Io {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program's mapping could not be read.
-    #[error(transparent)]
-    Mapping(#[from] mapping::Error),
-    /// Programs of the run carry no binary ID, which a profile names its
-    /// program by.
-    #[error(
-        "{count} program(s) of the run carry no binary ID, and their processes' profiles could not be told: {named}"
-    )]
-    Unnamed {
-        /// How many.
-        count: usize,
-        /// The first three.
-        named: String,
-    },
-    /// Profiles of the run name no program of it.
-    #[error(
-        "{count} profile(s) name no program of the run by their binary IDs, and were not measured by it: {named}"
-    )]
-    Foreign {
-        /// How many.
-        count: usize,
-        /// The first three, by their names.
-        named: String,
-    },
-    /// A profile this reader refused that is not torn.
-    #[error(
-        "{profile}, of {size} bytes, could not be read, and is no profile its process's end tore in the runtime's first write -- {why}: {refused}"
-    )]
-    Damaged {
-        /// Its file name.
-        profile: String,
-        /// Its length in bytes.
-        size: u64,
-        /// Why it is not torn.
-        why: Damage,
-        /// Why it could not be read.
-        refused: profile::Malformed,
-    },
-    /// More profiles were torn than a run's kills leave by chance.
-    #[error(
-        "{count} profile(s) were torn by their process's end in the runtime's first write, more than the {TORN_BOUND} a run's kills leave by chance, which speaks of a cause that is not chance -- a full disk, a program ended as it starts each time: {named}"
-    )]
-    Torn {
-        /// How many.
-        count: usize,
-        /// The first three, by their names.
-        named: String,
-    },
+atomos_error::error! {
+    /// Why a run could not be settled.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or directory of the run could not be read, written, made or
+        /// moved.
+        #[error("{} could not be read, written, made or moved", path.display())]
+        Io {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program's mapping could not be read.
+        #[error(transparent)]
+        Mapping(#[from] mapping::Error),
+        /// Programs of the run carry no binary ID, which a profile names its
+        /// program by.
+        #[error(
+            "{count} program(s) of the run carry no binary ID, and their processes' profiles could not be told: {named}"
+        )]
+        Unnamed {
+            /// How many.
+            count: usize,
+            /// The first three.
+            named: String,
+        },
+        /// Profiles of the run name no program of it.
+        #[error(
+            "{count} profile(s) name no program of the run by their binary IDs, and were not measured by it: {named}"
+        )]
+        Foreign {
+            /// How many.
+            count: usize,
+            /// The first three, by their names.
+            named: String,
+        },
+        /// A profile this reader refused that is not torn.
+        #[error(
+            "{profile}, of {size} bytes, could not be read, and is no profile its process's end tore in the runtime's first write -- {why}: {refused}"
+        )]
+        Damaged {
+            /// Its file name.
+            profile: String,
+            /// Its length in bytes.
+            size: u64,
+            /// Why it is not torn.
+            why: Damage,
+            /// Why it could not be read.
+            refused: profile::Malformed,
+        },
+        /// More profiles were torn than a run's kills leave by chance.
+        #[error(
+            "{count} profile(s) were torn by their process's end in the runtime's first write, more than the {TORN_BOUND} a run's kills leave by chance, which speaks of a cause that is not chance -- a full disk, a program ended as it starts each time: {named}"
+        )]
+        Torn {
+            /// How many.
+            count: usize,
+            /// The first three, by their names.
+            named: String,
+        },
+    }
 }
 
-/// Why a profile this reader refused is not torn.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Damage {
-    /// It is cut off as no kill leaves one: neither empty nor its header
-    /// whole and short of what the header states, or not cut off at all.
-    #[error("its refusal is none a process's end leaves")]
-    Refusal,
-    /// It is not shorter than its program's whole profiles.
-    #[error("it is as long as its program's whole profiles, {whole} bytes, or longer")]
-    Unshortened {
-        /// The longest's length in bytes.
-        whole: u64,
-    },
+atomos_error::error! {
+    /// Why a profile this reader refused is not torn.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Damage {
+        /// It is cut off as no kill leaves one: neither empty nor its header
+        /// whole and short of what the header states, or not cut off at all.
+        #[error("its refusal is none a process's end leaves")]
+        Refusal,
+        /// It is not shorter than its program's whole profiles.
+        #[error("it is as long as its program's whole profiles, {whole} bytes, or longer")]
+        Unshortened {
+            /// The longest's length in bytes.
+            whole: u64,
+        },
+    }
 }
 
 /// The error of a file or directory at `path`.

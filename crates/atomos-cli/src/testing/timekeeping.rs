@@ -19,8 +19,8 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Error};
 use atomos_error::said;
+use atomos_error::{Context as _, Error};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::timekeeping::{WorldClock, answer};
 

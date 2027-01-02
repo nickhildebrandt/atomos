@@ -78,14 +78,16 @@ pub fn pin(note: &str) -> Pinned {
     Pinned::of(note.as_bytes())
 }
 
-/// Why a text is not a timestamp.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the timestamp's line {line:?} is not its {what}")]
-pub struct Unread {
-    /// The line.
-    pub line: String,
-    /// What it should be.
-    pub what: &'static str,
+atomos_error::error! {
+    /// Why a text is not a timestamp.
+    #[error("the timestamp's line {line:?} is not its {what}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The line.
+        pub line: String,
+        /// What it should be.
+        pub what: &'static str,
+    }
 }
 
 impl Timestamp {

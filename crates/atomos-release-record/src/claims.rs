@@ -61,36 +61,38 @@ pub const HELD: &str = "ok";
 /// The table's form: a claim's id and its verdict.
 const FORM: Form<2> = Form::new(["claim", "verdict"]);
 
-/// Why a list of claims is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The first row is not `run` and a run's name: a name that is no file's
-    /// name of a list's, or no row at all.
-    #[error("the claims do not begin with the run that answered them, `run` and its name")]
-    Run,
-    /// A line is no row of the table's form.
-    #[error("the claims' line {line} {misfit}")]
-    Line {
-        /// The line, from one.
-        line: usize,
-        /// Why it is no row.
-        misfit: Misfit,
-    },
-    /// A verdict that is no word of lower-case letters.
-    #[error("the claims' line {line} says a verdict that is no word of lower-case letters")]
-    Verdict {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A claim's id after one that sorts after it, or after itself.
-    #[error("the claims are not each once in the order of their ids, at line {line}")]
-    Order {
-        /// The line, from one.
-        line: usize,
-    },
-    /// They are not UTF-8.
-    #[error("the claims are no text")]
-    Untext,
+atomos_error::error! {
+    /// Why a list of claims is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The first row is not `run` and a run's name: a name that is no file's
+        /// name of a list's, or no row at all.
+        #[error("the claims do not begin with the run that answered them, `run` and its name")]
+        Run,
+        /// A line is no row of the table's form.
+        #[error("the claims' line {line} {misfit}")]
+        Line {
+            /// The line, from one.
+            line: usize,
+            /// Why it is no row.
+            misfit: Misfit,
+        },
+        /// A verdict that is no word of lower-case letters.
+        #[error("the claims' line {line} says a verdict that is no word of lower-case letters")]
+        Verdict {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A claim's id after one that sorts after it, or after itself.
+        #[error("the claims are not each once in the order of their ids, at line {line}")]
+        Order {
+            /// The line, from one.
+            line: usize,
+        },
+        /// They are not UTF-8.
+        #[error("the claims are no text")]
+        Untext,
+    }
 }
 
 /// The claims a run answered, each id with its verdict.

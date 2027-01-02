@@ -218,15 +218,17 @@ pub struct Filtered {
     pub command: Option<Vec<String>>,
 }
 
-/// Why a command line is refused, upstream's two messages.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// `--command` without its value.
-    #[error("Missing argument for --command")]
-    MissingCommand,
-    /// `--command` and the words after `--` together.
-    #[error("Cannot use both --command and positional parameters")]
-    Both,
+atomos_error::error! {
+    /// Why a command line is refused, upstream's two messages.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// `--command` without its value.
+        #[error("Missing argument for --command")]
+        MissingCommand,
+        /// `--command` and the words after `--` together.
+        #[error("Cannot use both --command and positional parameters")]
+        Both,
+    }
 }
 
 /// `arguments`, the command's words taken out.

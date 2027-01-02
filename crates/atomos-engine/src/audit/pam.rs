@@ -37,51 +37,53 @@ use crate::units::{Manager, services_of};
 /// loader for: an image that has it anywhere under `/usr/lib` carries PAM.
 const LIBPAM: &str = "libpam.so.0";
 
-/// A PAM service of the image read otherwise than atomos lays it.
-#[derive(Debug, thiserror::Error)]
-pub enum PamStack {
-    /// PAM's fallback service is not the stack that refuses.
-    #[error(
-        "{path} in the finished image is {found}, not atomos's stack, which refuses every PAM \
+atomos_error::error! {
+    /// A PAM service of the image read otherwise than atomos lays it.
+    #[derive(Debug)]
+    pub enum PamStack {
+        /// PAM's fallback service is not the stack that refuses.
+        #[error(
+            "{path} in the finished image is {found}, not atomos's stack, which refuses every PAM \
          service without a stack of its own and says so to the journal (roadmap M4.353): PAM \
          reads it for each such service, and Debian's takes the account's password by pam_unix. \
          The memory module lays it; a package, a later step or a copy of `files` that replaced \
          it is to be taken out"
-    )]
-    FallbackOtherwise {
-        /// The file, absolute.
-        path: &'static str,
-        /// What is there instead.
-        found: String,
-    },
+        )]
+        FallbackOtherwise {
+            /// The file, absolute.
+            path: &'static str,
+            /// What is there instead.
+            found: String,
+        },
 
-    /// A unit that opens its session through a service with no stack.
-    #[error(
-        "{unit:?} in the finished image opens its session through the PAM service {service:?}, \
+        /// A unit that opens its session through a service with no stack.
+        #[error(
+            "{unit:?} in the finished image opens its session through the PAM service {service:?}, \
          and neither /etc/pam.d nor /usr/lib/pam.d holds its stack: PAM would read the \
          fallback's, which refuses, and the unit would fail on every machine. The module that \
          writes the unit lays its service's stack"
-    )]
-    Unstacked {
-        /// The unit, as the image keys its file.
-        unit: String,
-        /// The service it names.
-        service: String,
-    },
+        )]
+        Unstacked {
+            /// The unit, as the image keys its file.
+            unit: String,
+            /// The service it names.
+            service: String,
+        },
 
-    /// A unit that names its service otherwise than PAM reads it.
-    #[error(
-        "{unit:?} in the finished image names its PAM service {service:?}, which is read \
+        /// A unit that names its service otherwise than PAM reads it.
+        #[error(
+            "{unit:?} in the finished image names its PAM service {service:?}, which is read \
          otherwise than it is written -- a name of more than one part, one PAM folds to small \
          letters, or one with a specifier systemd expands -- so no stack can be held to it. Name \
          it as its stack is named: small letters, digits, '-', '_' and '.'"
-    )]
-    Unreadable {
-        /// The unit, as the image keys its file.
-        unit: String,
-        /// The service as it names it.
-        service: String,
-    },
+        )]
+        Unreadable {
+            /// The unit, as the image keys its file.
+            unit: String,
+            /// The service as it names it.
+            service: String,
+        },
+    }
 }
 
 /// The rule of PAM's fallback, alone: on an image that carries Linux-PAM

@@ -639,14 +639,16 @@ impl fmt::Display for Node {
     }
 }
 
-/// Why a text is no node.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{text}\" is no node of the composition: {why}")]
-pub struct NoNode {
-    /// The whole text.
-    pub text: String,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a text is no node.
+    #[error("\"{text}\" is no node of the composition: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoNode {
+        /// The whole text.
+        pub text: String,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 /// A text's fields as a node's reader takes them apart, each refusal

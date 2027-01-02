@@ -39,49 +39,52 @@ pub struct Started<'a> {
     pub members: &'a [u8],
 }
 
-/// Why the overlay could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The image could not be read.
-    #[error(transparent)]
-    Read(#[from] read::Error),
-    /// The image's absolute path, which the overlay names it by, could not
-    /// be found.
-    #[error("finding where {} is", path.display())]
-    Unfound {
-        /// The image.
-        path: PathBuf,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// An ESP larger than a FAT32 volume's count of sectors holds.
-    #[error("an EFI System Partition of {bytes} bytes, past what FAT32 counts")]
-    EspOversized {
-        /// Its size.
-        bytes: u64,
-    },
-    /// The ESP could not be written again: a name FAT does not hold, or a
-    /// UKI the partition cannot.
-    #[error("the EFI System Partition")]
-    Esp(#[from] atomos_fat::write::Error),
-    /// The overlay could not be written.
-    #[error("the overlay")]
-    Overlay(#[from] qcow2::Error),
-    /// Which UKI the image's ESP starts is not known.
-    #[error("the UKI the image's EFI System Partition starts")]
-    Started(#[source] read::Unreadable),
-    /// The ESP written again would start another UKI than the test's: the
-    /// test's says another version, or none, than the one it is laid over.
-    #[error(
-        "systemd-boot would start {started} of the EFI System Partition written again, not the \
-         test's UKI laid under {laid}"
-    )]
-    Unstarted {
-        /// Where the test's UKI is laid.
-        laid: String,
-        /// What would start instead.
-        started: String,
-    },
+atomos_error::error! {
+    /// Why the overlay could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The image could not be read.
+        #[error(transparent)]
+        Read(#[from] read::Error),
+        /// The image's absolute path, which the overlay names it by, could not
+        /// be found.
+        #[error("finding where {} is", path.display())]
+        Unfound {
+            /// The image.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// An ESP larger than a FAT32 volume's count of sectors holds.
+        #[error("an EFI System Partition of {bytes} bytes, past what FAT32 counts")]
+        EspOversized {
+            /// Its size.
+            bytes: u64,
+        },
+        /// The ESP could not be written again: a name FAT does not hold, or a
+        /// UKI the partition cannot.
+        #[error("the EFI System Partition")]
+        Esp(#[from] atomos_fat::write::Error),
+        /// The overlay could not be written.
+        #[error("the overlay")]
+        Overlay(#[from] qcow2::Error),
+        /// Which UKI the image's ESP starts is not known.
+        #[error("the UKI the image's EFI System Partition starts")]
+        Started(#[source] read::Unreadable),
+        /// The ESP written again would start another UKI than the test's: the
+        /// test's says another version, or none, than the one it is laid over.
+        #[error(
+            "systemd-boot would start {started} of the EFI System Partition written again, not the \
+             test's UKI laid under {laid}"
+        )]
+        Unstarted {
+            /// Where the test's UKI is laid.
+            laid: String,
+            /// What would start instead.
+            started: String,
+        },
+    }
 }
 
 /// Write the disk the disk image at `image` is started from as `started`

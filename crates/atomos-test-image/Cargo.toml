@@ -28,6 +28,7 @@ atomos-cryptography = { workspace = true }
 # The one way every UKI is laid out, and the world's key and authority
 # (decisions 0065, 0260; Q-151).
 atomos-engine = { workspace = true }
+atomos-error = { workspace = true }
 # The initramfs the test's layer is written as, and the UKI read; and what a
 # test hands a machine, packed as a squashfs block is (`handed`).
 atomos-image = { workspace = true }
@@ -65,7 +66,6 @@ atomos-test-handed = { workspace = true }
 # image hands it; and the slice a test's own units run in, which the daemon
 # reads (§5d rule 28).
 atomos-test-world = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The keys a test's image is signed with, held by a signer of the test's
@@ -74,8 +74,6 @@ atomos-build-signer = { workspace = true }
 # A measured program's section, by the name the one reader of ELF finds
 # LLVM's counters by.
 atomos-elf = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # A digest said as hexadecimal, as the golden keeps it (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

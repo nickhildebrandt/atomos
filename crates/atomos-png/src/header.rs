@@ -116,62 +116,64 @@ pub struct Header {
     interlace: Interlace,
 }
 
-/// Why a PNG's header was refused: the first departure from section
-/// 11.2.1 found, reading its bytes in their order -- its length, its sides,
-/// its colour type, the depth that type allows, its methods.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A header that is not thirteen bytes.
-    #[error("has a header of {length} bytes, where PNG's is {}", Header::LENGTH)]
-    Length {
-        /// The bytes it is.
-        length: usize,
-    },
-    /// A side of no pixel, or of more than 2^31 - 1.
-    #[error(
-        "is {width} by {height} pixels, where a picture is 1 to {} each way",
-        Header::LARGEST_SIDE
-    )]
-    Side {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-    },
-    /// A colour type PNG has not.
-    #[error("names the colour type {code}, which PNG has not")]
-    ColourType {
-        /// The colour type's code.
-        code: u8,
-    },
-    /// A bit depth its colour type has not (table 11.1).
-    #[error(
-        "names {bit_depth} bits a sample for the colour type {}, which PNG does not allow",
-        .colour_type.code()
-    )]
-    Depth {
-        /// The bit depth it names.
-        bit_depth: u8,
-        /// Its colour type.
-        colour_type: ColourType,
-    },
-    /// A compression or filter method other than 0.
-    #[error(
-        "names the compression method {compression} and the filter method {filter}, where PNG \
+atomos_error::error! {
+    /// Why a PNG's header was refused: the first departure from section
+    /// 11.2.1 found, reading its bytes in their order -- its length, its sides,
+    /// its colour type, the depth that type allows, its methods.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A header that is not thirteen bytes.
+        #[error("has a header of {length} bytes, where PNG's is {}", Header::LENGTH)]
+        Length {
+            /// The bytes it is.
+            length: usize,
+        },
+        /// A side of no pixel, or of more than 2^31 - 1.
+        #[error(
+            "is {width} by {height} pixels, where a picture is 1 to {} each way",
+            Header::LARGEST_SIDE
+        )]
+        Side {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+        },
+        /// A colour type PNG has not.
+        #[error("names the colour type {code}, which PNG has not")]
+        ColourType {
+            /// The colour type's code.
+            code: u8,
+        },
+        /// A bit depth its colour type has not (table 11.1).
+        #[error(
+            "names {bit_depth} bits a sample for the colour type {}, which PNG does not allow",
+            colour_type.code()
+        )]
+        Depth {
+            /// The bit depth it names.
+            bit_depth: u8,
+            /// Its colour type.
+            colour_type: ColourType,
+        },
+        /// A compression or filter method other than 0.
+        #[error(
+            "names the compression method {compression} and the filter method {filter}, where PNG \
          has method 0 of each alone"
-    )]
-    Methods {
-        /// The compression method it names.
-        compression: u8,
-        /// The filter method it names.
-        filter: u8,
-    },
-    /// An interlace method other than 0 and 1.
-    #[error("names the interlace method {code}, where PNG has 0 and 1 alone")]
-    Interlace {
-        /// The interlace method's code.
-        code: u8,
-    },
+        )]
+        Methods {
+            /// The compression method it names.
+            compression: u8,
+            /// The filter method it names.
+            filter: u8,
+        },
+        /// An interlace method other than 0 and 1.
+        #[error("names the interlace method {code}, where PNG has 0 and 1 alone")]
+        Interlace {
+            /// The interlace method's code.
+            code: u8,
+        },
+    }
 }
 
 impl Header {

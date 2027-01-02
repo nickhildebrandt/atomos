@@ -33,44 +33,46 @@ use std::path::{Path, PathBuf};
 
 use atomos_uefi_variables::Value;
 
-/// Why the running machine could not be told of its slot: never a reason to
-/// stop the boot, and said as a warning.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file of the kernel's or of the image's that could not be read.
-    #[error("{path} could not be read: {why}")]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the kernel said.
-        why: std::io::Error,
-    },
-    /// A file or a link in the new root that could not be made.
-    #[error("{path} could not be written: {why}")]
-    Unwritten {
-        /// The file or the link.
-        path: PathBuf,
-        /// What the kernel said.
-        why: std::io::Error,
-    },
-    /// A file of the image's that is no regular file where one was to be.
-    #[error("{path} is no regular file")]
-    Irregular {
-        /// The file.
-        path: PathBuf,
-    },
-    /// Numbers of a device that are none.
-    #[error("the kernel gives the partition's numbers as {numbers:?}")]
-    Unnumbered {
-        /// What it gives.
-        numbers: String,
-    },
-    /// `/run` in the new root, not mounted.
-    #[error("/run could not be mounted in the new root: {why}")]
-    Unmounted {
-        /// What the kernel said.
-        why: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the running machine could not be told of its slot: never a reason to
+    /// stop the boot, and said as a warning.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file of the kernel's or of the image's that could not be read.
+        #[error("{path} could not be read: {why}", path = path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+        /// A file or a link in the new root that could not be made.
+        #[error("{path} could not be written: {why}", path = path.display())]
+        Unwritten {
+            /// The file or the link.
+            path: PathBuf,
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+        /// A file of the image's that is no regular file where one was to be.
+        #[error("{path} is no regular file", path = path.display())]
+        Irregular {
+            /// The file.
+            path: PathBuf,
+        },
+        /// Numbers of a device that are none.
+        #[error("the kernel gives the partition's numbers as {numbers:?}")]
+        Unnumbered {
+            /// What it gives.
+            numbers: String,
+        },
+        /// `/run` in the new root, not mounted.
+        #[error("/run could not be mounted in the new root: {why}")]
+        Unmounted {
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+    }
 }
 
 /// Where systemd looks for the device the root was laid over.
@@ -171,25 +173,27 @@ pub fn version(variable: &Value) -> Result<String, Entry> {
     Ok(version.to_owned())
 }
 
-/// Why the entry systemd-boot says it started names no version.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Entry {
-    /// No entry, or one of no version's: another system's, or one of
-    /// systemd-boot's own.
-    #[error(
-        "systemd-boot names no entry it started as a version's entry, which a version is known by"
-    )]
-    Unnamed,
-    /// An entry that begins as a version's entry's name and is not one's.
-    #[error(
-        "systemd-boot started the entry {entry:?}, which begins as a version's entry's name and \
-         is not one -- atomos_<version>.conf, its boots counted as +<left> or +<left>-<done>, \
-         or atomos_<version>-setup.conf -- so no version is taken from it (decision 0078)"
-    )]
-    Irregular {
-        /// The entry, as systemd-boot gave it.
-        entry: String,
-    },
+atomos_error::error! {
+    /// Why the entry systemd-boot says it started names no version.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Entry {
+        /// No entry, or one of no version's: another system's, or one of
+        /// systemd-boot's own.
+        #[error(
+            "systemd-boot names no entry it started as a version's entry, which a version is known by"
+        )]
+        Unnamed,
+        /// An entry that begins as a version's entry's name and is not one's.
+        #[error(
+            "systemd-boot started the entry {entry:?}, which begins as a version's entry's name and \
+             is not one -- atomos_<version>.conf, its boots counted as +<left> or +<left>-<done>, \
+             or atomos_<version>-setup.conf -- so no version is taken from it (decision 0078)"
+        )]
+        Irregular {
+            /// The entry, as systemd-boot gave it.
+            entry: String,
+        },
+    }
 }
 
 /// The entry systemd-boot counts this boot's try in, as [`counted_file`]

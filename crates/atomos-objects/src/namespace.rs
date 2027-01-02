@@ -66,12 +66,14 @@ pub enum Namespace {
     Aggregate,
 }
 
-/// A word that names no namespace.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{word}\" names no namespace")]
-pub struct NoNamespace {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word that names no namespace.
+    #[error("\"{word}\" names no namespace")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoNamespace {
+        /// The word.
+        pub word: String,
+    }
 }
 
 impl FromStr for Namespace {

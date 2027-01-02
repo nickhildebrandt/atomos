@@ -720,10 +720,12 @@ fn channel() -> (OwnedFd, OwnedFd) {
 /// What the probe says on its channel: a line of text.
 struct Said;
 
-/// A message of the probe's that is no text.
-#[derive(Debug, thiserror::Error)]
-#[error("the probe said what is no text")]
-struct Unsaid;
+atomos_error::error! {
+    /// A message of the probe's that is no text.
+    #[error("the probe said what is no text")]
+    #[derive(Debug)]
+    struct Unsaid;
+}
 
 impl Messages for Said {
     const LONGEST: usize = 4096;

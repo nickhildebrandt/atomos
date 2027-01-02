@@ -52,23 +52,25 @@ pub struct Keys {
     words: Vec<u64>,
 }
 
-/// Why a bitmap was not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It holds no word.
-    #[error("the key bitmap is empty")]
-    Empty,
-    /// A word is not one to sixteen hexadecimal digits, or two words are
-    /// apart by other than one space.
-    #[error("word {word} of the key bitmap is not a hexadecimal number of a long")]
-    Word {
-        /// The word, counted from 1 at the start.
-        word: usize,
-    },
-    /// It holds more words than the keys up to the kernel's `KEY_MAX`
-    /// fill.
-    #[error("the key bitmap has more than {WORDS} words")]
-    TooLong,
+atomos_error::error! {
+    /// Why a bitmap was not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It holds no word.
+        #[error("the key bitmap is empty")]
+        Empty,
+        /// A word is not one to sixteen hexadecimal digits, or two words are
+        /// apart by other than one space.
+        #[error("word {word} of the key bitmap is not a hexadecimal number of a long")]
+        Word {
+            /// The word, counted from 1 at the start.
+            word: usize,
+        },
+        /// It holds more words than the keys up to the kernel's `KEY_MAX`
+        /// fill.
+        #[error("the key bitmap has more than {WORDS} words")]
+        TooLong,
+    }
 }
 
 /// The keys the bitmap `text` names, as `capabilities/key` holds it.

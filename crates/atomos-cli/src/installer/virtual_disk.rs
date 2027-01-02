@@ -29,7 +29,7 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_image::sector;
 use atomos_installer::device::Onto;
 use atomos_output::{Output, Summary};
@@ -52,13 +52,13 @@ pub(super) fn named(destination: &Path, machine: &str) -> Result<(), Error> {
     let stem = destination
         .file_stem()
         .map_or_else(|| machine.into(), |stem| stem.to_string_lossy());
-    anyhow::bail!(
+    Err(Error::message(format!(
         "{} is no raw disk's file, and the virtual machine {machine}'s disk is one sparse raw \
          image for every hypervisor (decision 0141 as amended, Q-427): name it {stem}.img or \
          {stem}.raw -- QEMU, libvirt and Proxmox import it as it is, and VMware reads it \
          through the descriptor {stem}.vmdk written beside it -- nothing has been written",
         destination.display()
-    )
+    )))
 }
 
 /// Where the descriptor VMware reads the raw disk at `destination` through
@@ -96,12 +96,12 @@ pub(super) fn write(
         .and_then(std::ffi::OsStr::to_str)
         .filter(|named| atomos_image::vmdk::names(named))
     else {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} is no name the descriptor VMware reads the disk through can call it by -- it is \
              no text, or a quote or a control character is in it: name the file otherwise -- \
              nothing has been written",
             destination.display()
-        );
+        )));
     };
     let descriptor = descriptor_of(destination);
     let beside = Onto::opened(&descriptor, None)?;
@@ -109,12 +109,12 @@ pub(super) fn write(
     if let (Some(disk), Some(described)) = (onto.identity()?, beside.identity()?)
         && disk == described
     {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} is the file {} names too, and the descriptor goes beside the disk, never into \
              it: name the file otherwise -- nothing has been written",
             descriptor.display(),
             destination.display()
-        );
+        )));
     }
     let sector = onto.sector();
     let into = onto.into_file(
@@ -246,7 +246,7 @@ fn no_other_file(
     match described {
         _ if held.is_empty() => Ok(()),
         Some(files) if files == [named] => Ok(()),
-        Some(files) => anyhow::bail!(
+        Some(files) => Err(Error::message(format!(
             "{} is the descriptor of another disk -- its extents name {}, not {named} -- and \
              VMware's way into that disk: move it, or name the disk otherwise -- nothing has \
              been written",
@@ -260,12 +260,12 @@ fn no_other_file(
                     .collect::<Vec<_>>()
                     .join(", ")
             }
-        ),
-        None => anyhow::bail!(
+        ))),
+        None => Err(Error::message(format!(
             "{} is there, and is no VMDK descriptor -- where the descriptor of the disk goes, \
              beside it: move it, or name the disk otherwise -- nothing has been written",
             at.display()
-        ),
+        ))),
     }
 }
 
@@ -284,7 +284,7 @@ fn laid_into(
     (uki, list): (&[u8], &[u8]),
 ) -> Result<u64, Error> {
     atomos_image::raw::write(disk, file)
-        .map_err(anyhow::Error::from)
+        .map_err(atomos_error::Error::from)
         .and_then(|_| {
             file.sync_all()?;
             read_back(file, at, (uki, list))?;
@@ -311,17 +311,17 @@ fn read_back(written: &std::fs::File, at: &Path, (uki, list): (&[u8], &[u8])) ->
     let read = atomos_image::read::from_reader(written, length, at)
         .with_context(|| format!("reading {} back", at.display()))?;
     if read.uki != uki || read.started.is_none() {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} does not start what was built: its ESP holds another UKI, or none its \
              systemd-boot starts",
             at.display()
-        );
+        )));
     }
     if read.members.as_deref().unwrap_or_default() != list {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} does not list the pools' members as they were drawn",
             at.display()
-        );
+        )));
     }
     Ok(())
 }
@@ -341,13 +341,13 @@ fn described_into((file, at): (&mut std::fs::File, &Path), text: &str) -> Result
             file.read_to_string(&mut read)?;
             Ok(read)
         })
-        .map_err(anyhow::Error::from)
+        .map_err(atomos_error::Error::from)
         .and_then(|read| {
             if read == text {
                 Ok(())
             } else {
-                Err(anyhow::anyhow!(
-                    "it reads back as other text than was written"
+                Err(Error::message(
+                    "it reads back as other text than was written",
                 ))
             }
         })
@@ -498,7 +498,7 @@ mod tests {
         destination: &Path,
         sector: Option<Size>,
         yes: (bool, Option<&str>),
-    ) -> Result<(), anyhow::Error> {
+    ) -> Result<(), atomos_error::Error> {
         super::super::command(
             &Medium::Write {
                 destination: destination.to_owned(),
@@ -515,7 +515,7 @@ mod tests {
     }
 
     /// `result`'s error, said with its causes.
-    fn refused(result: Result<(), anyhow::Error>) -> String {
+    fn refused(result: Result<(), atomos_error::Error>) -> String {
         atomos_error::said(result.expect_err("refused").as_ref())
     }
 

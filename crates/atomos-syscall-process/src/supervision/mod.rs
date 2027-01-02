@@ -448,61 +448,63 @@ impl Program {
     }
 }
 
-/// Why a program was not run to its own end.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be started.
-    #[error("{program} could not be started")]
-    Start {
-        /// The program, with its arguments.
-        program: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It could not be waited for, or what it said could not be read.
-    #[error("{program} could not be waited for")]
-    Wait {
-        /// The program, with its arguments.
-        program: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It ran past its bound, and was ended.
-    #[error("{program} ran past its deadline of {} s and was ended", within.as_secs())]
-    Overran {
-        /// The program, with its arguments.
-        program: String,
-        /// Its bound.
-        within: std::time::Duration,
-        /// What it had said by then: its output, then its errors.
-        said: Vec<u8>,
-    },
-    /// This process noted a signal while it ran, and ended it.
-    #[error(
-        "{program} was ended, as the program that started it was asked to end by signal {signal}"
-    )]
-    Interrupted {
-        /// The program, with its arguments.
-        program: String,
-        /// The signal's number.
-        signal: i32,
-    },
-    /// Its caller's stop was set while it ran, and it was ended.
-    #[error("{program} was ended, as the job that started it was asked to end")]
-    Stopped {
-        /// The program, with its arguments.
-        program: String,
-    },
-    /// It said more than its cap, and was ended.
-    #[error("{program} said more than {cap} bytes on one stream and was ended")]
-    Excess {
-        /// The program, with its arguments.
-        program: String,
-        /// Its cap.
-        cap: u64,
-    },
+atomos_error::error! {
+    /// Why a program was not run to its own end.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be started.
+        #[error("{program} could not be started")]
+        Start {
+            /// The program, with its arguments.
+            program: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It could not be waited for, or what it said could not be read.
+        #[error("{program} could not be waited for")]
+        Wait {
+            /// The program, with its arguments.
+            program: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It ran past its bound, and was ended.
+        #[error("{program} ran past its deadline of {} s and was ended", within.as_secs())]
+        Overran {
+            /// The program, with its arguments.
+            program: String,
+            /// Its bound.
+            within: std::time::Duration,
+            /// What it had said by then: its output, then its errors.
+            said: Vec<u8>,
+        },
+        /// This process noted a signal while it ran, and ended it.
+        #[error(
+            "{program} was ended, as the program that started it was asked to end by signal {signal}"
+        )]
+        Interrupted {
+            /// The program, with its arguments.
+            program: String,
+            /// The signal's number.
+            signal: i32,
+        },
+        /// Its caller's stop was set while it ran, and it was ended.
+        #[error("{program} was ended, as the job that started it was asked to end")]
+        Stopped {
+            /// The program, with its arguments.
+            program: String,
+        },
+        /// It said more than its cap, and was ended.
+        #[error("{program} said more than {cap} bytes on one stream and was ended")]
+        Excess {
+            /// The program, with its arguments.
+            program: String,
+            /// Its cap.
+            cap: u64,
+        },
+    }
 }
 
 impl Error {

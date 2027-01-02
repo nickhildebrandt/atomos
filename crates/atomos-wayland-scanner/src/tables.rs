@@ -162,22 +162,24 @@ fn wire(argument: &Argument) -> Vec<Wire> {
     }
 }
 
-/// Why a file's text is not read as generated tables.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The text is no Rust file.
-    #[error("the text is no Rust file")]
-    Syntax(#[source] syn::Error),
-    /// A part of the file is not as the generator writes a table or the
-    /// list of them.
-    #[error("{0} is not as the generator writes it")]
-    Shape(&'static str),
-    /// The list names a constant that is no table of the file.
-    #[error("INTERFACES names {0}, which is no table of the file")]
-    Listed(String),
-    /// A table of the file is not in the list.
-    #[error("the table {0} is not in INTERFACES")]
-    Unlisted(String),
+atomos_error::error! {
+    /// Why a file's text is not read as generated tables.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The text is no Rust file.
+        #[error("the text is no Rust file")]
+        Syntax(#[source] syn::Error),
+        /// A part of the file is not as the generator writes a table or the
+        /// list of them.
+        #[error("{0} is not as the generator writes it")]
+        Shape(&'static str),
+        /// The list names a constant that is no table of the file.
+        #[error("INTERFACES names {0}, which is no table of the file")]
+        Listed(String),
+        /// A table of the file is not in the list.
+        #[error("the table {0} is not in INTERFACES")]
+        Unlisted(String),
+    }
 }
 
 /// What a generated `interfaces.rs` says: its tables, in the order its

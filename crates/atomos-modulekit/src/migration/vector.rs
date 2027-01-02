@@ -212,20 +212,22 @@ impl fmt::Display for Vector {
     }
 }
 
-/// A component whose carrier a build carries at a version no generation can
-/// be read from.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{component}'s generation is {carrier}, and the build carries it at {version:?}, which has \
-     too few leading numbers or one too large"
-)]
-pub struct Unreadable {
-    /// The component.
-    pub component: Name,
-    /// Where it is carried.
-    pub carrier: Carrier,
-    /// The version the build carries.
-    pub version: String,
+atomos_error::error! {
+    /// A component whose carrier a build carries at a version no generation can
+    /// be read from.
+    #[error(
+        "{component}'s generation is {carrier}, and the build carries it at {version:?}, which has \
+         too few leading numbers or one too large"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unreadable {
+        /// The component.
+        pub component: Name,
+        /// Where it is carried.
+        pub carrier: Carrier,
+        /// The version the build carries.
+        pub version: String,
+    }
 }
 
 #[cfg(test)]

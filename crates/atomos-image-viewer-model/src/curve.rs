@@ -21,18 +21,20 @@ pub struct Point {
     pub y: f32,
 }
 
-/// Why points make no curve.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// More than [`MOST_POINTS`] points.
-    #[error("a curve has at most {MOST_POINTS} points, not {0}")]
-    Points(usize),
-    /// A point outside 0 to 1, or not a number.
-    #[error("a curve's point {0} is outside 0 to 1")]
-    Range(usize),
-    /// A point whose input is not above the one before it.
-    #[error("a curve's point {0} is not to the right of the one before it")]
-    Order(usize),
+atomos_error::error! {
+    /// Why points make no curve.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// More than [`MOST_POINTS`] points.
+        #[error("a curve has at most {MOST_POINTS} points, not {0}")]
+        Points(usize),
+        /// A point outside 0 to 1, or not a number.
+        #[error("a curve's point {0} is outside 0 to 1")]
+        Range(usize),
+        /// A point whose input is not above the one before it.
+        #[error("a curve's point {0} is not to the right of the one before it")]
+        Order(usize),
+    }
 }
 
 /// A monotone cubic through its points; through none, or through

@@ -58,62 +58,64 @@ struct Backtest {
     reds: PathBuf,
 }
 
-/// Why the task could not do its work.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// A file could not be read or written.
-    #[error("{} could not be {what}", path.display())]
-    File {
-        /// It.
-        path: PathBuf,
-        /// Read or written.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A count is none.
-    #[error("{what} is {word:?}, not a whole number of at least one")]
-    Count {
-        /// What it counts.
-        what: &'static str,
-        /// The word given.
-        word: String,
-    },
-    /// The recording could not be read.
-    #[error(transparent)]
-    Recorded(#[from] recorded::Error),
-    /// The list of the tests that need the machine could not be read.
-    #[error(transparent)]
-    Bound(#[from] crate::programs::bound::Error),
-    /// The measurement failed.
-    #[error(transparent)]
-    Measure(#[from] measure::Error),
-    /// The map could not be read or written.
-    #[error(transparent)]
-    Map(#[from] super::map::Unread),
-    /// The backtest failed.
-    #[error(transparent)]
-    Backtest(#[from] backtest::Error),
-    /// Cargo could not say the workspace's graph.
-    #[error(transparent)]
-    Metadata(#[from] metadata::Error),
-    /// A table's line is out of its form.
-    #[error("{table}'s line {line} is out of its form: {misfit}")]
-    Table {
-        /// Which.
-        table: &'static str,
-        /// Its line.
-        line: usize,
-        /// What is wrong.
-        misfit: atomos_tsv::Misfit,
-    },
-    /// The driver's own program cannot be named.
-    #[error("the driver's own program cannot be named")]
-    Driver(#[source] std::io::Error),
-    /// The directory the task runs in cannot be named.
-    #[error("the directory the task runs in cannot be named")]
-    Directory(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the task could not do its work.
+    #[derive(Debug)]
+    enum Error {
+        /// A file could not be read or written.
+        #[error("{} could not be {what}", path.display())]
+        File {
+            /// It.
+            path: PathBuf,
+            /// Read or written.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A count is none.
+        #[error("{what} is {word:?}, not a whole number of at least one")]
+        Count {
+            /// What it counts.
+            what: &'static str,
+            /// The word given.
+            word: String,
+        },
+        /// The recording could not be read.
+        #[error(transparent)]
+        Recorded(#[from] recorded::Error),
+        /// The list of the tests that need the machine could not be read.
+        #[error(transparent)]
+        Bound(#[from] crate::programs::bound::Error),
+        /// The measurement failed.
+        #[error(transparent)]
+        Measure(#[from] measure::Error),
+        /// The map could not be read or written.
+        #[error(transparent)]
+        Map(#[from] super::map::Unread),
+        /// The backtest failed.
+        #[error(transparent)]
+        Backtest(#[from] backtest::Error),
+        /// Cargo could not say the workspace's graph.
+        #[error(transparent)]
+        Metadata(#[from] metadata::Error),
+        /// A table's line is out of its form.
+        #[error("{table}'s line {line} is out of its form: {misfit}")]
+        Table {
+            /// Which.
+            table: &'static str,
+            /// Its line.
+            line: usize,
+            /// What is wrong.
+            misfit: atomos_tsv::Misfit,
+        },
+        /// The driver's own program cannot be named.
+        #[error("the driver's own program cannot be named")]
+        Driver(#[source] std::io::Error),
+        /// The directory the task runs in cannot be named.
+        #[error("the directory the task runs in cannot be named")]
+        Directory(#[source] std::io::Error),
+    }
 }
 
 /// The file at `path`, read.

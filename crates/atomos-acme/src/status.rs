@@ -16,14 +16,16 @@
 
 use serde::{Deserialize, Serialize};
 
-/// A transition the diagrams do not draw: the state it was asked of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("no transition from `{from}` by {event}")]
-pub struct Undrawn {
-    /// The state it was asked of.
-    pub from: &'static str,
-    /// The event: "an answer", "finalization".
-    pub event: &'static str,
+atomos_error::error! {
+    /// A transition the diagrams do not draw: the state it was asked of.
+    #[error("no transition from `{from}` by {event}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Undrawn {
+        /// The state it was asked of.
+        pub from: &'static str,
+        /// The event: "an answer", "finalization".
+        pub event: &'static str,
+    }
 }
 
 /// An account's state (RFC 8555 section 7.1.6, the account's diagram).

@@ -180,20 +180,22 @@ impl Record {
     }
 }
 
-/// Why what the harness said is no record.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It said nothing on its standard output.
-    #[error("the harness said no record")]
-    Silent,
-    /// Its last line is no record of the format: said by the place and
-    /// the kind of the fault, never by what the line held (C-SECRET-1).
-    #[error("the harness's last line is no record")]
-    Malformed {
-        /// Why, and where, without what it held.
-        #[source]
-        source: Unparsed,
-    },
+atomos_error::error! {
+    /// Why what the harness said is no record.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It said nothing on its standard output.
+        #[error("the harness said no record")]
+        Silent,
+        /// Its last line is no record of the format: said by the place and
+        /// the kind of the fault, never by what the line held (C-SECRET-1).
+        #[error("the harness's last line is no record")]
+        Malformed {
+            /// Why, and where, without what it held.
+            #[source]
+            source: Unparsed,
+        },
+    }
 }
 
 /// The record the harness said: the last line of its standard output that

@@ -106,43 +106,45 @@ fn main() -> ExitCode {
     }
 }
 
-/// Why the service could not serve, or ended.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// The environment names no home.
-    #[error("the service knows no home")]
-    NoHome(#[source] atomos_directories::Error),
-    /// The environment names no session bus, or its variable holds what
-    /// is no text.
-    #[error(transparent)]
-    Unnamed(#[from] address::Unnamed),
-    /// The home could not be opened.
-    #[error("the home could not be opened")]
-    Home {
-        /// The home.
-        path: PathBuf,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
-    /// The signals of the session's end could not be taken.
-    #[error("the signals of the session's end could not be taken")]
-    Signals(#[source] Errno),
-    /// The descriptors the threads are woken by could not be made.
-    #[error("the descriptors the service's threads are woken by could not be made")]
-    Descriptors(#[source] Errno),
-    /// The session bus could not be reached.
-    #[error("the session bus could not be reached")]
-    Bus(#[from] connection::Error),
-    /// The provider was not served.
-    #[error(transparent)]
-    Served(#[from] serving::Error),
-    /// The home's changes could not be followed.
-    #[error(transparent)]
-    Followed(#[from] follower::Error),
-    /// The follower's end could not be told.
-    #[error("the follower's end could not be told")]
-    Told(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the service could not serve, or ended.
+    #[derive(Debug)]
+    enum Error {
+        /// The environment names no home.
+        #[error("the service knows no home")]
+        NoHome(#[source] atomos_directories::Error),
+        /// The environment names no session bus, or its variable holds what
+        /// is no text.
+        #[error(transparent)]
+        Unnamed(#[from] address::Unnamed),
+        /// The home could not be opened.
+        #[error("the home could not be opened")]
+        Home {
+            /// The home.
+            path: PathBuf,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// The signals of the session's end could not be taken.
+        #[error("the signals of the session's end could not be taken")]
+        Signals(#[source] Errno),
+        /// The descriptors the threads are woken by could not be made.
+        #[error("the descriptors the service's threads are woken by could not be made")]
+        Descriptors(#[source] Errno),
+        /// The session bus could not be reached.
+        #[error("the session bus could not be reached")]
+        Bus(#[from] connection::Error),
+        /// The provider was not served.
+        #[error(transparent)]
+        Served(#[from] serving::Error),
+        /// The home's changes could not be followed.
+        #[error(transparent)]
+        Followed(#[from] follower::Error),
+        /// The follower's end could not be told.
+        #[error("the follower's end could not be told")]
+        Told(#[source] std::io::Error),
+    }
 }
 
 /// The service served until the session's end.

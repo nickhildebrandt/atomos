@@ -162,40 +162,42 @@ impl<'a> Kept<'a> {
     }
 }
 
-/// Why a source could not be listed at all.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its home is not a GitHub repository, which its listing needs.
-    #[error("{source_name}: {home} is no GitHub repository, which a {listing} listing needs")]
-    NotGitHub {
-        /// The source.
-        source_name: String,
-        /// Its home.
-        home: String,
-        /// The listing's kind.
-        listing: &'static str,
-    },
-    /// What lists its files could not be fetched.
-    #[error("{source_name}: {url} could not be had")]
-    Fetched {
-        /// The source.
-        source_name: String,
-        /// The URL.
-        url: String,
-        /// Why, as the scheduler says it.
-        #[source]
-        source: atomos_oci::fetch::Error,
-    },
-    /// The archive or the test manifest does not read.
-    #[error("{source_name}: {url} does not read: {why}")]
-    Unread {
-        /// The source.
-        source_name: String,
-        /// Its URL.
-        url: String,
-        /// Why.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a source could not be listed at all.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its home is not a GitHub repository, which its listing needs.
+        #[error("{source_name}: {home} is no GitHub repository, which a {listing} listing needs")]
+        NotGitHub {
+            /// The source.
+            source_name: String,
+            /// Its home.
+            home: String,
+            /// The listing's kind.
+            listing: &'static str,
+        },
+        /// What lists its files could not be fetched.
+        #[error("{source_name}: {url} could not be had")]
+        Fetched {
+            /// The source.
+            source_name: String,
+            /// The URL.
+            url: String,
+            /// Why, as the scheduler says it.
+            #[source]
+            source: atomos_oci::fetch::Error,
+        },
+        /// The archive or the test manifest does not read.
+        #[error("{source_name}: {url} does not read: {why}")]
+        Unread {
+            /// The source.
+            source_name: String,
+            /// Its URL.
+            url: String,
+            /// Why.
+            why: String,
+        },
+    }
 }
 
 /// A file listed: its name in the source, its bytes, and where it is

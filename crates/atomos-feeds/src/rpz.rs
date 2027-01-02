@@ -27,31 +27,33 @@ use std::collections::BTreeSet;
 
 use crate::name::{self, Name};
 
-/// Why a version is no response policy zone of blocked names.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is not of the shape a feed's zone has.
-    #[error("line {line}, {text:?}, is {why}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What it says, cut to 80 characters.
-        text: String,
-        /// What about it.
-        why: &'static str,
-    },
-    /// A record's name that no feed lists.
-    #[error("line {line} lists no name a feed may")]
-    Name {
-        /// Its number, from one.
-        line: usize,
-        /// Why.
-        #[source]
-        source: name::Error,
-    },
-    /// No `SOA` at the zone's apex, first of its records.
-    #[error("the zone opens with no SOA record of its own")]
-    Unopened,
+atomos_error::error! {
+    /// Why a version is no response policy zone of blocked names.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is not of the shape a feed's zone has.
+        #[error("line {line}, {text:?}, is {why}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What it says, cut to 80 characters.
+            text: String,
+            /// What about it.
+            why: &'static str,
+        },
+        /// A record's name that no feed lists.
+        #[error("line {line} lists no name a feed may")]
+        Name {
+            /// Its number, from one.
+            line: usize,
+            /// Why.
+            #[source]
+            source: name::Error,
+        },
+        /// No `SOA` at the zone's apex, first of its records.
+        #[error("the zone opens with no SOA record of its own")]
+        Unopened,
+    }
 }
 
 /// The most lines one record in parentheses spans: an SOA's, written one

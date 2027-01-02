@@ -80,7 +80,6 @@ atomos-wayland-protocols = { features = ["server"], workspace = true }
 # The server's side of the wire, its connections, objects and dispatch,
 # every queue bounded (roadmap M22.5).
 atomos-wayland-server = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # How long a test waits for the event loop: one of the named categories

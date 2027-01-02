@@ -53,7 +53,6 @@ atomos-syscall-process = { workspace = true }
 # a connection that does not wait, a client that waits by its deadline,
 # and the service interface every service answers.
 atomos-varlink = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The tests' timeouts (§5d rule 35), the kit's look at a descriptor, and

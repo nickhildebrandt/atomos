@@ -243,58 +243,60 @@ impl Places {
     }
 }
 
-/// Why the daemon ended.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A bus failed.
-    #[error("the {bus} bus failed")]
-    Bus {
-        /// Which.
-        bus: &'static str,
-        /// What failed.
-        #[source]
-        source: atomos_dbus::connection::Error,
-    },
-    /// A message could not be made.
-    #[error("a message could not be made")]
-    Message(#[from] atomos_dbus::message::Error),
-    /// A match rule could not be made.
-    #[error("a match rule could not be made")]
-    Rule(#[from] atomos_dbus::matching::Error),
-    /// An answer could not be made.
-    #[error("an answer could not be made")]
-    Answer(#[from] interface::Error),
-    /// A notification could not be made.
-    #[error("a notification could not be made")]
-    Notice(#[from] notices::Error),
-    /// The person has no graphical session.
-    #[error("the person has no graphical session")]
-    NoSession,
-    /// logind answered a property that is a boolean with something else.
-    #[error("logind's {property} is no boolean")]
-    NotBoolean {
-        /// The property's name.
-        property: &'static str,
-    },
-    /// Nothing names the session bus, or a bus's variable holds what is no
-    /// text.
-    #[error(transparent)]
-    Unnamed(#[from] address::Unnamed),
-    /// The compositor's connection could not be taken.
-    #[error("the compositor's connection ({COMPOSITOR_SOCKET}) could not be taken")]
-    Handed(#[source] atomos_syscall::io::Inheritance),
-    /// Another holds the daemon's name.
-    #[error("another process holds {name} on the session bus")]
-    Taken {
-        /// The name.
-        name: &'static str,
-    },
-    /// The compositor's connection failed.
-    #[error("the compositor's connection failed")]
-    Compositor(#[from] idling::Error),
-    /// The kernel failed a wait or the timer.
-    #[error("the kernel failed the wait or the timer")]
-    Kernel(#[from] atomos_syscall_process::Errno),
+atomos_error::error! {
+    /// Why the daemon ended.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A bus failed.
+        #[error("the {bus} bus failed")]
+        Bus {
+            /// Which.
+            bus: &'static str,
+            /// What failed.
+            #[source]
+            source: atomos_dbus::connection::Error,
+        },
+        /// A message could not be made.
+        #[error("a message could not be made")]
+        Message(#[from] atomos_dbus::message::Error),
+        /// A match rule could not be made.
+        #[error("a match rule could not be made")]
+        Rule(#[from] atomos_dbus::matching::Error),
+        /// An answer could not be made.
+        #[error("an answer could not be made")]
+        Answer(#[from] interface::Error),
+        /// A notification could not be made.
+        #[error("a notification could not be made")]
+        Notice(#[from] notices::Error),
+        /// The person has no graphical session.
+        #[error("the person has no graphical session")]
+        NoSession,
+        /// logind answered a property that is a boolean with something else.
+        #[error("logind's {property} is no boolean")]
+        NotBoolean {
+            /// The property's name.
+            property: &'static str,
+        },
+        /// Nothing names the session bus, or a bus's variable holds what is no
+        /// text.
+        #[error(transparent)]
+        Unnamed(#[from] address::Unnamed),
+        /// The compositor's connection could not be taken.
+        #[error("the compositor's connection ({COMPOSITOR_SOCKET}) could not be taken")]
+        Handed(#[source] atomos_syscall::io::Inheritance),
+        /// Another holds the daemon's name.
+        #[error("another process holds {name} on the session bus")]
+        Taken {
+            /// The name.
+            name: &'static str,
+        },
+        /// The compositor's connection failed.
+        #[error("the compositor's connection failed")]
+        Compositor(#[from] idling::Error),
+        /// The kernel failed a wait or the timer.
+        #[error("the kernel failed the wait or the timer")]
+        Kernel(#[from] atomos_syscall_process::Errno),
+    }
 }
 
 /// The daemon: its connections, its timer and its state.

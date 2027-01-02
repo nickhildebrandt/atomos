@@ -27,21 +27,23 @@ use crate::Orientation;
 /// The software a written file names.
 pub const SOFTWARE: &str = "atomos Image Viewer";
 
-/// Why metadata could not be read or written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The bytes are no JPEG, PNG or TIFF.
-    #[error("the file is no JPEG, PNG or TIFF")]
-    Container,
-    /// The container's structure is broken at a byte.
-    #[error("the file's structure is broken at byte {0}")]
-    Structure(usize),
-    /// The EXIF block is broken at a byte of it.
-    #[error("the EXIF metadata is broken at its byte {0}")]
-    Exif(usize),
-    /// The metadata would not fit its segment.
-    #[error("the metadata of {0} bytes does not fit its segment")]
-    Size(usize),
+atomos_error::error! {
+    /// Why metadata could not be read or written.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The bytes are no JPEG, PNG or TIFF.
+        #[error("the file is no JPEG, PNG or TIFF")]
+        Container,
+        /// The container's structure is broken at a byte.
+        #[error("the file's structure is broken at byte {0}")]
+        Structure(usize),
+        /// The EXIF block is broken at a byte of it.
+        #[error("the EXIF metadata is broken at its byte {0}")]
+        Exif(usize),
+        /// The metadata would not fit its segment.
+        #[error("the metadata of {0} bytes does not fit its segment")]
+        Size(usize),
+    }
 }
 
 /// Whether the location and the personal data stay in the metadata a

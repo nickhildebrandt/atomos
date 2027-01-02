@@ -77,24 +77,26 @@ enum Touch {
     Touchscreen,
 }
 
-/// Why the quirks could not be written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Tablets of one bus, vendor and product of which libinput smooths
-    /// one's pen and not another's: the quirks, which match by these
-    /// alone, cannot tell them apart.
-    #[error(
-        "{bus} {vendor:04x}:{product:04x} is a tablet taking an AES pen and one taking none, \
+atomos_error::error! {
+    /// Why the quirks could not be written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Tablets of one bus, vendor and product of which libinput smooths
+        /// one's pen and not another's: the quirks, which match by these
+        /// alone, cannot tell them apart.
+        #[error(
+            "{bus} {vendor:04x}:{product:04x} is a tablet taking an AES pen and one taking none, \
          which the quirks cannot tell apart"
-    )]
-    Smoothing {
-        /// The bus.
-        bus: &'static str,
-        /// The vendor's identifier.
-        vendor: u16,
-        /// The product's identifier.
-        product: u16,
-    },
+        )]
+        Smoothing {
+            /// The bus.
+            bus: &'static str,
+            /// The vendor's identifier.
+            vendor: u16,
+            /// The product's identifier.
+            product: u16,
+        },
+    }
 }
 
 impl Entry<'_> {

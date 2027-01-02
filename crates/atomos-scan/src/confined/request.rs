@@ -98,15 +98,17 @@ impl Work {
     }
 }
 
-/// Why a request does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// No CBOR the request admits.
-    #[error("the request is no CBOR it admits")]
-    Cbor(#[source] atomos_cbor::Error),
-    /// Not of a request's shape.
-    #[error("the request is no [at, length, work, ...] of a work the reader does")]
-    Shape,
+atomos_error::error! {
+    /// Why a request does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// No CBOR the request admits.
+        #[error("the request is no CBOR it admits")]
+        Cbor(#[source] atomos_cbor::Error),
+        /// Not of a request's shape.
+        #[error("the request is no [at, length, work, ...] of a work the reader does")]
+        Shape,
+    }
 }
 
 /// `names` as an array of texts, in their order.

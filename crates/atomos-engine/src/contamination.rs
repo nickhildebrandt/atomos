@@ -160,53 +160,55 @@ impl Own {
     }
 }
 
-/// How a file names the environment it was built in, or why that cannot
-/// be said of it: each a sentence about "it", for a message that names the
-/// file.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Contamination {
-    /// Its bytes name a directory of the environment.
-    #[error("it names {0}, of the build environment")]
-    Path(&'static str),
-    /// An ELF file the one reader of ELF cannot read, of which nothing can
-    /// be said.
-    #[error("it is an ELF file that cannot be read")]
-    Unreadable(#[source] atomos_elf::Error),
-    /// Another interpreter than the line's.
-    #[error("it asks for the interpreter {0}, and the line's is {INTERPRETER} or {LOADER}")]
-    Interpreter(String),
-    /// A library the line does not ship.
-    #[error("it needs {0}, which the line does not ship")]
-    Needed(String),
-    /// A directory it searches for libraries, where it is no file of
-    /// [`SEARCHING`] or the directory is not beside it.
-    #[error(
-        "it searches {0} for libraries, and only the line's gconv modules search, beside \
+atomos_error::error! {
+    /// How a file names the environment it was built in, or why that cannot
+    /// be said of it: each a sentence about "it", for a message that names the
+    /// file.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Contamination {
+        /// Its bytes name a directory of the environment.
+        #[error("it names {0}, of the build environment")]
+        Path(&'static str),
+        /// An ELF file the one reader of ELF cannot read, of which nothing can
+        /// be said.
+        #[error("it is an ELF file that cannot be read")]
+        Unreadable(#[source] atomos_elf::Error),
+        /// Another interpreter than the line's.
+        #[error("it asks for the interpreter {0}, and the line's is {INTERPRETER} or {LOADER}")]
+        Interpreter(String),
+        /// A library the line does not ship.
+        #[error("it needs {0}, which the line does not ship")]
+        Needed(String),
+        /// A directory it searches for libraries, where it is no file of
+        /// [`SEARCHING`] or the directory is not beside it.
+        #[error(
+            "it searches {0} for libraries, and only the line's gconv modules search, beside \
          themselves ($ORIGIN)"
-    )]
-    SearchPath(String),
-    /// A compiler or a linker that is not the line's.
-    #[error("it says it was made by {0:?}, which is no compiler of the line")]
-    Comment(String),
-    /// A compiler of the line other than the official LLVM's, in a file of
-    /// the runtime, which the official Clang and LLD alone build.
-    #[error(
-        "it says it was made by {0:?}, and the runtime the official Clang builds is made by it \
+        )]
+        SearchPath(String),
+        /// A compiler or a linker that is not the line's.
+        #[error("it says it was made by {0:?}, which is no compiler of the line")]
+        Comment(String),
+        /// A compiler of the line other than the official LLVM's, in a file of
+        /// the runtime, which the official Clang and LLD alone build.
+        #[error(
+            "it says it was made by {0:?}, and the runtime the official Clang builds is made by it \
          and its LLD alone"
-    )]
-    NotClang(String),
-    /// A static library that cannot be read member by member, of which
-    /// nothing can be said.
-    #[error("it is an ar archive that cannot be read")]
-    Archive(#[source] ar::Error),
-    /// A member of a static library that names the environment.
-    #[error("its member {name}: {why}")]
-    Member {
-        /// The member's name, as the archive writes it.
-        name: String,
-        /// How it names the environment, said of the member.
-        why: Box<Contamination>,
-    },
+        )]
+        NotClang(String),
+        /// A static library that cannot be read member by member, of which
+        /// nothing can be said.
+        #[error("it is an ar archive that cannot be read")]
+        Archive(#[source] ar::Error),
+        /// A member of a static library that names the environment.
+        #[error("its member {name}: {why}")]
+        Member {
+            /// The member's name, as the archive writes it.
+            name: String,
+            /// How it names the environment, said of the member.
+            why: Box<Contamination>,
+        },
+    }
 }
 
 /// How `bytes`, the file the toolchain built at `path` in the root, names

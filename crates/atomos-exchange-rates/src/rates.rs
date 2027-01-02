@@ -191,16 +191,18 @@ pub struct Rates {
     pub rates: Vec<(Currency, Rate)>,
 }
 
-/// Why the ECB's document is no day's reference rates, and where in it:
-/// the place the reader stood when it refused it.
-#[derive(Debug, thiserror::Error)]
-#[error("the reference rates' document, at {at}")]
-pub struct Malformed {
-    /// Where.
-    pub at: Location,
-    /// What was refused.
-    #[source]
-    pub why: Refusal,
+atomos_error::error! {
+    /// Why the ECB's document is no day's reference rates, and where in it:
+    /// the place the reader stood when it refused it.
+    #[error("the reference rates' document, at {at}")]
+    #[derive(Debug)]
+    pub struct Malformed {
+        /// Where.
+        pub at: Location,
+        /// What was refused.
+        #[source]
+        pub why: Refusal,
+    }
 }
 
 impl From<atomos_xml::Error> for Malformed {
@@ -212,51 +214,53 @@ impl From<atomos_xml::Error> for Malformed {
     }
 }
 
-/// What the reader refused: what the XML reader refuses, or a document of
-/// another form than the ECB's.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// What atomos's XML reader refuses, within [`BOUNDS`]: no well-formed
-    /// XML, or well-formed XML it does not read.
-    #[error(transparent)]
-    Document(atomos_xml::Refused),
-    /// Its root is no envelope of GESMES's.
-    #[error("its root is no GESMES envelope")]
-    Envelope,
-    /// The envelope holds no cube of the ECB's, or more than one.
-    #[error("the envelope holds {0} cubes of the ECB's, where it holds one")]
-    Cubes(usize),
-    /// The cube holds no dated cube, or more than one.
-    #[error("the cube holds {0} dated cubes, where it holds one")]
-    Days(usize),
-    /// The dated cube's `time` is missing.
-    #[error("the day's cube has no time")]
-    Undated,
-    /// The dated cube's `time` is no day of the calendar written
-    /// `YYYY-MM-DD`.
-    #[error("the day's time {0:?} is no day written YYYY-MM-DD")]
-    Date(String),
-    /// A cube in the day's is no currency's.
-    #[error("the day's cube holds an element {0:?}, where it holds a currency's cubes")]
-    Element(String),
-    /// A currency's cube has no `currency` or no `rate`.
-    #[error("a currency's cube has no {0}")]
-    Missing(&'static str),
-    /// A currency's code is not three capital letters.
-    #[error("{0:?} is no currency's code of three capital letters")]
-    Currency(String),
-    /// The euro is given a rate, where every rate is of it.
-    #[error("the euro is given a rate, where every rate is one of the euro")]
-    Euro,
-    /// A currency is given twice.
-    #[error("{0} is given twice")]
-    Twice(Currency),
-    /// A rate is no positive decimal of at most [`DIGITS`] digits.
-    #[error("{0:?} is no positive decimal of at most 18 digits")]
-    Rate(String),
-    /// The day gives no currency, or more than [`MOST`].
-    #[error("the day gives {0} currencies, where it gives 1 to 64")]
-    Count(usize),
+atomos_error::error! {
+    /// What the reader refused: what the XML reader refuses, or a document of
+    /// another form than the ECB's.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// What atomos's XML reader refuses, within [`BOUNDS`]: no well-formed
+        /// XML, or well-formed XML it does not read.
+        #[error(transparent)]
+        Document(atomos_xml::Refused),
+        /// Its root is no envelope of GESMES's.
+        #[error("its root is no GESMES envelope")]
+        Envelope,
+        /// The envelope holds no cube of the ECB's, or more than one.
+        #[error("the envelope holds {0} cubes of the ECB's, where it holds one")]
+        Cubes(usize),
+        /// The cube holds no dated cube, or more than one.
+        #[error("the cube holds {0} dated cubes, where it holds one")]
+        Days(usize),
+        /// The dated cube's `time` is missing.
+        #[error("the day's cube has no time")]
+        Undated,
+        /// The dated cube's `time` is no day of the calendar written
+        /// `YYYY-MM-DD`.
+        #[error("the day's time {0:?} is no day written YYYY-MM-DD")]
+        Date(String),
+        /// A cube in the day's is no currency's.
+        #[error("the day's cube holds an element {0:?}, where it holds a currency's cubes")]
+        Element(String),
+        /// A currency's cube has no `currency` or no `rate`.
+        #[error("a currency's cube has no {0}")]
+        Missing(&'static str),
+        /// A currency's code is not three capital letters.
+        #[error("{0:?} is no currency's code of three capital letters")]
+        Currency(String),
+        /// The euro is given a rate, where every rate is of it.
+        #[error("the euro is given a rate, where every rate is one of the euro")]
+        Euro,
+        /// A currency is given twice.
+        #[error("{0} is given twice")]
+        Twice(Currency),
+        /// A rate is no positive decimal of at most [`DIGITS`] digits.
+        #[error("{0:?} is no positive decimal of at most 18 digits")]
+        Rate(String),
+        /// The day gives no currency, or more than [`MOST`].
+        #[error("the day gives {0} currencies, where it gives 1 to 64")]
+        Count(usize),
+    }
 }
 
 /// The day's reference rates `input` -- the ECB's `eurofxref-daily.xml` --

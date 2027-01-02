@@ -60,61 +60,63 @@ pub struct Field {
     pub value: String,
 }
 
-/// Why a form is refused, named by the byte it fails at, the first byte 0.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A `%` not followed by two hexadecimal digits.
-    #[error("the `%` at byte {offset} is not followed by two hexadecimal digits")]
-    Escape {
-        /// Where the `%` stands.
-        offset: usize,
-    },
-    /// A `;`, which some readers take for a separator.
-    #[error("byte {offset} is a `;`, which some readers of forms take for a separator")]
-    Semicolon {
-        /// Where the `;` stands.
-        offset: usize,
-    },
-    /// A field whose name is empty.
-    #[error("the field at byte {offset} has no name")]
-    Unnamed {
-        /// Where the field begins.
-        offset: usize,
-    },
-    /// A zero byte, as written or escaped.
-    #[error("byte {offset} is a zero byte, as written or escaped")]
-    Zero {
-        /// Where the byte, or its `%`, stands.
-        offset: usize,
-    },
-    /// A name or a value that does not decode to UTF-8.
-    #[error("the name or value at byte {offset} does not decode to UTF-8")]
-    Utf8 {
-        /// Where the name or the value begins.
-        offset: usize,
-    },
-    /// More fields than the limit.
-    #[error("the form holds more than {most} fields")]
-    Fields {
-        /// The limit.
-        most: usize,
-    },
-    /// A name that decodes to more bytes than the limit.
-    #[error("the name at byte {offset} decodes to more than {most} bytes")]
-    Name {
-        /// Where the name begins.
-        offset: usize,
-        /// The limit.
-        most: usize,
-    },
-    /// A value that decodes to more bytes than the limit.
-    #[error("the value at byte {offset} decodes to more than {most} bytes")]
-    Value {
-        /// Where the value begins.
-        offset: usize,
-        /// The limit.
-        most: usize,
-    },
+atomos_error::error! {
+    /// Why a form is refused, named by the byte it fails at, the first byte 0.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A `%` not followed by two hexadecimal digits.
+        #[error("the `%` at byte {offset} is not followed by two hexadecimal digits")]
+        Escape {
+            /// Where the `%` stands.
+            offset: usize,
+        },
+        /// A `;`, which some readers take for a separator.
+        #[error("byte {offset} is a `;`, which some readers of forms take for a separator")]
+        Semicolon {
+            /// Where the `;` stands.
+            offset: usize,
+        },
+        /// A field whose name is empty.
+        #[error("the field at byte {offset} has no name")]
+        Unnamed {
+            /// Where the field begins.
+            offset: usize,
+        },
+        /// A zero byte, as written or escaped.
+        #[error("byte {offset} is a zero byte, as written or escaped")]
+        Zero {
+            /// Where the byte, or its `%`, stands.
+            offset: usize,
+        },
+        /// A name or a value that does not decode to UTF-8.
+        #[error("the name or value at byte {offset} does not decode to UTF-8")]
+        Utf8 {
+            /// Where the name or the value begins.
+            offset: usize,
+        },
+        /// More fields than the limit.
+        #[error("the form holds more than {most} fields")]
+        Fields {
+            /// The limit.
+            most: usize,
+        },
+        /// A name that decodes to more bytes than the limit.
+        #[error("the name at byte {offset} decodes to more than {most} bytes")]
+        Name {
+            /// Where the name begins.
+            offset: usize,
+            /// The limit.
+            most: usize,
+        },
+        /// A value that decodes to more bytes than the limit.
+        #[error("the value at byte {offset} decodes to more than {most} bytes")]
+        Value {
+            /// Where the value begins.
+            offset: usize,
+            /// The limit.
+            most: usize,
+        },
+    }
 }
 
 /// The fields `input` holds, in their order.

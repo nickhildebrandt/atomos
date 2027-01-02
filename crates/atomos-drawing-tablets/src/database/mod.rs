@@ -34,61 +34,67 @@ pub struct Database {
     pub(crate) styli: Cow<'static, [Stylus]>,
 }
 
-/// Why the files make no database: the file and what it says.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{file}: {refusal}")]
-pub struct Error {
-    /// The file's name.
-    pub file: String,
-    /// What it says.
-    pub refusal: Refusal,
+atomos_error::error! {
+    /// Why the files make no database: the file and what it says.
+    #[error("{file}: {refusal}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The file's name.
+        pub file: String,
+        /// What it says.
+        pub refusal: Refusal,
+    }
 }
 
-/// What a file says that makes no database.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A stylus file that does not read.
-    #[error(transparent)]
-    Stylus(#[from] stylus::Error),
-    /// A tablet file that does not read.
-    #[error(transparent)]
-    Tablet(#[from] tablet::Error),
-    /// A line that names what the other files do not hold.
-    #[error("line {line}: {unresolved}")]
-    Unresolved {
-        /// The line, counted from one.
-        line: usize,
-        /// What it names.
-        unresolved: Unresolved,
-    },
-    /// No file of a kind.
-    #[error("there is no {0} file")]
-    Empty(&'static str),
+atomos_error::error! {
+    /// What a file says that makes no database.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A stylus file that does not read.
+        #[error(transparent)]
+        Stylus(#[from] stylus::Error),
+        /// A tablet file that does not read.
+        #[error(transparent)]
+        Tablet(#[from] tablet::Error),
+        /// A line that names what the other files do not hold.
+        #[error("line {line}: {unresolved}")]
+        Unresolved {
+            /// The line, counted from one.
+            line: usize,
+            /// What it names.
+            unresolved: Unresolved,
+        },
+        /// No file of a kind.
+        #[error("there is no {0} file")]
+        Empty(&'static str),
+    }
 }
 
-/// What a line names that the files do not hold.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unresolved {
-    /// A stylus given a second time.
-    #[error("the stylus {0} is given a second time")]
-    StylusTwice(StylusId),
-    /// An alias of no stylus, or of an alias.
-    #[error("the stylus {0} is the alias of no stylus that is no alias")]
-    Alias(StylusId),
-    /// A pairing with no stylus.
-    #[error("the stylus {0} it is paired with is none")]
-    Paired(StylusId),
-    /// A tablet's stylus that is none.
-    #[error("the stylus {0} is none")]
-    Stylus(StylusId),
-    /// A match another tablet gives too.
-    #[error("the match {matched} is given by {first} too")]
-    MatchTwice {
-        /// The match's string.
-        matched: String,
-        /// The file that gives it first.
-        first: String,
-    },
+atomos_error::error! {
+    /// What a line names that the files do not hold.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unresolved {
+        /// A stylus given a second time.
+        #[error("the stylus {0} is given a second time")]
+        StylusTwice(StylusId),
+        /// An alias of no stylus, or of an alias.
+        #[error("the stylus {0} is the alias of no stylus that is no alias")]
+        Alias(StylusId),
+        /// A pairing with no stylus.
+        #[error("the stylus {0} it is paired with is none")]
+        Paired(StylusId),
+        /// A tablet's stylus that is none.
+        #[error("the stylus {0} is none")]
+        Stylus(StylusId),
+        /// A match another tablet gives too.
+        #[error("the match {matched} is given by {first} too")]
+        MatchTwice {
+            /// The match's string.
+            matched: String,
+            /// The file that gives it first.
+            first: String,
+        },
+    }
 }
 
 /// The database of the stylus files `styli` and the tablet files `tablets`,

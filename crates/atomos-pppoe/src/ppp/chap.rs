@@ -56,20 +56,22 @@ pub struct Exchange<'a> {
     pub name: &'a [u8],
 }
 
-/// A Challenge's or a Response's data that cannot be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No value: RFC 1994 has at least one byte of it.
-    #[error("a CHAP packet without a value")]
-    Empty,
-    /// A value that runs past the data.
-    #[error("a CHAP value says {said} bytes, and {left} are left")]
-    Length {
-        /// The size it says.
-        said: usize,
-        /// What was left.
-        left: usize,
-    },
+atomos_error::error! {
+    /// A Challenge's or a Response's data that cannot be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// No value: RFC 1994 has at least one byte of it.
+        #[error("a CHAP packet without a value")]
+        Empty,
+        /// A value that runs past the data.
+        #[error("a CHAP value says {said} bytes, and {left} are left")]
+        Length {
+            /// The size it says.
+            said: usize,
+            /// What was left.
+            left: usize,
+        },
+    }
 }
 
 /// The challenge or the response `data` is.

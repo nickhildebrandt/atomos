@@ -154,38 +154,40 @@ pub struct Page {
     pub bytes: u64,
 }
 
-/// Why a scanner could not be asked, or its answer used.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No answer: the scanner could not be connected to, or the
-    /// connection failed.
-    #[error("the scanner could not be reached")]
-    Unreachable(#[source] Failure),
-    /// An answer of a status the request has no use for.
-    #[error("the scanner answered with status {status}")]
-    Answered {
-        /// The status.
-        status: u16,
-    },
-    /// A document that could not be read, or a job's address: said as
-    /// [`Malformed`] says it, its caller saying once whose answer it was.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
-    /// A condition of the scanner's that stops the job.
-    #[error("{0}")]
-    Condition(Condition),
-    /// The caller cancelled while a request waited to be made again.
-    #[error("the scan was cancelled")]
-    Cancelled,
-    /// The page could not be written where it goes.
-    #[error("the page could not be written")]
-    Sink(#[source] std::io::Error),
-    /// An answer whose body was not read whole: longer than 1 MiB for a
-    /// document or 2 GiB for a page, cut short, still arriving when its
-    /// time was over, or its connection failed -- as the one bounded read
-    /// says why.
-    #[error("the scanner's answer could not be read whole within its bound")]
-    Unread(#[source] Unread),
+atomos_error::error! {
+    /// Why a scanner could not be asked, or its answer used.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No answer: the scanner could not be connected to, or the
+        /// connection failed.
+        #[error("the scanner could not be reached")]
+        Unreachable(#[source] Failure),
+        /// An answer of a status the request has no use for.
+        #[error("the scanner answered with status {status}")]
+        Answered {
+            /// The status.
+            status: u16,
+        },
+        /// A document that could not be read, or a job's address: said as
+        /// [`Malformed`] says it, its caller saying once whose answer it was.
+        #[error(transparent)]
+        Malformed(#[from] Malformed),
+        /// A condition of the scanner's that stops the job.
+        #[error("{0}")]
+        Condition(Condition),
+        /// The caller cancelled while a request waited to be made again.
+        #[error("the scan was cancelled")]
+        Cancelled,
+        /// The page could not be written where it goes.
+        #[error("the page could not be written")]
+        Sink(#[source] std::io::Error),
+        /// An answer whose body was not read whole: longer than 1 MiB for a
+        /// document or 2 GiB for a page, cut short, still arriving when its
+        /// time was over, or its connection failed -- as the one bounded read
+        /// says why.
+        #[error("the scanner's answer could not be read whole within its bound")]
+        Unread(#[source] Unread),
+    }
 }
 
 /// What one request came to: done, or to be made again.

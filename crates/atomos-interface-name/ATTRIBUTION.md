@@ -10,7 +10,7 @@ its oracles measured -- the kernel renaming a card, and udev reading a
 `.link` file's `Name=`, both asked as black boxes. No source or test of
 systemd, and no earlier crate of this name on any branch, was read to
 write it, and no code of any other project is in it. It links nothing but
-the Rust standard library and `thiserror`.
+the Rust standard library and `atomos-error`.
 
 ## Licence
 

@@ -99,130 +99,132 @@ pub struct Carried {
     pub climbs: Vec<(String, Climb)>,
 }
 
-/// Why a branch could not be carried.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Git could not be asked, refused, or answered out of its form.
-    #[error("the repository could not be read or written")]
-    Repository(#[from] repository::Error),
-    /// The move's commit has other than one parent.
-    #[error(
-        "{onto} is no move's commit: the move is one commit whose one parent is the tree it moved, and it has {parents}"
-    )]
-    Move {
-        /// The commit named.
-        onto: String,
-        /// How many parents it has.
-        parents: usize,
-    },
-    /// The branch does not hold the move's parent.
-    #[error(
-        "{branch} does not hold {base}, the tree the move was made on: rebase it onto {base} first, which gives ordinary conflicts alone"
-    )]
-    Unrebased {
-        /// The branch.
-        branch: String,
-        /// The move's parent.
-        base: String,
-    },
-    /// The branch holds the move already.
-    #[error("{branch} holds the move's commit already: it is past the move, with nothing to carry")]
-    Moved {
-        /// The branch.
-        branch: String,
-    },
-    /// The branch's worktree holds what its index does not.
-    #[error(
-        "{} holds {path} beside its index: stage or remove it first, since the carry takes the index alone",
-        .worktree.display()
-    )]
-    Unstaged {
-        /// The worktree.
-        worktree: PathBuf,
-        /// The first path beside the index.
-        path: String,
-    },
-    /// The move's commit leaves a path where the move takes it from: it is
-    /// no move of its parent.
-    #[error("{onto} is no move of its parent: it holds {path}, which the move takes elsewhere")]
-    Unmoved {
-        /// The commit named.
-        onto: String,
-        /// The path left.
-        path: String,
-    },
-    /// The move's commit lacks a path the move of its parent by the steps
-    /// named makes: it was made by other steps.
-    #[error(
-        "{onto} is no move of its parent by the steps named: it lacks {path}, which they make -- name the steps it was made by"
-    )]
-    Unmade {
-        /// The commit named.
-        onto: String,
-        /// The path the steps make.
-        path: String,
-    },
-    /// A tree holds a path Git and the trees written cannot both say.
-    #[error("{tree} holds a path that is no UTF-8 or holds a line's end: {path:?}")]
-    Name {
-        /// The commit or index.
-        tree: String,
-        /// The path, as far as it reads.
-        path: String,
-    },
-    /// A tree holds an entry that is no file and no link.
-    #[error("{tree} holds {path} of mode {mode}, which is no file and no link the move can carry")]
-    Unread {
-        /// The commit or index.
-        tree: String,
-        /// The entry's path.
-        path: String,
-        /// Its mode.
-        mode: String,
-    },
-    /// The move's map of a tree could not be made.
-    #[error("the move's map of {tree} could not be made")]
-    Map {
-        /// The commit or index.
-        tree: String,
-        /// Why.
-        #[source]
-        source: map::Refused,
-    },
-    /// The move of a tree fails its checks.
-    #[error("the move of {tree} fails its checks, so it is not exact: {}", .failed.join(" | "))]
-    Checks {
-        /// The commit or index.
-        tree: String,
-        /// Each check failed, with what it found.
-        failed: Vec<String>,
-    },
-    /// The move's commit changed paths beyond the transform that a commit
-    /// of the branch changes too.
-    #[error(
-        "the move's commit changed {} beyond the move of its parent, and {tree} changes them too: carry onto a move the program alone made",
-        .paths.join(", ")
-    )]
-    Overlap {
-        /// The commit or index.
-        tree: String,
-        /// The paths both changed.
-        paths: Vec<String>,
-    },
-    /// rustfmt could not format a carried tree.
-    #[error("the carried tree of {tree} could not be formatted: {said}")]
-    Formatted {
-        /// The commit or index.
-        tree: String,
-        /// What was said.
-        said: String,
-    },
-    /// The directory the carry works in could not be made or written.
-    #[error("{} could not be made or written", .0.display())]
-    Scratch(PathBuf, #[source] std::io::Error),
-    /// A tree could not be written into the directory the carry works in.
-    #[error("a carried tree could not be written")]
-    Tree(#[from] super::tree::Error),
+atomos_error::error! {
+    /// Why a branch could not be carried.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Git could not be asked, refused, or answered out of its form.
+        #[error("the repository could not be read or written")]
+        Repository(#[from] repository::Error),
+        /// The move's commit has other than one parent.
+        #[error(
+            "{onto} is no move's commit: the move is one commit whose one parent is the tree it moved, and it has {parents}"
+        )]
+        Move {
+            /// The commit named.
+            onto: String,
+            /// How many parents it has.
+            parents: usize,
+        },
+        /// The branch does not hold the move's parent.
+        #[error(
+            "{branch} does not hold {base}, the tree the move was made on: rebase it onto {base} first, which gives ordinary conflicts alone"
+        )]
+        Unrebased {
+            /// The branch.
+            branch: String,
+            /// The move's parent.
+            base: String,
+        },
+        /// The branch holds the move already.
+        #[error("{branch} holds the move's commit already: it is past the move, with nothing to carry")]
+        Moved {
+            /// The branch.
+            branch: String,
+        },
+        /// The branch's worktree holds what its index does not.
+        #[error(
+            "{} holds {path} beside its index: stage or remove it first, since the carry takes the index alone",
+            worktree.display()
+        )]
+        Unstaged {
+            /// The worktree.
+            worktree: PathBuf,
+            /// The first path beside the index.
+            path: String,
+        },
+        /// The move's commit leaves a path where the move takes it from: it is
+        /// no move of its parent.
+        #[error("{onto} is no move of its parent: it holds {path}, which the move takes elsewhere")]
+        Unmoved {
+            /// The commit named.
+            onto: String,
+            /// The path left.
+            path: String,
+        },
+        /// The move's commit lacks a path the move of its parent by the steps
+        /// named makes: it was made by other steps.
+        #[error(
+            "{onto} is no move of its parent by the steps named: it lacks {path}, which they make -- name the steps it was made by"
+        )]
+        Unmade {
+            /// The commit named.
+            onto: String,
+            /// The path the steps make.
+            path: String,
+        },
+        /// A tree holds a path Git and the trees written cannot both say.
+        #[error("{tree} holds a path that is no UTF-8 or holds a line's end: {path:?}")]
+        Name {
+            /// The commit or index.
+            tree: String,
+            /// The path, as far as it reads.
+            path: String,
+        },
+        /// A tree holds an entry that is no file and no link.
+        #[error("{tree} holds {path} of mode {mode}, which is no file and no link the move can carry")]
+        Unread {
+            /// The commit or index.
+            tree: String,
+            /// The entry's path.
+            path: String,
+            /// Its mode.
+            mode: String,
+        },
+        /// The move's map of a tree could not be made.
+        #[error("the move's map of {tree} could not be made")]
+        Map {
+            /// The commit or index.
+            tree: String,
+            /// Why.
+            #[source]
+            source: map::Refused,
+        },
+        /// The move of a tree fails its checks.
+        #[error("the move of {tree} fails its checks, so it is not exact: {}", failed.join(" | "))]
+        Checks {
+            /// The commit or index.
+            tree: String,
+            /// Each check failed, with what it found.
+            failed: Vec<String>,
+        },
+        /// The move's commit changed paths beyond the transform that a commit
+        /// of the branch changes too.
+        #[error(
+            "the move's commit changed {} beyond the move of its parent, and {tree} changes them too: carry onto a move the program alone made",
+            paths.join(", ")
+        )]
+        Overlap {
+            /// The commit or index.
+            tree: String,
+            /// The paths both changed.
+            paths: Vec<String>,
+        },
+        /// rustfmt could not format a carried tree.
+        #[error("the carried tree of {tree} could not be formatted: {said}")]
+        Formatted {
+            /// The commit or index.
+            tree: String,
+            /// What was said.
+            said: String,
+        },
+        /// The directory the carry works in could not be made or written.
+        #[error("{} could not be made or written", .0.display())]
+        Scratch(PathBuf, #[source] std::io::Error),
+        /// A tree could not be written into the directory the carry works in.
+        #[error("a carried tree could not be written")]
+        Tree(#[from] super::tree::Error),
+    }
 }
 
 /// Git's answer in `directory`, of the repository there alone and of the

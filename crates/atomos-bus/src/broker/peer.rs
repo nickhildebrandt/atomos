@@ -33,118 +33,122 @@ pub(super) enum State {
     Monitor(Vec<MatchRule>),
 }
 
-/// Why a connection's bytes end it: what of the protocol they broke.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Violation {
-    /// Its authentication broke SASL's rules.
-    #[error("its authentication broke the protocol")]
-    Authentication(#[source] atomos_dbus::authentication::Error),
-    /// A message that is none.
-    #[error("it sent what is no message")]
-    Message(#[source] message::Error),
-    /// Descriptors with a message on a connection that did not agree to
-    /// pass them, other than as many as the message declares, more than
-    /// one message carries ([`MAX_DESCRIPTORS`]), or more waiting than two
-    /// messages carry.
-    #[error(
-        "it sent descriptors it did not agree to, other than as many as its message declares, or \
-         more than its messages carry"
-    )]
-    Descriptors,
-    /// A first message other than `Hello`.
-    #[error("its first message is not Hello")]
-    NoHello,
-    /// A method call or a signal carrying a `REPLY_SERIAL`: what a forged
-    /// reply looks like to a client that matches replies by serial alone.
-    #[error("a method call or a signal carries a REPLY_SERIAL")]
-    ReplySerial,
-    /// A message from a monitor, which sends none.
-    #[error("a monitor sent a message")]
-    Monitor,
-    /// A message longer than the bus takes
-    /// ([`super::Limits::longest_message`]), as `dbus-daemon` ends a
-    /// connection for one over its `max_message_size`.
-    #[error("it sent a message of {length} bytes, longer than the {longest} the bus takes")]
-    Longer {
-        /// How long the message says it is.
-        length: usize,
-        /// The longest the bus takes.
-        longest: usize,
-    },
+atomos_error::error! {
+    /// Why a connection's bytes end it: what of the protocol they broke.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Violation {
+        /// Its authentication broke SASL's rules.
+        #[error("its authentication broke the protocol")]
+        Authentication(#[source] atomos_dbus::authentication::Error),
+        /// A message that is none.
+        #[error("it sent what is no message")]
+        Message(#[source] message::Error),
+        /// Descriptors with a message on a connection that did not agree to
+        /// pass them, other than as many as the message declares, more than
+        /// one message carries ([`MAX_DESCRIPTORS`]), or more waiting than two
+        /// messages carry.
+        #[error(
+            "it sent descriptors it did not agree to, other than as many as its message declares, or \
+             more than its messages carry"
+        )]
+        Descriptors,
+        /// A first message other than `Hello`.
+        #[error("its first message is not Hello")]
+        NoHello,
+        /// A method call or a signal carrying a `REPLY_SERIAL`: what a forged
+        /// reply looks like to a client that matches replies by serial alone.
+        #[error("a method call or a signal carries a REPLY_SERIAL")]
+        ReplySerial,
+        /// A message from a monitor, which sends none.
+        #[error("a monitor sent a message")]
+        Monitor,
+        /// A message longer than the bus takes
+        /// ([`super::Limits::longest_message`]), as `dbus-daemon` ends a
+        /// connection for one over its `max_message_size`.
+        #[error("it sent a message of {length} bytes, longer than the {longest} the bus takes")]
+        Longer {
+            /// How long the message says it is.
+            length: usize,
+            /// The longest the bus takes.
+            longest: usize,
+        },
+    }
 }
 
-/// Why the bus refused a connection as it was accepted, before its
-/// `Hello`: what is said of it in the journal, naming its user where its
-/// socket said it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unadmitted {
-    /// Its user holds as many connections as one user may
-    /// ([`super::Limits::connections`]).
-    #[error("its user {user} holds {connections} connections, as many as one user may")]
-    Connections {
-        /// The user.
-        user: u32,
-        /// How many it holds.
-        connections: usize,
-    },
-    /// Its user's share of what the users share is full: its user's
-    /// sockets, pidfds and places' reserves, with what the connection takes
-    /// -- its socket, its process's pidfd and its reserve, a place of its
-    /// own until its unit is settled -- would pass it
-    /// ([`super::Broker::descriptors_of`]), so that no user takes every
-    /// reserve.
-    #[error(
-        "its user {user} holds its share of the bus's descriptors: its {places} places and their \
-         connections take {held} of the {share} its share is, and the connection would take \
-         {needed} more"
-    )]
-    Share {
-        /// The user.
-        user: u32,
-        /// How many of its places hold a connection.
-        places: usize,
-        /// What its sockets, pidfds and reserves take.
-        held: usize,
-        /// What the connection would add.
-        needed: usize,
-        /// Its share.
-        share: usize,
-    },
-    /// What is charged to the bus's users leaves no room for what the
-    /// connection takes -- its socket, its process's pidfd and its reserve,
-    /// a place of its own until its unit is settled
-    /// ([`super::Broker::descriptors_charged`]).
-    #[error(
-        "its user {user} would take {needed} of the bus's descriptors, and its users are charged \
-         {charged} of the {shared} they share"
-    )]
-    Descriptors {
-        /// The user.
-        user: u32,
-        /// What the connection would add to what is charged.
-        needed: usize,
-        /// What is charged to the bus's users.
-        charged: usize,
-        /// What they share.
-        shared: usize,
-    },
-    /// Who is at its other end could not be read from its socket, or the
-    /// bus had no descriptor left for its process's own, which it judges
-    /// the connection by ([`atomos_peer::Credentials`]): refused alone,
-    /// never the bus.
-    #[error(transparent)]
-    Untold(atomos_peer::Untold),
-    /// The kernel would not let the bus watch its socket (`epoll_ctl(2)`:
-    /// `ENOSPC`, as many watches as the bus's user may make, or `ENOMEM`):
-    /// refused alone, never the bus.
-    #[error("the bus could not watch the connection of its user {user}")]
-    Unwatched {
-        /// The user.
-        user: u32,
-        /// What the kernel answered.
-        #[source]
-        errno: atomos_syscall_process::Errno,
-    },
+atomos_error::error! {
+    /// Why the bus refused a connection as it was accepted, before its
+    /// `Hello`: what is said of it in the journal, naming its user where its
+    /// socket said it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unadmitted {
+        /// Its user holds as many connections as one user may
+        /// ([`super::Limits::connections`]).
+        #[error("its user {user} holds {connections} connections, as many as one user may")]
+        Connections {
+            /// The user.
+            user: u32,
+            /// How many it holds.
+            connections: usize,
+        },
+        /// Its user's share of what the users share is full: its user's
+        /// sockets, pidfds and places' reserves, with what the connection takes
+        /// -- its socket, its process's pidfd and its reserve, a place of its
+        /// own until its unit is settled -- would pass it
+        /// ([`super::Broker::descriptors_of`]), so that no user takes every
+        /// reserve.
+        #[error(
+            "its user {user} holds its share of the bus's descriptors: its {places} places and their \
+             connections take {held} of the {share} its share is, and the connection would take \
+             {needed} more"
+        )]
+        Share {
+            /// The user.
+            user: u32,
+            /// How many of its places hold a connection.
+            places: usize,
+            /// What its sockets, pidfds and reserves take.
+            held: usize,
+            /// What the connection would add.
+            needed: usize,
+            /// Its share.
+            share: usize,
+        },
+        /// What is charged to the bus's users leaves no room for what the
+        /// connection takes -- its socket, its process's pidfd and its reserve,
+        /// a place of its own until its unit is settled
+        /// ([`super::Broker::descriptors_charged`]).
+        #[error(
+            "its user {user} would take {needed} of the bus's descriptors, and its users are charged \
+             {charged} of the {shared} they share"
+        )]
+        Descriptors {
+            /// The user.
+            user: u32,
+            /// What the connection would add to what is charged.
+            needed: usize,
+            /// What is charged to the bus's users.
+            charged: usize,
+            /// What they share.
+            shared: usize,
+        },
+        /// Who is at its other end could not be read from its socket, or the
+        /// bus had no descriptor left for its process's own, which it judges
+        /// the connection by ([`atomos_peer::Credentials`]): refused alone,
+        /// never the bus.
+        #[error(transparent)]
+        Untold(atomos_peer::Untold),
+        /// The kernel would not let the bus watch its socket (`epoll_ctl(2)`:
+        /// `ENOSPC`, as many watches as the bus's user may make, or `ENOMEM`):
+        /// refused alone, never the bus.
+        #[error("the bus could not watch the connection of its user {user}")]
+        Unwatched {
+            /// The user.
+            user: u32,
+            /// What the kernel answered.
+            #[source]
+            errno: atomos_syscall_process::Errno,
+        },
+    }
 }
 
 impl Unadmitted {
@@ -177,29 +181,31 @@ impl Unadmitted {
     }
 }
 
-/// Why the bus ended a connection: what is said of it in the journal.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Ending {
-    /// It broke the protocol.
-    #[error("it broke the protocol")]
-    Violation(#[source] Violation),
-    /// It does not read the bus's own messages: their answers, signals and
-    /// lines to it, unread, would have gone over the budget the bus's own
-    /// have in its outbox ([`super::Limits::outbox_bytes`]), whatever else
-    /// waits there, as `dbus-broker` ends a peer that "does not have the
-    /// resources to receive" what it asked for.
-    #[error("it does not read the bus's own messages: they are over its outbox's budget")]
-    Unread,
-    /// It reads nothing: its outbox stayed over its budget, and it took
-    /// none of it, for as long as the bus waits
-    /// ([`super::Limits::stall`]).
-    #[error("it took nothing of its outbox, over its budget, for as long as the bus waits")]
-    Stalled,
-    /// Who it is could not be settled: its process could not be placed,
-    /// or no verdict came in time. It is refused alone, before its
-    /// `Hello` is answered ([`crate::identity`]).
-    #[error("who it is could not be settled")]
-    Unidentified(#[source] Unidentified),
+atomos_error::error! {
+    /// Why the bus ended a connection: what is said of it in the journal.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Ending {
+        /// It broke the protocol.
+        #[error("it broke the protocol")]
+        Violation(#[source] Violation),
+        /// It does not read the bus's own messages: their answers, signals and
+        /// lines to it, unread, would have gone over the budget the bus's own
+        /// have in its outbox ([`super::Limits::outbox_bytes`]), whatever else
+        /// waits there, as `dbus-broker` ends a peer that "does not have the
+        /// resources to receive" what it asked for.
+        #[error("it does not read the bus's own messages: they are over its outbox's budget")]
+        Unread,
+        /// It reads nothing: its outbox stayed over its budget, and it took
+        /// none of it, for as long as the bus waits
+        /// ([`super::Limits::stall`]).
+        #[error("it took nothing of its outbox, over its budget, for as long as the bus waits")]
+        Stalled,
+        /// Who it is could not be settled: its process could not be placed,
+        /// or no verdict came in time. It is refused alone, before its
+        /// `Hello` is answered ([`crate::identity`]).
+        #[error("who it is could not be settled")]
+        Unidentified(#[source] Unidentified),
+    }
 }
 
 /// One connection.

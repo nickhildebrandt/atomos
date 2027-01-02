@@ -113,12 +113,14 @@ impl Weekday {
     }
 }
 
-/// Text that is not a weekly time, and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("expected {}; {why}", WeeklyTime::EXPECTED)]
-pub struct Error {
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// Text that is not a weekly time, and why.
+    #[error("expected {}; {why}", WeeklyTime::EXPECTED)]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 /// A refusal saying `why`.

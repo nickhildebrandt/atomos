@@ -71,85 +71,87 @@ pub struct Installed {
     pub sensed: Result<atomos_brake::clock::Sensed, String>,
 }
 
-/// Why an installed machine was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Something of the disk did not read.
-    #[error("reading {}", path.display())]
-    Read {
-        /// What.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The disk's table is none atomos reads.
-    #[error("the table of {}", disk.display())]
-    Table {
-        /// The disk.
-        disk: PathBuf,
-        /// What is wrong with it.
-        #[source]
-        source: gpt::Malformed,
-    },
-    /// The disk is no installation of atomos's: no ESP and two slots.
-    #[error("{} holds no atomos installation: {why}", disk.display())]
-    Uninstalled {
-        /// The disk.
-        disk: PathBuf,
-        /// What it holds instead.
-        why: String,
-    },
-    /// The ESP does not read.
-    #[error(transparent)]
-    Esp(#[from] crate::esp::Error),
-    /// No version on the ESP is marked good.
-    #[error(
-        "no version on {} is marked good: the machine never completed a start of any version \
-         it holds, and no version is written beside none",
-        esp.display()
-    )]
-    Unmarked {
-        /// The ESP.
-        esp: PathBuf,
-    },
-    /// The UKI marked good is none the project's certificates admit.
-    #[error("{}, the UKI marked good: {refusal}", uki.display())]
-    Unadmitted {
-        /// Where it is.
-        uki: PathBuf,
-        /// What it was found to be.
-        refusal: atomos_image::admission::Refusal,
-    },
-    /// The UKI marked good names no system as a build of atomos does, or
-    /// says another version than its name.
-    #[error("{}, the UKI marked good, {why}", uki.display())]
-    Unrooted {
-        /// Where it is.
-        uki: PathBuf,
-        /// What it says instead.
-        why: String,
-    },
-    /// No slot, or both, holds the system marked good.
-    #[error(
-        "{} slot{} of {} hold{} the system {version} marked good names, root hash {}: the \
-         machine is not read",
-        if *held == 0 { "no" } else { "both" },
-        if *held == 0 { "" } else { "s" },
-        disk.display(),
-        if *held == 0 { "s" } else { "" },
-        atomos_hexadecimal::encode(root_hash)
-    )]
-    Slot {
-        /// The disk.
-        disk: PathBuf,
-        /// The version marked good.
-        version: String,
-        /// Its root hash.
-        root_hash: [u8; 32],
-        /// How many slots hold it.
-        held: usize,
-    },
+atomos_error::error! {
+    /// Why an installed machine was not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Something of the disk did not read.
+        #[error("reading {}", path.display())]
+        Read {
+            /// What.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The disk's table is none atomos reads.
+        #[error("the table of {}", disk.display())]
+        Table {
+            /// The disk.
+            disk: PathBuf,
+            /// What is wrong with it.
+            #[source]
+            source: gpt::Malformed,
+        },
+        /// The disk is no installation of atomos's: no ESP and two slots.
+        #[error("{} holds no atomos installation: {why}", disk.display())]
+        Uninstalled {
+            /// The disk.
+            disk: PathBuf,
+            /// What it holds instead.
+            why: String,
+        },
+        /// The ESP does not read.
+        #[error(transparent)]
+        Esp(#[from] crate::esp::Error),
+        /// No version on the ESP is marked good.
+        #[error(
+            "no version on {} is marked good: the machine never completed a start of any version \
+             it holds, and no version is written beside none",
+            esp.display()
+        )]
+        Unmarked {
+            /// The ESP.
+            esp: PathBuf,
+        },
+        /// The UKI marked good is none the project's certificates admit.
+        #[error("{}, the UKI marked good: {refusal}", uki.display())]
+        Unadmitted {
+            /// Where it is.
+            uki: PathBuf,
+            /// What it was found to be.
+            refusal: atomos_image::admission::Refusal,
+        },
+        /// The UKI marked good names no system as a build of atomos does, or
+        /// says another version than its name.
+        #[error("{}, the UKI marked good, {why}", uki.display())]
+        Unrooted {
+            /// Where it is.
+            uki: PathBuf,
+            /// What it says instead.
+            why: String,
+        },
+        /// No slot, or both, holds the system marked good.
+        #[error(
+            "{} slot{} of {} hold{} the system {version} marked good names, root hash {}: the \
+             machine is not read",
+            if *held == 0 { "no" } else { "both" },
+            if *held == 0 { "" } else { "s" },
+            disk.display(),
+            if *held == 0 { "s" } else { "" },
+            atomos_hexadecimal::encode(root_hash)
+        )]
+        Slot {
+            /// The disk.
+            disk: PathBuf,
+            /// The version marked good.
+            version: String,
+            /// Its root hash.
+            root_hash: [u8; 32],
+            /// How many slots hold it.
+            held: usize,
+        },
+    }
 }
 
 /// An installed machine's disk as its table lays it out: its ESP, and its

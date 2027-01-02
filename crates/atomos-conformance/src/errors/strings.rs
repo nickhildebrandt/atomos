@@ -239,8 +239,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 column,
                 format!(
                     "{name} returns a String or a &str as its error: return an error of the \
-                     crate's own, an enum Error made with thiserror, each variant named for its \
-                     condition and saying its cause once"
+                     crate's own, an enum Error declared in atomos_error::error!, each variant \
+                     named for its condition and saying its cause once"
                 ),
             ));
         }
@@ -417,8 +417,9 @@ mod tests {
             said(0),
             [
                 "crates/atomos-engine/src/lib.rs:1:5: read returns a String or a &str as its \
-                 error: return an error of the crate's own, an enum Error made with thiserror, \
-                 each variant named for its condition and saying its cause once \
+                 error: return an error of the crate's own, an enum Error declared in \
+                 atomos_error::error!, each variant named for its condition and saying its cause \
+                 once \
                  (C-ERROR-5, \u{a7}5d rule 22 strings)"
             ]
         );

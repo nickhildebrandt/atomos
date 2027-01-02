@@ -72,7 +72,7 @@
 //! `atomos_cryptography::secret::equal_held` -- and a `Debug` that says the
 //! type and nothing of the value.
 //!
-//! This crate is a leaf on `zeroize`, `thiserror` and
+//! This crate is a leaf on `zeroize`, `atomos-error` and
 //! atomos-syscall-process -- its secret memory, and the `openat(2)` and
 //! its flags a credential is opened by -- on no OpenSSL, so that every
 //! crate holds its secrets in the same type: PID 1's system calls, the

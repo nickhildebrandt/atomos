@@ -70,28 +70,30 @@ const SILENT_WITHIN: Duration =
 /// race between the two.
 const VERIFY_WITHIN: Duration = Duration::from_secs(STEP_WITHIN.as_secs() + 10);
 
-/// Why the daemon did not start or stopped.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// The list of compromised passwords every machine carries does not
-    /// read.
-    #[error("the list of compromised passwords this release ships does not read")]
-    List(#[source] atomos_password_policy::blocklist::Unreadable),
-    /// The signals could not be blocked or waited for.
-    #[error("the signals that end the daemon could not be blocked")]
-    Signals(#[source] atomos_syscall_process::Errno),
-    /// The thread that serves the socket could not be made.
-    #[error("the thread that serves the socket could not be made")]
-    Spawn(#[source] std::io::Error),
-    /// The socket could not be bound.
-    #[error("the socket {path} could not be bound")]
-    Bind {
-        /// The socket's path.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the daemon did not start or stopped.
+    #[derive(Debug)]
+    enum Error {
+        /// The list of compromised passwords every machine carries does not
+        /// read.
+        #[error("the list of compromised passwords this release ships does not read")]
+        List(#[source] atomos_password_policy::blocklist::Unreadable),
+        /// The signals could not be blocked or waited for.
+        #[error("the signals that end the daemon could not be blocked")]
+        Signals(#[source] atomos_syscall_process::Errno),
+        /// The thread that serves the socket could not be made.
+        #[error("the thread that serves the socket could not be made")]
+        Spawn(#[source] std::io::Error),
+        /// The socket could not be bound.
+        #[error("the socket {path} could not be bound", path = path.display())]
+        Bind {
+            /// The socket's path.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// `verify`: the password on standard input judged for `PAM_USER` by the

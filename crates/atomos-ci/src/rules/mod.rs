@@ -418,53 +418,55 @@ fn described(base: &Base, history: &History, introduced: &[String], today: Day) 
     lines
 }
 
-/// Why the change the rules over a change read could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The change has no base to compare with.
-    #[error("the change has no base to compare with")]
-    Baseless(#[from] Baseless),
-    /// Git could not list the change's commits.
-    #[error("the change's commits could not be listed")]
-    Commits(#[source] repository::Error),
-    /// The base's tree could not be read.
-    #[error("the base {base} could not be read")]
-    BaseTree {
-        /// The base.
-        base: String,
-        /// Why.
-        #[source]
-        source: repository::Error,
-    },
-    /// A commit of the change, or the one before its first, could not be
-    /// read.
-    #[error("{commit}, a commit of the change or the one before its first, could not be read")]
-    Step {
-        /// The commit.
-        commit: String,
-        /// Why.
-        #[source]
-        source: repository::Error,
-    },
-    /// A commit of the change, or the one before its first, is not in the
-    /// repository.
-    #[error(
-        "{0}, a commit of the change or the one before its first, is not in the repository: a \
-         shallow clone, or a history that is gone -- fetch the history"
-    )]
-    Missing(String),
-    /// The index could not be read.
-    #[error("the index could not be read")]
-    Index(#[source] repository::Error),
-    /// Git could not say what the index touched against the base.
-    #[error("what the index touched against the base {base} could not be read")]
-    Touched {
-        /// The base.
-        base: String,
-        /// Why.
-        #[source]
-        source: repository::Error,
-    },
+atomos_error::error! {
+    /// Why the change the rules over a change read could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The change has no base to compare with.
+        #[error("the change has no base to compare with")]
+        Baseless(#[from] Baseless),
+        /// Git could not list the change's commits.
+        #[error("the change's commits could not be listed")]
+        Commits(#[source] repository::Error),
+        /// The base's tree could not be read.
+        #[error("the base {base} could not be read")]
+        BaseTree {
+            /// The base.
+            base: String,
+            /// Why.
+            #[source]
+            source: repository::Error,
+        },
+        /// A commit of the change, or the one before its first, could not be
+        /// read.
+        #[error("{commit}, a commit of the change or the one before its first, could not be read")]
+        Step {
+            /// The commit.
+            commit: String,
+            /// Why.
+            #[source]
+            source: repository::Error,
+        },
+        /// A commit of the change, or the one before its first, is not in the
+        /// repository.
+        #[error(
+            "{0}, a commit of the change or the one before its first, is not in the repository: a \
+             shallow clone, or a history that is gone -- fetch the history"
+        )]
+        Missing(String),
+        /// The index could not be read.
+        #[error("the index could not be read")]
+        Index(#[source] repository::Error),
+        /// Git could not say what the index touched against the base.
+        #[error("what the index touched against the base {base} could not be read")]
+        Touched {
+            /// The base.
+            base: String,
+            /// Why.
+            #[source]
+            source: repository::Error,
+        },
+    }
 }
 
 impl Unread {

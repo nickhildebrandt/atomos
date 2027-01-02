@@ -109,68 +109,72 @@ pub enum Primary {
     Named(String),
 }
 
-/// Why a line is no declaration this reader takes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A quote left open, or a backslash at the end of the line.
-    #[error("a quote is not closed, or the line ends in a backslash")]
-    Unterminated,
-    /// No type, or one sysusers.d(5) does not have.
-    #[error("{0:?} is no type of sysusers.d(5): u, u!, g, m or r")]
-    Type(String),
-    /// A range: ids drawn from it depend on what a tree holds.
-    #[error(
-        "a range (r) is not taken: an id drawn from it depends on what the tree already holds, \
-         and the base's accounts are fixed"
-    )]
-    Range,
-    /// A field the type needs is missing.
-    #[error("the {0} field is missing")]
-    Missing(&'static str),
-    /// More fields than the type takes.
-    #[error("{0} fields are more than the type takes")]
-    Trailing(usize),
-    /// A field the type does not take is set.
-    #[error("the {0} field is set, which this type does not take")]
-    Unexpected(&'static str),
-    /// A name systemd refuses.
-    #[error(
-        "{0:?} is no account name: a letter or underscore, then letters, digits, underscores \
-         and hyphens, at most 31 in all, not digits alone"
-    )]
-    Name(String),
-    /// An id left to be allocated or taken from a path.
-    #[error(
-        "{0:?} is no fixed id: an id allocated by sysusers (-) or taken from a path's owner \
-         depends on the tree, and a file's owner in an image is a number"
-    )]
-    Unfixed(String),
-    /// An id that is no number of 32 bits, or one Linux reserves.
-    #[error(
-        "{0:?} is no id: a decimal number of 32 bits, not 65535 or 4294967295, which Linux \
-         reserves"
-    )]
-    Id(String),
-    /// A specifier, whose expansion is the machine's.
-    #[error("{0:?} holds a specifier (%): what it expands to is the machine's, not the image's")]
-    Specifier(String),
-    /// A description no GECOS field holds.
-    #[error("{0:?} is no description: it holds a colon or a control character")]
-    Gecos(String),
-    /// A home or shell that is no absolute, normal path.
-    #[error("{0:?} is no {1}: an absolute path without a colon, an empty or a dot component")]
-    Path(String, &'static str),
+atomos_error::error! {
+    /// Why a line is no declaration this reader takes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A quote left open, or a backslash at the end of the line.
+        #[error("a quote is not closed, or the line ends in a backslash")]
+        Unterminated,
+        /// No type, or one sysusers.d(5) does not have.
+        #[error("{0:?} is no type of sysusers.d(5): u, u!, g, m or r")]
+        Type(String),
+        /// A range: ids drawn from it depend on what a tree holds.
+        #[error(
+            "a range (r) is not taken: an id drawn from it depends on what the tree already holds, \
+             and the base's accounts are fixed"
+        )]
+        Range,
+        /// A field the type needs is missing.
+        #[error("the {0} field is missing")]
+        Missing(&'static str),
+        /// More fields than the type takes.
+        #[error("{0} fields are more than the type takes")]
+        Trailing(usize),
+        /// A field the type does not take is set.
+        #[error("the {0} field is set, which this type does not take")]
+        Unexpected(&'static str),
+        /// A name systemd refuses.
+        #[error(
+            "{0:?} is no account name: a letter or underscore, then letters, digits, underscores \
+             and hyphens, at most 31 in all, not digits alone"
+        )]
+        Name(String),
+        /// An id left to be allocated or taken from a path.
+        #[error(
+            "{0:?} is no fixed id: an id allocated by sysusers (-) or taken from a path's owner \
+             depends on the tree, and a file's owner in an image is a number"
+        )]
+        Unfixed(String),
+        /// An id that is no number of 32 bits, or one Linux reserves.
+        #[error(
+            "{0:?} is no id: a decimal number of 32 bits, not 65535 or 4294967295, which Linux \
+             reserves"
+        )]
+        Id(String),
+        /// A specifier, whose expansion is the machine's.
+        #[error("{0:?} holds a specifier (%): what it expands to is the machine's, not the image's")]
+        Specifier(String),
+        /// A description no GECOS field holds.
+        #[error("{0:?} is no description: it holds a colon or a control character")]
+        Gecos(String),
+        /// A home or shell that is no absolute, normal path.
+        #[error("{0:?} is no {1}: an absolute path without a colon, an empty or a dot component")]
+        Path(String, &'static str),
+    }
 }
 
-/// A line that is no declaration, by its number.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("its line {line} is no declaration")]
-pub struct Refused {
-    /// The line's number, counted from one.
-    pub line: usize,
-    /// Why.
-    #[source]
-    pub error: Error,
+atomos_error::error! {
+    /// A line that is no declaration, by its number.
+    #[error("its line {line} is no declaration")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refused {
+        /// The line's number, counted from one.
+        pub line: usize,
+        /// Why.
+        #[source]
+        pub error: Error,
+    }
 }
 
 /// Every declaration of a sysusers.d(5) file, in the order of its lines; an
@@ -409,24 +413,26 @@ fn path(path: &str, what: &'static str) -> Result<String, Error> {
     }
 }
 
-/// Why declarations do not make one set of accounts.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unresolved {
-    /// A name declared twice, differently.
-    #[error("{0} is declared twice, differently: one declaration of a name, or the same again")]
-    Twice(String),
-    /// An id two accounts of one kind are given.
-    #[error("{0} and {1} are given one id, {2}")]
-    Shared(String, String, u32),
-    /// A user's group that no declaration makes.
-    #[error("the group {1} of {0} is declared nowhere")]
-    NoGroup(String, String),
-    /// A membership of a user no declaration makes.
-    #[error("{0}, a member of {1}, is declared nowhere")]
-    NoUser(String, String),
-    /// A declaration no line of sysusers.d(5) holds.
-    #[error("a declaration is none a line of sysusers.d(5) holds")]
-    Refused(#[source] Error),
+atomos_error::error! {
+    /// Why declarations do not make one set of accounts.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unresolved {
+        /// A name declared twice, differently.
+        #[error("{0} is declared twice, differently: one declaration of a name, or the same again")]
+        Twice(String),
+        /// An id two accounts of one kind are given.
+        #[error("{0} and {1} are given one id, {2}")]
+        Shared(String, String, u32),
+        /// A user's group that no declaration makes.
+        #[error("the group {1} of {0} is declared nowhere")]
+        NoGroup(String, String),
+        /// A membership of a user no declaration makes.
+        #[error("{0}, a member of {1}, is declared nowhere")]
+        NoUser(String, String),
+        /// A declaration no line of sysusers.d(5) holds.
+        #[error("a declaration is none a line of sysusers.d(5) holds")]
+        Refused(#[source] Error),
+    }
 }
 
 /// A user, resolved.

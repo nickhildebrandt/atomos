@@ -15,6 +15,7 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The room every ESP keeps for the record's two copies, laid by the FAT
 # writer's one geometry, and the one rule of a name on FAT the intent holds
 # every path to (decision 0304 §3, D-20261223-0355).
@@ -22,7 +23,6 @@ atomos-fat = { workspace = true }
 # A partition's GUID said as hexadecimal by the one codec PID 1 and the
 # build share (decision 0053).
 atomos-hexadecimal = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # SHA-256 and HMAC-SHA-256 a test computes its copies' checksums and tags

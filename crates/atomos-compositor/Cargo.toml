@@ -180,7 +180,6 @@ input = { workspace = true }
 # (`restoration`, decision 0361): JSON read into closed shapes and written
 # whole, beside the old record, renamed over it.
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 # The pointer's own image where no client sets one: an X cursor of the
 # Adwaita theme.
 xcursor = { workspace = true }

@@ -108,27 +108,29 @@ impl fmt::Display for Part {
     }
 }
 
-/// Why a written generation was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It was not two numbers joined by one dot.
-    #[error("a generation is two numbers joined by a dot, as 0.7")]
-    Shape,
-    /// A part was no canonical decimal number: empty, a sign, a leading
-    /// nought, another character.
-    #[error("the {part} part of a generation is no canonical decimal number")]
-    Number {
-        /// Which part.
-        part: Part,
-    },
-    /// A part was beyond what it may count to.
-    #[error("the {part} part of a generation is above its most, {most}")]
-    Range {
-        /// Which part.
-        part: Part,
-        /// The most it may be.
-        most: u32,
-    },
+atomos_error::error! {
+    /// Why a written generation was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It was not two numbers joined by one dot.
+        #[error("a generation is two numbers joined by a dot, as 0.7")]
+        Shape,
+        /// A part was no canonical decimal number: empty, a sign, a leading
+        /// nought, another character.
+        #[error("the {part} part of a generation is no canonical decimal number")]
+        Number {
+            /// Which part.
+            part: Part,
+        },
+        /// A part was beyond what it may count to.
+        #[error("the {part} part of a generation is above its most, {most}")]
+        Range {
+            /// Which part.
+            part: Part,
+            /// The most it may be.
+            most: u32,
+        },
+    }
 }
 
 /// Reads a generation as [`Generation`]'s `Display` writes it: two canonical

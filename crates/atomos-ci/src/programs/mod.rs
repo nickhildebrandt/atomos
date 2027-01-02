@@ -92,69 +92,71 @@ impl atomos_arguments::Choice for Jobserver {
     const VALUES: &'static [Self] = &[Self::Environment, Self::Unused];
 }
 
-/// Why a part could not do its work.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A recording could not be made, read or written.
-    #[error(transparent)]
-    Recorded(#[from] recorded::Error),
-    /// Cargo's artifact messages name no target of a program, or one no
-    /// test identity names.
-    #[error(transparent)]
-    Targets(#[from] targets::Error),
-    /// Cargo's artifact messages could not be read.
-    #[error("{} could not be read", path.display())]
-    Messages {
-        /// The file of the messages.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program was not handed what its step handed it, or a binary it
-    /// starts was built again since.
-    #[error(
-        "a program was not handed the arguments the step it was recorded for handed it, or a \
-         binary it starts was built again since"
-    )]
-    Unhanded,
-    /// A count below its least.
-    #[error("{what} is {count}, not a count of at least {least}")]
-    Count {
-        /// What it counts.
-        what: &'static str,
-        /// The count given.
-        count: u64,
-        /// The least it may be.
-        least: u64,
-    },
-    /// The steps could not be read from standard input.
-    #[error("the steps could not be read")]
-    Input(#[source] std::io::Error),
-    /// The driver's own program, the namespace's stage, cannot be named.
-    #[error("the driver's own program cannot be named")]
-    Driver(#[source] std::io::Error),
-    /// The list of the tests that need the machine, or of those that start
-    /// a process, could not be read.
-    #[error(transparent)]
-    Bound(#[from] bound::Error),
-    /// The steps could not be run.
-    #[error(transparent)]
-    Schedule(#[from] schedule::Error),
-    /// The jobserver it was told to draw on is none it can.
-    #[error(transparent)]
-    Pool(#[from] pool::Error),
-    /// It was told to draw on the jobserver its environment names, and
-    /// none names one.
-    #[error(
-        "told to draw on the run's jobserver, and none of {} names one",
-        atomos_syscall_process::jobserver::VARIABLES.join(", ")
-    )]
-    Unpooled,
-    /// The descriptors the runner was started with could not be kept from
-    /// its programs.
-    #[error("the descriptors the runner was started with could not be kept from its programs")]
-    Descriptors(#[source] atomos_syscall_process::Errno),
+atomos_error::error! {
+    /// Why a part could not do its work.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A recording could not be made, read or written.
+        #[error(transparent)]
+        Recorded(#[from] recorded::Error),
+        /// Cargo's artifact messages name no target of a program, or one no
+        /// test identity names.
+        #[error(transparent)]
+        Targets(#[from] targets::Error),
+        /// Cargo's artifact messages could not be read.
+        #[error("{} could not be read", path.display())]
+        Messages {
+            /// The file of the messages.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program was not handed what its step handed it, or a binary it
+        /// starts was built again since.
+        #[error(
+            "a program was not handed the arguments the step it was recorded for handed it, or a \
+             binary it starts was built again since"
+        )]
+        Unhanded,
+        /// A count below its least.
+        #[error("{what} is {count}, not a count of at least {least}")]
+        Count {
+            /// What it counts.
+            what: &'static str,
+            /// The count given.
+            count: u64,
+            /// The least it may be.
+            least: u64,
+        },
+        /// The steps could not be read from standard input.
+        #[error("the steps could not be read")]
+        Input(#[source] std::io::Error),
+        /// The driver's own program, the namespace's stage, cannot be named.
+        #[error("the driver's own program cannot be named")]
+        Driver(#[source] std::io::Error),
+        /// The list of the tests that need the machine, or of those that start
+        /// a process, could not be read.
+        #[error(transparent)]
+        Bound(#[from] bound::Error),
+        /// The steps could not be run.
+        #[error(transparent)]
+        Schedule(#[from] schedule::Error),
+        /// The jobserver it was told to draw on is none it can.
+        #[error(transparent)]
+        Pool(#[from] pool::Error),
+        /// It was told to draw on the jobserver its environment names, and
+        /// none names one.
+        #[error(
+            "told to draw on the run's jobserver, and none of {} names one",
+            atomos_syscall_process::jobserver::VARIABLES.join(", ")
+        )]
+        Unpooled,
+        /// The descriptors the runner was started with could not be kept from
+        /// its programs.
+        #[error("the descriptors the runner was started with could not be kept from its programs")]
+        Descriptors(#[source] atomos_syscall_process::Errno),
+    }
 }
 
 /// What `run` was asked, as the tree read it.

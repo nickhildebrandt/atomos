@@ -222,13 +222,15 @@ impl Part {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parts(List<Part>);
 
-/// Parts of which one comes twice, or before one it follows.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the part {0} comes twice or before one it follows, where each is once, in the table of \
-     contents' order"
-)]
-pub struct Disordered(pub &'static str);
+atomos_error::error! {
+    /// Parts of which one comes twice, or before one it follows.
+    #[error(
+        "the part {0} comes twice or before one it follows, where each is once, in the table of \
+         contents' order"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Disordered(pub &'static str);
+}
 
 impl Parts {
     /// `parts`, where each is once and in the table of contents' order.

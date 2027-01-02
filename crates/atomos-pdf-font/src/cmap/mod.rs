@@ -719,23 +719,25 @@ impl BfString {
     }
 }
 
-/// Why a `CMap` program was refused whole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A token of the program could not be lexed.
-    #[error("a token of the CMap program could not be lexed")]
-    Lexed(#[source] atomos_pdf_syntax::postscript::Error),
-    /// A section, named by its opening operator, holds what it may not,
-    /// or the program ends inside it.
-    #[error("the CMap's {0} section is broken")]
-    Section(&'static str),
-    /// A `usecmap` without the literal name of a `CMap` before it.
-    #[error("the CMap's usecmap names no CMap before it")]
-    UseCMap,
-    /// The document's budget stopped the reading: a string's bytes refused,
-    /// or the request it was for stale.
-    #[error("the CMap's reading was stopped")]
-    Stopped(#[source] Stop),
+atomos_error::error! {
+    /// Why a `CMap` program was refused whole.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A token of the program could not be lexed.
+        #[error("a token of the CMap program could not be lexed")]
+        Lexed(#[source] atomos_pdf_syntax::postscript::Error),
+        /// A section, named by its opening operator, holds what it may not,
+        /// or the program ends inside it.
+        #[error("the CMap's {0} section is broken")]
+        Section(&'static str),
+        /// A `usecmap` without the literal name of a `CMap` before it.
+        #[error("the CMap's usecmap names no CMap before it")]
+        UseCMap,
+        /// The document's budget stopped the reading: a string's bytes refused,
+        /// or the request it was for stale.
+        #[error("the CMap's reading was stopped")]
+        Stopped(#[source] Stop),
+    }
 }
 
 impl Error {

@@ -26,12 +26,14 @@ use crate::secret;
 /// How long a response is, in bytes: an MD5 digest.
 pub const LENGTH: usize = 16;
 
-/// OpenSSL would not compute the digest.
-#[derive(Debug, thiserror::Error)]
-#[error("{why}")]
-pub struct Refused {
-    /// What OpenSSL said.
-    pub why: crate::Refused,
+atomos_error::error! {
+    /// OpenSSL would not compute the digest.
+    #[error("{why}")]
+    #[derive(Debug)]
+    pub struct Refused {
+        /// What OpenSSL said.
+        pub why: crate::Refused,
+    }
 }
 
 /// The response to the challenge `challenge` of identifier `identifier`,

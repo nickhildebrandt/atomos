@@ -225,38 +225,40 @@ pub trait Firmware {
     ) -> Status;
 }
 
-/// Why the stub stopped: the start refused, or the kernel returned.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Stopped {
-    /// An initrd is registered already (REQ-BOOT-272).
-    #[error(
-        "an initrd is registered already, by a program started before this one; this UKI starts \
+atomos_error::error! {
+    /// Why the stub stopped: the start refused, or the kernel returned.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Stopped {
+        /// An initrd is registered already (REQ-BOOT-272).
+        #[error(
+            "an initrd is registered already, by a program started before this one; this UKI starts \
          with its own initrd alone, so the start is refused"
-    )]
-    Registered,
-    /// The load options name no profile that can be started: its text
-    /// said here, the cause no caller inspects.
-    #[error("{0}")]
-    Options(options::Error),
-    /// The UKI this stub is part of cannot be read as loaded.
-    #[error("the UKI cannot be read as the firmware loaded it: {0}")]
-    Unreadable(pe::Error),
-    /// The UKI carries no such profile, or a section it measures is
-    /// larger loaded than held.
-    #[error("{0}")]
-    Sections(pe::uki::Error),
-    /// The UKI carries no kernel.
-    #[error("the UKI carries no .linux section: there is no kernel to start")]
-    NoKernel,
-    /// The kernel cannot be started.
-    #[error("{0}")]
-    Kernel(kernel::Error),
-    /// The archive of the policy cannot be written.
-    #[error("the signed PCR policy cannot be laid into an archive: {0}")]
-    Policy(atomos_initramfs::Error),
-    /// The firmware refused the kernel's start, or the kernel returned.
-    #[error("the kernel was not started, or returned, with {0}")]
-    Returned(Status),
+        )]
+        Registered,
+        /// The load options name no profile that can be started: its text
+        /// said here, the cause no caller inspects.
+        #[error("{0}")]
+        Options(options::Error),
+        /// The UKI this stub is part of cannot be read as loaded.
+        #[error("the UKI cannot be read as the firmware loaded it: {0}")]
+        Unreadable(pe::Error),
+        /// The UKI carries no such profile, or a section it measures is
+        /// larger loaded than held.
+        #[error("{0}")]
+        Sections(pe::uki::Error),
+        /// The UKI carries no kernel.
+        #[error("the UKI carries no .linux section: there is no kernel to start")]
+        NoKernel,
+        /// The kernel cannot be started.
+        #[error("{0}")]
+        Kernel(kernel::Error),
+        /// The archive of the policy cannot be written.
+        #[error("the signed PCR policy cannot be laid into an archive: {0}")]
+        Policy(atomos_initramfs::Error),
+        /// The firmware refused the kernel's start, or the kernel returned.
+        #[error("the kernel was not started, or returned, with {0}")]
+        Returned(Status),
+    }
 }
 
 // Each cause of a stop is said in its text alone, never a source: the

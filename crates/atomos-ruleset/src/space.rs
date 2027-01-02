@@ -603,22 +603,24 @@ impl fmt::Display for Of {
     }
 }
 
-/// Two sets of atoms the evaluation was to hold together that are not of
-/// one cut: of two spaces -- a class of one evaluation handed to another
-/// -- or of two dimensions of one space. Refused, never zipped: two such
-/// sets zipped lose the longer's atoms past the shorter's, or say another
-/// packet than either does, and a proof of the firewall that can be wrong
-/// is worse than none.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a set of atoms of {met} met one of {held}: the evaluation holds together the sets of one \
-     cut alone"
-)]
-pub struct Inconsistent {
-    /// What the set it was held to is of.
-    pub held: Of,
-    /// What the set it met is of.
-    pub met: Of,
+atomos_error::error! {
+    /// Two sets of atoms the evaluation was to hold together that are not of
+    /// one cut: of two spaces -- a class of one evaluation handed to another
+    /// -- or of two dimensions of one space. Refused, never zipped: two such
+    /// sets zipped lose the longer's atoms past the shorter's, or say another
+    /// packet than either does, and a proof of the firewall that can be wrong
+    /// is worse than none.
+    #[error(
+        "a set of atoms of {met} met one of {held}: the evaluation holds together the sets of one \
+         cut alone"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Inconsistent {
+        /// What the set it was held to is of.
+        pub held: Of,
+        /// What the set it met is of.
+        pub met: Of,
+    }
 }
 
 /// A set of a dimension's atoms, made by the [`Space`] that cut them and

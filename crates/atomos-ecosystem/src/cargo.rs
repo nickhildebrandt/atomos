@@ -54,22 +54,24 @@ pub const LARGEST_UNPACKED: u64 = 512 << 20;
 /// The longest name crates.io publishes.
 const LONGEST_NAME: usize = 64;
 
-/// Why a lock could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Larger than [`LARGEST`].
-    #[error("Cargo.lock is {length} bytes, more than the {LARGEST} atomos reads")]
-    TooLarge {
-        /// Its length, in bytes.
-        length: usize,
-    },
-    /// Not UTF-8, as TOML always is.
-    #[error("Cargo.lock is not text in UTF-8, as Cargo writes it")]
-    NotText(#[source] std::str::Utf8Error),
-    /// Not a lock as cargo writes one: a line of another form, a list left
-    /// open, a package without its name or version.
-    #[error("Cargo.lock is no lock as cargo writes one")]
-    Unreadable(#[source] atomos_cargo::lock::Malformed),
+atomos_error::error! {
+    /// Why a lock could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Larger than [`LARGEST`].
+        #[error("Cargo.lock is {length} bytes, more than the {LARGEST} atomos reads")]
+        TooLarge {
+            /// Its length, in bytes.
+            length: usize,
+        },
+        /// Not UTF-8, as TOML always is.
+        #[error("Cargo.lock is not text in UTF-8, as Cargo writes it")]
+        NotText(#[source] std::str::Utf8Error),
+        /// Not a lock as cargo writes one: a line of another form, a list left
+        /// open, a package without its name or version.
+        #[error("Cargo.lock is no lock as cargo writes one")]
+        Unreadable(#[source] atomos_cargo::lock::Malformed),
+    }
 }
 
 /// A lock, read.
@@ -215,94 +217,96 @@ pub struct Member {
     pub content: Content,
 }
 
-/// Why a crate did not unpack.
-#[derive(Debug, thiserror::Error)]
-pub enum Unpacked {
-    /// Its name and version are none crates.io publishes: no folder.
-    #[error("{0:?} is no crate's name and version crates.io publishes")]
-    Misnamed(String),
-    /// The `.crate`'s bytes are not the ones the lock pins: nothing of them
-    /// is read.
-    #[error("the crate has the SHA-256 {found}, and its lock pins {pinned}")]
-    Mismatched {
-        /// The SHA-256 of the bytes handed, in hexadecimal.
-        found: String,
-        /// The checksum the lock names.
-        pinned: String,
-    },
-    /// The `.crate` is not a tar inside gzip within its bounds.
-    #[error("it does not read as a tar inside gzip within atomos's bounds")]
-    Unreadable(#[source] Box<atomos_archive_read::tar::Error>),
-    /// A member's name is not UTF-8.
-    #[error("a name in it is not UTF-8")]
-    NameNotText,
-    /// A member is not below the crate's folder, or would leave it, by the
-    /// one checked name of an archive's member
-    /// ([`atomos_archive::name::Name::read_below_top`]).
-    #[error("{name:?} is no path below {outer}")]
-    Outside {
-        /// The member.
-        name: String,
-        /// The crate's folder.
-        outer: String,
-        /// Why its name is none below the folder.
-        #[source]
-        refusal: NameRefusal,
-    },
-    /// A member below a symbolic link the crate itself laid: written, it
-    /// would land wherever the link points.
-    #[error("{name:?} is below {link}, a link the crate laid")]
-    BelowLink {
-        /// The member.
-        name: String,
-        /// The link.
-        link: String,
-    },
-    /// A symbolic link whose target leaves the crate's folder: absolute,
-    /// climbing above the folder by `..`, or with a `..` after a named
-    /// part, which a link the crate laid could carry out of it.
-    #[error("the link {name:?} points at {target:?}, out of the crate")]
-    Leaving {
-        /// The link.
-        name: String,
-        /// Where it points.
-        target: String,
-    },
-    /// A member named twice, or a folder where a file or a link of its
-    /// name is, or the other way round.
-    #[error("{0:?} is in it twice")]
-    Twice(String),
-    /// A member whose name the checksum file has: cargo's directory source
-    /// reads the one written beside the crate, never one the crate brings.
-    #[error("it holds {0:?} itself, the checksum file cargo holds it to")]
-    Checksum(String),
-    /// A member's bytes do not read.
-    #[error("{name:?} does not read")]
-    Member {
-        /// The member.
-        name: String,
-        /// What reading it said.
-        #[source]
-        why: Box<atomos_archive_read::tar::Error>,
-    },
-    /// The crate is past what it may hold unpacked, [`LARGEST_UNPACKED`].
-    #[error("{name:?} is past what a crate may hold unpacked")]
-    Oversized {
-        /// The member that passes the bound.
-        name: String,
-    },
-    /// A link points at a name that is not UTF-8.
-    #[error("the link {name:?} points at no UTF-8 name")]
-    LinkNotText {
-        /// The link.
-        name: String,
-    },
-    /// A member is no file, folder or link.
-    #[error("{name:?} is no file, folder or link")]
-    Kind {
-        /// The member.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a crate did not unpack.
+    #[derive(Debug)]
+    pub enum Unpacked {
+        /// Its name and version are none crates.io publishes: no folder.
+        #[error("{0:?} is no crate's name and version crates.io publishes")]
+        Misnamed(String),
+        /// The `.crate`'s bytes are not the ones the lock pins: nothing of them
+        /// is read.
+        #[error("the crate has the SHA-256 {found}, and its lock pins {pinned}")]
+        Mismatched {
+            /// The SHA-256 of the bytes handed, in hexadecimal.
+            found: String,
+            /// The checksum the lock names.
+            pinned: String,
+        },
+        /// The `.crate` is not a tar inside gzip within its bounds.
+        #[error("it does not read as a tar inside gzip within atomos's bounds")]
+        Unreadable(#[source] Box<atomos_archive_read::tar::Error>),
+        /// A member's name is not UTF-8.
+        #[error("a name in it is not UTF-8")]
+        NameNotText,
+        /// A member is not below the crate's folder, or would leave it, by the
+        /// one checked name of an archive's member
+        /// ([`atomos_archive::name::Name::read_below_top`]).
+        #[error("{name:?} is no path below {outer}")]
+        Outside {
+            /// The member.
+            name: String,
+            /// The crate's folder.
+            outer: String,
+            /// Why its name is none below the folder.
+            #[source]
+            refusal: NameRefusal,
+        },
+        /// A member below a symbolic link the crate itself laid: written, it
+        /// would land wherever the link points.
+        #[error("{name:?} is below {link}, a link the crate laid")]
+        BelowLink {
+            /// The member.
+            name: String,
+            /// The link.
+            link: String,
+        },
+        /// A symbolic link whose target leaves the crate's folder: absolute,
+        /// climbing above the folder by `..`, or with a `..` after a named
+        /// part, which a link the crate laid could carry out of it.
+        #[error("the link {name:?} points at {target:?}, out of the crate")]
+        Leaving {
+            /// The link.
+            name: String,
+            /// Where it points.
+            target: String,
+        },
+        /// A member named twice, or a folder where a file or a link of its
+        /// name is, or the other way round.
+        #[error("{0:?} is in it twice")]
+        Twice(String),
+        /// A member whose name the checksum file has: cargo's directory source
+        /// reads the one written beside the crate, never one the crate brings.
+        #[error("it holds {0:?} itself, the checksum file cargo holds it to")]
+        Checksum(String),
+        /// A member's bytes do not read.
+        #[error("{name:?} does not read")]
+        Member {
+            /// The member.
+            name: String,
+            /// What reading it said.
+            #[source]
+            why: Box<atomos_archive_read::tar::Error>,
+        },
+        /// The crate is past what it may hold unpacked, [`LARGEST_UNPACKED`].
+        #[error("{name:?} is past what a crate may hold unpacked")]
+        Oversized {
+            /// The member that passes the bound.
+            name: String,
+        },
+        /// A link points at a name that is not UTF-8.
+        #[error("the link {name:?} points at no UTF-8 name")]
+        LinkNotText {
+            /// The link.
+            name: String,
+        },
+        /// A member is no file, folder or link.
+        #[error("{name:?} is no file, folder or link")]
+        Kind {
+            /// The member.
+            name: String,
+        },
+    }
 }
 
 /// The crate `name` `version`, whose `.crate` is `bytes`, held to the

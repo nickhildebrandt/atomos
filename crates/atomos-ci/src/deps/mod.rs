@@ -248,26 +248,26 @@ const HELD: &[&str] = &[
     ":(glob)**/rust-toolchain.toml",
 ];
 
-/// Why a job's files could not be handed to Cargo and the tools.
-#[derive(Debug, thiserror::Error)]
-enum Unexported {
-    /// The index could not be read, or written out.
-    #[error("the index could not be read")]
-    Read(#[from] crate::repository::Error),
-    /// A configuration of Cargo's the index holds is refused, and Cargo
-    /// would run under it.
-    #[error(
-        "Cargo is not run under a configuration of its own the graph's job refuses: {}",
-        .0.join(", ")
-    )]
-    Configured(Vec<String>),
-    /// The toolchain's pin the index holds is refused, or there is none,
-    /// or another toolchain file stands beside it.
-    #[error(
-        "no program is run under a toolchain the pin does not name as a release: {}",
-        .0.join("; ")
-    )]
-    Unpinned(Vec<String>),
+atomos_error::error! {
+    /// Why a job's files could not be handed to Cargo and the tools.
+    #[derive(Debug)]
+    enum Unexported {
+        /// The index could not be read, or written out.
+        #[error("the index could not be read")]
+        Read(#[from] crate::repository::Error),
+        /// A configuration of Cargo's the index holds is refused, and Cargo
+        /// would run under it.
+        #[error(
+            "Cargo is not run under a configuration of its own the graph's job refuses: {}", .0.join(", ")
+        )]
+        Configured(Vec<String>),
+        /// The toolchain's pin the index holds is refused, or there is none,
+        /// or another toolchain file stands beside it.
+        #[error(
+            "no program is run under a toolchain the pin does not name as a release: {}", .0.join("; ")
+        )]
+        Unpinned(Vec<String>),
+    }
 }
 
 /// Each configuration of Cargo's `tree` holds that the one reader of
@@ -1002,47 +1002,49 @@ pub fn shipped_narrow(
     }
 }
 
-/// Why every shipped program is judged, where the commit tier's run could
-/// not say what the change moved of what the verdict rests on.
-#[derive(Debug, thiserror::Error)]
-enum Unrested {
-    /// The change's base could not be worked out, or the tree is judged
-    /// whole.
-    #[error("every program judged")]
-    Unbased(#[source] touched::Unjudged),
-    /// A manifest the job's own code is found by could not be read.
-    #[error(
-        "every program judged: the job's own code could not be found: {path} of the index could not be read"
-    )]
-    OwnUnread {
-        /// The manifest.
-        path: String,
-        /// Why.
-        #[source]
-        source: crate::repository::Error,
-    },
-    /// The one reader of a manifest refuses one the job's own code is
-    /// found by.
-    #[error(
-        "every program judged: the job's own code could not be found: {path} of the index is \
-         refused by the one reader of a manifest"
-    )]
-    OwnRefused {
-        /// The manifest.
-        path: String,
-        /// Why.
-        #[source]
-        source: atomos_cargo_workspace::Error,
-    },
-    /// Git could not say what the change moved.
-    #[error("every program judged: what the change moved against {against} could not be read")]
-    Unread {
-        /// The base, said.
-        against: String,
-        /// Why.
-        #[source]
-        source: crate::repository::Error,
-    },
+atomos_error::error! {
+    /// Why every shipped program is judged, where the commit tier's run could
+    /// not say what the change moved of what the verdict rests on.
+    #[derive(Debug)]
+    enum Unrested {
+        /// The change's base could not be worked out, or the tree is judged
+        /// whole.
+        #[error("every program judged")]
+        Unbased(#[source] touched::Unjudged),
+        /// A manifest the job's own code is found by could not be read.
+        #[error(
+            "every program judged: the job's own code could not be found: {path} of the index could not be read"
+        )]
+        OwnUnread {
+            /// The manifest.
+            path: String,
+            /// Why.
+            #[source]
+            source: crate::repository::Error,
+        },
+        /// The one reader of a manifest refuses one the job's own code is
+        /// found by.
+        #[error(
+            "every program judged: the job's own code could not be found: {path} of the index is \
+             refused by the one reader of a manifest"
+        )]
+        OwnRefused {
+            /// The manifest.
+            path: String,
+            /// Why.
+            #[source]
+            source: atomos_cargo_workspace::Error,
+        },
+        /// Git could not say what the change moved.
+        #[error("every program judged: what the change moved against {against} could not be read")]
+        Unread {
+            /// The base, said.
+            against: String,
+            /// Why.
+            #[source]
+            source: crate::repository::Error,
+        },
+    }
 }
 
 /// How the shipped programs' verdict stands against a change's base: on
@@ -1309,24 +1311,26 @@ struct Features {
     _reason: Option<String>,
 }
 
-/// Why `ci/deny-shipped.toml` is not taken: the shipped programs' job
-/// fails, judging no graph.
-#[derive(Debug, thiserror::Error)]
-enum Unheld {
-    /// It is not in the export.
-    #[error("ci/deny-shipped.toml could not be read")]
-    Unread(#[source] std::io::Error),
-    /// It holds a table or key the job does not know, or is no TOML.
-    #[error(
-        "ci/deny-shipped.toml holds what the shipped programs' job does not read -- every table \
-         and key of it is one the job knows, so that none makes cargo-deny read what the job's \
-         verdict may not rest on ([bans.build] reads the sources): {message}"
-    )]
-    Unknown {
-        /// What the reader of TOML said, its place in the text without the
-        /// text.
-        message: String,
-    },
+atomos_error::error! {
+    /// Why `ci/deny-shipped.toml` is not taken: the shipped programs' job
+    /// fails, judging no graph.
+    #[derive(Debug)]
+    enum Unheld {
+        /// It is not in the export.
+        #[error("ci/deny-shipped.toml could not be read")]
+        Unread(#[source] std::io::Error),
+        /// It holds a table or key the job does not know, or is no TOML.
+        #[error(
+            "ci/deny-shipped.toml holds what the shipped programs' job does not read -- every table \
+             and key of it is one the job knows, so that none makes cargo-deny read what the job's \
+             verdict may not rest on ([bans.build] reads the sources): {message}"
+        )]
+        Unknown {
+            /// What the reader of TOML said, its place in the text without the
+            /// text.
+            message: String,
+        },
+    }
 }
 
 impl DenyShipped {

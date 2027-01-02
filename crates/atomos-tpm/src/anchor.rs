@@ -54,21 +54,21 @@ impl Anchor {
     };
 }
 
-/// Why what a log asked of its anchor was not done.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanchored {
-    /// The TPM, or an index of it, refused.
-    #[error(transparent)]
-    Tpm(#[from] Error),
-    /// A raise was asked, and the record of the begin holds no count: a
-    /// raise before it would leave a begun counter read as counted on.
-    #[error(
-        "a raise of {} was asked, and {} holds no count: the counter is raised only over the \
-         record of its begin",
-        .0.counter.index(),
-        .0.begun.index()
-    )]
-    Unbegun(Anchor),
+atomos_error::error! {
+    /// Why what a log asked of its anchor was not done.
+    #[derive(Debug)]
+    pub enum Unanchored {
+        /// The TPM, or an index of it, refused.
+        #[error(transparent)]
+        Tpm(#[from] Error),
+        /// A raise was asked, and the record of the begin holds no count: a
+        /// raise before it would leave a begun counter read as counted on.
+        #[error(
+            "a raise of {} was asked, and {} holds no count: the counter is raised only over the \
+             record of its begin", .0.counter.index(), .0.begun.index()
+        )]
+        Unbegun(Anchor),
+    }
 }
 
 /// `anchor` as the TPM holds it now, the record of its begin filled where

@@ -125,110 +125,112 @@ const PASSWD: &str = "/etc/passwd";
 /// The image's groups.
 const GROUP: &str = "/etc/group";
 
-/// Why the caches could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A line of a `sysusers.d` file this phase does not read.
-    #[error("{path}:{line}: {why}")]
-    Unread {
-        /// The file.
-        path: String,
-        /// The line, counted from 1.
-        line: usize,
-        /// What it is.
-        why: &'static str,
-    },
-    /// A catalogue file of the journal's that does not read.
-    #[error("{path} does not read as a catalogue file of the journal's")]
-    Catalogue {
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        why: catalogue::Unread,
-    },
-    /// A unit whose work the stamps would stop, and which atomos does not
-    /// know.
-    #[error(
-        "{unit} ({path}) runs only where /etc or /var needs an update (ConditionNeedsUpdate=), \
-         and the image's stamps say neither does: its work would never be done. Its work is to \
-         be made in the build like the linker's cache, and the unit named with why (roadmap \
-         M15.102)"
-    )]
-    Unknown {
-        /// The unit.
-        unit: String,
-        /// The file that says it.
-        path: String,
-    },
-    /// A hardware database, or its files, in `/etc`, which
-    /// `systemd-hwdb-update` would compile at a start but for the stamps.
-    #[error(
-        "{path} is in the image: udev's hardware database would be compiled again at a start, \
-         which the image's stamps keep from happening. The hardware database is the one udev's \
-         package compiled into {HARDWARE}"
-    )]
-    HardwareInEtc {
-        /// What is there.
-        path: String,
-    },
-    /// An account a `sysusers.d` file names that the image does not hold,
-    /// which `systemd-sysusers` would make at a start but for the stamps.
-    #[error(
-        "{path}:{line}: the image holds no account {account}, which systemd-sysusers would make \
-         at a start, and the image's stamps keep it from running: the account is to be made in \
-         the build, by the package that names it or by the configuration"
-    )]
-    AccountUnmade {
-        /// The file.
-        path: String,
-        /// The line, counted from 1.
-        line: usize,
-        /// The user or group.
-        account: String,
-    },
-    /// The unit that compiles the hardware database where it is missing,
-    /// in an image without it.
-    #[error(
-        "{path} compiles udev's hardware database at a start where {HARDWARE} is missing, as it \
-         is in this image, and the image's stamps keep it from running: the database is to be \
-         compiled in the build, as udev's package does as it is installed"
-    )]
-    HardwareUnmade {
-        /// The unit's file.
-        path: String,
-    },
-    /// The image's cache builders could not run over the finished tree,
-    /// changed what none of them declares, or left an auxiliary cache that
-    /// could not be taken out (CONTRIBUTING §15.18).
-    #[error("the image's cache builders, run last over the finished tree")]
-    Builders(#[source] Refusal),
-    /// shared-mime-info's database could not be compiled from the image's
-    /// definitions (decision 0393).
-    #[error("shared-mime-info's database could not be compiled from the image's definitions")]
-    MimeDatabase(#[source] Box<atomos_mime::Undefined>),
-    /// The tree refused shared-mime-info's database.
-    #[error("shared-mime-info's database could not be written into the image")]
-    MimeDatabaseLaid(#[source] Box<atomos_modulekit::rootfs::Error>),
-    /// A path of shared-mime-info's definitions is a link, or the
-    /// definitions' directory is no directory: the build reads them as
-    /// files, and one it passed over would be missing from the database.
-    #[error("shared-mime-info's definitions hold /{path}, which is no file the build reads")]
-    MimePackageLinked {
-        /// The path, as the image keys it.
-        path: String,
-    },
-    /// The tree could not be written.
-    #[error("the image's caches could not be laid in its tree")]
-    Tree(#[source] Box<atomos_modulekit::rootfs::Error>),
-    /// What the phase laid answers a rule of the audit's that a path
-    /// answers by itself ([`crate::audit::laid_after_fits`]).
-    #[error(transparent)]
-    Audit(#[from] crate::audit::Carries),
-    /// A path a cache is made from goes round the image's links, a fault
-    /// of what laid them.
-    #[error(transparent)]
-    Links(#[from] atomos_modulekit::rootfs::Unresolvable),
+atomos_error::error! {
+    /// Why the caches could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A line of a `sysusers.d` file this phase does not read.
+        #[error("{path}:{line}: {why}")]
+        Unread {
+            /// The file.
+            path: String,
+            /// The line, counted from 1.
+            line: usize,
+            /// What it is.
+            why: &'static str,
+        },
+        /// A catalogue file of the journal's that does not read.
+        #[error("{path} does not read as a catalogue file of the journal's")]
+        Catalogue {
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            why: catalogue::Unread,
+        },
+        /// A unit whose work the stamps would stop, and which atomos does not
+        /// know.
+        #[error(
+            "{unit} ({path}) runs only where /etc or /var needs an update (ConditionNeedsUpdate=), \
+             and the image's stamps say neither does: its work would never be done. Its work is to \
+             be made in the build like the linker's cache, and the unit named with why (roadmap \
+             M15.102)"
+        )]
+        Unknown {
+            /// The unit.
+            unit: String,
+            /// The file that says it.
+            path: String,
+        },
+        /// A hardware database, or its files, in `/etc`, which
+        /// `systemd-hwdb-update` would compile at a start but for the stamps.
+        #[error(
+            "{path} is in the image: udev's hardware database would be compiled again at a start, \
+             which the image's stamps keep from happening. The hardware database is the one udev's \
+             package compiled into {HARDWARE}"
+        )]
+        HardwareInEtc {
+            /// What is there.
+            path: String,
+        },
+        /// An account a `sysusers.d` file names that the image does not hold,
+        /// which `systemd-sysusers` would make at a start but for the stamps.
+        #[error(
+            "{path}:{line}: the image holds no account {account}, which systemd-sysusers would make \
+             at a start, and the image's stamps keep it from running: the account is to be made in \
+             the build, by the package that names it or by the configuration"
+        )]
+        AccountUnmade {
+            /// The file.
+            path: String,
+            /// The line, counted from 1.
+            line: usize,
+            /// The user or group.
+            account: String,
+        },
+        /// The unit that compiles the hardware database where it is missing,
+        /// in an image without it.
+        #[error(
+            "{path} compiles udev's hardware database at a start where {HARDWARE} is missing, as it \
+             is in this image, and the image's stamps keep it from running: the database is to be \
+             compiled in the build, as udev's package does as it is installed"
+        )]
+        HardwareUnmade {
+            /// The unit's file.
+            path: String,
+        },
+        /// The image's cache builders could not run over the finished tree,
+        /// changed what none of them declares, or left an auxiliary cache that
+        /// could not be taken out (CONTRIBUTING §15.18).
+        #[error("the image's cache builders, run last over the finished tree")]
+        Builders(#[source] Refusal),
+        /// shared-mime-info's database could not be compiled from the image's
+        /// definitions (decision 0393).
+        #[error("shared-mime-info's database could not be compiled from the image's definitions")]
+        MimeDatabase(#[source] Box<atomos_mime::Undefined>),
+        /// The tree refused shared-mime-info's database.
+        #[error("shared-mime-info's database could not be written into the image")]
+        MimeDatabaseLaid(#[source] Box<atomos_modulekit::rootfs::Error>),
+        /// A path of shared-mime-info's definitions is a link, or the
+        /// definitions' directory is no directory: the build reads them as
+        /// files, and one it passed over would be missing from the database.
+        #[error("shared-mime-info's definitions hold /{path}, which is no file the build reads")]
+        MimePackageLinked {
+            /// The path, as the image keys it.
+            path: String,
+        },
+        /// The tree could not be written.
+        #[error("the image's caches could not be laid in its tree")]
+        Tree(#[source] Box<atomos_modulekit::rootfs::Error>),
+        /// What the phase laid answers a rule of the audit's that a path
+        /// answers by itself ([`crate::audit::laid_after_fits`]).
+        #[error(transparent)]
+        Audit(#[from] crate::audit::Carries),
+        /// A path a cache is made from goes round the image's links, a fault
+        /// of what laid them.
+        #[error(transparent)]
+        Links(#[from] atomos_modulekit::rootfs::Unresolvable),
+    }
 }
 
 /// Whether a unit file's or a drop-in's `text` asks whether an update is

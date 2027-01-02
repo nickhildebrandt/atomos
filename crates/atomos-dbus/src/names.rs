@@ -32,33 +32,35 @@ use atomos_namespace::{ReverseDomainName, bus};
 /// the D-Bus specification's bound, `atomos-namespace`'s.
 pub const LONGEST: usize = atomos_namespace::LONGEST;
 
-/// Why a text is no name of its kind.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It has no character.
-    #[error("an empty {kind} is none")]
-    Empty {
-        /// What it was read as.
-        kind: Kind,
-    },
-    /// It is longer than a name of its kind may be.
-    #[error("a {kind} of {length} bytes is longer than the 255 a name may have")]
-    TooLong {
-        /// What it was read as.
-        kind: Kind,
-        /// How long it is.
-        length: usize,
-    },
-    /// It breaks the grammar of its kind.
-    #[error("{text:?} is no {kind}: {why}")]
-    Malformed {
-        /// What it was read as.
-        kind: Kind,
-        /// The text.
-        text: String,
-        /// What of the grammar it breaks.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a text is no name of its kind.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It has no character.
+        #[error("an empty {kind} is none")]
+        Empty {
+            /// What it was read as.
+            kind: Kind,
+        },
+        /// It is longer than a name of its kind may be.
+        #[error("a {kind} of {length} bytes is longer than the 255 a name may have")]
+        TooLong {
+            /// What it was read as.
+            kind: Kind,
+            /// How long it is.
+            length: usize,
+        },
+        /// It breaks the grammar of its kind.
+        #[error("{text:?} is no {kind}: {why}")]
+        Malformed {
+            /// What it was read as.
+            kind: Kind,
+            /// The text.
+            text: String,
+            /// What of the grammar it breaks.
+            why: &'static str,
+        },
+    }
 }
 
 /// The kinds of name, for what an error says.

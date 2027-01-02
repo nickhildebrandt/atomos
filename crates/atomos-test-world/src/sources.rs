@@ -77,45 +77,47 @@ pub struct Laid {
     pub content: Content,
 }
 
-/// A record that is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line of no kind there is.
-    #[error(
-        "sources, line {line}: {word:?} is no kind of line -- a line is `file`, `link`, `directory` or `absent`, and its fields"
-    )]
-    Unknown {
-        /// The line, counted from one.
-        line: usize,
-        /// The word it starts with.
-        word: String,
-    },
-    /// A line with another number of fields than four after its word.
-    #[error("sources, line {line}: a line has {FIELDS} fields after its word, not {given}")]
-    Fields {
-        /// The line, counted from one.
-        line: usize,
-        /// How many fields it has after its word.
-        given: usize,
-    },
-    /// A file's digest that is no SHA-256 in lower-case hexadecimal: not
-    /// repeated, since a digest is the one field whose text tells about a
-    /// source.
-    #[error("sources, line {line}: a file's digest is a SHA-256 in lower-case hexadecimal")]
-    Digest {
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// A field that does not say what its kind of line says there.
-    #[error("sources, line {line}: {what}, not {found:?}")]
-    Field {
-        /// The line, counted from one.
-        line: usize,
-        /// What the field says, for its kind.
-        what: &'static str,
-        /// What it holds.
-        found: String,
-    },
+atomos_error::error! {
+    /// A record that is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line of no kind there is.
+        #[error(
+            "sources, line {line}: {word:?} is no kind of line -- a line is `file`, `link`, `directory` or `absent`, and its fields"
+        )]
+        Unknown {
+            /// The line, counted from one.
+            line: usize,
+            /// The word it starts with.
+            word: String,
+        },
+        /// A line with another number of fields than four after its word.
+        #[error("sources, line {line}: a line has {FIELDS} fields after its word, not {given}")]
+        Fields {
+            /// The line, counted from one.
+            line: usize,
+            /// How many fields it has after its word.
+            given: usize,
+        },
+        /// A file's digest that is no SHA-256 in lower-case hexadecimal: not
+        /// repeated, since a digest is the one field whose text tells about a
+        /// source.
+        #[error("sources, line {line}: a file's digest is a SHA-256 in lower-case hexadecimal")]
+        Digest {
+            /// The line, counted from one.
+            line: usize,
+        },
+        /// A field that does not say what its kind of line says there.
+        #[error("sources, line {line}: {what}, not {found:?}")]
+        Field {
+            /// The line, counted from one.
+            line: usize,
+            /// What the field says, for its kind.
+            what: &'static str,
+            /// What it holds.
+            found: String,
+        },
+    }
 }
 
 /// How many fields follow a line's word.

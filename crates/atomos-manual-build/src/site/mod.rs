@@ -116,50 +116,52 @@ pub(crate) struct Settings {
     pub(crate) draft: bool,
 }
 
-/// What the site's tasks fail with.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// A file of the site or the repository that could not be read or
-    /// written.
-    #[error("{doing} {}", path.display())]
-    File {
-        /// What was being done: `reading`, `writing`, `listing`,
-        /// `compressing`.
-        doing: &'static str,
-        /// The file.
-        path: PathBuf,
-        /// Why it could not be.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file that is not what the site reads it as.
-    #[error("{}: {why}", path.display())]
-    Malformed {
-        /// The file.
-        path: PathBuf,
-        /// What is wrong with it.
-        why: String,
-    },
-    /// A template that does not compile or render.
-    #[error("rendering the template {template}")]
-    Template {
-        /// The template's name.
-        template: String,
-        /// What the engine said.
-        #[source]
-        source: atomos_jinja::Error,
-    },
-    /// What the build found, a line each.
-    #[error("the site breaks {} of its rules (CONTRIBUTING §8b):\n  {}", .0.len(), .0.join("\n  "))]
-    Faults(Vec<String>),
-    /// A destination the build would empty that is not its own to empty.
-    #[error("the site is not built into {}: {why}", path.display())]
-    Destination {
-        /// The destination, as it was named.
-        path: PathBuf,
-        /// Why not.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// What the site's tasks fail with.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// A file of the site or the repository that could not be read or
+        /// written.
+        #[error("{doing} {}", path.display())]
+        File {
+            /// What was being done: `reading`, `writing`, `listing`,
+            /// `compressing`.
+            doing: &'static str,
+            /// The file.
+            path: PathBuf,
+            /// Why it could not be.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file that is not what the site reads it as.
+        #[error("{}: {why}", path.display())]
+        Malformed {
+            /// The file.
+            path: PathBuf,
+            /// What is wrong with it.
+            why: String,
+        },
+        /// A template that does not compile or render.
+        #[error("rendering the template {template}")]
+        Template {
+            /// The template's name.
+            template: String,
+            /// What the engine said.
+            #[source]
+            source: atomos_jinja::Error,
+        },
+        /// What the build found, a line each.
+        #[error("the site breaks {} of its rules (CONTRIBUTING §8b):\n  {}", .0.len(), .0.join("\n  "))]
+        Faults(Vec<String>),
+        /// A destination the build would empty that is not its own to empty.
+        #[error("the site is not built into {}: {why}", path.display())]
+        Destination {
+            /// The destination, as it was named.
+            path: PathBuf,
+            /// Why not.
+            why: &'static str,
+        },
+    }
 }
 
 /// Where the forge that shows the repository's files at `files` shows its

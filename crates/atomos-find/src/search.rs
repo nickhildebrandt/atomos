@@ -34,16 +34,18 @@ use crate::queries::Ticket;
 /// ordinal past it is given.
 pub const CAP: usize = 1000;
 
-/// Why a search stopped before its end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Stopped {
-    /// A newer query began, or the bar cancelled.
-    #[error("the search was cancelled by a newer query")]
-    Cancelled,
-    /// The lazy DFA gave up, which the search never configures it to:
-    /// said rather than taken as no match.
-    #[error("the search's automaton gave up")]
-    GaveUp,
+atomos_error::error! {
+    /// Why a search stopped before its end.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Stopped {
+        /// A newer query began, or the bar cancelled.
+        #[error("the search was cancelled by a newer query")]
+        Cancelled,
+        /// The lazy DFA gave up, which the search never configures it to:
+        /// said rather than taken as no match.
+        #[error("the search's automaton gave up")]
+        GaveUp,
+    }
 }
 
 /// Whether a search goes on from the text's other end once it reaches

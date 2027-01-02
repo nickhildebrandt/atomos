@@ -16,13 +16,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
-use anyhow::{Context as _, Error};
 use atomos_cache::usage::Reference;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::actions::Seat;
 use atomos_engine::build::prepare;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
+use atomos_error::{Context as _, Error};
 use atomos_modulekit::module::Asking;
 use atomos_modulekit::proofs::Kept;
 use atomos_output::timeline::Timed;
@@ -325,13 +325,13 @@ fn to_make_it_from(
         let theirs = crate::vault::beside(place.home());
         if !theirs.is_file() {
             let makes = crate::vault::made_by(place.home(), Some(project.project()));
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "the machine's vault opens by its {} at boot, so the image carries a vault of \
                  its own, made from the project's -- and there is no vault to make it from at \
                  {}: {makes}, and `atomos vault set` puts the entries in",
                 way.word(),
                 theirs.display()
-            );
+            )));
         }
     }
     asking.before_opening(&crate::derived::opening(std::slice::from_ref(place), keys)?)
@@ -409,7 +409,7 @@ fn key_material(
                 .with_context(|| format!("reading the material in {}", kept_in.display()))?;
             material::ready(kept_in, wants)
                 .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
-            Ok::<_, anyhow::Error>(given)
+            Ok::<_, atomos_error::Error>(given)
         },
     )?;
     // A pair the signer made is on disk from its answer on, whatever stops
@@ -608,7 +608,7 @@ fn ready(
             let crates = built_from(asked, (&booted, &programs))?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
             named.can_go(config)?;
-            Ok::<_, anyhow::Error>((booted, vaulted, crates, named))
+            Ok::<_, atomos_error::Error>((booted, vaulted, crates, named))
         })?;
 
     // A build that is told to be fresh runs every step again and nothing
@@ -619,7 +619,7 @@ fn ready(
     let (cache, (sandbox, accounting)) =
         route.step_timed(opening, Timed::phase("cache"), || {
             let cache = Caching::opened(command, inputs.fresh, &named.record())?;
-            Ok::<_, anyhow::Error>((cache, sandbox_for(root)?.measured()))
+            Ok::<_, atomos_error::Error>((cache, sandbox_for(root)?.measured()))
         })?;
     started(&atomos_engine::host::at_the_build_start(root), output)?;
 
@@ -806,11 +806,12 @@ fn version_asked(variable: Option<std::ffi::OsString>) -> Result<Option<String>,
         return Ok(None);
     };
     let text = variable.to_string_lossy();
-    anyhow::ensure!(
-        atomos_engine::moment::of_version(&text).is_some(),
-        "{VERSION_ASKED}={text}: a version is a moment to the minute, written as \
+    if atomos_engine::moment::of_version(&text).is_none() {
+        return Err(Error::message(format!(
+            "{VERSION_ASKED}={text}: a version is a moment to the minute, written as \
          20261214t0517z"
-    );
+        )));
+    }
     Ok(Some(text.into_owned()))
 }
 
@@ -1806,7 +1807,7 @@ fn kept(
 /// # Errors
 ///
 /// The first row that refuses, said with its id.
-fn started(found: &atomos_engine::host::Found, output: &Output) -> Result<(), anyhow::Error> {
+fn started(found: &atomos_engine::host::Found, output: &Output) -> Result<(), atomos_error::Error> {
     for short in atomos_engine::host::build_start(found)? {
         output.finding(&atomos_config::warnings::BUILD_MACHINE_SHORT, &short);
     }

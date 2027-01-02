@@ -38,80 +38,82 @@ pub(crate) enum Expected {
     Trailers,
 }
 
-/// Why a field block is no message this endpoint takes: a malformed one
-/// (RFC 9113 section 8.1.1, API-1116), or one whose field list passed
-/// [`super::Limits::field_list`]; the connection kept. A server's caller
-/// answers such a request with its problem, a client's stream is reset.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The field list decodes past [`super::Limits::field_list`], each
-    /// field counted as its name, its value and 32 bytes: a request is
-    /// answered `431` (RFC 6585 section 5).
-    #[error(
-        "the field list decodes past the SETTINGS_MAX_HEADER_LIST_SIZE announced (RFC 9113 section 6.5.2)"
-    )]
-    Large,
-    /// A pseudo-header field after a regular one, twice, of a name RFC 9113
-    /// does not define, or in a message that does not take it.
-    #[error(
-        "the pseudo-header field {name} comes twice, after a regular field, or where its message takes none (RFC 9113 section 8.3)"
-    )]
-    Pseudo {
-        /// Its name.
-        name: &'static str,
-    },
-    /// A pseudo-header field a message must carry is missing.
-    #[error("the message lacks its pseudo-header field {name} (RFC 9113 section 8.3)")]
-    Lacking {
-        /// Its name.
-        name: &'static str,
-    },
-    /// A field's name with a capital letter or a byte no token holds.
-    #[error(
-        "a field's name holds a capital letter or a byte no token holds (RFC 9113 section 8.2.1)"
-    )]
-    Name,
-    /// A field's value with a control character, or white space around it.
-    #[error(
-        "a field's value holds a control character or white space before or after it (RFC 9113 section 8.2.1)"
-    )]
-    Value,
-    /// A connection-specific field -- `connection`, `keep-alive`,
-    /// `proxy-connection`, `transfer-encoding`, `upgrade` -- or a `te`
-    /// other than `trailers` (API-1116).
-    #[error(
-        "the connection-specific field {name}, which no message of HTTP/2 carries (RFC 9113 section 8.2.2)"
-    )]
-    Connection {
-        /// Its name.
-        name: &'static str,
-    },
-    /// A trailer that frames, routes or rules the connection (RFC 9110
-    /// section 6.5.1).
-    #[error("the trailer {name} frames, routes or rules the connection (RFC 9110 section 6.5.1)")]
-    Trailer {
-        /// Its name.
-        name: &'static str,
-    },
-    /// A `content-length` that is no number, or two that differ.
-    #[error("the content-length is not one number (RFC 9110 section 8.6)")]
-    Length,
-    /// A method that is no token, or a path that is no request target of a
-    /// form its method takes.
-    #[error("the :method or :path does not read as a request's (RFC 9113 section 8.3.1)")]
-    Target,
-    /// A `:scheme` other than the connection's.
-    #[error("the :scheme is not the connection's own (RFC 9113 section 8.3.1)")]
-    Scheme,
-    /// An authority that does not read, two that differ, or none at all.
-    #[error(
-        "the request's authority does not read, or :authority and Host differ (RFC 9113 section 8.3.1)"
-    )]
-    Authority(#[source] Hostless),
-    /// A `:status` that is no number from 100 to 599 other than 101, which
-    /// HTTP/2 does not carry (RFC 9113 section 8.6).
-    #[error("the :status is not three digits from 100 to 599, or is 101 (RFC 9113 section 8.3.2)")]
-    Status,
+atomos_error::error! {
+    /// Why a field block is no message this endpoint takes: a malformed one
+    /// (RFC 9113 section 8.1.1, API-1116), or one whose field list passed
+    /// [`super::Limits::field_list`]; the connection kept. A server's caller
+    /// answers such a request with its problem, a client's stream is reset.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The field list decodes past [`super::Limits::field_list`], each
+        /// field counted as its name, its value and 32 bytes: a request is
+        /// answered `431` (RFC 6585 section 5).
+        #[error(
+            "the field list decodes past the SETTINGS_MAX_HEADER_LIST_SIZE announced (RFC 9113 section 6.5.2)"
+        )]
+        Large,
+        /// A pseudo-header field after a regular one, twice, of a name RFC 9113
+        /// does not define, or in a message that does not take it.
+        #[error(
+            "the pseudo-header field {name} comes twice, after a regular field, or where its message takes none (RFC 9113 section 8.3)"
+        )]
+        Pseudo {
+            /// Its name.
+            name: &'static str,
+        },
+        /// A pseudo-header field a message must carry is missing.
+        #[error("the message lacks its pseudo-header field {name} (RFC 9113 section 8.3)")]
+        Lacking {
+            /// Its name.
+            name: &'static str,
+        },
+        /// A field's name with a capital letter or a byte no token holds.
+        #[error(
+            "a field's name holds a capital letter or a byte no token holds (RFC 9113 section 8.2.1)"
+        )]
+        Name,
+        /// A field's value with a control character, or white space around it.
+        #[error(
+            "a field's value holds a control character or white space before or after it (RFC 9113 section 8.2.1)"
+        )]
+        Value,
+        /// A connection-specific field -- `connection`, `keep-alive`,
+        /// `proxy-connection`, `transfer-encoding`, `upgrade` -- or a `te`
+        /// other than `trailers` (API-1116).
+        #[error(
+            "the connection-specific field {name}, which no message of HTTP/2 carries (RFC 9113 section 8.2.2)"
+        )]
+        Connection {
+            /// Its name.
+            name: &'static str,
+        },
+        /// A trailer that frames, routes or rules the connection (RFC 9110
+        /// section 6.5.1).
+        #[error("the trailer {name} frames, routes or rules the connection (RFC 9110 section 6.5.1)")]
+        Trailer {
+            /// Its name.
+            name: &'static str,
+        },
+        /// A `content-length` that is no number, or two that differ.
+        #[error("the content-length is not one number (RFC 9110 section 8.6)")]
+        Length,
+        /// A method that is no token, or a path that is no request target of a
+        /// form its method takes.
+        #[error("the :method or :path does not read as a request's (RFC 9113 section 8.3.1)")]
+        Target,
+        /// A `:scheme` other than the connection's.
+        #[error("the :scheme is not the connection's own (RFC 9113 section 8.3.1)")]
+        Scheme,
+        /// An authority that does not read, two that differ, or none at all.
+        #[error(
+            "the request's authority does not read, or :authority and Host differ (RFC 9113 section 8.3.1)"
+        )]
+        Authority(#[source] Hostless),
+        /// A `:status` that is no number from 100 to 599 other than 101, which
+        /// HTTP/2 does not carry (RFC 9113 section 8.6).
+        #[error("the :status is not three digits from 100 to 599, or is 101 (RFC 9113 section 8.3.2)")]
+        Status,
+    }
 }
 
 /// What a field block was read as.

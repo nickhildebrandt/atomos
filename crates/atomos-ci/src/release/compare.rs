@@ -46,38 +46,40 @@ impl Agreed {
     }
 }
 
-/// Why two lists do not agree: an artefact that is not reproduced.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Disagreement {
-    /// One side's list is not a list of sums.
-    #[error("{side}'s SHA256SUMS is not a list of sums")]
-    Unread {
-        /// Whose.
-        side: Side,
-        /// Why.
-        #[source]
-        why: Malformed,
-    },
-    /// An artefact both name, made to other bytes.
-    #[error(
-        "{name} differs: the first build made SHA-256 {first}, the second {second}; it is not reproduced"
-    )]
-    Differs {
-        /// The artefact.
-        name: String,
-        /// Its SHA-256 by the first build.
-        first: Digest,
-        /// Its SHA-256 by the second build.
-        second: Digest,
-    },
-    /// An artefact one side made and the other did not.
-    #[error("{name} was made by {side} alone: it is not reproduced")]
-    Alone {
-        /// The artefact.
-        name: String,
-        /// The side that made it.
-        side: Side,
-    },
+atomos_error::error! {
+    /// Why two lists do not agree: an artefact that is not reproduced.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Disagreement {
+        /// One side's list is not a list of sums.
+        #[error("{side}'s SHA256SUMS is not a list of sums")]
+        Unread {
+            /// Whose.
+            side: Side,
+            /// Why.
+            #[source]
+            why: Malformed,
+        },
+        /// An artefact both name, made to other bytes.
+        #[error(
+            "{name} differs: the first build made SHA-256 {first}, the second {second}; it is not reproduced"
+        )]
+        Differs {
+            /// The artefact.
+            name: String,
+            /// Its SHA-256 by the first build.
+            first: Digest,
+            /// Its SHA-256 by the second build.
+            second: Digest,
+        },
+        /// An artefact one side made and the other did not.
+        #[error("{name} was made by {side} alone: it is not reproduced")]
+        Alone {
+            /// The artefact.
+            name: String,
+            /// The side that made it.
+            side: Side,
+        },
+    }
 }
 
 impl Disagreement {
@@ -146,25 +148,27 @@ fn alone(entry: &Entry, side: Side) -> Disagreement {
     }
 }
 
-/// Why two builds do not agree.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// A build's list or statement could not be read, or is not one.
-    #[error("{side} could not be read")]
-    Unread {
-        /// Whose.
-        side: Side,
-        /// Why.
-        #[source]
-        source: Unreleased,
-    },
-    /// The two lists differ, or one is not a list.
-    #[error(transparent)]
-    Disagreement(#[from] Disagreement),
-    /// A statement does not attest the list both wrote, or the two name
-    /// other inputs.
-    #[error(transparent)]
-    Unattested(#[from] Unattested),
+atomos_error::error! {
+    /// Why two builds do not agree.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// A build's list or statement could not be read, or is not one.
+        #[error("{side} could not be read")]
+        Unread {
+            /// Whose.
+            side: Side,
+            /// Why.
+            #[source]
+            source: Unreleased,
+        },
+        /// The two lists differ, or one is not a list.
+        #[error(transparent)]
+        Disagreement(#[from] Disagreement),
+        /// A statement does not attest the list both wrote, or the two name
+        /// other inputs.
+        #[error(transparent)]
+        Unattested(#[from] Unattested),
+    }
 }
 
 /// Two builds' statements checked against the commit they built and the

@@ -15,44 +15,46 @@ use atomos_secret::{Buffer, SecretBox, SecretString};
 use super::wire::{self, Bounded, ED25519_TEXT, POINT, Reader, TooLong, Writer};
 use crate::key::SEED;
 
-/// Why a private key file does not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is not framed as OpenSSH frames a private key file.
-    #[error("not an OpenSSH private key file")]
-    NotAKeyFile,
-    /// Its body does not decode.
-    #[error("its body is not base64")]
-    NotBase64,
-    /// Its body does not start as OpenSSH's format does.
-    #[error("not OpenSSH's key format")]
-    NotOpenSsh,
-    /// It holds no key, or more than one.
-    #[error("it holds other than one key")]
-    NotOneKey,
-    /// A field is not as SSH's wire encoding writes one.
-    #[error(transparent)]
-    Malformed(#[from] wire::Error),
-    /// It holds a key of another type than Ed25519, a security key's
-    /// among them: a machine uses a kept key, and has no key to touch.
-    #[error(
-        "it holds no Ed25519 key of its own -- a key kept here is used by a machine, \
+atomos_error::error! {
+    /// Why a private key file does not read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// It is not framed as OpenSSH frames a private key file.
+        #[error("not an OpenSSH private key file")]
+        NotAKeyFile,
+        /// Its body does not decode.
+        #[error("its body is not base64")]
+        NotBase64,
+        /// Its body does not start as OpenSSH's format does.
+        #[error("not OpenSSH's key format")]
+        NotOpenSsh,
+        /// It holds no key, or more than one.
+        #[error("it holds other than one key")]
+        NotOneKey,
+        /// A field is not as SSH's wire encoding writes one.
+        #[error(transparent)]
+        Malformed(#[from] wire::Error),
+        /// It holds a key of another type than Ed25519, a security key's
+        /// among them: a machine uses a kept key, and has no key to touch.
+        #[error(
+            "it holds no Ed25519 key of its own -- a key kept here is used by a machine, \
          with no security key to touch -- and a key signs in to a machine of atomos's \
          by Ed25519 alone (the owner's decision of 2026-12-24, D-20261224-0120-6)"
-    )]
-    NotEd25519,
-    /// Its key is enciphered: a key a machine uses is kept unenciphered,
-    /// and nothing asks a passphrase for it.
-    #[error("its key is enciphered, and a key a machine uses is kept unenciphered")]
-    Enciphered,
-    /// Its private section's two check numbers differ: a file damaged.
-    #[error("its private section's two check numbers differ")]
-    Unchecked,
-    /// Its key's fields do not agree: the public point after the type, the
-    /// one in the private key's second half and the one its seed makes are
-    /// not one point, or a field is not as long as Ed25519's.
-    #[error("its key's public point is not the one its seed makes")]
-    Disagreeing,
+        )]
+        NotEd25519,
+        /// Its key is enciphered: a key a machine uses is kept unenciphered,
+        /// and nothing asks a passphrase for it.
+        #[error("its key is enciphered, and a key a machine uses is kept unenciphered")]
+        Enciphered,
+        /// Its private section's two check numbers differ: a file damaged.
+        #[error("its private section's two check numbers differ")]
+        Unchecked,
+        /// Its key's fields do not agree: the public point after the type, the
+        /// one in the private key's second half and the one its seed makes are
+        /// not one point, or a field is not as long as Ed25519's.
+        #[error("its key's public point is not the one its seed makes")]
+        Disagreeing,
+    }
 }
 
 /// The magic a key file's body starts with.

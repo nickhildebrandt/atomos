@@ -9,7 +9,6 @@
 
 use std::path::Path;
 
-use anyhow::anyhow;
 use atomos_config::schema::operator_tests::LONGEST_BODY;
 use atomos_modulekit::sources::{Error, Source, Sources};
 
@@ -50,7 +49,10 @@ pub(super) fn kind_at(fields: &[String]) -> usize {
 /// # Errors
 ///
 /// As [`super::carried`], [`filled`] and [`super::sources::recorded`].
-pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carried, anyhow::Error> {
+pub(super) fn carried(
+    uki: &Path,
+    places: (&Path, &Path),
+) -> Result<super::Carried, atomos_error::Error> {
     let mut carried = super::carried(uki)?;
     carried.claims = filled(&carried.claims, places)?;
     carried.sources = super::sources::recorded(&carried.claims, places.0)?;
@@ -69,7 +71,7 @@ pub(super) fn carried(uki: &Path, places: (&Path, &Path)) -> Result<super::Carri
 /// [`LONGEST_BODY`] bytes: said with the claim and the file, before
 /// anything is booted. A page's origin that is no origin
 /// ([`atomos_config::expectations::Unsaid`]), which names no file.
-fn filled(claims: &str, (machine, project): (&Path, &Path)) -> Result<String, anyhow::Error> {
+fn filled(claims: &str, (machine, project): (&Path, &Path)) -> Result<String, atomos_error::Error> {
     let mut filled = String::with_capacity(claims.len());
     for line in claims.split_inclusive('\n') {
         let (text, end) = line
@@ -89,15 +91,24 @@ fn filled(claims: &str, (machine, project): (&Path, &Path)) -> Result<String, an
             let origin = atomos_test_world::unescape(&fields[2]);
             let beside = if origin
                 .parse::<atomos_config::expectations::Origin>()
-                .map_err(|why| anyhow!("the claim {} is said at {origin:?}, {why}", fields[0]))?
+                .map_err(|why| {
+                    atomos_error::Error::message(format!(
+                        "the claim {} is said at {origin:?}, {why}",
+                        fields[0]
+                    ))
+                })?
                 .in_project()
             {
                 project
             } else {
                 machine
             };
-            let content = read(&Sources::new(directory_of(beside)), &from)
-                .map_err(|why| anyhow!("the claim {} sends {from:?}, and {why}", fields[0]))?;
+            let content = read(&Sources::new(directory_of(beside)), &from).map_err(|why| {
+                atomos_error::Error::message(format!(
+                    "the claim {} sends {from:?}, and {why}",
+                    fields[0]
+                ))
+            })?;
             fields[content_at] = atomos_cryptography::base64::encode(&content);
         }
         filled.push_str(&fields.join("\t"));

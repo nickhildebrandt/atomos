@@ -98,31 +98,33 @@ use crate::grammar::{self, Unended};
 use crate::response::phrase;
 use crate::{Error, Fields, Head, Invalid, MessageLimits, Request, Response};
 
-/// Why a server refuses a request, and so answers it and closes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// Its request line is longer than the limit (RFC 9112 section 3).
-    #[error("the request line is longer than {most} bytes")]
-    Line {
-        /// The limit.
-        most: usize,
-    },
-    /// Its head does not read.
-    #[error("the request's head does not read")]
-    Head(#[source] Error),
-    /// Its content's framing does not read.
-    #[error("the request's content is not framed as one reading allows")]
-    Unframed(#[source] Unframed),
-    /// It names no authority the server may take.
-    #[error("the request names no authority the server takes")]
-    Hostless(#[source] Hostless),
-    /// It expects what the server does not give: anything but
-    /// `100-continue` (RFC 9110 section 10.1.1).
-    #[error("the request expects something other than 100-continue (RFC 9110 section 10.1.1)")]
-    Expectation,
-    /// Its content does not read.
-    #[error("the request's content does not read")]
-    Content(#[source] Malformed),
+atomos_error::error! {
+    /// Why a server refuses a request, and so answers it and closes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// Its request line is longer than the limit (RFC 9112 section 3).
+        #[error("the request line is longer than {most} bytes")]
+        Line {
+            /// The limit.
+            most: usize,
+        },
+        /// Its head does not read.
+        #[error("the request's head does not read")]
+        Head(#[source] Error),
+        /// Its content's framing does not read.
+        #[error("the request's content is not framed as one reading allows")]
+        Unframed(#[source] Unframed),
+        /// It names no authority the server may take.
+        #[error("the request names no authority the server takes")]
+        Hostless(#[source] Hostless),
+        /// It expects what the server does not give: anything but
+        /// `100-continue` (RFC 9110 section 10.1.1).
+        #[error("the request expects something other than 100-continue (RFC 9110 section 10.1.1)")]
+        Expectation,
+        /// Its content does not read.
+        #[error("the request's content does not read")]
+        Content(#[source] Malformed),
+    }
 }
 
 impl Refused {

@@ -154,40 +154,42 @@ pub trait Recorder {
     fn blanks(&self) -> bool;
 }
 
-/// Why the recorder failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An instance's directory could not be made.
-    #[error("the tracefs instance {instance} could not be made")]
-    Made {
-        /// The instance.
-        instance: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// An instance's directory could not be taken away.
-    #[error("the tracefs instance {instance} could not be taken away")]
-    Removed {
-        /// The instance.
-        instance: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of an instance could not be written or read.
-    #[error(transparent)]
-    Machine(#[from] machine::Error),
-    /// The claim's span records no closing.
-    #[error("the claim records no closing")]
-    Unasked,
-    /// The kernel offers an event of the closing's not, so none was
-    /// recorded.
-    #[error("the kernel offers no {0}, so the closing was not recorded")]
-    Unoffered(&'static str),
-    /// The closing's instance could not be set up or begun, as said.
-    #[error("its instance failed, so the closing was not recorded: {0}")]
-    Unrecorded(String),
+atomos_error::error! {
+    /// Why the recorder failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An instance's directory could not be made.
+        #[error("the tracefs instance {instance} could not be made")]
+        Made {
+            /// The instance.
+            instance: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// An instance's directory could not be taken away.
+        #[error("the tracefs instance {instance} could not be taken away")]
+        Removed {
+            /// The instance.
+            instance: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file of an instance could not be written or read.
+        #[error(transparent)]
+        Machine(#[from] machine::Error),
+        /// The claim's span records no closing.
+        #[error("the claim records no closing")]
+        Unasked,
+        /// The kernel offers an event of the closing's not, so none was
+        /// recorded.
+        #[error("the kernel offers no {0}, so the closing was not recorded")]
+        Unoffered(&'static str),
+        /// The closing's instance could not be set up or begun, as said.
+        #[error("its instance failed, so the closing was not recorded: {0}")]
+        Unrecorded(String),
+    }
 }
 
 /// Whether the closing is recorded.

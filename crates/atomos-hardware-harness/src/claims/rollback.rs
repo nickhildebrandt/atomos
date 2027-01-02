@@ -128,109 +128,111 @@ pub const COMMAND_LINE: &str = "/proc/cmdline";
 /// The boot loader's own configuration on its ESP.
 pub const LOADER_CONF: &str = "loader/loader.conf";
 
-/// Why a trial was not armed.
-#[derive(Debug, thiserror::Error)]
-enum Unarmed {
-    /// No Secure Boot variable: not a UEFI machine.
-    #[error("the firmware says no Secure Boot state: no UEFI, no boot counting")]
-    Firmware,
-    /// Secure Boot is on.
-    #[error(
-        "Secure Boot is on: the stub would start the image's own line and the trial would come up; a trial under Secure Boot needs a spoiled version signed (M9.19)"
-    )]
-    SecureBoot,
-    /// This boot is counted itself.
-    #[error("this boot is itself counted ({0}): a trial is armed from a version marked good")]
-    Counted(String),
-    /// The ESP the loader started from is not known: not said, on no
-    /// partition, on no disk the running root is read from, or on two
-    /// there -- the trial is written only to the disk the machine runs
-    /// from.
-    #[error(transparent)]
-    Started(#[from] atomos_hardware::esp::Unknown),
-    /// The loader's ESP is not mounted where the machine finds it.
-    #[error("the boot loader's ESP, {0}, is not mounted, or something else is mounted over it")]
-    Unmounted(String),
-    /// The mount table could not be read.
-    #[error("the machine's mount table could not be read")]
-    Mounts(#[source] atomos_mounts::Error),
-    /// A directory of the entries is another file system than the ESP.
-    #[error("{0} is not on the boot loader's ESP: something is mounted there")]
-    Covered(String),
-    /// The loader is told what to start.
-    #[error(
-        "the boot loader is told what to start ({0}): the machine would not fall back to the version that runs now"
-    )]
-    Chosen(String),
-    /// The loader's first entry is not the running one.
-    #[error(
-        "the boot loader's first entry is {first:?}, not the running {running:?}: it is what the machine would fall back to"
-    )]
-    First {
-        /// The first entry.
-        first: String,
-        /// The running entry.
-        running: String,
-    },
-    /// The firmware starts another entry next.
-    #[error(
-        "the firmware starts {0} next, not this boot's entry: the restart would not come to this boot loader"
-    )]
-    NextBoot(String),
-    /// The loader's PARTUUID is not one partition's alone: another disk
-    /// carries it too.
-    #[error(
-        "udev knows {count} partitions by the boot loader's PARTUUID {uuid}, and not {partition} alone: which disk it started from is not known"
-    )]
-    Ambiguous {
-        /// The PARTUUID.
-        uuid: String,
-        /// How many partitions udev knows by it.
-        count: usize,
-        /// The partition on the disk the running root is read from.
-        partition: String,
-    },
-    /// What a guard reads could not be read.
-    #[error("{0} could not be read")]
-    Unreadable(String, #[source] std::io::Error),
-    /// An entry came onto the ESP after this boot.
-    #[error(
-        "{0} came onto the ESP after this boot: where the machine would fall back to is not known"
-    )]
-    Unlisted(String),
-    /// The running entry is none of the ESP's entries that starts a UKI.
-    #[error(
-        "the boot loader started {0:?}, no entry of the ESP's {ENTRIES} that starts a UKI on its efi line"
-    )]
-    Uki(String),
-    /// A trial is left.
-    #[error(
-        "a trial from an earlier run is on the ESP: {0}; `rollback` judges it and takes it away"
-    )]
-    Left(String),
-    /// The running entry names no sort key.
-    #[error("{0} names no sort-key to sort the trial by")]
-    SortKey(String),
-    /// A value would end the entry's line.
-    #[error("the entry's {0} holds a line end")]
-    Line(&'static str),
-    /// The command line could not be read.
-    #[error("the kernel's command line could not be read")]
-    CommandLine(#[source] crate::machine::Error),
-    /// The entry could not be written.
-    #[error("the trial's entry could not be written to {0}")]
-    Unwritten(String, #[source] std::io::Error),
-    /// The boot loader could not be told to start the trial next.
-    #[error(
-        "the boot loader could not be told to start the trial next ({0}); its entry is taken away again"
-    )]
-    Unnamed(String, #[source] atomos_uefi_variables::Error),
-    /// Somebody named the boot loader's next start while the trial was
-    /// written.
-    #[error(
-        "the boot loader was told meanwhile to start another entry next ({0}), which is left; the trial's entry is taken away again"
-    )]
-    Raced(String),
+atomos_error::error! {
+    /// Why a trial was not armed.
+    #[derive(Debug)]
+    enum Unarmed {
+        /// No Secure Boot variable: not a UEFI machine.
+        #[error("the firmware says no Secure Boot state: no UEFI, no boot counting")]
+        Firmware,
+        /// Secure Boot is on.
+        #[error(
+            "Secure Boot is on: the stub would start the image's own line and the trial would come up; a trial under Secure Boot needs a spoiled version signed (M9.19)"
+        )]
+        SecureBoot,
+        /// This boot is counted itself.
+        #[error("this boot is itself counted ({0}): a trial is armed from a version marked good")]
+        Counted(String),
+        /// The ESP the loader started from is not known: not said, on no
+        /// partition, on no disk the running root is read from, or on two
+        /// there -- the trial is written only to the disk the machine runs
+        /// from.
+        #[error(transparent)]
+        Started(#[from] atomos_hardware::esp::Unknown),
+        /// The loader's ESP is not mounted where the machine finds it.
+        #[error("the boot loader's ESP, {0}, is not mounted, or something else is mounted over it")]
+        Unmounted(String),
+        /// The mount table could not be read.
+        #[error("the machine's mount table could not be read")]
+        Mounts(#[source] atomos_mounts::Error),
+        /// A directory of the entries is another file system than the ESP.
+        #[error("{0} is not on the boot loader's ESP: something is mounted there")]
+        Covered(String),
+        /// The loader is told what to start.
+        #[error(
+            "the boot loader is told what to start ({0}): the machine would not fall back to the version that runs now"
+        )]
+        Chosen(String),
+        /// The loader's first entry is not the running one.
+        #[error(
+            "the boot loader's first entry is {first:?}, not the running {running:?}: it is what the machine would fall back to"
+        )]
+        First {
+            /// The first entry.
+            first: String,
+            /// The running entry.
+            running: String,
+        },
+        /// The firmware starts another entry next.
+        #[error(
+            "the firmware starts {0} next, not this boot's entry: the restart would not come to this boot loader"
+        )]
+        NextBoot(String),
+        /// The loader's PARTUUID is not one partition's alone: another disk
+        /// carries it too.
+        #[error(
+            "udev knows {count} partitions by the boot loader's PARTUUID {uuid}, and not {partition} alone: which disk it started from is not known"
+        )]
+        Ambiguous {
+            /// The PARTUUID.
+            uuid: String,
+            /// How many partitions udev knows by it.
+            count: usize,
+            /// The partition on the disk the running root is read from.
+            partition: String,
+        },
+        /// What a guard reads could not be read.
+        #[error("{0} could not be read")]
+        Unreadable(String, #[source] std::io::Error),
+        /// An entry came onto the ESP after this boot.
+        #[error(
+            "{0} came onto the ESP after this boot: where the machine would fall back to is not known"
+        )]
+        Unlisted(String),
+        /// The running entry is none of the ESP's entries that starts a UKI.
+        #[error(
+            "the boot loader started {0:?}, no entry of the ESP's {ENTRIES} that starts a UKI on its efi line"
+        )]
+        Uki(String),
+        /// A trial is left.
+        #[error(
+            "a trial from an earlier run is on the ESP: {0}; `rollback` judges it and takes it away"
+        )]
+        Left(String),
+        /// The running entry names no sort key.
+        #[error("{0} names no sort-key to sort the trial by")]
+        SortKey(String),
+        /// A value would end the entry's line.
+        #[error("the entry's {0} holds a line end")]
+        Line(&'static str),
+        /// The command line could not be read.
+        #[error("the kernel's command line could not be read")]
+        CommandLine(#[source] crate::machine::Error),
+        /// The entry could not be written.
+        #[error("the trial's entry could not be written to {0}")]
+        Unwritten(String, #[source] std::io::Error),
+        /// The boot loader could not be told to start the trial next.
+        #[error(
+            "the boot loader could not be told to start the trial next ({0}); its entry is taken away again"
+        )]
+        Unnamed(String, #[source] atomos_uefi_variables::Error),
+        /// Somebody named the boot loader's next start while the trial was
+        /// written.
+        #[error(
+            "the boot loader was told meanwhile to start another entry next ({0}), which is left; the trial's entry is taken away again"
+        )]
+        Raced(String),
+    }
 }
 
 impl Unarmed {

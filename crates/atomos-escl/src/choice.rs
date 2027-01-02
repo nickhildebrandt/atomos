@@ -40,26 +40,28 @@ pub struct Chosen {
     pub lossy: bool,
 }
 
-/// What a request asks that the scanner does not offer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unsupported {
-    /// The input: the scanner has no such source.
-    #[error("the scanner has no such source of paper")]
-    Input,
-    /// The colour mode.
-    #[error("the scanner does not scan in that colour mode from this source")]
-    Mode,
-    /// The resolution.
-    #[error("the scanner does not scan at that resolution from this source")]
-    Resolution,
-    /// The region: smaller or larger than the source scans, or beyond its
-    /// edges.
-    #[error("the region lies outside what the scanner scans from this source")]
-    Region,
-    /// Any format the crate takes: the source offers neither PNG, TIFF,
-    /// JPEG nor PDF.
-    #[error("the scanner offers no format of PNG, TIFF, JPEG and PDF from this source")]
-    Format,
+atomos_error::error! {
+    /// What a request asks that the scanner does not offer.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unsupported {
+        /// The input: the scanner has no such source.
+        #[error("the scanner has no such source of paper")]
+        Input,
+        /// The colour mode.
+        #[error("the scanner does not scan in that colour mode from this source")]
+        Mode,
+        /// The resolution.
+        #[error("the scanner does not scan at that resolution from this source")]
+        Resolution,
+        /// The region: smaller or larger than the source scans, or beyond its
+        /// edges.
+        #[error("the region lies outside what the scanner scans from this source")]
+        Region,
+        /// Any format the crate takes: the source offers neither PNG, TIFF,
+        /// JPEG nor PDF.
+        #[error("the scanner offers no format of PNG, TIFF, JPEG and PDF from this source")]
+        Format,
+    }
 }
 
 /// The formats chosen, in the order they are preferred, each with whether

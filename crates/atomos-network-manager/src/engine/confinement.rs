@@ -71,18 +71,20 @@ pub const SYSTEM_CALLS: &str = include_str!("../../data/engine-system-calls");
 /// its list's only where its call hands it a line's slots.
 pub const LINE_SYSTEM_CALLS: &str = include_str!("../../data/engine-line-system-calls");
 
-/// Why the engine's list could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The list did not read.
-    #[error("the engine's list of system calls does not read")]
-    List(#[source] atomos_confinement::system_calls::Error),
-    /// A call it restricts is not one Linux 6.12 knows.
-    #[error("the engine's list restricts a call Linux 6.12 does not know")]
-    Unknown(#[source] atomos_syscall::seccomp::Unknown),
-    /// Its restrictions were refused.
-    #[error("the engine's restrictions were refused")]
-    Restricted(#[source] Restricted),
+atomos_error::error! {
+    /// Why the engine's list could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The list did not read.
+        #[error("the engine's list of system calls does not read")]
+        List(#[source] atomos_confinement::system_calls::Error),
+        /// A call it restricts is not one Linux 6.12 knows.
+        #[error("the engine's list restricts a call Linux 6.12 does not know")]
+        Unknown(#[source] atomos_syscall::seccomp::Unknown),
+        /// Its restrictions were refused.
+        #[error("the engine's restrictions were refused")]
+        Restricted(#[source] Restricted),
+    }
 }
 
 /// A descriptor's number, or a command's -- each a constant of nought or

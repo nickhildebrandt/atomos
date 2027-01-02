@@ -93,41 +93,43 @@ pub const BOUNDS: Bounds = Bounds {
     ending: Duration::from_mins(5),
 };
 
-/// Why the corpora the suite's crates read could not be laid.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Cargo could not say the workspace's crates.
-    #[error("the crates whose tests read the pinned corpora could not be said")]
-    Unlisted(#[source] metadata::Error),
-    /// Where this user's cache is, nothing says: the host keeps no store.
-    #[error(
-        "the store of the pinned corpora has no place: nothing says where this user's cache is"
-    )]
-    Homeless(#[source] atomos_directories::Error),
-    /// The lay could not be run, or ran past its deadline.
-    #[error("{program} could not be run within its deadline")]
-    Unrun {
-        /// The command, as a person would type it.
-        program: String,
-        /// Why.
-        #[source]
-        source: atomos_syscall_process::supervision::Error,
-    },
-    /// The lay failed, and said why: a file a publisher does not give as
-    /// pinned, or the lay past its bound.
-    #[error(
-        "{program} ended with {status}: a publisher's outage where it names a source above, not \
-         the tree's"
-    )]
-    Unlaid {
-        /// The command, as a person would type it.
-        program: String,
-        /// What it ended with.
-        status: i32,
-    },
-    /// The lay's time could not be written down.
-    #[error("the time of the lay could not be written down")]
-    Unkept(#[source] crate::history::Error),
+atomos_error::error! {
+    /// Why the corpora the suite's crates read could not be laid.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Cargo could not say the workspace's crates.
+        #[error("the crates whose tests read the pinned corpora could not be said")]
+        Unlisted(#[source] metadata::Error),
+        /// Where this user's cache is, nothing says: the host keeps no store.
+        #[error(
+            "the store of the pinned corpora has no place: nothing says where this user's cache is"
+        )]
+        Homeless(#[source] atomos_directories::Error),
+        /// The lay could not be run, or ran past its deadline.
+        #[error("{program} could not be run within its deadline")]
+        Unrun {
+            /// The command, as a person would type it.
+            program: String,
+            /// Why.
+            #[source]
+            source: atomos_syscall_process::supervision::Error,
+        },
+        /// The lay failed, and said why: a file a publisher does not give as
+        /// pinned, or the lay past its bound.
+        #[error(
+            "{program} ended with {status}: a publisher's outage where it names a source above, not \
+             the tree's"
+        )]
+        Unlaid {
+            /// The command, as a person would type it.
+            program: String,
+            /// What it ended with.
+            status: i32,
+        },
+        /// The lay's time could not be written down.
+        #[error("the time of the lay could not be written down")]
+        Unkept(#[source] crate::history::Error),
+    }
 }
 
 /// The workspace's crates `members` holds whose tests take [`READS`], in

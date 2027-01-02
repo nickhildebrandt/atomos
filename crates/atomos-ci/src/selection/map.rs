@@ -155,27 +155,29 @@ impl Map {
     }
 }
 
-/// Why a map could not be read or written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// Not a map's JSON: the kind of the fault, never the text.
-    #[error("no per-test function map: {fault}")]
-    Json {
-        /// What kind of fault, as `atomos_json::Error::fault` says it.
-        fault: &'static str,
-    },
-    /// A test's identity is out of the lists' form.
-    #[error("the test {test:?} is named out of the lists' form")]
-    Identity {
-        /// The test, as the map names it.
-        test: String,
-    },
-    /// A test names a function the map does not hold.
-    #[error("the test {test} ran a function the map does not hold")]
-    Function {
-        /// The test.
-        test: String,
-    },
+atomos_error::error! {
+    /// Why a map could not be read or written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// Not a map's JSON: the kind of the fault, never the text.
+        #[error("no per-test function map: {fault}")]
+        Json {
+            /// What kind of fault, as `atomos_json::Error::fault` says it.
+            fault: &'static str,
+        },
+        /// A test's identity is out of the lists' form.
+        #[error("the test {test:?} is named out of the lists' form")]
+        Identity {
+            /// The test, as the map names it.
+            test: String,
+        },
+        /// A test names a function the map does not hold.
+        #[error("the test {test} ran a function the map does not hold")]
+        Function {
+            /// The test.
+            test: String,
+        },
+    }
 }
 
 impl From<atomos_json::Error> for Unread {

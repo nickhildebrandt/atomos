@@ -22,7 +22,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use anyhow::{Error, anyhow};
+use atomos_error::Error;
 use atomos_modulekit::sources::{Source, Sources};
 use atomos_test_world::sources::{Content, Laid};
 
@@ -65,8 +65,12 @@ pub(super) fn recorded(claims: &str, machine: &Path) -> Result<Option<String>, E
         if copies.contains_key(place) {
             continue;
         }
-        let laid = read(&sources, (place.as_str(), from.as_str()), tree)
-            .map_err(|why| anyhow!("the claim {} copies from {from:?}, and {why}", fields[0]))?;
+        let laid = read(&sources, (place.as_str(), from.as_str()), tree).map_err(|why| {
+            Error::message(format!(
+                "the claim {} copies from {from:?}, and {why}",
+                fields[0]
+            ))
+        })?;
         copies.insert(place.clone(), laid);
     }
     Ok((!copies.is_empty()).then(|| {

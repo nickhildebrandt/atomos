@@ -105,43 +105,45 @@ const FIFO: &str = "jobserver";
 /// gives back the byte it took.
 const TOKEN: u8 = b'+';
 
-/// Why a run's jobserver could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The directory it is to be made in has a path no flags can name to
-    /// every program as it is: one relative to the working directory, which
-    /// a program started elsewhere reads elsewhere; one that is no UTF-8,
-    /// which a program's variables cannot hold as it is; one with a blank,
-    /// at which a word of `MAKEFLAGS` ends.
-    #[error(
-        "a jobserver cannot be made in {}: its path {why}, and the flags that name it to every \
-         program could not name it",
-        parent.display()
-    )]
-    Unnameable {
-        /// The directory.
-        parent: PathBuf,
-        /// What of its path no flags can name.
-        why: &'static str,
-    },
-    /// Its directory could not be made.
-    #[error("a jobserver's directory could not be made in {}", parent.display())]
-    Directory {
-        /// Where.
-        parent: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The named pipe could not be made, opened or given its tokens.
-    #[error("a jobserver's named pipe {} could not be made and given its tokens", path.display())]
-    Made {
-        /// The pipe.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a run's jobserver could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The directory it is to be made in has a path no flags can name to
+        /// every program as it is: one relative to the working directory, which
+        /// a program started elsewhere reads elsewhere; one that is no UTF-8,
+        /// which a program's variables cannot hold as it is; one with a blank,
+        /// at which a word of `MAKEFLAGS` ends.
+        #[error(
+            "a jobserver cannot be made in {}: its path {why}, and the flags that name it to every \
+             program could not name it",
+            parent.display()
+        )]
+        Unnameable {
+            /// The directory.
+            parent: PathBuf,
+            /// What of its path no flags can name.
+            why: &'static str,
+        },
+        /// Its directory could not be made.
+        #[error("a jobserver's directory could not be made in {}", parent.display())]
+        Directory {
+            /// Where.
+            parent: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The named pipe could not be made, opened or given its tokens.
+        #[error("a jobserver's named pipe {} could not be made and given its tokens", path.display())]
+        Made {
+            /// The pipe.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// A run's jobserver of GNU make 4.4's named form: a named pipe of

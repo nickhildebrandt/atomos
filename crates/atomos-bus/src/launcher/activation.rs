@@ -155,21 +155,23 @@ pub fn compiled(directory: &Path, person: u32) -> Activatable {
     activatable
 }
 
-/// Why a service file is left out.
-#[derive(Debug, thiserror::Error)]
-pub enum LeftOut {
-    /// Its name is no UTF-8 text, and so names no bus name.
-    #[error("its name is no text")]
-    Named,
-    /// It could not be read whole as text.
-    #[error("it could not be read as text")]
-    Unread(#[source] bounded::Unreadable),
-    /// It is no service file a bus starts a service by.
-    #[error(transparent)]
-    Refused(#[from] service::Error),
-    /// Its unit is none a person's instance can be made of.
-    #[error(transparent)]
-    Unit(#[from] atomos_peer::unit::Error),
+atomos_error::error! {
+    /// Why a service file is left out.
+    #[derive(Debug)]
+    pub enum LeftOut {
+        /// Its name is no UTF-8 text, and so names no bus name.
+        #[error("its name is no text")]
+        Named,
+        /// It could not be read whole as text.
+        #[error("it could not be read as text")]
+        Unread(#[source] bounded::Unreadable),
+        /// It is no service file a bus starts a service by.
+        #[error(transparent)]
+        Refused(#[from] service::Error),
+        /// Its unit is none a person's instance can be made of.
+        #[error(transparent)]
+        Unit(#[from] atomos_peer::unit::Error),
+    }
 }
 
 /// The name the service file at `path` makes activatable and the unit of

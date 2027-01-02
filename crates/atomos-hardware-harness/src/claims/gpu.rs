@@ -73,24 +73,26 @@ pub const RENDER_ENGINES: [(&str, Counter); 6] = [
     ("v3d", Counter::Time("render")),
 ];
 
-/// Why a descriptor's fdinfo is no DRM client's usage.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It names no driver: no DRM device, or a driver that keeps no
-    /// statistics.
-    #[error("the fdinfo names no drm-driver")]
-    NoDriver,
-    /// It names a driver and no client id.
-    #[error("the fdinfo names no drm-client-id")]
-    NoClient,
-    /// A key the format gives a number has none.
-    #[error("line {line}: {key} holds no number of the kind the format gives it")]
-    Malformed {
-        /// The line, counting from one.
-        line: usize,
-        /// Its key.
-        key: String,
-    },
+atomos_error::error! {
+    /// Why a descriptor's fdinfo is no DRM client's usage.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It names no driver: no DRM device, or a driver that keeps no
+        /// statistics.
+        #[error("the fdinfo names no drm-driver")]
+        NoDriver,
+        /// It names a driver and no client id.
+        #[error("the fdinfo names no drm-client-id")]
+        NoClient,
+        /// A key the format gives a number has none.
+        #[error("line {line}: {key} holds no number of the kind the format gives it")]
+        Malformed {
+            /// The line, counting from one.
+            line: usize,
+            /// Its key.
+            key: String,
+        },
+    }
 }
 
 /// One DRM client's usage, as its fdinfo says it.

@@ -254,16 +254,18 @@ pub struct Switching {
     pub chosen: u32,
 }
 
-/// Why a window is not told: the state holds as many as it tells of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Untold {
-    /// The state tells of [`TOLD_WINDOWS`] already.
-    #[error("the desktop shell is told of {TOLD_WINDOWS} windows already")]
-    Desktop,
-    /// The state tells of [`TOLD_WINDOWS_PER_CLIENT`] of its client's
-    /// windows already.
-    #[error("the desktop shell is told of {TOLD_WINDOWS_PER_CLIENT} windows of its client already")]
-    Client,
+atomos_error::error! {
+    /// Why a window is not told: the state holds as many as it tells of.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Untold {
+        /// The state tells of [`TOLD_WINDOWS`] already.
+        #[error("the desktop shell is told of {TOLD_WINDOWS} windows already")]
+        Desktop,
+        /// The state tells of [`TOLD_WINDOWS_PER_CLIENT`] of its client's
+        /// windows already.
+        #[error("the desktop shell is told of {TOLD_WINDOWS_PER_CLIENT} windows of its client already")]
+        Client,
+    }
 }
 
 /// The desktop's state as the components are told it, and the components
@@ -665,37 +667,39 @@ where
     }
 }
 
-/// Why a request was refused: a value out of its range, the protocol's
-/// `invalid_value`, a request of another role's, `unpermitted`, or a
-/// caption's surface of another role, its `role`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum Refused {
-    /// A caption's surface has another role than a caption's.
-    #[error("a caption's surface has the role {0:?} already")]
-    Role(Role),
-    /// One surface given as a caption's icon and as its title.
-    #[error("a caption's icon and title are one surface")]
-    OneSurface,
-    /// `set_overview`'s value is neither 0 nor 1.
-    #[error("set_overview takes 0 or 1, not {0}")]
-    Shown(u32),
-    /// An area of a negative size.
-    #[error("an area of {width}x{height}: no size is negative")]
-    NegativeArea {
-        /// Its width.
-        width: i32,
-        /// Its height.
-        height: i32,
-    },
-    /// A choice in the close dialog, asked by another component than the
-    /// close dialog's.
-    #[error("{request} is the close dialog's to ask, not the {role}'s")]
-    Unpermitted {
-        /// The request.
-        request: &'static str,
-        /// The word of the role that asked, `public` for none.
-        role: &'static str,
-    },
+atomos_error::error! {
+    /// Why a request was refused: a value out of its range, the protocol's
+    /// `invalid_value`, a request of another role's, `unpermitted`, or a
+    /// caption's surface of another role, its `role`.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Refused {
+        /// A caption's surface has another role than a caption's.
+        #[error("a caption's surface has the role {0:?} already")]
+        Role(Role),
+        /// One surface given as a caption's icon and as its title.
+        #[error("a caption's icon and title are one surface")]
+        OneSurface,
+        /// `set_overview`'s value is neither 0 nor 1.
+        #[error("set_overview takes 0 or 1, not {0}")]
+        Shown(u32),
+        /// An area of a negative size.
+        #[error("an area of {width}x{height}: no size is negative")]
+        NegativeArea {
+            /// Its width.
+            width: i32,
+            /// Its height.
+            height: i32,
+        },
+        /// A choice in the close dialog, asked by another component than the
+        /// close dialog's.
+        #[error("{request} is the close dialog's to ask, not the {role}'s")]
+        Unpermitted {
+            /// The request.
+            request: &'static str,
+            /// The word of the role that asked, `public` for none.
+            role: &'static str,
+        },
+    }
 }
 
 impl Refused {

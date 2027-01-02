@@ -21,39 +21,41 @@ use atomos_dbus::message::{self, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::{Array, Value};
 
-/// Why an answer of the portal's could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The message's body breaks the wire's rules.
-    #[error("the answer's body could not be read")]
-    Body(#[source] message::Error),
-    /// The answer is of another signature than its interface gives it.
-    #[error("the answer is of the signature {found}, not {expected}")]
-    Signature {
-        /// The signature its interface gives it.
-        expected: &'static str,
-        /// The signature it came in.
-        found: String,
-    },
-    /// A request's response code none the specification names.
-    #[error("the response code {0} is none the specification names")]
-    Code(u32),
-    /// An answer's number none its interface names.
-    #[error("the answer {0} is none its interface names")]
-    Outcome(u32),
-    /// A key the dictionary holds twice.
-    #[error("the answer holds {0} twice")]
-    Twice(String),
-    /// A value of another type than its key's.
-    #[error("{key} is of the type {found}, not {expected}")]
-    Kind {
-        /// The key.
-        key: String,
-        /// The type its interface gives it.
-        expected: &'static str,
-        /// The type it came in.
-        found: String,
-    },
+atomos_error::error! {
+    /// Why an answer of the portal's could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The message's body breaks the wire's rules.
+        #[error("the answer's body could not be read")]
+        Body(#[source] message::Error),
+        /// The answer is of another signature than its interface gives it.
+        #[error("the answer is of the signature {found}, not {expected}")]
+        Signature {
+            /// The signature its interface gives it.
+            expected: &'static str,
+            /// The signature it came in.
+            found: String,
+        },
+        /// A request's response code none the specification names.
+        #[error("the response code {0} is none the specification names")]
+        Code(u32),
+        /// An answer's number none its interface names.
+        #[error("the answer {0} is none its interface names")]
+        Outcome(u32),
+        /// A key the dictionary holds twice.
+        #[error("the answer holds {0} twice")]
+        Twice(String),
+        /// A value of another type than its key's.
+        #[error("{key} is of the type {found}, not {expected}")]
+        Kind {
+            /// The key.
+            key: String,
+            /// The type its interface gives it.
+            expected: &'static str,
+            /// The type it came in.
+            found: String,
+        },
+    }
 }
 
 /// The refusal of `message` as of another signature than `expected`.

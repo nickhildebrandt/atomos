@@ -358,17 +358,19 @@ pub enum Enforcement {
     Enforced,
 }
 
-/// A path the profile cannot say as it is: `AppArmor` would read it as a
-/// pattern, or not at all.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the AppArmor profile of {program} cannot say {path:?}: {why}")]
-pub struct Unsayable {
-    /// The program's name.
-    pub program: String,
-    /// The path.
-    pub path: String,
-    /// Why it cannot be said.
-    pub why: &'static str,
+atomos_error::error! {
+    /// A path the profile cannot say as it is: `AppArmor` would read it as a
+    /// pattern, or not at all.
+    #[error("the AppArmor profile of {program} cannot say {path:?}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unsayable {
+        /// The program's name.
+        pub program: String,
+        /// The path.
+        pub path: String,
+        /// Why it cannot be said.
+        pub why: &'static str,
+    }
 }
 
 /// What every program reads before its first instruction of its own, and

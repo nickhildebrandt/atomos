@@ -110,45 +110,47 @@ pub const ASK: u8 = b'?';
 /// what it holds beyond is read after the answer.
 pub const READS: usize = 256;
 
-/// Why the person's service had no feed, or could not read it or its own
-/// group's changes.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The Varlink exchange failed: the socket, a message, or the service
-    /// gone or silent.
-    #[error("the Varlink exchange failed")]
-    Varlink(#[source] atomos_varlink::connection::Error),
-    /// The feed's service could not be reached.
-    #[error("the feed's service at {} cannot be reached", path.display())]
-    Unreachable {
-        /// Its socket.
-        path: PathBuf,
-        /// Why not.
-        #[source]
-        source: atomos_varlink::connection::Error,
-    },
-    /// The feed was refused: the service said why.
-    #[error("the feed was refused")]
-    Refused(#[from] refusal::Refusal),
-    /// The service answered what is no grant.
-    #[error("the feed's service answered what is no grant")]
-    Answer,
-    /// The ask for a frame could not be sent, or a frame not read.
-    #[error("the feed's frames could not be passed")]
-    Framing(#[source] std::io::Error),
-    /// A frame says a length no read of a group gives.
-    #[error("a frame of the feed says {length} bytes, more than a batch's {BATCH}")]
-    Frame {
-        /// The length it says.
-        length: usize,
-    },
-    /// The feed's service ended the feed.
-    #[error("the feed's service ended the feed")]
-    Ended,
-    /// The kernel refused a read of the changes: of the group the person's
-    /// service makes of its own where the home is no home dataset.
-    #[error("the kernel refused a read of the changes")]
-    Exchange(#[source] atomos_syscall_process::Errno),
+atomos_error::error! {
+    /// Why the person's service had no feed, or could not read it or its own
+    /// group's changes.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The Varlink exchange failed: the socket, a message, or the service
+        /// gone or silent.
+        #[error("the Varlink exchange failed")]
+        Varlink(#[source] atomos_varlink::connection::Error),
+        /// The feed's service could not be reached.
+        #[error("the feed's service at {} cannot be reached", path.display())]
+        Unreachable {
+            /// Its socket.
+            path: PathBuf,
+            /// Why not.
+            #[source]
+            source: atomos_varlink::connection::Error,
+        },
+        /// The feed was refused: the service said why.
+        #[error("the feed was refused")]
+        Refused(#[from] refusal::Refusal),
+        /// The service answered what is no grant.
+        #[error("the feed's service answered what is no grant")]
+        Answer,
+        /// The ask for a frame could not be sent, or a frame not read.
+        #[error("the feed's frames could not be passed")]
+        Framing(#[source] std::io::Error),
+        /// A frame says a length no read of a group gives.
+        #[error("a frame of the feed says {length} bytes, more than a batch's {BATCH}")]
+        Frame {
+            /// The length it says.
+            length: usize,
+        },
+        /// The feed's service ended the feed.
+        #[error("the feed's service ended the feed")]
+        Ended,
+        /// The kernel refused a read of the changes: of the group the person's
+        /// service makes of its own where the home is no home dataset.
+        #[error("the kernel refused a read of the changes")]
+        Exchange(#[source] atomos_syscall_process::Errno),
+    }
 }
 
 impl atomos_error::Sided for Error {

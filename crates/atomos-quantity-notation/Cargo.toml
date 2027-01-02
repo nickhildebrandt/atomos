@@ -15,18 +15,16 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# Why a text is no written size, a library's error (§5d rule 22).
+atomos-error = { workspace = true }
 # The one message type a catalogue names its messages by (§5d rule 28), and
 # the one filler of their placeholders (R9.2).
 atomos-gettext = { workspace = true }
-# Why a text is no written size, a library's error (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The catalogues of the crate's domain, held to the rulebook (R9.4, R9.5)
 # by the desktop's one reader of an app's translations.
 atomos-desktop-testkit = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and glibc's localedef, the oracle's
 # compiler, run within its bound (§5d rule 35).

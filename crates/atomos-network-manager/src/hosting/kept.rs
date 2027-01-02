@@ -67,25 +67,27 @@ pub fn record(over: &InterfaceName, line: &Line) -> Vec<u8> {
     interface::serve_call(over, &Slot::LINE, Some(line)).json()
 }
 
-/// Why a line's record was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// Its memfd could not be read.
-    #[error("its record could not be read")]
-    File(#[source] io::Error),
-    /// It is longer than any call.
-    #[error("its record is longer than any call, {LONGEST_CALL} bytes")]
-    Long,
-    /// It is no Varlink message.
-    #[error("its record is no message")]
-    Message(#[source] atomos_varlink::message::Error),
-    /// It is no call of a line.
-    #[error("its record is no call of a line: {0}")]
-    Call(String),
-    /// Its call names no line -- which the engine interface's reader
-    /// refuses already where the call hands a line's slots.
-    #[error("its record is no call of a line: it names none")]
-    Unlined,
+atomos_error::error! {
+    /// Why a line's record was not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// Its memfd could not be read.
+        #[error("its record could not be read")]
+        File(#[source] io::Error),
+        /// It is longer than any call.
+        #[error("its record is longer than any call, {LONGEST_CALL} bytes")]
+        Long,
+        /// It is no Varlink message.
+        #[error("its record is no message")]
+        Message(#[source] atomos_varlink::message::Error),
+        /// It is no call of a line.
+        #[error("its record is no call of a line: {0}")]
+        Call(String),
+        /// Its call names no line -- which the engine interface's reader
+        /// refuses already where the call hands a line's slots.
+        #[error("its record is no call of a line: it names none")]
+        Unlined,
+    }
 }
 
 /// The line the record in `memfd` holds.

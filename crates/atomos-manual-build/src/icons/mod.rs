@@ -88,124 +88,126 @@ const MOST_UNPACKED: u64 = 512 << 20;
 /// The most one file taken may be: 48.1's largest icon is 44 kB.
 const MOST_FILE: u64 = 4 << 20;
 
-/// Why the pack was not written or a release not taken in.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// A file could not be read or written.
-    #[error("{doing} {path} failed")]
-    File {
-        /// What was being done.
-        doing: &'static str,
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of the record is out of its form.
-    #[error("{THEME}/{RECORD} line {line} is not a release, a file or a link of the release")]
-    Record {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A file of the theme is not the release's.
-    #[error(
-        "{THEME}/{path} is not the release's file: its SHA-256 is not the one {RECORD} records; \
-         take the release in again with `cargo xtask icons update`"
-    )]
-    Digest {
-        /// The file, from the theme's directory.
-        path: String,
-    },
-    /// A file of the theme's directory the record does not name, or a
-    /// file it names that is not there.
-    #[error("{THEME}/{path} {why}")]
-    Unrecorded {
-        /// The file, from the theme's directory.
-        path: String,
-        /// Which.
-        why: &'static str,
-    },
-    /// The tarball could not be fetched.
-    #[error("{url} could not be fetched")]
-    Unfetched {
-        /// Where from.
-        url: String,
-        /// Why.
-        #[source]
-        source: atomos_engine::upstream::Unfetched,
-    },
-    /// The tarball is not the release published.
-    #[error(
-        "{tarball} is not the release: its SHA-256 is {found}, and the digest given is {given}"
-    )]
-    Release {
-        /// The tarball.
-        tarball: String,
-        /// Its SHA-256.
-        found: String,
-        /// The SHA-256 given.
-        given: String,
-    },
-    /// The tarball could not be unpacked.
-    #[error("{tarball} could not be unpacked")]
-    Unpacked {
-        /// The tarball.
-        tarball: String,
-        /// Why.
-        #[source]
-        source: atomos_archive_read::tar::Error,
-    },
-    /// The tarball holds no icon of the theme.
-    #[error("{0} holds no icon of the Adwaita theme")]
-    Empty(String),
-    /// A member of the tarball whose path leaves the directory it is
-    /// written into.
-    #[error("{tarball} holds {path}, whose path leaves the release's directory")]
-    Outside {
-        /// The tarball.
-        tarball: String,
-        /// The member's path.
-        path: String,
-    },
-    /// An SVG holds what this reader does not read.
-    #[error("{path} cannot be drawn as {kind} icon: {why}")]
-    Undrawable {
-        /// The file.
-        path: PathBuf,
-        /// A symbolic or a full-colour.
-        kind: &'static str,
-        /// What of it.
-        why: String,
-    },
-    /// An application's icon the theme holds by its name too, drawn
-    /// otherwise, and not said to be left to the theme.
-    #[error(
-        "{path} is the icon `{name}`, which the theme holds drawn otherwise and GTK finds first: \
-         rename it, or say in LEFT_TO_THE_THEME that the theme's is shown"
-    )]
-    Shadowed {
-        /// The name.
-        name: String,
-        /// The application's file.
-        path: PathBuf,
-    },
-    /// Two applications name one icon each, drawn differently.
-    #[error("{first} and {second} are both the icon `{name}`, drawn differently")]
-    Twice {
-        /// The name.
-        name: String,
-        /// One file.
-        first: PathBuf,
-        /// The other.
-        second: PathBuf,
-    },
-    /// Icons that cannot be drawn, each with why.
-    #[error("{} icon(s) cannot be drawn:\n{}", .0.len(), said(.0))]
-    Refused(Vec<Error>),
-    /// The pack could not be written.
-    #[error("the icon pack could not be written")]
-    Unwritable(#[from] atomos_icon_pack::Unwritable),
+atomos_error::error! {
+    /// Why the pack was not written or a release not taken in.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// A file could not be read or written.
+        #[error("{doing} {path} failed", path = path.display())]
+        File {
+            /// What was being done.
+            doing: &'static str,
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of the record is out of its form.
+        #[error("{THEME}/{RECORD} line {line} is not a release, a file or a link of the release")]
+        Record {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A file of the theme is not the release's.
+        #[error(
+            "{THEME}/{path} is not the release's file: its SHA-256 is not the one {RECORD} records; \
+             take the release in again with `cargo xtask icons update`"
+        )]
+        Digest {
+            /// The file, from the theme's directory.
+            path: String,
+        },
+        /// A file of the theme's directory the record does not name, or a
+        /// file it names that is not there.
+        #[error("{THEME}/{path} {why}")]
+        Unrecorded {
+            /// The file, from the theme's directory.
+            path: String,
+            /// Which.
+            why: &'static str,
+        },
+        /// The tarball could not be fetched.
+        #[error("{url} could not be fetched")]
+        Unfetched {
+            /// Where from.
+            url: String,
+            /// Why.
+            #[source]
+            source: atomos_engine::upstream::Unfetched,
+        },
+        /// The tarball is not the release published.
+        #[error(
+            "{tarball} is not the release: its SHA-256 is {found}, and the digest given is {given}"
+        )]
+        Release {
+            /// The tarball.
+            tarball: String,
+            /// Its SHA-256.
+            found: String,
+            /// The SHA-256 given.
+            given: String,
+        },
+        /// The tarball could not be unpacked.
+        #[error("{tarball} could not be unpacked")]
+        Unpacked {
+            /// The tarball.
+            tarball: String,
+            /// Why.
+            #[source]
+            source: atomos_archive_read::tar::Error,
+        },
+        /// The tarball holds no icon of the theme.
+        #[error("{0} holds no icon of the Adwaita theme")]
+        Empty(String),
+        /// A member of the tarball whose path leaves the directory it is
+        /// written into.
+        #[error("{tarball} holds {path}, whose path leaves the release's directory")]
+        Outside {
+            /// The tarball.
+            tarball: String,
+            /// The member's path.
+            path: String,
+        },
+        /// An SVG holds what this reader does not read.
+        #[error("{path} cannot be drawn as {kind} icon: {why}", path = path.display())]
+        Undrawable {
+            /// The file.
+            path: PathBuf,
+            /// A symbolic or a full-colour.
+            kind: &'static str,
+            /// What of it.
+            why: String,
+        },
+        /// An application's icon the theme holds by its name too, drawn
+        /// otherwise, and not said to be left to the theme.
+        #[error(
+            "{path} is the icon `{name}`, which the theme holds drawn otherwise and GTK finds first: \
+             rename it, or say in LEFT_TO_THE_THEME that the theme's is shown", path = path.display()
+        )]
+        Shadowed {
+            /// The name.
+            name: String,
+            /// The application's file.
+            path: PathBuf,
+        },
+        /// Two applications name one icon each, drawn differently.
+        #[error("{first} and {second} are both the icon `{name}`, drawn differently", first = first.display(), second = second.display())]
+        Twice {
+            /// The name.
+            name: String,
+            /// One file.
+            first: PathBuf,
+            /// The other.
+            second: PathBuf,
+        },
+        /// Icons that cannot be drawn, each with why.
+        #[error("{} icon(s) cannot be drawn:\n{}", .0.len(), said(.0))]
+        Refused(Vec<Error>),
+        /// The pack could not be written.
+        #[error("the icon pack could not be written")]
+        Unwritable(#[from] atomos_icon_pack::Unwritable),
+    }
 }
 
 /// Each of `errors`, said whole, one a line.

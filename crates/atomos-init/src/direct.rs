@@ -43,43 +43,45 @@ use atomos_fat::medium::{Medium, Source};
 use atomos_syscall::fs::{AtFlags, OFlags, StatxFlags};
 use atomos_syscall_process::Errno;
 
-/// Why a file could not be read and written past the page cache.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The kernel refused a call that asks it or tells it something:
-    /// named by what was asked and the call.
-    #[error("{asked}")]
-    Call {
-        /// What was asked, and by which call.
-        asked: &'static str,
-        /// What the kernel said.
-        #[source]
-        source: Errno,
-    },
-    /// A device that could not be opened past the cache.
-    #[error(
-        "cannot read or write {} past the page cache, and nothing has been read or written",
-        at.display()
-    )]
-    Refused {
-        /// The device.
-        at: PathBuf,
-        /// Why.
-        #[source]
-        source: Box<Error>,
-    },
-    /// A device the kernel takes no I/O past its cache on, or says no
-    /// alignment for.
-    #[error(
-        "the kernel takes no I/O past its page cache on {}, or says no alignment for it \
-         (statx, STATX_DIOALIGN; ioctl, BLKSSZGET), and its cache may hold what is no longer \
-         on it: nothing has been read or written",
-        at.display()
-    )]
-    Unaligned {
-        /// The device.
-        at: PathBuf,
-    },
+atomos_error::error! {
+    /// Why a file could not be read and written past the page cache.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The kernel refused a call that asks it or tells it something:
+        /// named by what was asked and the call.
+        #[error("{asked}")]
+        Call {
+            /// What was asked, and by which call.
+            asked: &'static str,
+            /// What the kernel said.
+            #[source]
+            source: Errno,
+        },
+        /// A device that could not be opened past the cache.
+        #[error(
+            "cannot read or write {} past the page cache, and nothing has been read or written",
+            at.display()
+        )]
+        Refused {
+            /// The device.
+            at: PathBuf,
+            /// Why.
+            #[source]
+            source: Box<Error>,
+        },
+        /// A device the kernel takes no I/O past its cache on, or says no
+        /// alignment for.
+        #[error(
+            "the kernel takes no I/O past its page cache on {}, or says no alignment for it \
+             (statx, STATX_DIOALIGN; ioctl, BLKSSZGET), and its cache may hold what is no longer \
+             on it: nothing has been read or written",
+            at.display()
+        )]
+        Unaligned {
+            /// The device.
+            at: PathBuf,
+        },
+    }
 }
 
 /// What makes the kernel's refusal of a call that asked `asked` an

@@ -68,87 +68,89 @@ pub struct Pixels {
     pub rgba: Vec<u8>,
 }
 
-/// Why a picture was not read or not written.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Error {
-    /// Its framing, which [`crate::read`] refused.
-    #[error(transparent)]
-    Framing(#[from] crate::Error),
-    /// No header as its first chunk.
-    #[error("has no header as its first chunk")]
-    First,
-    /// A header PNG does not allow (section 11.2.1), or a picture to write
-    /// that none could say.
-    #[error(transparent)]
-    Header(#[from] crate::Malformed),
-    /// A depth, colour type or interlacing PNG has and not read here.
-    #[error(
-        "is {bit_depth} bits a sample of the colour type {}, interlaced by the method {}: only \
+atomos_error::error! {
+    /// Why a picture was not read or not written.
+    #[derive(Debug, Clone)]
+    pub enum Error {
+        /// Its framing, which [`crate::read`] refused.
+        #[error(transparent)]
+        Framing(#[from] crate::Error),
+        /// No header as its first chunk.
+        #[error("has no header as its first chunk")]
+        First,
+        /// A header PNG does not allow (section 11.2.1), or a picture to write
+        /// that none could say.
+        #[error(transparent)]
+        Header(#[from] crate::Malformed),
+        /// A depth, colour type or interlacing PNG has and not read here.
+        #[error(
+            "is {bit_depth} bits a sample of the colour type {}, interlaced by the method {}: only \
          eight bits of RGB or RGB with opacity, not interlaced, are read",
-        .colour_type.code(),
-        .interlace.code()
-    )]
-    Unread {
-        /// Its bits a sample.
-        bit_depth: u8,
-        /// Its colour type.
-        colour_type: ColourType,
-        /// How its pixels are ordered.
-        interlace: Interlace,
-    },
-    /// A size past its caller's bound.
-    #[error("is {width} by {height} pixels, where a picture is 1 to {largest} each way")]
-    Size {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-        /// The widest and tallest taken.
-        largest: u32,
-    },
-    /// A critical chunk a picture of eight-bit RGB has not.
-    #[error(
-        "has a critical chunk `{}` at byte {at}, which a picture read here has not",
-        .kind.escape_ascii()
-    )]
-    Critical {
-        /// The chunk's type.
-        kind: [u8; 4],
-        /// Where the chunk begins.
-        at: usize,
-    },
-    /// Rows that do not inflate, or inflate past what the header says.
-    #[error("has pixels that do not inflate")]
-    Inflated(#[source] atomos_archive_decoder::Error),
-    /// Rows that inflate short of what the header says.
-    #[error("has {found} bytes of rows once inflated, where its header says {expected}")]
-    Rows {
-        /// The bytes inflated.
-        found: u64,
-        /// The bytes the header says: each row's filter and its pixels.
-        expected: u64,
-    },
-    /// A row's filter that PNG has not.
-    #[error("names the filter {filter} for its row {row}, which PNG has not")]
-    Filter {
-        /// The row, counted from 0.
-        row: u32,
-        /// The filter's byte.
-        filter: u8,
-    },
-    /// Pixels to write fewer or more than the picture's size says.
-    #[error("is {found} bytes of pixels, where {width} by {height} pixels are four bytes each")]
-    Unmatched {
-        /// The bytes given.
-        found: usize,
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-    },
-    /// The rows could not be deflated.
-    #[error("could not be deflated")]
-    Deflated(#[source] Arc<std::io::Error>),
+            colour_type.code(),
+            interlace.code()
+        )]
+        Unread {
+            /// Its bits a sample.
+            bit_depth: u8,
+            /// Its colour type.
+            colour_type: ColourType,
+            /// How its pixels are ordered.
+            interlace: Interlace,
+        },
+        /// A size past its caller's bound.
+        #[error("is {width} by {height} pixels, where a picture is 1 to {largest} each way")]
+        Size {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+            /// The widest and tallest taken.
+            largest: u32,
+        },
+        /// A critical chunk a picture of eight-bit RGB has not.
+        #[error(
+            "has a critical chunk `{}` at byte {at}, which a picture read here has not",
+            kind.escape_ascii()
+        )]
+        Critical {
+            /// The chunk's type.
+            kind: [u8; 4],
+            /// Where the chunk begins.
+            at: usize,
+        },
+        /// Rows that do not inflate, or inflate past what the header says.
+        #[error("has pixels that do not inflate")]
+        Inflated(#[source] atomos_archive_decoder::Error),
+        /// Rows that inflate short of what the header says.
+        #[error("has {found} bytes of rows once inflated, where its header says {expected}")]
+        Rows {
+            /// The bytes inflated.
+            found: u64,
+            /// The bytes the header says: each row's filter and its pixels.
+            expected: u64,
+        },
+        /// A row's filter that PNG has not.
+        #[error("names the filter {filter} for its row {row}, which PNG has not")]
+        Filter {
+            /// The row, counted from 0.
+            row: u32,
+            /// The filter's byte.
+            filter: u8,
+        },
+        /// Pixels to write fewer or more than the picture's size says.
+        #[error("is {found} bytes of pixels, where {width} by {height} pixels are four bytes each")]
+        Unmatched {
+            /// The bytes given.
+            found: usize,
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+        },
+        /// The rows could not be deflated.
+        #[error("could not be deflated")]
+        Deflated(#[source] Arc<std::io::Error>),
+    }
 }
 
 /// The picture of the PNG `png`, at most `largest` pixels each way.

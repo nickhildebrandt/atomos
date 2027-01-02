@@ -21,8 +21,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context as _, Error};
 use atomos_engine::lock::{Changes, DownloadChanges, Lock, Locking, Mode};
+use atomos_error::{Context as _, Error};
 use atomos_modulekit::download::Pin;
 use atomos_output::{Output, Route, Summary};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
@@ -321,7 +321,7 @@ fn kept_by(
         let now = parsed(path, taking.whose, read.as_deref())?.unwrap_or_default();
         let left = left.clone().settled(&now);
         let updated = met(&taking.lock, image, &left, &now).map_err(|twice| match twice {
-            Twice::State(why) => anyhow::anyhow!(
+            Twice::State(why) => Error::message(format!(
                 "the lock list {} names another state of Debian's archive than {image} was \
                  built from, {why}: `atomos lock update`, or another command, building a \
                  machine of this project at the same time, that heard the archive after it had \
@@ -329,13 +329,13 @@ fn kept_by(
                  to it, and its image is not put in place: build again, and every machine is \
                  built from the state it names",
                 path.display()
-            ),
-            Twice::Pinned(why) => anyhow::anyhow!(
+            )),
+            Twice::Pinned(why) => Error::message(format!(
                 "the lock list {} was written by another command while this build ran, which \
                  pinned {why} -- so nothing of this build's was written to it, and its image is \
                  not put in place: build again, which takes the list as it is now",
                 path.display()
-            ),
+            )),
         })?;
         let changes = now.changes(&updated);
         if changes.is_empty() {
@@ -349,11 +349,11 @@ fn kept_by(
             }
         }
     }
-    anyhow::bail!(
+    Err(Error::message(format!(
         "the lock list {} was written by other commands {MEETINGS} times while this build tried \
          to write it, and nothing of this build's was written to it: build again once they end",
         path.display()
-    )
+    )))
 }
 
 /// What a build met in the lock list that it pinned too, at another value:
@@ -1872,7 +1872,9 @@ mod tests {
             BTreeSet::from(["machine1".to_owned(), "machine2".to_owned()])
         );
         let failed = raised(&places, |_, _| {
-            anyhow::bail!("the archive could not be asked")
+            Err(atomos_error::Error::message(
+                "the archive could not be asked",
+            ))
         });
         assert_eq!(
             failed.map_err(|error| error.to_string()),

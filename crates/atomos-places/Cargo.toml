@@ -32,6 +32,7 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-clocks"
 version = "51.0"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The desktop's one matching: a place's names and the text searched for
 # are folded alike -- case, accents and compatibility forms aside -- and
 # ranked by one score (decision 0205).
@@ -40,11 +41,8 @@ atomos-matching = { workspace = true }
 # dates and zones the sun's elevation and a day's sunrise and sunset are
 # computed in (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7);
 # and whether the run compares with its golden files or blesses them, the

@@ -225,27 +225,29 @@ impl Value {
     }
 }
 
-/// Why a value is not one of a kind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// It is of another type.
-    #[error("a value of another type")]
-    Type,
-    /// It is outside the kind's range.
-    #[error("a value outside its range")]
-    Range,
-    /// A text is longer than the kind admits.
-    #[error("a text longer than its bound")]
-    Length,
-    /// A list holds more items than the kind admits.
-    #[error("a list longer than its bound")]
-    Items,
-    /// A word that is none of the choices.
-    #[error("a word that is none of its choices")]
-    Choice,
-    /// A record of other fields than the kind's.
-    #[error("a record of other fields")]
-    Fields,
+atomos_error::error! {
+    /// Why a value is not one of a kind.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// It is of another type.
+        #[error("a value of another type")]
+        Type,
+        /// It is outside the kind's range.
+        #[error("a value outside its range")]
+        Range,
+        /// A text is longer than the kind admits.
+        #[error("a text longer than its bound")]
+        Length,
+        /// A list holds more items than the kind admits.
+        #[error("a list longer than its bound")]
+        Items,
+        /// A word that is none of the choices.
+        #[error("a word that is none of its choices")]
+        Choice,
+        /// A record of other fields than the kind's.
+        #[error("a record of other fields")]
+        Fields,
+    }
 }
 
 /// Why `value` is no value of `kind`, none where it is one.

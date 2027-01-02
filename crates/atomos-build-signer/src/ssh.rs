@@ -75,56 +75,58 @@ impl Pair {
     }
 }
 
-/// Why a pair was not answered.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Something kept where the pair would be is not a private key.
-    ///
-    /// Never replaced and never worked around: it is the operator's file, it
-    /// is where the key for this name would be, and a signer that quietly
-    /// made a second one would leave them with a machine their key does not
-    /// open.
-    #[error(
-        "{name:?} is where this build would keep a key and is not one: {why}. \
+atomos_error::error! {
+    /// Why a pair was not answered.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Something kept where the pair would be is not a private key.
+        ///
+        /// Never replaced and never worked around: it is the operator's file, it
+        /// is where the key for this name would be, and a signer that quietly
+        /// made a second one would leave them with a machine their key does not
+        /// open.
+        #[error(
+            "{name:?} is where this build would keep a key and is not one: {why}. \
          Move it aside and build again to have a new pair made, or put the right \
          key back -- nothing here will overwrite it"
-    )]
-    NotAKey {
-        /// The name, which is also the file.
-        name: String,
-        /// What the parser said.
-        why: String,
-    },
-    /// The machine could not do something a pair cannot be made without.
-    #[error("{what} failed: {errno}")]
-    Unusable {
-        /// What was being done.
-        what: &'static str,
-        /// What the system or the library said.
-        errno: String,
-    },
-    /// A name no pair of an account's is kept as: `ssh-` and an account's
-    /// name, one name of a directory's and no path.
-    #[error(
-        "{0:?} is not the name of an account's SSH key pair: `ssh-` and the account's name, of \
+        )]
+        NotAKey {
+            /// The name, which is also the file.
+            name: String,
+            /// What the parser said.
+            why: String,
+        },
+        /// The machine could not do something a pair cannot be made without.
+        #[error("{what} failed: {errno}")]
+        Unusable {
+            /// What was being done.
+            what: &'static str,
+            /// What the system or the library said.
+            errno: String,
+        },
+        /// A name no pair of an account's is kept as: `ssh-` and an account's
+        /// name, one name of a directory's and no path.
+        #[error(
+            "{0:?} is not the name of an account's SSH key pair: `ssh-` and the account's name, of \
          letters, digits, `_`, `-` and `.`, not beginning with `.` or `-`"
-    )]
-    Name(String),
-    /// Its keeper could not read or keep it, saying why.
-    #[error("{why}")]
-    Keeping {
-        /// What the keeper said.
-        why: String,
-    },
-    /// A key of a kind the register makes of another algorithm than an
-    /// OpenSSH Ed25519 key.
-    #[error("{kind} is not made as {asked}: the register makes its keys of another algorithm")]
-    Unkinded {
-        /// The kind.
-        kind: KeyKind,
-        /// What was asked for.
-        asked: &'static str,
-    },
+        )]
+        Name(String),
+        /// Its keeper could not read or keep it, saying why.
+        #[error("{why}")]
+        Keeping {
+            /// What the keeper said.
+            why: String,
+        },
+        /// A key of a kind the register makes of another algorithm than an
+        /// OpenSSH Ed25519 key.
+        #[error("{kind} is not made as {asked}: the register makes its keys of another algorithm")]
+        Unkinded {
+            /// The kind.
+            kind: KeyKind,
+            /// What was asked for.
+            asked: &'static str,
+        },
+    }
 }
 
 /// Where the signer keeps the private halves of the pairs it makes: what it

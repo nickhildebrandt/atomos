@@ -122,27 +122,29 @@ pub struct Thumbnail {
     pub pixels: Vec<u8>,
 }
 
-/// A thumbnail that could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The size asked for is outside 1 to [`MAXIMUM_SIZE`].
-    #[error("a thumbnail of {size} pixels was asked for; its longest side is 1 to 1024")]
-    Size {
-        /// The size.
-        size: u32,
-    },
-    /// The decode helper made no frame: the picture could not be handed to
-    /// it, it refused the picture, or it failed and was ended.
-    #[error(transparent)]
-    Helper(#[from] client::Error),
-    /// The thumbnail's asker had gone ([`Stop::stop`]): no helper was
-    /// started for it.
-    #[error("the thumbnail's asker had gone: no decode helper was started")]
-    Stopped,
-    /// The helper could not be noted to be ended with its asker: no
-    /// descriptor was left to name it by.
-    #[error("the decode helper could not be noted to be ended with its asker")]
-    Noted(#[source] io::Error),
+atomos_error::error! {
+    /// A thumbnail that could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The size asked for is outside 1 to [`MAXIMUM_SIZE`].
+        #[error("a thumbnail of {size} pixels was asked for; its longest side is 1 to 1024")]
+        Size {
+            /// The size.
+            size: u32,
+        },
+        /// The decode helper made no frame: the picture could not be handed to
+        /// it, it refused the picture, or it failed and was ended.
+        #[error(transparent)]
+        Helper(#[from] client::Error),
+        /// The thumbnail's asker had gone ([`Stop::stop`]): no helper was
+        /// started for it.
+        #[error("the thumbnail's asker had gone: no decode helper was started")]
+        Stopped,
+        /// The helper could not be noted to be ended with its asker: no
+        /// descriptor was left to name it by.
+        #[error("the decode helper could not be noted to be ended with its asker")]
+        Noted(#[source] io::Error),
+    }
 }
 
 /// What ends the thumbnails being made for one asker -- a window -- as the

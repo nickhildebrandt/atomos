@@ -1430,18 +1430,20 @@ fn sheet_of(path: &str, printed: &Printed) -> Option<(administrator::Sheet, Sign
     ))
 }
 
-/// Why a print of the emergency sheet is not taken.
-#[derive(Debug, thiserror::Error)]
-enum Untaken {
-    /// Its record or its signature does not read.
-    #[error("its record does not read")]
-    Unread,
-    /// Who printed it is no administrator of the list who holds `full`.
-    #[error(transparent)]
-    Printer(Error),
-    /// Their key did not sign it as it stands.
-    #[error(transparent)]
-    Unsigned(administrator::Error),
+atomos_error::error! {
+    /// Why a print of the emergency sheet is not taken.
+    #[derive(Debug)]
+    enum Untaken {
+        /// Its record or its signature does not read.
+        #[error("its record does not read")]
+        Unread,
+        /// Who printed it is no administrator of the list who holds `full`.
+        #[error(transparent)]
+        Printer(Error),
+        /// Their key did not sign it as it stands.
+        #[error(transparent)]
+        Unsigned(administrator::Error),
+    }
 }
 
 /// The print `print` of the emergency sheet as the record its signature

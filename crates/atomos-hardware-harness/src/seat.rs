@@ -101,15 +101,17 @@ impl Input {
     }
 }
 
-/// Why a person's input was not counted.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `/proc/interrupts` could not be read.
-    #[error(transparent)]
-    Machine(#[from] machine::Error),
-    /// It was read and does not read as the kernel writes it.
-    #[error("/proc/interrupts does not read")]
-    Unread(#[from] interrupts::Error),
+atomos_error::error! {
+    /// Why a person's input was not counted.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `/proc/interrupts` could not be read.
+        #[error(transparent)]
+        Machine(#[from] machine::Error),
+        /// It was read and does not read as the kernel writes it.
+        #[error("/proc/interrupts does not read")]
+        Unread(#[from] interrupts::Error),
+    }
 }
 
 /// The names the interrupt lines of `machine`'s HID devices on I2C carry:

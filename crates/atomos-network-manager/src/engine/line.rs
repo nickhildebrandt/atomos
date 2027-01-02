@@ -63,12 +63,14 @@ pub enum Out {
     Told(Fact),
 }
 
-/// Why a line cannot go on.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The kernel gave no randomness: nothing the step decided is sent.
-    #[error("the kernel gave no randomness")]
-    Randomness(#[source] Errno),
+atomos_error::error! {
+    /// Why a line cannot go on.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The kernel gave no randomness: nothing the step decided is sent.
+        #[error("the kernel gave no randomness")]
+        Randomness(#[source] Errno),
+    }
 }
 
 /// One PPPoE line of a link: its client, its session's frames, its timers.

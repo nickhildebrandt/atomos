@@ -74,27 +74,29 @@ const DIRTY: &str = "-dirty";
 /// How many hexadecimal digits name a commit: SHA-1's forty.
 const DIGITS: usize = 40;
 
-/// What a revision stated is not.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A commit without its date, or a date without its commit.
-    #[error("{COMMIT} and {DATE} state a revision together: one is set without the other")]
-    Half,
-    /// No commit's name.
-    #[error(
-        "{0:?} is no commit's name: forty hexadecimal digits in lower case, and `-dirty` after \
-         them where the tree was not the commit"
-    )]
-    Commit(String),
-    /// No date.
-    #[error("{0:?} is no date: YYYY-MM-DD, four digits, a hyphen, two, a hyphen, two")]
-    Date(String),
-    /// No toolchain.
-    #[error(
-        "{0:?} is no toolchain: a stable Rust release, `1.101.0`, a space, and the compiler's \
-         commit, forty hexadecimal digits in lower case, as `rustc -vV` says them"
-    )]
-    Toolchain(String),
+atomos_error::error! {
+    /// What a revision stated is not.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// A commit without its date, or a date without its commit.
+        #[error("{COMMIT} and {DATE} state a revision together: one is set without the other")]
+        Half,
+        /// No commit's name.
+        #[error(
+            "{0:?} is no commit's name: forty hexadecimal digits in lower case, and `-dirty` after \
+             them where the tree was not the commit"
+        )]
+        Commit(String),
+        /// No date.
+        #[error("{0:?} is no date: YYYY-MM-DD, four digits, a hyphen, two, a hyphen, two")]
+        Date(String),
+        /// No toolchain.
+        #[error(
+            "{0:?} is no toolchain: a stable Rust release, `1.101.0`, a space, and the compiler's \
+             commit, forty hexadecimal digits in lower case, as `rustc -vV` says them"
+        )]
+        Toolchain(String),
+    }
 }
 
 /// A commit as a build states it: its name, and whether the tree built was

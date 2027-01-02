@@ -56,20 +56,22 @@ impl Identity {
     }
 }
 
-/// Why a connection has no identity: it is refused, alone.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unidentified {
-    /// The kernel named no process at the other end: it ended before the
-    /// connection was accepted.
-    #[error("its process ended before the bus could name it")]
-    Unnamed,
-    /// `atomos-peer` refused to place the process, with what it said: the
-    /// process ended while it was judged, or its group did not read.
-    #[error("its process could not be placed: {0}")]
-    Refused(String),
-    /// No verdict came within [`crate::program::IDENTIFICATION`].
-    #[error("no verdict on who it is came in time")]
-    Late,
+atomos_error::error! {
+    /// Why a connection has no identity: it is refused, alone.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unidentified {
+        /// The kernel named no process at the other end: it ended before the
+        /// connection was accepted.
+        #[error("its process ended before the bus could name it")]
+        Unnamed,
+        /// `atomos-peer` refused to place the process, with what it said: the
+        /// process ended while it was judged, or its group did not read.
+        #[error("its process could not be placed: {0}")]
+        Refused(String),
+        /// No verdict came within [`crate::program::IDENTIFICATION`].
+        #[error("no verdict on who it is came in time")]
+        Late,
+    }
 }
 
 /// The process of `credentials` judged, its files read under `processes`

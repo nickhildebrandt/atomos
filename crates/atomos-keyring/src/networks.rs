@@ -287,18 +287,20 @@ pub enum Request {
     Secret(InterfaceName),
 }
 
-/// Why a message is no call the interface answers.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// It is no Varlink message.
-    #[error("the message could not be read")]
-    Message(#[source] message::Error),
-    /// It is a reply, where calls are answered.
-    #[error("a reply came where calls are answered")]
-    Reply,
-    /// It is a call the interface refuses, with the protocol's error.
-    #[error("the call is refused: {}", .0.word())]
-    Refused(Failure),
+atomos_error::error! {
+    /// Why a message is no call the interface answers.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// It is no Varlink message.
+        #[error("the message could not be read")]
+        Message(#[source] message::Error),
+        /// It is a reply, where calls are answered.
+        #[error("a reply came where calls are answered")]
+        Reply,
+        /// It is a call the interface refuses, with the protocol's error.
+        #[error("the call is refused: {}", .0.word())]
+        Refused(Failure),
+    }
 }
 
 /// One message, without its NUL, read into the request it is: the one
@@ -353,65 +355,67 @@ pub fn called(call: &Call) -> Result<Request, Failure> {
         .ok_or_else(|| Failure::InvalidParameter("network".to_owned()))
 }
 
-/// Why a request was given no secret.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// Who asked was refused before anything else was asked of it: not
-    /// named, or gone, or its group not read.
-    #[error(transparent)]
-    Untold(#[from] atomos_peer::Refusal),
-    /// Asked from another unit than the Network Manager's.
-    #[error(
-        "process {pid} asked for a network's secret, and is in {}, not {asker}",
-        within.as_deref().unwrap_or("no unit of the system's manager")
-    )]
-    Stranger {
-        /// The process, as numbered while it was judged.
-        pid: u32,
-        /// The unit it is in.
-        within: Option<String>,
-        /// The unit answered.
-        asker: String,
-    },
-    /// The call did not come, or the answer was not taken, within
-    /// [`PATIENCE`], or the connection failed.
-    #[error("the Network Manager's call could not be read or answered")]
-    Unexchanged(#[source] atomos_varlink::connection::Error),
-    /// The connection ended before its call came whole.
-    #[error("the Network Manager ended its connection before it asked")]
-    Unasked,
-    /// The call is none the interface answers.
-    #[error("the Network Manager's call is refused: {}", .0.word())]
-    Unanswerable(Failure),
-    /// The plan names no secret for the network.
-    #[error("the network plan names no secret for {network}")]
-    NoSecret {
-        /// The network asked for.
-        network: InterfaceName,
-    },
-    /// The vault is shut at this start.
-    #[error("the secret of {network} was asked for, and {cause}")]
-    Shut {
-        /// The network asked for.
-        network: InterfaceName,
-        /// Why the vault is shut.
-        cause: Cause,
-    },
-    /// Its entry cannot be had.
-    #[error("the {kind} of {network} cannot be had: {}", atomos_error::said(why))]
-    Unheld {
-        /// The network asked for.
-        network: InterfaceName,
-        /// What its secret is: [`Secret::word`].
-        kind: &'static str,
-        /// Why.
-        why: Beside,
-    },
-    /// Its memory file could not be made: not answered -- the connection
-    /// closed, which the Network Manager takes as an ask that failed, and
-    /// asks again after its wait.
-    #[error("a network's secret could not be put in a memory file")]
-    Unsealed(#[from] atomos_syscall::fs::Unsealed),
+atomos_error::error! {
+    /// Why a request was given no secret.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// Who asked was refused before anything else was asked of it: not
+        /// named, or gone, or its group not read.
+        #[error(transparent)]
+        Untold(#[from] atomos_peer::Refusal),
+        /// Asked from another unit than the Network Manager's.
+        #[error(
+            "process {pid} asked for a network's secret, and is in {}, not {asker}",
+            within.as_deref().unwrap_or("no unit of the system's manager")
+        )]
+        Stranger {
+            /// The process, as numbered while it was judged.
+            pid: u32,
+            /// The unit it is in.
+            within: Option<String>,
+            /// The unit answered.
+            asker: String,
+        },
+        /// The call did not come, or the answer was not taken, within
+        /// [`PATIENCE`], or the connection failed.
+        #[error("the Network Manager's call could not be read or answered")]
+        Unexchanged(#[source] atomos_varlink::connection::Error),
+        /// The connection ended before its call came whole.
+        #[error("the Network Manager ended its connection before it asked")]
+        Unasked,
+        /// The call is none the interface answers.
+        #[error("the Network Manager's call is refused: {}", .0.word())]
+        Unanswerable(Failure),
+        /// The plan names no secret for the network.
+        #[error("the network plan names no secret for {network}")]
+        NoSecret {
+            /// The network asked for.
+            network: InterfaceName,
+        },
+        /// The vault is shut at this start.
+        #[error("the secret of {network} was asked for, and {cause}")]
+        Shut {
+            /// The network asked for.
+            network: InterfaceName,
+            /// Why the vault is shut.
+            cause: Cause,
+        },
+        /// Its entry cannot be had.
+        #[error("the {kind} of {network} cannot be had: {}", atomos_error::said(why))]
+        Unheld {
+            /// The network asked for.
+            network: InterfaceName,
+            /// What its secret is: [`Secret::word`].
+            kind: &'static str,
+            /// Why.
+            why: Beside,
+        },
+        /// Its memory file could not be made: not answered -- the connection
+        /// closed, which the Network Manager takes as an ask that failed, and
+        /// asks again after its wait.
+        #[error("a network's secret could not be put in a memory file")]
+        Unsealed(#[from] atomos_syscall::fs::Unsealed),
+    }
 }
 
 impl Refusal {

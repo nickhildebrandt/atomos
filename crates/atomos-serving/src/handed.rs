@@ -13,16 +13,18 @@ use std::os::unix::net::UnixListener;
 use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
 use atomos_syscall_process::Errno;
 
-/// Why what systemd handed the service is not its socket.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Handed {
-    /// The kernel could not say what it is: `ENOTSOCK` for a descriptor of
-    /// no socket, `EBADF` for none open.
-    #[error("what it is could not be asked")]
-    Asked(#[source] Errno),
-    /// A socket, but no Unix stream socket that listens.
-    #[error("it is no Unix stream socket that listens")]
-    Other,
+atomos_error::error! {
+    /// Why what systemd handed the service is not its socket.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Handed {
+        /// The kernel could not say what it is: `ENOTSOCK` for a descriptor of
+        /// no socket, `EBADF` for none open.
+        #[error("what it is could not be asked")]
+        Asked(#[source] Errno),
+        /// A socket, but no Unix stream socket that listens.
+        #[error("it is no Unix stream socket that listens")]
+        Other,
+    }
 }
 
 /// `socket`, what systemd handed the service, taken as its listening

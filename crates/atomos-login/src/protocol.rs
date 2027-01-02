@@ -81,16 +81,18 @@ pub struct Call {
     pub oneway: bool,
 }
 
-/// What a frame was, where it was no call the daemon takes.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// Not a Varlink call at all -- not JSON, not an object, no method's
-    /// name, a field Varlink does not define: the connection is ended.
-    #[error("not a Varlink call")]
-    Malformed,
-    /// A call the daemon answers with Varlink's error, and goes on.
-    #[error("a call refused: {0}")]
-    Refused(Failure),
+atomos_error::error! {
+    /// What a frame was, where it was no call the daemon takes.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// Not a Varlink call at all -- not JSON, not an object, no method's
+        /// name, a field Varlink does not define: the connection is ended.
+        #[error("not a Varlink call")]
+        Malformed,
+        /// A call the daemon answers with Varlink's error, and goes on.
+        #[error("a call refused: {0}")]
+        Refused(Failure),
+    }
 }
 
 /// The parameters of one call, taken one by one: each read once, by its
@@ -262,42 +264,44 @@ pub struct Step {
     pub prompt: Option<Prompt>,
 }
 
-/// An error of the interface's a call is answered with.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// `NotPermitted`.
-    #[error("the caller may not ask this")]
-    NotPermitted,
-    /// `NoSuchPerson`.
-    #[error("no person of this machine has the account {account:?}")]
-    NoSuchPerson {
-        /// The account named.
-        account: String,
-    },
-    /// `AuthenticationFailed`.
-    #[error("the authentication failed")]
-    AuthenticationFailed {
-        /// What PAM's modules said.
-        notes: Vec<Note>,
-    },
-    /// `LockedOut`.
-    #[error("too many failed attempts; the next is taken in {seconds} s")]
-    LockedOut {
-        /// How long until the next attempt is taken.
-        seconds: u64,
-    },
-    /// `Unavailable`.
-    #[error("what the authentication needs could not be reached")]
-    Unavailable,
-    /// `NotAuthenticating`.
-    #[error("no authentication is under way")]
-    NotAuthenticating,
-    /// `NotAuthenticated`.
-    #[error("the person is not authenticated")]
-    NotAuthenticated,
-    /// `SessionFailed`.
-    #[error("systemd did not take the session's start")]
-    SessionFailed,
+atomos_error::error! {
+    /// An error of the interface's a call is answered with.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// `NotPermitted`.
+        #[error("the caller may not ask this")]
+        NotPermitted,
+        /// `NoSuchPerson`.
+        #[error("no person of this machine has the account {account:?}")]
+        NoSuchPerson {
+            /// The account named.
+            account: String,
+        },
+        /// `AuthenticationFailed`.
+        #[error("the authentication failed")]
+        AuthenticationFailed {
+            /// What PAM's modules said.
+            notes: Vec<Note>,
+        },
+        /// `LockedOut`.
+        #[error("too many failed attempts; the next is taken in {seconds} s")]
+        LockedOut {
+            /// How long until the next attempt is taken.
+            seconds: u64,
+        },
+        /// `Unavailable`.
+        #[error("what the authentication needs could not be reached")]
+        Unavailable,
+        /// `NotAuthenticating`.
+        #[error("no authentication is under way")]
+        NotAuthenticating,
+        /// `NotAuthenticated`.
+        #[error("the person is not authenticated")]
+        NotAuthenticated,
+        /// `SessionFailed`.
+        #[error("systemd did not take the session's start")]
+        SessionFailed,
+    }
 }
 
 /// The parameters of one field, `name`.

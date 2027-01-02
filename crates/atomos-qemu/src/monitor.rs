@@ -21,101 +21,103 @@ use std::time::{Duration, Instant};
 
 use crate::machine::Node;
 
-/// Why QEMU could not be asked, or did not do what it was asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket did not open in time.
-    #[error("QMP at {}: {why}", socket.display())]
-    Unconnected {
-        /// The socket.
-        socket: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The connection could not be set up or written to.
-    #[error("QMP: {why}")]
-    Unusable {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// QEMU did not greet.
-    #[error("QMP's greeting: {why}")]
-    Ungreeted {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The answer to a command could not be read.
-    #[error("QMP, answering {command}: {why}")]
-    Unanswered {
-        /// The command.
-        command: String,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// QEMU closed the connection before it answered.
-    #[error("QMP closed before answering {command}")]
-    Closed {
-        /// The command.
-        command: String,
-    },
-    /// QEMU refused the command.
-    #[error("QMP refused {command}: {answer}")]
-    Refused {
-        /// The command.
-        command: String,
-        /// Its answer, on one line.
-        answer: String,
-    },
-    /// An event waited for did not come: the time was over, or the
-    /// connection could not be read.
-    #[error("QMP, waiting for {event}: {why}")]
-    Unheard {
-        /// The event.
-        event: String,
-        /// What the system said: `WouldBlock` or `TimedOut` for the time
-        /// over.
-        why: std::io::Error,
-    },
-    /// QEMU closed the connection before the event came: the machine ended.
-    #[error("QMP closed before {event} came")]
-    Ended {
-        /// The event.
-        event: String,
-    },
-    /// A network that is no name, which would be read as more JSON.
-    #[error("{netdev:?} is not a network QEMU names")]
-    Unnamed {
-        /// What was given.
-        netdev: String,
-    },
-    /// A share of failing writes that is none the failing disk makes:
-    /// one in fewer than two, which is every write ([`Failing::Every`]) or
-    /// none, or one in more than [`SHARE_LEAST`] allows.
-    #[error(
-        "one write in {one_in} is no share of a disk's writes; one in 2 to {} is",
-        SHARE_LEAST
-    )]
-    Share {
-        /// What was given.
-        one_in: u16,
-    },
-    /// Failing places that are none the failing disk makes: no sector, more
-    /// than [`SECTORS_MOST`], sectors no distance apart, or a last sector
-    /// past [`SECTOR_LAST`].
-    #[error(
-        "{count} sectors {apart} apart from sector {first} are no failing places of a disk; \
-         1 to {} sectors, 1 or more apart, the last at most sector {} are",
-        SECTORS_MOST,
-        SECTOR_LAST
-    )]
-    Sectors {
-        /// The first sector given.
-        first: u64,
-        /// The distance given.
-        apart: u64,
-        /// How many were given.
-        count: u16,
-    },
+atomos_error::error! {
+    /// Why QEMU could not be asked, or did not do what it was asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket did not open in time.
+        #[error("QMP at {}: {why}", socket.display())]
+        Unconnected {
+            /// The socket.
+            socket: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The connection could not be set up or written to.
+        #[error("QMP: {why}")]
+        Unusable {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// QEMU did not greet.
+        #[error("QMP's greeting: {why}")]
+        Ungreeted {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The answer to a command could not be read.
+        #[error("QMP, answering {command}: {why}")]
+        Unanswered {
+            /// The command.
+            command: String,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// QEMU closed the connection before it answered.
+        #[error("QMP closed before answering {command}")]
+        Closed {
+            /// The command.
+            command: String,
+        },
+        /// QEMU refused the command.
+        #[error("QMP refused {command}: {answer}")]
+        Refused {
+            /// The command.
+            command: String,
+            /// Its answer, on one line.
+            answer: String,
+        },
+        /// An event waited for did not come: the time was over, or the
+        /// connection could not be read.
+        #[error("QMP, waiting for {event}: {why}")]
+        Unheard {
+            /// The event.
+            event: String,
+            /// What the system said: `WouldBlock` or `TimedOut` for the time
+            /// over.
+            why: std::io::Error,
+        },
+        /// QEMU closed the connection before the event came: the machine ended.
+        #[error("QMP closed before {event} came")]
+        Ended {
+            /// The event.
+            event: String,
+        },
+        /// A network that is no name, which would be read as more JSON.
+        #[error("{netdev:?} is not a network QEMU names")]
+        Unnamed {
+            /// What was given.
+            netdev: String,
+        },
+        /// A share of failing writes that is none the failing disk makes:
+        /// one in fewer than two, which is every write ([`Failing::Every`]) or
+        /// none, or one in more than [`SHARE_LEAST`] allows.
+        #[error(
+            "one write in {one_in} is no share of a disk's writes; one in 2 to {} is",
+            SHARE_LEAST
+        )]
+        Share {
+            /// What was given.
+            one_in: u16,
+        },
+        /// Failing places that are none the failing disk makes: no sector, more
+        /// than [`SECTORS_MOST`], sectors no distance apart, or a last sector
+        /// past [`SECTOR_LAST`].
+        #[error(
+            "{count} sectors {apart} apart from sector {first} are no failing places of a disk; \
+             1 to {} sectors, 1 or more apart, the last at most sector {} are",
+            SECTORS_MOST,
+            SECTOR_LAST
+        )]
+        Sectors {
+            /// The first sector given.
+            first: u64,
+            /// The distance given.
+            apart: u64,
+            /// How many were given.
+            count: u16,
+        },
+    }
 }
 
 /// Which writes of a disk fail, as a disk failing in its hardware fails

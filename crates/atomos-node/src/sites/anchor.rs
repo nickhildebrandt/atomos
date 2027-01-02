@@ -50,37 +50,39 @@ pub const RECORD: &str = "anchored";
 /// feed.
 const LONGEST: u64 = 21;
 
-/// Why the member does not start.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// Its state is behind its counter.
-    #[error(
-        "the member's state is behind its TPM counter (it records {anchored}, the counter reads \
-         {reading}): put back, cut, or its data lost -- it never votes again until it is \
-         readmitted as a new member ({behind})"
-    )]
-    Behind {
-        /// The count its state records, or none.
-        anchored: String,
-        /// The counter as read.
-        reading: String,
-        /// The protocol's refusal.
-        behind: Behind,
-    },
-    /// The record is no count.
-    #[error("{path}: no count of the member's anchor ({why})")]
-    Record {
-        /// Its path.
-        path: String,
-        /// Why.
-        why: String,
-    },
-    /// The counter is at the most a TPM counts.
-    #[error("the member's counter is at the most a TPM counts: no start counts past it")]
-    Exhausted,
-    /// The TPM refused, or was not read.
-    #[error("the member's anchor in the TPM was not read or not counted")]
-    Tpm(#[source] Unanchored),
+atomos_error::error! {
+    /// Why the member does not start.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// Its state is behind its counter.
+        #[error(
+            "the member's state is behind its TPM counter (it records {anchored}, the counter reads \
+             {reading}): put back, cut, or its data lost -- it never votes again until it is \
+             readmitted as a new member ({behind})"
+        )]
+        Behind {
+            /// The count its state records, or none.
+            anchored: String,
+            /// The counter as read.
+            reading: String,
+            /// The protocol's refusal.
+            behind: Behind,
+        },
+        /// The record is no count.
+        #[error("{path}: no count of the member's anchor ({why})")]
+        Record {
+            /// Its path.
+            path: String,
+            /// Why.
+            why: String,
+        },
+        /// The counter is at the most a TPM counts.
+        #[error("the member's counter is at the most a TPM counts: no start counts past it")]
+        Exhausted,
+        /// The TPM refused, or was not read.
+        #[error("the member's anchor in the TPM was not read or not counted")]
+        Tpm(#[source] Unanchored),
+    }
 }
 
 /// The count the record in `state` holds, none where it is not there.

@@ -11,7 +11,7 @@
 use std::fs::File;
 use std::path::Path;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_fat::medium::Medium;
 use atomos_init::direct::{self, Alignment, Direct};
 use atomos_installer::admission::{Disk, EspExclusive, Found};
@@ -112,14 +112,14 @@ pub(super) fn esp_known(
             continue;
         };
         if start < last && first < start + size {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "the kernel knows a partition, {}, from {} on, where the slots go on {}, which \
                  the table no longer holds, and nothing has been written: let it read the table \
                  again -- start the machine again -- first",
                 entry.file_name().display(),
                 Stored(start).exactly(&Notation::ENGLISH),
                 at.display()
-            );
+            )));
         }
         if start == plan.bytes(plan.esp.0)
             && let Ok(dev) = std::fs::read_to_string(entry.path().join("dev"))

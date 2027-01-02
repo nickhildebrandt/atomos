@@ -65,98 +65,100 @@ pub struct Written {
     pub written: Vec<String>,
 }
 
-/// Why a version could not be checked out.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An object of a version could not be read.
-    #[error("a version could not be read")]
-    Object(#[source] object::Error),
-    /// A tree of a version is not in a tree's one encoding.
-    #[error("the tree {name} could not be read")]
-    Tree {
-        /// The tree's name.
-        name: Digest,
-        /// Why.
-        #[source]
-        why: tree::Error,
-    },
-    /// A path of the working directory could not be read.
-    #[error("the working directory could not be read")]
-    Working(#[source] sources::Error),
-    /// A directory of the working directory could not be listed.
-    #[error("{path} could not be listed")]
-    Listing {
-        /// The directory, in the working directory.
-        path: String,
-        /// Why.
-        #[source]
-        why: io::Error,
-    },
-    /// A path of the working directory could not be written or taken away.
-    #[error("{path} could not be written")]
-    Write {
-        /// The path, in the working directory.
-        path: String,
-        /// Why.
-        #[source]
-        why: io::Error,
-    },
-    /// A version naming a place beside the project's file no version holds.
-    #[error("the version names {path}, which no version holds: nothing was written")]
-    Withheld {
-        /// The place.
-        path: String,
-    },
-    /// A version naming a path of a Git repository, which no version holds.
-    #[error(
-        "the version names {path}, in a Git repository, which no version holds: nothing was written"
-    )]
-    Git {
-        /// The path.
-        path: String,
-    },
-    /// A version naming a link that leads out of the project.
-    #[error(
-        "the version names {path}, a link to {target:?}, which leads out of the project: nothing \
-         was written"
-    )]
-    LeadsOut {
-        /// The link.
-        path: String,
-        /// Where it leads.
-        target: String,
-    },
-    /// A version naming a link whose target is not UTF-8.
-    #[error("the version names {path}, a link whose target is not UTF-8: nothing was written")]
-    Target {
-        /// The link.
-        path: String,
-    },
-    /// Versions naming more paths than a checkout plans.
-    #[error("the versions name more than {most} paths: nothing was written")]
-    Many {
-        /// The bound, [`MOST_PATHS`].
-        most: usize,
-    },
-    /// A version naming a path deeper than a checkout descends.
-    #[error(
-        "the version names {path}, below more than {MOST_DEPTH} directories: nothing was written"
-    )]
-    Deep {
-        /// The path.
-        path: String,
-    },
-    /// Paths a person changed since the version the directory was taken
-    /// from, which the checkout would overwrite or take away.
-    #[error(
-        "the working directory differs from both the version and the one it was taken from at {}: \
-         nothing was written",
-        paths.join(", ")
-    )]
-    Differs {
-        /// The paths, in the working directory.
-        paths: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why a version could not be checked out.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An object of a version could not be read.
+        #[error("a version could not be read")]
+        Object(#[source] object::Error),
+        /// A tree of a version is not in a tree's one encoding.
+        #[error("the tree {name} could not be read")]
+        Tree {
+            /// The tree's name.
+            name: Digest,
+            /// Why.
+            #[source]
+            why: tree::Error,
+        },
+        /// A path of the working directory could not be read.
+        #[error("the working directory could not be read")]
+        Working(#[source] sources::Error),
+        /// A directory of the working directory could not be listed.
+        #[error("{path} could not be listed")]
+        Listing {
+            /// The directory, in the working directory.
+            path: String,
+            /// Why.
+            #[source]
+            why: io::Error,
+        },
+        /// A path of the working directory could not be written or taken away.
+        #[error("{path} could not be written")]
+        Write {
+            /// The path, in the working directory.
+            path: String,
+            /// Why.
+            #[source]
+            why: io::Error,
+        },
+        /// A version naming a place beside the project's file no version holds.
+        #[error("the version names {path}, which no version holds: nothing was written")]
+        Withheld {
+            /// The place.
+            path: String,
+        },
+        /// A version naming a path of a Git repository, which no version holds.
+        #[error(
+            "the version names {path}, in a Git repository, which no version holds: nothing was written"
+        )]
+        Git {
+            /// The path.
+            path: String,
+        },
+        /// A version naming a link that leads out of the project.
+        #[error(
+            "the version names {path}, a link to {target:?}, which leads out of the project: nothing \
+             was written"
+        )]
+        LeadsOut {
+            /// The link.
+            path: String,
+            /// Where it leads.
+            target: String,
+        },
+        /// A version naming a link whose target is not UTF-8.
+        #[error("the version names {path}, a link whose target is not UTF-8: nothing was written")]
+        Target {
+            /// The link.
+            path: String,
+        },
+        /// Versions naming more paths than a checkout plans.
+        #[error("the versions name more than {most} paths: nothing was written")]
+        Many {
+            /// The bound, [`MOST_PATHS`].
+            most: usize,
+        },
+        /// A version naming a path deeper than a checkout descends.
+        #[error(
+            "the version names {path}, below more than {MOST_DEPTH} directories: nothing was written"
+        )]
+        Deep {
+            /// The path.
+            path: String,
+        },
+        /// Paths a person changed since the version the directory was taken
+        /// from, which the checkout would overwrite or take away.
+        #[error(
+            "the working directory differs from both the version and the one it was taken from at {}: \
+             nothing was written",
+            paths.join(", ")
+        )]
+        Differs {
+            /// The paths, in the working directory.
+            paths: Vec<String>,
+        },
+    }
 }
 
 /// The most paths a checkout plans, those of both versions together: far

@@ -57,27 +57,29 @@ pub const LONGEST_LANGUAGE: usize = 128;
 /// and inode, some 60 bytes more, with room to spare.
 pub const LONGEST_STAMP: usize = 256;
 
-/// Why a word is not a value of its type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The word is empty.
-    #[error("the value is empty")]
-    Empty,
-    /// The word is longer than its type allows.
-    #[error("the value is longer than {longest} bytes")]
-    TooLong {
-        /// The most bytes the type allows.
-        longest: usize,
-    },
-    /// The word holds a character its type does not allow.
-    #[error("the value holds a character it may not hold, at byte {offset}")]
-    Character {
-        /// Where the character starts, in bytes.
-        offset: usize,
-    },
-    /// The characters are allowed, but not in this order.
-    #[error("the value is not of its type's form")]
-    Form,
+atomos_error::error! {
+    /// Why a word is not a value of its type.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The word is empty.
+        #[error("the value is empty")]
+        Empty,
+        /// The word is longer than its type allows.
+        #[error("the value is longer than {longest} bytes")]
+        TooLong {
+            /// The most bytes the type allows.
+            longest: usize,
+        },
+        /// The word holds a character its type does not allow.
+        #[error("the value holds a character it may not hold, at byte {offset}")]
+        Character {
+            /// Where the character starts, in bytes.
+            offset: usize,
+        },
+        /// The characters are allowed, but not in this order.
+        #[error("the value is not of its type's form")]
+        Form,
+    }
 }
 
 /// Holds a word to its length and to the characters it may hold.

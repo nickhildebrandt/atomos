@@ -26,7 +26,6 @@ atomos-journal = { workspace = true }
 atomos-unbound-control = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Unbound's notification to systemd waited for within a bound, read by read

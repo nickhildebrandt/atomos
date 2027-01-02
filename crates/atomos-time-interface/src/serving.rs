@@ -48,17 +48,19 @@ pub struct Serving {
     thread: Option<JoinHandle<()>>,
 }
 
-/// Why the server's descriptors could not be waited on: one could not be
-/// held for the wait, or the event loop failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwaited {
-    /// A descriptor of the server's could not be copied for the loop to
-    /// hold while it waits.
-    #[error("a descriptor of the interface's could not be held for the wait")]
-    Held(#[source] io::Error),
-    /// The event loop failed: a source's registration, or the wait.
-    #[error("the interface's event loop failed")]
-    Loop(#[source] atomos_event_loop::Error),
+atomos_error::error! {
+    /// Why the server's descriptors could not be waited on: one could not be
+    /// held for the wait, or the event loop failed.
+    #[derive(Debug)]
+    pub enum Unwaited {
+        /// A descriptor of the server's could not be copied for the loop to
+        /// hold while it waits.
+        #[error("a descriptor of the interface's could not be held for the wait")]
+        Held(#[source] io::Error),
+        /// The event loop failed: a source's registration, or the wait.
+        #[error("the interface's event loop failed")]
+        Loop(#[source] atomos_event_loop::Error),
+    }
 }
 
 impl Serving {

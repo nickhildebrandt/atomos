@@ -73,49 +73,51 @@ use crate::trash::{self, Trashed};
 pub use self::request::Request;
 pub use self::session::{Event, Session};
 
-/// Why a call of the portal failed, or its answer could not be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The connection is to a peer without a bus, where no portal is.
-    #[error("the connection is to a peer without a bus, where no portal is")]
-    Peer,
-    /// The bus gave the connection a name no handle's path holds.
-    #[error("the connection's name makes no handle's path")]
-    Handle(#[source] handle::Error),
-    /// What was to be sent could not be: a name that breaks its grammar, or
-    /// a connection that ended.
-    #[error("the call could not be sent")]
-    Sent(#[source] Refused),
-    /// The loop refused the call's deadline.
-    #[error("the loop refused the call's deadline")]
-    Loop(#[source] atomos_event_loop::Error),
-    /// The call failed: the portal refused it, no answer came within its
-    /// deadline, or the connection ended.
-    #[error("the portal's call failed")]
-    Call(#[source] connection::Error),
-    /// The portal's answer could not be read.
-    #[error("the portal's answer could not be read")]
-    Malformed(#[source] results::Error),
-    /// The portal made its object at another path than the token makes:
-    /// an answer sent to the path the client follows could not be told
-    /// from another's.
-    #[error("the portal answered {answered}, where the call's token makes {expected}")]
-    Path {
-        /// The path the token makes.
-        expected: String,
-        /// The path the portal answered.
-        answered: String,
-    },
-    /// No answer came within the call's deadline.
-    #[error("the portal did not answer within {0:?}")]
-    TimedOut(Duration),
-    /// The portal that made the object left the bus.
-    #[error("the portal left the bus")]
-    Gone,
-    /// The bus would not send the portal's signals: the rule that follows
-    /// them was refused.
-    #[error("the bus refused to send the portal's signals")]
-    Unheard(#[source] connection::Error),
+atomos_error::error! {
+    /// Why a call of the portal failed, or its answer could not be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The connection is to a peer without a bus, where no portal is.
+        #[error("the connection is to a peer without a bus, where no portal is")]
+        Peer,
+        /// The bus gave the connection a name no handle's path holds.
+        #[error("the connection's name makes no handle's path")]
+        Handle(#[source] handle::Error),
+        /// What was to be sent could not be: a name that breaks its grammar, or
+        /// a connection that ended.
+        #[error("the call could not be sent")]
+        Sent(#[source] Refused),
+        /// The loop refused the call's deadline.
+        #[error("the loop refused the call's deadline")]
+        Loop(#[source] atomos_event_loop::Error),
+        /// The call failed: the portal refused it, no answer came within its
+        /// deadline, or the connection ended.
+        #[error("the portal's call failed")]
+        Call(#[source] connection::Error),
+        /// The portal's answer could not be read.
+        #[error("the portal's answer could not be read")]
+        Malformed(#[source] results::Error),
+        /// The portal made its object at another path than the token makes:
+        /// an answer sent to the path the client follows could not be told
+        /// from another's.
+        #[error("the portal answered {answered}, where the call's token makes {expected}")]
+        Path {
+            /// The path the token makes.
+            expected: String,
+            /// The path the portal answered.
+            answered: String,
+        },
+        /// No answer came within the call's deadline.
+        #[error("the portal did not answer within {0:?}")]
+        TimedOut(Duration),
+        /// The portal that made the object left the bus.
+        #[error("the portal left the bus")]
+        Gone,
+        /// The bus would not send the portal's signals: the rule that follows
+        /// them was refused.
+        #[error("the bus refused to send the portal's signals")]
+        Unheard(#[source] connection::Error),
+    }
 }
 
 /// A call of a portal's method: its interface, its member, its arguments

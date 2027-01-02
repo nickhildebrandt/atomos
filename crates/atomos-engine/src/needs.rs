@@ -348,34 +348,36 @@ pub struct Met<'a> {
     pub by: Meeting,
 }
 
-/// A need the producer refuses, or a composition it cannot make.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmet {
-    /// A need nothing of the image or the line meets.
-    #[error(
-        "the {module} module's step \"{summary}\"{} needs {need}, which nothing the image's base \
-         or the line's recipes ship meets: {}",
-        crate::plan::declared_as(.declared.as_deref()),
-        .interfaces.join(", ")
-    )]
-    Unmet {
-        /// The module.
-        module: ModuleId,
-        /// The step's summary.
-        summary: String,
-        /// Where the configuration asked for the step.
-        declared: Option<Box<atomos_modulekit::step::Declared>>,
-        /// The need, as its text.
-        need: String,
-        /// Each interface that leaves it unmet, as its text.
-        interfaces: Vec<String>,
-    },
-    /// A recipe's output whose path is no path in its one spelling.
-    #[error("the line's recipes")]
-    Unspelled(#[source] Unspelled),
-    /// A composition its grammar refuses.
-    #[error("the image's composition")]
-    Composed(#[source] Box<atomos_composition::Error>),
+atomos_error::error! {
+    /// A need the producer refuses, or a composition it cannot make.
+    #[derive(Debug)]
+    pub enum Unmet {
+        /// A need nothing of the image or the line meets.
+        #[error(
+            "the {module} module's step \"{summary}\"{} needs {need}, which nothing the image's base \
+             or the line's recipes ship meets: {}",
+            crate::plan::declared_as(declared.as_deref()),
+            interfaces.join(", ")
+        )]
+        Unmet {
+            /// The module.
+            module: ModuleId,
+            /// The step's summary.
+            summary: String,
+            /// Where the configuration asked for the step.
+            declared: Option<Box<atomos_modulekit::step::Declared>>,
+            /// The need, as its text.
+            need: String,
+            /// Each interface that leaves it unmet, as its text.
+            interfaces: Vec<String>,
+        },
+        /// A recipe's output whose path is no path in its one spelling.
+        #[error("the line's recipes")]
+        Unspelled(#[source] Unspelled),
+        /// A composition its grammar refuses.
+        #[error("the image's composition")]
+        Composed(#[source] Box<atomos_composition::Error>),
+    }
 }
 
 /// Whether `need` is on what a program loads or starts -- a library, a

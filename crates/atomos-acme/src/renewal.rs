@@ -39,12 +39,14 @@ impl fmt::Debug for CertificateIdentifier {
     }
 }
 
-/// Text that is no certificate identifier.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a certificate's identifier is two parts of base64url, neither empty, joined by a full stop (RFC 9773 section 4.1)"
-)]
-pub struct Unidentified;
+atomos_error::error! {
+    /// Text that is no certificate identifier.
+    #[error(
+        "a certificate's identifier is two parts of base64url, neither empty, joined by a full stop (RFC 9773 section 4.1)"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unidentified;
+}
 
 impl CertificateIdentifier {
     /// The identifier of the certificate whose authority key identifier is
@@ -120,10 +122,12 @@ pub struct Window {
     end: Timestamp,
 }
 
-/// A window whose end is not after its start.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a window's end is after its start (RFC 9773 section 4.2)")]
-pub struct Backwards;
+atomos_error::error! {
+    /// A window whose end is not after its start.
+    #[error("a window's end is after its start (RFC 9773 section 4.2)")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Backwards;
+}
 
 impl Window {
     /// The window from `start` to `end`.

@@ -22,6 +22,7 @@ atomos-cryptography = { workspace = true }
 # A builder's host name read by DNS's one reader of a host name's text
 # (decision 0271): a pure leaf on nothing of this project.
 atomos-dns = { workspace = true }
+atomos-error = { workspace = true }
 # A SHA-256's bytes written as a list writes them, by the one writer of
 # hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
@@ -34,11 +35,8 @@ atomos-tsv = { workspace = true }
 # A moment of the statement's, written in RFC 3339.
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

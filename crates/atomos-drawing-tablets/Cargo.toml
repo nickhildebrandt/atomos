@@ -37,13 +37,13 @@ path = "src/main.rs"
 # The one reader of the key files the freedesktop.org specifications and
 # libwacom write (decision 0342).
 atomos-desktop-entry = { workspace = true }
+atomos-error = { workspace = true }
 # The group's line written as every tool writes its answer, ending as it
 # ends where udev stopped reading (CONTRIBUTING §6b).
 atomos-output = { workspace = true }
 # What atomos-tablet-group says to `--version`, as every atomos program
 # says it (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The release's archive, which the generator reads the files out of,
@@ -56,8 +56,6 @@ atomos-archive-read = { workspace = true }
 # The release's archive held to the SHA-256 libwacom published for it
 # (§4: OpenSSL's, the one cryptography library).
 atomos-cryptography = { workspace = true }
-# A refusal said whole where a test reports it (§5d rule 39).
-atomos-error = { workspace = true }
 # The generated database held to what its generator writes, and the
 # property tests' one configuration (§5d rule 51).
 atomos-testkit = { workspace = true }

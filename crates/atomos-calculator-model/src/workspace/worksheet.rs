@@ -77,53 +77,55 @@ pub const LARGEST_FILE: u64 = 64 << 20;
 /// widget tree the program builds as it starts.
 pub const MOST_TABS: usize = 256;
 
-/// A file of kept windows that could not be read or written. No text
-/// names the file by its path, which is below the person's home, nor
-/// writes a line of it, which may be a calculation the person typed: the
-/// journal holds neither (CONTRIBUTING §12d, REQ-SEC-250).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file or its directory could not be read or written.
-    #[error("the worksheets' file")]
-    File {
-        /// The file, kept for the program, never in the text.
-        path: PathBuf,
-        /// What went wrong.
-        #[source]
-        source: io::Error,
-    },
-    /// The file is a directory, a pipe or a device, which is not read.
-    #[error("the worksheets' file is not a regular file")]
-    Irregular,
-    /// The file is larger than one is read.
-    #[error("the worksheets' file is larger than {LARGEST_FILE} bytes")]
-    TooLarge,
-    /// The file is of another kind: its first line, said by its length
-    /// alone.
-    #[error("the first line, of {length} bytes, is not {WINDOWS_HEADER:?}")]
-    Header {
-        /// The first line's length, in bytes.
-        length: usize,
-    },
-    /// A line is not an entry of the format, or not one where it stands.
-    #[error("line {line} is no entry of the format here")]
-    Entry {
-        /// The line's number, from one.
-        line: usize,
-    },
-    /// The windows to write hold more tabs than a file keeps.
-    #[error("the windows hold {count} tabs, more than the {MOST_TABS} a file keeps")]
-    TooManyTabs {
-        /// How many tabs they hold together.
-        count: usize,
-    },
-    /// A window to write is none a file keeps: no tab, or none at the
-    /// position it says was selected.
-    #[error("window {position} has no tab, or none selected")]
-    Window {
-        /// Its position among the windows, from zero.
-        position: usize,
-    },
+atomos_error::error! {
+    /// A file of kept windows that could not be read or written. No text
+    /// names the file by its path, which is below the person's home, nor
+    /// writes a line of it, which may be a calculation the person typed: the
+    /// journal holds neither (CONTRIBUTING §12d, REQ-SEC-250).
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file or its directory could not be read or written.
+        #[error("the worksheets' file")]
+        File {
+            /// The file, kept for the program, never in the text.
+            path: PathBuf,
+            /// What went wrong.
+            #[source]
+            source: io::Error,
+        },
+        /// The file is a directory, a pipe or a device, which is not read.
+        #[error("the worksheets' file is not a regular file")]
+        Irregular,
+        /// The file is larger than one is read.
+        #[error("the worksheets' file is larger than {LARGEST_FILE} bytes")]
+        TooLarge,
+        /// The file is of another kind: its first line, said by its length
+        /// alone.
+        #[error("the first line, of {length} bytes, is not {WINDOWS_HEADER:?}")]
+        Header {
+            /// The first line's length, in bytes.
+            length: usize,
+        },
+        /// A line is not an entry of the format, or not one where it stands.
+        #[error("line {line} is no entry of the format here")]
+        Entry {
+            /// The line's number, from one.
+            line: usize,
+        },
+        /// The windows to write hold more tabs than a file keeps.
+        #[error("the windows hold {count} tabs, more than the {MOST_TABS} a file keeps")]
+        TooManyTabs {
+            /// How many tabs they hold together.
+            count: usize,
+        },
+        /// A window to write is none a file keeps: no tab, or none at the
+        /// position it says was selected.
+        #[error("window {position} has no tab, or none selected")]
+        Window {
+            /// Its position among the windows, from zero.
+            position: usize,
+        },
+    }
 }
 
 /// The converter's state: the category shown, and the unit last chosen on

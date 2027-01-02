@@ -45,17 +45,19 @@ const SALT: usize = 16;
 /// The PEM label of an encrypted PKCS #8 key, the one form read.
 const LABEL: &str = "ENCRYPTED PRIVATE KEY";
 
-/// Why a key under a passphrase did not open.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unopened {
-    /// It is no key kept under a passphrase -- one in the clear among them,
-    /// which is never read where one under a passphrase is asked for.
-    #[error("the key is not kept encrypted under a passphrase, `{LABEL}`")]
-    Clear,
-    /// The passphrase does not open it, or what is under the label is no
-    /// key: the two are one answer, as OpenSSL gives them.
-    #[error("the passphrase does not open the key")]
-    Passphrase,
+atomos_error::error! {
+    /// Why a key under a passphrase did not open.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unopened {
+        /// It is no key kept under a passphrase -- one in the clear among them,
+        /// which is never read where one under a passphrase is asked for.
+        #[error("the key is not kept encrypted under a passphrase, `{LABEL}`")]
+        Clear,
+        /// The passphrase does not open it, or what is under the label is no
+        /// key: the two are one answer, as OpenSSL gives them.
+        #[error("the passphrase does not open the key")]
+        Passphrase,
+    }
 }
 
 impl PrivateKey {

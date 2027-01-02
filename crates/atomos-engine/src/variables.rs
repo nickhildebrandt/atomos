@@ -318,215 +318,219 @@ pub struct Resolved {
     pub how: Vec<Filled>,
 }
 
-/// What can go wrong resolving a variable.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file a variable reads could not be read.
-    #[error(
-        "the variable {name:?} reads {path}, which cannot be read: {because}\n  \
-         expected: a file of the project, by its path from the configuration's directory, \
-         no link on its way leading out of it\n  \
-         it is read before anything is built (§14b); a secret is no variable's but the \
-         vault's"
-    )]
-    Unreadable {
-        /// The variable.
-        name: String,
-        /// The path, as resolved against the configuration's directory.
-        path: String,
-        /// What the operating system said.
-        because: String,
-    },
+atomos_error::error! {
+    /// What can go wrong resolving a variable.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file a variable reads could not be read.
+        #[error(
+            "the variable {name:?} reads {path}, which cannot be read: {because}\n  \
+             expected: a file of the project, by its path from the configuration's directory, \
+             no link on its way leading out of it\n  \
+             it is read before anything is built (§14b); a secret is no variable's but the \
+             vault's"
+        )]
+        Unreadable {
+            /// The variable.
+            name: String,
+            /// The path, as resolved against the configuration's directory.
+            path: String,
+            /// What the operating system said.
+            because: String,
+        },
 
-    /// A command could not be started.
-    #[error(
-        "the variable {name:?} runs {argv}, which could not be started: {because}\n  \
-         expected: a program at that exact path, since §15.7 forbids a PATH lookup\n  \
-         check the path, or install what it names"
-    )]
-    Unstartable {
-        /// The variable.
-        name: String,
-        /// The command, as it was written.
-        argv: String,
-        /// What the operating system said.
-        because: String,
-    },
+        /// A command could not be started.
+        #[error(
+            "the variable {name:?} runs {argv}, which could not be started: {because}\n  \
+             expected: a program at that exact path, since §15.7 forbids a PATH lookup\n  \
+             check the path, or install what it names"
+        )]
+        Unstartable {
+            /// The variable.
+            name: String,
+            /// The command, as it was written.
+            argv: String,
+            /// What the operating system said.
+            because: String,
+        },
 
-    /// A command was to run in a directory that is not one.
-    #[error(
-        "the variable {name:?} runs in {directory}, which is not a directory\n  \
-         a command runs in the configuration's own directory unless `working_directory` \
-         names another"
-    )]
-    Nowhere {
-        /// The variable.
-        name: String,
-        /// The directory, as resolved against the configuration's.
-        directory: String,
-    },
+        /// A command was to run in a directory that is not one.
+        #[error(
+            "the variable {name:?} runs in {directory}, which is not a directory\n  \
+             a command runs in the configuration's own directory unless `working_directory` \
+             names another"
+        )]
+        Nowhere {
+            /// The variable.
+            name: String,
+            /// The directory, as resolved against the configuration's.
+            directory: String,
+        },
 
-    /// A command took longer than its variable gave it.
-    #[error(
-        "the variable {name:?} runs {argv}, which had not finished after {seconds} seconds \
-         and was stopped\n  \
-         a command that needs longer says so with `timeout:` on the variable -- `5min`, or \
-         `unlimited` for no limit; one that waits on a network or a person belongs before the \
-         build, writing a file the variable reads"
-    )]
-    Slow {
-        /// The variable.
-        name: String,
-        /// The command, as it was written.
-        argv: String,
-        /// How long it was given.
-        seconds: u64,
-    },
+        /// A command took longer than its variable gave it.
+        #[error(
+            "the variable {name:?} runs {argv}, which had not finished after {seconds} seconds \
+             and was stopped\n  \
+             a command that needs longer says so with `timeout:` on the variable -- `5min`, or \
+             `unlimited` for no limit; one that waits on a network or a person belongs before the \
+             build, writing a file the variable reads"
+        )]
+        Slow {
+            /// The variable.
+            name: String,
+            /// The command, as it was written.
+            argv: String,
+            /// How long it was given.
+            seconds: u64,
+        },
 
-    /// A command ran and failed.
-    #[error(
-        "the variable {name:?} ran {argv}, which failed: {status}\n  \
-         it said: {said}\n  \
-         a variable is resolved before anything is built, so nothing was built"
-    )]
-    Refused {
-        /// The variable.
-        name: String,
-        /// The command, as it was written.
-        argv: String,
-        /// How it exited.
-        status: String,
-        /// What it wrote on standard error, trimmed and shortened.
-        said: String,
-    },
+        /// A command ran and failed.
+        #[error(
+            "the variable {name:?} ran {argv}, which failed: {status}\n  \
+             it said: {said}\n  \
+             a variable is resolved before anything is built, so nothing was built"
+        )]
+        Refused {
+            /// The variable.
+            name: String,
+            /// The command, as it was written.
+            argv: String,
+            /// How it exited.
+            status: String,
+            /// What it wrote on standard error, trimmed and shortened.
+            said: String,
+        },
 
-    /// Output that was asked to be read as YAML and is not.
-    #[error(
-        "the variable {name:?} reads what {from} gave as YAML, and it is not: {why}\n  \
-         `parse: yaml` reads YAML and JSON; for text, leave it out"
-    )]
-    Unparsable {
-        /// The variable.
-        name: String,
-        /// The command or the file, as the log names it.
-        from: String,
-        /// What the parser said.
-        why: atomos_config::schema::variables::Unstructured,
-    },
+        /// Output that was asked to be read as YAML and is not.
+        #[error(
+            "the variable {name:?} reads what {from} gave as YAML, and it is not: {why}\n  \
+             `parse: yaml` reads YAML and JSON; for text, leave it out"
+        )]
+        Unparsable {
+            /// The variable.
+            name: String,
+            /// The command or the file, as the log names it.
+            from: String,
+            /// What the parser said.
+            why: atomos_config::schema::variables::Unstructured,
+        },
 
-    /// More than any value a configuration holds.
-    #[error(
-        "the variable {name:?} reads {from}, which gave more than {} MiB. A value a \
-         configuration holds is a version, a list, a table; this is not one, and reading on \
-         would hold whatever it gives",
-        LARGEST >> 20
-    )]
-    TooMuch {
-        /// The variable.
-        name: String,
-        /// The file or the command, as the log names it.
-        from: String,
-    },
+        /// More than any value a configuration holds.
+        #[error(
+            "the variable {name:?} reads {from}, which gave more than {} MiB. A value a \
+             configuration holds is a version, a list, a table; this is not one, and reading on \
+             would hold whatever it gives",
+            LARGEST >> 20
+        )]
+        TooMuch {
+            /// The variable.
+            name: String,
+            /// The file or the command, as the log names it.
+            from: String,
+        },
 
-    /// A value that is not one a variable can hold.
-    #[error("the variable {name:?} is {what}")]
-    Unusable {
-        /// The variable.
-        name: String,
-        /// What is wrong with it, in words.
-        what: String,
-    },
+        /// A value that is not one a variable can hold.
+        #[error("the variable {name:?} is {what}")]
+        Unusable {
+            /// The variable.
+            name: String,
+            /// What is wrong with it, in words.
+            what: String,
+        },
 
-    /// A build from a record: the variable is declared now, and the record
-    /// has none of its name.
-    #[error(
-        "the variable {name:?} is declared now, and the record has none of that name: a build \
-         from a record takes no input it does not name (Q-328)"
-    )]
-    Unrecorded {
-        /// The variable.
-        name: String,
-    },
+        /// A build from a record: the variable is declared now, and the record
+        /// has none of its name.
+        #[error(
+            "the variable {name:?} is declared now, and the record has none of that name: a build \
+             from a record takes no input it does not name (Q-328)"
+        )]
+        Unrecorded {
+            /// The variable.
+            name: String,
+        },
 
-    /// A build from a record: the variable is filled from elsewhere now
-    /// than the record's was.
-    #[error(
-        "the variable {name:?} is filled from {now} now, and the record's from {then}: a \
-         build from a record takes its inputs as they were recorded (Q-328)"
-    )]
-    Elsewhere {
-        /// The variable.
-        name: String,
-        /// Where it is filled from now.
-        now: String,
-        /// Where the record's was.
-        then: String,
-    },
+        /// A build from a record: the variable is filled from elsewhere now
+        /// than the record's was.
+        #[error(
+            "the variable {name:?} is filled from {now} now, and the record's from {then}: a \
+             build from a record takes its inputs as they were recorded (Q-328)"
+        )]
+        Elsewhere {
+            /// The variable.
+            name: String,
+            /// Where it is filled from now.
+            now: String,
+            /// Where the record's was.
+            then: String,
+        },
 
-    /// A build from a record: what the record names as the variable's value
-    /// is no value. Not said, as no value is ([`resolve`]).
-    #[error(
-        "the variable {name:?} has no value in the record that a variable holds -- `null`, or \
-         a whole number past 64 bits, somewhere in it"
-    )]
-    Unvalued {
-        /// The variable.
-        name: String,
-    },
+        /// A build from a record: what the record names as the variable's value
+        /// is no value. Not said, as no value is ([`resolve`]).
+        #[error(
+            "the variable {name:?} has no value in the record that a variable holds -- `null`, or \
+             a whole number past 64 bits, somewhere in it"
+        )]
+        Unvalued {
+            /// The variable.
+            name: String,
+        },
 
-    /// A build from a record: the file a variable reads is not the file
-    /// the record's build read.
-    #[error(
-        "the variable {name:?} reads {path}, whose SHA-256 is {now} now, and the record's \
-         build read one of {then}: a build from a record takes its inputs as they were recorded \
-         (Q-328)"
-    )]
-    Altered {
-        /// The variable.
-        name: String,
-        /// The file, as resolved against the configuration's directory.
-        path: String,
-        /// Its SHA-256 now, as hexadecimal.
-        now: String,
-        /// The record's, as it names it.
-        then: String,
-    },
+        /// A build from a record: the file a variable reads is not the file
+        /// the record's build read.
+        #[error(
+            "the variable {name:?} reads {path}, whose SHA-256 is {now} now, and the record's \
+             build read one of {then}: a build from a record takes its inputs as they were recorded \
+             (Q-328)"
+        )]
+        Altered {
+            /// The variable.
+            name: String,
+            /// The file, as resolved against the configuration's directory.
+            path: String,
+            /// Its SHA-256 now, as hexadecimal.
+            now: String,
+            /// The record's, as it names it.
+            then: String,
+        },
 
-    /// A value with a private key's form, which every build refuses: a
-    /// literal's and a command's value is written whole into the record
-    /// ([`written`]).
-    #[error(
-        "the variable {name:?}, from {from}, holds a private key ({kind}): a literal's and a \
-         command's value is written whole into the record \
-         the image carries and every version published of it keeps, and a key is not. A key \
-         belongs in the project's vault, `atomos vault set <entry>`, named where it is used as \
-         `vault:<entry>`"
-    )]
-    Keyed {
-        /// The variable.
-        name: String,
-        /// Where its value came from.
-        from: String,
-        /// The kind of the first key the value holds.
-        kind: atomos_secret_patterns::Kind,
-    },
+        /// A value with a private key's form, which every build refuses: a
+        /// literal's and a command's value is written whole into the record
+        /// ([`written`]).
+        #[error(
+            "the variable {name:?}, from {from}, holds a private key ({kind}): a literal's and a \
+             command's value is written whole into the record \
+             the image carries and every version published of it keeps, and a key is not. A key \
+             belongs in the project's vault, `atomos vault set <entry>`, named where it is used as \
+             `vault:<entry>`"
+        )]
+        Keyed {
+            /// The variable.
+            name: String,
+            /// Where its value came from.
+            from: String,
+            /// The kind of the first key the value holds.
+            kind: atomos_secret_patterns::Kind,
+        },
+    }
 }
 
-/// A variable that could not be filled, and where it is written.
-///
-/// Where, as every other error says it (§6): the file, the line and the column
-/// of the thing that failed -- the path a file was read from, the program a
-/// command ran -- so that the person reading it can go there.
-#[derive(Debug, thiserror::Error)]
-#[error("{path}:{at}: {error}")]
-pub struct Unresolved {
-    /// The configuration.
-    pub path: String,
-    /// Where in it.
-    pub at: Location,
-    /// What happened. Boxed, because it is four strings for the command that
-    /// failed and the error travels the whole way out.
-    pub error: Box<Error>,
+atomos_error::error! {
+    /// A variable that could not be filled, and where it is written.
+    ///
+    /// Where, as every other error says it (§6): the file, the line and the column
+    /// of the thing that failed -- the path a file was read from, the program a
+    /// command ran -- so that the person reading it can go there.
+    #[error("{path}:{at}: {error}")]
+    #[derive(Debug)]
+    pub struct Unresolved {
+        /// The configuration.
+        pub path: String,
+        /// Where in it.
+        pub at: Location,
+        /// What happened. Boxed, because it is four strings for the command that
+        /// failed and the error travels the whole way out.
+        pub error: Box<Error>,
+    }
 }
 
 /// What a reading takes of a record (Q-328), where it takes one: of the

@@ -178,22 +178,22 @@ pub fn person(group: &str) -> Option<u32> {
         .ok()
 }
 
-/// Why the apps are not started: there is not one person.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unpeopled {
-    /// No compositor runs.
-    #[error(
-        "no process runs {}: no session to start the apps in",
-        session::COMPOSITOR
-    )]
-    NoSession,
-    /// The compositors run for these people.
-    #[error(
-        "the compositors run for {} people ({:?}): the apps are measured in one person's session alone",
-        .0.len(),
-        .0
-    )]
-    People(Vec<u32>),
+atomos_error::error! {
+    /// Why the apps are not started: there is not one person.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unpeopled {
+        /// No compositor runs.
+        #[error(
+            "no process runs {}: no session to start the apps in",
+            session::COMPOSITOR
+        )]
+        NoSession,
+        /// The compositors run for these people.
+        #[error(
+            "the compositors run for {} people ({:?}): the apps are measured in one person's session alone", .0.len(), .0
+        )]
+        People(Vec<u32>),
+    }
 }
 
 /// The one person whose session `compositors`, the processes of
@@ -812,32 +812,36 @@ fn own_stalls(
         .collect()
 }
 
-/// What of a start was not stopped after it ([`ended`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Unended {
-    /// A shell the app opened as it started.
-    #[error("{unit}, which {app} opened, was not stopped")]
-    Shell {
-        /// The shell's unit.
-        unit: String,
-        /// The app's unit.
-        app: String,
-        /// The manager's refusal.
-        source: Box<manager::Error>,
-    },
-    /// The app's own unit.
-    #[error(transparent)]
-    App(Box<manager::Error>),
-    /// A service the app started for itself.
-    #[error("{unit}, which {app} started, was not stopped")]
-    Helper {
-        /// The helper's unit.
-        unit: String,
-        /// The app's unit.
-        app: String,
-        /// The manager's refusal.
-        source: Box<manager::Error>,
-    },
+atomos_error::error! {
+    /// What of a start was not stopped after it ([`ended`]).
+    #[derive(Debug)]
+    pub enum Unended {
+        /// A shell the app opened as it started.
+        #[error("{unit}, which {app} opened, was not stopped")]
+        Shell {
+            /// The shell's unit.
+            unit: String,
+            /// The app's unit.
+            app: String,
+            /// The manager's refusal.
+            #[source]
+            source: Box<manager::Error>,
+        },
+        /// The app's own unit.
+        #[error(transparent)]
+        App(Box<manager::Error>),
+        /// A service the app started for itself.
+        #[error("{unit}, which {app} started, was not stopped")]
+        Helper {
+            /// The helper's unit.
+            unit: String,
+            /// The app's unit.
+            app: String,
+            /// The manager's refusal.
+            #[source]
+            source: Box<manager::Error>,
+        },
+    }
 }
 
 /// `app`'s start in the person's `slice` on `machine` ended by `person`,

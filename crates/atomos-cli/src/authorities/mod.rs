@@ -14,10 +14,10 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error, anyhow};
 use atomos_config::project::authorities::Authority;
 use atomos_config::project::authorities::now;
 use atomos_config::schema::Config;
+use atomos_error::{Context as _, Error};
 use atomos_pki::domain::ProjectDomain;
 use atomos_pki::organisation::{self, Constrained};
 
@@ -68,12 +68,12 @@ pub(crate) fn kept(config: &mut Config, keys: &Path) -> Result<Vec<PathBuf>, Err
         let reading = format!("reading {}", path.display());
         let text = std::fs::read_to_string(&path).context(reading)?;
         Constrained::read(&text, &read, &domain, now()).map_err(|why| {
-            anyhow!(
+            Error::message(format!(
                 "{} is not the pair that holds {} to {domain}: {why}; take it away, and the next \
                  build makes it anew",
                 path.display(),
                 authority.name
-            )
+            ))
         })?;
         authority.constrained = Some(text);
     }

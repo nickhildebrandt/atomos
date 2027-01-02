@@ -153,185 +153,187 @@ impl Kind {
     }
 }
 
-/// Why an answer, a pack or an object was refused.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Error {
-    /// A packet's length that is not four hexadecimal digits.
-    #[error("a packet's length that is not four hexadecimal digits: {said}")]
-    Length {
-        /// What stood there.
-        said: String,
-    },
-    /// A packet of the length 0003, which Git gives no packet.
-    #[error("a packet of the length 0003, which no packet has")]
-    Reserved,
-    /// A packet longer than a packet may be.
-    #[error(
-        "a packet of {length} bytes, past the {} a packet may be",
-        line::LARGEST
-    )]
-    Oversized {
-        /// The length it names.
-        length: usize,
-    },
-    /// The answer ends where more of it must come.
-    #[error("the answer ends inside {inside}")]
-    Cut {
-        /// What it ends inside of.
-        inside: &'static str,
-    },
-    /// The answer could not be read.
-    #[error("the answer could not be read")]
-    Unread(#[source] Arc<io::Error>),
-    /// The host speaks a version of the protocol before version 2.
-    #[error("the host does not speak Git's protocol version 2: it begins with {said}")]
-    NotVersionTwo {
-        /// The line it begins with.
-        said: String,
-    },
-    /// The host offers no command the request needs.
-    #[error("the host offers no `{capability}`")]
-    Unoffered {
-        /// The command.
-        capability: &'static str,
-    },
-    /// The host's `fetch` lacks a feature that keeps its answer to one
-    /// object.
-    #[error(
-        "the host's fetch offers no `{feature}`: a want of a commit or a tree would be answered \
-         with all it reaches"
-    )]
-    FetchWithout {
-        /// The feature.
-        feature: &'static str,
-    },
-    /// The repository names its objects by another hash than SHA-1.
-    #[error("the repository names its objects by {said}, and only SHA-1 names are read")]
-    ObjectFormat {
-        /// The hash it names.
-        said: String,
-    },
-    /// The host refused, in its own words: an `ERR` packet, or side band 3.
-    #[error("the host refused: {said}")]
-    Host {
-        /// What it said.
-        said: String,
-    },
-    /// A line that is none of what the request is answered with.
-    #[error("an answer the request is not answered with: {said}")]
-    Unexpected {
-        /// The line.
-        said: String,
-    },
-    /// Side band data on a band that is none of the three.
-    #[error("the pack's side band {band}, which is none of 1, 2 and 3")]
-    Band {
-        /// The band.
-        band: u8,
-    },
-    /// More references than a tag's prefix can be answered with.
-    #[error("more than {most} references answer one tag's prefix")]
-    References {
-        /// The most read.
-        most: usize,
-    },
-    /// Bytes after the answer's last packet.
-    #[error("bytes follow the answer's end")]
-    Trailing,
-    /// No pack: its first bytes are not `PACK`.
-    #[error("the pack does not begin with PACK")]
-    NotAPack,
-    /// A pack of a version that is not 2.
-    #[error("a pack of version {version}, where version 2 is read")]
-    PackVersion {
-        /// Its version.
-        version: u32,
-    },
-    /// A pack of other than one object.
-    #[error("a pack of {count} objects, where one object was wanted")]
-    Objects {
-        /// How many it says it holds.
-        count: u32,
-    },
-    /// A delta, which one object has nothing to be a delta of.
-    #[error(
-        "the pack's object is a delta, and a pack of one object holds nothing it can be one of"
-    )]
-    Delta,
-    /// An object header's kind that no object has.
-    #[error("the pack's object is of the kind {code}, which no object has")]
-    UnknownKind {
-        /// The kind's number.
-        code: u8,
-    },
-    /// An object header whose size does not fit 64 bits.
-    #[error("the pack's object names a size past 64 bits")]
-    SizeLength,
-    /// An object larger than the caller takes.
-    #[error("the pack's object is {size} bytes, more than the {most} taken")]
-    Larger {
-        /// The size its header says.
-        size: u64,
-        /// The most taken.
-        most: u64,
-    },
-    /// The object's zlib stream does not inflate to its size.
-    #[error("the object's zlib stream does not inflate to the {size} bytes its header says")]
-    Inflated {
-        /// The size its header says.
-        size: u64,
-        /// What the decoder said.
-        #[source]
-        why: atomos_archive_decoder::Error,
-    },
-    /// The object's zlib stream ends before its size.
-    #[error("the object's zlib stream ends after {made} of the {size} bytes its header says")]
-    Shorter {
-        /// The size its header says.
-        size: u64,
-        /// How many it inflated to.
-        made: u64,
-    },
-    /// The object is another than the one wanted.
-    #[error("the pack holds the {kind} {found}, where {wanted} was wanted")]
-    Unwanted {
-        /// Its kind.
-        kind: &'static str,
-        /// Its name, recomputed from its bytes.
-        found: ObjectName,
-        /// The name wanted.
-        wanted: ObjectName,
-    },
-    /// Bytes between the object and the pack's trailer: a second object,
-    /// or none.
-    #[error("bytes follow the object before the pack's trailer")]
-    AfterObject,
-    /// The pack's trailer is not the SHA-1 of what it closes.
-    #[error("the pack's trailer is {written}, and its bytes' SHA-1 is {found}")]
-    Checksum {
-        /// The trailer, in hexadecimal.
-        written: String,
-        /// The SHA-1 of the pack's bytes, in hexadecimal.
-        found: String,
-    },
-    /// The object could not be written where the caller keeps it.
-    #[error("the object could not be written")]
-    Written(#[source] Arc<io::Error>),
-    /// A name that is not forty lower-case hexadecimal digits.
-    #[error("an object's name that is not forty lower-case hexadecimal digits: {said}")]
-    Name {
-        /// What stood there.
-        said: String,
-    },
-    /// A commit whose first line names no tree.
-    #[error("a commit whose first line names no tree")]
-    Commit,
-    /// A tree that is no list of entries.
-    #[error("a tree whose entry at byte {at} is none")]
-    Tree {
-        /// Where the entry begins.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why an answer, a pack or an object was refused.
+    #[derive(Debug, Clone)]
+    pub enum Error {
+        /// A packet's length that is not four hexadecimal digits.
+        #[error("a packet's length that is not four hexadecimal digits: {said}")]
+        Length {
+            /// What stood there.
+            said: String,
+        },
+        /// A packet of the length 0003, which Git gives no packet.
+        #[error("a packet of the length 0003, which no packet has")]
+        Reserved,
+        /// A packet longer than a packet may be.
+        #[error(
+            "a packet of {length} bytes, past the {} a packet may be",
+            line::LARGEST
+        )]
+        Oversized {
+            /// The length it names.
+            length: usize,
+        },
+        /// The answer ends where more of it must come.
+        #[error("the answer ends inside {inside}")]
+        Cut {
+            /// What it ends inside of.
+            inside: &'static str,
+        },
+        /// The answer could not be read.
+        #[error("the answer could not be read")]
+        Unread(#[source] Arc<io::Error>),
+        /// The host speaks a version of the protocol before version 2.
+        #[error("the host does not speak Git's protocol version 2: it begins with {said}")]
+        NotVersionTwo {
+            /// The line it begins with.
+            said: String,
+        },
+        /// The host offers no command the request needs.
+        #[error("the host offers no `{capability}`")]
+        Unoffered {
+            /// The command.
+            capability: &'static str,
+        },
+        /// The host's `fetch` lacks a feature that keeps its answer to one
+        /// object.
+        #[error(
+            "the host's fetch offers no `{feature}`: a want of a commit or a tree would be answered \
+             with all it reaches"
+        )]
+        FetchWithout {
+            /// The feature.
+            feature: &'static str,
+        },
+        /// The repository names its objects by another hash than SHA-1.
+        #[error("the repository names its objects by {said}, and only SHA-1 names are read")]
+        ObjectFormat {
+            /// The hash it names.
+            said: String,
+        },
+        /// The host refused, in its own words: an `ERR` packet, or side band 3.
+        #[error("the host refused: {said}")]
+        Host {
+            /// What it said.
+            said: String,
+        },
+        /// A line that is none of what the request is answered with.
+        #[error("an answer the request is not answered with: {said}")]
+        Unexpected {
+            /// The line.
+            said: String,
+        },
+        /// Side band data on a band that is none of the three.
+        #[error("the pack's side band {band}, which is none of 1, 2 and 3")]
+        Band {
+            /// The band.
+            band: u8,
+        },
+        /// More references than a tag's prefix can be answered with.
+        #[error("more than {most} references answer one tag's prefix")]
+        References {
+            /// The most read.
+            most: usize,
+        },
+        /// Bytes after the answer's last packet.
+        #[error("bytes follow the answer's end")]
+        Trailing,
+        /// No pack: its first bytes are not `PACK`.
+        #[error("the pack does not begin with PACK")]
+        NotAPack,
+        /// A pack of a version that is not 2.
+        #[error("a pack of version {version}, where version 2 is read")]
+        PackVersion {
+            /// Its version.
+            version: u32,
+        },
+        /// A pack of other than one object.
+        #[error("a pack of {count} objects, where one object was wanted")]
+        Objects {
+            /// How many it says it holds.
+            count: u32,
+        },
+        /// A delta, which one object has nothing to be a delta of.
+        #[error(
+            "the pack's object is a delta, and a pack of one object holds nothing it can be one of"
+        )]
+        Delta,
+        /// An object header's kind that no object has.
+        #[error("the pack's object is of the kind {code}, which no object has")]
+        UnknownKind {
+            /// The kind's number.
+            code: u8,
+        },
+        /// An object header whose size does not fit 64 bits.
+        #[error("the pack's object names a size past 64 bits")]
+        SizeLength,
+        /// An object larger than the caller takes.
+        #[error("the pack's object is {size} bytes, more than the {most} taken")]
+        Larger {
+            /// The size its header says.
+            size: u64,
+            /// The most taken.
+            most: u64,
+        },
+        /// The object's zlib stream does not inflate to its size.
+        #[error("the object's zlib stream does not inflate to the {size} bytes its header says")]
+        Inflated {
+            /// The size its header says.
+            size: u64,
+            /// What the decoder said.
+            #[source]
+            why: atomos_archive_decoder::Error,
+        },
+        /// The object's zlib stream ends before its size.
+        #[error("the object's zlib stream ends after {made} of the {size} bytes its header says")]
+        Shorter {
+            /// The size its header says.
+            size: u64,
+            /// How many it inflated to.
+            made: u64,
+        },
+        /// The object is another than the one wanted.
+        #[error("the pack holds the {kind} {found}, where {wanted} was wanted")]
+        Unwanted {
+            /// Its kind.
+            kind: &'static str,
+            /// Its name, recomputed from its bytes.
+            found: ObjectName,
+            /// The name wanted.
+            wanted: ObjectName,
+        },
+        /// Bytes between the object and the pack's trailer: a second object,
+        /// or none.
+        #[error("bytes follow the object before the pack's trailer")]
+        AfterObject,
+        /// The pack's trailer is not the SHA-1 of what it closes.
+        #[error("the pack's trailer is {written}, and its bytes' SHA-1 is {found}")]
+        Checksum {
+            /// The trailer, in hexadecimal.
+            written: String,
+            /// The SHA-1 of the pack's bytes, in hexadecimal.
+            found: String,
+        },
+        /// The object could not be written where the caller keeps it.
+        #[error("the object could not be written")]
+        Written(#[source] Arc<io::Error>),
+        /// A name that is not forty lower-case hexadecimal digits.
+        #[error("an object's name that is not forty lower-case hexadecimal digits: {said}")]
+        Name {
+            /// What stood there.
+            said: String,
+        },
+        /// A commit whose first line names no tree.
+        #[error("a commit whose first line names no tree")]
+        Commit,
+        /// A tree that is no list of entries.
+        #[error("a tree whose entry at byte {at} is none")]
+        Tree {
+            /// Where the entry begins.
+            at: usize,
+        },
+    }
 }
 
 impl Error {

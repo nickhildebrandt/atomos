@@ -56,35 +56,37 @@ use crate::{STATUS, Standing, Synchronisation, WATCH};
 /// answered by then does not answer ([`Error::Unanswered`]).
 pub const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
 
-/// Why the time service said no synchronisation.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The connection failed, or no answer came in time.
-    #[error(transparent)]
-    Carried(#[from] Carried),
-    /// The service answered with an error.
-    #[error("the time service answered {error}")]
-    Failed {
-        /// The error, by its name.
-        error: String,
-    },
-    /// The service answered with what is no synchronisation.
-    #[error("the time service's answer is no synchronisation")]
-    Malformed(#[from] Malformed),
-    /// The service ended a watch with a last reply.
-    #[error("the time service ended the watch")]
-    Ended,
-    /// Its socket gone away, the directory it is in could not be watched
-    /// for its return.
-    #[error("the time service's socket could not be waited for")]
-    Unwatched(#[source] atomos_event_loop::Error),
-    /// The service took the call and gave no answer in time: a service
-    /// that does not answer, which is no clock.
-    #[error("the time service gave no answer within {} s", within.as_secs())]
-    Unanswered {
-        /// How long its answer was waited for.
-        within: Duration,
-    },
+atomos_error::error! {
+    /// Why the time service said no synchronisation.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The connection failed, or no answer came in time.
+        #[error(transparent)]
+        Carried(#[from] Carried),
+        /// The service answered with an error.
+        #[error("the time service answered {error}")]
+        Failed {
+            /// The error, by its name.
+            error: String,
+        },
+        /// The service answered with what is no synchronisation.
+        #[error("the time service's answer is no synchronisation")]
+        Malformed(#[from] Malformed),
+        /// The service ended a watch with a last reply.
+        #[error("the time service ended the watch")]
+        Ended,
+        /// Its socket gone away, the directory it is in could not be watched
+        /// for its return.
+        #[error("the time service's socket could not be waited for")]
+        Unwatched(#[source] atomos_event_loop::Error),
+        /// The service took the call and gave no answer in time: a service
+        /// that does not answer, which is no clock.
+        #[error("the time service gave no answer within {} s", within.as_secs())]
+        Unanswered {
+            /// How long its answer was waited for.
+            within: Duration,
+        },
+    }
 }
 
 impl Error {
@@ -521,24 +523,26 @@ pub enum ForWhatCannotBeUndone {
     Disagreeing(Kernel),
 }
 
-/// What the kernel said where the time service said the clock is
-/// synchronised and the kernel did not agree: each the refusal's words,
-/// naming both answers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Kernel {
-    /// Marked unsynchronised, or its maximum error past a second
-    /// ([`atomos_syscall::time::synchronised`]).
-    #[error(
-        "the time service says the clock is synchronised, but the kernel marks it unsynchronised \
+atomos_error::error! {
+    /// What the kernel said where the time service said the clock is
+    /// synchronised and the kernel did not agree: each the refusal's words,
+    /// naming both answers.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Kernel {
+        /// Marked unsynchronised, or its maximum error past a second
+        /// ([`atomos_syscall::time::synchronised`]).
+        #[error(
+            "the time service says the clock is synchronised, but the kernel marks it unsynchronised \
          (`STA_UNSYNC`, or an error past a second), which only the time service's steerer clears"
-    )]
-    Unsynchronised,
-    /// The kernel would not say, `adjtimex(2)` read only refused.
-    #[error(
-        "the time service says the clock is synchronised, but the kernel would not say how it \
+        )]
+        Unsynchronised,
+        /// The kernel would not say, `adjtimex(2)` read only refused.
+        #[error(
+            "the time service says the clock is synchronised, but the kernel would not say how it \
          marks the clock: {0}"
-    )]
-    Unread(Errno),
+        )]
+        Unread(Errno),
+    }
 }
 
 /// Whether the clock may be believed for a judgement that cannot be undone

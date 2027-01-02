@@ -8,97 +8,99 @@
 
 use atomos_budget::{Exhausted, Stop};
 
-/// Why a JBIG2 stream could not be read, or one of its pages not decoded.
-///
-/// The decode is lenient where PDF readers are: a region that fails is
-/// left out of its page, and only what stops the whole page is an error.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The data end inside a segment or a field: the data ended early.
-    Truncated,
-    /// A file does not start with T.88 Annex D.4.1's identifier.
-    NotAFile,
-    /// A file header sets one of its reserved flag bits.
-    ReservedBits,
-    /// A page has no page information segment (T.88 section 7.4.8).
-    NoPageInformation,
-    /// A page's height is left open, and no end-of-stripe segment says
-    /// where it ends.
-    UnknownPageHeight,
-    /// A page or the size asked for it is 0 pixels wide or high.
-    EmptyPage,
-    /// A bitmap is wider or higher than 2^22 pixels, past which its
-    /// coordinates would leave the range of `i32`: beyond the decoder's
-    /// bound.
-    BitmapTooLarge,
-    /// A halftone grid is wider or higher than 2^22 cells: beyond the
-    /// decoder's bound.
-    GridTooLarge,
-    /// A size delta -- a height class's, a symbol's width, a refined
-    /// instance's width or height -- takes a size below 0.
-    NegativeSize,
-    /// A segment header gives 5 or 6 as its short count of referred-to
-    /// segments, which T.88 section 7.2.4 reserves.
-    ReferredCount,
-    /// A segment refers to itself or to a segment after it.
-    ForwardReference,
-    /// An immediate generic region of unknown length has no end marker
-    /// (T.88 section 7.2.7).
-    MissingEndMarker,
-    /// A segment other than an immediate generic region leaves its data
-    /// length open, which T.88 section 7.2.7 allows that region alone.
-    UnknownLength,
-    /// A halftone region refers to no pattern dictionary.
-    MissingPatternDictionary,
-    /// A region uses the colour extension (T.88 section 7.4.1.5), a part
-    /// of the standard not decoded.
-    UnsupportedColourExtension,
-    /// A region names a combination operator above 4.
-    CombinationOperator,
-    /// A region's stated size contradicts its data or its reference.
-    RegionSize,
-    /// An adaptive template pixel lies at or after the pixel it predicts.
-    AdaptivePixel,
-    /// Huffman-coded data holds no code of its table, or a table is
-    /// broken.
-    HuffmanCode,
-    /// MMR-coded data hold a bit pattern that is no code of T.6 where it
-    /// stands (section 6.2.6).
-    MmrCode,
-    /// A region's flags select a standard Huffman table that does not
-    /// exist.
-    HuffmanSelection,
-    /// A region selects more custom Huffman tables than it refers to.
-    MissingHuffmanTables,
-    /// An arithmetic integer lies outside -2^31 to 2^31 - 1 (T.88 Annex
-    /// A.2's last range: 32 bits and 4,436).
-    IntegerTooLarge,
-    /// An out-of-band value stands where a number must.
-    OutOfBand,
-    /// A symbol dictionary or text region would hold more than 2^20
-    /// symbols: beyond the decoder's bound.
-    TooManySymbols,
-    /// A symbol dictionary holds more symbols than it states.
-    MoreSymbolsThanStated,
-    /// A symbol dictionary exports another number of symbols than it
-    /// states.
-    ExportedCount,
-    /// A symbol ID names no symbol.
-    SymbolOutOfRange,
-    /// A symbol dictionary's data contradicts its header: an aggregate of
-    /// no instance, more empty height classes than symbols, more export
-    /// runs than symbols, reused contexts of another template.
-    SymbolDictionary,
-    /// A text region's strip delta overflows.
-    StripDelta,
-    /// A symbol's place in a text region overflows.
-    Placement,
-    /// A symbol index overflows.
-    Index,
-    /// The budget or the request stopped the decode; the stop, its source,
-    /// names the bound it met: what was asked of which resource and what
-    /// was left.
-    Stopped(#[from] Stop),
+atomos_error::error! {
+    /// Why a JBIG2 stream could not be read, or one of its pages not decoded.
+    ///
+    /// The decode is lenient where PDF readers are: a region that fails is
+    /// left out of its page, and only what stops the whole page is an error.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The data end inside a segment or a field: the data ended early.
+        Truncated,
+        /// A file does not start with T.88 Annex D.4.1's identifier.
+        NotAFile,
+        /// A file header sets one of its reserved flag bits.
+        ReservedBits,
+        /// A page has no page information segment (T.88 section 7.4.8).
+        NoPageInformation,
+        /// A page's height is left open, and no end-of-stripe segment says
+        /// where it ends.
+        UnknownPageHeight,
+        /// A page or the size asked for it is 0 pixels wide or high.
+        EmptyPage,
+        /// A bitmap is wider or higher than 2^22 pixels, past which its
+        /// coordinates would leave the range of `i32`: beyond the decoder's
+        /// bound.
+        BitmapTooLarge,
+        /// A halftone grid is wider or higher than 2^22 cells: beyond the
+        /// decoder's bound.
+        GridTooLarge,
+        /// A size delta -- a height class's, a symbol's width, a refined
+        /// instance's width or height -- takes a size below 0.
+        NegativeSize,
+        /// A segment header gives 5 or 6 as its short count of referred-to
+        /// segments, which T.88 section 7.2.4 reserves.
+        ReferredCount,
+        /// A segment refers to itself or to a segment after it.
+        ForwardReference,
+        /// An immediate generic region of unknown length has no end marker
+        /// (T.88 section 7.2.7).
+        MissingEndMarker,
+        /// A segment other than an immediate generic region leaves its data
+        /// length open, which T.88 section 7.2.7 allows that region alone.
+        UnknownLength,
+        /// A halftone region refers to no pattern dictionary.
+        MissingPatternDictionary,
+        /// A region uses the colour extension (T.88 section 7.4.1.5), a part
+        /// of the standard not decoded.
+        UnsupportedColourExtension,
+        /// A region names a combination operator above 4.
+        CombinationOperator,
+        /// A region's stated size contradicts its data or its reference.
+        RegionSize,
+        /// An adaptive template pixel lies at or after the pixel it predicts.
+        AdaptivePixel,
+        /// Huffman-coded data holds no code of its table, or a table is
+        /// broken.
+        HuffmanCode,
+        /// MMR-coded data hold a bit pattern that is no code of T.6 where it
+        /// stands (section 6.2.6).
+        MmrCode,
+        /// A region's flags select a standard Huffman table that does not
+        /// exist.
+        HuffmanSelection,
+        /// A region selects more custom Huffman tables than it refers to.
+        MissingHuffmanTables,
+        /// An arithmetic integer lies outside -2^31 to 2^31 - 1 (T.88 Annex
+        /// A.2's last range: 32 bits and 4,436).
+        IntegerTooLarge,
+        /// An out-of-band value stands where a number must.
+        OutOfBand,
+        /// A symbol dictionary or text region would hold more than 2^20
+        /// symbols: beyond the decoder's bound.
+        TooManySymbols,
+        /// A symbol dictionary holds more symbols than it states.
+        MoreSymbolsThanStated,
+        /// A symbol dictionary exports another number of symbols than it
+        /// states.
+        ExportedCount,
+        /// A symbol ID names no symbol.
+        SymbolOutOfRange,
+        /// A symbol dictionary's data contradicts its header: an aggregate of
+        /// no instance, more empty height classes than symbols, more export
+        /// runs than symbols, reused contexts of another template.
+        SymbolDictionary,
+        /// A text region's strip delta overflows.
+        StripDelta,
+        /// A symbol's place in a text region overflows.
+        Placement,
+        /// A symbol index overflows.
+        Index,
+        /// The budget or the request stopped the decode; the stop, its source,
+        /// names the bound it met: what was asked of which resource and what
+        /// was left.
+        Stopped(#[from] Stop),
+    }
 }
 
 impl Error {

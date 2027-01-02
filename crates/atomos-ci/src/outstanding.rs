@@ -276,37 +276,39 @@ fn crate_of(path: &str) -> &str {
     }
 }
 
-/// What keeps the job from reading the continuous jobs' tables: a list it
-/// reads is never taken as empty.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The index could not be read.
-    #[error("the index could not be read")]
-    Index(#[source] crate::repository::Error),
-    /// A table the index does not hold.
-    #[error("{place} is not in the index: a table the job reads is never taken as empty")]
-    Unindexed {
-        /// Its path.
-        place: &'static str,
-    },
-    /// A table that is no text: a table the job reads is never read on
-    /// with its bytes replaced.
-    #[error("{place} is no text in UTF-8: its bytes stop being UTF-8 after byte {valid}")]
-    Unencoded {
-        /// Its path.
-        place: &'static str,
-        /// How many of its first bytes are UTF-8.
-        valid: usize,
-    },
-    /// A table out of its form.
-    #[error("{path}")]
-    Misread {
-        /// Its path.
-        path: &'static str,
-        /// Its row out of the form.
-        #[source]
-        source: crate::continuous::tables::Misread,
-    },
+atomos_error::error! {
+    /// What keeps the job from reading the continuous jobs' tables: a list it
+    /// reads is never taken as empty.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The index could not be read.
+        #[error("the index could not be read")]
+        Index(#[source] crate::repository::Error),
+        /// A table the index does not hold.
+        #[error("{place} is not in the index: a table the job reads is never taken as empty")]
+        Unindexed {
+            /// Its path.
+            place: &'static str,
+        },
+        /// A table that is no text: a table the job reads is never read on
+        /// with its bytes replaced.
+        #[error("{place} is no text in UTF-8: its bytes stop being UTF-8 after byte {valid}")]
+        Unencoded {
+            /// Its path.
+            place: &'static str,
+            /// How many of its first bytes are UTF-8.
+            valid: usize,
+        },
+        /// A table out of its form.
+        #[error("{path}")]
+        Misread {
+            /// Its path.
+            path: &'static str,
+            /// Its row out of the form.
+            #[source]
+            source: crate::continuous::tables::Misread,
+        },
+    }
 }
 
 /// A table's fault, with its path.

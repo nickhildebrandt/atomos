@@ -53,55 +53,57 @@ pub(crate) const REGISTRY: &str = "ci/generated.tsv";
 /// with it.
 const COMMAND: &str = "cargo xtask build generated ";
 
-/// Why the generated files were not written or compared.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The registry could not be read.
-    #[error("{REGISTRY} could not be read")]
-    Unread(#[source] std::io::Error),
-    /// The registry and the generators disagree.
-    #[error("{REGISTRY} and the generators of `cargo xtask build generated` disagree: {}", .0.join("; "))]
-    Registry(Vec<String>),
-    /// Files are not what their generators write.
-    #[error(
-        "{} file(s) are not what their generators write: {}; run `cargo xtask build generated`",
-        .0.len(),
-        .0.join(", ")
-    )]
-    Differs(Vec<String>),
-    /// A generator named that is none.
-    #[error("`{0}` is no generator of `cargo xtask build generated`: {known}", known = names())]
-    Unknown(String),
-    /// The manual's terminology.
-    #[error(transparent)]
-    Manual(#[from] crate::manual::Error),
-    /// The protocols' code.
-    #[error(transparent)]
-    Wayland(#[from] crate::wayland::Error),
-    /// The S3 operations' code.
-    #[error("the S3 operations' code is not generated")]
-    S3(#[from] atomos_s3_generator::Error),
-    /// A protocol's code, from its schema.
-    #[error("{0}'s code is not generated from its schema")]
-    Protocol(&'static str, #[source] atomos_cddl::Error),
-    /// The icon pack.
-    #[error(transparent)]
-    Icons(#[from] crate::icons::Error),
-    /// The requirements page holds no mark where its generated part
-    /// begins.
-    #[error("{0} holds no line `{1}` its generated part begins with")]
-    Unmarked(&'static str, &'static str),
-    /// A file could not be read or written.
-    #[error("{doing} {path} failed")]
-    File {
-        /// What was being done.
-        doing: &'static str,
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the generated files were not written or compared.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// The registry could not be read.
+        #[error("{REGISTRY} could not be read")]
+        Unread(#[source] std::io::Error),
+        /// The registry and the generators disagree.
+        #[error("{REGISTRY} and the generators of `cargo xtask build generated` disagree: {}", .0.join("; "))]
+        Registry(Vec<String>),
+        /// Files are not what their generators write.
+        #[error(
+            "{} file(s) are not what their generators write: {}; run `cargo xtask build generated`",
+            .0.len(),
+            .0.join(", ")
+        )]
+        Differs(Vec<String>),
+        /// A generator named that is none.
+        #[error("`{0}` is no generator of `cargo xtask build generated`: {known}", .0, known = names())]
+        Unknown(String),
+        /// The manual's terminology.
+        #[error(transparent)]
+        Manual(#[from] crate::manual::Error),
+        /// The protocols' code.
+        #[error(transparent)]
+        Wayland(#[from] crate::wayland::Error),
+        /// The S3 operations' code.
+        #[error("the S3 operations' code is not generated")]
+        S3(#[from] atomos_s3_generator::Error),
+        /// A protocol's code, from its schema.
+        #[error("{0}'s code is not generated from its schema")]
+        Protocol(&'static str, #[source] atomos_cddl::Error),
+        /// The icon pack.
+        #[error(transparent)]
+        Icons(#[from] crate::icons::Error),
+        /// The requirements page holds no mark where its generated part
+        /// begins.
+        #[error("{0} holds no line `{1}` its generated part begins with")]
+        Unmarked(&'static str, &'static str),
+        /// A file could not be read or written.
+        #[error("{doing} {path} failed", path = path.display())]
+        File {
+            /// What was being done.
+            doing: &'static str,
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// Whole files, each by its path from the workspace's root, made from the

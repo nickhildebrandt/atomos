@@ -37,12 +37,14 @@ pub struct Exploited {
     pub ransomware: bool,
 }
 
-/// Why the catalogue does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("CISA's catalogue of known exploited vulnerabilities does not read: {why}")]
-pub struct Error {
-    /// What the reader said.
-    pub why: String,
+atomos_error::error! {
+    /// Why the catalogue does not read.
+    #[error("CISA's catalogue of known exploited vulnerabilities does not read: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What the reader said.
+        pub why: String,
+    }
 }
 
 #[derive(Deserialize)]

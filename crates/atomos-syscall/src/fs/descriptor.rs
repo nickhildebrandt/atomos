@@ -271,49 +271,51 @@ pub fn copy_file_range(
 /// buffer, whatever chunk it is given.
 const BUFFER: usize = 8 << 20;
 
-/// What stopped [`copy_whole`].
-#[derive(Debug, thiserror::Error)]
-pub enum Copying {
-    /// The source is the target itself -- one device and inode, under one
-    /// name or two --, refused before anything is written: a copy into
-    /// itself reads back what it wrote and never ends.
-    #[error("it is the file it was to be copied into")]
-    Itself,
-    /// The source's `bytes` placed at `at` would end past the last offset
-    /// a file can hold (`i64::MAX`): refused before anything is written
-    /// where its size says so, and where its size says less than it holds
-    /// -- a file of `/proc` or `/sys`, a device -- once it is copied to
-    /// that offset and holds a byte more.
-    #[error("{bytes} bytes placed at {at} would end past the last offset a file can hold")]
-    Beyond {
-        /// Where the copy was to begin in the target.
-        at: u64,
-        /// How many bytes the source said it holds, or, where it said
-        /// fewer, how many it was read to hold.
-        bytes: u64,
-    },
-    /// The kernel refused a copy: of the first chunk, for a reason other
-    /// than that it cannot copy between the two; of any later one.
-    #[error("the kernel could not copy it")]
-    Copy(#[source] Errno),
-    /// The pipe the bytes are moved through could not be made, where the
-    /// kernel cannot copy between the two: no descriptor left (`EMFILE`).
-    #[error("no pipe could be made to copy it through")]
-    Pipe(#[source] std::io::Error),
-    /// The source could not be read: its status, or, where the kernel
-    /// cannot copy it, its offset, where its data lies or its bytes.
-    #[error("it could not be read")]
-    Read(#[source] std::io::Error),
-    /// The target could not be written: its status, or, where the kernel
-    /// cannot copy, its length or its bytes.
-    #[error("it could not be written")]
-    Write(#[source] std::io::Error),
-    /// `copied` said to stop, after `bytes` were copied.
-    #[error("it was stopped after {bytes} bytes")]
-    Stopped {
-        /// How many bytes were copied when it stopped.
-        bytes: u64,
-    },
+atomos_error::error! {
+    /// What stopped [`copy_whole`].
+    #[derive(Debug)]
+    pub enum Copying {
+        /// The source is the target itself -- one device and inode, under one
+        /// name or two --, refused before anything is written: a copy into
+        /// itself reads back what it wrote and never ends.
+        #[error("it is the file it was to be copied into")]
+        Itself,
+        /// The source's `bytes` placed at `at` would end past the last offset
+        /// a file can hold (`i64::MAX`): refused before anything is written
+        /// where its size says so, and where its size says less than it holds
+        /// -- a file of `/proc` or `/sys`, a device -- once it is copied to
+        /// that offset and holds a byte more.
+        #[error("{bytes} bytes placed at {at} would end past the last offset a file can hold")]
+        Beyond {
+            /// Where the copy was to begin in the target.
+            at: u64,
+            /// How many bytes the source said it holds, or, where it said
+            /// fewer, how many it was read to hold.
+            bytes: u64,
+        },
+        /// The kernel refused a copy: of the first chunk, for a reason other
+        /// than that it cannot copy between the two; of any later one.
+        #[error("the kernel could not copy it")]
+        Copy(#[source] Errno),
+        /// The pipe the bytes are moved through could not be made, where the
+        /// kernel cannot copy between the two: no descriptor left (`EMFILE`).
+        #[error("no pipe could be made to copy it through")]
+        Pipe(#[source] std::io::Error),
+        /// The source could not be read: its status, or, where the kernel
+        /// cannot copy it, its offset, where its data lies or its bytes.
+        #[error("it could not be read")]
+        Read(#[source] std::io::Error),
+        /// The target could not be written: its status, or, where the kernel
+        /// cannot copy, its length or its bytes.
+        #[error("it could not be written")]
+        Write(#[source] std::io::Error),
+        /// `copied` said to stop, after `bytes` were copied.
+        #[error("it was stopped after {bytes} bytes")]
+        Stopped {
+            /// How many bytes were copied when it stopped.
+            bytes: u64,
+        },
+    }
 }
 
 /// `from` copied whole into `to` from `at` on, the one loop over

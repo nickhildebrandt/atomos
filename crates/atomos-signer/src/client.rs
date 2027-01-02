@@ -23,19 +23,21 @@ use crate::protocol::{Answer, LARGEST, Operation, Request, Unread};
 /// the TPM did for it.
 pub const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Why no answer was read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The signer's socket could not be reached, or the connection failed.
-    #[error("the signer could not be asked")]
-    Unasked(#[from] std::io::Error),
-    /// The signer ended the connection without an answer: no record came,
-    /// which is no record cut short. The signer's journal says why.
-    #[error("the signer ended the connection without an answer; its journal says why")]
-    Unanswered,
-    /// The request or the answer is no record of the protocol.
-    #[error(transparent)]
-    Unread(#[from] Unread),
+atomos_error::error! {
+    /// Why no answer was read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The signer's socket could not be reached, or the connection failed.
+        #[error("the signer could not be asked")]
+        Unasked(#[from] std::io::Error),
+        /// The signer ended the connection without an answer: no record came,
+        /// which is no record cut short. The signer's journal says why.
+        #[error("the signer ended the connection without an answer; its journal says why")]
+        Unanswered,
+        /// The request or the answer is no record of the protocol.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+    }
 }
 
 /// `request` asked of the signer at `socket`, and its answer.

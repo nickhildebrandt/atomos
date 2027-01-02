@@ -49,19 +49,21 @@ use atomos_uri::file::{self, Host};
 use crate::index::{Finding, Index};
 use crate::names::{Kind, is_name};
 
-/// Why a result's identifier is none this provider gave.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// It is no URI of a file in the home.
-    #[error("the identifier is no file URI beneath the home")]
-    Outside,
-    /// It is no `file` URI the one reader reads, or its path is spelt
-    /// otherwise than this provider spells it.
-    #[error("the identifier is not percent-encoded as a result's is")]
-    Encoding,
-    /// A part of its path is no name a directory holds.
-    #[error("the identifier's path holds a part that is no name")]
-    Name,
+atomos_error::error! {
+    /// Why a result's identifier is none this provider gave.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// It is no URI of a file in the home.
+        #[error("the identifier is no file URI beneath the home")]
+        Outside,
+        /// It is no `file` URI the one reader reads, or its path is spelt
+        /// otherwise than this provider spells it.
+        #[error("the identifier is not percent-encoded as a result's is")]
+        Encoding,
+        /// A part of its path is no name a directory holds.
+        #[error("the identifier's path holds a part that is no name")]
+        Name,
+    }
 }
 
 /// The identifiers of the results for `terms`, best first, at most

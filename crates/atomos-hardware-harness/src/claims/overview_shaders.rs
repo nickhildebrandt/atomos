@@ -112,50 +112,52 @@ impl Starts for Manager {
     }
 }
 
-/// Why the claim was not asked to its end; the place is the one of the
-/// person at the screen ([`atomos_programs::overview_shaders_kept`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The place could not be emptied before the first start.
-    #[error("the overview's place for its shaders could not be emptied")]
-    Unemptied(#[source] std::io::Error),
-    /// The place could not be read after a start.
-    #[error("the overview's place for its shaders could not be read")]
-    Unread(#[source] std::io::Error),
-    /// The claim's mark could not be laid in the place.
-    #[error("the overview's place for its shaders could not be marked")]
-    Unmarked(#[source] std::io::Error),
-    /// The claim's mark was gone after the second start: the place was
-    /// emptied between the starts, and the second may have compiled every
-    /// shader again.
-    #[error(
-        "the overview's place for its shaders lost the claim's mark between the two starts: it \
+atomos_error::error! {
+    /// Why the claim was not asked to its end; the place is the one of the
+    /// person at the screen ([`atomos_programs::overview_shaders_kept`]).
+    #[derive(Debug)]
+    pub enum Error {
+        /// The place could not be emptied before the first start.
+        #[error("the overview's place for its shaders could not be emptied")]
+        Unemptied(#[source] std::io::Error),
+        /// The place could not be read after a start.
+        #[error("the overview's place for its shaders could not be read")]
+        Unread(#[source] std::io::Error),
+        /// The claim's mark could not be laid in the place.
+        #[error("the overview's place for its shaders could not be marked")]
+        Unmarked(#[source] std::io::Error),
+        /// The claim's mark was gone after the second start: the place was
+        /// emptied between the starts, and the second may have compiled every
+        /// shader again.
+        #[error(
+            "the overview's place for its shaders lost the claim's mark between the two starts: it \
          was emptied, and the second start may have compiled every shader again"
-    )]
-    Emptied(#[source] std::io::Error),
-    /// The place was a link, not the directory systemd makes: the harness,
-    /// as root, reads and writes through no link, whoever laid it.
-    #[error(
-        "the overview's place for its shaders is a link, not the directory systemd makes: the \
+        )]
+        Emptied(#[source] std::io::Error),
+        /// The place was a link, not the directory systemd makes: the harness,
+        /// as root, reads and writes through no link, whoever laid it.
+        #[error(
+            "the overview's place for its shaders is a link, not the directory systemd makes: the \
          harness follows none"
-    )]
-    Linked,
-    /// The overview did not run to the end of the window its start was
-    /// watched for: a start that ended compiled nothing more.
-    #[error(
-        "{unit} did not run through the {seconds} s it was watched: a start that ended compiled \
+        )]
+        Linked,
+        /// The overview did not run to the end of the window its start was
+        /// watched for: a start that ended compiled nothing more.
+        #[error(
+            "{unit} did not run through the {seconds} s it was watched: a start that ended compiled \
          nothing more"
-    )]
-    Ended {
-        /// The overview's unit.
-        unit: String,
-        /// The window, in seconds.
-        seconds: u64,
-    },
-    /// The service manager did not start the overview anew, or did not
-    /// say whether it runs.
-    #[error(transparent)]
-    Manager(#[from] manager::Error),
+        )]
+        Ended {
+            /// The overview's unit.
+            unit: String,
+            /// The window, in seconds.
+            seconds: u64,
+        },
+        /// The service manager did not start the overview anew, or did not
+        /// say whether it runs.
+        #[error(transparent)]
+        Manager(#[from] manager::Error),
+    }
 }
 
 /// The name of each index of Mesa's shader cache: its multipart database

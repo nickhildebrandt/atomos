@@ -36,12 +36,14 @@ const NONCE: usize = 12;
 /// of the exporter's secret.
 const HASH: usize = 48;
 
-/// A message that did not open: its tag does not check under this context
-/// and its sequence number, it is shorter than a tag, or the context's
-/// messages are spent. Deliberately nothing more (RFC 9180's `OpenError`).
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("an HPKE message did not open")]
-pub struct Unopened;
+atomos_error::error! {
+    /// A message that did not open: its tag does not check under this context
+    /// and its sequence number, it is shorter than a tag, or the context's
+    /// messages are spent. Deliberately nothing more (RFC 9180's `OpenError`).
+    #[error("an HPKE message did not open")]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unopened;
+}
 
 /// A sender's context (`ContextS`, RFC 9180 section 5.2): it seals, and
 /// opens nothing.
