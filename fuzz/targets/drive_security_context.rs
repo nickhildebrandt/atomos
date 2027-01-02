@@ -13,6 +13,11 @@
 //! was handed listens on a Unix stream socket, with names within their
 //! bound; and a second client of the display is still served.
 //!
+//! The client may stop reading what it is sent across any number of
+//! records (the driver's `WITHHOLD`), and what the display holds for it is
+//! held after every turn to the server's bounds, `OUTGOING_BYTES` and
+//! `OUTGOING_DESCRIPTORS` (`atomos_fuzz::wayland`).
+//!
 //! Checksums: none.
 
 use atomos_syscall::net::SocketType;
@@ -36,7 +41,8 @@ fn exercise(data: &[u8]) {
         &["wp_security_context_manager_v1"],
     )
     .expect("the harness");
-    if let Ending::Ended(Some((interface, _code))) = driver.run(data) {
+    if let Ending::Ended(Some((interface, _code))) = atomos_fuzz::wayland::played(&mut driver, data)
+    {
         assert!(
             HELD.contains(&interface.as_str()),
             "an error of {interface}, which the client never held"
