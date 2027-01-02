@@ -353,6 +353,37 @@ fn a_pool_is_snapshotted_by_its_account_reaching_no_network_with_no_capability()
         "/etc/systemd/system/atomos-backup-snapshot-data.timer",
     );
     written_with(&timer, &["OnCalendar=*-*-01/3 00:00:00 UTC\n"], &[]);
+    // The snapshots' room kept beside every dataset (decision 0058 as
+    // amended 2027-01-01): root's, through /dev/zfs alone, at every start
+    // once the pool is imported, before its kept datasets' room is reserved
+    // and before the local filesystems.
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-backup-room-data.service",
+        ),
+        &[
+            "ExecStart=/usr/lib/atomos/atomos-pools bound data\n",
+            "DefaultDependencies=no\n",
+            "Requires=atomos-pool-import-data.service\n",
+            "After=atomos-pool-import-data.service\n",
+            "Before=atomos-pool-reserve-data.service shutdown.target\n",
+            "Slice=base-agent.slice\n",
+            "Type=oneshot\n",
+            "TimeoutStartSec=1min\n",
+            "User=root\nGroup=root\n",
+            "RestrictAddressFamilies=none\n",
+            "DeviceAllow=/dev/zfs rw\n",
+        ],
+        &["LoadCredential"],
+    );
+    assert!(matches!(
+        image
+            .entry("/etc/systemd/system/local-fs.target.wants/atomos-backup-room-data.service")
+            .map(|entry| &entry.content),
+        Some(atomos_modulekit::rootfs::Content::Symlink(to))
+            if to == "../atomos-backup-room-data.service"
+    ));
     // The one unit of root's: no network, granting the powers at boot.
     written_with(
         &text(
@@ -368,6 +399,50 @@ fn a_pool_is_snapshotted_by_its_account_reaching_no_network_with_no_capability()
         ],
         &["LoadCredential"],
     );
+}
+
+/// The words of the command the unit `unit` of `image` starts.
+fn command_of_unit(image: &Rootfs, unit: &str) -> Vec<String> {
+    let file = text(image, &format!("/etc/systemd/system/{unit}"));
+    file.lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))
+        .unwrap_or_else(|| panic!("no ExecStart= in {unit}:\n{file}"))
+        .split(' ')
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Verifies: the review's finding 3 and the coordinator's ruling 1 (a) of
+/// 2027-01-01 (decision 0058 as amended 2027-01-01). Technique: equivalence
+/// partitioning, a machine backed up and a hub that is not. Oracle:
+/// specification (the import of a backed-up pool told so, `bounded`, and
+/// of the hub's pool not, so that a bound the backup set there is let go;
+/// the watch over the backed-up pool told each dataset and the unit that
+/// writes it, `-` for people's files, and the hub's told none).
+#[test]
+fn a_backed_up_pool_is_imported_bounded_and_watched_naming_what_writes_each_dataset() {
+    let (keeper, files_config) = site(&files("passphrase", ""), "");
+    let image = imaged(&files_config);
+    let import = command_of_unit(&image, "atomos-pool-import-data.service");
+    assert_eq!(import[1..3], ["import", "data"], "{import:?}");
+    assert_eq!(import[5], "bounded", "{import:?}");
+    let watch = command_of_unit(&image, "atomos-pool-room-data.service");
+    assert_eq!(watch[1..3], ["room", "data"], "{watch:?}");
+    let written: Vec<(&str, &str)> = watch[4..]
+        .chunks(2)
+        .map(|pair| (pair[0].as_str(), pair[1].as_str()))
+        .collect();
+    assert_eq!(watch[4..].len() % 2, 0, "{watch:?}");
+    assert!(written.contains(&("data/srv", "-")), "{watch:?}");
+    assert!(
+        written.contains(&("data/atomos-journal", "systemd-journald.service")),
+        "{watch:?}"
+    );
+    let hub = imaged(&keeper);
+    let import = command_of_unit(&hub, "atomos-pool-import-backups.service");
+    assert!(!import.iter().any(|word| word == "bounded"), "{import:?}");
+    let watch = command_of_unit(&hub, "atomos-pool-room-backups.service");
+    assert_eq!(watch.len(), 4, "{watch:?}");
 }
 
 #[test]

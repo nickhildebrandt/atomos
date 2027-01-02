@@ -45,7 +45,13 @@
 //!   is kept whole under a hold of its own
 //!   ([`atomos_config::schema::backup::BROKEN_CHAIN`]), never thinned,
 //!   and said again at every pull until a person lets it age out by
-//!   keeping (the owner's D-20261225-0413-3).
+//!   keeping (the owner's D-20261225-0413-3); so is one a later stream left
+//!   unsealed, held at its last whole snapshot (D-20261231-1241-2).
+//! - **A service that fills the pool leaves the backup its room**: one
+//!   quota of each backed-up pool's root bounds its datasets together,
+//!   the snapshots' room kept beside them, set at a start before any
+//!   service writes to the pool and kept while its size is what it was
+//!   (`atomos-pools bound`).
 //! - **A machine takes back only what it took**: a backup fetched is
 //!   accepted where a bookmark of the live dataset has its GUID, and where
 //!   the pool lost its bookmarks, where the machine's own signature holds
@@ -85,10 +91,10 @@ use atomos_config::schema::backup::{
     DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Order, PORT, RESTORE_ACCOUNT,
     SNAPSHOT_ACCOUNT, THIN_ACCOUNT, THIN_UNIT, check_unit, fetch_unit, host_entry, mark_unit,
     marker_directory, order_check_unit, order_checked_target, order_fetch_unit, order_restart_unit,
-    pull_entry, pull_unit, release_unit, restore_entry, restore_unit, signer_entry, snapshot_unit,
-    undecided_unit,
+    pull_entry, pull_unit, release_unit, restore_entry, restore_unit, room_unit, signer_entry,
+    snapshot_unit, undecided_unit,
 };
-use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit};
+use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit, key_unit, reserve_unit};
 use atomos_config::schema::vault::GIVE;
 use atomos_cryptography::policy::SSH;
 use atomos_modulekit::build::Build;
@@ -170,9 +176,7 @@ impl Module for Backup {
     /// For a machine backed up to a hub, which marks its moments and
     /// checks what it fetches back.
     fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
-        config
-            .backup_carried()
-            .is_some_and(|backup| backup.to.is_some())
+        config.bounds_its_pools()
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -709,6 +713,7 @@ fn backed_up(
                 ),
             },
         )?;
+        roomed(build, pool.pool)?;
         snapshotted(build, pool, &inputs.schedule)?;
         let _ = writeln!(
             table,
@@ -967,6 +972,62 @@ fn endpoint(build: &mut Build<'_>) -> Result<(), Error> {
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     systemd::install(build.image, ID, &service)
 }
+
+/// The unit that keeps the room of the backup's snapshots on the pool
+/// `pool` beside every dataset ([`room_unit`]): `atomos-pools bound`, which
+/// bounds the pool's datasets together by a quota of its root, of all its
+/// room less that (`atomos_pools_model::room`), so that no dataset -- one a
+/// service fills, or all of them grown since the start -- takes it, at any
+/// moment. At every start, once the pool is imported, before the room its
+/// kept datasets reserve is set and before the local filesystems are
+/// reached, so before any service writes to it: it keeps the quota where it
+/// is the one recorded on the root and the pool's size what it was as its
+/// room was read, applies it where it is not applied yet -- a disk added
+/// too -- and says a quota a person set, never setting it (the
+/// coordinator's ruling of 2027-01-01 23:27). As root
+/// ([`Root::PoolUpkeep`]), with the right to administer, which `zfs set`
+/// asks for, and `/dev/zfs` alone of the devices. A person's quota and a
+/// pool with no room for the bound are said, and the unit succeeds: a
+/// failed unit would keep every update on trial from being marked good (the
+/// coordinator, 2027-01-02 04:32), and the claim `backup:room` and the room
+/// watch fail for them. A setting refused or a reading that failed fails
+/// it; nothing waits for it.
+fn roomed(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
+    let unit = room_unit(pool);
+    let mut program = ProgramManifest::new(
+        unit.trim_end_matches(".service"),
+        format!("Keep room on the pool {pool} for its backup's snapshots"),
+    )
+    .running(&[atomos_programs::POOLS.path, "bound", pool]);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::PoolUpkeep);
+    program.capabilities = vec![Capability::Administer];
+    program.devices = vec![Device::Zfs];
+    program.limits.time = Some(ROOM_LIMIT.to_owned());
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::LocalFileSystems,
+        "the backup's snapshots keep their room on the pool before any service writes to it",
+    );
+    service.ordering = systemd::Ordering::Early;
+    let import = import_unit(pool);
+    service.requires = vec![import.clone()];
+    service.after = vec![import];
+    // Before the room the pool's kept datasets reserve is set, where the
+    // storage module sets it: ZFS holds a reservation raised -- a disk
+    // added -- to its ancestors' quota, which the bound sets first. A
+    // reservation moves room from what the root has free to what it
+    // holds, so what the bound reads is the same either side of it.
+    service.before = vec![reserve_unit(pool)];
+    // Nothing of a pool's in atomos Setup, where it is not imported.
+    service.conditions = vec![systemd::outside_setup()];
+    systemd::install(build.image, ID, &service)
+}
+
+/// How long the unit that keeps the backup's room on a pool may take: two
+/// settings of a property and a read, each a transaction group of the
+/// pool's at the most, as the reservations' unit's of the storage module.
+const ROOM_LIMIT: &str = "1min";
 
 /// The unit of root's that grants the backup's accounts their powers, as the
 /// machine starts once each of `pools` is imported and each of `keys` --

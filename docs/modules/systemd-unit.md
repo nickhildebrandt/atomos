@@ -427,6 +427,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-backup-endpoint.service` | the machine's | backup | at every boot, `multi-user.target` | the hub, or a machine fetching its backups back, connects when its own schedule says |
 | `atomos-backup-mark-data.service` | the machine's | backup | when another unit or a program asks for it |  |
 | `atomos-backup-pull-files.service` | the machine's | backup | by its timer |  |
+| `atomos-backup-room-data.service` | the machine's | backup | at every boot, `local-fs.target` | the backup's snapshots keep their room on the pool before any service writes to it |
 | `atomos-backup-snapshot-data.service` | the machine's | backup | by its timer |  |
 | `atomos-backup-thin.service` | the machine's | backup | by its timer |  |
 | `atomos-backup-undecided-files.service` | the machine's | backup | when another unit or a program asks for it |  |

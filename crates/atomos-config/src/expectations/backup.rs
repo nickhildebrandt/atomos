@@ -22,11 +22,12 @@ use super::{
 };
 use crate::schema::Config;
 use crate::schema::backup::{
-    Backup, DATASETS_SENT, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, HEADROOM, Holding,
+    Backup, DATASETS_SENT, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, Holding,
     NOTHING_TO_FETCH, PORT, PULLED, RECEIVED, RECEIVED_AT, RECEIVES, SENDS, SNAPSHOT_ACCOUNT,
     SNAPSHOTS, SNAPSHOTTED, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim,
-    release_unit, snapshot_unit,
+    release_unit, room_unit, snapshot_unit,
 };
+use crate::schema::storage::CHECKER;
 use crate::schema::vault::KEYRING_UNIT;
 
 /// What the machine's backup claims: as a machine backed up, and as a hub.
@@ -48,7 +49,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             if !config.restored(pool).is_empty() {
                 out.extend([restorable(backup, pool), moment(backup, pool)]);
             }
-            out.push(headroom(backup, pool));
+            out.push(room(backup, pool));
         }
     }
     if let Some(holding) = &backup.holding {
@@ -427,29 +428,34 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
     }
 }
 
-/// Each dataset of the pool backed up bounded by a quota that leaves the
-/// pool [`HEADROOM`] free, so that a service that fills its dataset never
-/// fills the pool, and the snapshot and the other datasets' markers are
-/// still written (the review's finding 1).
-fn headroom(backup: &Backup, pool: &str) -> Expectation {
-    let first = format!("$(awk '!/^#/ && NF {{ print $1; exit }}' {DATASETS}/{pool})");
+/// The pool's datasets bounded together by a quota of its root, of all
+/// its room less what its backup's snapshots keep beside them (decision
+/// 0058 as amended 2027-01-01, `atomos_pools_model::room`), so that one
+/// filled to its end -- by its service, or once every other grew since the
+/// start -- leaves the snapshots their room. Read back through ZFS's
+/// library by `atomos-pools bounded`, asked of the pool the room unit's
+/// `atomos-pools bound` is: no shell, and no `zfs get`. Broken by taking
+/// the root's quota away; mended by striking what the root records of the
+/// bound (`atomos:room`), as a person does whose datasets hold more than
+/// the quota recorded, and running the unit that applies it again: a quota
+/// not the one recorded is a person's, which the unit only says.
+fn room(backup: &Backup, pool: &str) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
-            breaks: format!("zfs set quota=none {pool}/{first}"),
-            mends: format!("systemctl restart {DELEGATION_UNIT}"),
+            breaks: format!("zfs set quota=none {}", quoted(pool)),
+            mends: format!(
+                "zfs set atomos:room=none {} && systemctl restart {}",
+                quoted(pool),
+                quoted(&room_unit(pool))
+            ),
             outcome: Outcome::Otherwise,
         },
-        id: format!("backup:headroom/{pool}"),
+        id: format!("backup:room/{pool}"),
         level: Level::Three,
         origin: sent(backup),
-        check: script(format!(
-            "size=$(( $(zfs get -H -p -o value used {pool}) + $(zfs get -H -p -o value available \
-             {pool}) )) && while read -r name _ _; do case $name in '#'*|'') continue ;; esac; \
-             quota=$(zfs get -H -p -o value quota {pool}/$name) && {{ [ \"$quota\" -gt 0 ] && \
-             [ \"$quota\" -le $(( size - {HEADROOM} )) ] || {{ echo \"{pool}/$name is bounded by \
-             no quota that leaves the pool of $size bytes {HEADROOM} free: $quota\" >&2; exit 1; \
-             }}; }}; done < {DATASETS}/{pool}"
-        )),
+        check: Check::CommandSucceeds {
+            argv: vec![CHECKER.to_owned(), "bounded".to_owned(), pool.to_owned()],
+        },
     }
 }
 
@@ -544,7 +550,9 @@ fn append_only(holding: &Holding, source: &Source) -> Expectation {
 
 /// The part of what a hub holds `source`'s backups may take: bounded by a
 /// quota, its share of the pool, so that a machine that sends without end
-/// fills its own share and stops nobody else's backups.
+/// fills its own share and stops nobody else's backups -- judged by the
+/// pools' program against the pool's room, reckoned in one place
+/// (`atomos-pools within`, `atomos_pools_model::room::within`).
 fn bounded(holding: &Holding, source: &Source) -> Expectation {
     let part = format!("{}/{RECEIVED}/{}", holding.pool, source.name);
     Expectation {
@@ -556,13 +564,14 @@ fn bounded(holding: &Holding, source: &Source) -> Expectation {
         id: format!("backup:bounded/{}", source.name),
         level: Level::Three,
         origin: held(holding),
-        check: script(format!(
-            "quota=$(zfs get -H -p -o value quota {part}) && size=$(( $(zfs get -H -p -o \
-             value used {pool}) + $(zfs get -H -p -o value available {pool}) )) && {{ [ \
-             \"$quota\" -gt 0 ] && [ \"$quota\" -lt \"$size\" ] || {{ echo \"{part} is bounded \
-             by no quota below the pool's $size bytes: $quota\" >&2; exit 1; }}; }}",
-            pool = holding.pool
-        )),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                CHECKER.to_owned(),
+                "within".to_owned(),
+                holding.pool.clone(),
+                part,
+            ],
+        },
     }
 }
 

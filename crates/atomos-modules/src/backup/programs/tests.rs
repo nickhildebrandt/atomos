@@ -110,7 +110,7 @@ impl Machine {
     }
 
     /// `text` with every path it reads on a machine moved below this one.
-    fn moved(&self, text: &str) -> String {
+    pub(super) fn moved(&self, text: &str) -> String {
         let at = self.at().display();
         text.replace("/etc/atomos/backup/", &format!("{at}/etc/"))
             .replace("/usr/lib/atomos/", &format!("{at}/bin/"))
@@ -1025,8 +1025,9 @@ mod pulls {
             format!("<4>{volume}, which a pull received and refused as no backup, is taken away\n"),
             format!("<4>{clear}, which a pull received and refused as no backup, is taken away\n"),
             format!(
-                "<4>{unsealed} is not sealed: never pulled onto, aged out with the rest, and the \
-                 pull goes on in a generation of its own\n"
+                "<4>{unsealed} is not sealed: never pulled onto, and the pull goes on in a \
+                 generation of its own, holding its last whole snapshot for a person where it \
+                 had one\n"
             ),
         ] {
             assert!(said.contains(&line), "{line}: {said}");

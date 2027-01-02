@@ -698,6 +698,11 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`pool-property-departed`](#pool-property-departed) | `atomos-pools` | A pool's property is not as atomos gives it |
 | [`pool-room-short`](#pool-room-short) | `atomos-pools` | A dataset of a pool keeps less room than it is given |
 | [`pool-share-given`](#pool-share-given) | `atomos-pools` | A machine a backup hub receives was given its share |
+| [`pool-share-not-given`](#pool-share-not-given) | `atomos-pools` | A machine a backup hub receives is bounded by no share |
+| [`pool-bound`](#pool-bound) | `atomos-pools` | A backed-up pool's datasets were bounded beside its snapshots' room |
+| [`pool-not-bound`](#pool-not-bound) | `atomos-pools` | A backed-up pool keeps no room for its snapshots |
+| [`pool-nearly-bound`](#pool-nearly-bound) | `atomos-pools` | A backed-up pool's datasets are nearly at their bound |
+| [`pool-unbound`](#pool-unbound) | `atomos-pools` | A pool backed up no more has its bound let go |
 | [`dataset-missing`](#dataset-missing) | `atomos-pools` | A dataset of a pool is missing |
 | [`dataset-not-asked`](#dataset-not-asked) | `atomos-pools` | A dataset of a pool was not asked whether it is there |
 | [`dataset-not-made`](#dataset-not-made) | `atomos-pools` | A dataset of a pool is not made |
@@ -9476,6 +9481,66 @@ Start the pool's unit that sets the room its datasets keep again.
 ### What it says
 
 A backup hub bounds what each machine it receives may fill by a quota: its even share of nine tenths of the room the pool's datasets have beside its headroom, so that a machine that sends without end fills its own share and nobody else's. The entry names the machine's dataset and its quota in bytes.
+
+### What to do
+
+Nothing.
+
+## pool-share-not-given
+
+**A machine a backup hub receives is bounded by no share.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c67eb8bbee63fb02282adf4a751cc353`
+
+### What it says
+
+A backup hub bounds what each machine it receives may fill by a quota below the pool's room, so that a machine that sends without end fills its own share and nobody else's. A check read back the quota of a machine's dataset and found none, or one no lower than all the room of the pool: that machine can fill the pool and stop every other machine's backups. The check fails; the entry names the machine's dataset and the pool's room in bytes.
+
+### What to do
+
+Start the hub's unit that grants the backup's accounts their powers again: it gives each machine its share.
+
+## pool-bound
+
+**A backed-up pool's datasets were bounded beside its snapshots' room.** · Said by `atomos-pools` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=e9013080f0054b0c889b82b8b2c435aa`
+
+### What it says
+
+A pool whose datasets are backed up keeps room for the backup's snapshots beside every dataset, whatever they hold: a quota of its root dataset, of all the pool's room less that, which ZFS counts every dataset below it against at every write. One a service fills to its end stops there, and the snapshots still have their room. The entry names the pool and the quota in bytes.
+
+### What to do
+
+Nothing.
+
+## pool-not-bound
+
+**A backed-up pool keeps no room for its snapshots.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8992d22f2bab437b992ed8c13330d956`
+
+### What it says
+
+A pool whose datasets are backed up keeps room for the backup's snapshots beside every dataset, by a quota of its root dataset. Its root has no such quota -- the pool had less than that room free as the machine started -- or a person set its quota to another than the one its backup recorded, which is left as it is, or the pool holds less than its quota. A dataset filled to its end can then take the room the snapshots need, and the backup takes none.
+
+### What to do
+
+Where the message names a command, run it: it sets the quota the backup recorded again. Otherwise make room on the pool, or give it more disks, and start the unit that bounds its datasets again.
+
+## pool-nearly-bound
+
+**A backed-up pool's datasets are nearly at their bound.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=71618d1971eb47ef88f3164f0f15b831`
+
+### What it says
+
+The datasets of a pool whose datasets are backed up are bounded together by a quota of its root, which keeps the room of the backup's snapshots beside them. They hold as much of it as the share its configuration warns from, or more: the watch fails. Once they reach the bound, every dataset of the pool is full, and the backup's snapshot of that moment restores none of them; every moment before stays whole. The entry names the dataset that holds the most, and the unit that writes it.
+
+### What to do
+
+Find why the unit the entry names writes so much, and delete what it need not keep, or give the pool more disks.
+
+## pool-unbound
+
+**A pool backed up no more has its bound let go.** · Said by `atomos-pools` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=2f728b802e3b498698c69fc2762957e0`
+
+### What it says
+
+The pool's root held the quota its backup bounded its datasets by, and the configuration backs the pool up no more: the import let the quota go, so that its datasets have all of the pool's room again, a disk added since counted. The entry names the pool and the quota in bytes.
 
 ### What to do
 

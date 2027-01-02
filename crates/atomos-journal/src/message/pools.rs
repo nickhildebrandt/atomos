@@ -443,6 +443,112 @@ messages! {
         finding: None,
     };
 
+    /// A machine a backup hub receives is bounded by no share of the pool.
+    POOL_SHARE_NOT_GIVEN = {
+        id: "pool-share-not-given",
+        message_id: 0xc67e_b8bb_ee63_fb02_282a_df4a_751c_c353,
+        kind: Operational,
+        category: Reliability,
+        title: "A machine a backup hub receives is bounded by no share",
+        explanation: "A backup hub bounds what each machine it receives may \
+                      fill by a quota below the pool's room, so that a \
+                      machine that sends without end fills its own share and \
+                      nobody else's. A check read back the quota of a \
+                      machine's dataset and found none, or one no lower than \
+                      all the room of the pool: that machine can fill the \
+                      pool and stop every other machine's backups. The check \
+                      fails; the entry names the machine's dataset and the \
+                      pool's room in bytes.",
+        remedy: "Start the hub's unit that grants the backup's accounts their \
+                 powers again: it gives each machine its share.",
+        finding: None,
+    };
+
+    /// The datasets of a backed-up pool were bounded together, the room
+    /// of its backup's snapshots kept beside them.
+    POOL_BOUND = {
+        id: "pool-bound",
+        message_id: 0xe901_3080_f005_4b0c_889b_82b8_b2c4_35aa,
+        kind: Information,
+        category: Build,
+        title: "A backed-up pool's datasets were bounded beside its \
+                snapshots' room",
+        explanation: "A pool whose datasets are backed up keeps room for the \
+                      backup's snapshots beside every dataset, whatever they \
+                      hold: a quota of its root dataset, of all the pool's \
+                      room less that, which ZFS counts every dataset below it \
+                      against at every write. One a service fills to its end \
+                      stops there, and the snapshots still have their room. \
+                      The entry names the pool and the quota in bytes.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The datasets of a backed-up pool are bounded by no quota that keeps
+    /// the room of its backup's snapshots beside them.
+    POOL_NOT_BOUND = {
+        id: "pool-not-bound",
+        message_id: 0x8992_d22f_2bab_437b_992e_d8c1_3330_d956,
+        kind: Operational,
+        category: Reliability,
+        title: "A backed-up pool keeps no room for its snapshots",
+        explanation: "A pool whose datasets are backed up keeps room for the \
+                      backup's snapshots beside every dataset, by a quota of \
+                      its root dataset. Its root has no such quota -- the \
+                      pool had less than that room free as the machine \
+                      started -- or a person set its quota to another than \
+                      the one its backup recorded, which is left as it is, \
+                      or the pool holds less than its quota. A dataset \
+                      filled to its end can then take the room the snapshots \
+                      need, and the backup takes none.",
+        remedy: "Where the message names a command, run it: it sets the quota \
+                 the backup recorded again. Otherwise make room on the pool, or \
+                 give it more disks, and start the unit that bounds its \
+                 datasets again.",
+        finding: None,
+    };
+
+    /// The datasets of a backed-up pool hold nearly all the room its bound
+    /// leaves them.
+    POOL_NEARLY_BOUND = {
+        id: "pool-nearly-bound",
+        message_id: 0x7161_8d19_71eb_47ef_88f3_164f_0f15_b831,
+        kind: Operational,
+        category: Reliability,
+        title: "A backed-up pool's datasets are nearly at their bound",
+        explanation: "The datasets of a pool whose datasets are backed up are \
+                      bounded together by a quota of its root, which keeps \
+                      the room of the backup's snapshots beside them. They \
+                      hold as much of it as the share its configuration warns \
+                      from, or more: the watch fails. Once they reach the \
+                      bound, every dataset of the pool is full, and the \
+                      backup's snapshot of that moment restores none of them; \
+                      every moment before stays whole. The entry names the \
+                      dataset that holds the most, and the unit that writes \
+                      it.",
+        remedy: "Find why the unit the entry names writes so much, and delete \
+                 what it need not keep, or give the pool more disks.",
+        finding: None,
+    };
+
+    /// The bound a backup set on a pool's root was let go: the pool is
+    /// backed up no more.
+    POOL_UNBOUND = {
+        id: "pool-unbound",
+        message_id: 0x2f72_8b80_2e3b_4986_98c6_9fc2_7629_57e0,
+        kind: Information,
+        category: Build,
+        title: "A pool backed up no more has its bound let go",
+        explanation: "The pool's root held the quota its backup bounded its \
+                      datasets by, and the configuration backs the pool up no \
+                      more: the import let the quota go, so that its datasets \
+                      have all of the pool's room again, a disk added since \
+                      counted. The entry names the pool and the quota in \
+                      bytes.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// A dataset a pool's record says was made or found is not there (the
     /// owner's D-20261225-0413-3): said by `atomos-pools lost`, the pool's
     /// unit without root, from the facts the import and the key units laid,

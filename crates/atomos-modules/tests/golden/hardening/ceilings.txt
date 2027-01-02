@@ -71,6 +71,14 @@ atomos-backup-pull-router.service 1.6
     RestrictAddressFamilies_AF_INET_INET6
     RestrictAddressFamilies_AF_UNIX
     IPAddressDeny
+atomos-backup-room-projects.service 1.5
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_SYS_ADMIN
+    AmbientCapabilities
+atomos-backup-room-state.service 1.5
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_SYS_ADMIN
+    AmbientCapabilities
 atomos-backup-snapshot-projects.service 0.8
 atomos-backup-snapshot-state.service 0.8
 atomos-backup-thin.service 0.8

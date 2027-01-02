@@ -14,7 +14,7 @@ use atomos_backup_moment::keeping::{
     RESTORED, SETTINGS, SIGNED, STAGING,
 };
 use atomos_config::schema::backup::{
-    BOOKMARK_DAYS, BROKEN_CHAIN, CONFIRMED, DATASETS_SENT, ENDPOINT_ACCOUNT, HEADROOM, KEPT_WHOLE,
+    BOOKMARK_DAYS, BROKEN_CHAIN, CONFIRMED, DATASETS_SENT, ENDPOINT_ACCOUNT, KEPT_WHOLE,
     NAME_UNJUDGED, NOTHING_TO_FETCH, PORT, PULLED, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED,
     RESTORE_ACCOUNT, RESTORES, SENDS, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, TAKEN_AT,
     THIN_ACCOUNT, THINS,
@@ -427,43 +427,45 @@ esac
 /// apart, from the project, and nothing here makes anew, empty: said as an
 /// error, the pull ended failed (the owner's D-20261225-0413-3; the
 /// coordinator's decision 5 of 2026-12-30 on madeonce) --, by the chain of
-/// its snapshots and never by a name: every
-/// snapshot the machine took after the one the dataset's newest generation
-/// goes on from -- in the order it took them, the order of its bookmarks
-/// (`createtxg`), each snapshot placed by the bookmark of its GUID -- a step
-/// each from the one before, from its bookmark where the machine thinned the
-/// snapshot, into that generation: the whole one ([`WHOLE`]) the hub
-/// received last, never the one of the latest name, and never one it
-/// refused. One whose name the generation holds already, of an earlier
-/// snapshot -- a clock that stood back named it -- is not received, said as
-/// an error, and the next goes on from the one before it: the chain never
-/// stops at it. The newest whole into a generation of its own -- named for
-/// it, and for its GUID besides where an earlier one has its name -- where
-/// the hub holds none, said as a warning (the machine's first, or the
-/// earlier generations lost), or where the machine holds neither the
-/// snapshot nor the bookmark the newest generation goes on from: a pool
-/// made anew, a restore -- a break, said as an error, the earlier
-/// generation's newest held first under [`BROKEN_CHAIN`] so that nothing of
-/// it is thinned while no person decided the break (the owner's
-/// D-20261225-0413-3; built in the shell as the coordinator's ruling 8 of
-/// 2026-12-27 names it, which 02-backupport ports) -- the pull's own end
-/// says what it pulled, whatever breaks stand: given `undecided` after the
-/// machine, the program pulls nothing and says each break no person has
-/// decided below the machine, ending failed while one stands, as the
-/// machine's unit of its own does after each pull (the coordinator's
-/// decision 6 of 2026-12-30 on madeonce). A generation is one received
-/// whole ([`WHOLE`]); what the machine sent as no backup is -- a volume, a
-/// dataset in the clear, one with descendants -- is refused, naming the
-/// machine, never pulled onto, and taken away by the hub's thinning, the
-/// receiving account holding no `destroy`. Each received without `-F`, held
-/// to it, to the GUID it was listed with and to being no clone, given the
-/// time the hub received it -- the time its time service trusts
-/// (`atomos-time trusted`), none where none is trusted -- and the signature
-/// it was listed with, its name judged against that time where it is
-/// trusted and the clock did not jump
-/// ([`JUDGED`]), else marked to be judged ([`NAME_UNJUDGED`]) by the first
-/// pull of the machine's that trusts one; and the newest held -- every
-/// other hold of the pull's let go, so that keeping thins an earlier
+/// its snapshots and never by a name: every snapshot the machine took after
+/// the one the dataset's newest generation goes on from -- in the order it
+/// took them, the order of its bookmarks (`createtxg`), each snapshot
+/// placed by the bookmark of its GUID -- a step each from the one before,
+/// from its bookmark where the machine thinned the snapshot, into that
+/// generation: the whole one ([`WHOLE`]) the hub received last, never the
+/// one of the latest name, and never one it refused. One whose name the
+/// generation holds already, of an earlier snapshot -- a clock that stood
+/// back named it -- is not received, said as an error, and the next goes on
+/// from the one before it: the chain never stops at it. The newest whole
+/// into a generation of its own -- named for it, and for its GUID besides
+/// where an earlier one has its name -- where the hub holds none, said as a
+/// warning (the machine's first, or the earlier generations lost), or where
+/// the machine holds neither the snapshot nor the bookmark the newest
+/// generation goes on from: a pool made anew, a restore -- a break, said as
+/// an error, the earlier generation's newest held first under
+/// [`BROKEN_CHAIN`] so that nothing of it is thinned while no person
+/// decided the break (the owner's D-20261225-0413-3; built in the shell as
+/// the coordinator's ruling 8 of 2026-12-27 names it, which 02-backupport
+/// ports) -- the pull's own end says what it pulled, whatever breaks stand:
+/// given `undecided` after the machine, the program pulls nothing and says
+/// each break no person has decided below the machine, ending failed while
+/// one stands, as the machine's unit of its own does after each pull (the
+/// coordinator's decision 6 of 2026-12-30 on madeonce). A generation a
+/// later stream left unsealed, which no pull goes on in, is held the same,
+/// at its last whole snapshot -- the one the pull's own hold is on --
+/// before the next snapshot received lets that hold go (D-20261231-1241-2;
+/// simpler-r77's note). A generation is one received whole ([`WHOLE`]);
+/// what the machine sent as no backup is -- a volume, a dataset in the
+/// clear, one with descendants -- is refused, naming the machine, never
+/// pulled onto, and taken away by the hub's thinning, the receiving account
+/// holding no `destroy`. Each received without `-F`, held to it, to the
+/// GUID it was listed with and to being no clone, given the time the hub
+/// received it -- the time its time service trusts (`atomos-time trusted`),
+/// none where none is trusted -- and the signature it was listed with, its
+/// name judged against that time where it is trusted and the clock did not
+/// jump ([`JUDGED`]), else marked to be judged ([`NAME_UNJUDGED`]) by the
+/// first pull of the machine's that trusts one; and the newest held --
+/// every other hold of the pull's let go, so that keeping thins an earlier
 /// generation whole.
 const PULL: &str = r#"#!/bin/sh
 # Written by atomos: pulls a machine's backups, raw, to this hub (Q-454).
@@ -558,6 +560,16 @@ for dataset in $sent; do
         zfs list -H -o name,userrefs -t snapshot -r "$parent" |
         while read -r held count; do
             [ "$held" != "$here" ] && [ "$count" -gt 0 ] || continue
+            # The last whole snapshot of a generation a later stream left no
+            # whole backup -- unsealed, or with what a pull refused in it --,
+            # which no pull goes on in: held for a person as a broken
+            # chain's is, before the pull's own hold is let go, so that a
+            # pull cut short in between leaves it held.
+            if zfs holds -H "$held" | cut -f2 | grep -qx atomos-newest &&
+                ! whole "${held%@*}" && ! broken "$held"; then
+                zfs hold @BROKEN_CHAIN@ "$held"
+                echo "<3>${held%@*}, an earlier generation of what $machine sent, which a later stream left no whole backup, @KEPT_WHOLE@ broke after ${held#*@}: nothing of it is thinned until a person lets it age out, releasing the hold @BROKEN_CHAIN@ of $held"
+            fi
             zfs release atomos-newest "$held" >/dev/null 2>&1 || true
         done
         have=$guid
@@ -669,10 +681,11 @@ undecided() {
 /// priority naming the machine, every other machine is thinned all the
 /// same, and the run ends 1 once done (attack-r22-3: one captured machine
 /// stopped every other's thinning, their shares filling).
-/// Nothing of a generation whose newest carries [`BROKEN_CHAIN`] is
-/// thinned, said: the last copy of what a machine lost is not let go by
-/// keeping before a person decided the break (D-20261225-0413-3, built in
-/// the shell as the coordinator's ruling 8 of 2026-12-27 names it).
+/// Nothing of a generation a snapshot of which carries [`BROKEN_CHAIN`]
+/// -- a broken chain's, or one a later stream left unsealed -- is thinned,
+/// said: the last copy of what a machine lost is not let go by keeping
+/// before a person decided the break (D-20261225-0413-3, built in the shell
+/// as the coordinator's ruling 8 of 2026-12-27 names it).
 const THIN: &str = r#"#!/bin/sh
 # Written by atomos: thins what this hub received, by its keeping (Q-454).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -702,9 +715,9 @@ destroy() {
 # What a pull refused, whatever the time: every descendant below a
 # generation, and a volume or a dataset in the clear in a generation's
 # place, taken away -- never a generation's history for a property a later
-# stream could change, which is said, never pulled onto, and aged out by
-# the time with the rest. One that cannot be taken away now is said, and
-# the next is.
+# stream could change, which is said, never pulled onto, and kept whole
+# while the pull's hold of its last whole snapshot stands. One that cannot
+# be taken away now is said, and the next is.
 gone() {
     if said=$(destroy -r "$1" 2>&1); then
         echo "<4>$1, $2, is taken away"
@@ -740,7 +753,7 @@ EOF
                 gone "$refused" "which a pull received and refused as no backup"
                 continue
             elif ! sealed "$refused"; then
-                echo "<4>$refused is not sealed: never pulled onto, aged out with the rest, and the pull goes on in a generation of its own"
+                echo "<4>$refused is not sealed: never pulled onto, and the pull goes on in a generation of its own, holding its last whole snapshot for a person where it had one"
             fi
             snapshots=$(zfs list -H -o name -t snapshot -d 1 "$refused")
             while IFS= read -r one; do
@@ -774,7 +787,7 @@ EOF
             [ -n "$generation" ] && [ "$generation" != "$parent" ] || continue
             snapshots=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation")
             newest=$(printf '%s\n' "$snapshots" | tail -n 1)
-            if [ -n "$newest" ] && broken "$newest"; then
+            if [ -n "$(undecided "$generation")" ]; then
                 echo "<4>$generation @KEPT_WHOLE@ broke after it, and no person has decided the break: nothing of it is thinned"
                 continue
             fi
@@ -1270,7 +1283,6 @@ pub fn program(text: &str) -> String {
         .replace("@PLACED@", PLACED)
         .replace("@REFUSED@", REFUSED)
         .replace("@DATASETS@", DATASETS)
-        .replace("@HEADROOM@", &HEADROOM.to_string())
         .replace("@SETTINGS@", SETTINGS)
         .replace("@SOURCES@", SOURCES)
         .replace("@ORDERS@", ORDERS)

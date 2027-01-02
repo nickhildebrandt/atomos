@@ -636,6 +636,122 @@ mod tests {
         }
     }
 
+    /// A generation a later stream left unsealed, which no pull goes on in,
+    /// held at its last whole snapshot by madeonce's hold of a broken chain
+    /// (D-20261231-1241-2; simpler-r77's note): the one keeping of an
+    /// earlier generation, whose one release 05-hubholdact signs.
+    mod left_unsealed {
+        use super::super::super::tests::undecided;
+        use super::super::super::{PULL, program};
+        use super::{MONDAY, Machine, days_after, pulled, site, snapshotted, told};
+
+        /// Where the hub keeps `files`'s `srv` as pulled on Monday and
+        /// Tuesday.
+        const EARLIER: &str = "backups/atomos-backups/files/data/srv/atomos-20261215T020000Z";
+
+        /// Its last whole snapshot, Tuesday's.
+        const LAST: &str = "backups/atomos-backups/files/data/srv/atomos-20261215T020000Z\
+                            @atomos-20261216T020000Z";
+
+        /// The site after Monday's and Tuesday's pulls, a later stream
+        /// having left [`EARLIER`] unsealed -- a snapshot received into it
+        /// and a property it carried, which the pull refused -- and the
+        /// next pull on Thursday beginning a generation of its own, the
+        /// pull being `pull` where one is given: the machine, the hub and
+        /// what that pull said.
+        fn left(pull: Option<&str>) -> (Machine, Machine, String) {
+            let (machine, hub) = site();
+            snapshotted(&machine, MONDAY);
+            pulled(&hub);
+            snapshotted(&machine, days_after(MONDAY, 1, "20261216T020000Z"));
+            hub.when(days_after(MONDAY, 1, "20261216T020000Z"));
+            pulled(&hub);
+            hub.zfs(&["snapshot", &format!("{EARLIER}@atomos-20261217T020000Z")]);
+            let at = format!("z/{}", EARLIER.replace('/', "%"));
+            hub.write(&format!("{at}/p.compression"), "zstd\n");
+            hub.write(&format!("{at}/s.compression"), "received\n");
+            if let Some(pull) = pull {
+                atomos_testkit::executable::write(
+                    hub.at().join("bin/pull-a-backup"),
+                    hub.moved(pull),
+                    0o755,
+                );
+            }
+            snapshotted(&machine, days_after(MONDAY, 3, "20261218T020000Z"));
+            hub.when(days_after(MONDAY, 3, "20261218T020000Z"));
+            let said = pulled(&hub);
+            (machine, hub, said)
+        }
+
+        /// Verifies: D-20261231-1241-2 (an earlier generation goes only by
+        /// a person's act, never by its age), built as madeonce's hold.
+        /// Technique: state transition (a generation pulled onto twice; a
+        /// later stream leaves it unsealed; the next pull begins a
+        /// generation of its own; past keeping). Oracle: the decision and
+        /// simpler-r77's note -- its last whole snapshot held under the
+        /// broken chain's tag by the pull, said as an error, the machine's
+        /// unit failing while it stands, and nothing of it thinned.
+        #[test]
+        fn a_generation_a_later_stream_left_unsealed_is_held_at_its_last_whole_snapshot() {
+            let (_machine, hub, said) = left(None);
+            assert!(
+                said.contains(&format!(
+                    "<3>{EARLIER}, an earlier generation of what files sent, which a later \
+                     stream left no whole backup, is kept whole: the chain broke after \
+                     atomos-20261216T020000Z: nothing of it is thinned until a person lets it \
+                     age out, releasing the hold atomos-broken-chain of {LAST}\n"
+                )),
+                "{said}"
+            );
+            assert!(
+                hub.zfs(&["holds", "-H", LAST])
+                    .contains("\tatomos-broken-chain\t"),
+                "held by the break's tag"
+            );
+            assert!(!hub.zfs(&["holds", "-H", LAST]).contains("atomos-newest"));
+            assert!(undecided(&hub).0, "the machine's unit fails");
+            // Pulled again: held once.
+            pulled(&hub);
+            assert_eq!(hub.property(LAST, "userrefs"), "1");
+            hub.when(days_after(MONDAY, 200, "20270703T020000Z"));
+            let thinned = hub.run("thin-the-backups", &[], None);
+            assert!(thinned.status.success(), "{}", told(&thinned));
+            assert!(
+                told(&thinned).contains(&format!(
+                    "<4>{EARLIER} is kept whole: the chain broke after it, and no person has \
+                     decided the break: nothing of it is thinned\n"
+                )),
+                "{}",
+                told(&thinned)
+            );
+            for kept in ["20261215T020000Z", "20261216T020000Z", "20261217T020000Z"] {
+                assert!(hub.holds(&format!("{EARLIER}@atomos-{kept}")), "{kept}");
+            }
+        }
+
+        /// The breaker: the pull as cut 8 closed it, which let its own hold
+        /// go and laid none -- the last whole copies age out.
+        #[test]
+        fn the_pull_that_laid_no_hold_let_an_unsealed_generation_age_out() {
+            let own = program(PULL);
+            let asked = "                ! whole \"${held%@*}\" && ! broken \"$held\"; then\n";
+            assert!(own.contains(asked), "{own}");
+            let (_machine, hub, said) =
+                left(Some(&own.replace(asked, "                false; then\n")));
+            assert!(!said.contains("left no whole backup"), "{said}");
+            hub.when(days_after(MONDAY, 200, "20270703T020000Z"));
+            let thinned = hub.run("thin-the-backups", &[], None);
+            assert!(thinned.status.success(), "{}", told(&thinned));
+            for lost in ["20261215T020000Z", "20261216T020000Z"] {
+                assert!(
+                    !hub.holds(&format!("{EARLIER}@atomos-{lost}")),
+                    "{lost}: {}",
+                    told(&thinned)
+                );
+            }
+        }
+    }
+
     /// The chain's rule over random histories: snapshots named by a clock that
     /// may stand ahead or back -- back to the very moment of an earlier one,
     /// too -- interleaved with pulls, each followed by a restore's fetch of

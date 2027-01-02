@@ -15,6 +15,7 @@ use atomos_config::schema::Config;
 use atomos_config::schema::backup::{
     Source, host_entry, pull_entry, pull_unit, restore_entry, signer_entry, snapshot_unit,
 };
+use atomos_config::schema::storage::Kept;
 use atomos_config::schema::units::Duration;
 use atomos_test_world::answer::Outcome;
 
@@ -503,13 +504,13 @@ fn a_restore_is_claimed_only_where_the_pool_has_something_to_put_back() {
             "backup:scheduled/data",
             "backup:snapshotted/data",
             "backup:raw_only/data",
-            "backup:headroom/data",
+            "backup:room/data",
             "backup:scheduled/tank",
             "backup:snapshotted/tank",
             "backup:raw_only/tank",
             "backup:restorable/tank",
             "backup:moment/tank",
-            "backup:headroom/tank",
+            "backup:room/tank",
         ]
     );
 }
@@ -536,7 +537,7 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
             "backup:raw_only/data",
             "backup:restorable/data",
             "backup:moment/data",
-            "backup:headroom/data",
+            "backup:room/data",
         ]
     );
     let claimed = |name: &str, id: &str| {
@@ -638,43 +639,74 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
 }
 
 #[test]
-fn a_machine_backed_up_claims_each_dataset_bounded_below_the_pool_s_headroom() {
-    // Q-454, decision 0058 as amended 2026-12-30 (restorecheckshape's
-    // review, finding 1). Technique: state-based check of the claim's
-    // script and breaker; oracle: docs/modules/backup.md.
+fn a_machine_backed_up_claims_its_pool_s_datasets_bounded_beside_its_snapshots_room() {
+    // Q-454, decision 0058 as amended 2027-01-01 (archreview-r176-4).
+    // Technique: state-based check of the claim's question and breaker;
+    // oracle: docs/modules/backup.md -- asked through ZFS's library by the
+    // pools' program, broken by the root's quota taken away, mended by the
+    // unit that sets it at every start.
     let keeper = keeper();
     let files = files();
     let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
         .expect("the project assembles");
-    let headroom = atomos_config::expectations::derive(machine_named(&machines, "files"))
+    let room = atomos_config::expectations::derive(machine_named(&machines, "files"))
         .into_iter()
-        .find(|claim| claim.id == "backup:headroom/data")
+        .find(|claim| claim.id == "backup:room/data")
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &headroom.check else {
-        panic!("a script: {:?}", headroom.check);
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &room.check else {
+        panic!("a command: {:?}", room.check);
     };
-    let text = argv.join(" ");
-    // Each dataset backed up bounded by a quota that leaves the pool its
-    // headroom; broken by taking the first one's away, mended by the
-    // delegation's start, which sets it anew.
-    for needle in [
-        format!(
-            "is bounded by no quota that leaves the pool of $size bytes {} free",
-            atomos_config::schema::backup::HEADROOM
-        ),
-        "done < /etc/atomos/backup/datasets/data".to_owned(),
-    ] {
-        assert!(text.contains(&needle), "{needle}: {text}");
-    }
-    let atomos_config::expectations::Breaker::Commands { breaks, mends, .. } = &headroom.breaker
-    else {
-        panic!("commands: {:?}", headroom.breaker);
+    assert_eq!(argv, &["/usr/lib/atomos/atomos-pools", "bounded", "data"]);
+    let atomos_config::expectations::Breaker::Commands { breaks, mends, .. } = &room.breaker else {
+        panic!("commands: {:?}", room.breaker);
     };
-    assert!(
-        breaks.starts_with("zfs set quota=none data/$(awk"),
-        "{breaks}"
+    assert_eq!(breaks, "zfs set quota=none 'data'");
+    assert_eq!(
+        mends,
+        "zfs set atomos:room=none 'data' && systemctl restart 'atomos-backup-room-data.service'"
     );
-    assert_eq!(mends, "systemctl restart atomos-backup-delegation.service");
+}
+
+#[test]
+fn a_machine_backed_up_bounds_its_pools_and_says_what_writes_each_dataset() {
+    // Decision 0058 as amended 2027-01-01 and the coordinator's ruling 1 (a)
+    // of that day: the watch over a backed-up pool's room names what fills
+    // it. Technique: partition of the machines (one backed up, its hub) and
+    // of the kinds of a place kept; oracle: docs/modules/backup.md -- a
+    // dataset the configuration declares is people's files, journald writes
+    // the journal's and the diagnostic record's, k3s a member's, a place
+    // its service's unit where it has one, a project's service its own.
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let files = machine_named(&machines, "files");
+    assert!(files.bounds_its_pools());
+    assert!(!machine_named(&machines, "keeper").bounds_its_pools());
+    let written = files.written("data");
+    for one in [
+        ("data/srv".to_owned(), None),
+        (
+            "data/atomos-journal".to_owned(),
+            Some("systemd-journald.service".to_owned()),
+        ),
+    ] {
+        assert!(written.contains(&one), "{one:?}: {written:?}");
+    }
+    assert_eq!(files.written("backups"), Vec::new());
+    for (kept, writer) in [
+        (Kept::Journal, Some("systemd-journald.service")),
+        (Kept::Record, Some("systemd-journald@atomos-record.service")),
+        (Kept::Cluster("office"), Some("k3s.service")),
+        (
+            Kept::Place(&atomos_config::state::FEEDS),
+            Some("atomos-feeds.service"),
+        ),
+        (Kept::Place(&atomos_config::state::TIMERS), None),
+        (Kept::Service("ledger"), Some("ledger.service")),
+    ] {
+        assert_eq!(kept.writer().as_deref(), writer, "{kept:?}");
+    }
 }
 
 #[test]
@@ -898,10 +930,10 @@ fn a_hub_s_quota_and_its_newest_backups_say_why_they_fail() {
         };
         argv.join(" ")
     };
-    let bounded = text("backup:bounded/files");
-    assert!(
-        bounded.contains("is bounded by no quota below the pool's $size bytes: $quota"),
-        "{bounded}"
+    // The share judged by the pools' program, where the room is reckoned.
+    assert_eq!(
+        text("backup:bounded/files"),
+        "/usr/lib/atomos/atomos-pools within data data/atomos-backups/files"
     );
     let current = text("backup:current/files");
     for needle in [

@@ -142,6 +142,53 @@ profile "atomos-backup-mark-data" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
 }
+== /etc/apparmor.d/atomos-backup-room-data  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-backup-room-data service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-backup-room-data service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-backup-room-data" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-backup-room-data",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/apparmor.d/atomos-backup-snapshot-data  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-backup-snapshot-data service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -639,6 +686,69 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.0
+== /etc/systemd/system/atomos-backup-room-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-backup-room-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep room on the pool data for its backup's snapshots
+DefaultDependencies=no
+Requires=atomos-pool-import-data.service
+Conflicts=shutdown.target
+After=atomos-pool-import-data.service
+Before=atomos-pool-reserve-data.service shutdown.target
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-pools bound data
+Restart=no
+KillSignal=SIGKILL
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.5
+
+[Install]
+WantedBy=local-fs.target
+X-AtomosStartedBecause=the backup's snapshots keep their room on the pool before any service writes to it
 == /etc/systemd/system/atomos-backup-snapshot-data.service  file, 0644, 0:0
 # Written by atomos: the atomos-backup-snapshot-data service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -878,6 +988,7 @@ X-AtomosExposure=0.8
 [Install]
 WantedBy=multi-user.target
 X-AtomosStartedBecause=what a fetch a stop of the machine cut short left is taken away at the next start
+== /etc/systemd/system/local-fs.target.wants/atomos-backup-room-data.service  link to ../atomos-backup-room-data.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-backup-delegation.service  link to ../atomos-backup-delegation.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-backup-endpoint.service  link to ../atomos-backup-endpoint.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-restore-release-data.service  link to ../atomos-restore-release-data.service, 0777, 0:0
@@ -934,25 +1045,13 @@ case $role in
             made "$pool/atomos-restore" -o canmount=off -o mountpoint=none -o volmode=none
             # Made before it had one, or changed since: set at every start.
             zfs set volmode=none "$pool/atomos-restore"
-            # Each dataset backed up bounded by a quota: what it holds and
-            # what the pool has free but the headroom, so that a service
-            # that fills its dataset leaves the pool room for the snapshot
-            # and the other datasets' markers. Set at every start: it
-            # follows the pool's size, a disk added to it too.
-            available=$(zfs get -H -p -o value available "$pool")
-            room=$(( available > 67108864 ? available - 67108864 : 0 ))
-            [ "$room" -gt 0 ] || echo "<4>$pool has $available bytes free, less than the headroom of 67108864 bytes its backup keeps: each dataset backed up is bounded by what it holds"
             while read -r name _ _; do
                 case $name in '#'*|'') continue ;; esac
                 # Local and descendent: ZFS holds a snapshot's powers to
                 # those its dataset grants its descendents.
                 zfs allow -u atomos-backup hold,release,send:encrypted "$pool/$name"
                 zfs allow -u atomos-snapshot bookmark,destroy,mount,snapshot,userprop "$pool/$name"
-                quota=$(( $(zfs get -H -p -o value used "$pool/$name") + room ))
-                said=$(zfs set "quota=$quota" "$pool/$name" 2>&1) ||
-                    echo "<4>$pool/$name is bounded by no new quota: $said"
             done < "/etc/atomos/backup/datasets/$pool"
-            echo "each dataset of $pool backed up is bounded by a quota $room bytes above what it holds"
             zfs allow -u atomos-restore create,destroy,mount,receive:append,userprop "$pool/atomos-restore"
             echo "the backup's accounts hold their powers over $pool"
         done ;;
@@ -1355,6 +1454,16 @@ for dataset in $sent; do
         zfs list -H -o name,userrefs -t snapshot -r "$parent" |
         while read -r held count; do
             [ "$held" != "$here" ] && [ "$count" -gt 0 ] || continue
+            # The last whole snapshot of a generation a later stream left no
+            # whole backup -- unsealed, or with what a pull refused in it --,
+            # which no pull goes on in: held for a person as a broken
+            # chain's is, before the pull's own hold is let go, so that a
+            # pull cut short in between leaves it held.
+            if zfs holds -H "$held" | cut -f2 | grep -qx atomos-newest &&
+                ! whole "${held%@*}" && ! broken "$held"; then
+                zfs hold atomos-broken-chain "$held"
+                echo "<3>${held%@*}, an earlier generation of what $machine sent, which a later stream left no whole backup, is kept whole: the chain broke after ${held#*@}: nothing of it is thinned until a person lets it age out, releasing the hold atomos-broken-chain of $held"
+            fi
             zfs release atomos-newest "$held" >/dev/null 2>&1 || true
         done
         have=$guid
@@ -1909,9 +2018,9 @@ destroy() {
 # What a pull refused, whatever the time: every descendant below a
 # generation, and a volume or a dataset in the clear in a generation's
 # place, taken away -- never a generation's history for a property a later
-# stream could change, which is said, never pulled onto, and aged out by
-# the time with the rest. One that cannot be taken away now is said, and
-# the next is.
+# stream could change, which is said, never pulled onto, and kept whole
+# while the pull's hold of its last whole snapshot stands. One that cannot
+# be taken away now is said, and the next is.
 gone() {
     if said=$(destroy -r "$1" 2>&1); then
         echo "<4>$1, $2, is taken away"
@@ -1947,7 +2056,7 @@ EOF
                 gone "$refused" "which a pull received and refused as no backup"
                 continue
             elif ! sealed "$refused"; then
-                echo "<4>$refused is not sealed: never pulled onto, aged out with the rest, and the pull goes on in a generation of its own"
+                echo "<4>$refused is not sealed: never pulled onto, and the pull goes on in a generation of its own, holding its last whole snapshot for a person where it had one"
             fi
             snapshots=$(zfs list -H -o name -t snapshot -d 1 "$refused")
             while IFS= read -r one; do
@@ -1981,7 +2090,7 @@ EOF
             [ -n "$generation" ] && [ "$generation" != "$parent" ] || continue
             snapshots=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation")
             newest=$(printf '%s\n' "$snapshots" | tail -n 1)
-            if [ -n "$newest" ] && broken "$newest"; then
+            if [ -n "$(undecided "$generation")" ]; then
                 echo "<4>$generation is kept whole: the chain broke after it, and no person has decided the break: nothing of it is thinned"
                 continue
             fi
@@ -2060,6 +2169,7 @@ enable fstrim.timer
 # The units the backup module runs:
 enable atomos-backup-delegation.service
 enable atomos-backup-endpoint.service
+enable atomos-backup-room-data.service
 enable atomos-backup-snapshot-data.timer
 enable atomos-restore-release-data.service
 

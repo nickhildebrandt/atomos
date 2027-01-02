@@ -122,21 +122,76 @@ full --, is said at the error level and snapshotted with the others; its
 snapshots carry no marker of their moment, so a restore refuses that one
 alone.
 
-**Each dataset backed up is bounded by a quota that leaves the pool
-`HEADROOM` free** (64 MiB; decision 0058). At every start the delegation
-sets each quota to what the dataset holds and what the pool has free, less
-the headroom, so the quota follows the pool's size when a disk is added. A
-service that fills its own dataset is refused at its quota, and the pool
-keeps the room for the snapshot of every dataset and for the other
-datasets' markers: only the full dataset's own marker is refused.
-Some cases stay open:
-- Two services filling together still fill the pool, and so does one
-  filling while the others grew after the start. ZFS then takes no snapshot
-  at all (`out of space`) and no marker is written; this is said at the
-  error level and the newest backup stays the one before.
-- A pool with less than the headroom free as the machine starts bounds each
-  dataset by what it holds, said at the warning level.
-- A quota ZFS refuses is said, and the powers are granted all the same.
+**A backed-up pool keeps its snapshots' room beside every dataset**
+(`FOR_SNAPSHOTS`, 64 MiB; decision 0058 as amended 2027-01-01). One quota of
+the pool's root bounds all its datasets together, at all its room less that,
+and ZFS counts every dataset below it against the quota at every write. So
+no dataset takes the snapshots' room, at any moment: not one a service fills
+to its end, not all of them grown since the start, and the journal's
+reservation stays as it is. `atomos-backup-room-<pool>.service` applies the
+bound once the pool is imported, before its kept datasets' room is reserved
+and before the local file systems are reached, so before any service writes
+to the pool, and records it on the root (`atomos:room`: the pool's size and
+room as read, and the quota set), as ZFS answers the root's room as the
+quota while the quota binds. At every start after, where the quota is the
+one recorded and the pool's size what it was, the bound stands as it is.
+Where the bound is not applied yet -- the first start, one left short, a
+disk added, grown or taken away -- it is applied once: the record marked
+pending, the quota let go, all the pool's room read, the quota set, the
+record written, so that a start cut in between finds it not applied yet.
+Where the quota is not the one recorded, a person changed it: nothing is
+set; the unit says so with the command that bounds the pool again --
+`zfs set quota=` the one recorded, or, where ZFS refuses it as the datasets
+hold more, `zfs set atomos:room=none` and the unit started again, which
+applies it anew (`pool-not-bound`) -- and succeeds (the coordinator's ruling
+of 2027-01-01 23:27): a failed unit would keep every update on trial from
+being marked good (the coordinator, 2027-01-02 04:32); the claim
+`backup:room` and the room watch fail for it. The reckoning is
+`atomos_pools_model::room`'s, the one of a pool's room, and the program
+`atomos-pools bound`'s.
+- A pool with less than that room free where the bound is read is bounded at
+  what its datasets hold, the lowest quota ZFS takes: said at the warning
+  level (`pool-not-bound`), the unit not failed, as for a person's quota. As
+  the one quota counts every dataset together, room freed in any -- by a
+  person, by the room watch's advice -- is written again at once, with no
+  start (archreview-r183 R183-5 (a)); the next start applies the bound in
+  full.
+- A pool at its bound keeps it across a start: its datasets filled to the
+  end hold a little more than the quota (measured, 117 KB past it after the
+  fill, 486 KB once the snapshots were taken), and ZFS refuses a quota
+  below what is held. The pool's room changes with its size alone, as
+  atomos clones no block and offers no deduplication; a checkpoint a
+  person takes by hand is not followed.
+- Where the pool is at its bound, every dataset is full: the snapshot of
+  every dataset is still taken at one moment, but no marker can be
+  written, so that moment restores no dataset, each said and held back
+  from a restore; every moment before stays whole (the coordinator's
+  ruling 1 (a) of 2027-01-01). One service that fills its dataset to the
+  bound so holds back every marker of the pool's, where a quota per
+  dataset held back its own alone -- but only until another dataset grew:
+  ZFS bounds no dataset against what the others hold. So the pool's room
+  watch speaks well before it: from nine tenths of what the bound leaves
+  the datasets it fails, naming the dataset that holds the most and the
+  unit that writes it (`pool-nearly-bound`), where the storage module told
+  it each dataset's unit -- a dataset the configuration declares is
+  people's files.
+- A disk added while the machine runs counts only from its next start,
+  the bound read anew then; until then the watch says the pool full at its
+  bound.
+- A pool backed up no more has its bound let go by its import: told
+  whether its backup bounds it, the import marks the record pending, lets
+  go the quota the backup recorded (`atomos:room` on the root) and then
+  strikes the record (`pool-unbound`), so that a start cut in between lets
+  it go again, or applies it where the pool is backed up again; a quota
+  with no record, or another than the one recorded, is a person's, and
+  stays.
+- A reservation does not keep the room: ZFS counts one in its root's
+  `used`, which the check of a snapshot holds against the pool's size
+  beside its slop space. Measured in a guest on 2027-01-01
+  ([measurement 0601](../measurements/0601-the-room-a-filled-pool-leaves-the-backup.md)):
+  with 64 MiB more reserved beside the headroom's, a service that filled
+  the pool left no snapshot to be taken (`out of space`); with the root's
+  quota, 66.6 MB stayed beside the bound and the snapshot was taken.
 
 **The hub asks the machine's endpoint** -- an SSH server of the backup's own,
 port 2022, run as the account `atomos-backup` -- for the list of the
@@ -190,8 +245,12 @@ pull's let go.
 **The hub takes away what a pull refused first**, whatever the time: every
 descendant below a generation, and a volume or a dataset in the clear in a
 generation's place; one encrypted but not sealed it says and keeps, never
-pulled onto, since a later stream can change a key's format and a
-generation's history is not destroyed for that.
+pulled onto, since a later stream can change a key's format or carry a
+property onto it, and a generation's history is not destroyed for that:
+the next pull holds its last whole snapshot for a person, as a broken
+chain's. A restore fetches nothing of a generation that is not sealed --
+the endpoint refuses it -- so what becomes of that copy is the person's to
+decide.
 A generation or a snapshot whose name no pull gives was named by a
 machine's stream: ZFS allows a space in a name. The pull refuses such a
 snapshot as it receives it (a received generation is held to every
@@ -245,7 +304,10 @@ that trusts one, once.
 **The hub thins by its own trusted time**: a snapshot received longer ago
 than `backup.keep` is destroyed, never the newest of the newest generation;
 an earlier generation is thinned whole, and destroyed once it holds nothing
--- never one held for a break no person decided.
+-- never one held for a break no person decided, nor one a later stream
+left unsealed, whose last whole snapshot the next pull holds the same way
+(D-20261231-1241-2; 05-hubholdact builds the signed act that lets either
+go).
 As on the machine, nothing is destroyed where no time is trusted or the
 clock jumped in this boot, and a snapshot received without a date is dated
 at the first trusted thinning and kept from then. A destroy that fails --
@@ -272,7 +334,8 @@ act through a service of root's that grants each act by a declared right
 
 | Unit | Account | What it does | Its powers (`zfs allow`) |
 | --- | --- | --- | --- |
-| `atomos-backup-delegation.service`, as the machine starts, once each pool is imported and the key of each that has a unit to load one (`Config::pool_key_unit`, REQ-BACKUP-214) is loaded | root, `Root::Storage`, no network | `delegate-the-backup`: every power the accounts held taken back (`zfs unallow -r`), a hold a send cut short left let go (`atomos-send-*`), on a machine its staging dataset made where it is not, never mounted, on a hub each part of its tree not there said as an error and its machine given no power, the tree's properties read and a departure said, `volmode=none` set on what a stream is received below, each account's powers granted where it needs them, on a machine each dataset backed up bounded by a quota that leaves the pool `HEADROOM` free, and on a hub each machine's quota | -- |
+| `atomos-backup-delegation.service`, as the machine starts, once each pool is imported and the key of each that has a unit to load one (`Config::pool_key_unit`, REQ-BACKUP-214) is loaded | root, `Root::Storage`, no network | `delegate-the-backup`: every power the accounts held taken back (`zfs unallow -r`), a hold a send cut short left let go (`atomos-send-*`), on a machine its staging dataset made where it is not, never mounted, on a hub each part of its tree not there said as an error and its machine given no power, the tree's properties read and a departure said, `volmode=none` set on what a stream is received below, each account's powers granted where it needs them, and on a hub each machine's quota | -- |
+| `atomos-backup-room-<pool>.service`, as the machine starts, after the pool's import, before its kept datasets' reservations and the local file systems | root, `Root::PoolUpkeep`, no network | `atomos-pools bound <pool>`: the pool's root bounded by a quota of all its room less its snapshots' (`FOR_SNAPSHOTS`), kept while the pool's size is what it was | -- |
 | `atomos-backup-endpoint.service` | `atomos-backup`, its shell `send-a-backup` | `sshd` with `/etc/atomos/backup/sshd_config`: keys alone, `authorized_keys` its own, every key forced to one scope | `hold,release,send:encrypted` on each of the machine's datasets; on a hub, on what it received |
 | `atomos-backup-mark-<pool>.service`, right before the snapshot | `atomos-snapshot`, no network, no device, nothing of ZFS; `CAP_DAC_OVERRIDE` and `CAP_LINUX_IMMUTABLE` ambient -- the latter for one purpose, `FS_IMMUTABLE_FL` on each marker directory, effective only around that ioctl | `atomos-backup mark <pool>`: each dataset's marker directory made once and immutable, what stood in its place moved aside, a directory another account put in its place as it was made refused (its owner looked at through the open descriptor) | -- |
 | `atomos-backup-snapshot-<pool>.service`, by its timer | `atomos-snapshot`, no network | `snapshot-a-pool <pool>`: the snapshots, their bookmarks and signatures, and what is past keeping | `bookmark,destroy,mount,snapshot,userprop` on each dataset |
@@ -743,15 +806,16 @@ over must not end its backups unseen. The hub has no page of its own yet
 that would say it too.
 
 **What an earlier image sent of them stays as the thinning leaves it.** On
-a hub, the older snapshots of such a dataset, and its earlier generations,
-age out by `backup.keep` as any other's do. The newest snapshot of its
-current generation does not: the hub's thinning never destroys it and the
-pull holds it (`atomos-newest`), so it stays on the hub, as nothing yet ages
-a dataset its machine no longer lists (roadmap M10.12 carries that, counted
-from the day the hub received it). On the machine, the backup's snapshots
-and bookmarks of them stay where they are: its snapshots are thinned only
-for the datasets its list names, and nothing removes what an earlier image
-left ([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)).
+a hub, the older snapshots of such a dataset, and its earlier generations
+once a person let their hold go, age out by `backup.keep` as any other's
+do. The newest snapshot of its current generation does not: the hub's
+thinning never destroys it and the pull holds it (`atomos-newest`), so it
+stays on the hub, as nothing yet ages a dataset its machine no longer lists
+(roadmap M10.12 carries that, counted from the day the hub received it). On
+the machine, the backup's snapshots and bookmarks of them stay where they
+are: its snapshots are thinned only for the datasets its list names, and
+nothing removes what an earlier image left ([decision
+0082](../decisions/0082-no-compatibility-before-1-0.md)).
 
 ## Parameters
 
@@ -918,9 +982,10 @@ jumped judged once at the first trusted pull, and a property over random
 histories of clocks standing right, ahead and back
 (`chain::tests::property`); a list that is none of the backup's, a snapshot
 received as another than listed and a clone each refused; the thinning by
-the hub's trusted time, never the newest, an earlier generation whole; a
-fetch of one moment for the whole pool, the newest or the one asked, the
-newest being the machine's own newest the hub holds -- the later ones a hub
+the hub's trusted time, never the newest, an earlier generation whole but
+for one a pull held for a person as a later stream left it unsealed; a fetch
+of one moment for the whole pool, the newest or the one asked, the newest
+being the machine's own newest the hub holds -- the later ones a hub
 withholds named, one without the machine's GUID none of its own, a pool
 without bookmarks taking the hub's last received, said unconfirmed -- a
 tampered stream and a GUID other than listed refused; an older snapshot
@@ -963,34 +1028,42 @@ holds it -- a fetch again, a few seconds apart, for four minutes at most,
 while the fetch finds nothing to fetch yet (it ends 75, `NOTHING_TO_FETCH`)
 or an earlier moment, and the claim failed at once by a fetch refused --
 checked and read whole and released (broken by turning a byte of each stream
-the fetch receives, which ZFS refuses); `backup:moment/<pool>`, the same run,
-each dataset's moment marker naming the moment fetched (broken by handing an
-older snapshot to the hub under the newest's name, as a hub that renames one
-would hand it back: the breaking run breaks the machine under test, so each
-new snapshot is replaced there, as soon as it is taken, by the oldest under
-its name, bookmarked under it, and every other snapshot and bookmark is
-destroyed, the endpoint stopped meanwhile -- the hub, holding nothing to go
-on from, pulls it whole as a generation of its own and lists it as the
-newest, and the machine's own bookmarks, the chain a fetch takes its
-newest by, confirm it: its marker alone tells). A fetch counts as the
+the fetch receives, which ZFS refuses); `backup:moment/<pool>`, the same
+run, each dataset's moment marker naming the moment fetched (broken by
+handing an older snapshot to the hub under the newest's name, as a hub that
+renames one would hand it back: the breaking run breaks the machine under
+test, so each new snapshot is replaced there, as soon as it is taken, by the
+oldest under its name, bookmarked under it, and every other snapshot and
+bookmark is destroyed, the endpoint stopped meanwhile -- the hub, holding
+nothing to go on from, pulls it whole as a generation of its own and lists
+it as the newest, and the machine's own bookmarks, the chain a fetch takes
+its newest by, confirm it: its marker alone tells). A fetch counts as the
 moment taken or a later one by the order of the machine's bookmarks, never
-by the names. `backup:headroom/<pool>`: each dataset backed
-up bounded by a quota that leaves the pool `HEADROOM` free (broken by taking
-the first one's away, mended by the delegation's start). On a hub, per
-machine: `backup:append_only/<machine>`, its receiving account's powers on
-its part alone, without `receive` whole or `destroy`, the part read-only,
-and a rollback by that account to the newest snapshot it received refused by
-the kernel as one it has no permission for (broken by granting `rollback`
-and `destroy` besides, which the kernel then honours);
-`backup:bounded/<machine>`, its quota below the pool, or what it found (broken
+by the names. `backup:room/<pool>`: what the pool holds free for the backup
+while a dataset is filled to its end -- the room the bound was read of less
+the quota, at least the snapshots' room, the pool's size not less than it
+was then, and ZFS answering at least the quota -- asked through ZFS's
+library by `atomos-pools bounded` (broken by taking the quota away, mended
+by striking the record and the room unit's start). While the quota binds ZFS
+answers the root's room as the quota, so the claim reads the room beside it
+from what the room unit read, not anew: the QEMU case, which fills a dataset
+to its end and takes the snapshot, proves the room, not the claim (the
+coordinator's ruling 2 (a) of 2027-01-01). On a hub, per machine:
+`backup:append_only/<machine>`, its receiving account's powers on its part
+alone, without `receive` whole or `destroy`, the part read-only, and a
+rollback by that account to the newest snapshot it received refused by the
+kernel as one it has no permission for (broken by granting `rollback` and
+`destroy` besides, which the kernel then honours);
+`backup:bounded/<machine>`, its quota below the pool's room, judged by
+`atomos-pools within` where the room is reckoned, or what it found (broken
 by taking it away); `backup:pulled/<machine>`, a run of the pull that brings
 the machine's datasets up to date, as its own lines say -- a machine that
-lists no snapshot yet is not pulled (broken by a pull that never runs);
-a test asks it back to back, so the claim resets the unit's count of
-starts before each ask (`systemctl reset-failed`), having read the unit's
-state and last result, which it says where the pull then fails -- and a unit
-that hit its start limit before the claim's first ask of a start of the
-machine is the product's own failure, refused and never reset;
+lists no snapshot yet is not pulled (broken by a pull that never runs); a
+test asks it back to back, so the claim resets the unit's count of starts
+before each ask (`systemctl reset-failed`), having read the unit's state and
+last result, which it says where the pull then fails -- and a unit that hit
+its start limit before the claim's first ask of a start of the machine is
+the product's own failure, refused and never reset;
 `backup:current/<machine>`, the newest backup the hub received of each
 dataset the machine sends no older than the interval and a day, by the hub's
 clock -- the age monitoring asks: what it sends is the list the last pull
@@ -1000,17 +1073,18 @@ no backup of fails it, and so does a machine whose list the hub holds none
 of; what the hub holds of a dataset no longer listed is said kept since the
 day it received it last and fails nothing. It prints a line of each dataset
 listed and of each kept, which the scenario below reads (broken by setting
-the time each was received to the epoch's first second, and back); and `backup:thinned/<pool>`, the thinning run on a
-part of the claim's own below the received backups, named as no machine can
-be (`atomos_thinning`) -- an earlier generation and the current one, each
-sealed as a pull leaves it, encrypted under a raw key of its own, a
-snapshot each, received at the epoch's first second, and before the current
-one's another with no received time, each generation and the current one's
-snapshots named against the order they were made in -- removing the earlier whole, keeping
-the current one's newest, dating the one with no received time by the
-trusted time and keeping it, and the part taken away again (broken by a
-thinning that runs and removes nothing). Each says why it fails,
-which the breaking run says of its breaker.
+the time each was received to the epoch's first second, and back); and
+`backup:thinned/<pool>`, the thinning run on a part of the claim's own below
+the received backups, named as no machine can be (`atomos_thinning`) -- an
+earlier generation and the current one, each sealed as a pull leaves it,
+encrypted under a raw key of its own, a snapshot each, received at the
+epoch's first second, and before the current one's another with no received
+time, each generation and the current one's snapshots named against the
+order they were made in -- removing the earlier whole, keeping the current
+one's newest, dating the one with no received time by the trusted time and
+keeping it, and the part taken away again (broken by a thinning that runs
+and removes nothing). Each says why it fails, which the breaking run says of
+its breaker.
 
 **Scenario (L3-L4).**
 `a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole`
@@ -1159,16 +1233,34 @@ the next start says the order is in place (REQ-OBSERVE-391):
   beside it and slowed alike: it reads `notes` and `ledger` whole, stops
   `srv`'s read once a minute passes, marks the two for the order alone,
   says `srv` follows at a later start, refuses nothing, and ends well.
-- `a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that_fill_the_pool_every_snapshot`:
-  each dataset's quota as the delegation set it, above what it holds and no
-  higher than the pool's size less `HEADROOM`. `notes`' service fills its
-  dataset until ZFS refuses it (`Disk quota exceeded`), and the pool keeps
-  at least half the headroom free. The snapshot then takes every dataset at
-  one new moment and refuses `notes`' marker alone. Next, `ledger`'s service
-  fills what the pool has left until it is refused below its own quota (`No
-  space left on device`). The snapshot then takes nothing (`out of space`),
-  every marker is said unwritten, and the newest snapshot stays the one
-  before.
+- `a_pool_keeps_its_snapshots_room_whatever_fills_it_and_its_bound_s_claim_says_so`:
+  the bound the room unit set as the machine started, what it was read of
+  kept beside it, said, and the claim holding. Growth between two starts,
+  its breaker first: a quota of `notes` of what the pool had free at the
+  start, as until archreview-r176-4, `ledger`'s service grows its dataset by
+  128 MiB, and `notes`' service fills its own -- the pool is full first (`No
+  space left on device`), ZFS takes no snapshot (`out of space`), and the
+  claim fails. The pool near full beside the journal's reservation: `ledger`
+  grows until 96 MiB are left below the bound, a quota of the journal's
+  dataset of what it holds and what the pool has free is refused by ZFS (its
+  breaker), and the room unit started again keeps the bound as it was. The
+  claim's own breaker, the quota at all the pool's room, fails it. A service
+  that fills its dataset: `notes`' service fills it until ZFS refuses it
+  (`Disk quota exceeded`), the claim still holding, the room unit started
+  again at the bound keeping it; the reading struck, the unit started again
+  bounds the pool short, at what its datasets hold, said, and succeeds, no
+  unit failed; `srv`'s service is refused, and once a person removes a file
+  of `srv`'s that no snapshot holds and the pool synced past the frees ZFS
+  defers, it writes again with no start (archreview-r183 R183-5 (a)), the
+  unit started again setting the bound back and `notes` filled to it again;
+  the room watch failing and naming `data/ledger`, a dataset the
+  configuration declares (people's files), as holding the most, and the
+  snapshot takes every dataset at one new moment, each marker said
+  unwritten. Its breaker: the quota taken away, the claim fails; the last
+  moment whole, pulled by the hub as the machine started, fetched back and
+  checked, each dataset read whole; `notes`' service fills the rest (`No
+  space left on device`), and the snapshot takes nothing (`out of space`),
+  the newest snapshot staying the one before.
 - `a_check_reads_only_what_is_allocated_and_refuses_one_dataset_alone_beside_two_whole_ones`:
   each dataset's root given to an account of no power, as a service owns
   its own; that account gives files the sizes 1 PiB and `MAX_LFS_FILESIZE`

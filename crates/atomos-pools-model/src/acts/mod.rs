@@ -38,7 +38,15 @@
 //! - `shared <pool> <dataset>...`: each dataset a backup hub receives a
 //!   machine into bounded by a quota, its even share of what the pool's
 //!   datasets have beside its headroom
-//!   ([`atomos_zfs_model::state::Room::shared`]);
+//!   ([`crate::room::shared`]); `within <pool> <dataset>` one such
+//!   dataset's quota read back and judged against the pool's room
+//!   ([`crate::room::within`]), a claim's check;
+//! - `bound <pool>`: a backed-up pool's datasets bounded together by a
+//!   quota of its root, of all its room less what its backup's snapshots
+//!   keep beside them ([`crate::room::bound`]), applied where it is not yet
+//!   and recorded, a quota not the one recorded a person's, said and never
+//!   set ([`crate::room::found`]); `bounded <pool>` the same read back and
+//!   judged ([`crate::room::judged`]), a claim's check;
 //! - `key <pool> <encryption> <dataset>...`: the pool's own key handed as
 //!   a credential loaded into each dataset, or the dataset made with it of
 //!   the encryption -- one atomos makes ([`Encryption`]), any other no act
@@ -97,6 +105,10 @@ pub enum Act {
         external: bool,
         /// The share of it its headroom keeps, where its record plans one.
         headroom: crate::headroom::Share,
+        /// Whether its backup bounds its datasets (`bounded`, after the
+        /// share): where not, a bound the backup set on its root is let go
+        /// ([`crate::room::released`]).
+        backed_up: bool,
         /// The properties its root dataset is given, each a name and its
         /// value.
         root: Vec<Property>,
@@ -148,6 +160,14 @@ pub enum Act {
         /// value.
         root: Vec<Property>,
     },
+    /// A backed-up pool's datasets bounded together, its snapshots' room
+    /// kept beside them.
+    Bound(String),
+    /// The same bound read back and judged: a claim's check.
+    Bounded(String),
+    /// A dataset a backup hub receives a machine into, the second, judged
+    /// against the room of its pool, the first: a claim's check.
+    Within(String, String),
     /// Each dataset a backup hub receives a machine into given its quota.
     Shared {
         /// The pool.
@@ -186,6 +206,11 @@ pub enum Act {
         pool: String,
         /// How full it may get, in per cent, before it is said.
         full: u64,
+        /// Of a pool its backup bounds, each of its datasets and the unit
+        /// that writes it, none for people's files (`-`): what the watch
+        /// names of the one that holds the most ([`crate::room::nearing`]).
+        /// None of a pool that is not backed up.
+        written: Vec<(String, Option<String>)>,
     },
     /// Each dataset the pool's acts found lost, said as `dataset-missing`.
     Lost(String),
@@ -277,6 +302,41 @@ fn named<S: AsRef<str>>(words: &[S]) -> Option<Vec<crate::datasets::Named>> {
         .collect()
 }
 
+/// Each dataset of the pool `pool` and the unit that writes it, as `words`
+/// say them in pairs -- `-` for people's files, which no one unit writes --;
+/// none where a dataset is not of the pool, a pair lacks its unit, or a unit
+/// is no unit's name.
+fn writers(pool: &str, words: &[&str]) -> Option<Vec<(String, Option<String>)>> {
+    words
+        .chunks(2)
+        .map(|pair| match pair {
+            [dataset, writer] => {
+                let name = dataset.strip_prefix(pool)?.strip_prefix('/')?;
+                let unit = |word: &str| {
+                    let stem = word.strip_suffix(".service")?;
+                    (!stem.is_empty()
+                        && stem
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.@".contains(&byte)))
+                    .then(|| word.to_owned())
+                };
+                (!name.is_empty()).then_some(())?;
+                let writer = match *writer {
+                    "-" => None,
+                    word => Some(unit(word)?),
+                };
+                Some(((*dataset).to_owned(), writer))
+            }
+            // A dataset alone, its unit not said.
+            _ => None,
+        })
+        .collect()
+}
+
+/// The word after an import's share that says its pool is backed up, its
+/// datasets bounded by its backup ([`Act::Import`]'s `backed_up`).
+pub const BOUNDED: &str = "bounded";
+
 /// The failure modes a pool may have (zpoolprops(7), `failmode`).
 const FAILMODES: [&str; 3] = ["wait", "continue", "panic"];
 
@@ -321,6 +381,10 @@ impl Act {
     /// datasets -- each made apart marked [`APART`] -- and their things;
     /// none where they do not read.
     fn import(pool: &str, (carried, share): (&str, &str), rest: &[&str]) -> Option<Self> {
+        let (backed_up, rest) = match rest {
+            [BOUNDED, rest @ ..] => (true, rest),
+            rest => (false, rest),
+        };
         let (root, words) = split(rest)?;
         let (words, apart) = held_apart(words)?;
         let (plain, things) = with_things(pool, words)?;
@@ -328,6 +392,7 @@ impl Act {
             pool: pool.to_owned(),
             external: crate::carried(carried)?,
             headroom: crate::headroom::Share::of(share)?,
+            backed_up,
             root,
             plain: named(&plain)?,
             apart,
@@ -415,6 +480,9 @@ impl Act {
             [verb @ ("key" | "early-key"), pool, encryption, words @ ..] => {
                 Self::key(pool, encryption, words, *verb == "key")?
             }
+            ["bound", pool] => Self::Bound((*pool).to_owned()),
+            ["bounded", pool] => Self::Bounded((*pool).to_owned()),
+            ["within", pool, part] => Self::Within((*pool).to_owned(), (*part).to_owned()),
             ["scrub", pool] => Self::Scrub((*pool).to_owned()),
             ["trim", pool] => Self::Trim((*pool).to_owned()),
             ["health", pool] => Self::Health((*pool).to_owned()),
@@ -450,9 +518,10 @@ impl Act {
                     member: (*member).to_owned(),
                 }
             }
-            ["room", pool, full] => Self::Room {
+            ["room", pool, full, written @ ..] => Self::Room {
                 pool: (*pool).to_owned(),
                 full: full.parse().ok().filter(|full| *full <= 100)?,
+                written: writers(pool, written)?,
             },
             _ => return None,
         })
@@ -752,6 +821,7 @@ mod tests {
                 pool: "vault".to_owned(),
                 external: false,
                 headroom: Share::Standard,
+                backed_up: false,
                 root: Vec::new(),
                 plain: programs_held(&[
                     "vault/a",
@@ -832,6 +902,7 @@ mod tests {
                 pool: "data".to_owned(),
                 external: true,
                 headroom: Share::Standard,
+                backed_up: false,
                 root: vec![
                     ("atime".to_owned(), "off".to_owned()),
                     ("xattr".to_owned(), "sa".to_owned())
@@ -856,6 +927,7 @@ mod tests {
                 pool: "data".to_owned(),
                 external: false,
                 headroom: Share::Written(3),
+                backed_up: false,
                 root: Vec::new(),
                 plain: Vec::new(),
                 apart: Vec::new(),
@@ -891,6 +963,7 @@ mod tests {
                 pool: "data".to_owned(),
                 external: false,
                 headroom: Share::Standard,
+                backed_up: false,
                 root: Vec::new(),
                 plain: vec![crate::datasets::Named {
                     name: "data/atomos-k3s".to_owned(),
@@ -994,11 +1067,90 @@ mod tests {
             Act::of(&arguments(&["lost", "data"])),
             Some(Act::Lost("data".to_owned()))
         );
+    }
+
+    /// Verifies: REQ-ZFS-11 and the coordinator's ruling 1 (a) of
+    /// 2027-01-01, the watch over a pool's room told what writes each
+    /// dataset of a backed-up pool. Technique: equivalence partitioning,
+    /// with and without datasets, and their refusals. Oracle: specification
+    /// (the room watch's unit of atomos-modules' `storage`).
+    #[test]
+    fn the_room_watch_is_read_from_its_words() {
         assert_eq!(
             Act::of(&arguments(&["room", "data", "90"])),
             Some(Act::Room {
                 pool: "data".to_owned(),
-                full: 90
+                full: 90,
+                written: Vec::new(),
+            })
+        );
+        assert_eq!(
+            Act::of(&arguments(&[
+                "room",
+                "data",
+                "90",
+                "data/notes",
+                "notes.service",
+                "data/srv",
+                "-"
+            ])),
+            Some(Act::Room {
+                pool: "data".to_owned(),
+                full: 90,
+                written: vec![
+                    ("data/notes".to_owned(), Some("notes.service".to_owned())),
+                    ("data/srv".to_owned(), None),
+                ],
+            })
+        );
+        for refused in [
+            &["room", "data", "90", "data/notes"][..],
+            &["room", "data", "90", "state/notes", "notes.service"][..],
+            &["room", "data", "90", "data/", "notes.service"][..],
+            &["room", "data", "90", "data/notes", "notes"][..],
+            &["room", "data", "90", "data/notes", ".service"][..],
+            &["room", "data", "90", "data/notes", "a b.service"][..],
+        ] {
+            assert_eq!(Act::of(&arguments(refused)), None, "{refused:?}");
+        }
+    }
+
+    /// Verifies: Q-509 and Q-454, the backup's acts on a pool. Technique:
+    /// equivalence partitioning, each act in its full form. Oracle:
+    /// specification (the backup's room unit and claim, and a hub's claim
+    /// of a machine's part, atomos-modules' and atomos-config's `backup`).
+    #[test]
+    fn the_backup_s_acts_on_a_pool_are_read_from_their_words() {
+        assert_eq!(
+            Act::of(&arguments(&["bound", "data"])),
+            Some(Act::Bound("data".to_owned()))
+        );
+        assert_eq!(
+            Act::of(&arguments(&["bounded", "data"])),
+            Some(Act::Bounded("data".to_owned()))
+        );
+        assert_eq!(
+            Act::of(&arguments(&["within", "hub", "hub/r/a"])),
+            Some(Act::Within("hub".to_owned(), "hub/r/a".to_owned()))
+        );
+        // A pool its backup bounds, said after the share; where the word is
+        // not there, the import lets a bound the backup set go.
+        assert_eq!(
+            Act::of(&arguments(&[
+                "import", "data", "internal", "standard", "bounded", "data/a"
+            ])),
+            Some(Act::Import {
+                pool: "data".to_owned(),
+                external: false,
+                headroom: Share::Standard,
+                backed_up: true,
+                root: Vec::new(),
+                plain: vec![crate::datasets::Named {
+                    name: "data/a".to_owned(),
+                    people_s: false
+                }],
+                apart: Vec::new(),
+                things: Vec::new(),
             })
         );
     }
@@ -1139,6 +1291,11 @@ mod tests {
             &["properties", "data", "wait", "standard", "data/a"][..],
             &["properties", "data", "wait", "standard", "atime="][..],
             &["shared", "hub"][..],
+            &["bound"][..],
+            &["bound", "data", "64"][..],
+            &["bounded", "data", "data/a"][..],
+            &["within", "hub"][..],
+            &["within", "hub", "hub/r/a", "hub/r/b"][..],
             &["key", "data", "aes-256-gcm"][..],
             &["early-key", "data", "aes-256-gcm"][..],
             &["early-key", "data", "aes-128-ccm", "data/j"][..],
