@@ -40,6 +40,11 @@ You need the following:
 - QEMU, its UEFI firmware and a software TPM for the last step. These are the
   Debian packages `qemu-system-x86`, `ovmf`, `swtpm` and `swtpm-tools`, with
   access to `/dev/kvm`.
+- A computer whose clock source is `tsc`, as
+  `cat /sys/devices/system/clocksource/clocksource0/current_clocksource`
+  says it. The machine has no network, so it takes its time from your
+  computer. With another source, such as `kvm-clock`, the last step
+  reports the claims about its time as failed.
 - Network access to Debian's archive, and about 10 GB of free disk space for
   the build cache.
 
@@ -85,16 +90,10 @@ The last table `atomos init` prints lists what it made:
 | `atomos.project.keys/` | The keys that sign the machine's image for Secure Boot, and its PCR policy keys. They stay on this computer: `atomos init` adds the directory to `.gitignore`. To build the machine on another computer, bring the directory along, with its signing keys; the machine's vault is not in it, the project's vault keeps it. |
 | `AGENTS.md` | What a coding agent working on the project reads first: the commands it runs to check a change, and the limits it keeps. Where the directory has an `AGENTS.md` already, `atomos init` adds its part after yours, unless yours says it already. |
 
-Two lines of `atomos.project.yaml` are left as comments: the organisation
-the project is of, and the project's title. Only you know them, and the
-document every release of the project comes with begins with them, so
-`atomos validate` asks for them until they are there. Open
-`atomos.project.yaml`, take the `#` off the line `# organisation:` and the
-line `# title:`, and write your own after each key -- this tutorial's
-project writes `organisation: Example Workshop` and `title: My first atomos
-image`. The line `language: en` below them is the language that document is
-written in, as atomos recommends it: write your organisation's, such as
-`de`, where it is another.
+`atomos.project.yaml` holds the organisation and the title as you gave them.
+The line `language: en` below them is the language that the document of every
+release is written in, as atomos recommends it: write your organisation's,
+such as `de`, where it is another.
 
 ## 2. Describe the machine
 
