@@ -652,7 +652,7 @@ it is one of a closed set, `block` where it holds others.
 | `cryptographic_exceptions.served` | fact | text | none: one of `server` and `served` is written -- without it, the exception is a server's |
 | `cryptographic_exceptions.allows` | fact | `classical_key_agreement`, `tls_1_2` | Refused: what the server or site is let in with -- `classical_key_agreement` or `tls_1_2`, a site's never `tls_1_2` |
 | `time` | part | block | choice-not-written: where a machine of the project reaches the internet, its `servers`; nothing elsewhere |
-| `time.servers` | choice | list of text | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's and TimeNL's, two each over NTS, are recommended |
+| `time.servers` | choice | list of text | choice-not-written: where a machine of the project reaches the internet; PTB's, Netnod's, BEV's and TimeNL's, two each, and Cloudflare's, over NTS, are recommended |
 | `threats` | list | list of block | choice-not-written: where a machine of the project resolves upstream or forwards for others; the free feeds are recommended, and one left out is `threat-feed-left-out`; refused where no machine would take one |
 | `threats.feed` | fact | text | none; one of `feed` and `collection` is written: a feed of the catalogue, by its word |
 | `threats.collection` | fact | url | none; one of `feed` and `collection` is written: the organisation's own TAXII 2.1 collection, taken only where declared, by its URL, `https://<host>/<api root>/collections/<UUID>/`, one a project (roadmap M5.175) |

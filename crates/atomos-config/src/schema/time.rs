@@ -399,7 +399,8 @@ impl Described for Time {
                 Kind::Choice,
                 Absence::Unwritten(
                     "choice-not-written: where a machine of the project reaches the internet; \
-                        PTB's, Netnod's and TimeNL's, two each over NTS, are recommended",
+                        PTB's, Netnod's, BEV's and TimeNL's, two each, and Cloudflare's, over \
+                        NTS, are recommended",
                 ),
                 "The servers to keep time from: names or IPv4 addresses, one at least -- an empty \
                     list is refused (D1).",
