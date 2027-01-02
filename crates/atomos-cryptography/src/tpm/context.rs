@@ -250,6 +250,23 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-TPM-6. Technique: partition -- a test's own TPM,
+    /// `swtpm` on the loopback, reached through the binding at the port it
+    /// serves on, and answering there. Oracle: specification -- PCR 16, the
+    /// debug PCR of the TCG's PC Client Platform TPM Profile, holds zero
+    /// after `TPM2_Startup(CLEAR)`, which the emulator is started with.
+    #[cfg(feature = "tpm-emulator")]
+    #[test]
+    fn the_emulator_is_reached_at_the_port_it_serves_on() {
+        let directory = atomos_testkit::shallow::directory("tpm-context").expect("a directory");
+        let emulator = atomos_testkit::tpm::Emulator::started(directory.path());
+        let mut tpm = Tpm::open(Device::Emulator {
+            port: emulator.port(),
+        })
+        .expect("the emulator reached");
+        assert_eq!(tpm.pcrs(&[16]).expect("PCR 16 read"), [[0; 32]]);
+    }
+
     /// Verifies: REQ-TPM-6. Technique: boundary. Oracle: specification.
     #[test]
     fn a_pcr_is_one_of_the_24_a_tpm_has_and_none_beyond_23_is() {
