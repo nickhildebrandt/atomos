@@ -60,16 +60,19 @@
 //! - **The shell** (`atomos-shell`): its top bar, its overview with the
 //!   dock and the window switcher's list, each a system unit of its own
 //!   (`shell_units`) run as the person in the person's session slice,
-//!   started by the system's service manager once the compositor serves --
-//!   the session's unit is up when the compositor says so (`Type=notify`)
-//!   and upholds each -- stopped with it, started again after growing waits
-//!   whenever it ends by itself, each such end a failure, never given up;
-//!   never started by the compositor, which grants each its
-//!   role by that unit (decisions D-20261222-2030, D-20261223-0720-3,
-//!   D-20261223-0822). Each sees of the person's own their runtime
-//!   directory -- the bus, the settings' notification file -- and their
-//!   settings' database, and the shell's schema and catalogues are laid
-//!   with the rest of the Desktop's.
+//!   started by the system's service manager once the compositor serves
+//!   -- the session's unit is up when the compositor says so
+//!   (`Type=notify`) and upholds each -- stopped with it, started again
+//!   after growing waits whenever it ends by itself, each such end a
+//!   failure, never given up; never started by the compositor, which
+//!   grants each its role by that unit (decisions D-20261222-2030,
+//!   D-20261223-0720-3, D-20261223-0822). The top bar first: its unit is
+//!   up once its first frame is committed, and the switcher, the close
+//!   dialog and the clipboard history start after it (`AFTER_THE_BAR`),
+//!   the overview beside it, held ready (block barbeside). Each sees of
+//!   the person's own their runtime directory -- the bus, the settings'
+//!   notification file -- and their settings' database, and the shell's
+//!   schema and catalogues are laid with the rest of the Desktop's.
 //! - **The browser** that a page opens in, Chromium, the default for
 //!   `text/html` the freedesktop way (M12.16): a `mimeapps.list` in
 //!   `/usr/share/applications` naming Chromium's entry.
@@ -848,6 +851,10 @@ fn opened_step(person: &str, declared: Location) -> Step {
                 .flat_map(systemd::written_by),
         )
         .chain(systemd::written_by(&session_manager(person, None)))
+        .chain([Place::path(format!(
+            "{}/{AFTER_THE_BAR}",
+            systemd::DIRECTORY
+        ))])
         .fold(
             systemd::presets::deciding(Step::new(
                 ID,
@@ -862,7 +869,9 @@ fn opened_step(person: &str, declared: Location) -> Step {
         .with(PART, SESSION_PART)
 }
 
-/// The session's unit for `person`, by its account's id, its home mounted (Q-499).
+/// The session's unit for `person`, by its account's id, its home mounted
+/// (Q-499), the units of its parts, and the point of its start after its
+/// top bar ([`bar_point`]).
 fn opened(build: &mut Build<'_>, person: &str, keyed: systemd::Keyed) -> Result<(), Error> {
     let uid = crate::account::uid(build.image, person).ok_or_else(|| Error::Unsupported {
         module: ID,
@@ -876,7 +885,7 @@ fn opened(build: &mut Build<'_>, person: &str, keyed: systemd::Keyed) -> Result<
     for part in session_services(person, Some(uid)) {
         systemd::install(build.image, ID, &part)?;
     }
-    Ok(())
+    bar_point(build.image)
 }
 
 /// The step that installs the Clocks' alarm service for `person` and the
@@ -1683,6 +1692,9 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
         service.bound_to.push(runtime.clone());
         service.after.push(runtime);
     }
+    // Nothing asks for the history before a person copies: it starts after
+    // the bar's first frame.
+    Order::After.place(&mut service);
     service
 }
 
@@ -1697,6 +1709,86 @@ fn clipboard_history_unit(person: &str, uid: Option<u32>) -> Service {
 /// without end is still the one killed once it outgrows the apps.
 const SESSION_OOM_SCORE_ADJUST: i16 = 0;
 
+/// The point of the session's start after its top bar (block barbeside,
+/// speed-r1-1): reached once the panel's start ended -- its first frame
+/// committed, as the panel says (`READY=1`), or its start failed, past
+/// [`PANEL_PATIENCE`] at the latest -- and stopped with the session, so
+/// that each start of the session reaches it anew ([`bar_point`]). The
+/// parts that start after the bar ([`Order::After`]) want it and start
+/// after it, so that the bar's first frame is drawn without their starts
+/// beside it; one started again while it is reached -- in a session,
+/// whatever the panel does then -- waits for nothing.
+const AFTER_THE_BAR: &str = "atomos-desktop-bar.target";
+
+/// The longest the panel's start may take, from its unit's start to its
+/// first frame committed (`TimeoutStartSec=`), and so the longest the parts
+/// after the bar wait for it ([`AFTER_THE_BAR`]). Sized for the slow disk,
+/// not the quick start (speed-r17-3): on a boot disk held to 4 MiB and 60
+/// operations a second, the panel's first frame came 21.1 and 22.1 s after
+/// the session served, against about 0.8 s unthrottled (measurement 0607); a
+/// minute passes a disk about a third as fast again. A panel that hangs
+/// holds the switcher, the close dialog and the clipboard history that long
+/// at a session's start -- the windows are placed without the bar's room
+/// after the compositor's own wait, and the overview opens. A bound that
+/// fails leaves the person the bar later, not none: systemd ends the panel,
+/// the parts after the bar start at once, and the panel is started again
+/// after the shell's first wait ([`SHELL_RECOVERY`]), reading from the page
+/// cache what its first start read from the disk.
+const PANEL_PATIENCE: &str = "1min";
+
+/// Where a part of the shell's starts, against the top bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Order {
+    /// The panel, the bar itself: ready once its first frame is committed
+    /// (`Type=notify`), within [`PANEL_PATIENCE`].
+    Bar,
+    /// Beside the bar: the overview, held ready before the bar is revealed,
+    /// as it opens whole at the first press (the owner, 2026-12-29,
+    /// M22.738).
+    Beside,
+    /// After the bar ([`AFTER_THE_BAR`]): the switcher and the close dialog,
+    /// which nothing asks for before a person's first press, and the
+    /// clipboard history ([`clipboard_history_unit`]).
+    After,
+}
+
+impl Order {
+    /// Where the shell's part `part` starts.
+    fn of(part: &str) -> Self {
+        match part {
+            "panel" => Self::Bar,
+            "overview" => Self::Beside,
+            _ => Self::After,
+        }
+    }
+
+    /// `service`, a part's unit, ordered where it starts: after the bar's
+    /// point where it starts after the bar.
+    fn place(self, service: &mut Service) {
+        if self == Self::After {
+            service.wants.push(AFTER_THE_BAR.to_owned());
+            service.after.push(AFTER_THE_BAR.to_owned());
+        }
+    }
+}
+
+/// Writes the point of the session's start after its top bar
+/// ([`AFTER_THE_BAR`]): after the panel's unit, bound to the session's.
+fn bar_point(rootfs: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
+    let session = format!("{SESSION}.service");
+    let panel = atomos_peer::unit::session_part(atomos_programs::SHELL.name, "panel");
+    systemd::start_point(
+        rootfs,
+        &systemd::StartPoint {
+            name: AFTER_THE_BAR,
+            description: "The atomos Desktop's top bar first: what starts after its first frame",
+            after: &[&panel],
+            bound_to: &[&session],
+            because: "the point of the session's start after its top bar's first frame",
+        },
+    )
+}
+
 /// The unit of the shell's part `part` for `person`, of the id `uid`.
 fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     let unit = atomos_peer::unit::session_part(atomos_programs::SHELL.name, part);
@@ -1706,7 +1798,13 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     let mut program = ProgramManifest::new(name.clone(), format!("The desktop shell, its {part}"))
         .reaching(Network::Unix);
     program.start = vec![atomos_programs::SHELL.path.to_owned(), part.to_owned()];
-    program.kind = Kind::Exec;
+    let order = Order::of(part);
+    if order == Order::Bar {
+        program.kind = Kind::Notify;
+        program.start_patience = Some(Patience::Span(PANEL_PATIENCE));
+    } else {
+        program.kind = Kind::Exec;
+    }
     program.user = User::Fixed(person.to_owned());
     // Started again after its waits whenever it ends by itself -- killed,
     // crashed, or its connection ended, the compositor's crash among it --,
@@ -1756,6 +1854,7 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
         service.bound_to.push(runtime.clone());
         service.after.push(runtime);
     }
+    order.place(&mut service);
     service
 }
 
