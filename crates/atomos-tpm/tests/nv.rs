@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tpm::{self as binding, Device, NvWriter, Step, Tpm, Trial};
 use atomos_cryptography::tpm_policy::Pcr;
 use atomos_cryptography::tpm_policy::nv::{Counter, NvIndex, Record};
+use atomos_ledger::anchor::{Asked, BEGUN, Reading};
 use atomos_monotonic::{Clock, Moved, Now};
 use atomos_syscall_process::Errno;
 use atomos_testkit::tpm::{
@@ -27,6 +28,7 @@ use atomos_testkit::tpm::{
     TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY, TPM_RC_TESTING,
 };
 use atomos_tpm::Error;
+use atomos_tpm::anchor::{Anchor, Holder as _, OnDevice, Unanchored, Unheld};
 use atomos_tpm::nv::{self, Held};
 use atomos_tpm::parent::{self, StorageParent};
 
@@ -1469,4 +1471,364 @@ fn a_seat_s_indices_are_laid_by_one_call_and_its_anchor_held_as_a_program_holds_
     assert_eq!(holder.read().expect("read"), Reading::Undefined);
     holder.asked(Asked::Begin).expect("begun");
     assert!(matches!(holder.read().expect("read"), Reading::Begun(_)));
+}
+
+/// Verifies: REQ-VAULT-363. Technique: scenario. Oracle: observation, the
+/// TPM's own index read back.
+///
+/// Each store's anchor -- the device vault's, the persons' records' --
+/// held as its writer holds it, through [`OnDevice`] on a TPM of the
+/// test's own: missing before the one lay, and the store refused; laid
+/// never counted; begun by the store's making before its first copy, raised
+/// past each copy to the count it carries; the first copy put back behind
+/// it, and refused -- the record of the begin written over to the counter's
+/// count among it.
+/// The count read back from the counter's own index.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn each_store_s_anchor_is_begun_by_its_making_raised_by_each_copy_and_holds_a_copy_put_back() {
+    let directory = atomos_testkit::shallow::directory("tpm-stores").expect("a directory");
+    let emulator = machine(directory.path());
+    let device = Device::Emulator {
+        port: emulator.port(),
+    };
+    for store in [Anchor::DEVICE_VAULT, Anchor::PERSONS] {
+        let mut unlaid = OnDevice {
+            device,
+            anchor: store,
+        };
+        assert!(matches!(
+            atomos_tpm::anchor::taken(&mut unlaid, Some(BEGUN)),
+            Err(Unheld::Unanchored(_))
+        ));
+    }
+    nv::lay(device, 1, &Moved::default()).expect("laid");
+    for store in [Anchor::DEVICE_VAULT, Anchor::PERSONS] {
+        let mut holder = OnDevice {
+            device,
+            anchor: store,
+        };
+        assert_eq!(holder.read().expect("read"), Reading::Undefined);
+        // The making begins the counter before its first copy, which
+        // records one above the begin.
+        let first = atomos_tpm::anchor::next(&mut holder, None, None).expect("the making");
+        let Reading::Begun(begun) = first.reading else {
+            panic!("begun by the making: {first:?}");
+        };
+        assert_eq!(first.count, begun + 1);
+        assert_ne!(first.count, BEGUN);
+        atomos_tpm::anchor::raised(&mut holder, first).expect("raised");
+        let second =
+            atomos_tpm::anchor::next(&mut holder, Some(first.count), None).expect("a copy");
+        assert_eq!(second.count, begun + 2);
+        atomos_tpm::anchor::raised(&mut holder, second).expect("raised");
+        assert_eq!(holder.read().expect("read"), Reading::Counted(begun + 2));
+        let (mut tpm, parent) = opened(&emulator);
+        assert_eq!(
+            nv::held(&mut tpm, &parent, store.counter.index(), &[])
+                .expect("held")
+                .written(),
+            Some(begun + 2)
+        );
+        // The first copy put back, and the record of the begin written to
+        // the counter's count by its own empty authorization, as anyone who
+        // reaches the TPM can: behind all the same.
+        nv::write(
+            &mut tpm,
+            &parent,
+            store.begun,
+            &[],
+            &NvWriter::Own,
+            begun + 2,
+        )
+        .expect("the record written over");
+        drop(tpm);
+        assert_eq!(holder.read().expect("read"), Reading::Begun(begun + 2));
+        assert!(matches!(
+            atomos_tpm::anchor::taken(&mut holder, Some(first.count)),
+            Err(Unheld::Behind { .. })
+        ));
+    }
+    // The ledger's anchor, laid beside them: asked nothing, nothing is
+    // done; a raise before any begin is refused; a begin cut off before its
+    // record is recorded by the next read.
+    let mut ledger = OnDevice {
+        device,
+        anchor: Anchor::LEDGER,
+    };
+    ledger.asked(Asked::Nothing).expect("nothing asked");
+    let (mut tpm, parent) = opened(&emulator);
+    atomos_tpm::anchor::asked(&mut tpm, &parent, Anchor::LEDGER, Asked::Nothing)
+        .expect("nothing asked");
+    let refused = atomos_tpm::anchor::asked(&mut tpm, &parent, Anchor::LEDGER, Asked::Raise(5));
+    assert!(matches!(refused, Err(Unanchored::Unbegun(_))));
+    atomos_tpm::anchor::begun(&mut tpm, &parent, Anchor::LEDGER).expect("counted");
+    drop(tpm);
+    assert!(matches!(ledger.read().expect("read"), Reading::Begun(_)));
+    let (mut tpm, parent) = opened(&emulator);
+    let mut written = |index| {
+        nv::held(&mut tpm, &parent, index, &[])
+            .expect("held")
+            .written()
+    };
+    let counted = written(Anchor::LEDGER.counter.index());
+    assert!(counted.is_some());
+    assert_eq!(written(Anchor::LEDGER.begun.index()), counted);
+}
+
+/// Verifies: REQ-TPM-22, REQ-VAULT-363. Requirement: decision 0094 as
+/// amended 2026-12-31 and the coordinator's answer (d) to
+/// 03-ledgergeneration -- the first start of an installation lays the
+/// indices once, by the one lay; a first-start mark laid again beside a
+/// store that holds a record lays nothing over what the TPM holds, and
+/// where the TPM was cleared lays the indices anew and never begins the
+/// store's anchor: the store is refused. Technique: state transition --
+/// laid, a store made and copied, laid again, the TPM cleared and laid
+/// again, a begin's record taken away. Oracle: the TPM's own reading of
+/// each index, and the store's holder.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_first_start_lays_once_and_a_mark_laid_again_beside_a_store_refuses_it() {
+    let directory = atomos_testkit::shallow::directory("tpm-first").expect("a directory");
+    let emulator = machine(directory.path());
+    let device = Device::Emulator {
+        port: emulator.port(),
+    };
+    let first = nv::first_start(device, 5, &Moved::default()).expect("laid");
+    assert!(
+        matches!(first, nv::FirstStart::Laid { provisioned, finished: false } if provisioned.minimum >= 5),
+        "{first:?}"
+    );
+    // A store made, and copied once: anchored at its second count.
+    let mut holder = OnDevice {
+        device,
+        anchor: Anchor::PERSONS,
+    };
+    let made = atomos_tpm::anchor::next(&mut holder, None, None).expect("the making");
+    atomos_tpm::anchor::raised(&mut holder, made).expect("begun");
+    let copy = atomos_tpm::anchor::next(&mut holder, Some(made.count), None).expect("a copy");
+    atomos_tpm::anchor::raised(&mut holder, copy).expect("raised");
+    // The mark laid again: nothing laid over what the TPM holds, and the
+    // store taken as it was.
+    assert_eq!(
+        nv::first_start(device, 9, &Moved::default()).expect("asked"),
+        nv::FirstStart::Found(NvIndex::ALL[0])
+    );
+    assert_eq!(
+        atomos_tpm::anchor::taken(&mut holder, Some(copy.count)).expect("taken"),
+        Reading::Counted(copy.count)
+    );
+    // The TPM cleared, its storage parent made again, and the mark laid
+    // again: the indices laid anew, the store's anchor never begun by it,
+    // and the store refused.
+    emulator.tool("tpm2_clear", &[]);
+    emulator.with_parent("ecc256:aes128cfb", directory.path());
+    let again = nv::first_start(device, 5, &Moved::default()).expect("laid anew");
+    assert!(
+        matches!(
+            again,
+            nv::FirstStart::Laid {
+                finished: false,
+                ..
+            }
+        ),
+        "{again:?}"
+    );
+    assert_eq!(holder.read().expect("read"), Reading::Undefined);
+    for refused in [
+        atomos_tpm::anchor::taken(&mut holder, Some(copy.count)).map(|_| ()),
+        atomos_tpm::anchor::next(&mut holder, Some(copy.count), None).map(|_| ()),
+    ] {
+        assert!(
+            matches!(
+                refused,
+                Err(Unheld::Behind {
+                    reading: Reading::Undefined,
+                    ..
+                })
+            ),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(holder.read().expect("read"), Reading::Undefined);
+    // A counter begun whose record of the begin was taken away: no reading,
+    // the record missing.
+    let mut vault = OnDevice {
+        device,
+        anchor: Anchor::DEVICE_VAULT,
+    };
+    vault.asked(Asked::Begin).expect("begun");
+    let record = format!("{:#x}", Anchor::DEVICE_VAULT.begun.index().handle());
+    emulator.tool("tpm2_nvundefine", &[&record, "-C", "o"]);
+    assert!(
+        matches!(vault.read(), Err(Error::Missing(index)) if index == Anchor::DEVICE_VAULT.begun.index()),
+        "{:?}",
+        vault.read()
+    );
+}
+
+/// Verifies: REQ-VAULT-363. Requirement: the coordinator's ruling 2 on
+/// review2 of 03-ledgergeneration, decision 1 (2027-01-01) -- a new
+/// installation on the same TPM, whose first start finds the earlier
+/// installation's anchors, lays nothing over them, and each store it makes
+/// anew is behind its anchor's counter and refused by the name its holder
+/// gives a store behind, until installing renews the anchors under the
+/// TPM's owner authorization (REQ-VAULT-374, 06-tpmownerauth, which turns
+/// this test). Technique: scenario -- an installation laid, its device
+/// vault and persons' records made and written, a second installation's
+/// first start and its makings. Oracle: the TPM's own reading of each
+/// anchor, and the stores' holder.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_new_installation_over_the_anchors_of_one_before_is_refused_as_behind() {
+    let directory = atomos_testkit::shallow::directory("tpm-anew").expect("a directory");
+    let emulator = machine(directory.path());
+    let device = Device::Emulator {
+        port: emulator.port(),
+    };
+    let first = nv::first_start(device, 5, &Moved::default()).expect("laid");
+    assert!(
+        matches!(
+            first,
+            nv::FirstStart::Laid {
+                finished: false,
+                ..
+            }
+        ),
+        "{first:?}"
+    );
+    // The earlier installation: each store made and written once.
+    let mut counted = Vec::new();
+    for anchor in [Anchor::DEVICE_VAULT, Anchor::PERSONS] {
+        let mut holder = OnDevice { device, anchor };
+        let made = atomos_tpm::anchor::next(&mut holder, None, None).expect("the making");
+        atomos_tpm::anchor::raised(&mut holder, made).expect("begun");
+        let copy = atomos_tpm::anchor::next(&mut holder, Some(made.count), None).expect("a copy");
+        atomos_tpm::anchor::raised(&mut holder, copy).expect("raised");
+        counted.push((anchor, copy.count));
+    }
+    // The new installation's first start: the anchors found, nothing laid
+    // over them.
+    assert_eq!(
+        nv::first_start(device, 5, &Moved::default()).expect("asked"),
+        nv::FirstStart::Found(NvIndex::ALL[0])
+    );
+    // Each store it makes anew, with no count of its own: behind the
+    // counter the earlier installation counted, refused, and nothing
+    // begun or raised by it.
+    for (anchor, count) in counted {
+        let mut holder = OnDevice { device, anchor };
+        let made = atomos_tpm::anchor::next(&mut holder, None, None);
+        assert!(
+            matches!(
+                made,
+                Err(Unheld::Behind {
+                    anchored: None,
+                    reading: Reading::Counted(reading),
+                }) if reading == count
+            ),
+            "{made:?}"
+        );
+        assert_eq!(holder.read().expect("read"), Reading::Counted(count));
+    }
+}
+
+/// Verifies: REQ-TPM-22. Requirement: decision 0094 as amended 2026-12-31
+/// -- a first start that finds every index of atomos's there finishes a
+/// lay cut off after its definitions, the record of the proven version
+/// unwritten under this start's PCR 7, and lays nothing where that record
+/// is another program's. Technique: partition -- a TPM whose indices a
+/// cut-off lay defined, and one whose proven record another program
+/// defined; fault-injection -- the proven record's reading refused as the
+/// lay is judged cut off. Oracle: the TPM's own reading of each index.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_first_start_finishes_a_lay_cut_off_and_lays_nothing_over_another_program_s_index() {
+    // Every index there, the proven record another program's: no lay of
+    // atomos's cut off, an installation's indices found.
+    let foreign = atomos_testkit::shallow::directory("tpm-first").expect("a directory");
+    let other = machine(foreign.path());
+    let (mut tpm, parent) = opened(&other);
+    for index in NvIndex::ALL {
+        if index == NvIndex::Proven {
+            let handle = format!("{:#x}", index.handle());
+            other.tool(
+                "tpm2_nvdefine",
+                &[
+                    &handle,
+                    "-C",
+                    "o",
+                    "-s",
+                    "8",
+                    "-a",
+                    "ownerwrite|ownerread|authread|authwrite",
+                ],
+            );
+        } else {
+            let policy = policy_of(&mut tpm, index);
+            nv::define(&mut tpm, &parent, index, &policy).expect("defined");
+        }
+    }
+    drop(tpm);
+    assert_eq!(
+        nv::first_start(
+            Device::Emulator { port: other.port() },
+            5,
+            &Moved::default(),
+        )
+        .expect("asked"),
+        nv::FirstStart::Found(NvIndex::ALL[0])
+    );
+    // A lay cut off after its definitions, the record never written: the
+    // next first start finishes it.
+    let cut = atomos_testkit::shallow::directory("tpm-first").expect("a directory");
+    let cut_off = machine(cut.path());
+    let (mut tpm, parent) = opened(&cut_off);
+    for index in NvIndex::ALL {
+        let policy = policy_of(&mut tpm, index);
+        nv::define(&mut tpm, &parent, index, &policy).expect("defined");
+    }
+    drop(tpm);
+    // The proven record's reading refused as the lay is judged cut off:
+    // the TPM's refusal, and nothing laid.
+    let interposed = Interposed::before(&cut_off);
+    let stand_in = Device::Emulator {
+        port: interposed.port(),
+    };
+    let mut tpm = Tpm::open(stand_in).expect("the TPM answers");
+    tpm.nv_found(NvIndex::Minimum)
+        .expect("read")
+        .expect("found");
+    drop(tpm);
+    let each = interposed.asked(TPM_CC_NV_READ_PUBLIC);
+    let mut read = 0;
+    interposed.answering(move |code| {
+        read += usize::from(code == TPM_CC_NV_READ_PUBLIC);
+        (code == TPM_CC_NV_READ_PUBLIC && read == each * NvIndex::ALL.len() + 1)
+            .then_some(TPM_RC_FAILURE)
+    });
+    let refused = nv::first_start(stand_in, 5, &Moved::default());
+    assert!(
+        matches!(
+            refused,
+            Err(Error::Tpm(binding::Error::Refused {
+                command: "TPM2_NV_ReadPublic",
+                ..
+            }))
+        ),
+        "{refused:?}"
+    );
+    drop(interposed);
+    let finished = nv::first_start(
+        Device::Emulator {
+            port: cut_off.port(),
+        },
+        5,
+        &Moved::default(),
+    )
+    .expect("finished");
+    assert!(
+        matches!(finished, nv::FirstStart::Laid { provisioned, finished: true } if provisioned.proven == 5),
+        "{finished:?}"
+    );
 }

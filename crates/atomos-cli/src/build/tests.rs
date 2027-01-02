@@ -564,7 +564,8 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
     );
     // A gateway whose project takes no feed of names still fetches
     // what its firewall drops by (decision 0092); its vault opens at
-    // boot, so the keyring comes too; it serves its network, so it
+    // boot, so the keyring comes too, and atomos-update to lay the anchors
+    // at the first start (decision 0094); it serves its network, so it
     // sizes its connection table by its memory (measurement 0097), and
     // DNS over TLS (Q-634); and it runs the resolver, reloaded by
     // atomos's own program.
@@ -596,7 +597,8 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
             service(&atomos_programs::INGRESS, 0o755),
             service(&atomos_programs::KEYRING, 0o755),
             service(&atomos_programs::RESOLVER_TLS, 0o755),
-            service(&atomos_programs::UNBOUND_RELOAD, 0o755)
+            service(&atomos_programs::UNBOUND_RELOAD, 0o755),
+            service(&atomos_programs::UPDATE, 0o755)
         ]
     );
 }
@@ -606,7 +608,9 @@ fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_prog
     // Requirement: as above (roadmap M15.101), for the modules a project
     // turns on beside the networks. Technique: one machine for each
     // module's condition. Oracle: the module's condition as its units
-    // are written on it.
+    // are written on it; each machine's vault opens at boot, so the
+    // keyring comes, and atomos-update to lay the anchors at the first
+    // start (decision 0094).
     //
     // A machine of a project that names a receiver, whose vault opens
     // at boot, ships its journal -- by the agent every machine runs,
@@ -619,7 +623,10 @@ fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_prog
     .expect("it reads");
     assert_eq!(
         shipped(&shipping),
-        [service(&atomos_programs::KEYRING, 0o755)]
+        [
+            service(&atomos_programs::KEYRING, 0o755),
+            service(&atomos_programs::UPDATE, 0o755)
+        ]
     );
     // One that keeps its domain by DynDNS, over its uplink.
     let keeping = atomos_config::recommended::on(
@@ -633,7 +640,8 @@ fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_prog
         [
             service(&atomos_programs::DYNDNS, 0o755),
             service(&atomos_programs::INGRESS, 0o755),
-            service(&atomos_programs::KEYRING, 0o755)
+            service(&atomos_programs::KEYRING, 0o755),
+            service(&atomos_programs::UPDATE, 0o755)
         ]
     );
 }
@@ -649,7 +657,9 @@ fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_not
     // what its firewall drops by (decision 0092). Either way it serves
     // its networks, and so sizes the connection table it carries their
     // connections in by its memory (measurement 0097), and serves its
-    // resolver over TLS on them under its certified names (Q-634).
+    // resolver over TLS on them under its certified names (Q-634). Its
+    // vault opens at boot, so atomos-update comes to lay the device vault's
+    // anchor at the first start (decision 0094 as amended 2026-12-31).
     let blocks = "name: home\ndomain: home.arpa\nnetworks:\n  - name: lan\n    range: \
                       192.168.10.0/24\n    vlan: 10\n  - name: printers\n    range: \
                       192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    instances: one\n";
@@ -674,7 +684,8 @@ fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_not
             service(&atomos_programs::KEYRING, 0o755),
             service(&atomos_programs::REFLECT, 0o755),
             service(&atomos_programs::RESOLVER_TLS, 0o755),
-            service(&atomos_programs::UNBOUND_RELOAD, 0o755)
+            service(&atomos_programs::UNBOUND_RELOAD, 0o755),
+            service(&atomos_programs::UPDATE, 0o755)
         ]
     );
     assert_eq!(
@@ -684,7 +695,8 @@ fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_not
             service(&atomos_programs::INGRESS, 0o755),
             service(&atomos_programs::KEYRING, 0o755),
             service(&atomos_programs::RESOLVER_TLS, 0o755),
-            service(&atomos_programs::UNBOUND_RELOAD, 0o755)
+            service(&atomos_programs::UNBOUND_RELOAD, 0o755),
+            service(&atomos_programs::UPDATE, 0o755)
         ]
     );
 }

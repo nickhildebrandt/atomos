@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-24; amended 2026-12-25 (the rest of a machine by its
 memory, below), 2026-12-26 (a template's instances; the pooled machine
-read on a start without the attack round, below) and 2026-12-27 (a slot
-written past the page cache, below)
+read on a start without the attack round, below), 2026-12-27 (a slot
+written past the page cache, below) and 2026-12-31 (the keyring that keeps
+a device vault reaches the TPM, below)
 **Question:** Until 2026-12-23 four parts atomos builds and ships counted
 nothing in an image's hardware requirements, each waiting for "a
 measurement" (decision 0099): the services of the networks a machine
@@ -175,7 +176,7 @@ to spare, in whole mebibytes.
 | ZFS's event daemon | `zfs-zed.service` | 5,640,192 | 7 | on a machine with a pool | pooled (amended 2026-12-26, below) |
 | a pool's creation and import | `atomos-pool-create-data.service`, `atomos-pool-import-data.service` | 12,763,136 | 16 for each | for each of 1 pool | pooled |
 | the journal | `systemd-journald.service` | 11,972,608 | 15 | on every machine | pooled |
-| the keyring | `atomos-keyring.service` | 144,150,528 | 137.47, its parts each as it is (amended 2027-01-01) | where a vault opens, at the start; 134,217,728 of it the key derivation's; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
+| the keyring | `atomos-keyring.service` | 144,150,528 | 137.47, its parts each as it is (amended 2027-01-01) | where a vault opens, at the start; 134,217,728 of it the key derivation's; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console; pooled, its device vault held to the TPM (amended 2026-12-31, below) |
 | the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 21,307,392 | 26 | where a project publishes versions | vaulted, pooled, gateway; the hardware pushed (amended 2026-12-26, below); the floor and the raise in forty runs (amended 2026-12-27, below) |
 | a push | `atomos-update-receive@`, `atomos-update-brake-clock.service`, `atomos-update-reboot.service`, `atomos-update-report@` | 52,440,269 | 63 | where administrators push versions, after the start, never beside the keyring's derivation: with the slot written, the larger of the two phases counts; one publication at a time, and beside it 15 connections that never authenticate, 2,723,840 each | pushed, pooled; the clocks, the report and the strangers pushed (amended 2026-12-26, below) |
 | a slot written | `system-atomos\x2dupdate\x2dpush\x2da.slice`, `-b.slice` | 12,339,045 | 15 and the image's UKI | where administrators push versions, one slot at a time, after the start, never beside the keyring's derivation: with a push, the larger of the two phases counts | pushed, from its console; the slot past the page cache, a push written whole and one taken up (amended 2026-12-27, below) |
@@ -772,3 +773,28 @@ Two runs of one tree were 135,168 bytes apart. That is more than any tree moved 
 | **the keyring** | **144,150,528** | |
 
 This counts every page it maps as if no other service had touched one first. That covers what the spread between starts is made of, so the spread is not counted a second time. A library update shows in the pages' row, and a cost changed in the formulas' rows.
+
+## Amended 2026-12-31: the keyring that keeps a device vault reaches the TPM
+
+**What changed.** A keyring that keeps a device vault holds it to its
+anchor, a counter in the TPM, whichever way the vault opens (decision 0019
+and decision 0065, each as amended 2026-12-31; REQ-VAULT-363). On a pooled
+machine whose vault a passphrase opens, one start now runs the key
+derivation's 128 MiB and the TPM's libraries both: its unit's group reads
+the TPM Software Stack's libraries into the page cache, which it is charged
+for, beside the derivation.
+
+**Measured.** The pooled machine's run of 2026-12-31
+(`a_machine_with_a_pool_loads_the_openzfs_its_build_signed`, atomos-build17)
+held the keyring at 139,313,152 bytes, above the 138,412,032 (132 MiB) it
+was counted by: 5,095,424 beside the derivation's exact 134,217,728, where
+it held 2,831,156 before. One run, as the figure is the largest any run
+showed and the next run that shows more raises it again.
+
+**Counted.** 139,313,152 bytes: 5,095,424 with a quarter to spare, 7 MiB,
+and the derivation's 128 MiB exact, 135 MiB in place of 132.
+
+**Counted since.** The amendment of 2027-01-01 above counts the keyring
+by its parts, 144,150,528 bytes, which holds this run's 139,313,152: the
+TPM Software Stack's libraries are among the pages it maps. The 135 MiB
+above is not counted.

@@ -103,6 +103,9 @@ atomos-event-loop = { workspace = true }
 # The size of that session's screen.
 atomos-graphics = { workspace = true }
 atomos-json = { workspace = true }
+# The anchor's readings and what is asked of it, which the daemon's
+# stand-in of the persons' records' anchor answers by.
+atomos-ledger = { workspace = true }
 # The login daemon itself, served on a socket of the test's own with a PAM
 # stack of the test's own: the greeter's reader held to its replies.
 atomos-login = { workspace = true }

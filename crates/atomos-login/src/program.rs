@@ -155,6 +155,28 @@ fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
     Ok(listener)
 }
 
+/// What holds the persons' records to their anchor in the machine's TPM:
+/// their key, handed by the keyring, which derives it from the unlock key
+/// it opens -- where it was not, no record is opened, and each refusal says
+/// why --, and the anchor itself.
+fn anchored() -> store_key::Anchored {
+    store_key::Anchored {
+        key: atomos_secret::credential::key(
+            atomos_secret::credential::directory().as_deref(),
+            store_key::RECORDS_KEY,
+            atomos_secret::credential::Access {
+                group: 0o040,
+                owner: None,
+            },
+        )
+        .map_err(|why| atomos_error::said(&why)),
+        anchor: Box::new(atomos_tpm::anchor::OnDevice {
+            device: atomos_cryptography::tpm::Device::Kernel,
+            anchor: atomos_tpm::anchor::Anchor::PERSONS,
+        }),
+    }
+}
+
 /// What was kept in `path`, `opened` as of now: where its file could not
 /// be read, said -- every account waits an hour.
 fn opened<T>(
@@ -214,6 +236,7 @@ fn daemon(
                 device: atomos_cryptography::tpm::Device::Kernel,
                 cost: atomos_cryptography::password::Cost::DEFAULT,
             }),
+            anchored(),
         ),
         stores: Box::new(store_key::Stores {
             address: SYSTEM_BUS.to_owned(),

@@ -1325,7 +1325,9 @@ fn setup_stand_in(
 /// TPM holds no index at any of atomos's handles, and lays nothing on a
 /// machine installed already, whatever a test took away since -- but
 /// finishes a lay cut off before its end, by this unit's `SIGKILL` or
-/// refused, every index there and the record never written. After every
+/// refused, every index there and the record never written. Before the
+/// installed machine's own lay of its first start (`atomos-update floor
+/// lay`), which then finds the indices and lays nothing. After every
 /// unit of systemd's that measures into a PCR or makes the storage key
 /// before `sysinit.target`, as the seal's stand-in, and before it: the
 /// seal's success starts the machine again (`SuccessAction=reboot`), which
@@ -1338,7 +1340,7 @@ fn setup_stand_in(
 ///
 /// [`crate::Error::Unit`] where the unit builder refuses it.
 fn provisioning_stand_in(installed: u64) -> Result<Vec<tested::Laid>, crate::Error> {
-    use atomos_config::schema::update::{BRAKE_CLOCK, FLOOR};
+    use atomos_config::schema::update::{BRAKE_CLOCK, FLOOR, LAY};
     let installed = installed.to_string();
     test_unit(&TestUnit {
         tester: Tester::IndicesStandIn,
@@ -1349,7 +1351,7 @@ fn provisioning_stand_in(installed: u64) -> Result<Vec<tested::Laid>, crate::Err
         early: Some(AtTheStop::GivesWay),
         wants: &[],
         after: &AFTER_THE_TPM_S_UNITS,
-        before: &[FLOOR, BRAKE_CLOCK, SETUP_UNIT, "sysinit.target"],
+        before: &[LAY, FLOOR, BRAKE_CLOCK, SETUP_UNIT, "sysinit.target"],
         bound_to: &[],
         conditions: &[],
         restarts: false,

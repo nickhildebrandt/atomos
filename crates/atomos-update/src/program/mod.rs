@@ -392,6 +392,14 @@ pub const MODES: &[Mode] = &[
         run: |machine, context, given, _, _| floor_outstanding(machine, context, given[0]),
     },
     Mode {
+        words: &["floor", "lay"],
+        starter: Starter::Unit,
+        says_held: true,
+        reads_clocks: false,
+        says_its_act_done: false,
+        run: |machine, context, _, _, _| floor_lay(machine, context),
+    },
+    Mode {
         words: &["networks", "held", "<networks>"],
         starter: Starter::Unit,
         says_held: true,
@@ -2271,6 +2279,105 @@ fn unrecorded_since(error: &Unkept) -> &'static str {
              its own moment"
         }
         _ => "a version is held to the record as it stands while the minimum is ahead of the clock",
+    }
+}
+
+/// `floor lay`: atomos's NV indices laid in the machine's TPM at the first
+/// start of an installation -- where the installation's mark is on the ESP
+/// ([`atomos_image::disk::INDICES_TO_LAY`]), which the unit's condition asks
+/// -- by the one lay ([`atomos_tpm::nv::first_start`]; decision 0094 as
+/// amended 2026-12-31), the minimum counted to the day of the version that
+/// runs, the installed one; then the mark taken away, so that no later start
+/// lays anything. Where the TPM holds an index of atomos's already, nothing
+/// is laid over it: said as a warning -- a mark put back, or a lay a restart
+/// cut off after its end and before the mark went --, and the mark taken
+/// away. 0; 1 where nothing was laid -- the version of no day, the TPM
+/// refused or did not answer -- said, the mark left for the next start; and
+/// 1 where the mark could not be taken away, said.
+fn floor_lay(machine: &Machine, context: &Context) -> u8 {
+    let laid = machine
+        .version()
+        .map_err(|error| atomos_error::said(&error))
+        .and_then(|running| {
+            let day = crate::floor::day_of(&running)
+                .ok_or_else(|| format!("{running} is of no day, which the minimum counts"))?;
+            atomos_tpm::nv::first_start(
+                context.tpm,
+                atomos_image::floor::count(day.number()),
+                &atomos_monotonic::Monotonic,
+            )
+            .map_err(|error| atomos_error::said(&error))
+        });
+    let (priority, message, said) = lay_said(&laid);
+    say(priority, message, said);
+    if laid.is_err() {
+        return 1;
+    }
+    let mark = machine
+        .path(crate::machine::ESP)
+        .join(atomos_image::disk::INDICES_TO_LAY);
+    match std::fs::remove_file(&mark) {
+        Ok(()) => 0,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(error) => {
+            say(
+                Priority::Error,
+                &update::INDICES_MARK_LEFT,
+                format_args!(
+                    "the installation's mark {} could not be taken away: {}; the next start \
+                     finds the indices laid, and lays nothing",
+                    mark.display(),
+                    atomos_error::said(&error)
+                ),
+            );
+            1
+        }
+    }
+}
+
+/// What [`floor_lay`] says of what the lay came to, at which priority and by
+/// which message.
+fn lay_said(
+    laid: &Result<atomos_tpm::nv::FirstStart, String>,
+) -> (Priority, &'static atomos_catalogue::Entry, String) {
+    use atomos_tpm::nv::FirstStart;
+    match laid {
+        Ok(FirstStart::Laid {
+            provisioned,
+            finished,
+        }) => (
+            Priority::Notice,
+            &update::INDICES_LAID,
+            format!(
+                "atomos's NV indices are laid in this machine's TPM at its first start{}: the \
+                 minimum counted to {}, the record of the last version marked good at {}, every \
+                 store's anchor left for the store's making to begin",
+                if *finished {
+                    ", a lay cut off before its end finished"
+                } else {
+                    ""
+                },
+                provisioned.minimum,
+                provisioned.proven
+            ),
+        ),
+        Ok(FirstStart::Found(index)) => (
+            Priority::Warning,
+            &update::INDICES_FOUND,
+            format!(
+                "the installation's mark is on the ESP, and the TPM holds an index at the handle \
+                 of {index}: this machine was laid already -- the mark was put back, or a restart \
+                 came before it was taken away --, and nothing is laid over what the TPM holds"
+            ),
+        ),
+        Err(why) => (
+            Priority::Error,
+            &update::INDICES_NOT_LAID,
+            format!(
+                "atomos's NV indices are not laid in this machine's TPM: {why}; the mark is left, \
+                 and the next start lays them"
+            ),
+        ),
     }
 }
 

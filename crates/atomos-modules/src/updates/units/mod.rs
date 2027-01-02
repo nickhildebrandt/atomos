@@ -18,8 +18,8 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
     ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, BRAKE_KEEP, CHECK_FAILED, ETCD_CREDENTIALS,
-    FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_TIMEOUT, HARDWARE, NETWORKS, NETWORKS_ACCOUNT, PROGRAM,
-    QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER,
+    FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_TIMEOUT, HARDWARE, LAY, NETWORKS, NETWORKS_ACCOUNT,
+    PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER,
     RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN, REJOIN_STANDING, RENEWAL, REPORTED_AT,
     REPORTER, RESTART, RESTART_ACCOUNT, RESTARTER, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_REASON,
     TRIAL_RESTART, TRIAL_WINDOW, WAITING, pushed_at, writer,
@@ -92,6 +92,7 @@ pub(super) fn services(listened: &[String], settable: bool, clustered: bool) -> 
     } else {
         reboot.with(TRIAL_RESTART, TRIAL_RESTARTED)
     });
+    services.push(lay());
     services.push(floor(settable));
     services.push(raise(settable));
     services.push(hardware());
@@ -949,6 +950,63 @@ fn floor(settable: bool) -> Service {
 /// The time service's runtime directory, where its record of the clock
 /// and its markers lie ([`atomos_time_record::FILE`]'s).
 const TIME_RECORDS: &str = "/run/atomos-time";
+
+/// The unit that lays atomos's NV indices in the machine's TPM at the first
+/// start of an installation (`atomos-update floor lay`, decision 0094 as
+/// amended 2026-12-31; the coordinator's answer (d) to 03-ledgergeneration):
+/// where the installation's mark is on the ESP
+/// ([`atomos_image::disk::INDICES_TO_LAY`]), the one lay asked, and the mark
+/// taken away -- through the writable `/efi`, the ESP's one directory it
+/// changes. Its order is what makes the lay safe to leave to the machine:
+/// with no default dependencies, after the TPM's device and every unit of
+/// systemd's that measures into a PCR or makes the storage key before
+/// `sysinit.target`, and before it -- so before every unit that keeps
+/// systemd's default dependencies, everything that is not atomos's among
+/// them, before the minimum's units read what it laid, and before the
+/// keyring holds the device vault to its anchor; and before the
+/// owner hierarchy is closed, which 06-tpmownerauth's unit does after it.
+/// Not in atomos Setup, which installs and lays nothing. As long as the
+/// raise may take ([`RAISE_TIMEOUT`]): it counts the minimum as the raise
+/// does, waiting out a TPM that limits its rate of NV writes.
+pub(super) fn lay() -> Service {
+    let mut program = of_the_minimum(
+        LAY,
+        "Lay atomos's NV indices in this machine's TPM at its first start",
+    );
+    program.commands = vec![Command::of(&[PROGRAM, "floor", "lay"])];
+    program.writable = vec![atomos_image_names::ESP.to_owned()];
+    program.limits.time = Some(format!("{RAISE_TIMEOUT}s"));
+    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::SystemInitialisation,
+        "the first start of an installation lays atomos's NV indices before anything that is not \
+         atomos's runs",
+    );
+    service.ordering = Ordering::Early;
+    service.after = std::iter::once("tpm2.target")
+        .chain(crate::systemd::EARLY_TPM_UNITS)
+        .map(str::to_owned)
+        .collect();
+    // Before the keyring as well, which opens the vault before
+    // `sysinit.target` where the TPM opens it, and holds the device vault to
+    // its anchor.
+    service.before = vec![
+        "sysinit.target".to_owned(),
+        FLOOR.to_owned(),
+        KEYRING_UNIT.to_owned(),
+    ];
+    service.conditions = vec![
+        (
+            "ConditionPathExists".to_owned(),
+            format!(
+                "{}/{}",
+                atomos_image_names::ESP,
+                atomos_image::disk::INDICES_TO_LAY
+            ),
+        ),
+        crate::systemd::outside_setup(),
+    ];
+    service
+}
 
 /// The unit that raises the minimum version to the version marked good
 /// (decision 0078), the clock set -- five minutes for the clock

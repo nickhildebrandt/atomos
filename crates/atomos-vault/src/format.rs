@@ -22,6 +22,13 @@ pub(crate) const MAGIC: &str = "atomos vault";
 /// against its header.
 pub(crate) const DEVICE_MAGIC: &str = "atomos device vault";
 
+/// What the third line of a device vault starts with, the count after it:
+/// the count its anchor in the TPM is asked to reach as it is written
+/// (`atomos_tpm::anchor`), under the seal over every line, so that a
+/// whole file put back is behind its anchor (decision 0019, amended
+/// 2026-12-31). The word the velocity brake's checkpoint says its own in.
+pub(crate) const ANCHORED: &str = "anchored ";
+
 /// What the last line of a vault starts with: its seal, over every
 /// line above it. A space, which an entry line never has before its tab, so the
 /// seal can never be read as an entry -- whatever an entry is called.
@@ -242,7 +249,8 @@ pub enum Error {
 
 /// A vault as it was read, before anything is opened: its master key as
 /// it is kept -- `K`, a [`SealedKey`] after the build-time vault's header,
-/// or a device vault's sealed bytes -- its entries and its seal.
+/// or a device vault's sealed bytes and its anchor's count -- its entries
+/// and its seal.
 ///
 /// No `Debug`: it holds the wrapped key and every ciphertext, which the vault's
 /// own `Debug` keeps out of logs for a reason.
@@ -346,9 +354,20 @@ pub(crate) fn read(written: &str) -> Result<File<SealedKey>, Error> {
     Ok(File { key, entries, seal })
 }
 
+/// A device vault's master key as its file keeps it, sealed against its
+/// first line, and the count its anchor was asked to reach as it was
+/// written.
+pub(crate) struct DeviceKey {
+    /// The master key, sealed.
+    pub(crate) wrapped: Vec<u8>,
+    /// The count after [`ANCHORED`].
+    pub(crate) anchored: u64,
+}
+
 /// A device vault's file read into its parts: its first line, then its
-/// master key sealed against that line, then its entries and its seal.
-pub(crate) fn read_device(written: &str) -> Result<File<Vec<u8>>, Error> {
+/// master key sealed against that line, then the count its anchor was
+/// asked to reach, then its entries and its seal.
+pub(crate) fn read_device(written: &str) -> Result<File<DeviceKey>, Error> {
     let damaged = |what: &str| Error::Damaged {
         what: what.to_owned(),
     };
@@ -371,9 +390,19 @@ pub(crate) fn read_device(written: &str) -> Result<File<Vec<u8>>, Error> {
             ),
         });
     }
+    let anchored = next()
+        .and_then(|line| line.strip_prefix(ANCHORED))
+        .ok_or_else(|| damaged("the third line is not \"anchored\" and a count"))?;
+    // Decimal digits alone, as it is written: no sign, no space, and no
+    // zero before another digit -- one text for each count.
+    let anchored = (anchored.bytes().all(|byte| byte.is_ascii_digit())
+        && (anchored == "0" || !anchored.starts_with('0')))
+    .then(|| anchored.parse::<u64>().ok())
+    .flatten()
+    .ok_or_else(|| damaged("the count after \"anchored\" is no count of a TPM's counter"))?;
     let (entries, seal) = entries(written, lines)?;
     Ok(File {
-        key: wrapped,
+        key: DeviceKey { wrapped, anchored },
         entries,
         seal,
     })
@@ -448,10 +477,13 @@ pub(crate) fn head(key: &SealedKey) -> String {
     format!("{MAGIC}\n{}", key.written())
 }
 
-/// A device vault's lines above its entries: its first line, and its
-/// master key sealed against it.
-pub(crate) fn device_head(wrapped: &[u8]) -> String {
-    format!("{DEVICE_MAGIC}\n{}\n", encode_unpadded(wrapped))
+/// A device vault's lines above its entries: its first line, its master
+/// key sealed against it, and the count its anchor is asked to reach.
+pub(crate) fn device_head(wrapped: &[u8], anchored: u64) -> String {
+    format!(
+        "{DEVICE_MAGIC}\n{}\n{ANCHORED}{anchored}\n",
+        encode_unpadded(wrapped)
+    )
 }
 
 /// A vault's lines as they are written down, all but the seal: `head`,
@@ -777,7 +809,7 @@ mod tests {
             fn a_master_key_wrapped_in_another_size_is_refused_as_it_is_read(
                 size in (0..2 * WRAPPED).prop_filter("another size", |size| *size != WRAPPED),
             ) {
-                let lines = write(device_head(&vec![1; size]), &BTreeMap::new());
+                let lines = write(device_head(&vec![1; size], 7), &BTreeMap::new());
                 let read = read_device(&with_seal(lines, &[5u8; 40]));
                 let expected = format!("sealed in {size} bytes, where one is sealed in {WRAPPED}");
                 prop_assert!(
@@ -821,16 +853,18 @@ mod tests {
                     "[^\n]{0,40}",
                 ],
                 wrapped in prop::collection::vec(any::<u8>(), WRAPPED),
+                anchored in any::<u64>(),
             ) {
                 let written = with_seal(
-                    write(device_head(&wrapped), &BTreeMap::new()),
+                    write(device_head(&wrapped, anchored), &BTreeMap::new()),
                     &[5u8; 40],
                 );
                 let (_, rest) = written.split_once('\n').expect("a first line");
                 let read = read_device(&format!("{first}\n{rest}"));
                 if first == DEVICE_MAGIC {
                     let file = read.expect("its own first line reads");
-                    prop_assert_eq!(file.key, wrapped);
+                    prop_assert_eq!(file.key.wrapped, wrapped);
+                    prop_assert_eq!(file.key.anchored, anchored);
                 } else {
                     prop_assert!(
                         matches!(
@@ -841,6 +875,61 @@ mod tests {
                         "{first:?}: {:?}",
                         read.map(|_| ())
                     );
+                }
+            }
+
+            /// Verifies: REQ-VAULT-363. Technique: partition -- the third
+            /// line: a count, none, a count with a sign, a space, a letter
+            /// or a zero before its first digit in it (one text for each
+            /// count), one past the most a counter counts, another
+            /// word, an entry where the count goes. Oracle: specification
+            /// (decision 0019, amended 2026-12-31): a device vault's third
+            /// line is `anchored` and the decimal count, and a file without
+            /// it is damaged, never read as anchored at nothing.
+            #[test]
+            fn a_device_vault_s_third_line_is_its_anchor_s_count_or_it_is_refused(
+                (third, count) in prop_oneof![
+                    any::<u64>().prop_map(|count| (format!("anchored {count}"), Some(count))),
+                    prop_oneof![
+                        Just("anchored ".to_owned()),
+                        Just("anchored +7".to_owned()),
+                        Just("anchored -7".to_owned()),
+                        Just("anchored  7".to_owned()),
+                        Just("anchored 7 ".to_owned()),
+                        Just("anchored 7a".to_owned()),
+                        Just("anchored 07".to_owned()),
+                        Just("anchored 00".to_owned()),
+                        Just("anchored 18446744073709551616".to_owned()),
+                        Just("anchored".to_owned()),
+                        Just("pruned 7".to_owned()),
+                        Just("ssh_host_key\tAAAA".to_owned()),
+                        "[^\n]{0,24}"
+                            .prop_filter("no count", |text| !text.starts_with("anchored ")),
+                    ]
+                    .prop_map(|text| (text, None)),
+                ],
+                wrapped in prop::collection::vec(any::<u8>(), WRAPPED),
+            ) {
+                let written = with_seal(
+                    write(
+                        format!(
+                            "{DEVICE_MAGIC}\n{}\n{third}\n",
+                            atomos_cryptography::base64::encode_unpadded(&wrapped)
+                        ),
+                        &BTreeMap::new(),
+                    ),
+                    &[5u8; 40],
+                );
+                match (read_device(&written).map(|file| file.key.anchored), count) {
+                    (Ok(read), Some(count)) => prop_assert_eq!(read, count),
+                    (Err(Error::Damaged { what }), None) => prop_assert!(
+                        what.contains("\"anchored\""),
+                        "{third:?}: {what}"
+                    ),
+                    (read, count) => prop_assert!(
+                        false,
+                        "{third:?} read as {read:?}, where {count:?} was asked"
+                    ),
                 }
             }
         }

@@ -42,7 +42,7 @@ use atomos_varlink::message::{Call, Message, Reply};
 use atomos_varlink::service::Failure;
 use atomos_vault::Vault;
 
-use crate::made::opened_or_made;
+use crate::made::{anchor_beside, kept_open, opened_or_made};
 
 /// Which vault a network's secret is kept in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -255,12 +255,13 @@ fn keyring(started: &Started) -> Keyring {
             }
             kept
         }
-        Pool::Pending => Kept::open(file, key, &vault, None).expect("not decided"),
+        Pool::Pending => kept_open(file, key, &vault, None).expect("not decided"),
         Pool::Failed => Kept::refused(
             Refusal::NotOpen {
                 directory: at.path().join("pool"),
             },
             None,
+            anchor_beside(&Place::Memory),
         ),
     };
     let kept = Arc::new(Mutex::new(kept));

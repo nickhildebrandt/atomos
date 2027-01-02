@@ -30,8 +30,9 @@ use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTION_NOT_ANSWERED, LOGIN_CONNECTIONS_FULL,
     LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_OFFLINE_TRIES_USED_UP,
-    LOGIN_OFFLINE_TRY_WAITS, LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED,
-    LOGIN_SESSION_STARTED, LOGIN_STEP_MISSING, LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED,
+    LOGIN_OFFLINE_TRY_WAITS, LOGIN_PASSWORD_COMPROMISED, LOGIN_RECORD_NOT_LISTED,
+    LOGIN_RECORDS_UNANCHORED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED,
+    LOGIN_STEP_MISSING, LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED,
     LOGIN_STORE_KEY_NOT_OPENED, LOGIN_STORE_KEY_PREVIOUS_WRONG, LOGIN_STORE_KEY_REPLACED,
     LOGIN_STORE_KEY_RESEALED, LOGIN_STORE_KEY_SET_ASIDE, LOGIN_TPM_START_UNORDERLY,
     LOGIN_TRANSACTIONS_FULL, PASSED_OVER, STATUS, WAIT,
@@ -1315,7 +1316,9 @@ impl Connection<'_> {
     }
 
     /// `account`'s person let in with their store key neither opened nor
-    /// made, for `error`: said, and the person told that their passwords
+    /// made, for `error`: said -- a record refused as no state its manifest
+    /// lists, or the records as behind their anchor, each by a message of
+    /// its own (REQ-VAULT-363) --, and the person told that their passwords
     /// and keys stay shut (attack-r46, item 3).
     fn not_opened(
         &mut self,
@@ -1323,14 +1326,25 @@ impl Connection<'_> {
         mut notes: Vec<Note>,
         error: &store_key::Error,
     ) -> Reply {
-        self.store_key_not_opened(
-            Priority::Error,
-            &format!(
-                "the store key of {account} could not be opened or made: {}",
-                atomos_error::said(error)
-            ),
-            &account,
+        let text = format!(
+            "the store key of {account} could not be opened or made: {}",
+            atomos_error::said(error)
         );
+        match error {
+            store_key::Error::Unlisted { .. } => self.record(
+                (Priority::Error, &LOGIN_RECORD_NOT_LISTED),
+                &text,
+                &account,
+                &[],
+            ),
+            store_key::Error::Unanchored { .. } => self.record(
+                (Priority::Error, &LOGIN_RECORDS_UNANCHORED),
+                &text,
+                &account,
+                &[],
+            ),
+            _ => self.store_key_not_opened(Priority::Error, &text, &account),
+        }
         notes.push(Note {
             kind: NoteKind::Error,
             text: NOT_OPENED.to_owned(),

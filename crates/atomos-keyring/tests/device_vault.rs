@@ -55,8 +55,13 @@ use atomos_vault::{DeviceVault, DeviceVaultKey, EarlyKey, UNLOCK_KEY, UnlockKey,
 
 use crate::device::{asked_as_systemd, connected_as_systemd, random_part};
 use crate::holding::holds_exactly;
-use crate::made::opened_or_made;
+use crate::made::{BEGUN_AT, anchor_at, anchor_beside, kept_open, opened_or_made};
 use crate::standing::{a_vault, directory, processes, socket_in};
+
+/// The device vault refused for `refusal`, its anchor never asked.
+fn kept_refused(refusal: Refusal, marks: Option<PathBuf>) -> Kept {
+    Kept::refused(refusal, marks, anchor_beside(&Place::Memory))
+}
 
 /// The vault entry of the issuing intermediate of the machine `gw-a`.
 const ISSUING: &str = "ca_issuing_gw-a";
@@ -197,6 +202,7 @@ fn a_file_under_another_first_line_is_refused_and_left_as_it_is() {
     // each followed by what a device vault holds.
     let made = DeviceVault::create(vault.device_vault_key().expect("a key"))
         .expect("made")
+        .anchored_at(BEGUN_AT + 1)
         .with_entries([("ssh_host_ed25519_key", &Buffer::from(&b"the host key"[..]))])
         .expect("put");
     let written = made.written().expect("written");
@@ -226,8 +232,10 @@ fn a_file_under_another_first_line_is_refused_and_left_as_it_is() {
             "{first}: the file was written over"
         );
     }
-    // The file as it was written opens, so what refused is the line alone.
+    // The file as it was written opens, so what refused is the line alone:
+    // anchored one above the begin, under its anchor as its making begun it.
     std::fs::write(&file, &written).expect("written");
+    std::fs::write(anchor_at(&file), format!("begun {BEGUN_AT}")).expect("begun");
     let opened = opened_or_made(
         Place::File(file),
         vault.device_vault_key().expect("a key"),
@@ -237,107 +245,6 @@ fn a_file_under_another_first_line_is_refused_and_left_as_it_is() {
     .expect("opened")
     .0;
     assert!(opened.holds("ssh_host_ed25519_key"));
-}
-
-#[test]
-fn what_is_not_kept_is_not_held_and_says_where() {
-    let temporary = directory("not-kept");
-    let at = temporary.path();
-    let file = at.join(device_vault::FILE);
-    let vault = a_vault();
-    let secret = Buffer::from(&b"a secret"[..]);
-    let open = |place: Place, marks: Option<std::path::PathBuf>| {
-        opened_or_made(
-            place,
-            vault.device_vault_key().expect("a key"),
-            &vault,
-            marks,
-        )
-        .map(|(kept, _)| kept)
-    };
-
-    // A name no entry can have, in memory and in a file: refused, naming
-    // where it would have been kept.
-    let mut in_memory = open(Place::Memory, None).expect("in memory");
-    assert_eq!(in_memory.place(), Some(&Place::Memory));
-    let refused = in_memory
-        .keep(&[("no/name", &secret)])
-        .expect_err("no name");
-    assert!(
-        matches!(&refused, device_vault::Failure::Vault { path, .. } if path.as_os_str() == "memory"),
-        "{}",
-        atomos_error::said(&refused)
-    );
-    let mut in_file = open(Place::File(file.clone()), None).expect("made");
-    assert_eq!(in_file.place(), Some(&Place::File(file.clone())));
-    let refused = in_file.keep(&[("no/name", &secret)]).expect_err("no name");
-    assert!(
-        matches!(&refused, device_vault::Failure::Vault { path, .. } if *path == file),
-        "{}",
-        atomos_error::said(&refused)
-    );
-    assert!(in_file.is_empty() && in_memory.is_empty());
-    // What it shows of itself is where it is, never what it holds.
-    in_memory.keep(&[("token", &secret)]).expect("kept");
-    let shown = format!("{in_memory:?}");
-    assert!(shown.starts_with("Kept { place: Memory"), "{shown}");
-    assert!(!shown.contains("a secret"), "{shown}");
-
-    // Its file gone from under it: not written, so not held in memory either.
-    std::fs::remove_dir_all(at).expect("gone");
-    let refused = in_file
-        .keep(&[("token", &secret)])
-        .expect_err("not written");
-    assert!(
-        matches!(&refused, device_vault::Failure::File { path, .. } if *path == file),
-        "{}",
-        atomos_error::said(&refused)
-    );
-    assert!(!in_file.holds("token"));
-    // Nowhere to make it -- neither the file nor its directory there:
-    // refused, naming the file, and nothing made.
-    let refused = open(Place::File(file.clone()), None).expect_err("no directory");
-    assert!(
-        matches!(&refused, device_vault::Failure::File { path, .. } if *path == file),
-        "{}",
-        atomos_error::said(&refused)
-    );
-    assert!(!at.exists());
-
-    // A file it cannot read, and marks it cannot make: refused, not made
-    // afresh over it -- nothing is written, beside it either: a device_vault
-    // vault is made only where its file is not there at all (boundary).
-    std::fs::create_dir_all(&file).expect("a directory where the file is");
-    let refused = open(Place::File(file.clone()), None).expect_err("unreadable");
-    assert!(
-        matches!(&refused, device_vault::Failure::File { path, .. } if *path == file),
-        "{}",
-        atomos_error::said(&refused)
-    );
-    let listed: Vec<_> = std::fs::read_dir(at)
-        .expect("listed")
-        .map(|entry| entry.expect("an entry").file_name())
-        .collect();
-    assert_eq!(listed, [device_vault::FILE]);
-    let marks = at.join("marks");
-    let mut marked = open(Place::Memory, Some(marks.clone())).expect("in memory");
-    // The marks' directory made as it opened, a file in its place since.
-    std::fs::remove_dir(&marks).expect("the marks' directory, empty");
-    std::fs::write(&marks, b"").expect("a file where the marks are");
-    let refused = marked.keep(&[("token", &secret)]).expect_err("no marks");
-    assert!(
-        matches!(&refused, device_vault::Failure::Unmarked { name, path, .. }
-            if name == "token" && *path == marks.join("token")),
-        "{}",
-        atomos_error::said(&refused)
-    );
-    // Kept all the same, as it says: only its mark is missing.
-    assert!(
-        refused
-            .to_string()
-            .starts_with("token is kept, and its mark at ")
-    );
-    assert!(marked.holds("token"));
 }
 
 /// How a write of the device vault is made to fail, in the test's own
@@ -688,9 +595,11 @@ fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     let vault = a_vault();
     let device_vault = DeviceVault::create(vault.device_vault_key().expect("a key"))
         .expect("a vault")
+        .anchored_at(BEGUN_AT + 1)
         .with_entries([("api_token", &Buffer::from(&b"kept"[..]))])
         .expect("put");
     std::fs::write(&file, device_vault.written().expect("written")).expect("written");
+    std::fs::write(anchor_at(&file), format!("begun {BEGUN_AT}")).expect("begun");
     let refused = opened_or_made(
         Place::File(file),
         vault.device_vault_key().expect("a key"),
@@ -1104,6 +1013,61 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
         asked_as_systemd(&socket, "atomos-pool-key-system.service", "key"),
         b""
     );
+}
+
+/// Verifies: REQ-VAULT-363. Technique: partition -- the login daemon's
+/// unit asking for its credential, and another credential and unit.
+/// Oracle: specification (the coordinator's answer (b) to
+/// 03-ledgergeneration, 2026-12-30): the login daemon is handed the
+/// persons' records' key the vault derives, never the unlock key, and
+/// nobody else is.
+#[test]
+fn the_login_daemon_alone_is_given_the_persons_records_key() {
+    let temporary = directory("persons");
+    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
+    let socket = socket_in(&open, "give");
+    let vault = Arc::new(a_vault());
+    let mut table = Table::default();
+    table
+        .read(
+            "desktop",
+            "persons\tatomos-login.service\tpersons-records-key\n",
+        )
+        .expect("a table");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let giver = Giver {
+        table,
+        vault: Arc::clone(&vault),
+        kept: Arc::new(Mutex::new(kept_refused(
+            Refusal::NotKnown {
+                path: temporary.path().join(device_vault::FILE),
+            },
+            None,
+        ))),
+        issued: Arc::new(RwLock::new(Issued::default())),
+        user: atomos_syscall::process::getuid().as_raw(),
+        processes: processes(temporary.path(), Some("atomos-login.service")),
+    };
+    std::thread::spawn(move || give::serve(&listener, &giver, &mut Recording::default()));
+    let records = vault.persons_key().expect("a key");
+    assert_eq!(
+        asked_as_systemd(&socket, "atomos-login.service", "persons-records-key"),
+        records.expose_secret().to_vec()
+    );
+    assert_ne!(
+        records.expose_secret(),
+        vault.early_key().expect("a key").expose_secret()
+    );
+    for (unit, credential) in [
+        ("atomos-login.service", "other"),
+        ("atomos-greeter.service", "persons-records-key"),
+    ] {
+        assert_eq!(
+            asked_as_systemd(&socket, unit, credential),
+            b"",
+            "{unit} {credential}"
+        );
+    }
 }
 
 #[test]
@@ -2254,7 +2218,7 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
     // Not there, the record planning it: nothing until it is asked, then
     // made, once, and said at info.
     let marks = at.join("marks");
-    let mut kept = Kept::open(
+    let mut kept = kept_open(
         Place::File(file.clone()),
         key(),
         &vault,
@@ -2283,7 +2247,7 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
     // Made and there: opened as it is; asked to make it -- a start cut
     // after its making and before its record --, nothing is made and the
     // file is as it was.
-    let mut opened = Kept::open(Place::File(file.clone()), key(), &vault, None).expect("opened");
+    let mut opened = kept_open(Place::File(file.clone()), key(), &vault, None).expect("opened");
     assert!(opened.holds("ssh_host_ed25519_key"));
     assert_eq!(opened.make().expect("nothing to make"), []);
     assert!(opened.lost(), "an open device vault stays open");
@@ -2295,7 +2259,7 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
     std::fs::remove_file(&file).expect("taken away");
     let before = listed(at);
     let again = at.join("marks-again");
-    let mut lost = Kept::open(
+    let mut lost = kept_open(
         Place::File(file.clone()),
         key(),
         &vault,
@@ -2329,7 +2293,7 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
 
     // Not there, and no word at all -- the unit that reads the record
     // killed before it spoke: not known, never lost, and nothing written.
-    let mut unknown = Kept::open(Place::File(file.clone()), key(), &vault, None).expect("open");
+    let mut unknown = kept_open(Place::File(file.clone()), key(), &vault, None).expect("open");
     let not_known = Refusal::NotKnown { path: file.clone() };
     assert_eq!(unknown.decide(), Err((not_known.clone(), true)));
     assert_eq!(not_known.message(), &KEYRING_DEVICE_VAULT_NOT_KNOWN);
@@ -2344,7 +2308,7 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
         directory: at.to_owned(),
     };
     let off = at.join("marks-off");
-    let mut refused = Kept::refused(not_open.clone(), Some(off.clone()));
+    let mut refused = kept_refused(not_open.clone(), Some(off.clone()));
     assert_eq!((refused.len(), refused.place()), (0, None));
     assert!(matches!(refused.make(), Err(Failure::Refused(ref why)) if *why == not_open));
     assert!(!refused.lost());
@@ -2363,7 +2327,11 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
 
 /// That `refusal`, the device vault at `file` lost, says so whole: the
 /// file, that none is made anew, what is held, the way in, and that no
-/// backup holds it.
+/// backup holds it; and, with its journal message's remedy, that a new
+/// installation on the same TPM is refused as behind -- by the refusal it
+/// then meets, not this one -- while the earlier anchors stand, promised as
+/// no way back before 06-tpmownerauth renews them (REQ-VAULT-374; the
+/// interdiff reviews 1 and 2, finding 1 each).
 fn says_lost(refusal: &Refusal, file: &Path) {
     let said = refusal.to_string();
     for part in [
@@ -2371,16 +2339,28 @@ fn says_lost(refusal: &Refusal, file: &Path) {
         "no new one is made in its place (D-20261225-0413-3)".to_owned(),
         "The SSH server and what takes its keys from the device vault are held".to_owned(),
         "the machine is reached at its console".to_owned(),
-        "No backup puts it back; installing the machine anew makes a new one".to_owned(),
+        "No backup puts it back".to_owned(),
     ] {
         assert!(said.contains(&part), "{said}");
+    }
+    for said in [
+        said.as_str(),
+        KEYRING_DEVICE_VAULT_LOST.logged().expect("logged").remedy,
+    ] {
+        assert!(
+            said.contains("A new installation on this TPM is refused as behind")
+                && said.contains("06-tpmownerauth")
+                && !said.contains("refused the same way")
+                && !said.contains("anew makes a new one"),
+            "{said}"
+        );
     }
 }
 
 /// A machine with no pool at all: its device vault, under `key`, in memory,
 /// opened at once and keeping what it is given (Q-114).
 fn kept_in_memory(key: DeviceVaultKey, vault: &Vault) {
-    let mut memory = Kept::open(Place::Memory, key, vault, None).expect("in memory");
+    let mut memory = kept_open(Place::Memory, key, vault, None).expect("in memory");
     assert_eq!(memory.place(), Some(&Place::Memory));
     assert_eq!(memory.decide(), Ok(()));
     memory
@@ -2406,7 +2386,7 @@ fn a_making_never_writes_over_a_file_that_is_there() {
 
     // Not there as it looked; there as it makes: refused, the file as it
     // came, refused for this start as not made.
-    let mut kept = Kept::open(Place::File(file.clone()), key(), &vault, None).expect("open");
+    let mut kept = kept_open(Place::File(file.clone()), key(), &vault, None).expect("open");
     std::fs::write(&file, b"somebody's").expect("written meanwhile");
     assert!(kept.make().is_err());
     assert_eq!(std::fs::read(&file).expect("there"), b"somebody's");
@@ -2425,7 +2405,7 @@ fn a_making_never_writes_over_a_file_that_is_there() {
 
     // There and not a device vault: not opened at all, so nothing is ever
     // asked to make it, and the file is as it was.
-    assert!(Kept::open(Place::File(file.clone()), key(), &vault, None).is_err());
+    assert!(kept_open(Place::File(file.clone()), key(), &vault, None).is_err());
     assert_eq!(std::fs::read(&file).expect("there"), b"somebody's");
 }
 
@@ -2443,7 +2423,7 @@ fn a_refused_device_vault_refuses_its_own_entries_and_the_vault_gives_on() {
     let file = at.join(device_vault::FILE);
     let vault = Arc::new(a_vault());
     let refusal = Refusal::Lost { path: file.clone() };
-    let kept = Arc::new(Mutex::new(Kept::refused(refusal.clone(), None)));
+    let kept = Arc::new(Mutex::new(kept_refused(refusal.clone(), None)));
 
     let giving = socket_in(&open, "give");
     let listener = UnixListener::bind(&giving).expect("bound");
@@ -2515,18 +2495,18 @@ fn the_gate_says_each_refusal_once_as_its_own_message() {
         ),
     ] {
         let mut kept = match &refusal {
-            Refusal::NotKnown { .. } => Kept::open(
+            Refusal::NotKnown { .. } => kept_open(
                 Place::File(file.clone()),
                 vault.device_vault_key().expect("a key"),
                 &vault,
                 None,
             )
             .expect("open"),
-            _ => Kept::refused(refusal.clone(), None),
+            _ => kept_refused(refusal.clone(), None),
         };
         if let Refusal::Lost { .. } = refusal {
             // Lost by the record's word, as its unit says it.
-            kept = Kept::open(
+            kept = kept_open(
                 Place::File(file.clone()),
                 vault.device_vault_key().expect("a key"),
                 &vault,

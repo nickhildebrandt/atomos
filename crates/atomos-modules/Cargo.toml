@@ -510,6 +510,9 @@ atomos-text-editor-model = { workspace = true }
 # The place a test's refusal names, its line and column, in the one place
 # type of every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
+# The device vault's anchor in the TPM, which a refused device vault the
+# network test hands the keyring holds and never asks.
+atomos-tpm = { workspace = true }
 # The OpenZFS recipe's key held to changing with every input, over inputs
 # no list of cases would think of.
 # Property tests of what the package facility takes back after an install,

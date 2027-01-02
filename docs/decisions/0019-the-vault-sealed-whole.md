@@ -1,10 +1,12 @@
 # 0019 — The vault, sealed whole
 
-**Date:** 2026-10-06 · **Status:** superseded in part; accepted (Q-100) —
-supersedes the file version of [0012](0012-the-vault-format.md), and nothing
-else of it · **Paragraphs:** §12, §13; master prompt section 20 · **Supersedes
-in part:** [0012](0012-the-vault-format.md) (its file version) ·
-**Superseded in part by:** [0057](0057-the-administrators-trust-model.md)
+**Date:** 2026-10-06 · **Status:** superseded in part; amended; accepted
+(Q-100) — supersedes the file version of [0012](0012-the-vault-format.md), and
+nothing else of it · **Paragraphs:** §12, §13; master prompt section 20 ·
+**Supersedes in part:** [0012](0012-the-vault-format.md) (its file version) ·
+**Superseded in part by:** [0057](0057-the-administrators-trust-model.md) ·
+**Amended by:** the block 03-ledgergeneration, 2026-12-31 (attack-r21-3: the
+device vault held to an anchor in the TPM; its Consequences amended in place)
 
 ## Context
 
@@ -62,7 +64,33 @@ protected. A rule the file cannot keep is one that will be broken.
 
 ## Consequences
 
-The whole file put back to an older version still opens: every line of it is
-the one its seal was made over. Stopping that needs a counter kept somewhere
-the file cannot reach — the TPM the runtime half already uses is the candidate,
-and that half is not built yet.
+Every line of the file is the one its seal was made over, and a file put back
+to an older version would still open under its seal alone. *Amended in place
+2026-12-31 (03-ledgergeneration, attack-r21-3):* the machine's device vault is
+held to an anchor in the TPM the file cannot reach — a monotonic counter at
+`0x01A70012` and the record of the count it was begun at at `0x01A70013`
+([0094](0094-one-state-model.md)'s table), laid by the one call that lays
+atomos's indices as the machine is made, and begun by the act that makes the
+vault, before its first file is written, so that no file carries the begin
+itself, whose record anyone who reaches the TPM can write. The file carries the count it asked the counter to reach as it was
+last written, as its third line (`anchored <count>`, the count in decimal
+digits with no zero before its first, one text for each count) under the
+seal; the
+keyring writes the file with the next count, syncs it, then raises the
+counter to it, and opens a file only at the counter's count or one above it
+(a raise cut off, done then) — under a counter never raised past its begin,
+only one above the begin. A file behind its counter — an older copy put
+back, the TPM cleared, the counter raised from another system —, and a file
+that carries a count while the counter was never begun or carries the
+begin, are refused, said
+(`KEYRING_DEVICE_VAULT_BEHIND`, `KEYRING_DEVICE_VAULT_UNANCHORED`) and never
+repaired; the way back is the act that recovers the machine under the
+administrator's key, which names its cause and keeps the device vault anew
+(`KEYRING_DEVICE_VAULT_KEPT_ANEW`), as the messages say. A new installation
+on the same TPM is refused the same way while the earlier installation's
+anchors stand, until installing renews them under the TPM's owner
+authorization (REQ-VAULT-374; 06-tpmownerauth, roadmap M4.64): no text
+promises it as a way back before then (the coordinator's ruling 2 on
+review2, 2027-01-01). The count is the TPM's, and counts
+nothing of the vault's own: no generation (`atomos_tpm::anchor`). This anchor
+holds the machine's device vault alone; a project's vault is not held to it.

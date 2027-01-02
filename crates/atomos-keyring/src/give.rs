@@ -21,7 +21,9 @@
 //! 2026-12-31).
 //! The table says which entry each unit's credential is; anything else is
 //! given nothing. A pool's key is no entry: it is derived from the vault for
-//! the pool the table names, each time it is asked for (Q-131).
+//! the pool the table names, each time it is asked for (Q-131); nor is the
+//! persons' records' key, derived so for the login daemon (decision 0316
+//! as amended 2026-12-31).
 
 use std::cell::RefCell;
 use std::io::Write as _;
@@ -359,8 +361,8 @@ pub enum Unheld {
 /// every answer of the keyring's takes an entry by, the credentials it
 /// gives systemd and the network secrets it answers the atomos Network
 /// Manager ([`crate::networks`]): a pool's key derived for the pool the
-/// entry names, as it is asked for; an entry the device vault holds from
-/// it; any other from the vault the image carries, `vault`. An entry
+/// entry names, as it is asked for, and the persons' records' key so; an
+/// entry the device vault holds from it; any other from the vault the image carries, `vault`. An entry
 /// `table` names as a unit's to keep, where the device vault `kept` is not
 /// open, is refused as the device vault is (D-20261225-0413-3), never
 /// looked for in the vault the image carries.
@@ -376,10 +378,12 @@ pub(crate) fn held(
     {
         return Err(Unheld::Shut(why));
     }
-    if let Some(pool) = entry.strip_prefix(crate::credentials::POOL_KEY) {
-        vault
-            .pool_key(pool)
-            .map(|key| Buffer::from(&key.expose_secret()[..]))
+    let derived = match entry.strip_prefix(crate::credentials::POOL_KEY) {
+        Some(pool) => Some(vault.pool_key(pool)),
+        None => (entry == crate::credentials::PERSONS_KEY).then(|| vault.persons_key()),
+    };
+    if let Some(key) = derived {
+        key.map(|key| Buffer::from(&key.expose_secret()[..]))
     } else if kept.holds(entry) {
         kept.get(entry)
     } else {

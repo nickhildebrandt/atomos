@@ -58,7 +58,7 @@ pub(crate) const SYSTEM_BUS: &[(&str, &str)] = &[
         "the login's start of a session's unit, on the system bus",
     ),
     (
-        "crates/atomos-login/src/store_key.rs",
+        "crates/atomos-login/src/store_key/mod.rs",
         "the login's start of a person's store, on the system bus",
     ),
     (

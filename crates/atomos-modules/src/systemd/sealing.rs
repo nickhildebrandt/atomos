@@ -143,6 +143,12 @@ pub enum TpmRole {
     /// 2026-12-31) -- the one process of the member that reaches the TPM,
     /// so that etcd, which talks to the network, reaches none.
     SitesAnchor,
+    /// The keyring's unit where it keeps a device vault, whichever way the
+    /// vault opens: it holds the device vault to its anchor, a counter in
+    /// the TPM it reads and raises as it keeps each copy (decision 0019 and
+    /// decision 0065, each as amended 2026-12-31; REQ-VAULT-363). Where the
+    /// TPM opens the vault, [`TpmRole::VaultOpener`] grants the same.
+    DeviceVaultKeeper,
 }
 
 impl TpmRole {

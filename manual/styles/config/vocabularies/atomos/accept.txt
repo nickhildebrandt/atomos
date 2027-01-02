@@ -167,6 +167,7 @@ nftables
 [Ss]plit brain
 [Ss]tandby site
 [Ss]tateful filtering
+[Ss]tore's anchor
 [Ss]ubnet
 [Ss]ynchronous replication
 [Ss]ystem call

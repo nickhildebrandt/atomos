@@ -639,17 +639,29 @@ sets (below, what it does not hold).
   while the machine is off or asleep; no restart of the daemon or of the
   machine, power cut or copied disk gives a try back at the TPM, as the
   count lives in the TPM.
-- **What it does not hold: an older record.** R stays the same when it is
-  sealed anew under a changed password, and a record is the seal as it
-  stood when it was written. Whoever keeps a copy of a record from before
-  a password change, knows the password it was sealed under, and can lay
-  the copy back at its name -- root on the machine, or someone with the
-  disk and this machine's TPM -- opens R, and so S and K, with the old
-  password: the TPM counts each guess the same, but cannot tell an older
-  record from the current one. Nothing yet counts a record's generation;
-  until something does, this residual stands, and a password changed
-  because someone else learned it does not shut them out of a copy they
-  took before.
+- **An older record put back.** R stays the same when it is sealed anew
+  under a changed password, and a record is the seal as it stood when it
+  was written. A copy of a record from before a password change, laid
+  back at its name, would open R with the old password -- the TPM counts
+  each guess the same, and cannot tell an older record from the current
+  one.
+  So the records are held to an anchor in the TPM (REQ-VAULT-363,
+  decision 0316 as amended 2026-12-31): a monotonic counter beside the
+  TPM's other indices, and `manifest` beside the records, which lists
+  each record by the SHA-256 of its text and the count the counter was
+  asked to reach as it was written, under a MAC with the persons'
+  records' key -- derived from the machine's unlock key by the keyring,
+  which opens it, and handed to this daemon alone. A change of a record
+  lists its state before and after, raises the counter, writes the
+  record, lists the state after alone and raises the counter again, so
+  that a cut anywhere leaves files the manifest takes. A record in no
+  state the manifest lists is refused before any password is tried with
+  it, and said; the manifest put back beside it is behind the counter,
+  and refused too; nothing is repaired, and the way back is the
+  recovery under the administrator's key. A record gone is no copy put
+  back: a new one is made, as before. What stands: root on the running
+  machine, which reaches the records' key, can list a copy anew -- as
+  it can read the person's S once they are in.
 
 ## The daemon's unit, at the baseline
 
@@ -720,9 +732,10 @@ greeter's unit is ordered after it.
   the record under their recovery code, which is not built yet; until
   it is, what a lost machine sealed -- the person's store and the files
   under K -- stays locked on any other machine.
-- **An older copy of a record** opens under the password it was sealed
-  with ([the machine's offline tries](#the-machines-offline-tries), the
-  last point): nothing counts a record's generation yet.
+- **An older copy of a record** is refused, but not against root on the
+  running machine, which reaches the records' key and can list it anew
+  ([the machine's offline tries](#the-machines-offline-tries), the last
+  point).
 
 ## What is built, and what waits
 
@@ -766,6 +779,19 @@ they put into the TPM's count, forgiven only as that count falls, the
 oldest first, a rise it did not charge entered as nobody's and forgiven
 in its turn; a person's try held while five of theirs stand there --
 within one start until the place of attempts outlives it (M22.16, M6.44).
+
+Built (2026-12-31, roadmap M6.43, REQ-VAULT-363): the records held to
+their anchor in the TPM -- the manifest beside them under the persons'
+records' key, changed in two phases around each record's write, a record
+in no listed state refused before any password is tried
+(`login-record-not-listed`), a manifest behind its anchor refused
+(`login-records-unanchored`), and the act that keeps them anew by the
+recovery's cause (`Keys::anew`), whose callers are the recovery's
+blocks -- against a stand-in anchor in the daemon's tests and a software
+TPM in `atomos-login`'s oracles. Waiting: the daemon's own unit given the
+records' key by the keyring (`LoadCredential=`, the wiring below), and a
+desktop's device vault derived, so that every desktop has the keyring
+that derives the key (the coordinator's answer (e) to 03-ledgergeneration).
 
 Waiting, each its own block:
 

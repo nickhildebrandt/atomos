@@ -254,6 +254,36 @@ pub const HOST_KEY_TO_MAKE: &str = "EFI/ATOMOS/SSH/HOST.NEW";
 pub const HOST_KEY_TO_MAKE_SAYS: &[u8] =
     b"atomos: the first start of this installation makes and seals its SSH host key\n";
 
+/// The installation's mark that atomos's NV indices are to be laid in the
+/// machine's TPM at its first start (decision 0094 as amended 2026-12-31;
+/// the coordinator's answer (d) to 03-ledgergeneration): on the ESP of every
+/// disk atomos lays out with a system in its slot, as [`HOST_KEY_TO_MAKE`]
+/// is, in the eight-and-three name atomos's FAT writer writes. `atomos
+/// install` writes the disk on the administrator's machine, which reaches
+/// no TPM of the installed one; atomos Setup runs on the machine, but in
+/// the medium's start, whose PCR 7 the record of the last version marked
+/// good need not be written under (decision 0094: Setup's own branch of its
+/// policy comes with the owner's authorization). So the installed system's
+/// own first start lays them, by the one lay
+/// (`atomos_tpm::nv::first_start`), before anything that is not atomos's
+/// runs, and takes the mark away. The ESP is not signed: a mark
+/// put back lays nothing over an index the TPM holds, and nothing a store
+/// that holds a record is held to.
+pub const INDICES_TO_LAY: &str = "EFI/ATOMOS/NV.NEW";
+
+/// What [`INDICES_TO_LAY`] holds: words for whoever looks, as only that it
+/// is there is read.
+pub const INDICES_TO_LAY_SAYS: &[u8] =
+    b"atomos: the first start of this installation lays atomos's NV indices in its TPM\n";
+
+/// The installation's marks on the ESP, each with what it holds: every one
+/// laid where atomos installs a system, and each taken away by the first
+/// start that does what it marks ([`HOST_KEY_TO_MAKE`], [`INDICES_TO_LAY`]).
+pub const MARKS: [(&str, &[u8]); 2] = [
+    (HOST_KEY_TO_MAKE, HOST_KEY_TO_MAKE_SAYS),
+    (INDICES_TO_LAY, INDICES_TO_LAY_SAYS),
+];
+
 /// What carries a member's disk, as whoever marks it sees it (Q-370): the
 /// machine takes a listed member only where what carries it now is what the
 /// list says, so a copy of a member's GUID on a stick is no member of a pool
@@ -582,8 +612,8 @@ pub struct Laid<'a> {
 }
 
 /// Lay the disk out: the ESP as a FAT32 volume holding the UKI, what is
-/// beside it and, where a system is in its slot, the installation's mark
-/// ([`HOST_KEY_TO_MAKE`]); the slots; and the table.
+/// beside it and, where a system is in its slot, the installation's marks
+/// ([`HOST_KEY_TO_MAKE`], [`INDICES_TO_LAY`]); the slots; and the table.
 ///
 /// # Errors
 ///
@@ -633,9 +663,7 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         }
         None => vec![(BOOT_FILE.to_owned(), Cow::Borrowed(layout.uki))],
     };
-    let installed = layout
-        .system
-        .map(|_| (HOST_KEY_TO_MAKE, HOST_KEY_TO_MAKE_SAYS));
+    let installed = layout.system.into_iter().flat_map(|_| MARKS);
     let files = booting
         .iter()
         .map(|(path, contents)| (path.as_str(), contents.clone()))
