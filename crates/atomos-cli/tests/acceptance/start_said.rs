@@ -705,9 +705,12 @@ fn departures(start: StartOf, window: &[&Fields], listed: &[ListedLine]) -> Vec<
                 | Instance::UnitFailed(_) => true,
             }
             && match listed.why {
-                Why::Claimed(claims) => {
-                    answered_by(window.get(at + 1..).unwrap_or_default(), claims)
-                }
+                Why::Claimed(claims) => answered_by(
+                    window
+                        .get(its_start_began(window, at) + 1..)
+                        .unwrap_or_default(),
+                    claims,
+                ),
                 Why::Carried(_) | Why::Fact(_) | Why::VirtualMachine(_) => true,
             }
     };
@@ -788,9 +791,29 @@ fn answer(entry: &Fields) -> Option<&str> {
     Some(text.split_whitespace().nth(1).unwrap_or_default())
 }
 
+/// Where in `window` the start of the unit the line at `at` is of began:
+/// the first entry of the same start, its `INVOCATION_ID`, or the line
+/// itself where it names none. systemd's lines of a unit and the test
+/// daemon's answer reach the journal by two writers in no fixed order --
+/// a stand-in's `Failed with result` seen after the answer of the claim
+/// whose act stopped it, the stop ended before the answer --, so a line of
+/// a unit is judged by its start, which its claim's act began.
+fn its_start_began(window: &[&Fields], at: usize) -> usize {
+    window
+        .get(at)
+        .and_then(|entry| field_value(entry, "INVOCATION_ID"))
+        .and_then(|started| {
+            window
+                .iter()
+                .position(|entry| field_value(entry, "INVOCATION_ID") == Some(started))
+        })
+        .map_or(at, |first| first.min(at))
+}
+
 /// Whether the daemon's next record in `after` -- the entries after a
-/// line -- answers one of the claims `claims`: the line was said in that
-/// claim's act, the daemon asking one claim at a time.
+/// line, or after its unit's start began ([`its_start_began`]) -- answers
+/// one of the claims `claims`: the line was said in that claim's act, the
+/// daemon asking one claim at a time.
 fn answered_by(after: &[&Fields], claims: &[&str]) -> bool {
     after
         .iter()
@@ -1335,6 +1358,58 @@ fn a_desktop_start_lists_its_missing_record_its_race_and_its_layers_stand_in_alo
     assert_eq!(
         unlisted(&[&past, &killed, &failed, &floor]),
         [&past, &killed, &failed].map(|entry| format!("{UNLISTED}{}", line(entry)))
+    );
+}
+
+/// Verifies: M22.420 (the desktop's start on baccfa10fc95: the stand-in's
+/// `Failed with result` seen after its claim's answer). Technique:
+/// state-transition -- a start of the stand-in whose last line came after
+/// the answer of the claim whose act stopped it, and one begun after that
+/// answer, which no claim of the stand-in answers. Oracle: that journal
+/// (QA's run atomos-qa-c10p-qemu-20270102T175404-2693770, the start
+/// 80dd69f8), each line of a start judged by where its start began.
+#[test]
+fn a_stand_in_s_line_after_its_claim_s_answer_is_judged_by_its_start() {
+    let of = |started: &str, text: &str| {
+        let mut entry = logged("b", 4, "systemd", text);
+        entry.push(("INVOCATION_ID".to_owned(), started.to_owned()));
+        entry
+    };
+    let start_of = |started: &str| {
+        let mut entry = of(started, "Started atomos-layers-upper.service.");
+        entry.retain(|(field, _)| field != "PRIORITY");
+        entry.push(("PRIORITY".to_owned(), "6".to_owned()));
+        entry
+    };
+    let killed = "atomos-layers-upper.service: Main process exited, code=killed, status=9/KILL";
+    let failed = "atomos-layers-upper.service: Failed with result 'signal'.";
+    let weighed = logged(
+        "b",
+        6,
+        "atomos-testd",
+        "TESTD ok layers:workload_units_weighed [layers:-]\t\ttook=96",
+    );
+    let floor = logged(
+        "b",
+        6,
+        "atomos-testd",
+        "TESTD ok layers:floor [layers:-]\t\ttook=214",
+    );
+    let unlisted = |window: &[&Fields]| -> Vec<String> {
+        departures(StartOf::Desktop, window, LISTED)
+            .into_iter()
+            .filter(|departure| departure.starts_with(UNLISTED))
+            .collect()
+    };
+    let (start, its_kill, its_end) = (start_of("80dd"), of("80dd", killed), of("80dd", failed));
+    assert_eq!(
+        unlisted(&[&start, &its_kill, &weighed, &its_end]),
+        Vec::<String>::new()
+    );
+    let (late, late_kill, late_end) = (start_of("9ef3"), of("9ef3", killed), of("9ef3", failed));
+    assert_eq!(
+        unlisted(&[&weighed, &late, &late_kill, &late_end, &floor]),
+        [&late_kill, &late_end].map(|entry| format!("{UNLISTED}{}", line(entry)))
     );
 }
 
