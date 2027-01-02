@@ -2604,34 +2604,27 @@ fn a_run_over_its_bound_on_a_loaded_machine_counts_by_its_run_once_more() {
     });
     let first = |said: &Said, load| (ExitCode::FAILURE, Some((said.clone(), load)));
     let handed = std::cell::RefCell::new(Vec::new());
-    let mut again = |before: &str| {
-        handed.borrow_mut().push(before.to_owned());
-        Ok(ExitCode::SUCCESS)
+    // The run: the first once, as given, with no run before it; once more
+    // passing, with what the first said handed to it.
+    let ran = |first: (ExitCode, Option<super::Weighed>), quieted: bool| {
+        super::repeated(
+            |before| match before {
+                None => Ok(first.clone()),
+                Some(before) => {
+                    handed.borrow_mut().push(before.to_owned());
+                    Ok((ExitCode::SUCCESS, None))
+                }
+            },
+            || quieted,
+        )
+        .expect("a status")
     };
-    let ran = |first, quieted: bool, again: &mut dyn FnMut(&str) -> Result<ExitCode, Error>| {
-        super::repeated(first, || quieted, again).expect("a status")
-    };
-    assert_eq!(
-        ran(first(&under, loaded), true, &mut again),
-        ExitCode::FAILURE
-    );
-    assert_eq!(
-        ran(first(&over, quiet), true, &mut again),
-        ExitCode::FAILURE
-    );
-    assert_eq!(
-        ran(first(&over, loaded), false, &mut again),
-        ExitCode::FAILURE
-    );
-    assert_eq!(
-        ran((ExitCode::FAILURE, None), true, &mut again),
-        ExitCode::FAILURE
-    );
+    assert_eq!(ran(first(&under, loaded), true), ExitCode::FAILURE);
+    assert_eq!(ran(first(&over, quiet), true), ExitCode::FAILURE);
+    assert_eq!(ran(first(&over, loaded), false), ExitCode::FAILURE);
+    assert_eq!(ran((ExitCode::FAILURE, None), true), ExitCode::FAILURE);
     assert!(handed.borrow().is_empty(), "{handed:?}");
-    assert_eq!(
-        ran(first(&over, loaded), true, &mut again),
-        ExitCode::SUCCESS
-    );
+    assert_eq!(ran(first(&over, loaded), true), ExitCode::SUCCESS);
     assert_eq!(
         *handed.borrow(),
         [
