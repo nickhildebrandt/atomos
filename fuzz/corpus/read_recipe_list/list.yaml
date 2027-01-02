@@ -20,7 +20,10 @@
 #             laid by that module: the recipe, one the build registers
 #             (atomos_base_line::module_recipes, its release pinned by its
 #             content and built in the build sandbox, never a Debian
-#             package), and the libraries it ships;
+#             package), the libraries it ships, and where the line has a
+#             recipe of the same source that is to take its place, that
+#             recipe (`line`), which builds every one of those libraries
+#             and no other;
 #   finished: taken finished from its project, by the decision that says so,
 #             with no package of the hosts beside it;
 #   host:     it stays on the build hosts and reaches no image, by the
@@ -224,10 +227,16 @@ ninja-build:
 # (atomos_base_line::module_recipes): the effect stage judges each
 # example's image by the programs and the modules on it, so an example's
 # image with atomos-pools and without the zfs module fails there.
-# The base line's own recipe of OpenZFS comes with M24.14.
+# The base line's own recipe of OpenZFS, `line`, builds the same release
+# from its signed tag (data/recipes/openzfs.yaml; brief zfsfromtag,
+# attack-r66-1): every library named here and no other, which the list
+# holds. It lays nothing while the module's recipe builds what images
+# carry, and takes that recipe's place with M24.14 (02-kernelsign,
+# 03-imageslinekernel), when this entry says `recipe`.
 atomos-openzfs:
   module:
     recipe: openzfs
+    line: openzfs
     libraries:
       - libnvpair.so
       - libnvpair.so.3

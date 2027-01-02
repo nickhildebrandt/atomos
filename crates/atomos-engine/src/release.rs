@@ -85,7 +85,7 @@ use atomos_archive::tar::Kind;
 use atomos_archive_decoder::{Bounds, Decoder, Encoding, PRESET_MEMORY};
 use atomos_archive_read::tar::Reader;
 use atomos_recipe::source::{Authentication, Pin, Signed, Source, Tag};
-use atomos_recipe::value::{Moment, Sha256};
+use atomos_recipe::value::{GitObject, Moment, Sha256};
 
 use crate::content;
 use crate::openpgp::{DetachedVerifier, Keyring, verify as verify_cleartext, verify_detached};
@@ -827,7 +827,9 @@ enum TagRefusal {
 }
 
 /// Who signed the tag object `object`, and when: held to its pin, signed by
-/// the pinned key, naming `name` and the pinned commit.
+/// the pinned key, naming `name` and the pinned commit, and the object git
+/// names by the recipe's `object` -- the name its release's Software
+/// Heritage identifier, `swh:1:rel:<object>`, is made of.
 fn tagged(
     pinned: &Tag,
     name: &str,
@@ -862,7 +864,15 @@ fn tagged(
     if header("tag") != Some(name) {
         return Err(TagRefusal::Says(format!("the tag is not {name}")));
     }
-    verify_detached(keyring, payload, signature, now).map_err(TagRefusal::Signature)
+    let held = verify_detached(keyring, payload, signature, now).map_err(TagRefusal::Signature)?;
+    let found = GitObject::of_tag(object);
+    if found != pinned.object {
+        return Err(TagRefusal::Says(format!(
+            "the tag object {} is git's object {found}, and the recipe names {}",
+            pinned.file, pinned.object
+        )));
+    }
+    Ok(held)
 }
 
 #[cfg(test)]

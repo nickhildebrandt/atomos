@@ -21,7 +21,7 @@ use atomos_recipe::plan::{HEAP_STEP, Plan, Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
 use atomos_recipe::source::{Content, Pin};
-use atomos_recipe::value::{Moment, Version};
+use atomos_recipe::value::{GitObject, Moment, Sha256, Version};
 use atomos_recipe::{Line, Recipe, Refused, read};
 use atomos_testkit::golden;
 use proptest::prelude::*;
@@ -84,9 +84,12 @@ fn recipe(name: &str) -> Recipe {
 /// 2026-12-25) -- whose keys, tag objects and kernel configurations'
 /// fragments the line carries, a fragment as data read at build time, each
 /// named by a recipe (brief: "Port three recipes"; M24.18's core libraries
-/// since; kernelownconfig: the configuration atomos's own fragments).
+/// since; kernelownconfig: the configuration atomos's own fragments), and
+/// each tag object the one its recipe pins by its SHA-256 and by git's name
+/// of it, which every build holds it to (zfsfromtag's review).
 /// Technique: reading the repository's own data. Oracle: the directory
-/// listing, and each fragment's SHA-256 as its recipe pins it.
+/// listing, each fragment's SHA-256 as its recipe pins it, and each tag's
+/// pins.
 #[test]
 fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
     let data = std::path::Path::new(HERE).join("data");
@@ -132,12 +135,14 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
                 key.file
             );
         }
+        // A tag object named is carried, and is the one its recipe pins, by
+        // its bytes and by the name git gives it, which every build holds it
+        // to (`atomos_engine::release::verify`).
         if let atomos_recipe::source::Authentication::Tag(tag) = &recipe.source.authentication {
-            assert!(
-                atomos_base_line::tag(tag.file.as_str()).is_some(),
-                "{}",
-                tag.file
-            );
+            let carried = atomos_base_line::tag(tag.file.as_str())
+                .unwrap_or_else(|| panic!("{} is carried", tag.file));
+            assert_eq!(Sha256::of(carried), tag.sha256, "{}", tag.file);
+            assert_eq!(GitObject::of_tag(carried), tag.object, "{}", tag.file);
         }
         // A kernel's fragments are carried with the SHA-256 each pins.
         if let atomos_recipe::system::Build::Kernel(kernel) = &recipe.build {
@@ -2791,6 +2796,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("ninja".to_owned(), 1_763_655_980),
             ("openh264".to_owned(), 1_792_655_395),
             ("openssl".to_owned(), 1_796_135_136),
+            ("openzfs".to_owned(), 1_796_328_511),
             ("opus".to_owned(), 1_768_341_728),
             ("pcre2".to_owned(), 1_797_328_417),
             ("readline".to_owned(), 1_789_482_680),

@@ -1,0 +1,394 @@
+# OpenZFS 2.4.5, the one filesystem (decision 0054): the base line's own
+# recipe of it, built from the tag its project signs, never from the
+# tarball its `make dist` makes (brief zfsfromtag; attack-r66-1). The
+# images take OpenZFS from the zfs module's own recipe until M24.14
+# (02-kernelsign, 03-imageslinekernel) puts this one in its place: the
+# recipe list holds the two to one set of libraries (data/list.yaml,
+# atomos-openzfs's `line`).
+#
+# Why the tag and not the tarball. The release's tarball zfs-2.4.5.tar.gz
+# (d67b9492..., 35,165,348 bytes), which OpenZFS's signed list of checksums
+# names, is its tag's tree with 22 files added and 84 changed, 5.9 MB not
+# the tag's: a `configure` and `Makefile.in`s the maker's autotools wrote,
+# ten gettext macros the maker's autopoint replaced, `build-to-host.m4`
+# (the file whose copy carried xz's backdoor, CVE-2024-3094) and
+# `include/zfs_gitrev.h` (attack-r66, probe1). A signed tag vouches for
+# the commit, and the forge's archive of it is the commit's files: nothing
+# of the maker's machine enters. The tag's key is the one that signs the
+# list of checksums, so this holds against a compromised `make dist`
+# machine, not against a stolen release key.
+#
+# The source is GitHub's archive of the tag zfs-2.4.5, which Tony Hutter
+# signs with OpenZFS's release key 4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027
+# (RSA 4096; `git verify-tag`: GOODSIG, VALIDSIG, atomos-build12,
+# 2027-01-02), the key the zfs module's list of checksums is held to
+# (keys/openzfs.asc). The tag object names commit 443d76f0, whose tree is
+# 9f623567; the commit holds one submodule, scripts/zfs-images (test pool
+# images), which `git archive` leaves out as an empty directory, so the
+# export's tree, which the forge's archive unpacked is, is 1b72cd32: `git
+# archive zfs-2.4.5` in a clone and the forge's archive give that tree
+# alike, with no file apart. The release has no .gitattributes: nothing
+# export-ignored, no export-subst (atomos-build18, 2027-01-02).
+#
+# The archive carries no generated build; OpenZFS's own way is autogen.sh,
+# `autoreconf -fiv` and nothing else (autogen.sh:4). The plan runs the same
+# (`bootstrap`); configure.ac's AM_INIT_AUTOMAKE is `foreign`
+# (configure.ac:44), so no file is written empty first. The bootstrap runs
+# no autopoint: configure.ac asks for no gettext version, and the gettext
+# macros the build reads are the tag's own, config/gettext.m4 and the rest
+# (measured 2027-01-02: autoreconf ran aclocal, libtoolize, autoconf,
+# autoheader and automake). At one processor it took 15.0 s of wall time on
+# a build VM at a load of 85 to 135 on 64 processors, 12.0 s of processor
+# time (taskset -c 0, atomos-build18).
+#
+# Built from the tag, the userland and the kernel modules at one path are
+# the tarball's file for file -- the same paths, kinds, modes and links --
+# and the modules have one srcversion; the tarball built twice is the same
+# bytes. Three things differ, each by what made the generated build:
+# ZFS_META_GITREV, which `make dist` writes as
+# zfs-2.4.5-0-g443d76f-dirty-dist and a tree with no .git as `unknown`
+# (scripts/make_gitrev.sh:51-66), the one difference in any .text
+# (libzpool's, and the modules'); the compiler line, as the tarball's
+# configure (autoconf 2.73) adds -std=gnu23 to CC and the build machine's
+# autoconf 2.72 does not, 11 bytes of every object's .debug_str; and what
+# the build machine's libtool writes, the .la files' header and the order
+# of a library's NEEDED entries (the zfsfromtag report, item 4). The
+# comparison was made with the zfs module's switches, not this recipe's.
+#
+# This recipe builds the userland (`--with-config=user`); the kernel modules
+# are built against the line's kernel with M24.14, and so are OpenZFS's own
+# switches that recipe names (02-kernelsign's simpler-r9-4 addendum). Its
+# other switches are the ones whose default the build host would decide;
+# two checks no switch settles are said beside them.
+name: openzfs
+project: openzfs
+version: 2.4.5
+tag: zfs-2.4.5
+# The moment the tag's signature was made (its signature packet's creation
+# time, 1796328511); the tagger line says the same second.
+released: 2026-12-03T20:08:31Z
+licence:
+  # CDDL "unless otherwise noted" (LICENSE:1-3); the exceptions the x86-64
+  # userland compiles, each by its files' SPDX identifiers: Lua and
+  # CityHash (MIT), LZ4 (BSD-2-Clause), setproctitle (BSD-3-Clause), Zstandard
+  # (BSD-3-Clause OR GPL-2.0-only), the vectorised Fletcher checksums
+  # (BSD-2-Clause OR GPL-2.0-only), CRYPTOGAMS' SHA-2 and GCM (Apache-2.0),
+  # Gladman's AES (Brian-Gladman-3-Clause), OpenSSL's AES-NI
+  # (OpenSSL-standalone), and Skein and dRAID's table of random numbers,
+  # whose files name them by OpenZFS's own identifier
+  # LicenseRef-OpenZFS-ThirdParty-PublicDomain; all in libicp and libzpool.
+  expression: CDDL-1.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-2-Clause OR GPL-2.0-only) AND Apache-2.0 AND Brian-Gladman-3-Clause AND OpenSSL-standalone AND LicenseRef-OpenZFS-ThirdParty-PublicDomain
+  verified_in: ["LICENSE:1-3", "COPYRIGHT:11-26", "module/lua/lapi.c:1", "module/zfs/lz4.c:1", "lib/libzutil/os/linux/zutil_setproctitle.c:1", "module/zstd/lib/common/fse.h:1", "module/zcommon/zfs_fletcher_intel.c:1", "module/icp/asm-x86_64/sha2/sha256-x86_64.S:1", "module/icp/asm-x86_64/aes/aeskey.c:1", "module/icp/asm-x86_64/aes/aes_aesni.S:1", "module/icp/algs/skein/skein.c:1"]
+source:
+  url: https://github.com/openzfs/zfs/archive/refs/tags/zfs-2.4.5.tar.gz
+  sha256: 7faccc69904bff980ae9f33cef5ce5b84b1d5acba0b09b0961be8418c3969154
+  size: 34408582
+  tag:
+    file: openzfs-zfs-2.4.5.tag
+    sha256: cbba57bcd71750c0f745dd9003b777f64bc6427cbc43dc2316122ffe44329be1
+    object: 923f0bea451d1ef44592df584536806689ac020d
+    commit: 443d76f01410fe4e9365039b6950292a6a1d6119
+    tree: 1b72cd32c8afd4270012fe218e1aa47af2135c36
+    key:
+      file: openzfs.asc
+      sha256: c3afe03bcf03ee0aba1a211f4f2a9a7361471d58c40beea0d65cfbc72d27b787
+watch:
+  github: openzfs/zfs
+  # Fixes arrive in the next point release of the series (2.4.x).
+  fixes_in: point
+inputs:
+  # libblkid and libuuid, which zpool and libzfs link.
+  - link: util-linux
+    verified_in: ["config/user-libblkid.m4:6-10", "config/user-libuuid.m4:5-9", "config/user.m4:19-20"]
+  # libudev.
+  - link: systemd
+    verified_in: ["config/user-libudev.m4:5-18", "config/user.m4:18"]
+  # libcrypto, for the keys of encrypted datasets.
+  - link: openssl
+    verified_in: ["config/user-libcrypto.m4:5-9", "config/user.m4:25"]
+  # zlib, for gzip compression.
+  - link: zlib-rs
+    verified_in: ["config/user-zlib.m4:5-9", "config/user.m4:14"]
+  # libtirpc, for XDR.
+  - link: libtirpc
+    verified_in: ["config/user-libtirpc.m4:5-31", "config/user.m4:24"]
+build:
+  autotools:
+    # The generated build made from the tag's sources before configure, as
+    # autogen.sh does it, without running the script.
+    bootstrap:
+      verified_in: ["autogen.sh:4"]
+    switches:
+      # The userland; the kernel modules are built against the line's
+      # kernel with M24.14. Left at its default, configure builds both.
+      - with: config
+        value: user
+        verified_in: ["config/zfs-build.m4:299-312", "config/zfs-build.m4:328-331", "config/zfs-build.m4:345-346", "Makefile.am:23-33"]
+        reason: {row: M24.14}
+        output: ZFS_CONFIG
+      - disable: static
+        verified_in: ["configure.ac:50"]
+        reason: {row: M24.14}
+        checked: whether to build static libraries
+        records: "no"
+      # Its default, `check`, is whether the build host runs systemctl.
+      - enable: systemd
+        verified_in: ["config/user-systemd.m4:3-7", "config/user-systemd.m4:29-46", "config/zfs-build.m4:342"]
+        reason: {row: M24.14}
+        conditional: INIT_SYSTEMD
+      # On by default: the SysV init scripts.
+      - disable: sysvinit
+        verified_in: ["config/user-sysvinit.m4:3-8", "config/zfs-build.m4:341"]
+        reason: {row: M24.14}
+        conditional: INIT_SYSV
+      # Its default, `check`, is whether the build host has Python; no image
+      # has Python.
+      - disable: pyzfs
+        verified_in: ["config/always-pyzfs.m4:24-48"]
+        reason: {decision: D-20261213-0000-4}
+        output: DEFINE_PYZFS
+        records: --without pyzfs
+      # Its default, `check`, is /lib/udev where the build host has that
+      # directory.
+      - with: udevdir
+        value: /usr/lib/udev
+        verified_in: ["config/user-udev.m4:3-29"]
+        reason: {row: M24.14}
+        output: udevdir
+      # Its default is /sbin, which the line does not have.
+      - with: mounthelperdir
+        value: /usr/sbin
+        verified_in: ["config/mount-helper.m4:3-8"]
+        reason: {row: M24.14}
+        output: mounthelperdir
+      # Its default, `check`, builds the PAM module pam_zfs_key and its
+      # profile wherever the build environment has PAM's headers: atomos's
+      # login takes PAM's place.
+      - disable: pam
+        verified_in: ["config/user-pam.m4:3-7", "config/user-pam.m4:20-32", "config/zfs-build.m4:355", "contrib/Makefile.am:13"]
+        reason: {decision: D-20261227-1044}
+        conditional: PAM_ZFS_ENABLED
+      # Its default, `auto`, links libunwind into libspl's assertions
+      # wherever the build environment has it (the build host's pkg-config
+      # found it, 2027-01-02); no input of the recipe is libunwind.
+      - without: libunwind
+        verified_in: ["config/user-libunwind.m4:9-16", "config/find_system_library.m4:85-91", "lib/libspl/Makefile.am:4", "lib/libspl/Makefile.am:53"]
+        reason: {row: M24.14}
+        define: HAVE_LIBUNWIND
+      # Two checks take no switch and no value of configure's cache, so
+      # what the build environment holds decides them; the recipe's inputs
+      # hold neither. libaio's header is looked for with its cache unset
+      # (config/find_system_library.m4:41-42), and libaio reaches only a
+      # test program the recipe leaves out (config/zfs-build.m4:354,
+      # tests/zfs-tests/cmd/Makefile.am:83). libcurl is taken wherever
+      # `curl-config` runs (config/user-libfetch.m4:42-58): linked by
+      # nothing, it is loaded by its soname when a key is fetched from an
+      # https key location (LIBFETCH_DYNAMIC, lib/libzfs/libzfs_crypto.c).
+profile:
+  # Tuning row (M24.55): its project's release as it is; no measurement has
+  # been made for it. Its configure is generated (bootstrap above), its
+  # AC_PROG_CC giving Autoconf's -g -O2 where no CFLAGS are given.
+  kept: "its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure.ac:52"]
+outputs:
+  runtime:
+    - file: /etc/default/zfs
+      mode: "0644"
+    # The event daemon's configuration and its enabled scripts, links into
+    # /usr/libexec/zfs/zed.d, the `zpool status -c` scripts, links into
+    # /usr/libexec/zfs/zpool.d, and the examples of vdev_id.conf.
+    - directory: /etc/zfs
+    - file: /usr/bin/zvol_wait
+      mode: "0755"
+    - file: /usr/lib/libnvpair.so.3.1.0
+      mode: "0644"
+    - link: /usr/lib/libnvpair.so.3
+      target: libnvpair.so.3.1.0
+    - file: /usr/lib/libuutil.so.3.0.0
+      mode: "0644"
+    - link: /usr/lib/libuutil.so.3
+      target: libuutil.so.3.0.0
+    - file: /usr/lib/libzfs.so.7.0.0
+      mode: "0644"
+    - link: /usr/lib/libzfs.so.7
+      target: libzfs.so.7.0.0
+    - file: /usr/lib/libzfs_core.so.3.0.0
+      mode: "0644"
+    - link: /usr/lib/libzfs_core.so.3
+      target: libzfs_core.so.3.0.0
+    - file: /usr/lib/libzfsbootenv.so.1.0.0
+      mode: "0644"
+    - link: /usr/lib/libzfsbootenv.so.1
+      target: libzfsbootenv.so.1.0.0
+    - file: /usr/lib/libzpool.so.7.0.0
+      mode: "0644"
+    - link: /usr/lib/libzpool.so.7
+      target: libzpool.so.7.0.0
+    - file: /usr/lib/modules-load.d/zfs.conf
+      mode: "0644"
+    - file: /usr/lib/systemd/system-generators/zfs-mount-generator
+      mode: "0755"
+    - file: /usr/lib/systemd/system-preset/50-zfs.preset
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-import-cache.service
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-import-scan.service
+      mode: "0644"
+    # Masked by name: zfs-import.target replaces it.
+    - link: /usr/lib/systemd/system/zfs-import.service
+      target: /dev/null
+    - file: /usr/lib/systemd/system/zfs-import.target
+      mode: "0644"
+    # Masked by name: keys are loaded by zfs-mount-generator's units.
+    - link: /usr/lib/systemd/system/zfs-load-key.service
+      target: /dev/null
+    - file: /usr/lib/systemd/system/zfs-mount.service
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-mount@.service
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-scrub-monthly@.timer
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-scrub-weekly@.timer
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-scrub@.service
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-share.service
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-trim-monthly@.timer
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-trim-weekly@.timer
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-trim@.service
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-volume-wait.service
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-volumes.target
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs-zed.service
+      mode: "0644"
+    - file: /usr/lib/systemd/system/zfs.target
+      mode: "0644"
+    - file: /usr/lib/udev/rules.d/60-zvol.rules
+      mode: "0644"
+    - file: /usr/lib/udev/rules.d/69-vdev.rules
+      mode: "0644"
+    - file: /usr/lib/udev/rules.d/90-zfs.rules
+      mode: "0644"
+    - file: /usr/lib/udev/vdev_id
+      mode: "0755"
+    - file: /usr/lib/udev/zvol_id
+      mode: "0755"
+    # The event daemon's scripts, the `zpool status -c` scripts, the disk's
+    # preparation hook and zpool_influxdb.
+    - directory: /usr/libexec/zfs
+    - file: /usr/sbin/fsck.zfs
+      mode: "0755"
+    - file: /usr/sbin/mount.zfs
+      mode: "0755"
+    - file: /usr/sbin/zdb
+      mode: "0755"
+    - file: /usr/sbin/zed
+      mode: "0755"
+    - file: /usr/sbin/zfs
+      mode: "0755"
+    - file: /usr/sbin/zfs_ids_to_path
+      mode: "0755"
+    - file: /usr/sbin/zgenhostid
+      mode: "0755"
+    - file: /usr/sbin/zhack
+      mode: "0755"
+    - file: /usr/sbin/zinject
+      mode: "0755"
+    - file: /usr/sbin/zpool
+      mode: "0755"
+    - file: /usr/sbin/zstream
+      mode: "0755"
+    - link: /usr/sbin/zstreamdump
+      target: zstream
+    # The feature sets of compatibility.d; the test suite below it is left
+    # out.
+    - directory: /usr/share/zfs
+  development:
+    - directory: /usr/include/libspl
+    - directory: /usr/include/libzfs
+    - link: /usr/lib/libnvpair.so
+      target: libnvpair.so.3.1.0
+    - link: /usr/lib/libuutil.so
+      target: libuutil.so.3.0.0
+    - link: /usr/lib/libzfs.so
+      target: libzfs.so.7.0.0
+    - link: /usr/lib/libzfs_core.so
+      target: libzfs_core.so.3.0.0
+    - link: /usr/lib/libzfsbootenv.so
+      target: libzfsbootenv.so.1.0.0
+    - link: /usr/lib/libzpool.so
+      target: libzpool.so.7.0.0
+    - file: /usr/lib/pkgconfig/libzfs.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libzfs_core.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libzfsbootenv.pc
+      mode: "0644"
+    # Installed, shipped by none: the manual pages are on the web
+    # (D-20261223-0309), and no image has bash (D-20261223-0254).
+    - directory: /usr/share/man
+    - directory: /usr/share/bash-completion
+  left_out:
+    # libtool's archives, as every recipe of the line leaves them out
+    # (libcap-ng's): pkg-config and the linker need none of them.
+    - path: /usr/lib/libnvpair.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libuutil.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libzfs.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libzfs_core.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libzfsbootenv.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libzpool.la
+      reason: {decision: D-20261223-0556-4}
+    # The Python diagnostics: no image has Python; what they print is
+    # under /proc/spl/kstat/zfs.
+    - path: /usr/bin/dbufstat
+      reason: {decision: D-20261213-0000-4}
+    - path: /usr/bin/zarcstat
+      reason: {decision: D-20261213-0000-4}
+    - path: /usr/bin/zarcsummary
+      reason: {decision: D-20261213-0000-4}
+    - path: /usr/bin/zilstat
+      reason: {decision: D-20261213-0000-4}
+    # OpenZFS's own test suite, ztest and raidz_test among it: no part of
+    # it is in an image (Q-598).
+    - path: /usr/bin/raidz_test
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/sbin/ztest
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/share/zfs/zfs-tests
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/share/zfs/test-runner
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/share/zfs/runfiles
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/share/zfs/common.sh
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/share/zfs/zfs-helpers.sh
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/share/zfs/zfs-tests.sh
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/share/zfs/zfs.sh
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/share/zfs/zimport.sh
+      reason: {decision: D-20261220-2110-2}
+    - path: /usr/share/zfs/zloop.sh
+      reason: {decision: D-20261220-2110-2}
+    # The hooks of initramfs generators: an image's initramfs is atomos's
+    # own, which needs no ZFS, and no generator runs.
+    - path: /usr/lib/dracut
+      reason: {decision: "0054"}
+    - path: /usr/share/initramfs-tools
+      reason: {decision: "0054"}

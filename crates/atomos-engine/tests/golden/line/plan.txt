@@ -5,28 +5,30 @@ ninja (critical path 5), after the toolchain
 spirv-headers (critical path 5), after the toolchain
 gmp (critical path 4), after the toolchain
 libdrm (critical path 4), after the toolchain, ninja
+ncurses (critical path 4), after the toolchain
 spirv-llvm-translator (critical path 4), after the toolchain, spirv-headers
 spirv-tools (critical path 4), after the toolchain, spirv-headers
 wayland (critical path 4), after the toolchain, expat, libffi, ninja
 zlib-rs (critical path 4), after the toolchain
 zstd (critical path 4), after the toolchain
 elfutils (critical path 3), after the toolchain, zlib-rs, zstd
+libcap-ng (critical path 3), after the toolchain
 libglvnd (critical path 3), after the toolchain, ninja
+libmagic (critical path 3), after the toolchain
 libogg (critical path 3), after the toolchain
 libva (critical path 3), after the toolchain, libdrm, ninja
 mesa-clc (critical path 3), after the toolchain, ninja, spirv-llvm-translator, spirv-tools
 mpfr (critical path 3), after the toolchain, gmp
-ncurses (critical path 3), after the toolchain
+readline (critical path 3), after the toolchain, ncurses
 wayland-protocols (critical path 3), after the toolchain, ninja, wayland
 curl (critical path 2), after the toolchain
 dav1d (critical path 2), after the toolchain, ninja
 gsl (critical path 2), after the toolchain
 kvazaar (critical path 2), after the toolchain
 lame (critical path 2), after the toolchain
-libcap-ng (critical path 2), after the toolchain
-libmagic (critical path 2), after the toolchain
 libsepol (critical path 2), after the toolchain
 libtheora (critical path 2), after the toolchain, libogg
+libtirpc (critical path 2), after the toolchain
 libvorbis (critical path 2), after the toolchain, libogg
 libvpx (critical path 2), after the toolchain
 mesa (critical path 2), after the toolchain, elfutils, expat, libdrm, libglvnd, libva, mesa-clc, ninja, wayland, wayland-protocols, zlib-rs, zstd
@@ -35,9 +37,9 @@ openh264 (critical path 2), after the toolchain, ninja
 openssl (critical path 2), after the toolchain
 opus (critical path 2), after the toolchain, ninja
 pcre2 (critical path 2), after the toolchain
-readline (critical path 2), after the toolchain, ncurses
 svt-av1 (critical path 2), after the toolchain
 systemd (critical path 2), after the toolchain, ninja
+util-linux (critical path 2), after the toolchain, libcap-ng, libmagic, ncurses, readline
 vulkan-headers (critical path 2), after the toolchain
 brotli (critical path 1), after the toolchain
 chromium (critical path 1), after the toolchain, curl, expat, libdrm, libffi, libglvnd, libva, mesa, systemd, vulkan-headers, zlib-rs
@@ -55,11 +57,10 @@ libgcrypt (critical path 1), after the toolchain
 libpsl (critical path 1), after the toolchain, ninja
 libseccomp (critical path 1), after the toolchain
 libselinux (critical path 1), after the toolchain, libsepol, pcre2
-libtirpc (critical path 1), after the toolchain
 libxcrypt (critical path 1), after the toolchain
 linux (critical path 1), after the toolchain
 lz4 (critical path 1), after the toolchain
-util-linux (critical path 1), after the toolchain, libcap-ng, libmagic, ncurses, readline
+openzfs (critical path 1), after the toolchain, libtirpc, openssl, systemd, util-linux, zlib-rs
 vulkan-loader (critical path 1), after the toolchain, vulkan-headers
 xz (critical path 1), after the toolchain
 the proof of clang (critical path 1), after the toolchain

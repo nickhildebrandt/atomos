@@ -584,8 +584,9 @@ fn a_recipe_another_is_built_from_lays_no_libtool_archive() {
     }
     // The archives the line's inputs install: libcap-ng's two, libmagic's,
     // libogg's, libtheora's three, libvorbis' three, gsl's two, curl's,
-    // expat's, gmp's, kvazaar's, lame's, libffi's, mpfi's and mpfr's.
-    assert_eq!(left_out, 20);
+    // expat's, gmp's, kvazaar's, lame's, libffi's, libtirpc's, mpfi's,
+    // mpfr's and util-linux's five.
+    assert_eq!(left_out, 26);
 }
 
 /// Whether `path` names a libtool archive, by its extension.

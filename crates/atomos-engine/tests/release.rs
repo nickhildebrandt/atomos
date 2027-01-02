@@ -298,6 +298,78 @@ fn every_key_the_line_carries_is_its_recipe_s_pinned_certificate_alone() {
     }
 }
 
+/// Verifies: M24.14, 0300. Technique: partition. Oracle: observation; the
+/// project's own signature, which `git verify-tag` took by the same key
+/// when the source was pinned (2027-01-02: GOODSIG, and VALIDSIG by the
+/// fingerprint below).
+/// OpenZFS's tag, which the line carries -- the one foreign release
+/// compiled into images, built from its signed tag rather than its maker's
+/// tarball (brief zfsfromtag) -- is signed by the key its recipe pins, at
+/// the moment the recipe says it was released, and names the recipe's tag
+/// and commit; held to the key of another signed tag of the line
+/// (systemd's) it is refused by its signature, and a file other than the
+/// one its source pins is refused before the tag is read. The tag object
+/// is verified without its archive, a stand-in file pinned in its place.
+#[test]
+fn openzfs_s_tag_is_signed_by_its_pinned_key_at_its_moment() {
+    let now = SystemTime::now();
+    let line = the_line();
+    let tagged = |name: &str| {
+        let recipe = (line.iter())
+            .find(|recipe| recipe.name.as_str() == name)
+            .unwrap_or_else(|| panic!("{name} is a recipe of the line"));
+        match &recipe.source.authentication {
+            Authentication::Tag(tag) => (recipe, tag),
+            other => panic!("{name} is built from its signed tag, not {other:?}"),
+        }
+    };
+    let (recipe, tag) = tagged("openzfs");
+    let (_, other) = tagged("systemd");
+    let carried = |tag: &atomos_recipe::source::Tag| {
+        (
+            atomos_base_line::tag(tag.file.as_str()).expect("the tag object is carried"),
+            atomos_base_line::key(tag.key.file.as_str()).expect("the key is carried"),
+        )
+    };
+    let (object, key) = carried(tag);
+    let stand_in: &[u8] = b"a file pinned in the archive's place";
+    let mut source = recipe.source.clone();
+    source.pin = atomos_recipe::source::Pin::File {
+        sha256: Sha256::of(stand_in),
+        size: u64::try_from(stand_in.len()).expect("a length"),
+    };
+    let asked = (recipe.tag.as_str(), Some(&recipe.released));
+    let verified = verify(&source, asked, stand_in, presented(object, key), now)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(verified.kind, "tag");
+    assert_eq!(
+        verified.signers,
+        ["4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027".to_owned()]
+    );
+    // systemd's key, pinned in its place: a key the line trusts, which
+    // signed another project's tag and not this one.
+    assert_ne!(other.key.file, tag.key.file);
+    let mut foreign = source.clone();
+    if let Authentication::Tag(held) = &mut foreign.authentication {
+        held.key = other.key.clone();
+    }
+    let (_, other_key) = carried(other);
+    assert!(
+        matches!(
+            verify(&foreign, asked, stand_in, presented(object, other_key), now),
+            Err(Unverified::Signature { .. })
+        ),
+        "its tag held to {}",
+        other.key.file
+    );
+    // Its own source, whose pin is the forge's archive: the stand-in is
+    // another file.
+    assert!(matches!(
+        verify(&recipe.source, asked, stand_in, presented(object, key), now),
+        Err(Unverified::NotPinned { .. })
+    ));
+}
+
 /// The fixture release's content, as `git write-tree` names its files and
 /// as the canonical form computed apart says (2026-12-24).
 const RELEASE_TREE: &str = "09f0c5449f85bcb8986bc8dbe0f924cd7f9064dc";
@@ -612,9 +684,11 @@ fn a_tag_object_changed_after_its_signature_or_no_text_is_refused() {
 }
 
 /// Requirement: a tag object must name the recipe's tag and commit and
-/// carry a signature, and be the one pinned; a release signed decompressed
-/// must decompress (debianexit's addendum, item 4). Technique: breakers per
-/// field. Oracle: the recipe's pins.
+/// carry a signature, and be the one pinned, by its bytes and by the name
+/// git gives it, of which its release's `swh:1:rel:` identifier is made
+/// (brief zfsfromtag, the coordinator's ruling of 2027-01-02 05:18); a
+/// release signed decompressed must decompress (debianexit's addendum,
+/// item 4). Technique: breakers per field. Oracle: the recipe's pins.
 #[test]
 fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     let now = SystemTime::now();
@@ -669,6 +743,32 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
             now,
         ),
         "not the one pinned",
+    );
+    // The object pinned and signed, the recipe naming another object of
+    // git's by it: the name its release's identifier is made of.
+    let misnamed = fixture_source(
+        "release-1.0.tar.gz",
+        &format!(
+            "tag:\n  file: t.tag\n  sha256: {}\n  object: {}\n  commit: {}\n  tree: {}\n  key:\n    file: signer.asc\n    sha256: PIN\n",
+            Sha256::of(&object),
+            "a".repeat(40),
+            names[1],
+            names[2]
+        ),
+    );
+    disagrees(
+        verify(
+            &misnamed,
+            ("v1.0", Some(&released())),
+            &bytes,
+            presented(&object, &signer),
+            now,
+        ),
+        &format!(
+            "is git's object {}, and the recipe names {}",
+            names[0],
+            "a".repeat(40)
+        ),
     );
     // Signed decompressed, and not compressed at all.
     let plain = fixture_source(

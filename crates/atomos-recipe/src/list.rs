@@ -36,7 +36,12 @@
 //!   and laid by that module -- the recipe, one the build registers
 //!   ([`ModuleRecipe`]: its release pinned by its content and built in the
 //!   build sandbox, never a Debian package), and the libraries it ships
-//!   (OpenZFS's, which the `zfs` module builds, decision 0054);
+//!   (OpenZFS's, which the `zfs` module builds, decision 0054); and, where
+//!   the line has a recipe of the same source that is to take the module's
+//!   recipe's place, that recipe (`line`: OpenZFS's from its signed tag,
+//!   roadmap M24.14), which builds every library the entry names and no
+//!   other -- the module still lays them, and the line's recipe lays
+//!   nothing until its entry says `recipe`;
 //! - **`finished`**: taken finished from its project and never built, by
 //!   the decision that says so -- never with the hosts' packages beside it,
 //!   which are Debian's build of it: while the hosts hold them, the move to
@@ -342,6 +347,10 @@ pub enum Disposition {
     Module {
         /// The module's recipe, one the build registers ([`ModuleRecipe`]).
         recipe: Name,
+        /// The line's recipe of the same source, where the line has one:
+        /// it builds every library of [`Disposition::Module::libraries`]
+        /// and no other, and lays none while the module's recipe stands.
+        line: Option<Name>,
         /// The libraries the recipe ships.
         libraries: Vec<Library>,
     },
@@ -420,6 +429,7 @@ struct RawReplaced {
 #[serde(deny_unknown_fields)]
 struct RawModule {
     recipe: Name,
+    line: Option<Name>,
     #[serde(default)]
     libraries: Vec<Library>,
 }
@@ -504,6 +514,7 @@ impl TryFrom<RawEntry> for Entry {
                 }
                 Disposition::Module {
                     recipe: module.recipe,
+                    line: module.line,
                     libraries: module.libraries,
                 }
             }
@@ -580,6 +591,26 @@ pub enum Contradiction {
         entry: Source,
         /// The recipe it names.
         recipe: Name,
+    },
+    /// A module entry's recipe of the line builds other libraries than the
+    /// entry names: the module's recipe and the line's build another
+    /// release, or one of them builds more.
+    #[error(
+        "{entry}: the line's recipe {recipe} builds other libraries than the entry names -- it \
+         lacks [{missing}] and builds [{more}] besides: the line's recipe of a module's source \
+         builds every library the module's recipe ships, and no other"
+    )]
+    LineBuildsOther {
+        /// The entry's source.
+        entry: Source,
+        /// The line's recipe it names.
+        recipe: Name,
+        /// The libraries the entry names that the recipe builds not, a
+        /// comma apart.
+        missing: String,
+        /// The libraries the recipe builds that the entry names not, a
+        /// comma apart.
+        more: String,
     },
     /// A recipe of the line that no entry names: a source the list lacks.
     #[error("the line's recipe {0} is no source's of the list: an entry says recipe: {0}")]
@@ -869,21 +900,7 @@ pub fn read(
             Disposition::Recipe(builders) => {
                 let mut provided = Vec::new();
                 for recipe in builders {
-                    let Some(built) = by_name.get(recipe.as_str()) else {
-                        return Err(Contradiction::NoSuchRecipe {
-                            entry: source.clone(),
-                            recipe: recipe.clone(),
-                        }
-                        .into());
-                    };
-                    if let Some(first) = named.insert(recipe.as_str(), source) {
-                        return Err(Contradiction::RecipeTwice {
-                            recipe: recipe.clone(),
-                            first: first.clone(),
-                            second: source.clone(),
-                        }
-                        .into());
-                    }
+                    let built = named_once(source, recipe, &by_name, &mut named)?;
                     provided.extend(shipped(built, layout));
                 }
                 provided
@@ -902,7 +919,11 @@ pub fn read(
                 unbuilt.extend(libraries.iter().cloned());
                 libraries.clone()
             }
-            Disposition::Module { recipe, libraries } => {
+            Disposition::Module {
+                recipe,
+                line,
+                libraries,
+            } => {
                 let Some(registered) = modules.iter().find(|module| module.name == *recipe) else {
                     return Err(Contradiction::NoSuchModuleRecipe {
                         entry: source.clone(),
@@ -917,6 +938,10 @@ pub fn read(
                         second: source.clone(),
                     }
                     .into());
+                }
+                if let Some(line) = line {
+                    let built = named_once(source, line, &by_name, &mut named)?;
+                    builds_the_module_s(source, built, libraries, layout)?;
                 }
                 laid_by.extend(
                     libraries
@@ -943,6 +968,79 @@ pub fn read(
         unbuilt,
         developers,
     })
+}
+
+/// The line's recipe `recipe`, which the entry `source` names, taken into
+/// `named`: each recipe one source's.
+///
+/// # Errors
+///
+/// [`Contradiction::NoSuchRecipe`] where the line has none of that name;
+/// [`Contradiction::RecipeTwice`] where another entry named it first.
+fn named_once<'a>(
+    source: &'a Source,
+    recipe: &'a Name,
+    by_name: &BTreeMap<&str, &'a Recipe>,
+    named: &mut BTreeMap<&'a str, &'a Source>,
+) -> Result<&'a Recipe, Contradiction> {
+    let Some(built) = by_name.get(recipe.as_str()) else {
+        return Err(Contradiction::NoSuchRecipe {
+            entry: source.clone(),
+            recipe: recipe.clone(),
+        });
+    };
+    if let Some(first) = named.insert(recipe.as_str(), source) {
+        return Err(Contradiction::RecipeTwice {
+            recipe: recipe.clone(),
+            first: first.clone(),
+            second: source.clone(),
+        });
+    }
+    Ok(built)
+}
+
+/// That `line`, the line's recipe of the module entry `source`, builds in
+/// the line's library directory every library of `libraries` and no other:
+/// each file and link there whose name is a library's, of its runtime and
+/// its development part alike -- the unversioned link a compiler reads as
+/// much as the one the loader finds, as the module's recipe ships both.
+///
+/// # Errors
+///
+/// [`Contradiction::LineBuildsOther`], naming what it lacks and what it
+/// builds besides.
+fn builds_the_module_s(
+    source: &Source,
+    line: &Recipe,
+    libraries: &[Library],
+    layout: &crate::Layout,
+) -> Result<(), Contradiction> {
+    let built: BTreeSet<Library> = (line.outputs.all())
+        .filter(|output| !matches!(output.kind, crate::outputs::Kind::Directory))
+        .filter_map(|output| {
+            let (parent, name) = output.path.as_str().rsplit_once('/')?;
+            (parent == layout.libraries).then_some(name)
+        })
+        .filter_map(|name| Library::try_from(name.to_owned()).ok())
+        .collect();
+    let missing: Vec<&str> = (libraries.iter())
+        .filter(|library| !built.contains(*library))
+        .map(Library::as_str)
+        .collect();
+    let more: Vec<&str> = (built.iter())
+        .filter(|library| !libraries.contains(library))
+        .map(Library::as_str)
+        .collect();
+    if missing.is_empty() && more.is_empty() {
+        Ok(())
+    } else {
+        Err(Contradiction::LineBuildsOther {
+            entry: source.clone(),
+            recipe: line.name.clone(),
+            missing: missing.join(", "),
+            more: more.join(", "),
+        })
+    }
 }
 
 /// That each library of `provided` and each development package `entry`
@@ -1049,7 +1147,7 @@ fn shipped(recipe: &Recipe, layout: &crate::Layout) -> Vec<Library> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Contradiction, Refused, read};
+    use super::{Contradiction, ModuleRecipe, Refused, read};
 
     /// A GN recipe that lays `outputs`, each a library from its build.
     fn recipe(outputs: &[&str]) -> crate::Recipe {
@@ -1123,5 +1221,75 @@ mod tests {
             ),
             "{searched:?}"
         );
+    }
+
+    /// A module entry of the module `m`'s recipe `modr` that names the
+    /// line's recipe `gnt` beside it and the libraries `libraries`.
+    fn module_entry(libraries: &str) -> String {
+        format!(
+            "source:\n  module:\n    recipe: modr\n    line: gnt\n    libraries: [{libraries}]\n"
+        )
+    }
+
+    /// Verifies: M24.14. Technique: partition. Oracle: specification; the
+    /// module's registration and the recipe's declared outputs.
+    /// A module entry names the line's recipe of its source where the line
+    /// has one (OpenZFS's from its signed tag): that recipe is the entry's,
+    /// and builds every library the module's recipe ships and no other --
+    /// runtime or development, the unversioned link as much as the one the
+    /// loader finds -- while the module alone lays them; a recipe of another
+    /// set, of no name the line has, or named by a second entry, is refused
+    /// (brief zfsfromtag).
+    #[test]
+    fn a_module_entry_s_line_recipe_builds_its_libraries_alone() {
+        let modules = [ModuleRecipe::new("modr", "m", &"0".repeat(64)).expect("a module's recipe")];
+        let both = {
+            let built = recipe(&["/usr/lib/libw.so.2"]);
+            let mut outputs = built.outputs.clone();
+            let mut link = outputs.runtime[0].clone();
+            link.path =
+                crate::value::ImagePath::try_from("/usr/lib/libw.so".to_owned()).expect("a path");
+            outputs.development.push(link);
+            crate::Recipe { outputs, ..built }
+        };
+        let list = read(
+            &module_entry("libw.so, libw.so.2"),
+            std::slice::from_ref(&both),
+            &modules,
+            &crate::LAYOUT,
+        )
+        .expect("a list");
+        assert_eq!(list.laid_by("libw.so.2"), Some("m"));
+        assert_eq!(list.laid_by("libw.so"), Some("m"));
+        let refused = |text: &str, recipes: &[crate::Recipe]| match read(
+            text,
+            recipes,
+            &modules,
+            &crate::LAYOUT,
+        ) {
+            Err(Refused::Contradiction(contradiction)) => contradiction,
+            other => panic!("a contradiction, not {other:?}"),
+        };
+        assert!(matches!(
+            refused(&module_entry("libw.so, libw.so.2, libx.so.1"), std::slice::from_ref(&both)),
+            Contradiction::LineBuildsOther { missing, more, .. }
+                if missing == "libx.so.1" && more.is_empty()
+        ));
+        assert!(matches!(
+            refused(&module_entry("libw.so.2"), std::slice::from_ref(&both)),
+            Contradiction::LineBuildsOther { missing, more, .. }
+                if missing.is_empty() && more == "libw.so"
+        ));
+        assert!(matches!(
+            refused(&module_entry("libw.so.2"), &[]),
+            Contradiction::NoSuchRecipe { recipe, .. } if recipe.as_str() == "gnt"
+        ));
+        assert!(matches!(
+            refused(
+                &format!("gnt:\n  recipe: [gnt]\n{}", module_entry("libw.so, libw.so.2")),
+                std::slice::from_ref(&both)
+            ),
+            Contradiction::RecipeTwice { recipe, .. } if recipe.as_str() == "gnt"
+        ));
     }
 }

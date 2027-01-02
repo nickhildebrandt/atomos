@@ -5269,6 +5269,136 @@ output development file /usr/lib/pkgconfig/libcrypto.pc 0644
 output development file /usr/lib/pkgconfig/libssl.pc 0644
 output development file /usr/lib/pkgconfig/openssl.pc 0644
 effective /effective/switches read from /effective/configdata-options, OpenSSL's configdata.pm --options
+== openzfs 2.4.5 (zfs-2.4.5, autotools build)
+tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
+release flags -O2 -- configure.ac:52@zfs-2.4.5
+switch --with-config=user -- config/zfs-build.m4:299-312@zfs-2.4.5 config/zfs-build.m4:328-331@zfs-2.4.5 config/zfs-build.m4:345-346@zfs-2.4.5 Makefile.am:23-33@zfs-2.4.5 -- row M24.14 -- held: output ZFS_CONFIG user
+switch --disable-static -- configure.ac:50@zfs-2.4.5 -- row M24.14 -- held: checked whether to build static libraries no
+switch --enable-systemd -- config/user-systemd.m4:3-7@zfs-2.4.5 config/user-systemd.m4:29-46@zfs-2.4.5 config/zfs-build.m4:342@zfs-2.4.5 -- row M24.14 -- held: conditional INIT_SYSTEMD true
+switch --disable-sysvinit -- config/user-sysvinit.m4:3-8@zfs-2.4.5 config/zfs-build.m4:341@zfs-2.4.5 -- row M24.14 -- held: conditional INIT_SYSV false
+switch --disable-pyzfs -- config/always-pyzfs.m4:24-48@zfs-2.4.5 -- decision D-20261213-0000-4 -- held: output DEFINE_PYZFS --without pyzfs
+switch --with-udevdir=/usr/lib/udev -- config/user-udev.m4:3-29@zfs-2.4.5 -- row M24.14 -- held: output udevdir /usr/lib/udev
+switch --with-mounthelperdir=/usr/sbin -- config/mount-helper.m4:3-8@zfs-2.4.5 -- row M24.14 -- held: output mounthelperdir /usr/sbin
+switch --disable-pam -- config/user-pam.m4:3-7@zfs-2.4.5 config/user-pam.m4:20-32@zfs-2.4.5 config/zfs-build.m4:355@zfs-2.4.5 contrib/Makefile.am:13@zfs-2.4.5 -- decision D-20261227-1044 -- held: conditional PAM_ZFS_ENABLED false
+switch --without-libunwind -- config/user-libunwind.m4:9-16@zfs-2.4.5 config/find_system_library.m4:85-91@zfs-2.4.5 lib/libspl/Makefile.am:4@zfs-2.4.5 lib/libspl/Makefile.am:53@zfs-2.4.5 -- row M24.14 -- held: define HAVE_LIBUNWIND not defined
+environment SOURCE_DATE_EPOCH=1796328511
+environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections --target=x86_64-pc-linux-gnu --sysroot=/sysroot -stdlib=libc++ -stdlib++-isystem /sysroot/usr/include/c++/v1
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs --target=x86_64-pc-linux-gnu --sysroot=/sysroot -fuse-ld=lld --rtlib=compiler-rt -resource-dir=/sysroot/usr/lib/clang/23 --unwindlib=libgcc -Wl,-rpath-link=/sysroot/usr/lib
+environment PKG_CONFIG_LIBDIR=/sysroot/usr/lib/pkgconfig:/sysroot/usr/share/pkgconfig
+environment PKG_CONFIG_SYSROOT_DIR=/sysroot
+environment CMAKE_PREFIX_PATH=/sysroot/usr
+run in /source: autoreconf --force --install --verbose
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --with-config=user --disable-static --enable-systemd --disable-sysvinit --disable-pyzfs --with-udevdir=/usr/lib/udev --with-mounthelperdir=/usr/sbin --disable-pam --without-libunwind
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    output ZFS_CONFIG user
+    checked whether to build static libraries no
+    conditional INIT_SYSTEMD true
+    conditional INIT_SYSV false
+    output DEFINE_PYZFS --without pyzfs
+    output udevdir /usr/lib/udev
+    output mounthelperdir /usr/sbin
+    conditional PAM_ZFS_ENABLED false
+    define HAVE_LIBUNWIND not defined
+run in /source: make
+run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
+separate the debug information of every ELF file under /destination
+output runtime file /etc/default/zfs 0644
+output runtime directory /etc/zfs
+output runtime file /usr/bin/zvol_wait 0755
+output runtime file /usr/lib/libnvpair.so.3.1.0 0644
+output runtime link /usr/lib/libnvpair.so.3 -> libnvpair.so.3.1.0
+output runtime file /usr/lib/libuutil.so.3.0.0 0644
+output runtime link /usr/lib/libuutil.so.3 -> libuutil.so.3.0.0
+output runtime file /usr/lib/libzfs.so.7.0.0 0644
+output runtime link /usr/lib/libzfs.so.7 -> libzfs.so.7.0.0
+output runtime file /usr/lib/libzfs_core.so.3.0.0 0644
+output runtime link /usr/lib/libzfs_core.so.3 -> libzfs_core.so.3.0.0
+output runtime file /usr/lib/libzfsbootenv.so.1.0.0 0644
+output runtime link /usr/lib/libzfsbootenv.so.1 -> libzfsbootenv.so.1.0.0
+output runtime file /usr/lib/libzpool.so.7.0.0 0644
+output runtime link /usr/lib/libzpool.so.7 -> libzpool.so.7.0.0
+output runtime file /usr/lib/modules-load.d/zfs.conf 0644
+output runtime file /usr/lib/systemd/system-generators/zfs-mount-generator 0755
+output runtime file /usr/lib/systemd/system-preset/50-zfs.preset 0644
+output runtime file /usr/lib/systemd/system/zfs-import-cache.service 0644
+output runtime file /usr/lib/systemd/system/zfs-import-scan.service 0644
+output runtime link /usr/lib/systemd/system/zfs-import.service -> /dev/null
+output runtime file /usr/lib/systemd/system/zfs-import.target 0644
+output runtime link /usr/lib/systemd/system/zfs-load-key.service -> /dev/null
+output runtime file /usr/lib/systemd/system/zfs-mount.service 0644
+output runtime file /usr/lib/systemd/system/zfs-mount@.service 0644
+output runtime file /usr/lib/systemd/system/zfs-scrub-monthly@.timer 0644
+output runtime file /usr/lib/systemd/system/zfs-scrub-weekly@.timer 0644
+output runtime file /usr/lib/systemd/system/zfs-scrub@.service 0644
+output runtime file /usr/lib/systemd/system/zfs-share.service 0644
+output runtime file /usr/lib/systemd/system/zfs-trim-monthly@.timer 0644
+output runtime file /usr/lib/systemd/system/zfs-trim-weekly@.timer 0644
+output runtime file /usr/lib/systemd/system/zfs-trim@.service 0644
+output runtime file /usr/lib/systemd/system/zfs-volume-wait.service 0644
+output runtime file /usr/lib/systemd/system/zfs-volumes.target 0644
+output runtime file /usr/lib/systemd/system/zfs-zed.service 0644
+output runtime file /usr/lib/systemd/system/zfs.target 0644
+output runtime file /usr/lib/udev/rules.d/60-zvol.rules 0644
+output runtime file /usr/lib/udev/rules.d/69-vdev.rules 0644
+output runtime file /usr/lib/udev/rules.d/90-zfs.rules 0644
+output runtime file /usr/lib/udev/vdev_id 0755
+output runtime file /usr/lib/udev/zvol_id 0755
+output runtime directory /usr/libexec/zfs
+output runtime file /usr/sbin/fsck.zfs 0755
+output runtime file /usr/sbin/mount.zfs 0755
+output runtime file /usr/sbin/zdb 0755
+output runtime file /usr/sbin/zed 0755
+output runtime file /usr/sbin/zfs 0755
+output runtime file /usr/sbin/zfs_ids_to_path 0755
+output runtime file /usr/sbin/zgenhostid 0755
+output runtime file /usr/sbin/zhack 0755
+output runtime file /usr/sbin/zinject 0755
+output runtime file /usr/sbin/zpool 0755
+output runtime file /usr/sbin/zstream 0755
+output runtime link /usr/sbin/zstreamdump -> zstream
+output runtime directory /usr/share/zfs
+output development directory /usr/include/libspl
+output development directory /usr/include/libzfs
+output development link /usr/lib/libnvpair.so -> libnvpair.so.3.1.0
+output development link /usr/lib/libuutil.so -> libuutil.so.3.0.0
+output development link /usr/lib/libzfs.so -> libzfs.so.7.0.0
+output development link /usr/lib/libzfs_core.so -> libzfs_core.so.3.0.0
+output development link /usr/lib/libzfsbootenv.so -> libzfsbootenv.so.1.0.0
+output development link /usr/lib/libzpool.so -> libzpool.so.7.0.0
+output development file /usr/lib/pkgconfig/libzfs.pc 0644
+output development file /usr/lib/pkgconfig/libzfs_core.pc 0644
+output development file /usr/lib/pkgconfig/libzfsbootenv.pc 0644
+output development directory /usr/share/man
+output development directory /usr/share/bash-completion
+output left out /usr/lib/libnvpair.la
+output left out /usr/lib/libuutil.la
+output left out /usr/lib/libzfs.la
+output left out /usr/lib/libzfs_core.la
+output left out /usr/lib/libzfsbootenv.la
+output left out /usr/lib/libzpool.la
+output left out /usr/bin/dbufstat
+output left out /usr/bin/zarcstat
+output left out /usr/bin/zarcsummary
+output left out /usr/bin/zilstat
+output left out /usr/bin/raidz_test
+output left out /usr/sbin/ztest
+output left out /usr/share/zfs/zfs-tests
+output left out /usr/share/zfs/test-runner
+output left out /usr/share/zfs/runfiles
+output left out /usr/share/zfs/common.sh
+output left out /usr/share/zfs/zfs-helpers.sh
+output left out /usr/share/zfs/zfs-tests.sh
+output left out /usr/share/zfs/zfs.sh
+output left out /usr/share/zfs/zimport.sh
+output left out /usr/share/zfs/zloop.sh
+output left out /usr/lib/dracut
+output left out /usr/share/initramfs-tools
+effective /effective/switches read from /source/config.log, autoconf's config.log
 == opus 1.6.1 (v1.6.1, meson build)
 tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
 switch -Dintrinsics=enabled -- meson_options.txt:8@v1.6.1 meson.build:389-391,503-551,627-629@v1.6.1 celt/meson.build:19-31@v1.6.1 -- row M24.23 -- held: intrinsics enabled
@@ -6333,15 +6463,15 @@ output development file /usr/lib/pkgconfig/fdisk.pc 0644
 output development file /usr/lib/pkgconfig/mount.pc 0644
 output development file /usr/lib/pkgconfig/smartcols.pc 0644
 output development file /usr/lib/pkgconfig/uuid.pc 0644
-output development file /usr/lib/libblkid.la 0644
-output development file /usr/lib/libfdisk.la 0644
-output development file /usr/lib/libmount.la 0644
-output development file /usr/lib/libsmartcols.la 0644
-output development file /usr/lib/libuuid.la 0644
 output left out /usr/bin/i386
 output left out /usr/bin/linux32
 output left out /usr/share/man
 output left out /usr/share/doc/util-linux
+output left out /usr/lib/libblkid.la
+output left out /usr/lib/libfdisk.la
+output left out /usr/lib/libmount.la
+output left out /usr/lib/libsmartcols.la
+output left out /usr/lib/libuuid.la
 effective /effective/switches read from /source/config.log, autoconf's config.log
 == vulkan-headers 1.4.372 (v1.4.372, cmake build)
 tuning: kept -- nothing of it is compiled: Vulkan's headers, installed

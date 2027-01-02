@@ -600,8 +600,10 @@ recipe names:
   list that does not hold costs no download;
 - **`tag`**: a signed git tag (zlib-rs). The tag object is carried in
   `crates/atomos-base-line/data/tags/` and pinned by its SHA-256; it must name the pinned
-  commit, `type commit` and the recipe's tag, and its signature is checked
-  over its payload as a detached one;
+  commit, `type commit` and the recipe's tag, its signature is checked
+  over its payload as a detached one, and git's name of it must be the
+  recipe's `object`, of which the release's Software Heritage identifier,
+  `swh:1:rel:<object>`, is made;
 - **`unsigned`**: a project that publishes nothing to check, with the
   reason, and `announced`, the HTTPS address where its project announces
   the release. Its pin is then atomos's own checksum, named as such: it
@@ -3445,6 +3447,56 @@ picture; the interlaced source, field-coded (`--source-scan-type tff` or
 picture, which no decoder opens: the corpus generator names a GOP for its
 field-coded files.
 
+## OpenZFS
+
+OpenZFS, the one filesystem ([decision
+0054](../decisions/0054-zfs-the-one-filesystem.md)), is the one foreign
+release compiled into images today: the `zfs` module's own recipe builds
+it from the tarball OpenZFS's `make dist` made, held to its SHA-256 and to
+the project's signed list of checksums and to no tag's tree. That tarball
+is the tag's tree with 22 files added and 84 changed, 5.9 MB that are not
+the tag's: a `configure` and `Makefile.in`s the maker's autotools wrote,
+gettext macros the maker's autopoint replaced, `build-to-host.m4` -- the
+file whose copy carried xz's backdoor -- and `include/zfs_gitrev.h`
+(attack-r66-1). The line's own recipe, `openzfs`, takes none of it: its
+source is the forge's archive of the tag `zfs-2.4.5`, which the key that
+signs the list of checksums signs (`tag`, above), and its autotools build
+bootstraps as the release's `autogen.sh` does, `autoreconf --force
+--install --verbose` and nothing else (`bootstrap`, with no file written
+empty: `AM_INIT_AUTOMAKE` is `foreign`). It is the first recipe of the line
+whose source is a signed tag and whose build bootstraps; the bootstrap runs
+no autopoint, since `configure.ac` asks for no gettext version, so the
+gettext macros the build reads are the tag's own. This holds against a
+`make dist` machine taken over, not against a stolen release key, which
+signs the tag too.
+
+The tag's commit holds a submodule, `scripts/zfs-images`, which `git
+archive` leaves out as an empty directory: the recipe's `tree` is the
+export's, `1b72cd32`, not the commit's `9f623567`, and the forge's archive
+unpacked is that tree with no file apart (atomos-build18, 2027-01-02).
+Built from the bootstrapped tag and from the tarball at one path, with the
+`zfs` module's switches, the userland and the kernel modules install the
+same paths, kinds, modes and links, and the modules have one `srcversion`.
+Three things differ, each by what made the generated build: the revision
+`make dist` writes, `ZFS_META_GITREV` (`zfs-2.4.5-0-g443d76f-dirty-dist`
+in the tarball, `unknown` in a tree without `.git`,
+`scripts/make_gitrev.sh:51-66@zfs-2.4.5`), the one difference in any
+`.text`; the compiler line, as the tarball's `configure` (autoconf 2.73)
+adds `-std=gnu23` and the build machine's autoconf 2.72 does not, in each
+object's `.debug_str`; and what the build machine's libtool writes, the
+`.la` files' header and the order of a library's `NEEDED` entries.
+`zfs-2.4.5-1`, which the userland and the module say they are and
+`atomos_zfs_model::pin::holds` reads, is the same in both (the zfsfromtag
+report, item 4).
+
+The recipe builds the userland (`--with-config=user`): the kernel modules,
+OpenZFS's own switches and its laying on images come with M24.14
+(02-kernelsign, 03-imageslinekernel). Until then it lays nothing: the recipe
+list's entry of OpenZFS stays `module`, the zfs module's recipe building
+what images carry, and names this recipe as its `line`, held to building
+every library that entry names and no other ([the recipe
+list](#the-recipe-list)).
+
 ## The base laid from the recipes
 
 An image of the line is laid from what its recipes built, as data
@@ -3665,8 +3717,12 @@ with the recipe -- one the build registers
 (`atomos_base_line::module_recipes`), its release pinned by its content and
 built in the build sandbox, so never a Debian package -- and the libraries
 it ships (OpenZFS's, which the `zfs` module builds from the release atomos
-pins and atomos-pools links; the line's own recipe of it comes with
-M24.14); **`finished`**,
+pins and atomos-pools links) -- and, where the line has a recipe of the
+same source that is to take the module's recipe's place, that recipe
+(`line`): OpenZFS's from its signed tag ([OpenZFS](#openzfs)), which the
+list holds to building every library the entry names and no other, in
+its runtime part or its development part, and which lays nothing until
+M24.14 makes the entry a `recipe`; **`finished`**,
 taken finished from its project, with the decision -- and no package of
 the hosts beside it, which would be Debian's build of it; **`host`**, it stays
 on the build hosts and reaches no image, with the decision (dpkg's tools

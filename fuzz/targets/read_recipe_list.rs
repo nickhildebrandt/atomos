@@ -80,7 +80,9 @@ fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<M
                     assert!(read.unprovided([library.as_str()], |_| false).is_empty());
                 }
             }
-            Disposition::Module { recipe, libraries } => {
+            Disposition::Module {
+                recipe, libraries, ..
+            } => {
                 let module = modules
                     .iter()
                     .find(|registered| registered.name == *recipe)

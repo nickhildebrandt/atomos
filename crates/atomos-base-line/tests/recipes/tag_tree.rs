@@ -240,6 +240,46 @@ fn a_release_s_file_names_its_tag_s_tree_and_a_tag_s_own_archive_none() {
     );
 }
 
+/// Verifies: M24.86, M24.14. Technique: partition. Oracle: specification;
+/// OpenZFS's `autogen.sh` (`autoreconf -fiv`, autogen.sh:4@zfs-2.4.5).
+/// A signed tag's archive is built as its tag has it and bootstraps: the
+/// recipe names no tag's tree, its plan removes and writes nothing of the
+/// release and makes the build anew before configure, so that no file of
+/// a `make dist` reaches the build (brief zfsfromtag, attack-r66-1); the
+/// same recipe naming a tree, or files the bootstrap would regenerate, is
+/// refused.
+#[test]
+fn a_signed_tag_s_archive_is_bootstrapped_as_its_tag_has_it() {
+    let text = include_str!("../../data/recipes/openzfs.yaml");
+    let recipe = read("openzfs", text).expect("the recipe");
+    assert!(matches!(
+        recipe.source.authentication,
+        atomos_recipe::source::Authentication::Tag(_)
+    ));
+    assert!(recipe.tag_tree.is_none());
+    let said: Vec<String> = plan(&recipe, &BASE)
+        .steps
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        said[0], "run in /source: autoreconf --force --install --verbose",
+        "the bootstrap is the first step: {said:?}"
+    );
+    assert!(
+        said[1].starts_with("run in /source: ./configure --prefix=/usr"),
+        "{}",
+        said[1]
+    );
+    let refused = read("openzfs", &with_tag_tree(text, &regenerating("configure")))
+        .expect_err("a tag's archive naming a tree");
+    assert!(
+        atomos_error::said(&refused).contains("is its tree, and names no tag_tree"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
 /// Verifies: M24.86. Technique: partition, and the line's own as its
 /// oracle. Oracle: specification.
 /// A release beside a recipe's own is held to its tag's tree as the

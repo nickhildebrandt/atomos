@@ -557,7 +557,9 @@ fn a_module_entry_names_what_its_recipe_ships_as_the_pin_records_it() {
         .entries()
         .iter()
         .filter_map(|(source, entry)| match &entry.disposition {
-            Disposition::Module { recipe, libraries } => Some((
+            Disposition::Module {
+                recipe, libraries, ..
+            } => Some((
                 source.as_str(),
                 recipe.as_str(),
                 libraries.iter().map(Library::as_str).collect(),

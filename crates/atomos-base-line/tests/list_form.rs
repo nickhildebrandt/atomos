@@ -462,7 +462,8 @@ fn a_refused_recipe_of_the_line_is_said_as_the_list_s_refusal() {
 }
 
 // Requirement: the line's own list reads against the line, and names
-// the line's every recipe. Technique: the repository's data. Oracle:
+// the line's every recipe: as an entry's recipe, or as the line's recipe
+// of a module's (OpenZFS's). Technique: the repository's data. Oracle:
 // the line's recipes.
 #[test]
 fn the_line_s_list_is_read() {
@@ -471,10 +472,13 @@ fn the_line_s_list_is_read() {
     every.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
     for recipe in &every {
         assert!(
-            list.entries().values().any(|entry| matches!(
-                &entry.disposition,
-                Disposition::Recipe(named) if named.contains(&recipe.name)
-            )),
+            list.entries()
+                .values()
+                .any(|entry| match &entry.disposition {
+                    Disposition::Recipe(named) => named.contains(&recipe.name),
+                    Disposition::Module { line, .. } => line.as_ref() == Some(&recipe.name),
+                    _ => false,
+                }),
             "{}",
             recipe.name
         );
@@ -503,7 +507,7 @@ fn a_module_s_libraries_are_provided_and_not_unbuilt() {
         .expect("the entry");
     assert!(matches!(
         &entry.disposition,
-        Disposition::Module { recipe, libraries }
+        Disposition::Module { recipe, line: None, libraries }
             if recipe.as_str() == "openzfs"
                 && libraries.iter().map(Library::as_str).eq(["libzfs.so.7", "libnvpair.so.3"])
     ));

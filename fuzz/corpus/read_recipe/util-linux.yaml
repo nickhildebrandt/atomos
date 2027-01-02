@@ -731,17 +731,6 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/uuid.pc
       mode: "0644"
-    # libtool's archives: installed, no switch leaves them out.
-    - file: /usr/lib/libblkid.la
-      mode: "0644"
-    - file: /usr/lib/libfdisk.la
-      mode: "0644"
-    - file: /usr/lib/libmount.la
-      mode: "0644"
-    - file: /usr/lib/libsmartcols.la
-      mode: "0644"
-    - file: /usr/lib/libuuid.la
-      mode: "0644"
   # The install lays these, and no switch of the release leaves them out.
   left_out:
     # setarch's 32-bit personalities (sys-utils/Makemodule.am:283-293).
@@ -756,6 +745,24 @@ outputs:
       reason: {decision: D-20261223-0309}
     - path: /usr/share/doc/util-linux
       reason: {decision: D-20261223-0309}
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review). OpenZFS links against libblkid
+    # and libuuid.
+    - path: /usr/lib/libblkid.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libfdisk.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libmount.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libsmartcols.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libuuid.la
+      reason: {decision: D-20261223-0556-4}
 
 # The tree its tag names, which the release is held to (roadmap M24.86):
 # GitHub's archive of the tag v2.42.4, byte for byte

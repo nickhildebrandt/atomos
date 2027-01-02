@@ -99,7 +99,7 @@ use atomos_recipe::value::Sha256;
 use atomos_recipe::{BASE, Recipe, Refused, read_with};
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 63] = [
+const RECIPES: [(&str, &str); 64] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("chromium", include_str!("../data/recipes/chromium.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
@@ -159,6 +159,7 @@ const RECIPES: [(&str, &str); 63] = [
     ("ninja", include_str!("../data/recipes/ninja.yaml")),
     ("openh264", include_str!("../data/recipes/openh264.yaml")),
     ("openssl", include_str!("../data/recipes/openssl.yaml")),
+    ("openzfs", include_str!("../data/recipes/openzfs.yaml")),
     ("opus", include_str!("../data/recipes/opus.yaml")),
     ("pcre2", include_str!("../data/recipes/pcre2.yaml")),
     ("readline", include_str!("../data/recipes/readline.yaml")),
@@ -335,7 +336,7 @@ const KEYS: [(&str, &[u8]); 36] = [
 const HOLDERS: [(&str, &str); 1] = [("giac.tsv", include_str!("../data/holders/giac.tsv"))];
 
 /// Every tag object the recipes name, by its file's name.
-const TAGS: [(&str, &[u8]); 5] = [
+const TAGS: [(&str, &[u8]); 6] = [
     (
         "etcd-v3.7.4.tag",
         include_bytes!("../data/tags/etcd-v3.7.4.tag"),
@@ -347,6 +348,10 @@ const TAGS: [(&str, &[u8]); 5] = [
     (
         "libvpx-v1.17.0.tag",
         include_bytes!("../data/tags/libvpx-v1.17.0.tag"),
+    ),
+    (
+        "openzfs-zfs-2.4.5.tag",
+        include_bytes!("../data/tags/openzfs-zfs-2.4.5.tag"),
     ),
     (
         "systemd-v263.tag",

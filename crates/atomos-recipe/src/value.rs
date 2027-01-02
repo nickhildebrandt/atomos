@@ -318,6 +318,19 @@ impl GitObject {
     pub fn bytes(&self) -> &[u8; 20] {
         &self.0
     }
+
+    /// git's name of the tag object `object` -- the file the line carries,
+    /// the object's content as `git cat-file tag` prints it -- as `git
+    /// rev-parse <tag>` names it (`git hash-object -t tag` of the file): the
+    /// SHA-1 of its header, `tag <length>` and a zero byte, and the object.
+    /// It is the name a `tag:` source pins as its `object`, of which its
+    /// release's Software Heritage identifier, `swh:1:rel:<name>`, is made.
+    #[must_use]
+    pub fn of_tag(object: &[u8]) -> Self {
+        let mut named = format!("tag {}\0", object.len()).into_bytes();
+        named.extend_from_slice(object);
+        Self(atomos_cryptography::digest::git_object_name(&named))
+    }
 }
 
 impl fmt::Display for GitObject {
@@ -898,6 +911,23 @@ mod tests {
             );
         }
         assert_eq!(https("https://192.0.2.1/a.tar.xz").host(), None);
+    }
+
+    /// Verifies: M24.14, 0300. Technique: partition. Oracle: the SHA-1 of
+    /// the same bytes computed apart (Python's hashlib, 2027-01-02).
+    /// A tag object's name is git's: the SHA-1 of its header, `tag <length>`
+    /// and a zero byte, and the object -- an empty object and one of nine
+    /// bytes, each its own name.
+    #[test]
+    fn a_tag_object_is_named_as_git_names_it() {
+        assert_eq!(
+            GitObject::of_tag(b"object 0\n").to_string(),
+            "f99758a37ff8b5a9f54170fd54c6ba8832b95c45"
+        );
+        assert_eq!(
+            GitObject::of_tag(b"").to_string(),
+            "d994c6bb648123a17e8f70a966857c546b2a6f94"
+        );
     }
 
     /// Requirement: a recipe's values are read or refused by their grammar
