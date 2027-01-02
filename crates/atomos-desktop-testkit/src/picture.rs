@@ -5,12 +5,15 @@
 //! A window is [`presented`] and waited for until it has drawn a frame; a
 //! widget in it is [`rendered`] as GTK draws it -- its paintable's
 //! snapshot, rendered by GTK's Cairo renderer into a texture -- and the
-//! texture, as GDK writes it as a PNG file, [`compare`]d with a PNG file of
-//! the target's `tests/golden/<id>/` by the workspace's one
-//! compare-or-bless, [`atomos_testkit::golden`] (§5d rule 32), blessed only
-//! by `ATOMOS_BLESS=1`, which writes every picture that differs from its
-//! reference beyond the tolerance, or has none, and leaves one within it:
-//! a picture is held to the capture it was blessed from.
+//! texture's pixels, straight RGBA ([`pixels`]), [`compare`]d with a PNG
+//! file of the target's `tests/golden/<id>/` by the workspace's one
+//! comparison of pictures, [`atomos_testkit::golden::picture`], on its one
+//! compare-or-bless (§5d rule 32), blessed only by `ATOMOS_BLESS=1`, which
+//! writes every picture that differs from its reference beyond the
+//! tolerance, or has none, and leaves one within it: a picture is held to
+//! the capture it was blessed from. A comparison that fails keeps the
+//! picture, its reference and where they differ in the CI driver's run,
+//! as that comparison keeps them ([`picture::Kept`]).
 //!
 //! Two pictures are the same when no channel of any pixel differs by more
 //! than [`TOLERANCE`]: the display's fonts are pinned and unhinted and the
@@ -18,11 +21,12 @@
 //! one machine; the tolerance admits the last bit of antialiasing a
 //! processor's SIMD unit rounds differently, and nothing a person sees.
 
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
-use atomos_testkit::golden::{self, Judged, REMEDY};
+use atomos_png::picture::Pixels;
+use atomos_testkit::golden::Mode;
+use atomos_testkit::golden::picture::{self, Keeping, Png};
 use atomos_testkit::timeout::Timeout;
 use gtk::prelude::*;
 use gtk::{gdk, glib, graphene, gsk};
@@ -72,119 +76,10 @@ pub enum Error {
     /// The view could not be recorded as a reference of the look.
     #[error("the view could not be recorded as a reference of the look")]
     Reference(#[source] crate::reference::Error),
-    /// There is no reference, and the run does not bless; the reference
-    /// could not be read, or, blessing, written.
+    /// The widget's picture does not hold to its reference, or could not
+    /// be held to it.
     #[error(transparent)]
-    Golden(golden::Error),
-    /// GDK cannot read the reference as a picture.
-    #[error("GDK cannot read the reference {path} as a picture; {REMEDY}")]
-    Undecodable {
-        /// The reference.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: glib::Error,
-    },
-    /// The pictures differ in size.
-    #[error("the widget is {drawn:?} and its reference {path} is {reference:?}; {REMEDY}")]
-    Size {
-        /// The reference.
-        path: PathBuf,
-        /// The rendering's width and height.
-        drawn: (i32, i32),
-        /// The reference's width and height.
-        reference: (i32, i32),
-        /// Where the pictures are kept.
-        #[source]
-        kept: Kept,
-    },
-    /// The pictures differ.
-    #[error(
-        "the widget differs from {path} in {pixels} pixel(s) within {region}, by up to {largest} \
-         in a channel; {REMEDY}"
-    )]
-    Differs {
-        /// The reference.
-        path: PathBuf,
-        /// How many pixels differ by more than the tolerance.
-        pixels: usize,
-        /// The largest difference of a channel.
-        largest: u8,
-        /// Where they differ, and how the first pixel that differs does:
-        /// boxed, as the error passes through every comparison's result.
-        region: Box<Region>,
-        /// Where the pictures are kept.
-        #[source]
-        kept: Kept,
-    },
-}
-
-/// Where the pictures of a comparison that failed are kept: the picture
-/// drawn, a copy of its reference, and -- of one size -- where they
-/// differ, side by side as `<name>.drawn.png`, `<name>.reference.png` and
-/// `<name>.difference.png` (Playwright's actual, expected and diff). A
-/// picture that differs only under a gate's load is read after the fact
-/// from what was kept, or not at all.
-///
-/// It is the comparison's error's source, said after it, and its own
-/// source is why the pictures could not be kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Kept {
-    /// The picture drawn, at this path, the others beside it.
-    #[error(
-        "the picture drawn is kept at {}, beside its reference and, of one size, where they differ",
-        .0.display()
-    )]
-    At(PathBuf),
-    /// Not kept: they could not be written.
-    #[error("the pictures could not be kept")]
-    Not(#[source] Unwritten),
-    /// Not kept: the run holds the pictures of as many failed comparisons,
-    /// or as many bytes, as it keeps ([`RUN_BOUND`]); this one is counted
-    /// beyond them, by a line of `list`.
-    #[error(
-        "the pictures are not kept: a run keeps those of its first {} failed comparisons, \
-         {} MiB at most, and holds {kept} in {} KiB; {beyond} comparison(s) beyond that so far, \
-         each a line of {}",
-        RUN_BOUND.comparisons,
-        RUN_BOUND.bytes >> 20,
-        bytes >> 10,
-        list.display()
-    )]
-    Beyond {
-        /// How many comparisons' pictures the run holds.
-        kept: usize,
-        /// How many bytes they are.
-        bytes: u64,
-        /// How many comparisons were counted beyond the bound, this one
-        /// among them.
-        beyond: usize,
-        /// The list that names each.
-        list: PathBuf,
-    },
-    /// Not kept: the comparison ran outside a run of the CI driver.
-    #[error(
-        "the pictures are not kept outside a run of the CI driver: set ATOMOS_CI_RUN to a \
-         directory to keep them there"
-    )]
-    Unasked,
-}
-
-/// Why a picture of a comparison that failed could not be kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// Its directory could not be made.
-    #[error("its directory could not be made")]
-    Directory(#[source] std::io::Error),
-    /// GDK could not write it.
-    #[error("GDK could not write it as a PNG file")]
-    Png(#[source] glib::BoolError),
-    /// Its reference could not be copied beside it.
-    #[error("its reference could not be copied beside it")]
-    Copy(#[source] std::io::Error),
-    /// Beyond the run's bound, it could not be counted in the list.
-    #[error("it is beyond the run's bound, and could not be counted in its list")]
-    Counted(#[source] std::io::Error),
+    Compared(#[from] picture::Error),
 }
 
 /// Presents a window and returns once it has settled: drawn, and drawn
@@ -496,72 +391,44 @@ fn drawn(widget: &gtk::Widget, bound: Duration) -> Result<gtk::WidgetPaintable, 
     }
 }
 
-/// The directory, in the run's, the pictures of the comparisons that
-/// failed are kept in.
-const PICTURES: &str = "atomos-pictures";
-
-/// How much of the pictures of failed comparisons one run keeps: a whole
-/// window target fails at once where its theme or fonts change, and a gate
-/// brings the run's directory home -- the first ones are kept, enough to
-/// see what changed, and the rest counted and named, each a line of
-/// `atomos-pictures/beyond-the-bound.txt`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Bound {
-    /// The most comparisons whose pictures a run keeps.
-    pub comparisons: usize,
-    /// The most bytes of pictures a run keeps; the comparison that passes
-    /// it is still kept whole.
-    pub bytes: u64,
-}
-
-/// A run's bound: 40 comparisons -- a window's three pictures are some
-/// tens of KiB each -- and 64 MiB.
-pub const RUN_BOUND: Bound = Bound {
-    comparisons: 40,
-    bytes: 64 << 20,
-};
-
-/// The list, in the run's pictures, of the comparisons counted beyond the
-/// bound: a line each, the process, the test and the reference.
-const BEYOND: &str = "beyond-the-bound.txt";
-
-/// Where the pictures of the comparisons that fail are kept ([`Kept`]):
-/// in the CI driver's run, whose directory a gate brings home with its
-/// evidence; outside a run, nowhere.
-fn evidence() -> Option<PathBuf> {
-    atomos_testkit::driver_run::directory().map(|directory| directory.join(PICTURES))
-}
-
-/// Holds a picture -- the PNG file GDK writes of it -- to its reference, a
-/// PNG file: the same bytes, or alike where the two are of one size and no
-/// channel of a pixel differs by more than [`TOLERANCE`]; or, with
-/// `ATOMOS_BLESS=1`, writes it as the reference where it differs beyond
-/// [`TOLERANCE`] or has none, and leaves one it is alike, as
-/// [`atomos_testkit::golden::compared`] does. The
+/// Holds a picture -- its pixels, straight RGBA ([`pixels`]) -- to its
+/// reference, a PNG file, by the one comparison of pictures
+/// ([`picture::held_to`]): the same pixels, or alike where the two are of
+/// one size and no channel of a pixel differs by more than [`TOLERANCE`];
+/// or, with `ATOMOS_BLESS=1`, writes it as the reference where it differs
+/// beyond [`TOLERANCE`] or has none, and leaves one it is alike. The
 /// pictures of a comparison that fails are kept as [`compare_keeping`]
 /// keeps them, in `atomos-pictures/` of the CI driver's run directory,
-/// which [`atomos_testkit::driver_run::VARIABLE`] names, and outside a run
-/// not at all.
+/// which [`atomos_testkit::driver_run::VARIABLE`] names
+/// ([`picture::evidence`]), and outside a run not at all. A run that
+/// records the look's references records the picture instead, and judges
+/// nothing ([`crate::reference`]).
 ///
 /// # Errors
 ///
-/// When the pictures differ, there is no reference or GDK cannot read it
-/// as a picture, and the run does not bless; when the reference cannot be
-/// read, or, blessing, written.
+/// When the pictures differ, there is no reference or it is no PNG
+/// picture, and the run does not bless; when the reference cannot be read,
+/// or, blessing, written.
 pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
-    compared(drawn, reference, evidence().as_deref())
+    compared(
+        Mode::asked(),
+        drawn,
+        reference,
+        &Keeping::in_the_run(crate::harness::running()),
+    )
 }
 
 /// [`compare`], keeping the pictures of a comparison that fails in
 /// `evidence`, in a directory of the process's own, its id -- a test the
 /// `flakes` stage runs again keeps each failure -- and in it the test's,
-/// its name -- the tests of a window target share a process, and two
-/// against one reference keep each its own -- below the reference's path
-/// from its package's parent: a window test runs in its package's
-/// directory, so the reference `tests/golden/dark/document.png` of
-/// `atomos-document-scanner` is kept by its test `a_page_is_drawn` as
+/// its name -- the harness's ([`crate::harness`]), whose tests share GTK's
+/// one thread, else the thread's, as libtest names a test's
+/// ([`Keeping::in_the_run`]) -- below the reference's path from its
+/// package's parent: a window test runs in its package's directory, so the
+/// reference `tests/golden/dark/document.png` of `atomos-document-scanner`
+/// is kept by its test `a_page_is_drawn` as
 /// `<id>/a_page_is_drawn/atomos-document-scanner/tests/golden/dark/document.drawn.png`
-/// there; within [`RUN_BOUND`], and beyond it counted.
+/// there; within [`picture::RUN_BOUND`], and beyond it counted.
 ///
 /// # Errors
 ///
@@ -571,476 +438,117 @@ pub fn compare_keeping(
     reference: &Path,
     evidence: &Path,
 ) -> Result<(), Error> {
-    compared(drawn, reference, Some(evidence))
+    let keeping = Keeping {
+        evidence: Some(evidence.to_owned()),
+        ..Keeping::in_the_run(crate::harness::running())
+    };
+    compared(Mode::asked(), drawn, reference, &keeping)
 }
 
-/// [`compare_keeping`] in `evidence`, or keeping nothing without one.
-fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> Result<(), Error> {
+/// [`compare`] in `mode` -- the run's, as [`Mode::asked`] reads it, or the
+/// one a test of this module names -- keeping as `keeping` says.
+fn compared(
+    mode: Mode,
+    drawn: &gdk::Texture,
+    reference: &Path,
+    keeping: &Keeping,
+) -> Result<(), Error> {
     // A run that records the look's references judges nothing: the view is
     // recorded as the session draws it.
     if crate::reference::picture(drawn, reference).map_err(Error::Reference)? {
         return Ok(());
     }
-    let png = drawn.save_to_png_bytes();
-    // What the judgement found where the two are not alike, for a failure
-    // to say and keep.
-    let mut unlike = None;
-    let held = golden::compared(golden::Mode::asked(), reference, &png, |bytes| {
-        let (said, found) = judged(drawn, bytes);
-        unlike = found;
-        Some(said)
-    });
-    match (held, unlike) {
-        (Ok(_), _) => Ok(()),
-        (Err(golden::Error::Differs { .. }), Some(unlike)) => {
-            Err(failed(drawn, reference, evidence, unlike))
-        }
-        (Err(error), _) => Err(Error::Golden(error)),
-    }
+    picture::held_in(mode, &pixels(drawn), reference, &Png, TOLERANCE, keeping)?;
+    Ok(())
 }
 
-/// How a picture drawn is unlike its reference.
-enum Unlike {
-    /// GDK cannot read the reference as a picture.
-    Undecodable(glib::Error),
-    /// The reference, of another size.
-    Size(gdk::Texture),
-    /// The reference, from which the picture differs beyond the tolerance,
-    /// and how.
-    Differs {
-        /// The reference.
-        expected: gdk::Texture,
-        /// How many pixels differ by more than the tolerance.
-        pixels: usize,
-        /// The largest difference of a channel.
-        largest: u8,
-        /// Where they differ.
-        region: Region,
-    },
-}
-
-/// How `drawn` is to `golden`, its reference's bytes, which are not the
-/// bytes GDK writes of it: alike where the two are of one size and no
-/// channel of a pixel differs by more than [`TOLERANCE`] -- the same pixels
-/// written otherwise among them --, as [`atomos_testkit::golden`] judges;
-/// and where they are not alike, how, for a failure to say and keep.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a reference picture of the repository's, which this kit wrote when it was blessed"
-)]
-fn judged(drawn: &gdk::Texture, golden: &[u8]) -> (Judged, Option<Unlike>) {
-    let expected = match gdk::Texture::from_bytes(&glib::Bytes::from(golden)) {
-        Ok(expected) => expected,
-        Err(error) => {
-            return (
-                Judged::Differs(format!(
-                    "GDK cannot read the reference as a picture: {}",
-                    atomos_error::said(&error)
-                )),
-                Some(Unlike::Undecodable(error)),
-            );
-        }
-    };
-    let Some(difference) = difference(drawn, &expected) else {
-        return (
-            Judged::Differs(format!(
-                "the widget is {:?} and its reference {:?}",
-                (drawn.width(), drawn.height()),
-                (expected.width(), expected.height())
-            )),
-            Some(Unlike::Size(expected)),
-        );
-    };
-    match difference.region {
-        None if difference.largest == 0 => (
-            Judged::Alike("the same pixels, written otherwise".to_owned()),
-            None,
-        ),
-        None => (
-            Judged::Alike(format!(
-                "no channel of a pixel differs by more than {TOLERANCE}; by up to {}",
-                difference.largest
-            )),
-            None,
-        ),
-        Some(region) => (
-            Judged::Differs(format!(
-                "{} pixel(s) differ within {region}, by up to {} in a channel",
-                difference.pixels, difference.largest
-            )),
-            Some(Unlike::Differs {
-                expected,
-                pixels: difference.pixels,
-                largest: difference.largest,
-                region,
-            }),
-        ),
-    }
-}
-
-/// The failure of a comparison of `drawn` with `reference`, which it is
-/// `unlike`; its pictures kept in `evidence` where there is one and GDK
-/// read the reference.
-fn failed(
-    drawn: &gdk::Texture,
-    reference: &Path,
-    evidence: Option<&Path>,
-    unlike: Unlike,
-) -> Error {
-    let keep = |difference: Option<&gdk::Texture>| {
-        evidence.map_or(Kept::Unasked, |evidence| {
-            let current = std::env::current_dir().ok();
-            let place = kept_place(
-                evidence,
-                std::process::id(),
-                &test_name(),
-                reference,
-                current.as_deref(),
-            );
-            within(RUN_BOUND, evidence, &place, || {
-                kept(drawn, reference, difference, &place)
-            })
-        })
-    };
-    let path = reference.to_owned();
-    match unlike {
-        Unlike::Undecodable(source) => Error::Undecodable { path, source },
-        Unlike::Size(expected) => Error::Size {
-            path,
-            drawn: (drawn.width(), drawn.height()),
-            reference: (expected.width(), expected.height()),
-            kept: keep(None),
-        },
-        Unlike::Differs {
-            expected,
-            pixels,
-            largest,
-            region,
-        } => Error::Differs {
-            path,
-            pixels,
-            largest,
-            region: Box::new(region),
-            kept: keep(marked(drawn, &expected).as_ref()),
-        },
-    }
-}
-
-/// The name of the test that compares: the harness's ([`crate::harness`]),
-/// whose tests share GTK's one thread, else the thread's, as libtest names
-/// a test's, else `unnamed`.
-fn test_name() -> String {
-    crate::harness::running()
-        .map(str::to_owned)
-        .or_else(|| {
-            std::thread::current()
-                .name()
-                .filter(|name| *name != "main")
-                .map(str::to_owned)
-        })
-        .map_or_else(|| "unnamed".to_owned(), |name| name.replace('/', "_"))
-}
-
-/// Where a comparison's pictures are kept in `evidence`: the process's
-/// directory, `process`, the test's, `test`, and the reference's
-/// [`kept_name`].
-fn kept_place(
-    evidence: &Path,
-    process: u32,
-    test: &str,
-    reference: &Path,
-    current: Option<&Path>,
-) -> PathBuf {
-    evidence
-        .join(process.to_string())
-        .join(test)
-        .join(kept_name(reference, current))
-}
-
-/// What `keep` keeps at `place`, where the run's pictures in `evidence`
-/// are within `bound`; else nothing, the comparison counted beyond it by
-/// a line of [`BEYOND`]. Processes that keep at once may each pass the
-/// bound by one comparison: the bound is the gate's, not a lock.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's log or fixture appended: no state of a machine (§5d rule 52)"
-)]
-fn within(bound: Bound, evidence: &Path, place: &Path, keep: impl FnOnce() -> Kept) -> Kept {
-    let (kept, bytes) = held(evidence);
-    if kept < bound.comparisons && bytes < bound.bytes {
-        return keep();
-    }
-    let list = evidence.join(BEYOND);
-    let named = place.strip_prefix(evidence).unwrap_or(place);
-    let counted = std::fs::create_dir_all(evidence).and_then(|()| {
-        std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&list)?
-            .write_all(format!("{}\n", named.display()).as_bytes())
-    });
-    match counted {
-        Ok(()) => Kept::Beyond {
-            kept,
-            bytes,
-            beyond: std::fs::read_to_string(&list).map_or(0, |listed| listed.lines().count()),
-            list,
-        },
-        Err(error) => Kept::Not(Unwritten::Counted(error)),
-    }
-}
-
-/// How many comparisons' pictures `evidence` holds -- a picture drawn each
-/// -- and how many bytes all its pictures are; nothing where it is none.
-fn held(evidence: &Path) -> (usize, u64) {
-    let mut held = (0, 0);
-    let mut directories = vec![evidence.to_owned()];
-    while let Some(directory) = directories.pop() {
-        let Ok(entries) = std::fs::read_dir(&directory) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            // An entry whose kind cannot be read is held as no directory.
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                directories.push(entry.path());
-            } else if entry
-                .path()
-                .extension()
-                .is_some_and(|extension| extension == "png")
-            {
-                held.1 += entry.metadata().map_or(0, |metadata| metadata.len());
-                if entry.file_name().to_string_lossy().ends_with(".drawn.png") {
-                    held.0 += 1;
-                }
-            }
-        }
-    }
-    held
-}
-
-/// The name a comparison's pictures are kept by: `reference`'s path below
-/// the parent of `current`, the directory the test runs in -- its
-/// package's -- or, outside it, its whole path; only its names, never the
-/// root or a `..`.
-fn kept_name(reference: &Path, current: Option<&Path>) -> PathBuf {
-    let within = current
-        .and_then(Path::parent)
-        .and_then(|above| reference.strip_prefix(above).ok());
-    within
-        .unwrap_or(reference)
-        .components()
-        .filter(|component| matches!(component, std::path::Component::Normal(_)))
-        .collect()
-}
-
-/// Keeps `drawn`, a copy of `reference` and, where there is one, the
-/// `difference`, named after `place`.
-fn kept(
-    drawn: &gdk::Texture,
-    reference: &Path,
-    difference: Option<&gdk::Texture>,
-    place: &Path,
-) -> Kept {
-    let named = |kind: &str| place.with_extension(format!("{kind}.png"));
-    let written = || {
-        // A name has a parent: the evidence's directory joined to it.
-        let directory = place.parent().unwrap_or_else(|| Path::new(""));
-        std::fs::create_dir_all(directory).map_err(Unwritten::Directory)?;
-        drawn.save_to_png(named("drawn")).map_err(Unwritten::Png)?;
-        std::fs::copy(reference, named("reference")).map_err(Unwritten::Copy)?;
-        if let Some(difference) = difference {
-            difference
-                .save_to_png(named("difference"))
-                .map_err(Unwritten::Png)?;
-        }
-        Ok(named("drawn"))
-    };
-    written().map_or_else(Kept::Not, Kept::At)
-}
-
-/// How two pictures of one size differ.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Difference {
-    /// How many pixels differ by more than the tolerance in a channel.
-    pub pixels: usize,
-    /// The largest difference of a channel.
-    pub largest: u8,
-    /// Where the pixels that differ by more than the tolerance are; none
-    /// where no pixel does.
-    pub region: Option<Region>,
-}
-
-/// Where two pictures differ: the smallest rectangle that holds every
-/// pixel that differs by more than the tolerance, and the first of them
-/// in reading order as each picture has it -- so that a failure says
-/// what was drawn instead, not only that something was: a page drawn
-/// blank where the reference holds its picture, a dialog not yet there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Region {
-    /// The leftmost column that differs.
-    pub left: u32,
-    /// The topmost row that differs.
-    pub top: u32,
-    /// The rightmost column that differs.
-    pub right: u32,
-    /// The lowest row that differs.
-    pub bottom: u32,
-    /// The first pixel that differs, its column and row.
-    pub first: (u32, u32),
-    /// That pixel as drawn, straight RGBA.
-    pub drawn: [u8; 4],
-    /// That pixel in the reference, straight RGBA.
-    pub reference: [u8; 4],
-}
-
-impl std::fmt::Display for Region {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let colour = |[red, green, blue, alpha]: [u8; 4]| {
-            format!("#{red:02x}{green:02x}{blue:02x}{alpha:02x}")
-        };
-        write!(
-            formatter,
-            "columns {} to {} and rows {} to {}, the first at ({}, {}) drawn {} where the \
-             reference has {}",
-            self.left,
-            self.right,
-            self.top,
-            self.bottom,
-            self.first.0,
-            self.first.1,
-            colour(self.drawn),
-            colour(self.reference)
-        )
-    }
-}
-
-/// How two pictures differ, or nothing when they differ in size.
+/// How two pictures differ at [`TOLERANCE`], as the one comparison of
+/// pictures finds it ([`picture::difference`]), or nothing when they differ
+/// in size.
+///
+/// ```
+/// use gtk::prelude::*;
+/// use gtk::{gdk, glib};
+///
+/// let texture = |rgba: &'static [u8]| -> gdk::Texture {
+///     let bytes = glib::Bytes::from_static(rgba);
+///     gdk::MemoryTexture::new(1, 1, gdk::MemoryFormat::R8g8b8a8, &bytes, 4).upcast()
+/// };
+/// let found = atomos_desktop_testkit::picture::difference(
+///     &texture(&[0, 0, 0, 255]),
+///     &texture(&[0, 0, 9, 255]),
+/// );
+/// assert_eq!(found.map(|found| (found.pixels, found.largest)), Some((1, 9)));
+/// ```
 #[must_use]
-pub fn difference(one: &gdk::Texture, other: &gdk::Texture) -> Option<Difference> {
-    let mut difference = Difference::default();
-    paired(one, other, |(x, y), left, right| {
-        let largest = largest(left, right);
-        difference.largest = difference.largest.max(largest);
-        if largest > TOLERANCE {
-            difference.pixels += 1;
-            difference.region = Some(difference.region.map_or(
-                Region {
-                    left: x,
-                    top: y,
-                    right: x,
-                    bottom: y,
-                    first: (x, y),
-                    drawn: left,
-                    reference: right,
-                },
-                |region| Region {
-                    left: region.left.min(x),
-                    right: region.right.max(x),
-                    bottom: y,
-                    ..region
-                },
-            ));
-        }
-    })?;
-    Some(difference)
+pub fn difference(one: &gdk::Texture, other: &gdk::Texture) -> Option<picture::Difference> {
+    picture::difference(&pixels(one), &pixels(other), TOLERANCE)
 }
 
-/// Where `drawn` differs from `reference`, as a picture of their size, or
-/// nothing when they differ in size: each pixel that differs by more than
-/// [`TOLERANCE`] red, each other the reference's, pale grey.
-fn marked(drawn: &gdk::Texture, reference: &gdk::Texture) -> Option<gdk::Texture> {
-    let mut marks = Vec::new();
-    paired(drawn, reference, |_, drawn, reference| {
-        if largest(drawn, reference) > TOLERANCE {
-            marks.extend_from_slice(&[u8::MAX, 0, 0, u8::MAX]);
-        } else {
-            let [red, green, blue, _] = reference.map(u32::from);
-            // Rec. 601 luma, lightened three quarters of the way to white.
-            let luma = (red * 299 + green * 587 + blue * 114) / 1000;
-            let pale = u8::try_from(255 - (255 - luma) / 4).unwrap_or(u8::MAX);
-            marks.extend_from_slice(&[pale, pale, pale, u8::MAX]);
-        }
-    })?;
-    let stride = usize::try_from(drawn.width()).ok()? * 4;
-    Some(
-        gdk::MemoryTexture::new(
-            drawn.width(),
-            drawn.height(),
-            gdk::MemoryFormat::R8g8b8a8,
-            &glib::Bytes::from_owned(marks),
-            stride,
-        )
-        .upcast(),
-    )
-}
-
-/// The largest difference of a channel of two pixels.
-fn largest(one: [u8; 4], other: [u8; 4]) -> u8 {
-    one.iter()
-        .zip(other)
-        .map(|(one, other)| one.abs_diff(other))
-        .max()
-        .unwrap_or(0)
-}
-
-/// Calls `each` with every place -- its column and row --, the pixel of
-/// `one` there and the pixel of `other` there, row by row, as straight RGBA
-/// bytes; nothing when the pictures differ in size.
-fn paired(
-    one: &gdk::Texture,
-    other: &gdk::Texture,
-    mut each: impl FnMut((u32, u32), [u8; 4], [u8; 4]),
-) -> Option<()> {
-    if (one.width(), one.height()) != (other.width(), other.height()) {
-        return None;
-    }
-    let row = usize::try_from(one.width()).ok()? * 4;
-    let (one, one_stride) = pixels(one);
-    let (other, other_stride) = pixels(other);
-    for (y, (left, right)) in (0_u32..).zip(one.chunks(one_stride).zip(other.chunks(other_stride)))
-    {
-        let (left, right) = (
-            left[..row].as_chunks::<4>().0,
-            right[..row].as_chunks::<4>().0,
-        );
-        for (x, (left, right)) in (0_u32..).zip(left.iter().zip(right)) {
-            each((x, y), *left, *right);
-        }
-    }
-    Some(())
-}
-
-/// A picture's pixels as straight RGBA bytes, and the length of a row.
-fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
+/// A picture's pixels as the one comparison of pictures holds them:
+/// straight RGBA, eight bits a channel, row after row -- as GDK downloads
+/// them, each row's padding left out.
+///
+/// ```
+/// use gtk::prelude::*;
+/// use gtk::{gdk, glib};
+///
+/// // One pixel a row, each row padded to eight bytes.
+/// let bytes = glib::Bytes::from_static(&[1, 2, 3, 255, 0, 0, 0, 0, 4, 5, 6, 255, 0, 0, 0, 0]);
+/// let texture = gdk::MemoryTexture::new(1, 2, gdk::MemoryFormat::R8g8b8a8, &bytes, 8);
+/// let pixels = atomos_desktop_testkit::picture::pixels(texture.upcast_ref());
+/// assert_eq!(pixels.rgba, [1, 2, 3, 255, 4, 5, 6, 255]);
+/// ```
+#[must_use]
+pub fn pixels(texture: &gdk::Texture) -> Pixels {
     let mut downloader = gdk::TextureDownloader::new(texture);
     downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
-    downloader.download_bytes()
+    let (bytes, stride) = downloader.download_bytes();
+    // A texture's sides are positive: GDK refuses one of no pixel.
+    let side = |side: i32| u32::try_from(side).unwrap_or(0);
+    let (width, height) = (side(texture.width()), side(texture.height()));
+    let row = usize::try_from(width).unwrap_or(0) * 4;
+    Pixels {
+        width,
+        height,
+        rgba: bytes
+            .chunks(stride.max(1))
+            .flat_map(|line| line.get(..row).unwrap_or(line))
+            .copied()
+            .collect(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
-    use atomos_testkit::golden::Judged;
+    use atomos_testkit::golden::Mode;
+    use atomos_testkit::golden::picture::{self, Keeping, Kept};
     use gtk::prelude::*;
     use gtk::{gdk, glib};
 
-    use super::{
-        BEYOND, Bound, Kept, Region, Unwritten, held, kept_name, kept_place, test_name, within,
-    };
+    use super::Error;
 
-    /// A texture one pixel high of `pixels`, each opaque.
-    fn row(pixels: &[[u8; 3]]) -> gdk::Texture {
-        let bytes: Vec<u8> = pixels
-            .iter()
-            .flat_map(|&[red, green, blue]| [red, green, blue, u8::MAX])
-            .collect();
+    /// A texture two pixels high of `pixels` each row, each opaque, its rows
+    /// `padding` bytes longer than its pixels.
+    fn rows(pixels: &[[u8; 3]], padding: usize) -> gdk::Texture {
+        let stride = pixels.len() * 4 + padding;
+        let mut bytes = Vec::with_capacity(stride * 2);
+        for _ in 0..2 {
+            bytes.extend(
+                pixels
+                    .iter()
+                    .flat_map(|&[red, green, blue]| [red, green, blue, u8::MAX]),
+            );
+            bytes.extend(std::iter::repeat_n(0xee, padding));
+        }
         gdk::MemoryTexture::new(
             i32::try_from(pixels.len()).expect("a width"),
-            1,
+            2,
             gdk::MemoryFormat::R8g8b8a8,
             &glib::Bytes::from_owned(bytes),
-            pixels.len() * 4,
+            stride,
         )
         .upcast()
     }
@@ -1081,234 +589,59 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    ///
+    /// A texture's pixels are its rows, straight RGBA, whatever padding its
+    /// memory had.
     #[test]
-    fn a_reference_is_alike_within_the_tolerance_and_one_gdk_cannot_read_is_said() {
-        let drawn = row(&[[36, 31, 49], [255, 255, 255]]);
-        let (same, unlike) = super::judged(&drawn, &drawn.save_to_png_bytes());
-        assert_eq!(
-            same,
-            Judged::Alike("the same pixels, written otherwise".to_owned())
-        );
-        assert!(unlike.is_none());
-        let near = row(&[[36, 31, 50], [255, 255, 255]]);
-        let (alike, unlike) = super::judged(&drawn, &near.save_to_png_bytes());
-        assert_eq!(
-            alike,
-            Judged::Alike(format!(
-                "no channel of a pixel differs by more than {}; by up to 1",
-                super::TOLERANCE
-            ))
-        );
-        assert!(unlike.is_none());
-        let (refused, unlike) = super::judged(&drawn, b"no picture");
+    fn a_texture_s_pixels_are_its_rows_without_their_padding() {
+        let drawn = super::pixels(&rows(&[[36, 31, 49], [255, 255, 255]], 24));
+        assert_eq!((drawn.width, drawn.height), (2, 2));
+        assert_eq!(drawn.rgba, [36, 31, 49, 255, 255, 255, 255, 255].repeat(2));
+    }
+
+    /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    ///
+    /// A widget's picture is held by the one comparison at the window
+    /// tests' tolerance: one a step off holds, one beyond it fails, said
+    /// as the comparison says it and kept where it was asked to keep --
+    /// in the mode the test names, whatever the run blesses; blessing, the
+    /// one beyond it is written.
+    #[test]
+    fn a_texture_is_held_at_the_window_tests_tolerance_and_kept_where_asked() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let reference = directory.path().join("label.png");
+        let evidence = directory.path().join("atomos-pictures");
+        let keeping = Keeping {
+            evidence: Some(evidence.clone()),
+            test: "a_label".to_owned(),
+        };
+        let drawn = rows(&[[36, 31, 49], [255, 255, 255]], 0);
+        std::fs::write(
+            &reference,
+            atomos_png::picture::encoded(&super::pixels(&drawn)).expect("encoded"),
+        )
+        .expect("written");
+        super::compared(Mode::Compare, &drawn, &reference, &keeping).expect("the same");
+        let near = rows(&[[36, 31, 49 + super::TOLERANCE], [255, 255, 255]], 0);
+        super::compared(Mode::Compare, &near, &reference, &keeping).expect("within the tolerance");
+        let beyond = rows(&[[36, 31, 50 + super::TOLERANCE], [255, 255, 255]], 0);
+        let refused = super::compared(Mode::Compare, &beyond, &reference, &keeping)
+            .expect_err("beyond the tolerance");
+        let Error::Compared(picture::Error::Differs {
+            pixels: 2,
+            kept: Kept::At(kept),
+            ..
+        }) = &refused
+        else {
+            panic!("{}", atomos_error::said(&refused));
+        };
+        assert!(kept.starts_with(&evidence), "{}", kept.display());
         assert!(
-            matches!(&refused, Judged::Differs(what)
-                if what.starts_with("GDK cannot read the reference as a picture: ")),
-            "{refused:?}"
-        );
-        let failure = super::failed(
-            &drawn,
-            Path::new("reference.png"),
-            None,
-            unlike.expect("how it is unlike"),
-        );
-        assert!(
-            matches!(&failure, super::Error::Undecodable { path, .. }
-                if path == Path::new("reference.png")),
+            kept.ends_with(Path::new("label.drawn.png")),
             "{}",
-            atomos_error::said(&failure)
+            kept.display()
         );
-    }
-
-    /// A comparison kept at `place`, as [`super::kept`] keeps one: its
-    /// picture drawn, `bytes` long.
-    fn keeping(place: &Path, bytes: usize) -> Kept {
-        let drawn = place.with_extension("drawn.png");
-        std::fs::create_dir_all(drawn.parent().expect("a parent")).expect("its directory");
-        std::fs::write(&drawn, vec![0; bytes]).expect("written");
-        Kept::At(drawn)
-    }
-
-    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24.
-    /// Technique: partition.
-    #[test]
-    fn two_tests_against_one_reference_keep_each_its_own() {
-        // A window target's tests share a process: each keeps under its
-        // name, so neither overwrites the other's pictures.
-        let reference = Path::new("/w/crates/atomos-alpha/tests/golden/label.png");
-        let current = Some(Path::new("/w/crates/atomos-alpha"));
-        let one = kept_place(Path::new("/run/p"), 7, "a_label", reference, current);
-        let other = kept_place(Path::new("/run/p"), 7, "a_label_again", reference, current);
-        assert_eq!(
-            one,
-            PathBuf::from("/run/p/7/a_label/atomos-alpha/tests/golden/label.png")
-        );
-        assert_ne!(one, other);
-    }
-
-    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24.
-    /// Technique: boundary.
-    #[test]
-    fn a_run_keeps_its_first_comparisons_and_counts_and_says_the_rest() {
-        let run = atomos_testkit::shallow::directory("pictures").expect("a directory");
-        let evidence = run.path().join("atomos-pictures");
-        let bound = Bound {
-            comparisons: 2,
-            bytes: 1 << 20,
-        };
-        let place = |test: &str| evidence.join("7").join(test).join("label.png");
-        for test in ["first", "second"] {
-            let kept = within(bound, &evidence, &place(test), || keeping(&place(test), 10));
-            assert!(matches!(kept, Kept::At(_)), "{kept:?}");
-        }
-        for (test, beyond) in [("third", 1), ("fourth", 2)] {
-            let kept = within(bound, &evidence, &place(test), || keeping(&place(test), 10));
-            // Matched whole, so that no arm of the test is one it never runs.
-            assert!(
-                matches!(
-                    &kept,
-                    Kept::Beyond { kept: 2, bytes: 20, beyond: counted, list }
-                        if *counted == beyond && *list == evidence.join(BEYOND)
-                ),
-                "{kept:?}"
-            );
-            let said = atomos_error::said(&kept);
-            assert!(
-                said.contains("a run keeps those of its first 40 failed comparisons")
-                    && said.contains(&format!("{beyond} comparison(s) beyond that so far")),
-                "{said}"
-            );
-        }
-        assert_eq!(
-            std::fs::read_to_string(evidence.join(BEYOND)).expect("the list"),
-            "7/third/label.png\n7/fourth/label.png\n"
-        );
-        assert!(!place("third").with_extension("drawn.png").exists());
-        assert_eq!(held(&evidence), (2, 20));
-    }
-
-    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24.
-    /// Technique: boundary.
-    #[test]
-    fn a_run_s_bytes_bound_keeps_the_comparison_that_reaches_it_whole() {
-        let run = atomos_testkit::shallow::directory("pictures").expect("a directory");
-        let evidence = run.path().join("atomos-pictures");
-        let bound = Bound {
-            comparisons: 100,
-            bytes: 16,
-        };
-        let place = |test: &str| evidence.join("7").join(test).join("label.png");
-        // 10 bytes held, under 16: kept whole, to 20; then none.
-        for (test, is_kept) in [("first", true), ("second", true), ("third", false)] {
-            let kept = within(bound, &evidence, &place(test), || keeping(&place(test), 10));
-            assert_eq!(matches!(kept, Kept::At(_)), is_kept, "{test}: {kept:?}");
-        }
-        assert_eq!(held(&evidence), (2, 20));
-        // Where nothing is held -- no directory at all -- nothing counts.
-        assert_eq!(held(&run.path().join("none")), (0, 0));
-    }
-
-    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24: a
-    /// comparison outside the harness is kept by its thread's name, as
-    /// libtest names a test's thread, its `/` made a `_` so that it stays
-    /// one directory; by none, `unnamed`, where the thread has no name or
-    /// is the process's `main`. Technique: partition. Oracle: the names the
-    /// threads were given.
-    #[test]
-    fn a_comparison_outside_the_harness_is_kept_by_its_thread_s_name() {
-        let named = |name: Option<&str>| {
-            let builder = std::thread::Builder::new();
-            let builder = match name {
-                Some(name) => builder.name(name.to_owned()),
-                None => builder,
-            };
-            builder
-                .spawn(test_name)
-                .expect("a thread")
-                .join()
-                .expect("its name")
-        };
-        assert_eq!(named(Some("window::a_label")), "window::a_label");
-        assert_eq!(named(Some("a/b")), "a_b");
-        assert_eq!(named(Some("main")), "unnamed");
-        assert_eq!(named(None), "unnamed");
-    }
-
-    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24: a
-    /// comparison beyond the bound whose line cannot be written is said so,
-    /// never kept nor counted as if it were. Technique: error guessing -- the
-    /// run's directory a file. Oracle: the error the kernel gives.
-    #[test]
-    fn a_comparison_beyond_the_bound_that_cannot_be_counted_says_so() {
-        let run = atomos_testkit::shallow::directory("pictures").expect("a directory");
-        let file = run.path().join("a-file");
-        std::fs::write(&file, b"").expect("written");
-        let evidence = file.join("atomos-pictures");
-        let none = Bound {
-            comparisons: 0,
-            bytes: 0,
-        };
-        let place = evidence.join("7").join("first").join("label.png");
-        // Beyond the bound what keeps is never asked: were it, the kept
-        // would be its `Unasked`.
-        let kept = within(none, &evidence, &place, || Kept::Unasked);
-        assert!(
-            matches!(
-                &kept,
-                Kept::Not(Unwritten::Counted(error))
-                    if error.kind() == std::io::ErrorKind::NotADirectory
-            ),
-            "{kept:?}"
-        );
-        assert!(
-            atomos_error::said(&kept)
-                .contains("it is beyond the run's bound, and could not be counted in its list"),
-            "{}",
-            atomos_error::said(&kept)
-        );
-    }
-
-    #[test]
-    fn a_reference_is_kept_by_its_path_from_its_package_s_parent() {
-        assert_eq!(
-            kept_name(
-                Path::new("/w/crates/atomos-alpha/tests/golden/dark/document.png"),
-                Some(Path::new("/w/crates/atomos-alpha")),
-            ),
-            PathBuf::from("atomos-alpha/tests/golden/dark/document.png")
-        );
-    }
-
-    #[test]
-    fn a_reference_elsewhere_is_kept_by_its_names_alone() {
-        assert_eq!(
-            kept_name(
-                Path::new("/elsewhere/../golden/label.png"),
-                Some(Path::new("/w/crates/atomos-alpha")),
-            ),
-            PathBuf::from("elsewhere/golden/label.png")
-        );
-        assert_eq!(
-            kept_name(Path::new("tests/golden/label.png"), None),
-            PathBuf::from("tests/golden/label.png")
-        );
-    }
-
-    #[test]
-    fn a_region_says_where_the_pictures_differ_and_how_its_first_pixel_does() {
-        let region = Region {
-            left: 3,
-            top: 7,
-            right: 410,
-            bottom: 599,
-            first: (12, 7),
-            drawn: [0xff, 0xff, 0xff, 0xff],
-            reference: [0x1c, 0x71, 0xd8, 0xff],
-        };
-        assert_eq!(
-            region.to_string(),
-            "columns 3 to 410 and rows 7 to 599, the first at (12, 7) drawn #ffffffff where the \
-             reference has #1c71d8ff"
-        );
+        super::compared(Mode::Bless, &beyond, &reference, &keeping).expect("blessed");
+        super::compared(Mode::Compare, &beyond, &reference, &keeping).expect("written as it");
     }
 }

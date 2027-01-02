@@ -31,6 +31,7 @@ use atomos_palette::Accent;
 use atomos_picture::client::{self, Loader};
 use atomos_picture::protocol::{self, Colour, MemoryFormat, Refusal, Sides, Space};
 use atomos_portal_interface::{Direction, controls};
+use atomos_testkit::golden::picture::{self as compared, Kept, Unwritten};
 use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
 
@@ -615,20 +616,17 @@ fn label_changed() {
             .any(|(drawn, reference)| drawn.abs_diff(reference) > picture::TOLERANCE),
         "{region:?}"
     );
-    assert_eq!(
-        picture::difference(&drawn, &drawn),
-        Some(picture::Difference::default())
-    );
+    assert!(the_same(&drawn, &drawn));
     let evidence = directory();
     let reference = golden("picture", "label.png");
     let differs = picture::compare_keeping(&changed, &reference, evidence.path())
         .map(|()| "the same")
         .expect_err("a changed label");
-    let picture::Error::Differs {
+    let picture::Error::Compared(compared::Error::Differs {
         pixels,
-        kept: picture::Kept::At(kept),
+        kept: Kept::At(kept),
         ..
-    } = &differs
+    }) = &differs
     else {
         panic!("{differs:?}");
     };
@@ -651,14 +649,12 @@ fn label_changed() {
             "label.reference.png"
         ]
     );
-    assert_eq!(
-        picture::difference(&texture(kept), &changed),
-        Some(picture::Difference::default())
-    );
-    assert_eq!(
-        std::fs::read(place.join("label.reference.png")).ok(),
-        std::fs::read(&reference).ok()
-    );
+    assert!(the_same(&texture(kept), &changed));
+    // The reference kept is its pixels, written as every kept picture is.
+    assert!(the_same(
+        &texture(&place.join("label.reference.png")),
+        &texture(&reference)
+    ));
     // The difference is red where the pictures differ, and nowhere else.
     let marks = texture(&place.join("label.difference.png"));
     assert_eq!(
@@ -672,6 +668,11 @@ fn label_changed() {
         all,
         "every other pixel pale grey"
     );
+}
+
+/// Whether `drawn` and `reference` are the same pixels.
+fn the_same(drawn: &gtk::gdk::Texture, reference: &gtk::gdk::Texture) -> bool {
+    picture::difference(drawn, reference).is_some_and(|difference| difference.largest == 0)
 }
 
 /// Where this process keeps the pictures of the label's reference in
@@ -743,10 +744,10 @@ fn other_size() {
         picture::compare_keeping(&wider, &golden("picture", "label.png"), evidence.path())
             .map(|()| "the same")
             .expect_err("another size");
-    let picture::Error::Size {
-        kept: picture::Kept::At(kept),
+    let picture::Error::Compared(compared::Error::Size {
+        kept: Kept::At(kept),
         ..
-    } = &refused
+    }) = &refused
     else {
         panic!("{refused:?}");
     };
@@ -754,10 +755,7 @@ fn other_size() {
     let place = kept_place(evidence.path(), "a_reference_of_another_size_is_refused");
     assert_eq!(*kept, place.join("label.drawn.png"));
     assert_eq!(files(&place), ["label.drawn.png", "label.reference.png"]);
-    assert_eq!(
-        picture::difference(&texture(kept), &wider),
-        Some(picture::Difference::default())
-    );
+    assert!(the_same(&texture(kept), &wider));
 }
 
 /// Pictures that cannot be written are said as not kept, with why, and the
@@ -773,10 +771,10 @@ fn unkept() {
     assert!(
         matches!(
             differs,
-            picture::Error::Differs {
-                kept: picture::Kept::Not(picture::Unwritten::Directory(_)),
+            picture::Error::Compared(compared::Error::Differs {
+                kept: Kept::Not(Unwritten::Directory(_)),
                 ..
-            }
+            })
         ),
         "{differs:?}"
     );
@@ -827,10 +825,7 @@ fn kept_in_the_run() {
         said.contains(&format!("kept at {}", kept.display())),
         "{said}"
     );
-    assert_eq!(
-        picture::difference(&texture(&kept), &label("at0mos")),
-        Some(picture::Difference::default())
-    );
+    assert!(the_same(&texture(&kept), &label("at0mos")));
     // Outside a run, and with a run of no name, nothing is kept.
     for run in [None, Some(Path::new(""))] {
         let said = failed(run);
@@ -896,11 +891,7 @@ fn kept_by_each_test() {
             .join(&process)
             .join(&test)
             .join("atomos-desktop-testkit/tests/golden/picture/label.drawn.png");
-        assert_eq!(
-            picture::difference(&texture(&kept), &label("at0mos")),
-            Some(picture::Difference::default()),
-            "{test}"
-        );
+        assert!(the_same(&texture(&kept), &label("at0mos")), "{test}");
     }
 }
 
@@ -912,7 +903,9 @@ fn missing_reference() {
     assert!(
         matches!(
             missing,
-            picture::Error::Golden(atomos_testkit::golden::Error::Missing { .. })
+            picture::Error::Compared(compared::Error::Golden(
+                atomos_testkit::golden::Error::Missing { .. }
+            ))
         ),
         "{missing:?}"
     );
@@ -959,10 +952,7 @@ fn changed_after_settling() {
     let changed =
         picture::rendered(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window.destroy();
-    assert_eq!(
-        picture::difference(&changed, &label("at0mos")),
-        Some(picture::Difference::default())
-    );
+    assert!(the_same(&changed, &label("at0mos")));
 }
 
 /// A widget shown is drawn again for its picture, and no frame comes

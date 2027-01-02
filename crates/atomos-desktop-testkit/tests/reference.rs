@@ -17,6 +17,7 @@ use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::reference::{self, Capture, Variant};
 use atomos_desktop_testkit::{accessibility, picture};
+use atomos_testkit::golden::record;
 use atomos_testkit::timeout::Timeout;
 
 /// The record this target's tests write, made afresh by the harness's
@@ -630,8 +631,8 @@ fn lone() {
     window.destroy();
     // Recorded in the record and variant this process is told of.
     let (Ok(record), Ok(variant)) = (
-        std::env::var(reference::DIRECTORY),
-        std::env::var(reference::VARIANT),
+        std::env::var(record::DIRECTORY),
+        std::env::var(record::VARIANT),
     ) else {
         panic!("no record or no variant told");
     };
@@ -658,9 +659,9 @@ fn run_in_several(variants: &str, faces: &str) -> (bool, String) {
         .env_remove(CHILD)
         .env("TMPDIR", temporary.path())
         .env(FROM_ENVIRONMENT, "1")
-        .env(reference::DIRECTORY, SEVERAL)
-        .env(reference::VARIANT, variants)
-        .env(reference::RUN, "several")
+        .env(record::DIRECTORY, SEVERAL)
+        .env(record::VARIANT, variants)
+        .env(record::RUN, "several")
         .env(reference::FACES_ROOT, faces)
         .timeout(Timeout::Scenario)
         .output()

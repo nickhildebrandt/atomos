@@ -24,7 +24,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::desktop::{
     BAR_HEIGHT, PARKED, SCREEN, app_units, as_ada, below_the_bar, differ_where, every_app_stopped,
-    first_screen_that, kept_picture, look_at, quoted, settled, timeless, two_apps_arranged,
+    first_screen_that, quoted, settled, timeless, two_apps_arranged,
 };
 use super::desktop_shell::first_overview::DASH;
 use super::desktop_shell::{machine_now, said_in_the_journal_of};
@@ -463,14 +463,12 @@ fn the_switcher(machine: &Machine, left: &Picture) {
         changed > 1000,
         "letting Alt go raised and focused no other app: {changed} pixels changed"
     );
-    let kept = kept_picture("switched", &clocks);
     let held = super::desktop_drawn::held_as_drawn(machine, &timeless(&clocks), &reference);
     println!("the Clocks switched to: {held}");
     assert!(
         held.holds(),
-        "the switch to the Clocks drew other than {}: {held}; {}",
-        reference.display(),
-        look_at(&kept)
+        "the switch to the Clocks drew other than {}: {held}",
+        reference.display()
     );
     // The Clocks now used last: a step on chooses the Calculator, a step
     // back the Clocks again, which stays above and focused.
