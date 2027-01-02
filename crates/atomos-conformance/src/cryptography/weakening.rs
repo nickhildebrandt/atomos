@@ -780,86 +780,56 @@ mod tests {
         let mut found = Vec::new();
         let known = super::weakenings(&tree, &mut found);
         assert!(found.is_empty(), "{found:?}");
+        // What each of those crates builds its weakening features for.
+        let expected = [
+            ("atomos-acme", "harness", super::Builder::Fuzzing),
+            ("atomos-archive-read", "harness", super::Builder::Fuzzing),
+            ("atomos-cli", "qemu", super::Builder::Testing),
+            ("atomos-cli", "real-world", super::Builder::Testing),
+            ("atomos-compositor", "harness", super::Builder::Testing),
+            ("atomos-config", "recommended", super::Builder::Testing),
+            ("atomos-cryptography", "harness", super::Builder::Fuzzing),
+            ("atomos-cryptography", "network", super::Builder::Testing),
+            ("atomos-cryptography", "probe", super::Builder::Testing),
+            (
+                "atomos-cryptography",
+                "tpm-emulator",
+                super::Builder::Testing,
+            ),
+            ("atomos-dbus", "harness", super::Builder::Fuzzing),
+            ("atomos-http", "harness", super::Builder::Fuzzing),
+            ("atomos-manual-build", "network", super::Builder::Testing),
+            ("atomos-modules", "network", super::Builder::Testing),
+            ("atomos-ntp", "harness", super::Builder::Fuzzing),
+            ("atomos-oci", "network", super::Builder::Testing),
+            ("atomos-pdf-interpret", "network", super::Builder::Testing),
+            ("atomos-pdf-syntax", "network", super::Builder::Testing),
+            ("atomos-pipewire", "harness", super::Builder::Fuzzing),
+            ("atomos-pki", "network", super::Builder::Testing),
+            ("atomos-recovery", "harness", super::Builder::Fuzzing),
+            ("atomos-scan", "network", super::Builder::Testing),
+            ("atomos-syscall", "kms", super::Builder::Testing),
+            (
+                "atomos-syscall-process",
+                "fault-injection",
+                super::Builder::Testing,
+            ),
+            ("atomos-testkit", "network", super::Builder::Testing),
+            ("atomos-testkit", "qemu", super::Builder::Testing),
+            ("atomos-time", "real-world", super::Builder::Testing),
+            ("atomos-tss2", "tpm-emulator", super::Builder::Testing),
+            ("atomos-wayland", "harness", super::Builder::Fuzzing),
+            ("atomos-wayland", "reference", super::Builder::Testing),
+            ("atomos-xml", "network", super::Builder::Testing),
+        ];
         let builders: Vec<(&str, &str, super::Builder)> = known
             .iter()
-            .filter(|((name, _), _)| {
-                [
-                    "atomos-acme",
-                    "atomos-archive-read",
-                    "atomos-cli",
-                    "atomos-compositor",
-                    "atomos-config",
-                    "atomos-cryptography",
-                    "atomos-dbus",
-                    "atomos-http",
-                    "atomos-manual-build",
-                    "atomos-modules",
-                    "atomos-ntp",
-                    "atomos-oci",
-                    "atomos-pdf-interpret",
-                    "atomos-pdf-syntax",
-                    "atomos-pipewire",
-                    "atomos-pki",
-                    "atomos-recovery",
-                    "atomos-scan",
-                    "atomos-syscall",
-                    "atomos-syscall-process",
-                    "atomos-testkit",
-                    "atomos-time",
-                    "atomos-tss2",
-                    "atomos-wayland",
-                    "atomos-xml",
-                ]
-                .contains(&name.as_str())
-            })
+            .filter(|((name, _), _)| expected.iter().any(|(owner, _, _)| *owner == name.as_str()))
             .map(|((name, feature), weakening)| {
                 (name.as_str(), feature.as_str(), weakening.row.builder)
             })
             .collect();
-        assert_eq!(
-            builders,
-            [
-                ("atomos-acme", "harness", super::Builder::Fuzzing),
-                ("atomos-archive-read", "harness", super::Builder::Fuzzing),
-                ("atomos-cli", "qemu", super::Builder::Testing),
-                ("atomos-cli", "real-world", super::Builder::Testing),
-                ("atomos-compositor", "harness", super::Builder::Testing),
-                ("atomos-config", "recommended", super::Builder::Testing),
-                ("atomos-cryptography", "harness", super::Builder::Fuzzing),
-                ("atomos-cryptography", "network", super::Builder::Testing),
-                ("atomos-cryptography", "probe", super::Builder::Testing),
-                (
-                    "atomos-cryptography",
-                    "tpm-emulator",
-                    super::Builder::Testing
-                ),
-                ("atomos-dbus", "harness", super::Builder::Fuzzing),
-                ("atomos-http", "harness", super::Builder::Fuzzing),
-                ("atomos-manual-build", "network", super::Builder::Testing),
-                ("atomos-modules", "network", super::Builder::Testing),
-                ("atomos-ntp", "harness", super::Builder::Fuzzing),
-                ("atomos-oci", "network", super::Builder::Testing),
-                ("atomos-pdf-interpret", "network", super::Builder::Testing),
-                ("atomos-pdf-syntax", "network", super::Builder::Testing),
-                ("atomos-pipewire", "harness", super::Builder::Fuzzing),
-                ("atomos-pki", "network", super::Builder::Testing),
-                ("atomos-recovery", "harness", super::Builder::Fuzzing),
-                ("atomos-scan", "network", super::Builder::Testing),
-                ("atomos-syscall", "kms", super::Builder::Testing),
-                (
-                    "atomos-syscall-process",
-                    "fault-injection",
-                    super::Builder::Testing
-                ),
-                ("atomos-testkit", "network", super::Builder::Testing),
-                ("atomos-testkit", "qemu", super::Builder::Testing),
-                ("atomos-time", "real-world", super::Builder::Testing),
-                ("atomos-tss2", "tpm-emulator", super::Builder::Testing),
-                ("atomos-wayland", "harness", super::Builder::Fuzzing),
-                ("atomos-wayland", "reference", super::Builder::Testing),
-                ("atomos-xml", "network", super::Builder::Testing),
-            ]
-        );
+        assert_eq!(builders, expected);
         let judged = super::held(&tree);
         assert!(judged.is_empty(), "{judged:?}");
     }
