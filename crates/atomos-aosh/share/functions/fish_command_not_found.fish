@@ -1,80 +1,67 @@
+# Modified for atomos (the atomos Shell, aosh) on 2026-12-31: a command not
+# found is answered from the familiar file, and no other system's handler is
+# looked for (GPLv2 2(a) notice).
 ### Command-not-found handlers
 # This can be overridden by defining a new fish_command_not_found function
 
+# The familiar file, $__fish_data_dir/familiar, names atomos's way for a
+# command of another system that atomos does not ship (D-20261223-0338).
+# This file is its one reader; the table of familiar commands writes it.
+# Each of its lines is three fields, a tab between each:
+#
+#   COMMAND	FORM	MESSAGE
+#
+# - COMMAND: the command's name as it is typed, the handler's first
+#   argument;
+# - FORM: a regular expression, as `string match -r` reads one, matched
+#   against the command's arguments, each followed by the character U+001F
+#   (the unit separator); empty, it matches every invocation of the command;
+# - MESSAGE: the line printed, the rest of the line.
+#
+# The first line whose command is the one typed and whose form matches
+# answers, so a command's lines stand most specific first and its line of
+# the empty form last. An invocation one of whose arguments holds U+001F
+# itself is answered by an empty form alone. A line that begins with `#`
+# says nothing. Where no line answers, or there is no familiar file, the
+# command is unknown.
+#
+# What is wrong in the file is said, never mended: a line of the command
+# with no message is named and passed over, a form that is no regular
+# expression is passed over after `string match` has said why, and a
+# familiar file that cannot be read is said by the redirection's error.
+
 function fish_command_not_found
-    __fish_default_command_not_found_handler $argv
+    __fish_familiar $__fish_data_dir/familiar $argv
+    or __fish_default_command_not_found_handler $argv
 end
 
-if not status is-interactive
-    exit
-end
-
-# Read the OS/Distro from /etc/os-release.
-# This has a "ID=" line that defines the exact distribution,
-# and an "ID_LIKE=" line that defines what it is derived from or otherwise like.
-# For our purposes, we use both.
-set -l os
-if test -r /etc/os-release
-    set os (string replace -rf '^ID(?:_LIKE)?\s*=(.*)' '$1' < /etc/os-release |
-        string trim -c '\'"' | string split " ")
-end
-
-# If an old handler already exists, defer to that.
-if functions -q __fish_command_not_found_handler
-    function fish_command_not_found
-        # The fish_command_not_found event was removed in fish 3.2.0,
-        # and future versions of fish will just call a function called "fish_command_not_found".
-        # You have defined a custom handler, we suggest renaming it to "fish_command_not_found".
-        __fish_command_not_found_handler $argv
-    end
-    # First check if we are on OpenSUSE since SUSE's handler has no options
-    # but the same name and path as Ubuntu's.
-else if contains -- suse $os || contains -- sles $os && type -q command-not-found
-    function fish_command_not_found
-        command-not-found $argv[1]
-    end
-    # Check for Fedora's handler
-else if test -f /usr/libexec/pk-command-not-found
-    function fish_command_not_found
-        /usr/libexec/pk-command-not-found $argv
-    end
-    # Check in /usr/lib, where Ubuntu places this command
-else if test -f /usr/lib/command-not-found
-    function fish_command_not_found
-        /usr/lib/command-not-found -- $argv[1]
-    end
-    # Check for NixOS handler
-else if test -f /run/current-system/sw/bin/command-not-found
-    function fish_command_not_found
-        /run/current-system/sw/bin/command-not-found $argv
-    end
-    # Ubuntu Feisty places this command in the regular path instead
-else if type -q command-not-found
-    function fish_command_not_found
-        command-not-found -- $argv[1]
-    end
-    # pkgfile is an optional, but official, package on Arch Linux
-    # it ships with example handlers for bash and zsh, so we'll follow that format
-else if type -q pkgfile
-    function fish_command_not_found
-        set -l __packages (pkgfile --binaries --verbose -- $argv[1] 2>/dev/null)
-        if test $status -eq 0
-            printf "%s may be found in the following packages:\n" "$argv[1]"
-            printf "  %s\n" $__packages
-        else
-            __fish_default_command_not_found_handler $argv[1]
+# Print the answer of the familiar file `file` to the command line `command`
+# and the rest of $argv; fail where the file has none.
+function __fish_familiar -a file command
+    test -e $file
+    or return 1
+    # A line that begins with `#` names no command.
+    string match -q -- '#*' $command
+    and return 1
+    set -l lines (string match -r -- '^'"$(string escape --style=regex -- $command)"'\t.*' <$file)
+    or return 1
+    set -l arguments $argv[3..]
+    set -l subject "$(string join -- \x1f $arguments '')"
+    set -l separators (string match -- "*"\x1f"*" $arguments)
+    for line in $lines
+        set -l fields (string split -m 2 -- \t $line)
+        if test -z "$fields[3]"
+            printf 'aosh: %s: the line of %s gives no message\n' $file (string escape -- $command) >&2
+            continue
         end
+        if test -n "$fields[2]"
+            set -q separators[1]
+            and continue
+            string match -rq -- $fields[2] $subject
+            or continue
+        end
+        printf '%s\n' $fields[3] >&2
+        return 0
     end
-    # pacman is too slow, see #7841.
-    # else if type -q pacman
-    #     function fish_command_not_found
-    #         set -l paths $argv[1]
-    #         # If we've not been given an absolute path, try $PATH as the starting point,
-    #         # otherwise pacman will try *every path*, and e.g. bash-completion
-    #         # isn't helpful.
-    #         string match -q '/*' -- $argv[1]; or set paths $PATH/$argv[1]
-    #         # Pacman only prints the path, so we still need to print the error.
-    #         __fish_default_command_not_found_handler $argv[1]
-    #         pacman -F $paths
-    #     end
+    return 1
 end
