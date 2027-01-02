@@ -616,7 +616,7 @@ pub(crate) mod tests {
     /// `careless`, and with a path no builder declares beside them where
     /// `stray` names one.
     #[derive(Default)]
-    struct Building {
+    pub(crate) struct Building {
         seen: Mutex<Vec<Seen>>,
         careless: bool,
         stray: Option<&'static str>,
@@ -657,6 +657,13 @@ pub(crate) mod tests {
         }
     }
 
+    impl Building {
+        /// How many times the builders were run.
+        pub(crate) fn runs(&self) -> usize {
+            self.seen.lock().expect("nothing else holds it").len()
+        }
+    }
+
     /// The paths the phase wrote itself in `tree`, with the builders the
     /// stand-in ran: the phase as the build runs it.
     pub(crate) fn made(tree: &mut Rootfs) -> Result<Vec<String>, Error> {
@@ -672,7 +679,7 @@ pub(crate) mod tests {
         clippy::disallowed_methods,
         reason = "a test lays a tree as the package manager does, systemd's directories open to it (ci/owners.tsv)"
     )]
-    fn finished() -> Rootfs {
+    pub(crate) fn finished() -> Rootfs {
         let mut tree = Rootfs::payload();
         let write = |tree: &mut Rootfs, path: &str, bytes: &[u8]| {
             tree.write(path, bytes, 0o644).expect("written");

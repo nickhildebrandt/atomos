@@ -98,11 +98,17 @@ mod limits {
 
 /// How a stage ended: a step of the plan by its key, whichever way it
 /// ended -- what the build's record joins the step's time with
-/// (REQ-BUILD-17) -- and any other stage by its work done.
+/// (REQ-BUILD-17) -- and any other stage by its work done, or laid from the
+/// output index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ended {
     /// A stage of the build's own work, not a step of the plan, did it.
     Done,
+    /// A stage of the build's own work, not a step of the plan, whose
+    /// output the output index named: laid from the cache, not made
+    /// (roadmap M15.79). Its key is the record's `actions`', never its
+    /// time's, which only a step of the plan's carries.
+    Found,
     /// A step of the plan whose result was in the cache under `key`.
     FromTheCache {
         /// The step's key, whole, as the record's `steps` writes it.

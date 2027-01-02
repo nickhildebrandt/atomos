@@ -287,6 +287,22 @@ impl<W: Write> Out for Writing<W> {
     }
 }
 
+/// What changed at `changed` of `image`, as a layer says it -- and none of
+/// the notes a step brings back: no package atomos built, no directory
+/// made below a link, no base laid, no path a module wrote. What an action
+/// after the steps changed in the tree, which notes none (the image's
+/// caches, roadmap M15.79), put back by [`apply`] as any layer is.
+#[must_use]
+pub fn encode_paths(image: &Rootfs, changed: &BTreeSet<String>) -> Vec<u8> {
+    let mut out = Vec::new();
+    out.put(MAGIC);
+    out.put(&0_u64.to_le_bytes());
+    out.put(&0_u64.to_le_bytes());
+    encoded_base(&mut out, None);
+    encoded_paths(&mut out, image, changed, &BTreeSet::new());
+    out
+}
+
 fn encoded(
     out: &mut impl Out,
     image: &Rootfs,
@@ -313,7 +329,17 @@ fn encoded(
         }
     }
     encoded_base(out, image.base());
+    encoded_paths(out, image, changed, by_module);
+}
 
+/// Each path of `changed`, as `image` holds it now or gone, marked where a
+/// module wrote it or the unit builder placed it.
+fn encoded_paths(
+    out: &mut impl Out,
+    image: &Rootfs,
+    changed: &BTreeSet<String>,
+    by_module: &BTreeSet<String>,
+) {
     for path in changed {
         field(out, path.as_bytes());
         let mark = if by_module.contains(path) {

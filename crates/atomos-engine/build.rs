@@ -24,7 +24,7 @@ use std::path::Path;
 /// Each kind of result the engine keeps, by the constant its epoch is
 /// written as, the modules of this crate whose code makes it -- the rest of
 /// what it reaches is worked out -- and what the constant says.
-const KEPT: [(&str, &[&str], &str); 5] = [
+const KEPT: [(&str, &[&str], &str); 9] = [
     (
         "STEPS",
         &["run"],
@@ -59,6 +59,35 @@ const KEPT: [(&str, &[&str], &str); 5] = [
         "What a kept layout of container images is named by besides the key \
          of what it is packed from (roadmap M15.27): the engine's code that \
          lays each image's own layer and the layout, and atomos-oci's writer.",
+    ),
+    (
+        "CACHES",
+        &["image_caches", "layer"],
+        "What the image's kept caches are keyed by besides the finished tree \
+         and the date (roadmap M15.79): the code that makes them -- runs the \
+         image's cache builders, writes what atomos makes itself and the \
+         stamps -- and writes down the paths it changed as a layer.",
+    ),
+    (
+        "SANDBOX",
+        &["sandbox"],
+        "What confines a program the build runs over a tree: the build \
+         sandbox's code, in the key of every kept action whose program it \
+         confines -- the image's cache builders.",
+    ),
+    (
+        "PACK",
+        &["packing"],
+        "What the image's kept pack is keyed by besides the tree, its date, \
+         the compressor and the salt (roadmap M15.79): the code that packs \
+         the tree, holds it to its verity partition and writes down what it \
+         made.",
+    ),
+    (
+        "ASSEMBLY",
+        &["deliver"],
+        "What the kept assembly of the unified kernel image is keyed by \
+         besides its ingredients (roadmap M15.79): the code that lays it out.",
     ),
 ];
 

@@ -1085,10 +1085,63 @@ fn from_the_cache(work: &Path) {
     assert_eq!(holds(built), holds(first));
     assert_eq!(built.lock, first.lock);
     assert_eq!(said_ids(built), said_ids(first));
+    image_actions_found(first, &second);
     // The archive asked again, as every build asks it; nothing fetched again
     // that the cache keeps.
     assert_eq!(served.fetched("dists/trixie/InRelease"), 2);
     assert_eq!(served.fetched(GREETING.file), 1);
+}
+
+/// The image's actions of `first`, made each, found each by the build
+/// `again` of the same tree (REQ-BUILD-810): under the keys and of the
+/// outputs `first` made, each stage said laid from the cache, no block
+/// compressed or served and no index table derived.
+fn image_actions_found(first: &Built, again: &Outcome) {
+    use atomos_engine::manifest::Was;
+    let built = finished(again);
+    let (made, found) = (&first.manifest.actions, &built.manifest.actions);
+    let each = |actions: &atomos_engine::manifest::Actions| {
+        [&actions.caches, &actions.pack, &actions.assembly]
+            .map(|action| action.clone().expect("the action, in a plan that installs"))
+    };
+    for (made, found) in each(made).into_iter().zip(each(found)) {
+        assert_eq!((made.was, found.was), (Was::Made, Was::Found));
+        assert_eq!((&found.key, &found.output), (&made.key, &made.output));
+    }
+    // Each said laid from the cache, in its stage.
+    for stage in [
+        "Build the image's caches",
+        "Compress root filesystem (squashfs, zstd)",
+        "Assemble initramfs and unified kernel image",
+    ] {
+        let at = (again.stages.iter())
+            .position(|name| name == stage)
+            .unwrap_or_else(|| panic!("{stage}: {:?}", again.stages));
+        assert!(
+            again.watched.contains(&(at, Some(Ended::Found))),
+            "{stage}: {:?}",
+            again.watched
+        );
+    }
+    assert!(made.blocks.compressed > 0, "{:?}", made.blocks);
+    assert_eq!(found.blocks, atomos_engine::manifest::Blocks::default());
+    // The first derived every index table it read, the second was served
+    // each of them.
+    assert!(made.tables.derived > 0, "{:?}", made.tables);
+    assert_eq!(
+        (found.tables.derived, found.tables.served),
+        (0, made.tables.derived + made.tables.served),
+        "{:?}",
+        found.tables
+    );
+    assert!(made.said().starts_with("3 made, 0 from the cache; "));
+    assert!(
+        found
+            .said()
+            .starts_with("0 made, 3 from the cache; blocks: 0 compressed ("),
+        "{}",
+        found.said()
+    );
 }
 
 /// What `then` gives, done on a thread of its own under `no_new_privs`,
@@ -1260,6 +1313,21 @@ fn fresh_from_the_cache(work: &Path) {
     assert_eq!(holds(built), holds(first));
     assert_eq!(built.lock, first.lock);
     assert_eq!(said_ids(built), said_ids(first));
+    // Each of the image's actions made again, of the same bytes under the
+    // same key: a fresh build takes nothing from the output index.
+    let (again, before) = (&built.manifest.actions, &first.manifest.actions);
+    for (again, before) in [
+        (&again.caches, &before.caches),
+        (&again.pack, &before.pack),
+        (&again.assembly, &before.assembly),
+    ] {
+        let (again, before) = (
+            again.as_ref().expect("made"),
+            before.as_ref().expect("made"),
+        );
+        assert_eq!(again.was, atomos_engine::manifest::Was::Made);
+        assert_eq!((&again.key, &again.output), (&before.key, &before.output));
+    }
     assert!(
         built.report.unstored.is_empty(),
         "{:?}",
@@ -2077,6 +2145,15 @@ fn two_at_once(work: &Path) {
         let (outcome, collected) = built_and_collected_by(work, of(named, names), &strict);
         let built = finished(&outcome);
         assert!(built.report.ran.is_empty(), "{named}: {:?}", built.report);
+        // What each kept of its image's actions, reached by its root.
+        let actions = &built.manifest.actions;
+        for action in [&actions.caches, &actions.pack, &actions.assembly] {
+            assert_eq!(
+                action.as_ref().map(|action| action.was),
+                Some(atomos_engine::manifest::Was::Found),
+                "{named}: {actions:?}"
+            );
+        }
         assert_eq!(
             collected.map(|collected| collected.unreached.entries),
             Some(0),
@@ -2107,6 +2184,20 @@ fn one_archive_a_run(work: &Path) {
     let [gw, ap] = in_one_run(work, [of("gw", greeting), of("ap", second)]);
     let (gw, ap) = (finished(&gw), finished(&ap));
     assert_eq!(served.fetched("dists/trixie/InRelease"), 1);
+    // Each counts the index tables it used: the machine that took the
+    // other's reading was served every one of them.
+    let tables = [gw.manifest.actions.tables, ap.manifest.actions.tables];
+    let each = |tables: &atomos_engine::manifest::Tables| tables.derived + tables.served;
+    assert!(
+        each(&tables[0]) > 0 && each(&tables[0]) == each(&tables[1]),
+        "{tables:?}"
+    );
+    assert!(
+        tables
+            .iter()
+            .any(|taken| (taken.derived, taken.served) == (0, each(taken))),
+        "{tables:?}"
+    );
     // Each machine's own reading stays its own: what it installs.
     let pinned = |built: &Built, image: &str| {
         let lock = built.lock.as_ref().expect("a lock list kept");

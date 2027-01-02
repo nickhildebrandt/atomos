@@ -1288,6 +1288,7 @@ impl Progress for Leg<'_> {
         self.running().retain(|running| *running != stage);
         let (how, key) = match how {
             Ended::Done => (atomos_output::Ended::Done, None),
+            Ended::Found => (atomos_output::Ended::Cached, None),
             Ended::Ran { key } => (atomos_output::Ended::Done, Some(key)),
             Ended::FromTheCache { key } => (atomos_output::Ended::Cached, Some(key)),
         };
@@ -1381,6 +1382,9 @@ fn summary(
             built.report.reused.len()
         ),
     ]);
+    // The image's own actions after the steps, as the record counts them
+    // (roadmap M15.79).
+    summary.row(["Image", &built.manifest.actions.said()]);
     let processors = std::thread::available_parallelism().unwrap_or(std::num::NonZeroUsize::MIN);
     summary.row([
         "Bound",

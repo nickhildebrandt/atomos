@@ -162,6 +162,8 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         what_was_built_wherever(&first),
         what_was_built_wherever(&second)
     );
+    // Before the first is built again, from its cache.
+    each_in_a_cache_of_its_own(&[&first, &second]);
     // The second warns where the atomos that built both is of a dirty
     // tree, and the first never (decision 0068).
     let dirty = record_of(&first)["commit"]
@@ -192,13 +194,13 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     );
     the_same_build_again_is_its_cache_s(&first, &flagship, &one);
     the_flagship_is_as_checked_out();
-    each_in_a_cache_of_its_own(&[&first, &second]);
 }
 
 /// Each build of `built`, compared with another, was built into a cache of
 /// its own alone, whatever the run shares (D-20261229-1656): every step
 /// ran in it -- its record says so, [`built_alone`] holds -- and none came
-/// from another test's run of it.
+/// from another test's run of it; nor any of the image's actions, which
+/// its record says it made, each (REQ-BUILD-810).
 fn each_in_a_cache_of_its_own(built: &[&std::path::Path]) {
     for at in built {
         assert!(
@@ -206,6 +208,15 @@ fn each_in_a_cache_of_its_own(built: &[&std::path::Path]) {
             "{} was built into a cache of its own alone",
             at.display()
         );
+        let actions = &record_of(at)["actions"];
+        for action in ["caches", "pack", "assembly"] {
+            assert_eq!(
+                actions[action]["was"],
+                "made",
+                "{}: {action}, in its record: {actions}",
+                at.display()
+            );
+        }
     }
 }
 

@@ -18,6 +18,7 @@
 
 pub mod accounts;
 pub(crate) mod copied;
+mod kept;
 pub(crate) mod laid;
 pub mod sound;
 pub mod udisks;
@@ -32,7 +33,7 @@ use atomos_config::schema::{Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_gettext::Message;
 use atomos_image::disk::OwnedSystem;
-use atomos_image::squashfs::{self, Zstd};
+use atomos_image::squashfs::Zstd;
 use atomos_journal::event;
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::module::ModuleId;
@@ -279,9 +280,10 @@ pub enum Error {
     )]
     IndexesUnread(String),
 
-    /// The tree could not be packed.
-    #[error("packing the image")]
-    Pack(#[from] squashfs::Error),
+    /// The tree could not be packed, or the packed tree held by a hash
+    /// tree ([`crate::packing`]).
+    #[error(transparent)]
+    Packing(#[from] crate::packing::Error),
 
     /// The packed tree could not be made bootable.
     #[error("making it bootable")]
@@ -291,10 +293,6 @@ pub enum Error {
     /// form: a field of a network is empty.
     #[error("writing the networks a test of the image reads")]
     Networks(#[source] atomos_tsv::Unwritable),
-
-    /// The packed tree could not be held by a hash tree.
-    #[error("holding the system image to a hash tree")]
-    Verity(#[from] atomos_image::verity::Error),
 
     /// The system image does not fit its slot (decision 0061).
     #[error("placing the system image in its slot")]
@@ -359,6 +357,16 @@ pub enum Error {
     /// (CONTRIBUTING §15.18, roadmap M15.102).
     #[error(transparent)]
     Caches(#[from] crate::image_caches::Error),
+
+    /// What a build made of the image's caches before, found in the output
+    /// index and held to its digest, could not be laid into the tree past
+    /// the path it names: the tree is changed part of the way, and made
+    /// over it the caches would be made of another tree.
+    #[error(
+        "laying the image's caches the output index names into the tree stopped at {0}, with \
+         the tree changed part of the way"
+    )]
+    CachesLaid(String),
 
     /// The UKI could not be written.
     #[error(transparent)]
@@ -789,6 +797,8 @@ pub fn build(
 ) -> Result<Built, Error> {
     let stages = prepared.stages(config);
     let waits = prepared.waits();
+    // What this build's record counts of blocks and tables is its own.
+    let cache = &cache.clone().counted_afresh();
     let (built, overran) = crate::watchdog::within(
         stages.bounds(),
         (delivery.progress, sandbox, &waits),
@@ -958,30 +968,75 @@ fn ended(lease: Option<crate::actions::Lease<'_>>) {
 /// of the image's actions in its turn where the machine is one of several
 /// built at once: the root filesystem's size, the system, the UKI, and
 /// what the tree held before it was packed -- what the next build of the
-/// machine expects it to hold.
+/// machine expects it to hold -- with what became of the pack and of the
+/// UKI's assembly, each made or found in the output index.
 fn packed_and_signed(
     (config, cache): (&Config, &Cache),
-    assembled: &mut Assembled,
+    (assembled, mut tree): (&mut Assembled, kept::Tree),
     (ingredients, kernel, booting): (deliver::Ingredients, &deliver::Kernel, (String, Vec<u8>)),
     (delivery, at): (&Delivery<'_>, &At),
-) -> Result<(u64, OwnedSystem, Vec<u8>, u64), Error> {
+) -> Result<(u64, OwnedSystem, Vec<u8>, Made), Error> {
     let (watching, steps) = (delivery.progress, assembled.plan.len());
     let tree_bytes = assembled.rootfs.file_bytes();
     let packing = image_action(delivery.beside, steps, PACKED)?;
-    let (root, system) = progress::stage(watching, at.pack, || {
-        packed(config, assembled, cache, booting)
-    })?;
+    watching.began(at.pack);
+    let (root, system, pack) = packed(config, (assembled, &mut tree), cache, booting)?;
+    watching.ended(at.pack, ended_as(&pack));
     ended(packing);
     let signing = image_action(delivery.beside, steps, SIGNED)?;
-    let bootable = progress::stage(watching, at.boot, || {
-        let bootable = bootable(config, (ingredients, kernel), delivery, &system)?;
-        // Signed last, whole: the signature covers every byte the firmware
-        // loads -- the command line with the system's root hash on it
-        // (Q-137, decision 0061).
-        signed(delivery, bootable)
-    })?;
+    watching.began(at.boot);
+    let (bootable, assembly) = bootable(
+        config,
+        (ingredients, kernel),
+        (delivery, cache),
+        (&system, &mut assembled.report.unstored),
+    )?;
+    // Given its PCR policy and signed last, whole, each by every build: the
+    // signature covers every byte the firmware loads -- the command line
+    // with the system's root hash on it (Q-137, decision 0061) -- and no
+    // signature is any action's output (D-20261230-0055-4).
+    let policied = deliver::with_policy(&bootable, delivery.policy)?;
+    let bootable = signed(delivery, policied)?;
+    watching.ended(at.boot, ended_as(&assembly));
     ended(signing);
-    Ok((root, system, bootable, tree_bytes))
+    Ok((root, system, bootable, (tree_bytes, pack, assembly)))
+}
+
+/// What became of the image's actions -- its `caches`, where the plan has
+/// their stage, the `pack` and the UKI's `assembly` -- with what `cache`
+/// counted of the pack's blocks and the index tables: said, for the record.
+fn actions_said(
+    cache: &Cache,
+    (caches, pack, assembly): (Option<manifest::Action>, manifest::Action, manifest::Action),
+) -> manifest::Actions {
+    let actions = manifest::Actions {
+        caches,
+        pack: Some(pack),
+        assembly: Some(assembly),
+        blocks: cache.counted().blocks(),
+        tables: cache.counted().tables(),
+    };
+    event!(
+        Info,
+        &atomos_journal::message::build::IMAGE_ACTIONS_DONE,
+        "{}",
+        actions.said()
+    );
+    actions
+}
+
+/// What became of the pack and of the UKI's assembly, beside what the tree
+/// held before it was packed.
+type Made = (u64, manifest::Action, manifest::Action);
+
+/// How the stage of `action` ended: laid from the cache where it was
+/// found, and done where it was made. Its key is the record's `actions`':
+/// the record's times carry a key for a step of the plan's alone.
+const fn ended_as(action: &manifest::Action) -> progress::Ended {
+    match action.was {
+        manifest::Was::Found => progress::Ended::Found,
+        manifest::Was::Made => progress::Ended::Done,
+    }
 }
 
 /// Every finding of a build, raised by the time its tree is whole, each
@@ -1050,7 +1105,8 @@ fn held(
     let (ingredients, release, packages, placed) = progress::stage(watching, at.inventory, || {
         inventory((config, sources), &assembled, &kernel, delivery)
     })?;
-    let tooling = made_to_ship(sandbox, &mut assembled, &packages, (watching, at))?;
+    let (tooling, caches, tree) =
+        made_to_ship((sandbox, cache), &mut assembled, &packages, (watching, at))?;
     // Whether the indexes were read, not whether the archive answered: an
     // archive that answered and indexes that could not be fetched are already
     // a warning of their own, and every package would otherwise be said to
@@ -1073,9 +1129,9 @@ fn held(
 
     let (moment, booting) = booting(delivery, &ingredients, version)?;
     ended(judging);
-    let (root, system, bootable, tree_bytes) = packed_and_signed(
+    let (root, system, bootable, (tree_bytes, pack, assembly)) = packed_and_signed(
         (config, cache),
-        &mut assembled,
+        (&mut assembled, tree),
         (ingredients, &kernel, booting),
         (delivery, at),
     )?;
@@ -1097,8 +1153,10 @@ fn held(
         (&system, assembled.containers.as_ref()),
     )?;
 
+    let actions = actions_said(cache, (caches, pack, assembly));
     let manifest = Manifest {
         tree_bytes: Some(tree_bytes),
+        actions,
         ..the_record(
             (config, moment, &system.version),
             &assembled,
@@ -1186,56 +1244,143 @@ fn recorded(system: &OwnedSystem) -> [manifest::Output; 3] {
     })
 }
 
+/// What the pack's action is named by, where the build says it.
+const PACK: &str = "the pack";
+
+/// What the UKI's assembly is named by, where the build says it.
+const ASSEMBLY: &str = "the unified kernel image's assembly";
+
 /// The root filesystem packed into the system image and held to its verity
 /// partition, refused if it is larger than its slot (decision 0061); with
-/// the size of the packed root.
+/// the size of the packed root and what became of the pack. Keyed by the
+/// epoch of the code that packs, the content digest of the tree, the moment
+/// it is dated with, the compressor and the verity salt (roadmap M15.79):
+/// where the output index names what a build packed of the same, the image
+/// and its verity partition are read from the cache, each held to its
+/// digest, and nothing is compressed.
 ///
 /// The tree is let go once it is packed: the root filesystem, uncompressed,
 /// is in the packed image by then, and held until the build returns it would
 /// sit beside the image for no reason.
 fn packed(
     config: &Config,
-    assembled: &mut Assembled,
+    (assembled, tree): (&mut Assembled, &mut kept::Tree),
     cache: &Cache,
-    booting: (String, Vec<u8>),
-) -> Result<(u64, OwnedSystem), Error> {
+    (version, loader): (String, Vec<u8>),
+) -> Result<(u64, OwnedSystem, manifest::Action), Error> {
     // Dated as the build stamped every program it ran (Q-277).
     let dated = atomos_config::debian::image_date(assembled.upstream.epoch());
-    let tree = bootstrap::tree(&assembled.rootfs, dated)?;
-    // Every block found in the cache rather than compressed again when the
-    // tree is the one packed last time — most of a warm build (Q-028).
-    let zstd = Zstd::default();
-    let compressor = cache.remembering(&zstd, zstd.to_string());
-    let mut packing = std::io::Cursor::new(Vec::new());
-    squashfs::write(&tree, &mut packing, &compressor)?;
-    let image = packing.into_inner();
-    let root = image.len() as u64;
-    if let Err(error) = compressor.finish() {
-        assembled.report.unstored.push(crate::store::Unstored {
-            summary: "the packed image".to_owned(),
-            why: error.to_string(),
-        });
-    }
-    drop(tree);
+    let (packed, action) = pack_kept(
+        cache,
+        (&assembled.rootfs, tree),
+        (dated, salt(config), &Zstd::default()),
+        &mut assembled.report.unstored,
+    )?;
     drop(std::mem::take(&mut assembled.rootfs));
-    Ok((root, slotted(config, image, booting)?))
+    drop(std::mem::take(tree));
+    atomos_image::disk::holds(
+        packed.image.len() as u64,
+        packed.verity.partition.len() as u64,
+    )
+    .map_err(Error::Slot)?;
+    let system = OwnedSystem {
+        image: packed.image,
+        verity: packed.verity,
+        version,
+        loader,
+    };
+    Ok((packed.root, system, action))
 }
 
-/// The file a machine starts from, unsigned: its kernel, its initramfs and
-/// its command line, naming the system in its slot (decision 0061).
+/// The pack of `rootfs`, whose content digest `tree` takes, dated `dated`,
+/// compressed by `zstd` and held to its verity partition with `salt`:
+/// found in the output index
+/// where a build packed the same before, its image and partition read from
+/// `cache`, each held to its digest; else packed -- every block found in
+/// the cache rather than compressed again where the tree holds the one
+/// packed before, most of a build whose steps were served (Q-028) -- and
+/// kept. What the cache could not keep goes into `unstored`.
+fn pack_kept(
+    cache: &Cache,
+    (rootfs, tree): (&Rootfs, &mut kept::Tree),
+    (dated, salt, zstd): (i64, [u8; atomos_image::verity::SALT], &Zstd),
+    unstored: &mut Vec<crate::store::Unstored>,
+) -> Result<(crate::packing::Packed, manifest::Action), Error> {
+    let described = zstd.to_string();
+    let key = kept_key(&atomos_composition::key::pack(
+        &atomos_composition::key::Pack {
+            packer: crate::epoch::PACK,
+            tree: tree.digest(rootfs),
+            dated,
+            compressor: described.clone(),
+            salt,
+        },
+    ));
+    let _held = kept::held(cache, &key);
+    let found = kept::found(cache, (PACK, &key), |output| {
+        let record = cache.output_bytes(&output.digest, None)?;
+        crate::packing::Packed::read(&record, |digest, length| {
+            cache.output_bytes(&atomos_cache::content::Digest(*digest), Some(length))
+        })
+    });
+    if let Some((packed, output)) = found {
+        return Ok((
+            packed,
+            kept::action(&key, &output.digest, manifest::Was::Found),
+        ));
+    }
+    let started = std::time::Instant::now();
+    let (packed, unkept) = crate::packing::packed(rootfs, dated, (cache, zstd, &described), salt)?;
+    unstored.extend(unkept.map(|error| crate::store::Unstored {
+        summary: "the packed image".to_owned(),
+        why: error.to_string(),
+    }));
+    // The image and its partition under the digests the record names,
+    // taken once.
+    let (record, named) = packed.record();
+    let parts = [
+        (
+            atomos_cache::content::Digest(named.image),
+            packed.image.as_slice(),
+        ),
+        (
+            atomos_cache::content::Digest(named.partition),
+            &packed.verity.partition,
+        ),
+        (atomos_cache::content::Digest::of(&record), &record),
+    ];
+    let action = kept::made(cache, (PACK, &key), &parts, started.elapsed(), unstored);
+    Ok((packed, action))
+}
+
+/// The salt of the verity partition's digests: the configuration's,
+/// derived, never drawn, so that the same build is the same partition
+/// (§13) and atomos Setup makes it again byte for byte
+/// ([`atomos_image::verity::write`]).
+fn salt(config: &Config) -> [u8; atomos_image::verity::SALT] {
+    atomos_installer::layout::Named(vec![config.name.value.to_string()]).digest("verity salt")
+}
+
+/// The file a machine starts from, not yet given its PCR policy nor
+/// signed: its kernel, its initramfs and its command line, naming the
+/// system in its slot (decision 0061), with what became of its assembly.
+/// Keyed by the epoch of the code that lays it out and the digest of each
+/// of its ingredients (roadmap M15.79): where the output index names what
+/// a build laid out of the same, it is read from the cache, held to its
+/// digest.
 fn bootable(
     config: &Config,
     (ingredients, kernel): (deliver::Ingredients, &deliver::Kernel),
-    delivery: &Delivery<'_>,
-    system: &OwnedSystem,
-) -> Result<Vec<u8>, Error> {
+    (delivery, cache): (&Delivery<'_>, &Cache),
+    (system, unstored): (&OwnedSystem, &mut Vec<crate::store::Unstored>),
+) -> Result<(Vec<u8>, manifest::Action), Error> {
     let derived = expectations::derive(config);
     let claims = expectations::wire::write(&derived);
     let breakers = expectations::wire::breakers(&derived);
     let networks = expectations::wire::networks(config).map_err(Error::Networks)?;
     let world = expectations::wire::world(config);
     let named = system.verity.verity.cmdline();
-    deliver::bootable(
+    let assembly = deliver::assembly(
         ingredients,
         kernel,
         delivery.init,
@@ -1252,35 +1397,46 @@ fn bootable(
             world: &world,
             breakers: &breakers,
         },
-        delivery.policy,
-    )
-    .map_err(Error::from)
+    )?;
+    let key = atomos_composition::key::assembly(&assembly.keyed());
+    assembly_kept(cache, &key, || assembly.laid_out(None), unstored)
 }
 
-/// The packed `image` padded to whole verity blocks, held to its verity
-/// partition, and held to its slot: one larger than a slot is refused here,
-/// before the UKI is made, naming both sizes. The salt is the configuration's,
-/// derived, never drawn, and the superblock's UUID the root hash's
-/// ([`atomos_image::verity::write`]): the same build is the same partition
-/// (§13), and atomos Setup makes it again byte for byte.
-fn slotted(
-    config: &Config,
-    mut image: Vec<u8>,
-    (version, loader): (String, Vec<u8>),
-) -> Result<OwnedSystem, Error> {
-    use atomos_image::verity;
-    image.resize(image.len().next_multiple_of(verity::BLOCK), 0);
-    let salt =
-        atomos_installer::layout::Named(vec![config.name.value.to_string()]).digest("verity salt");
-    let verity = verity::write(&image, salt)?;
-    atomos_image::disk::holds(image.len() as u64, verity.partition.len() as u64)
-        .map_err(Error::Slot)?;
-    Ok(OwnedSystem {
-        image,
-        verity,
-        version,
-        loader,
-    })
+/// The UKI's assembly of `key`: found in the output index where a build
+/// laid out the same ingredients before, read from `cache` and held to its
+/// digest; else laid out by `laid_out` and kept. What the cache could not
+/// keep goes into `unstored`.
+///
+/// # Errors
+///
+/// What `laid_out` says.
+fn assembly_kept(
+    cache: &Cache,
+    key: &atomos_composition::key::Key,
+    laid_out: impl FnOnce() -> Result<Vec<u8>, deliver::Error>,
+    unstored: &mut Vec<crate::store::Unstored>,
+) -> Result<(Vec<u8>, manifest::Action), Error> {
+    let key = kept_key(key);
+    let _held = kept::held(cache, &key);
+    let found = kept::found(cache, (ASSEMBLY, &key), |output| {
+        cache.output_bytes(&output.digest, None)
+    });
+    if let Some((laid, output)) = found {
+        return Ok((
+            laid,
+            kept::action(&key, &output.digest, manifest::Was::Found),
+        ));
+    }
+    let started = std::time::Instant::now();
+    let laid = laid_out()?;
+    let action = kept::made(
+        cache,
+        (ASSEMBLY, &key),
+        &[(atomos_cache::content::Digest::of(&laid), &laid)],
+        started.elapsed(),
+        unstored,
+    );
+    Ok((laid, action))
 }
 
 /// The record of a build (§13): what it was built from, every step and whether
@@ -1490,13 +1646,15 @@ fn without_tooling(
 
 /// The tree made ready to ship, once the inventory has read it: the
 /// package tooling taken out ([`without_tooling`]) and the caches the
-/// image's programs read made from what is left ([`caches_built`]).
+/// image's programs read made from what is left, or found where a build
+/// made them of the same tree before ([`caches_built`]); with the tree's
+/// content digest as they left it, which the pack's key takes again.
 fn made_to_ship(
-    sandbox: &dyn Sandbox,
+    (sandbox, cache): (&dyn Sandbox, &Cache),
     assembled: &mut Assembled,
     packages: &[manifest::Package],
     (watching, at): (&dyn Progress, &progress::At),
-) -> Result<manifest::Tooling, Error> {
+) -> Result<(manifest::Tooling, Option<manifest::Action>, kept::Tree), Error> {
     // The inventory was the last reader of dpkg's database: the package
     // tooling goes, and the list of what the image carries is written in its
     // place (Q-402).
@@ -1504,30 +1662,85 @@ fn made_to_ship(
     // Every file is in, and the tooling out: the caches the image's
     // programs read are made from what is left.
     let epoch = assembled.upstream.epoch();
-    caches_built(sandbox, (&mut assembled.rootfs, epoch), at.caches, watching)?;
-    Ok(tooling)
+    // The content digest of the tree as it is handed to each action keyed
+    // by it: its files read once, and again where they changed.
+    let mut tree = kept::Tree::default();
+    let caches = caches_built(
+        (sandbox, cache),
+        (&mut assembled.rootfs, epoch, &mut tree),
+        (at.caches, watching),
+        &mut assembled.report.unstored,
+    )?;
+    Ok((tooling, caches, tree))
 }
+
+/// What the caches' action is named by, where the build says it.
+const CACHES: &str = "the image's caches";
 
 /// The image's caches made over the finished tree, once the package
 /// tooling is out ([`crate::image_caches`]): the image's own cache builders
-/// in `sandbox`, the journal's catalogue, the stamps. The record does not
-/// name them among what atomos laid: they are made from the image's own
-/// packages, so two images of one project hold two of each, where that list
-/// holds one build of every thing (decision 0318). A plan that installs
-/// nothing has no package's cache, and no unit the stamps would stop: no
-/// phase.
+/// in `sandbox`, the journal's catalogue, the stamps. Keyed by the epochs
+/// of the code that makes them and of the sandbox that confines their
+/// builders, the content digest of the whole tree they are handed and the
+/// date (roadmap M15.79): where the output index names what a build made
+/// of the same, the paths it changed are laid from the cache and no
+/// builder runs; where not, they are made, and what they changed kept as a
+/// layer of its own. The record does not name them among what atomos laid:
+/// they are made from the image's own packages, so two images of one
+/// project hold two of each, where that list holds one build of every
+/// thing (decision 0318). A plan that installs nothing has no package's
+/// cache, and no unit the stamps would stop: no phase.
 fn caches_built(
-    sandbox: &dyn Sandbox,
-    (rootfs, epoch): (&mut Rootfs, Option<u64>),
-    stage: Option<usize>,
-    watching: &dyn Progress,
-) -> Result<(), Error> {
+    (sandbox, cache): (&dyn Sandbox, &Cache),
+    (rootfs, epoch, tree): (&mut Rootfs, Option<u64>, &mut kept::Tree),
+    (stage, watching): (Option<usize>, &dyn Progress),
+    unstored: &mut Vec<crate::store::Unstored>,
+) -> Result<Option<manifest::Action>, Error> {
     let Some(stage) = stage else {
-        return Ok(());
+        return Ok(None);
     };
-    let made = progress::stage(watching, stage, || {
-        crate::image_caches::built(rootfs, sandbox, epoch).map_err(Error::from)
-    })?;
+    watching.began(stage);
+    let key = kept_key(&atomos_composition::key::caches(
+        &atomos_composition::key::Caches {
+            program: atomos_composition::key::Program {
+                realiser: crate::epoch::CACHES,
+                sandbox: crate::epoch::SANDBOX,
+            },
+            tree: tree.digest(rootfs),
+            source_date: epoch,
+        },
+    ));
+    let _held = kept::held(cache, &key);
+    let found = kept::found(cache, (CACHES, &key), |output| {
+        cache.output_bytes(&output.digest, None)
+    });
+    if let Some((layer, output)) = found {
+        // Read whole before the tree is touched: a layer that does not read
+        // leaves it as it was, and the caches are made.
+        match crate::layer::apply(rootfs, &layer) {
+            Ok(_) => {
+                let action = kept::action(&key, &output.digest, manifest::Was::Found);
+                watching.ended(stage, ended_as(&action));
+                return Ok(Some(action));
+            }
+            Err(crate::layer::Error::Midway { path, why }) => {
+                return Err(Error::CachesLaid(format!("/{path}: {why}")));
+            }
+            Err(_) => {}
+        }
+    }
+    let started = std::time::Instant::now();
+    let before = rootfs.mark();
+    let made = crate::image_caches::built(rootfs, sandbox, epoch)?;
+    let changed = rootfs.since(before).unwrap_or_default();
+    let layer = crate::layer::encode_paths(rootfs, &changed);
+    let action = kept::made(
+        cache,
+        (CACHES, &key),
+        &[(atomos_cache::content::Digest::of(&layer), &layer)],
+        started.elapsed(),
+        unstored,
+    );
     let ran: Vec<&str> = made.ran.iter().map(|cache| cache.program()).collect();
     event!(
         Info,
@@ -1538,7 +1751,13 @@ fn caches_built(
         ran.join(", "),
         made.written.join(", ")
     );
-    Ok(())
+    watching.ended(stage, ended_as(&action));
+    Ok(Some(action))
+}
+
+/// The output index's key of an action keyed by `key`.
+fn kept_key(key: &atomos_composition::key::Key) -> atomos_cache::content::outputs::Key {
+    atomos_cache::content::outputs::Key(*key.bytes())
 }
 
 /// Stop where the workload's units, `tasking`, declare more tasks than the

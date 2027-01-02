@@ -24,12 +24,17 @@ const GENERATED: &str = include_str!(concat!(env!("OUT_DIR"), "/epoch.rs"));
 
 /// The kinds of kept results, by the constant their epoch is, and the
 /// modules whose code makes each (the build script's own entries).
-const ENTRIES: [(&str, &str); 5] = [
+const ENTRIES: [(&str, &str); 10] = [
     ("STEPS", "run"),
     ("BLOCKS", "store"),
     ("INDEX", "index"),
     ("RECIPES", "facility"),
     ("CONTAINERS", "containers"),
+    ("CACHES", "image_caches"),
+    ("CACHES", "layer"),
+    ("SANDBOX", "sandbox"),
+    ("PACK", "packing"),
+    ("ASSEMBLY", "deliver"),
 ];
 
 /// What the generated file says went into `constant`'s epoch under
@@ -93,14 +98,26 @@ fn each_kind_of_kept_result_is_named_by_the_code_the_review_found_deciding_it() 
     contains("INDEX", "crates", &["atomos-debian"]);
     contains("CONTAINERS", "modules", &["containers"]);
     contains("CONTAINERS", "crates", &["atomos-oci", "atomos-archive"]);
-    // Each number is a literal of its own: the five kinds never share a
+    // The image's kept actions (roadmap M15.79): the caches by the code that
+    // makes them and writes down what they changed, the builders' confining
+    // sandbox apart; the pack by the packing and the image's filesystem and
+    // verity writers; the assembly by the code that lays a UKI out.
+    contains("CACHES", "modules", &["image_caches", "layer", "audit"]);
+    contains("CACHES", "crates", &["atomos-modulekit"]);
+    contains("SANDBOX", "modules", &["sandbox"]);
+    contains("PACK", "modules", &["packing", "store", "bootstrap"]);
+    contains("PACK", "crates", &["atomos-image"]);
+    contains("ASSEMBLY", "modules", &["deliver", "pcr_policy"]);
+    contains("ASSEMBLY", "crates", &["atomos-image"]);
+    // Each number is a literal of its own: the nine kinds never share a
     // name by sharing an epoch's line.
     let numbers: BTreeSet<&str> = GENERATED
         .lines()
         .filter_map(|line| line.split_once(": [u8; 32] = "))
         .map(|(_, number)| number)
         .collect();
-    assert_eq!(numbers.len(), ENTRIES.len(), "{GENERATED}");
+    let kinds: BTreeSet<&str> = ENTRIES.iter().map(|(constant, _)| *constant).collect();
+    assert_eq!(numbers.len(), kinds.len(), "{GENERATED}");
 }
 
 /// What `syn` reads of one module of the engine: the top-level names its

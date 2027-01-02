@@ -52,6 +52,7 @@ pub mod needs;
 pub mod openpgp;
 mod order;
 pub mod outputs;
+pub mod packing;
 pub mod pcr_policy;
 pub mod peers;
 pub mod plan;

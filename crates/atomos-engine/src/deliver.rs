@@ -1100,7 +1100,7 @@ pub struct Testable<'a> {
 /// public half in `.pcrpkey`, the `ready` phase's in an archive at the end
 /// of the initramfs, and PCR 11 as the stub will measure this image signed
 /// by each key for its own phase of the boot, in `.pcrsig` (decision
-/// 0065).
+/// 0065): its [`assembly`] laid out with the policy.
 ///
 /// # Errors
 ///
@@ -1114,6 +1114,46 @@ pub fn bootable(
     testable: Testable<'_>,
     policy: &crate::pcr_policy::PolicyKeys,
 ) -> Result<Vec<u8>, Error> {
+    assembly(parts, kernel, init, booted, testable)?.laid_out(Some(policy))
+}
+
+/// A unified kernel image put together from its ingredients, not yet laid
+/// out: its stub, the sections before its kernel, the kernel, the
+/// initramfs and atomos Setup's command line -- what the build keys the
+/// image's assembly by (roadmap M15.79) before it lays it out.
+#[derive(Debug)]
+pub struct Assembly<'k> {
+    /// The stub the firmware starts.
+    stub: Vec<u8>,
+    /// The sections before the kernel, in [`SECTIONS`]' order, each with
+    /// what it carries.
+    sections: Vec<(Section, Vec<u8>)>,
+    /// The kernel.
+    linux: &'k [u8],
+    /// The initramfs.
+    initrd: Vec<u8>,
+    /// atomos Setup's command line, made from the image's own
+    /// ([`setup_line`]).
+    setup: Vec<u8>,
+}
+
+/// The unified kernel image of `parts`, `kernel` and `init` put together:
+/// the initramfs written -- the microcode first, the init, the command line
+/// again, what the init needs to start, the modules, what a measured image
+/// lays over its root -- and every section before the kernel made, the
+/// command line naming the system in its slot by `booted`'s verity.
+///
+/// # Errors
+///
+/// [`Error`] for a stub the image may not carry, or an initramfs that
+/// cannot be written.
+pub fn assembly<'k>(
+    parts: Ingredients,
+    kernel: &'k Kernel,
+    init: &[u8],
+    booted: Booted<'_>,
+    testable: Testable<'_>,
+) -> Result<Assembly<'k>, Error> {
     stub_held(&parts.stub)?;
     let cmdline = cmdline(booted, parts.measurement.is_some());
 
@@ -1156,41 +1196,75 @@ pub fn bootable(
 
     let mut initrd = Vec::new();
     archive.write(&mut initrd)?;
-    laid_out(
-        &parts.stub,
-        &[
-            Payload {
-                section: Section::OsRelease,
-                data: &parts.os_release,
-            },
-            Payload {
-                section: Section::Cmdline,
-                data: cmdline.as_bytes(),
-            },
-            Payload {
-                section: Section::Uname,
-                data: kernel.version.as_bytes(),
-            },
-            Payload {
-                section: Section::Claims,
-                data: testable.claims.as_bytes(),
-            },
-            Payload {
-                section: Section::Networks,
-                data: testable.networks.as_bytes(),
-            },
-            Payload {
-                section: Section::World,
-                data: testable.world.as_bytes(),
-            },
-            Payload {
-                section: Section::Breakers,
-                data: testable.breakers.as_bytes(),
-            },
-        ],
-        ((&kernel.image, &initrd), &setup_line(cmdline.as_bytes())),
-        Some(policy),
-    )
+    let setup = setup_line(cmdline.as_bytes());
+    let sections = SECTIONS
+        .into_iter()
+        .zip([
+            parts.os_release,
+            cmdline.into_bytes(),
+            kernel.version.as_bytes().to_vec(),
+            testable.claims.as_bytes().to_vec(),
+            testable.networks.as_bytes().to_vec(),
+            testable.world.as_bytes().to_vec(),
+            testable.breakers.as_bytes().to_vec(),
+        ])
+        .collect();
+    Ok(Assembly {
+        stub: parts.stub,
+        sections,
+        linux: &kernel.image,
+        initrd,
+        setup,
+    })
+}
+
+impl Assembly<'_> {
+    /// What the assembly is keyed by (roadmap M15.79): the epoch of the code
+    /// that lays it out, and the SHA-256 of the stub, of the kernel, of the
+    /// initramfs and of each section before the kernel, by its name, in its
+    /// order -- the command line with the system's root hash among them.
+    #[must_use]
+    pub fn keyed(&self) -> atomos_composition::key::Assembly {
+        use atomos_cryptography::digest::content;
+        atomos_composition::key::Assembly {
+            assembler: crate::epoch::ASSEMBLY,
+            stub: content(&self.stub),
+            kernel: content(self.linux),
+            initramfs: content(&self.initrd),
+            sections: self
+                .sections
+                .iter()
+                .map(|(section, data)| (section.word().to_owned(), content(data)))
+                .collect(),
+        }
+    }
+
+    /// The image laid out ([`laid_out`]): with `policy`, its PCR policy
+    /// signed into it, and without, the image a build keeps, which
+    /// [`with_policy`] gives it.
+    ///
+    /// # Errors
+    ///
+    /// As [`laid_out`].
+    pub fn laid_out(
+        &self,
+        policy: Option<&crate::pcr_policy::PolicyKeys>,
+    ) -> Result<Vec<u8>, Error> {
+        let measured: Vec<Payload<'_>> = self
+            .sections
+            .iter()
+            .map(|(section, data)| Payload {
+                section: *section,
+                data,
+            })
+            .collect();
+        laid_out(
+            &self.stub,
+            &measured,
+            ((self.linux, &self.initrd), &self.setup),
+            policy,
+        )
+    }
 }
 
 /// What an image laid out under the PCR policy keys `keys` carries of them

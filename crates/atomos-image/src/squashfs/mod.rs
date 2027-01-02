@@ -143,7 +143,16 @@ pub struct Zstd {
 
 impl Default for Zstd {
     fn default() -> Self {
-        Self { level: 15 }
+        Self::at(15)
+    }
+}
+
+impl Zstd {
+    /// The compressor at `level`: the build's is the default's, level 15;
+    /// another is what a cache keyed by its description must tell apart.
+    #[must_use]
+    pub const fn at(level: i32) -> Self {
+        Self { level }
     }
 }
 
@@ -196,5 +205,26 @@ mod tests {
             "the library's own version: {said}"
         );
         assert!(said.ends_with("at level 15"), "{said}");
+        // Another level is another compressor, said so: other bytes.
+        let other = Zstd::at(3).to_string();
+        assert!(other.ends_with("at level 3"), "{other}");
+        // Words of a small vocabulary in a scrambled order: what the
+        // levels' searches for matches find differently.
+        let words = [
+            "ldconfig ",
+            "cache ",
+            "the ",
+            "image ",
+            "tree ",
+            "of ",
+            "a ",
+        ];
+        let block: Vec<u8> = (0..12_000_u32)
+            .map(|at| usize::try_from(at.wrapping_mul(2_654_435_761) >> 29).expect("below 8"))
+            .flat_map(|at| words[at % words.len()].bytes())
+            .take(65_536)
+            .collect();
+        let compress = |zstd: &Zstd| super::Compressor::compress(zstd, &block).expect("compressed");
+        assert_ne!(compress(&Zstd::at(1)), compress(&Zstd::default()));
     }
 }

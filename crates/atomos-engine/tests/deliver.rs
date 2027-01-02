@@ -2242,3 +2242,64 @@ fn an_installer_medium_s_menu_ranks_its_machines_in_the_project_s_order_whatever
         .collect();
     assert_eq!(ranked, ["zz-last.conf", "mm.conf", "aa-first.conf"]);
 }
+
+/// Verifies: REQ-BUILD-810. Technique: differential -- one machine's image
+/// laid out with its PCR policy at once, and laid out without it, as a
+/// build keeps its assembly, and given the policy after. Oracle: the image
+/// laid out with its policy at once ([`deliver::bootable`]), byte for byte:
+/// a kept assembly is the same image.
+#[test]
+fn an_assembly_kept_without_its_policy_is_given_it_into_the_same_image() {
+    let image = bootable(CAPABLE);
+    let system = b"the system image";
+    let named = held(system).verity.cmdline();
+    let (kernel, init) = (kernel(), common::init());
+    let testable = deliver::Testable {
+        claims: "the claims\n",
+        networks: "the networks\n",
+        world: "the world\n",
+        breakers: "the breakers\n",
+    };
+    let ingredients = deliver::ingredients(&image, &kernel, &init, true).expect("ingredients");
+    let assembly = deliver::assembly(ingredients, &kernel, &init, booted(false, &named), testable)
+        .expect("assembled");
+    let kept = assembly.laid_out(None).expect("laid out");
+    assert!(
+        carried(&kept, Section::PcrSignature).is_err(),
+        "what a build keeps carries no signature"
+    );
+    let given = deliver::with_policy(&kept, common::policy_keys()).expect("given its policy");
+    assert!(
+        given == uki(&image, system, false).expect("an image"),
+        "the kept assembly given its policy is another image"
+    );
+    // And what it is keyed by names its ingredients: another system's root
+    // hash on its command line is another key.
+    let other = held(b"another system").verity.cmdline();
+    let ingredients = deliver::ingredients(&image, &kernel, &init, true).expect("ingredients");
+    let again = deliver::assembly(ingredients, &kernel, &init, booted(false, &other), testable)
+        .expect("assembled");
+    assert_ne!(
+        atomos_composition::key::assembly(&again.keyed()),
+        atomos_composition::key::assembly(&assembly.keyed())
+    );
+    // And another kernel is another key, and another image laid out.
+    let another = deliver::Kernel {
+        version: kernel.version.clone(),
+        image: b"another kernel".to_vec(),
+    };
+    let ingredients = deliver::ingredients(&image, &another, &init, true).expect("ingredients");
+    let other_kernel = deliver::assembly(
+        ingredients,
+        &another,
+        &init,
+        booted(false, &named),
+        testable,
+    )
+    .expect("assembled");
+    assert_ne!(
+        atomos_composition::key::assembly(&other_kernel.keyed()),
+        atomos_composition::key::assembly(&assembly.keyed())
+    );
+    assert_ne!(other_kernel.laid_out(None).expect("laid out"), kept);
+}
