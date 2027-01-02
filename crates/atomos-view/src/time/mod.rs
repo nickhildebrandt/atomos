@@ -113,7 +113,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::task::Waker;
 use std::time::{Duration, Instant};
 
-use atomos_event_loop::{EventLoop, LoopHandle, TimeoutAction, make_ping};
+use atomos_event_loop::{EventLoop, LoopHandle, Ping, TimeoutAction, make_ping};
 use atomos_journal::Journal;
 use atomos_monotonic::Now;
 use atomos_syscall_process::Errno;
@@ -131,7 +131,7 @@ use schedule::{Done, Due, Fired, Life, Request, Run, SECOND};
 use workers::{Spawn, Workers};
 
 pub use counts::{Step, Tally, Turned};
-pub use executor::{After, Computed, Order, Tasked};
+pub use executor::{After, Computed, Order, Tasked, Updater};
 pub use frames::{Feedback, Frame, SIXTY_HERTZ_US, Surface};
 pub(crate) use schedule::Schedule;
 pub use schedule::{Cancelled, Period, Task, Timer, Work};
@@ -308,6 +308,13 @@ pub(crate) struct Core<S: 'static> {
     /// The first wait under a second asked unprompted -- a timer's or a
     /// task's --, which ends the turn once its input is done.
     pub(crate) hurried: Cell<Option<Duration>>,
+    /// What wakes the loop's wait: an updater's change asked while the
+    /// loop does not turn.
+    pub(crate) ping: Ping,
+    /// Whether the loop turns now: a change asked in the turn -- by one of
+    /// its sources' callbacks, or a handler -- runs in it, and wakes no
+    /// later wait.
+    pub(crate) turning: Cell<bool>,
 }
 
 impl<S: 'static> Core<S> {
@@ -437,6 +444,8 @@ impl<S: 'static> MainLoop<S> {
             refused: RefCell::new(None),
             prompted: Cell::new(false),
             hurried: Cell::new(None),
+            ping: ping.clone(),
+            turning: Cell::new(false),
         });
         Ok(Self {
             event_loop,
@@ -465,6 +474,14 @@ impl<S: 'static> MainLoop<S> {
     #[must_use]
     pub fn loop_handle(&self) -> LoopHandle<Inbox<S>> {
         self.event_loop.handle()
+    }
+
+    /// What a callback of another of the loop's sources -- a bus's
+    /// answer or signal, a watched file -- changes the state through,
+    /// run as a task's change is ([`Updater`]).
+    #[must_use]
+    pub fn updater(&self) -> Updater<S> {
+        Updater::new(&self.core)
     }
 
     /// What the loop's sources tell the next turn: where input given
@@ -641,7 +658,9 @@ impl<S: 'static> MainLoop<S> {
     /// that unwinds: the crash path of a worker's panic.
     pub fn turn(&mut self, wait: Option<Duration>) -> Result<Turned, Error> {
         let mut turned = Turned::default();
+        self.core.turning.set(true);
         let stepped = self.steps(wait, &mut turned);
+        self.core.turning.set(false);
         turned.works_started = self.core.started.take();
         // What the turn kept to say and did not -- it ended on another
         // error first --, a worker that could not be started or a wait

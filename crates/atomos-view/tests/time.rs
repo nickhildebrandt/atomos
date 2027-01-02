@@ -1077,6 +1077,87 @@ struct Model {
     periods: Vec<Option<u64>>,
 }
 
+/// Verifies: R12.3. Technique: state-transition. Oracle: specification.
+///
+/// A change asked of the loop by what is not one of its sources -- another
+/// window's loop, told a word of the program's one watch -- wakes the
+/// loop's wait: the turn is woken by it and runs the change. One its own
+/// source's callback asks in the turn runs in that turn and wakes no later
+/// wait: the next turn is not woken.
+#[test]
+fn a_change_asked_from_outside_the_loop_wakes_its_wait() {
+    let (mut main_loop, _clock) = on_a_moved_clock();
+    main_loop.mount((), count_label).expect("mounted");
+    let updater = main_loop.updater();
+    assert!(updater.update(|timed| timed.count += 1));
+    let turned = look(&mut main_loop);
+    assert!(turned.woken);
+    assert_eq!(turned.handlers, 1);
+    assert_eq!(main_loop.runtime().state().count, 1);
+    main_loop
+        .loop_handle()
+        .insert_source(
+            atomos_event_loop::Timer::from_duration(Duration::ZERO),
+            move |_, _: &mut Inbox<Timed>| {
+                assert!(updater.update(|timed| timed.count += 1));
+                TimeoutAction::Drop
+            },
+        )
+        .expect("a source of its own");
+    main_loop
+        .turn(Some(Timeout::Answer.duration()))
+        .expect("a turn");
+    assert_eq!(main_loop.runtime().state().count, 2);
+    let after = look(&mut main_loop);
+    assert!(
+        !after.woken,
+        "a change asked in the turn wakes no later wait"
+    );
+    assert_eq!(after.handlers, 0);
+}
+
+/// Verifies: R12.3. Technique: state-transition. Oracle: specification.
+///
+/// A change asked through the loop's updater by another source's
+/// callback -- heard while the loop waits -- runs as a handler in that
+/// turn's input, in the order asked, and the flush shows it; asked outside
+/// the wait, it runs at the next turn without a wait; once the loop is
+/// gone, the updater says so and nothing runs.
+#[test]
+fn a_change_another_source_asks_runs_in_the_turn_s_input() {
+    let (mut main_loop, _clock) = on_a_moved_clock();
+    main_loop.mount((), count_label).expect("mounted");
+    let updater = main_loop.updater();
+    let heard = updater.clone();
+    main_loop
+        .loop_handle()
+        .insert_source(
+            atomos_event_loop::Timer::from_duration(Duration::ZERO),
+            move |_, _: &mut Inbox<Timed>| {
+                assert!(heard.update(|timed| push(timed, "signal")));
+                assert!(heard.update(|timed| timed.count += 1));
+                TimeoutAction::Drop
+            },
+        )
+        .expect("a source of its own");
+    let heard = main_loop
+        .turn(Some(Timeout::Answer.duration()))
+        .expect("a turn");
+    assert_eq!(heard.steps, [Step::Input, Step::Flush]);
+    assert_eq!(heard.handlers, 2);
+    assert_eq!(main_loop.runtime().state().record, ["signal"]);
+    assert_eq!(main_loop.runtime().state().count, 1);
+    assert!(main_loop.is_settled());
+    assert!(updater.update(|timed| push(timed, "at start")));
+    assert!(!main_loop.is_settled());
+    assert_eq!(look(&mut main_loop).handlers, 1);
+    assert_eq!(main_loop.runtime().state().record, ["signal", "at start"]);
+    assert_eq!(format!("{updater:?}"), "Updater { loop: true }");
+    drop(main_loop);
+    assert!(!updater.update(|timed| push(timed, "never")));
+    assert_eq!(format!("{updater:?}"), "Updater { loop: false }");
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 

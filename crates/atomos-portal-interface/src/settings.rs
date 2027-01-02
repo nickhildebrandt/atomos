@@ -5,7 +5,8 @@
 //! asked (`ReadAll`), one setting (`ReadOne`), a setting changed
 //! (`SettingChanged`) -- and the desktop-neutral namespace the
 //! specification defines, `org.freedesktop.appearance`, read by its types
-//! ([`Appearance`]).
+//! ([`Appearance`]), with the two keys of GNOME's interface namespace an
+//! atomos program draws by beside it ([`DesktopInterface`]).
 //!
 //! The deprecated `Read`, which answers a variant in a variant, is
 //! `atomos-portal`'s to serve for programs from outside atomos; atomos's
@@ -34,6 +35,11 @@ pub const NOT_FOUND: ReverseDomainName = ReverseDomainName::standard(
 
 /// The desktop-neutral namespace.
 pub const APPEARANCE: &str = "org.freedesktop.appearance";
+
+/// GNOME's namespace of the desktop's interface, which the portal serves
+/// from the person's settings as xdg-desktop-portal-gnome does
+/// ([`DesktopInterface`]).
+pub const DESKTOP_INTERFACE: &str = "org.gnome.desktop.interface";
 
 /// The method of every setting of the namespaces asked.
 pub const READ_ALL: &str = "ReadAll";
@@ -201,6 +207,45 @@ impl Appearance {
     }
 }
 
+/// The largest pointer size read, in logical pixels: GNOME's Settings
+/// offers 24 to 96, and a cursor theme draws none larger than 256.
+pub const LARGEST_CURSOR: u32 = 256;
+
+/// What of GNOME's interface namespace ([`DESKTOP_INTERFACE`]) an atomos
+/// program draws by beyond the desktop-neutral appearance: the pointer's
+/// size and whether scroll bars show over the content only while it
+/// scrolls -- each a person's setting of GNOME's Settings, for sight and
+/// for the hand (its Accessibility page), read where GTK reads them. A key
+/// not answered is no preference, and the look's default holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DesktopInterface {
+    /// The pointer's size in logical pixels (`cursor-size`): none where it
+    /// is not said, or lies outside 1 to [`LARGEST_CURSOR`].
+    pub cursor_size: Option<u32>,
+    /// Whether scroll bars show over the content only while it scrolls
+    /// (`overlay-scrolling`), else always, beside it: none where it is not
+    /// said.
+    pub overlay_scrolling: Option<bool>,
+}
+
+impl DesktopInterface {
+    /// What `namespace`, the settings of [`DESKTOP_INTERFACE`], says.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kind`] for a key of another type than GNOME's schema
+    /// gives it.
+    pub fn read(namespace: &Results) -> Result<Self, Error> {
+        Ok(Self {
+            cursor_size: namespace
+                .int32("cursor-size")?
+                .and_then(|size| u32::try_from(size).ok())
+                .filter(|size| (1..=LARGEST_CURSOR).contains(size)),
+            overlay_scrolling: namespace.boolean("overlay-scrolling")?,
+        })
+    }
+}
+
 /// The colour `value`, a `(ddd)`, holds.
 fn accent(value: &Value) -> Option<[f64; 3]> {
     match value.fields()? {
@@ -220,8 +265,8 @@ mod tests {
     use atomos_dbus::value::{Array, Value};
 
     use super::{
-        APPEARANCE, Appearance, CHANGED, Changed, ColorScheme, Contrast, INTERFACE, Namespaces,
-        read_one,
+        APPEARANCE, Appearance, CHANGED, Changed, ColorScheme, Contrast, DesktopInterface,
+        INTERFACE, LARGEST_CURSOR, Namespaces, read_one,
     };
     use crate::results::{Error, Results};
 
@@ -404,6 +449,57 @@ mod tests {
         assert!(matches!(
             read(vec![("contrast", Value::from("high"))]),
             Err(Error::Kind { .. })
+        ));
+    }
+
+    /// Requirement: the pointer's size and the scroll bars of GNOME's
+    /// interface namespace are read by its schema's types, GNOME's defaults
+    /// where unsaid. Technique: boundary (a size of 0, 1, the largest, one
+    /// past it, a negative one), partition (each said, none, another
+    /// type). Oracle: GNOME's schema `org.gnome.desktop.interface`.
+    #[test]
+    fn the_interface_s_pointer_and_scroll_bars_are_read_by_the_schema_s_types() {
+        let read = |entries: Vec<(&str, Value)>| {
+            DesktopInterface::read(&Results::read(&dictionary(entries)).expect("results"))
+        };
+        assert_eq!(
+            read(Vec::new()),
+            Ok(DesktopInterface {
+                cursor_size: None,
+                overlay_scrolling: None
+            })
+        );
+        assert_eq!(
+            read(vec![
+                ("cursor-size", Value::Int32(48)),
+                ("overlay-scrolling", Value::Boolean(false)),
+            ]),
+            Ok(DesktopInterface {
+                cursor_size: Some(48),
+                overlay_scrolling: Some(false)
+            })
+        );
+        let largest = i32::try_from(LARGEST_CURSOR).expect("small");
+        for (said, read_as) in [
+            (0, None),
+            (1, Some(1)),
+            (largest, Some(LARGEST_CURSOR)),
+            (largest + 1, None),
+            (-24, None),
+        ] {
+            assert_eq!(
+                read(vec![("cursor-size", Value::Int32(said))]).map(|read| read.cursor_size),
+                Ok(read_as),
+                "{said}"
+            );
+        }
+        assert!(matches!(
+            read(vec![("cursor-size", Value::Uint32(48))]),
+            Err(Error::Kind { expected: "i", .. })
+        ));
+        assert!(matches!(
+            read(vec![("overlay-scrolling", Value::Uint32(1))]),
+            Err(Error::Kind { expected: "b", .. })
         ));
     }
 }

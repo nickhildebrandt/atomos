@@ -165,6 +165,15 @@ impl Results {
         self.typed(key, "u", Value::uint32)
     }
 
+    /// The signed number `key` holds, where it is answered.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kind`] where it holds no `i`.
+    pub fn int32(&self, key: &str) -> Result<Option<i32>, Error> {
+        self.typed(key, "i", Value::int32)
+    }
+
     /// The truth `key` holds, where it is answered.
     ///
     /// # Errors

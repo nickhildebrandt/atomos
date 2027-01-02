@@ -64,7 +64,7 @@ use std::collections::BTreeMap;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
 use atomos_palette::Accent;
-use atomos_portal_interface::settings::APPEARANCE;
+use atomos_portal_interface::settings::{APPEARANCE, DESKTOP_INTERFACE};
 use atomos_portal_interface::{Controls, Direction, controls};
 
 use crate::dconf::Databases;
@@ -77,16 +77,13 @@ pub const SCHEMAS: [&str; 10] = [
     "org.gnome.desktop.a11y.interface",
     "org.gnome.desktop.calendar",
     "org.gnome.desktop.input-sources",
-    "org.gnome.desktop.interface",
+    DESKTOP_INTERFACE,
     "org.gnome.desktop.peripherals.mouse",
     "org.gnome.desktop.privacy",
     "org.gnome.desktop.sound",
     "org.gnome.desktop.wm.preferences",
     "org.gnome.settings-daemon.plugins.xsettings",
 ];
-
-/// The schema of the interface's settings.
-const INTERFACE_SCHEMA: &str = "org.gnome.desktop.interface";
 
 /// The schema of accessibility's interface settings.
 const ACCESSIBILITY: &str = "org.gnome.desktop.a11y.interface";
@@ -274,15 +271,15 @@ fn appearance(
     // dark, 2 light.
     let scheme = schemas
         .iter()
-        .find(|schema| schema.id == INTERFACE_SCHEMA)
+        .find(|schema| schema.id == DESKTOP_INTERFACE)
         .and_then(|schema| schema.keys.get("color-scheme"))
-        .zip(setting(INTERFACE_SCHEMA, "color-scheme"))
+        .zip(setting(DESKTOP_INTERFACE, "color-scheme"))
         .and_then(|(key, scheme)| key.number(scheme));
     appearance.insert(
         "color-scheme".to_owned(),
         Value::Uint32(scheme.unwrap_or(0)),
     );
-    if let Some(accent) = setting(INTERFACE_SCHEMA, "accent-color") {
+    if let Some(accent) = setting(DESKTOP_INTERFACE, "accent-color") {
         let [red, green, blue] = Accent::of_word(accent).unwrap_or(Accent::DEFAULT).srgb();
         appearance.insert(
             "accent-color".to_owned(),

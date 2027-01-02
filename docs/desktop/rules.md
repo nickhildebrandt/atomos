@@ -1154,13 +1154,17 @@ an enum over the types, a typed field.
 *(extends §6 and §5d rule 32.)*
 
 *For apps on the library (decision 0393, point 11):* an app's settings
-live in the desktop's settings store (D-20261225-0931), read and written
-by the library (`atomos-application`) without GLib; what R8.1 to R8.4 ask
-of them stands -- the app's own keys, each described, written when the
-person changes it and opened without an abort -- in the store's terms,
-which the block that brings the store to apps writes here. A window's
-size and state is no setting there at all: the compositor keeps it
-(R23.13).
+are one typed file of the program's own, written whole and watched, no
+service (decisions 0398 and 0410, D-20261226-2224-2), each setting
+declared once beside the program's entry in `atomos-programs`, read and
+written by the library (`atomos-application`) without GLib: opened
+without the lock before the first frame, each setting a signal bound to
+its control by the one `Binding` (R4.3), a control's change written at
+once, another writer's change shown by the file's watch in what reads
+it alone. What R8.1 to R8.4 ask of them stands in these terms -- the
+app's own keys, each described, written when the person changes it and
+opened without an abort. A window's size and state is no setting there
+at all: the compositor keeps it (R23.13).
 
 - **R8.1** The schema id is the app id. Its path is the id with slashes:
   `/de/ts13/atomos/<App>/`. It declares `gettext-domain="atomos-<app>"`.
@@ -1199,6 +1203,24 @@ size and state is no setting there at all: the compositor keeps it
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §5d; M12.7 | in force | maintainability.testability | minor | test: differential |
+- **R8.5** A value the project or the machine's configuration set, which a
+  person could otherwise change -- a locked setting, a locked selection, a
+  value the machine's configuration declares -- shows the value, a lock
+  mark and its holder by the one phrase, "Set by" and the holder; its
+  control is insensitive and takes no change. The mark opens its note:
+  the holder, the setting's key, the file and line the lock was set at
+  where the image's settings file carries them, and the person's own
+  value kept under the lock -- dormant, in force again once the lock
+  goes -- or one outside the offer, with that reason. The value stays
+  shown, never hidden or replaced by the holder's line; no setting or
+  switch is added for it. A read-only fact and a value fixed by atomos
+  are no lock and stay as they are. Every app and every page of the
+  Settings draws it by this row, a setting through the library's
+  binding, never by a text of its own.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | [0410](../decisions/0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md) point 3; D-20261227-2253-14; M22.528 | in force; not met until M22.528 | interaction.appropriateness-recognisability | major | test: decision-table |
 
 ## 9. Translations
 

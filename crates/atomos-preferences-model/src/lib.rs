@@ -91,7 +91,7 @@ pub use definition::{
     Product, Project, Stays, TEXT_BOUND, Travels, Type, Unsound, is_word,
 };
 pub use evidence::Evidence;
-pub use resolution::{Resolved, Source, Unread, Unresolved, resolve};
+pub use resolution::{Dormant, Resolved, Source, Unread, Unresolved, resolve};
 pub use value::{
     Fields, ObjectName, Picture, Preference, Refusal, Setting, Typed, Value, Word, refusal,
 };

@@ -564,7 +564,7 @@ impl Preferences {
     /// force, where it is.
     fn say_not_in_force(&mut self, definition: &'static Definition) {
         if let Ok(Resolved {
-            unread: Some(unread),
+            dormant: Some(dormant),
             ..
         }) = self.resolved(definition, None)
         {
@@ -575,7 +575,7 @@ impl Preferences {
                     "{}: the person's value of {} is kept but not in force: {}",
                     self.identifier,
                     definition.name,
-                    match unread {
+                    match dormant.why {
                         atomos_preferences_model::Unread::UnderLock => "the setting is locked",
                         atomos_preferences_model::Unread::OutsideOffer =>
                             "the image does not offer it",
@@ -586,8 +586,10 @@ impl Preferences {
     }
 
     /// The value of `definition` in force, its source and what is kept
-    /// unread: the person's value for a person's setting, `selection` --
-    /// the machine's, which its one writer keeps -- for a machine's.
+    /// dormant, with why: the person's value for a person's setting,
+    /// `selection` -- the machine's, which its one writer keeps -- for a
+    /// machine's. Every reader of a dormant value takes it from here, and
+    /// none reads the person's file a second time.
     ///
     /// # Errors
     ///
@@ -910,8 +912,8 @@ mod tests {
     use atomos_journal::{Recorded, Sending};
     use atomos_preferences_model::image_file::{self, Entry, Holder, Image, Layer};
     use atomos_preferences_model::{
-        Applies, Bound, Constant, DecidedBy, Definition, Evidence, Kind, Machine, Person, Picture,
-        Preference, Product, Refused, Source, Travels, Unread, Value, Word,
+        Applies, Bound, Constant, DecidedBy, Definition, Dormant, Evidence, Kind, Machine, Person,
+        Picture, Preference, Product, Refused, Source, Travels, Unread, Value, Word,
     };
     use atomos_syscall_process::locked::Locked;
     use atomos_syscall_process::replacement::{Step, injected};
@@ -1888,8 +1890,14 @@ mod tests {
             .resolved(&DEFINITIONS[4], None)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
-            (resolved.value, resolved.unread),
-            (text("ch"), Some(Unread::OutsideOffer))
+            (resolved.value, resolved.dormant),
+            (
+                text("ch"),
+                Some(Dormant {
+                    value: text("fr"),
+                    why: Unread::OutsideOffer
+                })
+            )
         );
         let first = said(&journal);
         assert_eq!(

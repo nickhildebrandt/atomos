@@ -145,6 +145,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-application"
+version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-gettext",
+ "atomos-journal",
+ "atomos-monotonic",
+ "atomos-portal-interface",
+ "atomos-preferences",
+ "atomos-preferences-model",
+ "atomos-style",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-view",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [

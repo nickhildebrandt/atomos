@@ -1,0 +1,39 @@
+[package]
+name = "atomos-application"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The app layer of the user interface library: a program's preferences bound to its windows' controls, and the desktop's appearance followed from the Settings portal"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+atomos-dbus = { workspace = true }
+atomos-event-loop = { workspace = true }
+atomos-journal = { workspace = true }
+atomos-portal-interface = { workspace = true }
+atomos-preferences = { workspace = true }
+atomos-preferences-model = { workspace = true }
+# The window's one appearance value, which atomos-style defines and
+# resolves by.
+atomos-style = { workspace = true }
+atomos-view = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+atomos-error = { workspace = true }
+atomos-gettext = { workspace = true }
+atomos-monotonic = { workspace = true }
+atomos-syscall-process = { workspace = true }
+atomos-testkit = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

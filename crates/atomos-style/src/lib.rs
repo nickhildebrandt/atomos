@@ -10,12 +10,12 @@
 //! [`Length`], so a value comes from the look or not at all. A tone, and a
 //! [`Transition`] to its [`Timing`], is resolved where its fragment is
 //! recorded, by a [`Resolver`] in the window's [`Appearance`] (light or
-//! dark, and reduced motion), which records what of the appearance it
-//! read ([`Aspects`]); a change of the appearance re-resolves only what
-//! read the aspect that changed. There
-//! is no stylesheet, no parser of one, and no colour scheme of an app's
-//! own; the accent is the look's, libadwaita's default blue, fixed when
-//! atomos is built (D-20261223-0742).
+//! dark, reduced motion, the scroll bars and the pointer's size), which
+//! records what of the appearance it read ([`Aspects`]); a change of the
+//! appearance re-resolves only what read the aspect that changed. There is
+//! no stylesheet, no parser of one, and no colour scheme of an app's own;
+//! the accent is the look's, libadwaita's default blue, fixed when atomos
+//! is built (D-20261223-0742).
 //!
 //! Every value lies in one module, the look's, and equals libadwaita
 //! 1.7.6's, which a differential test holds against an extract of
@@ -62,7 +62,7 @@ mod transition;
 mod typography;
 mod variant;
 
-pub use appearance::{Appearance, Aspect, Aspects, Resolver, Scheme};
+pub use appearance::{Appearance, Aspect, Aspects, Resolver, Scheme, ScrollBars};
 pub use colour::{Colour, Share, Tone};
 pub use layer::{Layer, Opacity};
 pub use metric::{FocusRing, Length, Radius, Rounding, Shadow, ShadowLayer, Spacing};

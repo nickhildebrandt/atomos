@@ -6,12 +6,14 @@
 //! changed (the user interface library's design, U19).
 //!
 //! The appearance is the person's: light or dark, chosen centrally
-//! (D-20261224-1421-2), and reduced motion, as its key says (the
-//! rulebook's R20.10). No app chooses a scheme of its own (no per-app
-//! colour scheme: there is no API for one here), and the accent is the
-//! look's, fixed when atomos is built (D-20261223-0742): it is no part of
-//! the appearance. The appearance reaches an app through its application
-//! layer; this crate only defines it and resolves by it.
+//! (D-20261224-1421-2), reduced motion, as its key says (the rulebook's
+//! R20.10), scroll bars over the content or beside it, and the pointer's
+//! size -- GNOME's Accessibility settings for sight and the hand. No app
+//! chooses a scheme of its own (no per-app colour scheme: there is no API
+//! for one here), and the accent is the look's, fixed when atomos is built
+//! (D-20261223-0742): it is no part of the appearance. The appearance
+//! reaches an app through its application layer; this crate only defines
+//! it and resolves by it.
 
 use crate::colour::{Colour, Tone};
 use crate::look;
@@ -26,6 +28,17 @@ pub enum Scheme {
     Dark,
 }
 
+/// How scroll bars show: over the content while it scrolls, GNOME's
+/// default, or always, beside it -- taking room of its own, so a change
+/// lays the window out again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ScrollBars {
+    /// Over the content, shown while it scrolls.
+    Overlay,
+    /// Always shown, beside the content.
+    Always,
+}
+
 /// A part of the appearance a resolution may read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Aspect {
@@ -33,6 +46,10 @@ pub enum Aspect {
     Scheme,
     /// Reduced motion.
     Motion,
+    /// Scroll bars over the content or beside it.
+    ScrollBars,
+    /// The pointer's size.
+    Cursor,
 }
 
 impl Aspect {
@@ -41,6 +58,8 @@ impl Aspect {
         match self {
             Self::Scheme => 1,
             Self::Motion => 2,
+            Self::ScrollBars => 4,
+            Self::Cursor => 8,
         }
     }
 }
@@ -87,8 +106,8 @@ impl Aspects {
     }
 }
 
-/// The appearance a window is drawn in: the person's scheme and whether
-/// they asked for reduced motion.
+/// The appearance a window is drawn in: the person's scheme, whether they
+/// asked for reduced motion, how scroll bars show, and the pointer's size.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Appearance {
     /// Light or dark.
@@ -96,13 +115,20 @@ pub struct Appearance {
     /// Whether the person asked for reduced motion: a transition then
     /// lies at its end at once (R20.10).
     pub reduced_motion: bool,
+    /// How scroll bars show.
+    pub scroll_bars: ScrollBars,
+    /// The pointer's size over the window, in logical pixels.
+    pub cursor_size: u32,
 }
 
 impl Appearance {
-    /// libadwaita's default: the light scheme, with motion.
+    /// GNOME's and libadwaita's default: the light scheme, with motion,
+    /// scroll bars over the content, a pointer of 24 logical pixels.
     pub const DEFAULT: Self = Self {
         scheme: Scheme::Light,
         reduced_motion: false,
+        scroll_bars: ScrollBars::Overlay,
+        cursor_size: 24,
     };
 
     /// What changed from this appearance to `other`: the aspects whose
@@ -115,6 +141,12 @@ impl Appearance {
         }
         if self.reduced_motion != other.reduced_motion {
             changed = changed.with(Aspects::of(Aspect::Motion));
+        }
+        if self.scroll_bars != other.scroll_bars {
+            changed = changed.with(Aspects::of(Aspect::ScrollBars));
+        }
+        if self.cursor_size != other.cursor_size {
+            changed = changed.with(Aspects::of(Aspect::Cursor));
         }
         changed
     }
@@ -162,6 +194,18 @@ impl Resolver {
         look::transition(transition, self.appearance.reduced_motion)
     }
 
+    /// How scroll bars show, recording that it read them.
+    pub fn scroll_bars(&mut self) -> ScrollBars {
+        self.read = self.read.with(Aspects::of(Aspect::ScrollBars));
+        self.appearance.scroll_bars
+    }
+
+    /// The pointer's size, recording that it read it.
+    pub fn cursor_size(&mut self) -> u32 {
+        self.read = self.read.with(Aspects::of(Aspect::Cursor));
+        self.appearance.cursor_size
+    }
+
     /// What of the appearance the resolutions so far read.
     #[must_use]
     pub const fn read(&self) -> Aspects {
@@ -176,14 +220,17 @@ mod tests {
     use atomos_palette::Accent;
     use proptest::prelude::*;
 
-    use super::{Appearance, Aspect, Aspects, Resolver, Scheme};
+    use super::{Appearance, Aspect, Aspects, Resolver, Scheme, ScrollBars};
     use crate::{Colour, Timing, Tone, Transition};
 
-    /// What a fragment may resolve: a tone or a transition.
+    /// What a fragment may resolve: a tone, a transition, the scroll bars
+    /// or the pointer's size.
     #[derive(Debug, Clone, Copy)]
     enum Token {
         Tone(Tone),
         Transition(Transition),
+        ScrollBars,
+        Cursor,
     }
 
     /// What a token resolves to.
@@ -191,6 +238,8 @@ mod tests {
     enum Resolved {
         Colour(Colour),
         Timing(Timing),
+        ScrollBars(ScrollBars),
+        Size(u32),
     }
 
     /// `token` resolved by `resolver`.
@@ -198,6 +247,8 @@ mod tests {
         match token {
             Token::Tone(tone) => Resolved::Colour(resolver.tone(tone)),
             Token::Transition(transition) => Resolved::Timing(resolver.transition(transition)),
+            Token::ScrollBars => Resolved::ScrollBars(resolver.scroll_bars()),
+            Token::Cursor => Resolved::Size(resolver.cursor_size()),
         }
     }
 
@@ -265,10 +316,18 @@ mod tests {
     }
 
     fn appearances() -> impl Strategy<Value = Appearance> {
-        (any::<bool>(), any::<bool>()).prop_map(|(dark, reduced_motion)| Appearance {
-            scheme: if dark { Scheme::Dark } else { Scheme::Light },
-            reduced_motion,
-        })
+        (any::<bool>(), any::<bool>(), any::<bool>(), 24_u32..26).prop_map(
+            |(dark, reduced_motion, always, cursor_size)| Appearance {
+                scheme: if dark { Scheme::Dark } else { Scheme::Light },
+                reduced_motion,
+                scroll_bars: if always {
+                    ScrollBars::Always
+                } else {
+                    ScrollBars::Overlay
+                },
+                cursor_size,
+            },
+        )
     }
 
     /// A reader: what a recorded fragment resolved, any few tones and
@@ -276,6 +335,7 @@ mod tests {
     fn readers() -> impl Strategy<Value = Vec<Vec<Token>>> {
         let mut tokens: Vec<Token> = tones().into_iter().map(Token::Tone).collect();
         tokens.extend([Transition::Fade, Transition::Move].map(Token::Transition));
+        tokens.extend([Token::ScrollBars, Token::Cursor]);
         proptest::collection::vec(
             proptest::collection::vec(proptest::sample::select(tokens), 0..6),
             0..24,
@@ -297,6 +357,15 @@ mod tests {
         let both = Appearance {
             scheme: Scheme::Dark,
             reduced_motion: true,
+            ..Appearance::DEFAULT
+        };
+        let always = Appearance {
+            scroll_bars: ScrollBars::Always,
+            ..Appearance::DEFAULT
+        };
+        let larger = Appearance {
+            cursor_size: 48,
+            ..Appearance::DEFAULT
         };
         assert_eq!(Appearance::default(), Appearance::DEFAULT);
         assert!(Appearance::DEFAULT.changed(Appearance::DEFAULT).is_empty());
@@ -308,6 +377,15 @@ mod tests {
             Appearance::DEFAULT.changed(reduced),
             Aspects::of(Aspect::Motion)
         );
+        assert_eq!(
+            Appearance::DEFAULT.changed(always),
+            Aspects::of(Aspect::ScrollBars)
+        );
+        assert_eq!(
+            Appearance::DEFAULT.changed(larger),
+            Aspects::of(Aspect::Cursor)
+        );
+        assert!(!Aspects::of(Aspect::ScrollBars).meets(Aspects::of(Aspect::Cursor)));
         let changed = Appearance::DEFAULT.changed(both);
         assert!(changed.contains(Aspect::Scheme) && changed.contains(Aspect::Motion));
         assert!(!Aspects::of(Aspect::Scheme).meets(Aspects::of(Aspect::Motion)));
@@ -326,6 +404,7 @@ mod tests {
             let mut dark = Resolver::new(Appearance {
                 scheme: Scheme::Dark,
                 reduced_motion: true,
+                ..Appearance::DEFAULT
             });
             let differ = light.tone(tone) != dark.tone(tone);
             assert_eq!(tone.reads().contains(Aspect::Scheme), differ, "{tone:?}");
@@ -344,9 +423,10 @@ mod tests {
 
         /// Verifies: M22.505, R20.10. Technique: property. Oracle:
         /// relation (a change of the appearance -- the scheme, reduced
-        /// motion or both -- marks a reader exactly where one of the
-        /// colours or timings it resolved is another in the new
-        /// appearance: every reader whose values changed, and only those).
+        /// motion, the scroll bars, the pointer's size, or several -- marks
+        /// a reader exactly where one of the colours, timings, scroll bars
+        /// or sizes it resolved is another in the new appearance: every
+        /// reader whose values changed, and only those).
         #[test]
         fn a_change_of_the_appearance_marks_only_the_readers_of_what_changed(
             readers in readers(),

@@ -300,6 +300,76 @@ impl<S: 'static> Tasked<S> {
     }
 }
 
+/// What a callback of another of the loop's sources -- a bus's answer or
+/// signal, a watched file, another window's loop -- changes the window's
+/// state through: each change run as a handler in the turn's input, in the
+/// order asked, as a task's change is ([`Tasked::update`]); asked while the
+/// loop does not turn, the loop's wait woken for it. Made by
+/// [`MainLoop::updater`](super::MainLoop::updater), it holds the loop
+/// weakly: a change asked once the window's loop is gone runs nothing, and
+/// says so.
+///
+/// ```
+/// use std::sync::Arc;
+/// use std::time::Duration;
+///
+/// use atomos_monotonic::Moved;
+/// use atomos_view::Runtime;
+/// use atomos_view::time::MainLoop;
+///
+/// let runtime = Runtime::new(|_| String::new());
+/// let mut main_loop = MainLoop::new(runtime, Arc::new(Moved::new()))?;
+/// let updater = main_loop.updater();
+/// // A bus's signal heard on the loop's thread.
+/// assert!(updater.update(|said| said.push_str("dark")));
+/// main_loop.turn(Some(Duration::ZERO))?;
+/// assert_eq!(main_loop.runtime().state(), "dark");
+/// # Ok::<(), atomos_view::time::Error>(())
+/// ```
+pub struct Updater<S: 'static> {
+    core: Weak<Core<S>>,
+}
+
+impl<S: 'static> Updater<S> {
+    /// The updater of the loop that `core` is.
+    pub(crate) fn new(core: &Rc<Core<S>>) -> Self {
+        Self {
+            core: Rc::downgrade(core),
+        }
+    }
+
+    /// Runs `change` as a handler of the state in the loop's next turn's
+    /// input -- this turn's, where a source's callback asks it while the
+    /// loop waits --; asked while the loop does not turn, the loop's next
+    /// wait woken for it. Says whether the loop is still there to run it.
+    pub fn update(&self, change: impl FnOnce(&mut WriteContext<'_, S>) + 'static) -> bool {
+        self.core.upgrade().is_some_and(|core| {
+            core.updates.borrow_mut().push_back(Box::new(change));
+            if !core.turning.get() {
+                core.ping.ping();
+            }
+            true
+        })
+    }
+}
+
+impl<S: 'static> Clone for Updater<S> {
+    fn clone(&self) -> Self {
+        Self {
+            core: Weak::clone(&self.core),
+        }
+    }
+}
+
+impl<S: 'static> fmt::Debug for Updater<S> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Updater")
+            .field("loop", &(self.core.strong_count() > 0))
+            .finish()
+    }
+}
+
 /// A sleep's state, which its timer's callback sets.
 #[derive(Debug, Default)]
 struct Sleeping {

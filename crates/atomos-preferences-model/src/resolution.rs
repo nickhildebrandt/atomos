@@ -13,9 +13,12 @@
 //! - a setting fixed by atomos: its standard.
 //!
 //! A person's value or a machine's selection under a lock, or outside the
-//! offer, is kept by its owner, unread, and the resolution says so
-//! ([`Unread`]): nothing is rewritten (CONTRIBUTING §11e), and it is in
-//! force again once the lock goes or the offer holds it.
+//! offer, is kept by its owner, unread -- dormant --, and the resolution
+//! gives it with the reason ([`Dormant`], [`Unread`]), so that every reader
+//! says it from the one resolution and none reads the person's file a
+//! second time: nothing is rewritten (CONTRIBUTING §11e), and it is in
+//! force again once the lock goes or the offer holds it (decision 0410
+//! point 3, "kept unread and said").
 
 use std::fmt;
 
@@ -69,6 +72,24 @@ pub enum Unread {
     OutsideOffer,
 }
 
+/// A person's value or a machine's selection that is kept and not in
+/// force: dormant, with the reason.
+///
+/// ```
+/// use atomos_preferences_model::{Dormant, Unread, Value};
+///
+/// // Anna chose the 12-hour clock; her organisation locks 24 hours.
+/// let kept = Dormant { value: Value::Text("12h".into()), why: Unread::UnderLock };
+/// assert_eq!(kept.why, Unread::UnderLock);
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+pub struct Dormant {
+    /// The value kept, in force again once its reason goes.
+    pub value: Value,
+    /// Why it is not in force.
+    pub why: Unread,
+}
+
 /// A setting's value, where it comes from, and what of the person's or
 /// the machine's own is kept unread.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,9 +98,9 @@ pub struct Resolved {
     pub value: Value,
     /// Where it comes from.
     pub source: Source,
-    /// Why the person's value or the machine's selection is not read,
-    /// where there is one that is not.
-    pub unread: Option<Unread>,
+    /// The person's value or the machine's selection kept and not read,
+    /// with why, where there is one that is not read.
+    pub dormant: Option<Dormant>,
 }
 
 /// Why a setting has no value: a machine's setting the image gives
@@ -110,7 +131,7 @@ pub fn resolve(
     let resolved = |value: &Value, source| Resolved {
         value: value.clone(),
         source,
-        unread: None,
+        dormant: None,
     };
     let initial =
         |constant| Value::of(constant).map(|value| resolved(&value, Source::InitialValue));
@@ -134,7 +155,7 @@ pub fn resolve(
             if let Some(chosen) = &mut chosen
                 && chosen.source == Source::InitialValue
             {
-                chosen.unread = own.map(|_| Unread::OutsideOffer);
+                chosen.dormant = dormant(own, Unread::OutsideOffer);
             }
             chosen.ok_or(Unresolved)
         }
@@ -157,24 +178,34 @@ pub fn resolve(
                 (_, Some([only])) => Ok(Resolved {
                     value: only.clone(),
                     source: Source::OnlyOffered,
-                    unread: own.filter(|own| *own != only).map(|_| Unread::OutsideOffer),
+                    dormant: dormant(own.filter(|own| *own != only), Unread::OutsideOffer),
                 }),
                 (_, Some([])) => Err(Unresolved),
             };
             if let Ok(chosen) = &mut chosen
-                && chosen.unread.is_none()
-                && own.is_some()
+                && chosen.dormant.is_none()
                 && within.is_none()
             {
-                chosen.unread = Some(if matches!(chosen.source, Source::Locked(_)) {
-                    Unread::UnderLock
-                } else {
-                    Unread::OutsideOffer
-                });
+                chosen.dormant = dormant(
+                    own,
+                    if matches!(chosen.source, Source::Locked(_)) {
+                        Unread::UnderLock
+                    } else {
+                        Unread::OutsideOffer
+                    },
+                );
             }
             chosen
         }
     }
+}
+
+/// `own` kept dormant for `why`, where there is one.
+fn dormant(own: Option<&Value>, why: Unread) -> Option<Dormant> {
+    own.map(|own| Dormant {
+        value: own.clone(),
+        why,
+    })
 }
 
 /// Whether `value` is written as the name of a zone of the time zone
@@ -211,7 +242,7 @@ fn layered(
         return Some(Resolved {
             value: value.clone(),
             source: Source::Locked(holder.clone()),
-            unread: own.map(|_| Unread::UnderLock),
+            dormant: dormant(own, Unread::UnderLock),
         });
     }
     if let Some(own) = own
@@ -220,14 +251,14 @@ fn layered(
         return Some(Resolved {
             value: own.clone(),
             source,
-            unread: None,
+            dormant: None,
         });
     }
     match layer {
         Some(Layer::Preset(value)) => Some(Resolved {
             value: value.clone(),
             source: Source::Preset,
-            unread: own.map(|_| Unread::OutsideOffer),
+            dormant: dormant(own, Unread::OutsideOffer),
         }),
         _ => None,
     }
@@ -238,7 +269,7 @@ mod tests {
     use proptest::prelude::{Strategy, any, proptest};
     use proptest::{option, sample::select};
 
-    use super::{Resolved, Source, Unread, Unresolved, resolve};
+    use super::{Dormant, Resolved, Source, Unread, Unresolved, resolve};
     use crate::Value;
     use crate::image_file::{Entry, Fault, Holder, Image, Layer};
     use crate::tests::{DEFINITIONS, definition};
@@ -262,18 +293,35 @@ mod tests {
         Value::Text(text.to_owned())
     }
 
-    /// `value` from `source`, with `unread`.
-    fn resolved(value: Value, source: Source, unread: Option<Unread>) -> Resolved {
+    /// What a row expects: the value in force, its source, and why the
+    /// own value is kept unread, where it is.
+    type Expected = (Value, Source, Option<Unread>);
+
+    /// `value` from `source`, the own value kept unread for `unread`.
+    fn resolved(value: Value, source: Source, unread: Option<Unread>) -> Expected {
+        (value, source, unread)
+    }
+
+    /// The resolution `expected` says, `own` dormant where it names why.
+    fn with_own((value, source, unread): Expected, own: Option<&Value>) -> Resolved {
         Resolved {
             value,
             source,
-            unread,
+            dormant: own
+                .cloned()
+                .zip(unread)
+                .map(|(value, why)| Dormant { value, why }),
         }
+    }
+
+    /// `value` from `source`, nothing kept unread.
+    fn in_force(value: Value, source: Source) -> Resolved {
+        with_own((value, source, None), None)
     }
 
     /// A row of the machine's decision table: lock, bound, selection and
     /// what resolves.
-    type Row = (bool, &'static str, Option<&'static str>, Resolved);
+    type Row = (bool, &'static str, Option<&'static str>, Expected);
 
     /// The machine's decision table where the image offers its values.
     fn offered_table(locked: &Source) -> Vec<Row> {
@@ -415,7 +463,7 @@ mod tests {
             let selection = selection.map(text);
             assert_eq!(
                 resolve(definition, &image, selection.as_ref()),
-                Ok(expected),
+                Ok(with_own(expected, selection.as_ref())),
                 "{lock} {bound} {selection:?}"
             );
         }
@@ -428,7 +476,7 @@ mod tests {
         );
         assert_eq!(
             resolve(zone, &none, Some(&text("UTC"))),
-            Ok(resolved(text("UTC"), Source::Selection, None))
+            Ok(in_force(text("UTC"), Source::Selection))
         );
     }
 
@@ -442,15 +490,14 @@ mod tests {
         let own = Value::Boolean(false);
         assert_eq!(
             resolve(definition("strict_ciphers"), &none, Some(&own)),
-            Ok(resolved(Value::Boolean(true), Source::Standard, None))
+            Ok(in_force(Value::Boolean(true), Source::Standard))
         );
         let channel = definition("channel");
         assert_eq!(
             resolve(channel, &none, None),
-            Ok(resolved(
+            Ok(in_force(
                 Value::Choice("stable".into()),
-                Source::InitialValue,
-                None
+                Source::InitialValue
             ))
         );
         let testing = Entry {
@@ -459,11 +506,7 @@ mod tests {
         };
         assert_eq!(
             resolve(channel, &image_of("channel", testing), None),
-            Ok(resolved(
-                Value::Choice("testing".into()),
-                Source::Project,
-                None
-            ))
+            Ok(in_force(Value::Choice("testing".into()), Source::Project))
         );
     }
 
@@ -478,15 +521,18 @@ mod tests {
         let layout = definition("layout");
         assert_eq!(
             resolve(layout, &none, Some(&text("de"))),
-            Ok(resolved(
-                text("us"),
-                Source::InitialValue,
-                Some(Unread::OutsideOffer)
-            ))
+            Ok(Resolved {
+                value: text("us"),
+                source: Source::InitialValue,
+                dormant: Some(Dormant {
+                    value: text("de"),
+                    why: Unread::OutsideOffer
+                }),
+            })
         );
         assert_eq!(
             resolve(layout, &none, None),
-            Ok(resolved(text("us"), Source::InitialValue, None))
+            Ok(in_force(text("us"), Source::InitialValue))
         );
     }
 
@@ -508,16 +554,80 @@ mod tests {
         let long = text(&"a".repeat(200));
         assert_eq!(
             resolve(zone, &image, Some(&long)),
-            Ok(resolved(
-                text("UTC"),
-                Source::Preset,
-                Some(Unread::OutsideOffer)
+            Ok(with_own(
+                resolved(text("UTC"), Source::Preset, Some(Unread::OutsideOffer)),
+                Some(&long)
             ))
         );
         let at_length = text(&"a".repeat(64));
         assert_eq!(
             resolve(zone, &image, Some(&at_length)),
-            Ok(resolved(at_length.clone(), Source::Selection, None))
+            Ok(in_force(at_length.clone(), Source::Selection))
+        );
+    }
+
+    /// A person's value under a lock is returned dormant, with the lock's
+    /// reason, and outside the offer with the offer's; none is dormant
+    /// where she set none; and with the lock gone her value is in force
+    /// again -- Anna's 12-hour clock under her organisation's 24 hours
+    /// (decisions-r103 R103-1).
+    ///
+    /// Verifies: REQ-PREFERENCES-9. Technique: decision table, own value {none, set} x layer {locked, preset, none} x offer {holds it, leaves it out}. Oracle: decision 0410 point 3, "kept unread and said".
+    #[test]
+    fn a_person_s_value_under_a_lock_or_outside_the_offer_is_dormant() {
+        let accent = definition("accent");
+        let own = Value::Choice("teal".into());
+        let locked = |value: &str| Entry {
+            layer: Some(Layer::Locked(Value::Choice(value.into()))),
+            offer: None,
+        };
+        let under_lock = image_of("accent", locked("green"));
+        assert_eq!(
+            resolve(accent, &under_lock, Some(&own)),
+            Ok(Resolved {
+                value: Value::Choice("green".into()),
+                source: Source::Locked(holder()),
+                dormant: Some(Dormant {
+                    value: own.clone(),
+                    why: Unread::UnderLock,
+                }),
+            })
+        );
+        assert_eq!(
+            resolve(accent, &under_lock, None),
+            Ok(in_force(
+                Value::Choice("green".into()),
+                Source::Locked(holder())
+            ))
+        );
+        let preset = Entry {
+            layer: Some(Layer::Preset(Value::Choice("green".into()))),
+            offer: None,
+        };
+        assert_eq!(
+            resolve(accent, &image_of("accent", preset), Some(&own)),
+            Ok(in_force(own.clone(), Source::Person))
+        );
+        let layout = definition("layout");
+        let narrow = Entry {
+            layer: Some(Layer::Preset(text("ch"))),
+            offer: Some(vec![text("ch")]),
+        };
+        assert_eq!(
+            resolve(layout, &image_of("layout", narrow), Some(&text("de"))),
+            Ok(Resolved {
+                value: text("ch"),
+                source: Source::Preset,
+                dormant: Some(Dormant {
+                    value: text("de"),
+                    why: Unread::OutsideOffer,
+                }),
+            })
+        );
+        let none = Image::none(&DEFINITIONS);
+        assert_eq!(
+            resolve(accent, &none, Some(&own)),
+            Ok(in_force(own, Source::Person))
         );
     }
 
@@ -561,7 +671,7 @@ mod tests {
         own: Option<&Value>,
         preset: Option<&Value>,
         offer: Option<&[Value]>,
-    ) -> (Value, Source, Option<Unread>) {
+    ) -> Expected {
         let holder = holder();
         if let Some(lock) = lock {
             return (
@@ -641,9 +751,9 @@ mod tests {
             };
             let resolved = resolve(definition("layout"), &image, own.as_ref())
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            let (value, source, unread) =
+            let expected =
                 person_oracle(lock, own.as_ref(), preset, Some(offer.as_deref().unwrap_or(&[])));
-            assert_eq!(resolved, Resolved { value, source, unread });
+            assert_eq!(resolved, with_own(expected, own.as_ref()));
         }
 
         /// No person's value is lost to a narrowed offer: kept unread
@@ -657,13 +767,16 @@ mod tests {
             let narrow = Entry { layer: preset.clone(), offer: Some(vec![narrowed.clone()]) };
             let outside = resolve(layout, &image_of("layout", narrow), Some(&own))
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            assert_eq!(outside.unread.is_some(), own != narrowed);
+            assert_eq!(
+                outside.dormant,
+                (own != narrowed).then(|| Dormant { value: own.clone(), why: Unread::OutsideOffer })
+            );
             let mut offer = vec![narrowed, own.clone()];
             offer.dedup();
             let widened = Entry { layer: preset, offer: Some(offer) };
             let again = resolve(layout, &image_of("layout", widened), Some(&own))
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            assert_eq!((again.value, again.source, again.unread), (own, Source::Person, None));
+            assert_eq!(again, in_force(own, Source::Person));
         }
     }
 }
