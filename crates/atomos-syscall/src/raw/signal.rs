@@ -73,6 +73,35 @@ pub(crate) fn signalfd_read(signalfd: BorrowedFd<'_>) -> Result<libc::signalfd_s
     Ok(information)
 }
 
+/// How many signals [`interrupt_with`]'s handler has taken.
+#[cfg(test)]
+pub(crate) static INTERRUPTIONS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// `sigaction(2)` for the crate's tests: `signal` caught by a handler that
+/// counts it in [`INTERRUPTIONS`], a call it interrupts ended with `EINTR`
+/// and never restarted (no `SA_RESTART`) -- as a foreign library's handler
+/// may leave a call of atomos's, where atomos's own handler restarts it.
+#[cfg(test)]
+pub(crate) fn interrupt_with(signal: i32) -> Result<(), Errno> {
+    /// The handler: an atomic count, which a handler may make.
+    extern "C" fn counted(_: libc::c_int) {
+        INTERRUPTIONS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    let action = libc::sigaction {
+        sa_sigaction: counted as extern "C" fn(libc::c_int) as libc::sighandler_t,
+        sa_mask: sigset(std::iter::empty())?,
+        sa_flags: 0,
+        sa_restorer: None,
+    };
+    // SAFETY: SC-4 -- the action ours and borrowed for the call, the old
+    // one not asked for, a null pointer the call takes; the handler is a
+    // plain `extern "C" fn` that only adds to an atomic, which is
+    // async-signal-safe. A number that is no signal, or one that cannot be
+    // caught, fails with EINVAL and changes nothing.
+    checked(unsafe { libc::sigaction(signal, &raw const action, std::ptr::null_mut()) }).map(drop)
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
