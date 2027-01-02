@@ -275,10 +275,10 @@ where
         }
         let counts = &state.security_context_state().counts;
         let Some(of_client) = counts.by_client.take(&client.id()) else {
-            return refuse(data_init, id, &counts.by_client, Ending::NoMemory);
+            return refuse(data_init, id, counts.by_client.bound(), Ending::NoMemory);
         };
         let Some(of_all) = counts.total.take(&()) else {
-            return refuse(data_init, id, &counts.total, Ending::NoMemory);
+            return refuse(data_init, id, counts.total.bound(), Ending::NoMemory);
         };
         data_init
             .init(

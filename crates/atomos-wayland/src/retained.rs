@@ -211,7 +211,18 @@ impl<T: Footprint> Footprint for Arc<T> {
 /// A value a client sized, kept with its [`Charge`]: counted against its
 /// client's [`quota::RETAINED_BYTES`] while it is kept, counted again as
 /// it changes, and given back as it goes. Made by `Retained::keep` alone,
-/// so that nothing a client sizes is kept uncounted.
+/// so that nothing a client sizes is kept uncounted, and let go of
+/// uncounted by `Kept::release` within this crate alone, where a store of a
+/// bounded count takes it; outside it, a value kept leaves its charge
+/// never:
+///
+/// ```compile_fail,E0624
+/// use atomos_wayland::retained::Kept;
+///
+/// fn uncounted(kept: Kept<String>) -> String {
+///     kept.release()
+/// }
+/// ```
 #[derive(Debug)]
 pub struct Kept<T> {
     value: T,
@@ -223,7 +234,7 @@ impl<T> Kept<T> {
     /// of its own, which no client multiplies
     /// ([`quota::ACTIVATION_TOKENS_PER_PROCESS`]).
     #[must_use]
-    pub fn release(self) -> T {
+    pub(crate) fn release(self) -> T {
         self.value
     }
 }

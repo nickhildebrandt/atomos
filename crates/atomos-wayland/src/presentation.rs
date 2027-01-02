@@ -38,9 +38,9 @@ use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
 
-use crate::compositor::{NO_MEMORY, with_inner};
+use crate::compositor::with_inner;
 use crate::output::Output;
-use crate::quota;
+use crate::quota::{self, Bound, Ending, refuse};
 
 /// The version of `wp_presentation` served: 2, whose variable refresh may
 /// be reported as a rate.
@@ -242,6 +242,12 @@ where
     }
 }
 
+/// The feedback objects a surface may hold not yet applied.
+const FEEDBACK: Bound = Bound::new(
+    quota::PRESENTATION_FEEDBACK,
+    "presentation feedbacks of one surface not yet applied",
+);
+
 /// `wp_presentation.feedback`: a feedback object added to `surface`'s
 /// next commit, within [`quota::PRESENTATION_FEEDBACK`] together with what
 /// its cache holds; refused, the client ended as out of memory, past it.
@@ -260,15 +266,8 @@ where
                 .as_ref()
                 .map_or(0, |cached| cached.state.presentation_feedback.len())
     });
-    if held.is_some_and(|held| held >= quota::PRESENTATION_FEEDBACK) {
-        return data_init.refuse_on_display(
-            callback,
-            NO_MEMORY,
-            format!(
-                "a surface may hold {} presentation feedbacks not yet applied",
-                quota::PRESENTATION_FEEDBACK
-            ),
-        );
+    if held.is_some_and(|held| !FEEDBACK.admits(held)) {
+        return refuse(data_init, callback, FEEDBACK, Ending::NoMemory);
     }
     let (feedback, taken) = data_init.init(callback, ());
     with_inner(surface, |inner| {

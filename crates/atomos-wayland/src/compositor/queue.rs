@@ -65,11 +65,15 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{Client, DisplayHandle};
 
 use super::readiness::{self, Fence};
-use super::{
-    Committed, CompositorHandler, Layer, Unready, children, exhausted, is_alive, parent, with_inner,
-};
-use crate::quota;
+use super::{Committed, CompositorHandler, Layer, Unready, children, is_alive, parent, with_inner};
+use crate::quota::{self, Bound};
 use crate::retained::RetainedHandler;
+
+/// The content updates one surface may hold waiting.
+const UPDATES: Bound = Bound::new(
+    quota::CONTENT_UPDATES,
+    "content updates of one surface waiting for their constraints",
+);
 
 /// What a commit adds to its content update beside the surface's state:
 /// when it may apply, and the barrier it sets once applied. None of it is
@@ -240,26 +244,17 @@ impl Update {
 /// ([`CompositorHandler::paced`]). A surface whose queue is full ends its
 /// client, `client`, which committed it. The subsurfaces whose cached
 /// commits the update claimed.
-pub(crate) fn enqueue<D: CompositorHandler>(
+pub(crate) fn enqueue<D: CompositorHandler + RetainedHandler>(
     surface: &WlSurface,
     client: &Client,
     committed: Committed,
     handle: &DisplayHandle,
     state: &mut D,
 ) -> Vec<WlSurface> {
-    let full = with_inner(surface, |inner| {
-        inner.queue.waiting.len() >= quota::CONTENT_UPDATES
-    })
-    .unwrap_or(true);
+    let full =
+        with_inner(surface, |inner| !UPDATES.admits(inner.queue.waiting.len())).unwrap_or(true);
     if full {
-        exhausted(
-            client,
-            handle,
-            &format!(
-                "a surface may hold {} content updates waiting for their constraints",
-                quota::CONTENT_UPDATES
-            ),
-        );
+        quota::end(client, handle, UPDATES);
         return Vec::new();
     }
     let update = claim(surface, committed, next_order());
@@ -339,9 +334,12 @@ fn claim(surface: &WlSurface, committed: Committed, order: u64) -> Update {
 /// after `reference`. Each surface applied is handed to `state`, a parent
 /// first; the subsurfaces an applied update claimed are released in turn,
 /// their own updates no longer behind it, and so are the ancestors whose
-/// updates claimed the surface, which may have waited for it. Answers what
-/// still waits of `surface`.
-pub fn release<D: CompositorHandler>(
+/// updates claimed the surface, which may have waited for it. What each
+/// surface an update applied holds is counted again, its own first and then
+/// what it claimed of its subsurfaces, now theirs, so that no byte is
+/// counted twice or not at all ([`crate::retained`]). Answers what still
+/// waits of `surface`.
+pub fn release<D: CompositorHandler + RetainedHandler>(
     surface: &WlSurface,
     reference: Duration,
     state: &mut D,
@@ -349,7 +347,12 @@ pub fn release<D: CompositorHandler>(
     let mut work = vec![surface.clone()];
     while let Some(next) = work.pop() {
         while let Some(update) = ready(&next, reference, state) {
-            work.extend(apply_update(&next, update, state));
+            let released = apply_update(&next, update, state);
+            super::surface::recount_own(state, &next);
+            for child in &released {
+                super::surface::recount_own(state, child);
+            }
+            work.extend(released);
             work.extend(holders(&next));
         }
     }

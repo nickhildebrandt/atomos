@@ -80,7 +80,7 @@ use atomos_wayland_server::{
 use atomos_wayland_server::{ClientId, Ticket};
 
 use crate::locking::locked;
-use crate::quota::{self, Count, Counted, Ending, refuse};
+use crate::quota::{self, Bound, Count, Counted, Ending, refuse};
 use crate::selection::Selections;
 use crate::serial::{Serial, SerialCounter};
 use pointer::frame as pointer_frame;
@@ -361,13 +361,10 @@ fn of_client<'a, R: Resource>(
 /// A ticket of the seat's objects for `client`, where it holds fewer than
 /// [`quota::SEAT_OBJECTS`] of them -- seats, keyboards, pointers, their
 /// gesture objects and their relative pointers, and touches together --;
-/// none, and the seat's count to refuse by, where it holds that many.
-fn ticket(seat: &Mutex<Inner>, client: &ClientId) -> Result<Ticket, Count> {
+/// none, and the bound to refuse by, where it holds that many.
+fn ticket(seat: &Mutex<Inner>, client: &ClientId) -> Result<Ticket, Bound> {
     let inner = locked(seat);
-    inner
-        .objects
-        .take(client)
-        .ok_or_else(|| inner.objects.clone())
+    inner.objects.take(client).ok_or(inner.objects.bound())
 }
 
 impl<D> GlobalDispatch<WlSeat, SeatData, D> for SeatState
@@ -387,7 +384,7 @@ where
     ) -> Taken {
         let ticket = match ticket(&global_data.inner, &client.id()) {
             Ok(ticket) => ticket,
-            Err(count) => return refuse(data_init, resource, &count, Ending::NoMemory),
+            Err(bound) => return refuse(data_init, resource, bound, Ending::NoMemory),
         };
         let (seat, taken) = data_init.init(
             resource,
@@ -452,7 +449,7 @@ where
             wl_seat::Making::GetKeyboard { id } => {
                 let ticket = match ticket(&data.inner, &client.id()) {
                     Ok(ticket) => ticket,
-                    Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                    Err(bound) => return refuse(data_init, id, bound, Ending::NoMemory),
                 };
                 let (keyboard, taken) = data_init.init(
                     id,
@@ -471,7 +468,7 @@ where
             wl_seat::Making::GetPointer { id } => {
                 let ticket = match ticket(&data.inner, &client.id()) {
                     Ok(ticket) => ticket,
-                    Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                    Err(bound) => return refuse(data_init, id, bound, Ending::NoMemory),
                 };
                 let (pointer, taken) = data_init.init(
                     id,
@@ -491,7 +488,7 @@ where
                 let ticket = if ever {
                     match ticket(&data.inner, &client.id()) {
                         Ok(ticket) => Some(ticket),
-                        Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                        Err(bound) => return refuse(data_init, id, bound, Ending::NoMemory),
                     }
                 } else {
                     None

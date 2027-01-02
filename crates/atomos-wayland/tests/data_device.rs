@@ -692,7 +692,7 @@ fn a_source_offering_past_the_bound_ends_the_client_with_no_memory() {
     source.offer("application/x-one-more".to_owned());
     assert_eq!(
         world.assert_refused("wl_display", NO_MEMORY),
-        "a data source may offer 64 mime types"
+        "at most 64 mime types of one data source"
     );
 }
 
