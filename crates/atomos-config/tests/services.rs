@@ -1224,9 +1224,8 @@ fn holds_game(speaks: &str, acknowledged_for: &str) -> bool {
     match atomos_config::warnings::acknowledged("game.atomos.yaml", &config.clone().into()) {
         Ok(()) => false,
         Err(atomos_config::error::Error::Unacknowledged(unacknowledged)) => unacknowledged
-            .findings
-            .iter()
-            .any(|stopped| stopped.warning.id() == "reached-from-the-internet"),
+            .stops()
+            .any(|(_, stop)| stop.warning.id() == "reached-from-the-internet"),
         Err(other) => panic!("{}", atomos_error::said(&other)),
     }
 }

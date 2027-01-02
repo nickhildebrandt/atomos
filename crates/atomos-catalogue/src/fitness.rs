@@ -82,7 +82,7 @@ pub static PROCESSOR_VULNERABLE: Entry = Entry {
                  microcode the mitigation needs; or use another machine. Where neither is possible, \
                  acknowledge it with why this machine is right anyway. The acknowledgement is the \
                  machine's configuration's:\n\n```yaml\nacknowledge:\n  - warning: \
-                 processor-vulnerable\n    because: <why this machine is right \
+                 processor-vulnerable\n    because: <why it is right \
                  anyway>\n```\n\n`atomos install` writes nothing until the warning is \
                  acknowledged. The build's record carries the acknowledgement, so `atomos doctor` \
                  says it as the installer does.",
@@ -181,7 +181,7 @@ pub static MEMORY_READABLE_AFTER_RESET: Entry = Entry {
                  -- and run `atomos doctor --image` again. Where the firmware offers no such \
                  setting, acknowledge it with why this machine is right anyway. The \
                  acknowledgement is the machine's configuration's:\n\n```yaml\nacknowledge:\n  - \
-                 warning: memory-readable-after-reset\n    because: <why this machine is right \
+                 warning: memory-readable-after-reset\n    because: <why it is right \
                  anyway>\n```\n\n`atomos install` writes nothing until the warning is \
                  acknowledged. The build's record carries the acknowledgement, so `atomos doctor` \
                  says it as the installer does.",
@@ -251,7 +251,7 @@ pub static GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION: Entry = Entry {
                  turn. Or acknowledge this finding, keeping memory encrypted and the screen on \
                  the firmware's picture. The acknowledgement is the machine's \
                  configuration's:\n\n```yaml\nacknowledge:\n  - warning: \
-                 graphics-refused-by-memory-encryption\n    because: <why this machine is right \
+                 graphics-refused-by-memory-encryption\n    because: <why it is right \
                  anyway>\n```\n\n`atomos install` writes nothing until the warning is \
                  acknowledged. The build's record carries the acknowledgement, so `atomos doctor` \
                  says it as the installer does.",
@@ -334,7 +334,7 @@ pub static DEVICE_WITHOUT_DRIVER: Entry = Entry {
                  whichever of its interfaces say its function -- with why. The acknowledgement is \
                  the machine's configuration's, one a device:\n\n```yaml\nacknowledge:\n  - \
                  warning: device-without-driver\n    subject: 0000:03:00.0\n    because: <why \
-                 this machine is right anyway>\n```\n\n`atomos install` writes nothing until each \
+                 it is right anyway>\n```\n\n`atomos install` writes nothing until each \
                  such device is acknowledged. The build's record carries the acknowledgements, so \
                  `atomos doctor` says them as the installer does.",
     }),

@@ -813,7 +813,10 @@ fn served_addresses(config: &Config) -> Vec<Ipv4Addr> {
 /// of the project, for every client, and the networks the machine serves as
 /// a comment, to scope it to their clients alone.
 fn lines(name: &Name, networks: &[String], machine: &str) -> String {
-    let mut lines = format!("allowances:\n  - name: {name}\n    because: <why it is safe>\n");
+    let mut lines = format!(
+        "allowances:\n  - name: {name}\n    because: {}\n",
+        atomos_config::schema::dns::ALLOWANCE_REASON_PROPOSED
+    );
     if !networks.is_empty() {
         let _ = writeln!(
             lines,

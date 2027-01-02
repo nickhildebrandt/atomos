@@ -72,6 +72,7 @@ pub(crate) fn at_once<T: Send>(
             Err(error) => failed.push(error),
         }
     }
+    let mut failed = the_project_once(failed);
     // What stopped the run, first: a machine stopped for it is no news.
     failed.sort_by_key(stopped_for_another);
     let mut failed = failed.into_iter();
@@ -85,6 +86,70 @@ pub(crate) fn at_once<T: Send>(
             }
             Err(first)
         }
+    }
+}
+
+/// `failed`, each machine's failure, with what holds the machines at the
+/// lines of the project's file taken out of each machine's stop and said
+/// once, in one stop of the project's file: one item for each finding
+/// across every machine the run judged, one block to copy (S-ACK-7,
+/// decision 0154 as amended 2027-01-01), as `validate` says it. That stop
+/// stays in the first failure held there, after its own files, and keeps
+/// that failure's place and form -- its context, a build's stop: which
+/// failure the command ends with is as it was. A machine held at the
+/// project's lines alone is said in that stop alone.
+fn the_project_once(mut failed: Vec<Error>) -> Vec<Error> {
+    let mut project: Option<(usize, atomos_config::warnings::Stopped)> = None;
+    for (index, error) in failed.iter_mut().enumerate() {
+        let Some(stopped) = unacknowledged(error) else {
+            continue;
+        };
+        let (of_the_project, own): (Vec<_>, Vec<_>) = std::mem::take(&mut stopped.files)
+            .into_iter()
+            .partition(|file| file.in_the_project);
+        stopped.files = own;
+        for file in of_the_project {
+            match &mut project {
+                None => project = Some((index, file)),
+                Some((_, project)) => {
+                    for stop in file.stops {
+                        if !project
+                            .stops
+                            .iter()
+                            .any(|said| said.named() == stop.named())
+                        {
+                            project.stops.push(stop);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Some((first, project)) = project
+        && let Some(stopped) = failed.get_mut(first).and_then(unacknowledged)
+    {
+        stopped.files.push(project);
+    }
+    failed
+        .retain_mut(|error| unacknowledged(error).is_none_or(|stopped| !stopped.files.is_empty()));
+    failed
+}
+
+/// The stop `error` is, where it is one: of a configuration, or of the
+/// build of its tree.
+fn unacknowledged(error: &mut Error) -> Option<&mut atomos_config::warnings::Unacknowledged> {
+    let refused = if error.is::<atomos_config::error::Error>() {
+        error.downcast_mut::<atomos_config::error::Error>()?
+    } else {
+        match error.downcast_mut::<atomos_engine::build::Error>()? {
+            atomos_engine::build::Error::Held(held)
+            | atomos_engine::build::Error::Accounts(held) => &mut **held,
+            _ => return None,
+        }
+    };
+    match refused {
+        atomos_config::error::Error::Unacknowledged(stopped) => Some(&mut **stopped),
+        _ => None,
     }
 }
 
@@ -269,6 +334,110 @@ mod tests {
                 microseconds: 1_250_000,
                 memory_bytes: 4096,
             }
+        );
+    }
+
+    /// Verifies: S-ACK-7 in `build` and `test` (the review of
+    /// acknowledgeform, finding 1). Technique: partition -- a machine held
+    /// at its own lines and the project's, one at the project's alone, one
+    /// by its build's stop at the project's by that finding and one of its
+    /// own, a failure of another kind. Oracle: decision 0154 as amended 2027-01-01 -- one block for
+    /// each file, one item for each finding across every machine the run
+    /// judged -- and the failure the command ended with before: the first.
+    #[test]
+    fn what_holds_the_machines_at_the_project_s_lines_is_said_once_in_the_first_held() {
+        use atomos_config::warnings::{Stop, Stopped, Unacknowledged, Warning};
+
+        let stop = |warning: Warning, in_the_project: bool| Stop {
+            warning,
+            in_the_project,
+            lapsed: None,
+        };
+        let shared = Warning::held(
+            &atomos_config::warnings::CLIENTS_NOT_ISOLATED,
+            "networks.isolation: none; project: office",
+            "the clients of lan reach each other",
+        )
+        .of("lan");
+        let stopped = |machine: &str, in_the_project: bool, warning: Warning| Stopped {
+            path: format!("{machine}.atomos.yaml"),
+            in_the_project,
+            stops: vec![stop(warning, in_the_project)],
+            listed: None,
+        };
+        let own = Warning::held(
+            &atomos_config::warnings::DNS_WITHOUT_DNSSEC,
+            "dns.dnssec: false",
+            "the resolver does not check answers",
+        );
+        let gw = anyhow::Error::from(
+            Unacknowledged {
+                files: vec![
+                    stopped("gw", false, own),
+                    stopped("gw", true, shared.clone()),
+                ],
+            }
+            .at(),
+        )
+        .context("building gw");
+        let files = anyhow::Error::from(
+            Unacknowledged {
+                files: vec![stopped("files", true, shared.clone())],
+            }
+            .at(),
+        )
+        .context("building files");
+        // Mail's build is held at the project's lines by that finding and
+        // by one of its own there, which the one stop takes in beside it.
+        let single = Warning::held(
+            &atomos_config::warnings::SINGLE_POWER_FEED,
+            "sites.power: one; project: office",
+            "the site has one power feed",
+        );
+        let mail = anyhow::Error::from(atomos_engine::build::Error::Held(Box::new(
+            Unacknowledged {
+                files: vec![Stopped {
+                    path: "mail.atomos.yaml".to_owned(),
+                    in_the_project: true,
+                    stops: vec![stop(shared, true), stop(single, true)],
+                    listed: None,
+                }],
+            }
+            .at(),
+        )));
+        let mut failed =
+            super::the_project_once(vec![anyhow::anyhow!("the disk is full"), files, gw, mail]);
+        assert_eq!(failed.len(), 3, "{failed:#?}");
+        assert_eq!(failed[0].to_string(), "the disk is full");
+        // The first failure held at the project's lines keeps its place and
+        // its context, the project's one stop after its own files: the
+        // machine held there alone is said in it alone.
+        assert!(
+            failed[1].to_string().starts_with("building files"),
+            "{:#}",
+            failed[1]
+        );
+        let project = super::unacknowledged(&mut failed[1]).expect("the project's stop");
+        let [file] = project.files.as_slice() else {
+            panic!("one file: {project}");
+        };
+        assert!(file.in_the_project);
+        assert_eq!(
+            file.stops
+                .iter()
+                .map(|stop| stop.warning.id())
+                .collect::<Vec<_>>(),
+            ["clients-not-isolated", "single-power-feed"],
+            "{}",
+            file.block()
+        );
+        let own = super::unacknowledged(&mut failed[2]).expect("gw's own stop");
+        assert_eq!(
+            own.files
+                .iter()
+                .map(|file| (file.path.as_str(), file.in_the_project))
+                .collect::<Vec<_>>(),
+            [("gw.atomos.yaml", false)]
         );
     }
 }

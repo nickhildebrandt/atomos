@@ -81,6 +81,15 @@ pub enum Lapse {
         /// The digest of the facts now, to write.
         now: String,
     },
+    /// It names for the digest of its facts what is no digest: not the 64
+    /// lower-case hexadecimal digits of SHA-256 ([`is_digest`]) -- a digest
+    /// shortened, or an example's copied.
+    Undigestible {
+        /// What it names.
+        written: String,
+        /// The digest of the facts now, to write.
+        now: String,
+    },
     /// The finding's facts are no longer the ones it was given for.
     FactsChanged {
         /// The digest it names.
@@ -123,6 +132,11 @@ impl std::fmt::Display for Lapse {
                 "it names no digest of the facts it answers, which every acknowledgement of a \
                  finding of the configuration does: theirs is {now}"
             ),
+            Self::Undigestible { written, now } => write!(
+                formatter,
+                "it names {written:?} for the digest of its facts, which is no digest -- 64 \
+                 lower-case hexadecimal digits: theirs is {now}"
+            ),
             Self::FactsChanged { written, now } => write!(
                 formatter,
                 "the facts it was given for have changed: it names the digest {written}, and \
@@ -159,33 +173,37 @@ impl Acknowledgement {
     }
 
     /// Why it answers the finding whose facts' digest is `digest` no more on
-    /// `today`, if it does not: it names no digest, or another -- the facts
-    /// changed -- its last day passed, or the statement that proposed it
-    /// aged. None while it answers. A finding acknowledged for no facts, the
-    /// hardware's, has no `digest` to bind. Its `expires` is read as the
-    /// check of the file let it through (`YYYY-MM-DD`).
+    /// `today`, if it does not: its last day passed -- said first, as a
+    /// renewal names a new one whatever else changed -- it names no digest,
+    /// one that is none, or another -- the facts changed -- or the statement
+    /// that proposed it aged. None while it answers. A finding acknowledged
+    /// for no facts, the hardware's, has no `digest` to bind. Its `expires`
+    /// is read as the check of the file let it through (`YYYY-MM-DD`).
     #[must_use]
     pub fn lapse(&self, digest: Option<&str>, today: Day) -> Option<Lapse> {
-        if let Some(now) = digest {
-            match &self.digest {
-                None => {
-                    return Some(Lapse::Undigested {
-                        now: now.to_owned(),
-                    });
-                }
-                Some(written) if written.value != now => {
-                    return Some(Lapse::FactsChanged {
-                        written: written.value.clone(),
-                        now: now.to_owned(),
-                    });
-                }
-                Some(_) => {}
-            }
-        }
         if let Some(on) = self.last_day()
             && today > on
         {
             return Some(Lapse::Expired { on });
+        }
+        if let Some(now) = digest {
+            let now = now.to_owned();
+            match &self.digest {
+                None => return Some(Lapse::Undigested { now }),
+                Some(written) if written.value == now => {}
+                Some(written) if is_digest(&written.value) => {
+                    return Some(Lapse::FactsChanged {
+                        written: written.value.clone(),
+                        now,
+                    });
+                }
+                Some(written) => {
+                    return Some(Lapse::Undigestible {
+                        written: written.value.clone(),
+                        now,
+                    });
+                }
+            }
         }
         self.proposed_by
             .as_ref()
@@ -216,6 +234,94 @@ impl Acknowledgement {
             .as_ref()
             .and_then(|written| written.value.parse().ok())
     }
+}
+
+/// How many hexadecimal digits a digest of a finding's facts is: SHA-256's.
+pub const DIGEST_DIGITS: usize = 64;
+
+/// Whether `written` is a digest of a finding's facts as a refusal says it
+/// ([`crate::warnings::Warning::digest`]): [`DIGEST_DIGITS`] lower-case
+/// hexadecimal digits.
+#[must_use]
+pub fn is_digest(written: &str) -> bool {
+    written.len() == DIGEST_DIGITS
+        && written
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// How a file writes its `acknowledge:`, where it does: the lines it takes,
+/// from its key's to its value's last, and whether its list is written one
+/// item a line -- a block, which an item is added to -- or otherwise, in
+/// brackets, which only a list written anew in its place takes an item
+/// into. Written with nothing in it (`acknowledge: []`, or nothing after
+/// its key), the reader refuses the file before any item is proposed. Read
+/// with the file (`project::image`, `project::read`); never in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Written {
+    /// The line of its key, and the line its value ends on.
+    pub lines: (u64, u64),
+    /// Whether its list is a block: an item a line, each after a `- `.
+    pub block: bool,
+}
+
+/// How `source`, a file's text, writes its top-level `acknowledge:`, by its
+/// events: none where it writes no such key, or is no YAML.
+#[must_use]
+pub fn key_written(source: &str) -> Option<Written> {
+    use atomos_yaml::events::{Event, Notation};
+    let events = atomos_yaml::events::read(source).ok()?;
+    let lines = atomos_text_location::Lines::of(source);
+    // The root table's keys: each node that starts at its depth, every
+    // other one, the first a key.
+    let (mut depth, mut key_next) = (0_usize, true);
+    let mut key = None;
+    for (index, (event, _)) in events.iter().enumerate() {
+        match event {
+            Event::Comment(_) => continue,
+            Event::SequenceEnd | Event::MappingEnd => {
+                depth = depth.saturating_sub(1);
+                continue;
+            }
+            Event::Scalar { .. } | Event::SequenceStart(_) | Event::MappingStart(_) => {}
+        }
+        if depth == 1 {
+            if key_next && matches!(event, Event::Scalar { text, .. } if text == "acknowledge") {
+                key = Some(index);
+                break;
+            }
+            key_next = !key_next;
+        }
+        if matches!(event, Event::SequenceStart(_) | Event::MappingStart(_)) {
+            depth += 1;
+        }
+    }
+    let key = key?;
+    let mut value = events[key + 1..]
+        .iter()
+        .filter(|(event, _)| !matches!(event, Event::Comment(_)));
+    let (first, _) = value.clone().next()?;
+    let block = matches!(first, Event::SequenceStart(Notation::Block));
+    // Its value's end: where the node that starts it ends -- for a block,
+    // where its last scalar ends, as a block's end is read at what follows
+    // it.
+    let (mut depth, mut last) = (0_usize, 0_usize);
+    let end = value.find_map(|(event, span)| {
+        if let Event::Scalar { .. } = event {
+            last = span.end;
+        }
+        depth = match event {
+            Event::SequenceStart(_) | Event::MappingStart(_) => depth + 1,
+            Event::SequenceEnd | Event::MappingEnd => depth.saturating_sub(1),
+            Event::Scalar { .. } | Event::Comment(_) => depth,
+        };
+        (depth == 0).then_some(if block { last } else { span.end })
+    })?;
+    let line = lines.location(events[key].1.start).line();
+    Some(Written {
+        lines: (line, line.max(lines.location(end.saturating_sub(1)).line())),
+        block,
+    })
 }
 
 impl Described for Acknowledgement {
@@ -313,7 +419,54 @@ mod tests {
     use atomos_vault::administrator::Day;
     use atomos_yaml::Spanned;
 
-    use super::{Acknowledgement, Lapse, Proposal};
+    use super::{Acknowledgement, Lapse, Proposal, Written, key_written};
+
+    /// Verifies: how a file writes its `acknowledge:` is read with it -- the
+    /// lines from its key to its value's last, and whether a block -- so
+    /// that a stop says to add to a block and to replace anything else.
+    /// Technique: equivalence partitioning -- a block, a block with a
+    /// comment and a key after it, brackets empty and over two lines,
+    /// nothing after the key, a nested key of the same name, none.
+    /// Oracle: the lines as written.
+    #[test]
+    fn how_a_file_writes_its_acknowledge_is_read_with_it() {
+        let block = "vault:\n  unlock: tpm\nacknowledge:\n  - warning: a\n    because: one two \
+                     three\n  # kept\nkeyboard: us\n";
+        for (source, expected) in [
+            (
+                block,
+                Some(Written {
+                    lines: (3, 5),
+                    block: true,
+                }),
+            ),
+            (
+                "acknowledge: []\nkeyboard: us\n",
+                Some(Written {
+                    lines: (1, 1),
+                    block: false,
+                }),
+            ),
+            (
+                "keyboard: us\nacknowledge: [{warning: a,\n  because: one two three}]\n",
+                Some(Written {
+                    lines: (2, 3),
+                    block: false,
+                }),
+            ),
+            (
+                "acknowledge:\nkeyboard: us\n",
+                Some(Written {
+                    lines: (1, 1),
+                    block: false,
+                }),
+            ),
+            ("services:\n  - acknowledge: []\n", None),
+            ("keyboard: us\n", None),
+        ] {
+            assert_eq!(key_written(source), expected, "{source}");
+        }
+    }
 
     /// 2026-12-23, as a day.
     fn today() -> Day {
@@ -327,11 +480,17 @@ mod tests {
         )
     }
 
+    /// A digest, as a refusal says it: 64 lower-case hexadecimal digits.
+    static AB12: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| "ab12".repeat(16));
+
+    /// Another.
+    static CD34: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| "cd34".repeat(16));
+
     fn acknowledgement() -> Acknowledgement {
         Acknowledgement {
             warning: written("reached-from-the-internet"),
             subject: Some(written("web")),
-            digest: Some(written("ab12")),
+            digest: Some(written(&AB12)),
             because: written("the cache is the public mirror's, read-only"),
             expires: Some(written("2026-12-31")),
             signers: Vec::new(),
@@ -356,32 +515,65 @@ mod tests {
     #[test]
     fn it_lapses_when_the_facts_change_or_after_its_last_day() {
         let acknowledged = acknowledgement();
-        assert_eq!(acknowledged.lapse(Some("ab12"), today()), None);
+        assert_eq!(acknowledged.lapse(Some(&AB12), today()), None);
         assert_eq!(
-            acknowledged.lapse(Some("ab12"), "2026-12-31".parse().expect("a day")),
+            acknowledged.lapse(Some(&AB12), "2026-12-31".parse().expect("a day")),
             None
         );
         assert_eq!(
-            acknowledged.lapse(Some("ab12"), "2027-01-01".parse().expect("a day")),
+            acknowledged.lapse(Some(&AB12), "2027-01-01".parse().expect("a day")),
             Some(Lapse::Expired {
                 on: "2026-12-31".parse().expect("a day")
             })
         );
-        let changed = acknowledged.lapse(Some("cd34"), today());
+        let changed = acknowledged.lapse(Some(&CD34), today());
         assert_eq!(
             changed,
             Some(Lapse::FactsChanged {
-                written: "ab12".to_owned(),
-                now: "cd34".to_owned()
+                written: AB12.clone(),
+                now: CD34.clone()
             })
         );
         assert_eq!(
-            changed.map(|lapse| lapse.to_string()).as_deref(),
-            Some(
-                "the facts it was given for have changed: it names the digest ab12, and theirs \
-                 is now cd34"
-            )
+            changed.map(|lapse| lapse.to_string()),
+            Some(format!(
+                "the facts it was given for have changed: it names the digest {}, and theirs is \
+                 now {}",
+                *AB12, *CD34
+            ))
         );
+        // Past its last day, it is said expired whatever else changed: the
+        // renewal names a new last day and the facts' digest at once.
+        assert_eq!(
+            acknowledged.lapse(Some(&CD34), "2027-01-01".parse().expect("a day")),
+            Some(Lapse::Expired {
+                on: "2026-12-31".parse().expect("a day")
+            })
+        );
+        // What is no digest -- an example's shortened one -- answers nothing,
+        // and is said with the digest to write (clarity round 51, A51-12).
+        let shortened = Acknowledgement {
+            digest: Some(written("3f9a...c1")),
+            ..acknowledgement()
+        };
+        let unread = shortened.lapse(Some(&AB12), today());
+        assert_eq!(
+            unread,
+            Some(Lapse::Undigestible {
+                written: "3f9a...c1".to_owned(),
+                now: AB12.clone()
+            })
+        );
+        assert_eq!(
+            unread.map(|lapse| lapse.to_string()),
+            Some(format!(
+                "it names \"3f9a...c1\" for the digest of its facts, which is no digest -- 64 \
+                 lower-case hexadecimal digits: theirs is {}",
+                *AB12
+            ))
+        );
+        assert!(super::is_digest(&AB12) && !super::is_digest(&AB12.to_uppercase()));
+        assert!(!super::is_digest(&AB12[1..]) && !super::is_digest(&format!("{}0", *AB12)));
         // Without a digest it answers no finding of the configuration, and
         // says the digest to write (the review's finding 3, evening item 3.4
         // (a)); without a last day it is bound to no time.
@@ -390,19 +582,15 @@ mod tests {
             expires: None,
             ..acknowledgement()
         };
-        let lapse = undigested.lapse(Some("ab12"), "2099-01-01".parse().expect("a day"));
+        let lapse = undigested.lapse(Some(&AB12), "2099-01-01".parse().expect("a day"));
+        assert_eq!(lapse, Some(Lapse::Undigested { now: AB12.clone() }));
         assert_eq!(
-            lapse,
-            Some(Lapse::Undigested {
-                now: "ab12".to_owned()
-            })
-        );
-        assert_eq!(
-            lapse.map(|lapse| lapse.to_string()).as_deref(),
-            Some(
+            lapse.map(|lapse| lapse.to_string()),
+            Some(format!(
                 "it names no digest of the facts it answers, which every acknowledgement of a \
-                 finding of the configuration does: theirs is ab12"
-            )
+                 finding of the configuration does: theirs is {}",
+                *AB12
+            ))
         );
         assert_eq!(undigested.last_day(), None);
         // A finding of the hardware is acknowledged for no facts: no digest
@@ -465,8 +653,8 @@ mod tests {
             }),
             ..acknowledgement()
         };
-        assert_eq!(proposed.lapse(Some("ab12"), signed.days_later(90)), None);
-        let aged = proposed.lapse(Some("ab12"), signed.days_later(91));
+        assert_eq!(proposed.lapse(Some(&AB12), signed.days_later(90)), None);
+        let aged = proposed.lapse(Some(&AB12), signed.days_later(91));
         assert_eq!(aged, Some(Lapse::ProposalAged { signed }));
         assert_eq!(
             aged.map(|lapse| lapse.to_string()).as_deref(),

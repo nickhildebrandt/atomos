@@ -64,20 +64,22 @@ fn needs_judged(places: &[Place], proofs: &Kept) -> Result<Option<Error>, Error>
 
 /// Check every machine `config` names -- one, or a project's -- each bound
 /// by the settings file of `settings` that names it
-/// ([`crate::assignment::assigned`]), and, for
-/// more than one, what the internet reaches of them all, in one place; and,
-/// for every machine of a project, each of the project's acknowledgements
-/// none of them answered, refused (decision 0154). A machine held by its
-/// findings goes on to the next, so that every machine's are said in one
-/// run; anything else refused ends there. Each proof of a firewall's
-/// ruleset is made once in the run and kept for it, for its whole key
-/// (D-20261230-0330), and every machine's claims are derived once as it is
-/// read and once as it is bound.
+/// ([`crate::assignment::assigned`]), and, for more than one, what the
+/// internet reaches of them all, in one place; and, for every machine of a
+/// project, each of the project's acknowledgements none of them answered,
+/// refused (decision 0154). A machine held by its findings goes on to the
+/// next, so that every machine's are said in one run; anything else
+/// refused ends there. What holds the machines at the lines of the project's
+/// file is said of the project, once, after them: its findings, every
+/// machine's among them, each once and answered by one block to copy. Each
+/// proof of a firewall's ruleset is made once in the run and kept for it,
+/// for its whole key (D-20261230-0330), and every machine's claims are
+/// derived once as it is read and once as it is bound.
 pub(crate) fn every(
     config: Option<&std::path::Path>,
     shows: (bool, bool),
     settings: &[std::path::PathBuf],
-    (output, findings): (&Output, Option<&crate::sarif::Findings>),
+    (output, findings): (&Output, &crate::findings::Findings),
 ) -> Result<(), Error> {
     // The command's own, for each of its askings, and for no other command.
     let proofs = Kept::new();
@@ -85,7 +87,7 @@ pub(crate) fn every(
         Err(error) if error.is::<reading::Waits>() => {
             // The project's own file waits: nothing of it is judged here.
             output.summary(&waits("the project", &error));
-            reading::said_waiting(output, findings);
+            reading::said_waiting(output, Some(findings));
             return Ok(());
         }
         located => located?,
@@ -106,7 +108,7 @@ fn every_located(
     (config, located): (Option<&std::path::Path>, crate::reading::Located),
     (show_expectations, show_plan): (bool, bool),
     settings: &[std::path::PathBuf],
-    (output, findings, proofs): (&Output, Option<&crate::sarif::Findings>, &Kept),
+    (output, findings, proofs): (&Output, &crate::findings::Findings, &Kept),
 ) -> Result<(), Error> {
     let crate::reading::Located {
         places,
@@ -115,7 +117,7 @@ fn every_located(
         project,
         ..
     } = located;
-    crate::sarif::located(findings, &places);
+    findings.located(&places);
     let assignment = crate::assignment::assigned(&places, settings)?;
     let unread = needs_judged(&places, proofs)?;
     // What waited for the build: what the project acknowledges may be
@@ -126,14 +128,23 @@ fn every_located(
     let mut public = Vec::new();
     let mut answered = std::collections::BTreeSet::new();
     let mut held = Vec::new();
-    let mut once = Once::new();
+    // Whether a machine is held, whatever of it is said of the project, and
+    // whether the project is judged whole, said after its machines.
+    let (mut any_held, whole) = (false, project.is_some());
+    // What ends the run otherwise than a finding does: what the machines
+    // before it were held by -- at their own lines and at the project's --
+    // said all the same, for nothing else would say it.
+    let stopped = |error: Error, held: &mut Vec<Error>| {
+        held.extend(held_so_far(&acknowledged, findings, whole));
+        said(held, output);
+        error
+    };
     for machine in assignment.each() {
         let second = read_again_as(again.as_ref(), machine.place());
         match validate(
             machine,
             (show_expectations, show_plan),
             (output, second, findings, proofs),
-            &mut once,
         ) {
             Ok(validated) => {
                 public.extend(validated.exposure);
@@ -147,30 +158,26 @@ fn every_located(
                 output.summary(&waits(&file, &error));
             }
             Err(mut error) => {
-                // What another machine's stop said already of the project's
-                // lines is not said again: the machine is held all the same.
+                // What holds it at the project's lines is kept, and said of
+                // the project with every other machine's: the machine is
+                // held all the same.
                 let left = match error.downcast_mut::<atomos_config::error::Error>() {
                     Some(atomos_config::error::Error::Unacknowledged(stopped)) => {
-                        stopped.findings.retain(|stop| {
-                            !stop.in_the_project || first_time(&mut once, &stop.warning, None)
-                        });
-                        Some(!stopped.findings.is_empty())
+                        Some(kept(stopped, findings, whole))
                     }
                     _ => None,
                 };
                 match left {
                     Some(true) => {
-                        crate::sarif::refused(findings, &error);
+                        any_held = true;
                         held.push(error);
                     }
-                    Some(false) => {}
+                    Some(false) => any_held = true,
                     None => {
-                        // What the machines before it were held by is said
-                        // all the same, and what waited for the build: the
-                        // error ends the run, and nothing else would.
-                        said(&held, output);
-                        reading::said_waiting(output, findings);
-                        return Err(error);
+                        // What waited for the build is said all the same:
+                        // the error ends the run, and nothing else would.
+                        reading::said_waiting(output, Some(findings));
+                        return Err(stopped(error, &mut held));
                     }
                 }
             }
@@ -182,11 +189,9 @@ fn every_located(
     // The project's workloads and entries, said of the project once, after
     // its machines: none of them is a machine's -- and nothing of them
     // where a machine's file waits for the build.
-    let platform = project
-        .as_deref()
-        .map(crate::reading::platform)
-        .transpose()?
-        .unwrap_or_default();
+    let platform = project.as_deref().map(crate::reading::platform).transpose();
+    let platform = platform.map_err(|error| stopped(error, &mut held))?;
+    let platform = platform.unwrap_or_default();
     waited.project |= platform.unmade;
     platform_said(&platform, output);
     // How old each value the build made for a workload is: no build
@@ -197,13 +202,13 @@ fn every_located(
         platform.shown.findings,
     );
     crate::reading::warned(output, &of_the_project);
-    let the_project = crate::sarif::Files::project(std::path::Path::new(&acknowledged.file));
-    crate::sarif::said((findings, &the_project), &of_the_project);
+    let the_project = crate::findings::Files::project(std::path::Path::new(&acknowledged.file));
+    findings.said(&the_project, &of_the_project);
     // What is left -- what kept the project from being judged, the project
     // held -- fails a run whose findings are whole.
-    crate::sarif::said_all(findings);
+    findings.said_all();
     answered.extend(answered_here);
-    reading::said_waiting(output, findings);
+    reading::said_waiting(output, Some(findings));
     if waited.any() {
         output.summary(&unmade(platform.unmade));
     }
@@ -213,16 +218,17 @@ fn every_located(
     if let Some(project) = &project {
         crate::project_store::unreferenced(project, output);
     }
-    // Each machine held, said as it is with what it was read as; the last
-    // is what the command fails with. What the project acknowledges is
-    // answered by its machines' findings, which one held has not said all
-    // of.
-    if let Some(last) = held.pop() {
-        said(&held, output);
-        return Err(last);
-    }
-    unread.map_or(Ok(()), Err)?;
-    the_project_held(of_the_project, &acknowledged, &answered, &waited)
+    // Each machine held, said as it is with what it was read as, then the
+    // project held at its lines; the last is what the command fails with.
+    // What the project acknowledges is answered by its machines' findings,
+    // which one held has not said all of: an acknowledgement of the
+    // project's nothing answered is refused only where none is held.
+    let the_project = the_project_held(
+        of_the_project,
+        (&acknowledged, stopped_of_the_machines(findings, whole)),
+        (!any_held).then_some((&answered, &waited)),
+    );
+    ended(held, the_project, unread, output)
 }
 
 /// The project in `config` read again with the other stand-in, where the
@@ -347,85 +353,169 @@ impl Waited {
 /// checks by nothing but the entry it answers.
 const MACHINE: &str = "machine";
 
-/// Stop where a finding of the project's own lines, of `of_the_project`,
-/// is one its acknowledgements in `acknowledged` leave unanswered, or
-/// where one of them answers nothing its machines raised, `answered` --
+/// How [`every`] ends once its machines and the project are judged: each
+/// machine `held` said, then `the_project` held at its lines, the last of
+/// them what the command fails with; where a refused file kept the project
+/// from being judged (`unread`), the command fails with that, after the
+/// project held is said.
+///
+/// # Errors
+///
+/// As above.
+fn ended(
+    mut held: Vec<Error>,
+    the_project: Result<(), Error>,
+    unread: Option<Error>,
+    output: &Output,
+) -> Result<(), Error> {
+    match (held.pop(), the_project) {
+        (Some(last), Ok(())) => {
+            said(&held, output);
+            Err(last)
+        }
+        (Some(last), Err(the_project)) => {
+            held.push(last);
+            said(&held, output);
+            Err(the_project)
+        }
+        (None, the_project) => match (unread, the_project) {
+            (Some(unread), Err(the_project)) => {
+                said(&[the_project], output);
+                Err(unread)
+            }
+            (Some(unread), Ok(())) => Err(unread),
+            (None, the_project) => the_project,
+        },
+    }
+}
+
+/// What the machines judged so far were held by at the lines of the
+/// project's file, as the project's one stop -- for a run that ends before
+/// the project is judged: none where nothing held them there, or where the
+/// project is not judged `whole` and each machine said its own.
+fn held_so_far(
+    acknowledged: &crate::reading::Acknowledged,
+    findings: &crate::findings::Findings,
+    whole: bool,
+) -> Option<Error> {
+    the_project_held(
+        Vec::new(),
+        (acknowledged, stopped_of_the_machines(findings, whole)),
+        None,
+    )
+    .err()
+}
+
+/// What `findings` kept of the machines held at the lines of the project's
+/// file, said of the project where it is judged `whole`: none where it is
+/// not, each machine having said its own ([`kept`]).
+fn stopped_of_the_machines(
+    findings: &crate::findings::Findings,
+    whole: bool,
+) -> Vec<atomos_config::warnings::Stop> {
+    if whole {
+        findings.stopped_in_the_project()
+    } else {
+        Vec::new()
+    }
+}
+
+/// What of `stopped`, a machine's stop, is said of the machine -- each of its
+/// findings kept in `findings`: all but what holds it at the lines of the
+/// project's file, which is said of the project -- once after every machine
+/// where the project is judged `whole`, else once, by the first machine
+/// that raised it. Whether anything is left to say of the machine.
+fn kept(
+    stopped: &mut atomos_config::warnings::Unacknowledged,
+    findings: &crate::findings::Findings,
+    whole: bool,
+) -> bool {
+    let said_before = findings.stopped_in_the_project();
+    findings.stopped(&stopped.files);
+    for file in stopped.files.iter_mut().filter(|file| file.in_the_project) {
+        file.stops
+            .retain(|stop| !whole && !said_before.iter().any(|said| said.named() == stop.named()));
+    }
+    stopped.files.retain(|file| !file.stops.is_empty());
+    !stopped.files.is_empty()
+}
+
+/// Stop where the project is held at the lines of its file: by a finding
+/// of its own lines, of `of_the_project`, or one its machines raise there,
+/// `stopped`, each once -- that its acknowledgements leave unanswered, and,
+/// where every machine said its findings, `answered`, by each of its
+/// acknowledgements in `acknowledged` that answers nothing they raised --
 /// but none whose finding a check that `waited` for the build may have
-/// raised ([`Waited::may_answer`]). It holds the project as a machine's
-/// holds the machine.
+/// raised ([`Waited::may_answer`]): it holds the project as a machine's
+/// holds the machine, its findings answered by one block to copy into its
+/// file.
 ///
 /// # Errors
 ///
 /// [`atomos_config::warnings::Unacknowledged`], naming each.
 fn the_project_held(
     of_the_project: Vec<atomos_config::warnings::Said>,
-    acknowledged: &crate::reading::Acknowledged,
-    answered: &std::collections::BTreeSet<atomos_config::warnings::Answered>,
-    waited: &Waited,
+    (acknowledged, stopped): (
+        &crate::reading::Acknowledged,
+        Vec<atomos_config::warnings::Stop>,
+    ),
+    answered: Option<(
+        &std::collections::BTreeSet<atomos_config::warnings::Answered>,
+        &Waited,
+    )>,
 ) -> Result<(), Error> {
-    let held: Vec<atomos_config::schema::acknowledge::Acknowledgement> = acknowledged
-        .acknowledge
-        .iter()
-        .filter(|one| !waited.may_answer(one))
-        .cloned()
-        .collect();
-    let unanswered =
-        atomos_config::warnings::unanswered_by_the_project(&acknowledged.file, &held, answered);
-    let findings: Vec<atomos_config::warnings::Stopped> = of_the_project
+    let stops: Vec<atomos_config::warnings::Stop> = stopped
         .into_iter()
-        .filter(atomos_config::warnings::stops)
-        .map(|said| atomos_config::warnings::Stopped {
-            path: acknowledged.file.clone(),
-            in_the_project: true,
-            lapsed: said.lapsed,
-            warning: said.warning,
-        })
         .chain(
-            unanswered
+            of_the_project
                 .into_iter()
-                .map(|warning| atomos_config::warnings::Stopped {
-                    path: acknowledged.file.clone(),
+                .filter(atomos_config::warnings::stops)
+                .map(|said| atomos_config::warnings::Stop {
+                    warning: said.warning,
+                    in_the_project: true,
+                    lapsed: said.lapsed,
+                }),
+        )
+        .chain(
+            answered
+                .map_or_default(|(answered, waited)| {
+                    let held: Vec<atomos_config::schema::acknowledge::Acknowledgement> =
+                        acknowledged
+                            .acknowledge
+                            .iter()
+                            .filter(|one| !waited.may_answer(one))
+                            .cloned()
+                            .collect();
+                    atomos_config::warnings::unanswered_by_the_project(
+                        &acknowledged.file,
+                        &held,
+                        answered,
+                    )
+                })
+                .into_iter()
+                .map(|warning| atomos_config::warnings::Stop {
                     warning,
                     in_the_project: false,
                     lapsed: None,
                 }),
         )
         .collect();
-    if findings.is_empty() {
-        Ok(())
-    } else {
-        Err(atomos_config::warnings::Unacknowledged { findings }
-            .at()
-            .into())
+    if stops.is_empty() {
+        return Ok(());
     }
-}
-
-/// The findings raised at a line of the project's file that one run said
-/// already, each by its identifier, its subject and its facts' digest, and
-/// the reason it was said answered with, if any: every machine of the
-/// project raises it alike, and it is said once (Q-617, the review's
-/// finding 1) -- sixty machines of a large project say its one owner once,
-/// not sixty times. A finding a machine's own file answers is said with
-/// that machine's reason, and another's stop that no acknowledgement
-/// answers, or another's answer with a reason of its own, is said all the
-/// same: one machine's answer is no other's.
-type Once =
-    std::collections::BTreeSet<(&'static str, Option<String>, Option<String>, Option<String>)>;
-
-/// Whether `warning`, raised at a line of the project's file and answered
-/// `because` or not at all, is said the first time in this run -- and from
-/// now on said.
-fn first_time(
-    once: &mut Once,
-    warning: &atomos_config::warnings::Warning,
-    because: Option<&str>,
-) -> bool {
-    once.insert((
-        warning.id(),
-        warning.subject.clone(),
-        warning.digest(),
-        because.map(str::to_owned),
-    ))
+    Err(atomos_config::warnings::Unacknowledged {
+        files: vec![atomos_config::warnings::Stopped {
+            path: acknowledged.file.clone(),
+            in_the_project: true,
+            stops,
+            listed: atomos_config::warnings::listed(
+                &acknowledged.acknowledge,
+                acknowledged.written.as_ref(),
+            ),
+        }],
+    }
+    .at()
+    .into())
 }
 
 /// What is said of `what` -- a machine's file, or the project -- whose
@@ -625,10 +715,9 @@ pub(crate) fn validate(
     (output, second, findings, proofs): (
         &Output,
         Option<&Place>,
-        Option<&crate::sarif::Findings>,
+        &crate::findings::Findings,
         &Kept,
     ),
-    once: &mut Once,
 ) -> Result<Validated, Error> {
     let place = machine.place();
     let route = output.route(format!("Validate {}", place.file().display()));
@@ -736,8 +825,8 @@ pub(crate) fn validate(
         config,
         warnings.iter().map(|said| &said.warning),
     );
-    let files = crate::sarif::Files::of(place, config);
-    told(config, &warnings, (output, (findings, &files)), once);
+    let files = crate::findings::Files::of(place, config);
+    told(config, &warnings, (output, (findings, &files)));
     // The project's lock list's inputs, where they are older than a
     // release's days: what a machine built from them says it runs from its
     // first start (`atomos_update::held_back`).
@@ -750,7 +839,7 @@ pub(crate) fn validate(
             locked_past_release_days(&lock, atomos_vault::administrator::Day::today())
     {
         output.finding(warning.entry, &warning.text);
-        crate::sarif::told((findings, &files), &warning);
+        findings.told(&files, &warning);
     }
     Ok(Validated {
         exposure: atomos_config::decisions::derive(config)
@@ -809,27 +898,22 @@ fn locked_past_release_days(
 }
 
 /// What `config` raised, `warnings`, each finding of the project's lines
-/// once in a run ([`Once`]); and its advisories -- each kept where a
-/// report of the findings is asked for, raised in the files given.
+/// once in a run ([`crate::findings::Findings::said_once`]); and its
+/// advisories -- each kept in `findings`, raised in the files given.
 fn told(
     config: &atomos_config::schema::Config,
     warnings: &[atomos_config::warnings::Said],
-    (output, findings): (
+    (output, (findings, files)): (
         &Output,
-        (Option<&crate::sarif::Findings>, &crate::sarif::Files),
+        (&crate::findings::Findings, &crate::findings::Files),
     ),
-    once: &mut Once,
 ) {
     let unsaid: Vec<atomos_config::warnings::Said> = warnings
         .iter()
-        .filter(|said| {
-            !atomos_config::warnings::of_the_project(config, &said.warning)
-                || first_time(once, &said.warning, said.because.as_deref())
-        })
+        .filter(|said| findings.said_once(files, said))
         .cloned()
         .collect();
     crate::reading::warned(output, &unsaid);
-    crate::sarif::said(findings, &unsaid);
     // Never an error, and never silent: whether a resolver answers depends on
     // the network the target will be on, and the build host is somewhere
     // else. The same question is asked again on the machine itself, where the
@@ -843,7 +927,7 @@ fn told(
                 format!("\nfrom {field}:{}", location.line)
             });
         output.finding(advisory.entry, &format!("{}{where_it_is}", advisory.text));
-        crate::sarif::told(findings, &advisory);
+        findings.told(files, &advisory);
     }
 }
 
@@ -996,7 +1080,7 @@ mod tests {
     use atomos_output::Summary;
 
     use super::{
-        MACHINE, Waited, across, commands, keyed_at_the_build, locked_past_release_days,
+        MACHINE, Waited, across, commands, ended, keyed_at_the_build, locked_past_release_days,
         long_limits, long_said,
     };
 
@@ -1377,7 +1461,11 @@ mod tests {
                     (Some(directory.path()), command),
                     (false, true),
                     &[],
-                    (&atomos_output::Output::kept(false).0, None, &proofs),
+                    (
+                        &atomos_output::Output::kept(false).0,
+                        &crate::findings::Findings::default(),
+                        &proofs,
+                    ),
                 )
                 .unwrap_or_else(|error| panic!("{case}: {}", atomos_error::said(error.as_ref())));
                 // A debug line of no catalogue's message, the machine its
@@ -1524,15 +1612,14 @@ mod tests {
                     return said;
                 }
             };
-            let mut once = super::super::Once::new();
+            let findings = crate::findings::Findings::default();
             for machine in assignment.each() {
                 let (output, kept) = atomos_output::Output::kept(false);
                 let proofs = proofs();
                 let validated = super::super::validate(
                     machine,
                     (true, true),
-                    (&output, None, None, &*proofs),
-                    &mut once,
+                    (&output, None, &findings, &*proofs),
                 );
                 said.push(match validated {
                     Ok(validated) => format!(
@@ -1782,5 +1869,64 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Verifies: how `validate` ends (S-ACK-7): each machine held said,
+    /// then the project held at its lines, the last of them what it fails
+    /// with; where a refused file kept the project from being judged, it
+    /// fails with that, the project held said before it. Technique:
+    /// partition -- held or not, the project held or not, a file refused or
+    /// not. Oracle: the order S-ACK-7 says the findings in.
+    #[test]
+    fn the_last_of_what_holds_a_validation_is_what_it_fails_with() {
+        let (output, kept) = atomos_output::Output::kept(false);
+        let error = |text: &str| anyhow::anyhow!("{text}");
+        let failed = |held: Vec<anyhow::Error>, project: Option<&str>, unread: Option<&str>| {
+            ended(
+                held,
+                project.map_or(Ok(()), |project| Err(error(project))),
+                unread.map(error),
+                &output,
+            )
+            .map_err(|error| atomos_error::said(error.as_ref()))
+        };
+        assert_eq!(
+            failed(vec![error("gw held")], None, None),
+            Err("gw held".to_owned())
+        );
+        assert_eq!(
+            failed(
+                vec![error("files held"), error("mail held")],
+                Some("project held"),
+                None
+            ),
+            Err("project held".to_owned())
+        );
+        assert_eq!(
+            failed(
+                Vec::new(),
+                Some("the project held again"),
+                Some("storage refused")
+            ),
+            Err("storage refused".to_owned())
+        );
+        assert_eq!(
+            failed(Vec::new(), None, Some("viewer refused")),
+            Err("viewer refused".to_owned())
+        );
+        assert_eq!(
+            failed(Vec::new(), Some("project alone"), None),
+            Err("project alone".to_owned())
+        );
+        assert_eq!(failed(Vec::new(), None, None), Ok(()));
+        let status = kept.status();
+        let order: Vec<Option<usize>> = ["files held", "mail held", "the project held again"]
+            .iter()
+            .map(|said| status.find(said))
+            .collect();
+        assert!(
+            order.iter().all(Option::is_some) && order.is_sorted(),
+            "{status}"
+        );
     }
 }

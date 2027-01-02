@@ -180,7 +180,7 @@ entries! {
                  why this machine is right anyway -- a load measured to fit, a machine to be \
                  replaced. The acknowledgement is the machine's \
                  configuration's:\n\n```yaml\nacknowledge:\n  - warning: \
-                 below-recommended-memory\n    because: <why this machine is right anyway>\n```";
+                 below-recommended-memory\n    because: <why it is right anyway>\n```";
 
     /// A machine with fewer processors than its image recommends.
     BELOW_RECOMMENDED_PROCESSORS = "below-recommended-processors", Hardware, Held(Low), Hardware, None,
@@ -197,7 +197,7 @@ entries! {
         remedy: "Give the machine the processors the image recommends, or acknowledge the warning \
                  with why this machine is right anyway. The acknowledgement is the machine's \
                  configuration's:\n\n```yaml\nacknowledge:\n  - warning: \
-                 below-recommended-processors\n    because: <why this machine is right anyway>\n```";
+                 below-recommended-processors\n    because: <why it is right anyway>\n```";
 
     /// A machine without a capability its image recommends.
     BELOW_RECOMMENDED_CAPABILITIES = "below-recommended-capabilities", Hardware, Held(Medium), Hardware, None,
@@ -214,7 +214,7 @@ entries! {
         remedy: "Use a machine that has it, or acknowledge the warning with why this machine is \
                  right anyway. The acknowledgement is the machine's \
                  configuration's:\n\n```yaml\nacknowledge:\n  - warning: \
-                 below-recommended-capabilities\n    because: <why this machine is right \
+                 below-recommended-capabilities\n    because: <why it is right \
                  anyway>\n```";
 
     /// A machine with fewer or smaller disks than its image recommends.
@@ -230,7 +230,7 @@ entries! {
         remedy: "Give the machine the disks the image recommends, or acknowledge the warning with \
                  why this machine is right anyway. The acknowledgement is the machine's \
                  configuration's:\n\n```yaml\nacknowledge:\n  - warning: \
-                 below-recommended-disks\n    because: <why this machine is right anyway>\n```";
+                 below-recommended-disks\n    because: <why it is right anyway>\n```";
 
     /// A machine with fewer network ports than its image recommends.
     BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, Held(Low), Hardware, None,
@@ -245,7 +245,7 @@ entries! {
         remedy: "Give the machine the ports the image recommends, or acknowledge the warning with \
                  why this machine is right anyway. The acknowledgement is the machine's \
                  configuration's:\n\n```yaml\nacknowledge:\n  - warning: \
-                 below-recommended-ports\n    because: <why this machine is right anyway>\n```";
+                 below-recommended-ports\n    because: <why it is right anyway>\n```";
 
     /// A disk of the boot set anybody can take out -- one that carries a
     /// member of a pool whose configuration says `external: true` -- which

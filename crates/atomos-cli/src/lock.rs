@@ -1989,7 +1989,7 @@ mod tests {
             measured: crate::testing::measuring::Measured::default(),
             uki: std::path::PathBuf::new(),
             warnings: Vec::new(),
-            files: crate::sarif::Files::default(),
+            files: crate::findings::Files::default(),
             vault: None,
             class: None,
             lock,

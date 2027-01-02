@@ -259,13 +259,17 @@ A lapsed acknowledgement answers nothing, and the command stops at the
 finding again, saying why: `its acknowledgement answers it no more: it
 names no digest of the facts it answers ...`, `... the facts it was given
 for have changed: ...`, or `... it expired on 2027-06-30`. A digest that is
-not 64 lower-case hexadecimal digits, and an `expires` that is no day, are
-refused at their line. Who signed an acknowledgement, and a supplier's
-signed statement that proposed one, are the project's ledger's to record,
-never written in a file.
+not 64 lower-case hexadecimal digits answers nothing the same way, and the
+stop names the finding's own digest to copy in its place: one edit mends
+it. An `expires` that is no day is refused at its line. Who signed an
+acknowledgement, and a supplier's signed statement that proposed one, are
+the project's ledger's to record, never written in a file.
 
 `because` is required, and is a sentence -- three words at the least; an
-acknowledgement without one is refused, and so is one of a finding that is
+acknowledgement without one is refused, and so is one whose `because` or
+`expires` is still the placeholder the block to copy proposes, `<why it is
+right anyway>` or `<last day as YYYY-MM-DD>`, refused at its line as `a
+placeholder atomos proposed, left in`; and so is one of a finding that is
 not held, one of an identifier that is no finding at all, one without the
 subject its entry has, one with a subject its entry has not, and a second
 one of the same finding and subject. An acknowledgement answers its own
@@ -290,20 +294,38 @@ again; or the hardware, which only a place that knows the machine's
 hardware raises, and neither `validate` nor a build ever does.
 
 A held finding not acknowledged stops the command, every one at once, each
-with the acknowledgement to copy:
+said whole; below the last of each file's, one block acknowledges them all,
+one item for each finding -- a finding of the project's file once, whichever
+machines of the run raised it. Into a file that writes an `acknowledge:`
+list already, the stop says the lines to add its items to, and the block
+holds the items alone, indented as that list's. A list written in
+brackets, `[{...}]`, the block takes the place of whole, at the lines the
+stop names, writing its items again among the new. An item that renews an
+acknowledgement that lapsed goes in its place, with every key it was
+written with: its reason as written, and a last day to write again where it
+expired, or where its entry is answered for a time at the most
+(`older-cryptography-excepted`, a year: Q-412). Each placeholder, `<why it
+is right anyway>` and `<last day as YYYY-MM-DD>`, is for your own words:
+left in, it is refused at its line.
 
 ```
-error[finding-not-acknowledged]: gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged
- --> gw.atomos.yaml, line 12, pools.disks
-  = the pool "data" is one disk (pools.disks, line 12), which finds its checksum errors and does not repair them ...
-  = severity: high -- what is at stake on the machine, against its project's scale
-  = mend it, or acknowledge it in the machine's file, with why it is right anyway:
+error[finding-not-acknowledged]: ./intranet.atomos.yaml: warning[data-without-backup] holds the build until it is acknowledged
+ --> ./intranet.atomos.yaml, line 11, pools
+  = it keeps the pool data, and nothing backs it up: a disk lost, a theft, a mistake or ransomware takes what is on it for good -- a pool of another machine of its site that `holds: [backups]` makes that machine the site's hub, which pulls this one
+  = severity: medium -- what is at stake on the machine, against its project's scale
+  = mend it, or acknowledge it in the machine's file, by the block below
+  = one block acknowledges the finding above: write it into the machine's file, each `because:` a sentence of why it is right anyway
+  = an item may say until when it answers, `expires: YYYY-MM-DD`: from the day after, its finding holds again
       acknowledge:
-        - warning: pool-without-integrity
-          subject: data
-          digest: 3f9a...c1
+        - warning: data-without-backup
+          digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
           because: <why it is right anyway>
+error: refused: 1 refusal above
 ```
+
+-- `atomos validate intranet` in the manual's office,
+`manual/listings/refused/office-unacknowledged`, as the manual's test runs
+it.
 
 `validate` and `build` stop at what the configuration raises by itself,
 before anything is built; the build stops again, before anything is packed,

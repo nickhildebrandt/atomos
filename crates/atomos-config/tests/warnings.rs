@@ -10,6 +10,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use atomos_catalogue::Known;
 use atomos_config::error::Error;
 use atomos_config::schema::Config;
@@ -157,7 +159,7 @@ fn an_acknowledgement_answers_the_facts_it_names_until_they_change_or_it_expires
     let said = isolation_said(&changed);
     assert_eq!(said.because, None);
     assert_eq!(
-        said.lapsed,
+        said.lapsed.map(|lapsed| lapsed.why),
         Some(atomos_config::schema::acknowledge::Lapse::FactsChanged {
             written: other.clone(),
             now: digest.clone(),
@@ -168,9 +170,13 @@ fn an_acknowledgement_answers_the_facts_it_names_until_they_change_or_it_expires
         panic!("held again");
     };
     let told = stopped
-        .findings
+        .files
         .iter()
-        .find(|held| held.warning.id() == "clients-not-isolated")
+        .find(|file| {
+            file.stops
+                .iter()
+                .any(|held| held.warning.id() == "clients-not-isolated")
+        })
         .expect("the isolation held again")
         .to_string();
     assert!(
@@ -195,34 +201,41 @@ fn an_acknowledgement_answers_the_facts_it_names_until_they_change_or_it_expires
         matches!(
             warnings::acknowledged(FILE, &expired.clone().into()),
             Err(Error::Unacknowledged(held)) if held
-                .findings
-                .iter()
-                .any(|stopped| stopped.warning.id() == "clients-not-isolated")
+                .stops()
+                .any(|(_, stop)| stop.warning.id() == "clients-not-isolated")
         ),
         "held again"
     );
 }
 
 /// Partition of what binds an acknowledgement, as written (decision 0282,
-/// E1: a refused value): a digest that is not SHA-256's 64 lower-case
-/// hexadecimal digits, and a last day that is no day, are refused at their
-/// lines; and a finding of the hardware, whose record keeps a reason alone,
-/// is acknowledged for neither.
+/// E1: a refused value): a last day that is no day is refused at its line;
+/// a finding of the hardware, whose record keeps a reason alone, is
+/// acknowledged for neither a digest nor a last day; and a digest that is
+/// not SHA-256's 64 lower-case hexadecimal digits answers nothing, its
+/// finding held again with the digest to write -- one edit mends it
+/// (clarity round 51, A51-12).
 #[test]
 fn an_acknowledgement_s_digest_and_last_day_are_refused_where_they_do_not_read() {
     let a_digest = format!("    digest: {}\n", "a".repeat(64));
-    let upper = format!("    digest: {}\n", "A".repeat(64));
+    let digest = isolation_said(&together(&unfiltered("")))
+        .warning
+        .digest()
+        .expect("a held finding's");
+    for written in ["ABC", &digest.to_uppercase(), "3f9a...c1"] {
+        let said = isolation_said(&together(&isolation_acknowledged_with(&format!(
+            "    digest: {written}\n"
+        ))));
+        assert_eq!(
+            said.lapsed.map(|lapsed| lapsed.why),
+            Some(atomos_config::schema::acknowledge::Lapse::Undigestible {
+                written: written.to_owned(),
+                now: digest.clone(),
+            }),
+            "{written}"
+        );
+    }
     for (source, field, said) in [
-        (
-            isolation_acknowledged_with("    digest: ABC\n"),
-            "acknowledge.digest",
-            "a digest that is none",
-        ),
-        (
-            isolation_acknowledged_with(&upper),
-            "acknowledge.digest",
-            "a digest that is none",
-        ),
         (
             isolation_acknowledged_with("    expires: 31.12.2027\n"),
             "acknowledge.expires",
@@ -446,11 +459,9 @@ fn an_acknowledgement_is_refused_by_the_first_command_that_knows_its_entry() {
     else {
         panic!("a stale acknowledgement passes validate");
     };
-    assert_eq!(stopped.findings.len(), 1, "{stopped}");
-    assert_eq!(
-        stopped.findings[0].warning.id(),
-        "acknowledged-but-not-raised"
-    );
+    let stops: Vec<&warnings::Stop> = stopped.stops().map(|(_, stop)| stop).collect();
+    assert_eq!(stops.len(), 1, "{stopped}");
+    assert_eq!(stops[0].warning.id(), "acknowledged-but-not-raised");
     // And a project's, which `validate` alone answers: only of what the
     // configuration raises by itself.
     let unanswered = warnings::unanswered_by_the_project(
@@ -712,18 +723,18 @@ fn an_acknowledgement_answers_its_own_subject_s_finding_and_no_other() {
     else {
         panic!("the second pool's finding holds the build");
     };
-    let pools: Vec<&warnings::Stopped> = refused
-        .findings
-        .iter()
-        .filter(|stopped| stopped.warning.id() == "pool-without-integrity")
+    let pools: Vec<(&warnings::Stopped, &warnings::Stop)> = refused
+        .stops()
+        .filter(|(_, stop)| stop.warning.id() == "pool-without-integrity")
         .collect();
     assert_eq!(pools.len(), 1, "{refused}");
-    assert_eq!(pools[0].warning.subject.as_deref(), Some("scratch"));
-    let said = pools[0].to_string();
+    let (file, pool) = pools[0];
+    assert_eq!(pool.warning.subject.as_deref(), Some("scratch"));
+    let said = file.to_string();
     let copied = format!(
         "        - warning: pool-without-integrity\n          subject: scratch\n          \
          digest: {}\n          because: <why it is right anyway>",
-        pools[0].warning.digest().expect("a held finding's")
+        pool.warning.digest().expect("a held finding's")
     );
     for part in [
         "gw.atomos.yaml: warning[pool-without-integrity] holds the build until it is acknowledged",
@@ -810,10 +821,9 @@ fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
         else {
             panic!("{id} builds unacknowledged");
         };
-        let stopped = refused
-            .findings
-            .iter()
-            .find(|stopped| stopped.warning.id() == id)
+        let (_, stopped) = refused
+            .stops()
+            .find(|(_, stop)| stop.warning.id() == id)
             .unwrap_or_else(|| panic!("{id} not held: {refused}"));
         let (at, location) = stopped.warning.at.clone().expect("at its line");
         assert_eq!((at.as_str(), location.line), (field, line), "{id}");
@@ -825,7 +835,7 @@ fn a_written_weakening_holds_the_build_on_every_machine_until_acknowledged() {
             common::listed(
                 &stopped
                     .warning
-                    .acknowledgement_item("this machine is right anyway")
+                    .acknowledgement_item("this machine is right anyway", None)
             )
         );
         let config = on(blocks, &acknowledged).expect("acknowledged");
@@ -848,26 +858,29 @@ fn a_stop_is_refused_at_its_first_finding_s_field_or_at_acknowledge() {
     // What a page's fence names a refused configuration by: the field of
     // the first finding that holds it, and `acknowledge` where that finding
     // has no line of its own (decision 0154).
-    let stopped = |warning: Warning| warnings::Stopped {
-        path: FILE.to_owned(),
-        warning,
-        in_the_project: false,
-        lapsed: None,
+    let stopped = |warnings: [Warning; 2]| warnings::Unacknowledged {
+        files: vec![warnings::Stopped {
+            path: FILE.to_owned(),
+            in_the_project: false,
+            stops: warnings
+                .into_iter()
+                .map(|warning| warnings::Stop {
+                    warning,
+                    in_the_project: false,
+                    lapsed: None,
+                })
+                .collect(),
+            listed: None,
+        }],
     };
     let located = Warning::held(&warnings::DNS_WITHOUT_DNSSEC, "the facts", "unchecked").at(
         "dns.dnssec",
         atomos_config::error::Location { line: 9, column: 3 },
     );
     let unlocated = Warning::held(&warnings::STATE_IN_MEMORY, "the facts", "in memory");
-    let first = warnings::Unacknowledged {
-        findings: vec![stopped(located.clone()), stopped(unlocated.clone())],
-    }
-    .at();
+    let first = stopped([located.clone(), unlocated.clone()]).at();
     assert_eq!(first.field(), "dns.dnssec");
-    let lineless = warnings::Unacknowledged {
-        findings: vec![stopped(unlocated), stopped(located)],
-    }
-    .at();
+    let lineless = stopped([unlocated, located]).at();
     assert_eq!(lineless.field(), "acknowledge");
 }
 
@@ -1190,9 +1203,9 @@ fn the_project_s_acknowledgements_are_held_to_a_machine_s_rules() {
 #[test]
 fn every_finding_that_stops_a_command_is_said_at_once_a_blank_line_between_two() {
     // Decision 0154: a command stops naming every finding that holds it,
-    // each said whole, one after the other, a blank line between.
-    let stopped = |entry: &'static atomos_catalogue::Entry, text: &str| warnings::Stopped {
-        path: "gw.atomos.yaml".to_owned(),
+    // each said whole, one after the other, a blank line between -- and the
+    // findings of one file answered by one block, below its last.
+    let stop = |entry: &'static atomos_catalogue::Entry, text: &str| warnings::Stop {
         warning: if entry.kind == atomos_catalogue::Kind::Held {
             Warning::held(entry, "the facts", text)
         } else {
@@ -1201,23 +1214,53 @@ fn every_finding_that_stops_a_command_is_said_at_once_a_blank_line_between_two()
         in_the_project: false,
         lapsed: None,
     };
-    let first = stopped(
+    let stopped = |stops: Vec<warnings::Stop>| warnings::Stopped {
+        path: "gw.atomos.yaml".to_owned(),
+        in_the_project: false,
+        stops,
+        listed: None,
+    };
+    let first = stop(
         &warnings::UNBUILT_TPM_STAGING,
         "the vault is not sealed to the TPM",
     );
-    let second = stopped(&warnings::UNBUILT_JOURNAL_SEALING, "not tamper-evident");
-    let alone = warnings::Unacknowledged {
-        findings: vec![first.clone()],
-    }
-    .to_string();
-    assert_eq!(alone, first.to_string());
-    let both = warnings::Unacknowledged {
-        findings: vec![first.clone(), second.clone()],
-    }
-    .to_string();
-    assert_eq!(both, format!("{first}\n\n{second}"));
-    assert!(both.contains("unbuilt-tpm-staging"), "{both}");
-    assert!(both.contains("unbuilt-journal-sealing"), "{both}");
+    let second = stop(&warnings::UNBUILT_JOURNAL_SEALING, "not tamper-evident");
+    let alone = stopped(vec![first.clone()]);
+    assert_eq!(
+        warnings::Unacknowledged {
+            files: vec![alone.clone()],
+        }
+        .to_string(),
+        alone.to_string()
+    );
+    let both = stopped(vec![first, second]);
+    let said = both.to_string();
+    let [one, other] = both.diagnostics().try_into().expect("one each");
+    assert_eq!(
+        said,
+        format!(
+            "{}\n\n{}",
+            one.rendered(&|_: &str| None),
+            other.rendered(&|_: &str| None)
+        )
+    );
+    assert!(one.block.is_none() && other.block.is_some(), "{said}");
+    assert!(
+        said.contains("unbuilt-tpm-staging") && said.contains("unbuilt-journal-sealing"),
+        "{said}"
+    );
+    // Two files: each said whole, a blank line between.
+    let project = warnings::Stopped {
+        in_the_project: true,
+        ..alone.clone()
+    };
+    assert_eq!(
+        warnings::Unacknowledged {
+            files: vec![alone.clone(), project.clone()],
+        }
+        .to_string(),
+        format!("{alone}\n\n{project}")
+    );
 }
 
 /// The digest of the facts of `pppoe-password-in-the-clear` of `wan`: the
@@ -1258,9 +1301,8 @@ fn held_for_pap(config: &Config) -> bool {
     matches!(
         warnings::acknowledged(FILE, &config.clone().into()),
         Err(Error::Unacknowledged(held)) if held
-            .findings
-            .iter()
-            .any(|stopped| stopped.warning.id() == "pppoe-password-in-the-clear")
+            .stops()
+            .any(|(_, stop)| stop.warning.id() == "pppoe-password-in-the-clear")
     )
 }
 
@@ -1826,4 +1868,571 @@ fn raised_system_detail_that_crowds_the_journal_is_said() {
     assert!(crowds_the_journal(&read("[desktop, networks]")).is_none());
     let unraised = alone("").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(crowds_the_journal(&unraised).is_none());
+}
+
+/// What a machine's file of the gateway in [`LAN_AND_WAN`] writes, each
+/// held finding of it there or not: DNSSEC off, root over SSH, pools each
+/// weakened its own way, and a pool `kept` its file already acknowledges.
+#[derive(Debug, Clone)]
+struct Weakened {
+    /// `dns.dnssec: false`, `dns-without-dnssec`.
+    dnssec: bool,
+    /// Root over SSH from the LAN, `root-over-ssh`.
+    root: bool,
+    /// One pool each, by its weakening: one disk, one disk of three that
+    /// may fail, or headroom lowered.
+    pools: Vec<usize>,
+    /// The `acknowledge:` list written before the pools, of the pool
+    /// `kept`, each item's dash indented by so many spaces -- or none, in
+    /// brackets over two lines -- and its item answering, or expired and
+    /// renewed; none where no list is written.
+    listed: Option<(Option<usize>, bool)>,
+}
+
+/// The pools' weakenings, each as its pool's fields write it.
+const WEAKENINGS: [&str; 3] = [
+    "disks: 1\n",
+    "disks: 3\n    survives: 1\n",
+    "disks: 3\n    headroom: 2%\n",
+];
+
+/// The reason the pool `kept` is acknowledged for, as written.
+const KEPT: &str = "nothing on the kept pool outlives a day";
+
+impl Weakened {
+    /// The file before its `acknowledge:` list and the list's item, the
+    /// list's lines aside.
+    fn lines(&self) -> (String, String) {
+        let mut head = GATEWAY.to_owned();
+        if self.dnssec {
+            head.push_str("  dnssec: false\n");
+        }
+        if self.root {
+            head.push_str(
+                "ssh:\n  reachable_from: [lan]\n  users:\n    - user: root\n      keys: \
+                 [generate]\n",
+            );
+        }
+        let mut pools = String::from("pools:\n");
+        let named = self
+            .pools
+            .iter()
+            .enumerate()
+            .map(|(index, weakening)| (format!("p{index}"), WEAKENINGS[*weakening]))
+            .chain(self.listed.map(|_| ("kept".to_owned(), WEAKENINGS[0])));
+        for (name, weakening) in named {
+            let _ = write!(
+                pools,
+                "  - name: {name}\n    {weakening}    datasets:\n      - name: {name}\n        \
+                 path: /{name}\n"
+            );
+        }
+        if pools == "pools:\n" {
+            pools.clear();
+        }
+        (head, pools)
+    }
+
+    /// The file as written: its `acknowledge:` list, where it writes one,
+    /// before its pools.
+    fn source(&self) -> String {
+        let (head, pools) = self.lines();
+        let Some((indent, expired)) = self.listed else {
+            return format!("{head}{pools}");
+        };
+        let unlisted = on(LAN_AND_WAN, &format!("{head}{pools}"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let kept = warnings::of_the_configuration(&unlisted)
+            .into_iter()
+            .find(|warning| {
+                warning.id() == "pool-without-integrity"
+                    && warning.subject.as_deref() == Some("kept")
+            })
+            .expect("the kept pool's finding");
+        let item = kept.acknowledgement_item(
+            KEPT,
+            Some(if expired { "2020-01-31" } else { "2999-12-31" }),
+        );
+        let Some(indent) = indent else {
+            // In brackets, its item in braces over two lines.
+            let fields: Vec<&str> = item
+                .lines()
+                .map(|line| line.trim_start_matches("- ").trim())
+                .collect();
+            return format!(
+                "{head}acknowledge: [{{{},\n    {}}}]\n{pools}",
+                fields[..2].join(", "),
+                fields[2..].join(", ")
+            );
+        };
+        let pad = " ".repeat(indent);
+        let listed: String = item
+            .lines()
+            .flat_map(|line| [pad.as_str(), line, "\n"])
+            .collect();
+        format!("{head}acknowledge:\n{listed}{pools}")
+    }
+}
+
+/// `source` with the block to copy `stopped` says pasted where it says to:
+/// written at the file's end, in place of the file's list written
+/// otherwise than one item a line, or its items added to the file's list,
+/// in place of those of the items that answer no more.
+fn pasted_as_told(source: &str, stopped: &warnings::Stopped, block: &str) -> String {
+    let Some(listed) = &stopped.listed else {
+        return format!("{source}{block}");
+    };
+    if listed.replaced.is_some() {
+        let mut pasted = String::new();
+        for (line, text) in (1..).zip(source.lines()) {
+            if line == listed.first {
+                pasted.push_str(block);
+            }
+            if !(listed.first..=listed.last).contains(&line) {
+                pasted.push_str(text);
+                pasted.push('\n');
+            }
+        }
+        return pasted;
+    }
+    let renewed: Vec<(u64, u64)> = stopped
+        .stops
+        .iter()
+        .filter_map(|stop| stop.lapsed.as_ref())
+        .map(|lapsed| {
+            let lines: Vec<u64> = [
+                Some(&lapsed.written.warning),
+                lapsed.written.subject.as_ref(),
+                lapsed.written.digest.as_ref(),
+                Some(&lapsed.written.because),
+                lapsed.written.expires.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .map(|field| field.defined.line())
+            .collect();
+            (
+                lines.iter().copied().min().expect("a field"),
+                lines.iter().copied().max().expect("a field"),
+            )
+        })
+        .collect();
+    let mut pasted = String::new();
+    for (line, text) in (1..).zip(source.lines()) {
+        if !renewed
+            .iter()
+            .any(|(first, last)| (*first..=*last).contains(&line))
+        {
+            pasted.push_str(text);
+            pasted.push('\n');
+        }
+        if line == listed.last {
+            pasted.push_str(block);
+        }
+    }
+    pasted
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: the block to copy a run prints for the findings that hold
+    /// a file, its placeholders replaced by a reason and a later day and
+    /// pasted where the stop says -- at the file's end, into the
+    /// `acknowledge:` list it writes, in place of the item that answers no
+    /// more, or in place of a list in brackets --
+    /// gives a file `validate` accepts with exactly those findings
+    /// acknowledged, each for the reason written, and the one the file
+    /// already acknowledged for its own (S-ACK-7, decision 0154 as amended
+    /// 2027-01-01; the review's decision 2 (a)). Technique: property over
+    /// which findings a file holds, the list it writes and how -- a block
+    /// indented three ways, or brackets over two lines -- and the reason's
+    /// words, some a plain value would read as more than text. Oracle: the
+    /// reader, the same that refused the file.
+    #[test]
+    fn the_block_a_run_prints_pasted_as_told_acknowledges_exactly_its_findings(
+        dnssec in proptest::bool::ANY,
+        root in proptest::bool::ANY,
+        pools in proptest::collection::vec(0..WEAKENINGS.len(), 0..=3),
+        listed in proptest::option::of((
+            proptest::sample::select(vec![Some(0_usize), Some(2), Some(4), None]),
+            proptest::bool::ANY,
+        )),
+        because in "[a-z]{1,8}( [a-z]{1,8}| #[a-z]{1,4}| [a-z]{1,6}:| '[a-z]{1,6}'| \\$\\{[a-z]{1,4}\\}){2,5}",
+        (year, month, day) in (2090_u32..2100, 1_u32..=12, 1_u32..=28),
+    ) {
+        let weakened = Weakened { dnssec, root, pools, listed };
+        let source = weakened.source();
+        let config = on(LAN_AND_WAN, &source)
+            .unwrap_or_else(|error| panic!("{}\n{source}", atomos_error::said(&error)));
+        let refused = match warnings::acknowledged(FILE, &config.clone().into()) {
+            Ok(()) => {
+                proptest::prop_assert!(
+                    !dnssec && !root && weakened.pools.is_empty() && listed.is_none_or(|(_, expired)| !expired),
+                    "nothing held:\n{source}"
+                );
+                return Ok(());
+            }
+            Err(Error::Unacknowledged(refused)) => refused,
+            Err(other) => panic!("{}\n{source}", atomos_error::said(&other)),
+        };
+        let [stopped] = refused.files.as_slice() else {
+            panic!("one file holds them:\n{refused}");
+        };
+        proptest::prop_assert_eq!(stopped.path.as_str(), FILE);
+        let expires = format!("{year}-{month:02}-{day:02}");
+        let block = stopped
+            .block()
+            .replace(warnings::BECAUSE_PROPOSED, &atomos_yaml_edit::one_line(&because))
+            .replace(warnings::EXPIRES_PROPOSED, &expires);
+        let written = pasted_as_told(&source, stopped, &block);
+        let config = on(LAN_AND_WAN, &written)
+            .unwrap_or_else(|error| panic!("{}\n{written}", atomos_error::said(&error)));
+        if let Err(error) = warnings::acknowledged(FILE, &config.clone().into()) {
+            panic!("{}\n{written}", atomos_error::said(&error));
+        }
+        // Each held finding acknowledged for the reason pasted -- written as
+        // YAML's text, as a person writes a reason a plain value would read
+        // as more than it is -- a renewed one for the reason it was written
+        // with; the kept pool's answering one for its own; nothing else.
+        let mut expected: Vec<(String, Option<String>, String)> = stopped
+            .stops
+            .iter()
+            .map(|stop| {
+                (
+                    stop.warning.id().to_owned(),
+                    stop.warning.subject.clone(),
+                    if stop.lapsed.is_some() { KEPT } else { because.as_str() }.to_owned(),
+                )
+            })
+            .collect();
+        if listed.is_some_and(|(_, expired)| !expired) {
+            expected.push(("pool-without-integrity".to_owned(), Some("kept".to_owned()), KEPT.to_owned()));
+        }
+        expected.sort();
+        expected.dedup();
+        let mut said: Vec<(String, Option<String>, String)> =
+            warnings::said(&config, warnings::of_the_configuration(&config), None)
+                .into_iter()
+                .filter_map(|said| {
+                    let because = said.because?;
+                    Some((said.warning.id().to_owned(), said.warning.subject, because))
+                })
+                .collect();
+        said.sort();
+        said.dedup();
+        proptest::prop_assert_eq!(said, expected, "{}", written);
+    }
+}
+
+/// The line of `text` whose first word is `key`, the first such.
+fn line_of_key(text: &str, key: &str) -> u64 {
+    (1_u64..)
+        .zip(text.lines())
+        .find(|(_, line)| line.trim_start().starts_with(key))
+        .map_or_else(|| panic!("{key} in:\n{text}"), |(number, _)| number)
+}
+
+/// Verifies: the block to copy pasted unedited is refused at its
+/// placeholder's line, as a value -- never taken as a reason -- and the
+/// refusal says what to write in its place (A29-12: one problem sentence
+/// for every placeholder left in). Technique: state transition -- refused
+/// for the finding, pasted as printed, its reason written. Oracle: the
+/// line the block's `because:` stands on in the file pasted.
+#[test]
+fn a_block_pasted_unedited_is_refused_at_its_placeholder_s_line() {
+    let source = format!("{GATEWAY}  dnssec: false\n");
+    let config =
+        on(LAN_AND_WAN, &source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config.clone().into())
+    else {
+        panic!("held for DNSSEC");
+    };
+    let unedited = format!("{source}{}", refused.files[0].block());
+    let placeholder = common::refusals::expect_invalid_on(LAN_AND_WAN, &unedited);
+    assert_eq!(
+        (
+            placeholder.field.as_str(),
+            placeholder.location.line,
+            placeholder.problem.as_str(),
+            placeholder.found.as_str(),
+        ),
+        (
+            "acknowledge.because",
+            line_of_key(&unedited, "because:"),
+            atomos_config::diagnostic::PLACEHOLDER_LEFT_IN,
+            "\"<why it is right anyway>\"",
+        ),
+        "{unedited}"
+    );
+    // What the field takes, in the words every refusal of the field says it
+    // by (the line's field of text, `acknowledge.because`).
+    assert_eq!(
+        placeholder.expected,
+        "a sentence saying why the configuration is right anyway"
+    );
+    assert!(
+        placeholder
+            .remedy
+            .contains("write your reason in its place")
+    );
+    let reasoned = unedited.replace(
+        warnings::BECAUSE_PROPOSED,
+        "the resolvers upstream check it for us",
+    );
+    let config =
+        on(LAN_AND_WAN, &reasoned).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        warnings::acknowledged(FILE, &config.clone().into()).is_ok(),
+        "{reasoned}"
+    );
+}
+
+/// Verifies: a file whose `acknowledge:` is no list one item a line is
+/// never told to add a second key (the review of acknowledgeform, decision
+/// 2 (a)): written empty, `acknowledge: []`, it is refused at that line as
+/// a field with nothing in it, before any block is proposed; written in
+/// brackets, the stop tells the block to take that list's place, the
+/// block writes its item again among the new ones, and pasted there, their
+/// reasons written, it is accepted with each acknowledged. Technique: state
+/// transition -- empty, in brackets and held, pasted as told. Oracle: the
+/// lines the key takes in the file, and the reader.
+#[test]
+fn a_list_written_empty_or_in_brackets_is_never_given_a_second_key() {
+    let root = "ssh:\n  reachable_from: [lan]\n  users:\n    - user: root\n      keys: \
+                [generate]\n";
+    let source = format!("{GATEWAY}  dnssec: false\n{root}");
+    let empty =
+        common::refusals::expect_invalid_on(LAN_AND_WAN, &format!("{source}acknowledge: []\n"));
+    assert_eq!(
+        (empty.field.as_str(), empty.location.line),
+        (
+            "acknowledge",
+            line_of_key(&format!("{source}acknowledge: []\n"), "acknowledge:")
+        ),
+        "{empty:?}"
+    );
+    let unchecked = warnings::of_the_configuration(
+        &on(LAN_AND_WAN, &source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    )
+    .into_iter()
+    .find(|warning| warning.id() == "dns-without-dnssec")
+    .expect("raised")
+    .digest()
+    .expect("a held finding's");
+    let bracketed = format!(
+        "{source}acknowledge: [{{warning: dns-without-dnssec, digest: {unchecked},\n    because: \
+         the resolvers upstream check it}}]\n"
+    );
+    let config = on(LAN_AND_WAN, &bracketed)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config.clone().into())
+    else {
+        panic!("held for root over SSH");
+    };
+    let [stopped] = refused.files.as_slice() else {
+        panic!("one file: {refused}");
+    };
+    let first = line_of_key(&bracketed, "acknowledge:");
+    let told = stopped.told();
+    assert!(
+        told[0].contains(&format!(
+            "write it into the machine's file in place of lines {first} to {}, where its \
+             `acknowledge:` is written otherwise than one item a line",
+            first + 1
+        )),
+        "{told:?}"
+    );
+    let block = stopped.block();
+    assert_eq!(
+        block.matches("- warning: ").count(),
+        1 + stopped.stops.len(),
+        "its own item again, and the new ones: {block}"
+    );
+    assert!(
+        block.contains("because: the resolvers upstream check it"),
+        "{block}"
+    );
+    let pasted: String = (1_u64..)
+        .zip(bracketed.lines())
+        .map(|(number, written)| {
+            if number == first {
+                block.replace(
+                    warnings::BECAUSE_PROPOSED,
+                    "the machine is reached from the LAN alone",
+                )
+            } else if number == first + 1 {
+                String::new()
+            } else {
+                format!("{written}\n")
+            }
+        })
+        .collect();
+    let config = on(LAN_AND_WAN, &pasted)
+        .unwrap_or_else(|error| panic!("{}\n{pasted}", atomos_error::said(&error)));
+    assert!(
+        warnings::acknowledged(FILE, &config.clone().into()).is_ok(),
+        "{pasted}"
+    );
+    let said = warnings::said(&config, warnings::of_the_configuration(&config), None);
+    for (id, because) in [
+        ("dns-without-dnssec", "the resolvers upstream check it"),
+        ("root-over-ssh", "the machine is reached from the LAN alone"),
+    ] {
+        assert!(
+            said.iter()
+                .any(|said| said.warning.id() == id && said.because.as_deref() == Some(because)),
+            "{id}: {said:?}"
+        );
+    }
+}
+
+/// Verifies: S-ACK-7's one item for each finding: a finding stopped at
+/// twice in one file's stop -- raised alike more than once -- is one item of
+/// its block, and the stop says it answers the one finding. Technique:
+/// equivalence. Oracle: decision 0154 as amended 2027-01-01.
+#[test]
+fn a_finding_stopped_at_twice_is_one_item_of_its_block() {
+    let held = Warning::held(
+        &warnings::DNS_WITHOUT_DNSSEC,
+        "dns.dnssec: false",
+        "the resolver does not check answers",
+    );
+    let stop = || warnings::Stop {
+        warning: held.clone(),
+        in_the_project: false,
+        lapsed: None,
+    };
+    let stopped = warnings::Stopped {
+        path: FILE.to_owned(),
+        in_the_project: false,
+        stops: vec![stop(), stop()],
+        listed: None,
+    };
+    let block = stopped.block();
+    assert_eq!(block.matches("- warning: ").count(), 1, "{block}");
+    assert!(
+        stopped
+            .told()
+            .iter()
+            .any(|told| told.contains("the finding")),
+        "{:?}",
+        stopped.told()
+    );
+}
+
+/// Verifies: a renewal of more than one item of a file's list names each
+/// lapsed item's lines, in place of which its renewal goes (A40-2).
+/// Technique: state transition -- two items acknowledged until a day past.
+/// Oracle: the lines each item stands on in the file.
+#[test]
+fn two_items_of_one_list_past_their_day_are_each_named_to_renew() {
+    let root = "ssh:\n  reachable_from: [lan]\n  users:\n    - user: root\n      keys: \
+                [generate]\n";
+    let source = format!("{GATEWAY}  dnssec: false\n{root}");
+    let config =
+        on(LAN_AND_WAN, &source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let digest = |id: &str| {
+        warnings::of_the_configuration(&config)
+            .into_iter()
+            .find(|warning| warning.id() == id)
+            .unwrap_or_else(|| panic!("{id} raised"))
+            .digest()
+            .expect("a held finding's")
+    };
+    let item = |id: &str, because: &str| {
+        format!(
+            "  - warning: {id}\n    digest: {}\n    because: {because}\n    expires: 2020-01-31\n",
+            digest(id)
+        )
+    };
+    let expired = format!(
+        "{source}acknowledge:\n{}{}",
+        item("dns-without-dnssec", "the resolvers upstream check it"),
+        item("root-over-ssh", "the machine is reached from the LAN alone")
+    );
+    let config =
+        on(LAN_AND_WAN, &expired).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config.clone().into())
+    else {
+        panic!("held again, both past their day");
+    };
+    let [stopped] = refused.files.as_slice() else {
+        panic!("one file: {refused}");
+    };
+    let first = line_of_key(&expired, "- warning: dns-without-dnssec");
+    let (dns, root) = (
+        format!("lines {first} to {}", first + 3),
+        format!("lines {} to {}", first + 4, first + 7),
+    );
+    let told = stopped.told();
+    assert!(
+        told.iter()
+            .any(|told| told.contains(&format!("at {dns} and {root}"))
+                || told.contains(&format!("at {root} and {dns}"))),
+        "{told:?}"
+    );
+}
+
+/// Verifies: a list written in brackets whose item acknowledges a finding
+/// nothing raises, in a file held for another, is replaced by a block that
+/// leaves that item out -- it is said to be taken out -- so that, pasted as
+/// told, the file is accepted (the interdiff review of acknowledgeform,
+/// finding 1). Technique: state transition -- the item's finding mended
+/// and another held, the block pasted. Oracle: the reader.
+#[test]
+fn a_bracketed_item_refused_is_left_out_of_the_block_that_replaces_its_list() {
+    let unchecked = on(LAN_AND_WAN, &format!("{GATEWAY}  dnssec: false\n"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let digest = warnings::of_the_configuration(&unchecked)
+        .into_iter()
+        .find(|warning| warning.id() == "dns-without-dnssec")
+        .expect("raised")
+        .digest()
+        .expect("a held finding's");
+    let root = "ssh:\n  reachable_from: [lan]\n  users:\n    - user: root\n      keys: \
+                [generate]\n";
+    let bracketed = format!(
+        "{GATEWAY}{root}acknowledge: [{{warning: dns-without-dnssec, digest: \
+         {digest}, because: the resolvers upstream check it}}]\n"
+    );
+    let config = on(LAN_AND_WAN, &bracketed)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let Err(Error::Unacknowledged(refused)) = warnings::acknowledged(FILE, &config.clone().into())
+    else {
+        panic!("held for root over SSH");
+    };
+    let [stopped] = refused.files.as_slice() else {
+        panic!("one file: {refused}");
+    };
+    assert!(
+        stopped
+            .stops
+            .iter()
+            .any(|stop| stop.warning.id() == "acknowledged-but-not-raised"),
+        "{stopped}"
+    );
+    let line = line_of_key(&bracketed, "acknowledge:");
+    let block = stopped.block();
+    let pasted: String = (1_u64..)
+        .zip(bracketed.lines())
+        .map(|(number, written)| {
+            if number == line {
+                block.replace(
+                    warnings::BECAUSE_PROPOSED,
+                    "the machine is reached from the LAN alone",
+                )
+            } else {
+                format!("{written}\n")
+            }
+        })
+        .collect();
+    let config = on(LAN_AND_WAN, &pasted)
+        .unwrap_or_else(|error| panic!("{}\n{pasted}", atomos_error::said(&error)));
+    let accepted = warnings::acknowledged(FILE, &config.clone().into());
+    assert!(
+        accepted.is_ok(),
+        "{pasted}\n{}",
+        accepted.map_or_else(|error| atomos_error::said(&error), |()| String::new())
+    );
 }

@@ -723,7 +723,7 @@ pub(crate) struct Made {
     /// what it says -- after a test, where one follows.
     pub(crate) warnings: Vec<Said>,
     /// The files its findings are raised in: what a report of them names.
-    pub(crate) files: crate::sarif::Files,
+    pub(crate) files: crate::findings::Files,
     /// The machine's own vault the image carries, for a machine of a project
     /// whose vault opens at boot: as the image carries it, and its
     /// passphrase, which a test opens a copy of it by rather than asking
@@ -1019,8 +1019,7 @@ pub(crate) fn build(
         );
     }
     let made = Made::of((config, place), &named, (built, cached)).carrying(vaulted, output);
-    crate::sarif::said((asked.findings, &made.files), &made.warnings);
-    crate::sarif::judged(asked.findings);
+    crate::findings::built(asked.findings, &made.files, &made.warnings);
     Ok(made)
 }
 
@@ -1066,7 +1065,7 @@ impl Made {
         Self {
             uki: named.uki(),
             warnings,
-            files: crate::sarif::Files::of(place, config),
+            files: crate::findings::Files::of(place, config),
             vault: None,
             class: config.device_of().map(str::to_owned),
             lock: built.lock,

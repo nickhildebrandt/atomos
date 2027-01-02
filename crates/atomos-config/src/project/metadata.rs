@@ -109,7 +109,7 @@ pub const PHONE_DIGITS_FEWEST: usize = 8;
 pub const PHONE_DIGITS_MOST: usize = 15;
 
 /// The project's metadata on its own terms: the organisation and the title
-/// each one line of text, and neither the placeholder a refusal proposes;
+/// each one line of text, and neither the placeholder atomos proposed;
 /// the language a well-formed tag; each emergency contact a duty with a way
 /// to reach it, each duty once.
 ///
@@ -203,8 +203,8 @@ impl EmergencyContact {
 /// ([`crate::schema::text::read`]): one line of text for a person, neither
 /// empty nor longer than [`LONGEST_METADATA`], with no control character
 /// and none that turns the direction of the text -- and not `placeholder`,
-/// the text a refusal proposes for a fact only the project knows, which is
-/// no fact.
+/// the text atomos proposed for a fact only the project knows, which is no
+/// fact ([`crate::diagnostic::PLACEHOLDER_LEFT_IN`]).
 fn text(
     path: &str,
     field: TextField,
@@ -213,7 +213,7 @@ fn text(
 ) -> Result<(), Error> {
     let value = crate::schema::text::read(path, field, written)?;
     let wrong = if placeholder == Some(value) {
-        Some("the placeholder a refusal proposes, left in")
+        Some(crate::diagnostic::PLACEHOLDER_LEFT_IN)
     } else if atomos_doc_model::Text::new(value).is_err() {
         // The model's one predicate of a text with something in it --
         // ECMA-262's white space, U+FEFF among it -- so that what validate
@@ -574,7 +574,7 @@ mod tests {
         for (written, problem) in [
             (
                 "organisation: <organisation>\n",
-                "the placeholder a refusal proposes, left in",
+                crate::diagnostic::PLACEHOLDER_LEFT_IN,
             ),
             ("organisation: \"  \"\n", "no text"),
             // U+FEFF is white space to ECMA-262, whose reading the release
@@ -591,10 +591,7 @@ mod tests {
                 "organisation: \"Example \\u202eoidutS\"\n",
                 "a character that turns the direction of the text",
             ),
-            (
-                "title: <title>\n",
-                "the placeholder a refusal proposes, left in",
-            ),
+            ("title: <title>\n", crate::diagnostic::PLACEHOLDER_LEFT_IN),
         ] {
             let (_, line, said) = refused(written);
             assert_eq!((line, said.as_str()), (2, problem), "{written:?}");

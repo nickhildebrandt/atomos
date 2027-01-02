@@ -439,6 +439,11 @@ impl Described for Dns {
     };
 }
 
+/// The reason an allowance `atomos dns` proposes stands with until the
+/// person writes theirs: refused where the project is read with it
+/// ([`crate::diagnostic::PLACEHOLDER_LEFT_IN`]).
+pub const ALLOWANCE_REASON_PROPOSED: &str = "<why it is safe>";
+
 /// A name the threat feeds never block, for whom, and why: an entry of the
 /// project's `allowances`, on every machine of it whose clients it is for --
 /// every client, or the clients of the project's networks it names.
@@ -884,6 +889,17 @@ fn each_allowance(path: &str, allowances: &[Allowance]) -> Result<(), Error> {
         }
         seen.push((name, &allowance.name));
         let because = super::text::read(path, TextField::Allowance, &allowance.because)?;
+        if because == ALLOWANCE_REASON_PROPOSED {
+            return refuse(
+                &format!("{field}.because"),
+                at(&allowance.because),
+                crate::diagnostic::PLACEHOLDER_LEFT_IN.to_owned(),
+                "a sentence saying why the name is safe",
+                format!("{because:?}"),
+                "write your reason in its place: a name a security list blocks is let through \
+                 only for a reason somebody can read later",
+            );
+        }
         if because.trim().is_empty() {
             return refuse(
                 TextField::Allowance.word(),

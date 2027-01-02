@@ -110,6 +110,15 @@ pub const SECRET_FIELDS: &[&str] = &[
     "workloads.secret_files",
 ];
 
+/// What is wrong with a value that is still the placeholder atomos proposed
+/// in its place -- a refusal's block to copy, the project's missing
+/// `organisation` and `title` as proposed, the reason `atomos dns` proposes
+/// for an allowance, a test `atomos coverage show` proposes -- for what only
+/// the person knows: the one sentence every reader refuses such a value
+/// with, each placeholder a constant beside the writer that proposes it and
+/// compared where its value is read.
+pub const PLACEHOLDER_LEFT_IN: &str = "a placeholder atomos proposed, left in";
+
 /// How a value at `path` is shown in a refusal's line: one asterisk a
 /// character, or -- under a field a secret is referred to in, under a field
 /// of text or the SSH keys' field, into which a person may paste one

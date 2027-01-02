@@ -40,7 +40,7 @@ fn read_gw(blocks: &str, serving: bool) -> Config {
 }
 
 /// The field a finding that holds a configuration was raised at.
-fn stopped_field(stopped: &atomos_config::warnings::Stopped) -> &str {
+fn stopped_field(stopped: &atomos_config::warnings::Stop) -> &str {
     stopped
         .warning
         .at

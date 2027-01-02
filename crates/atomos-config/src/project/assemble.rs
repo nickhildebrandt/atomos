@@ -209,7 +209,9 @@ fn assemble_one(
         time: project.time.clone(),
         target: chosen.target,
         acknowledge: machine.acknowledge,
+        acknowledge_written: machine.acknowledge_written,
         project_acknowledge: project.acknowledge.clone(),
+        project_acknowledge_written: project.acknowledge_written,
         project: project.name.value.clone(),
         machine: None,
         // Derived of the machine as assembled, below.

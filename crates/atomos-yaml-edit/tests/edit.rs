@@ -2594,3 +2594,51 @@ fn a_flow_child_removed_takes_its_own_comma_and_white_space() {
         ),
     ]);
 }
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: decision 0101. Technique: property -- any text of printable
+    /// characters, line breaks and tabs among them. Oracle: the
+    /// configuration's reader, which reads the line back as the text, each
+    /// `${` as `$${` (decision 0282, T2).
+    ///
+    /// A text written as the value of one line a person copies
+    /// (`edit::one_line`) stays on that line and reads back as itself.
+    #[test]
+    fn a_text_written_for_one_line_reads_back_as_itself(text in "[\\PC\\n\\t]{0,24}") {
+        let written = edit::one_line(&text);
+        prop_assert!(!written.contains('\n'), "{written:?}");
+        prop_assert_eq!(
+            reading(&format!("key: {written}\n")),
+            Json::Object(
+                [("key".to_owned(), Json::String(text.replace("${", "$${")))]
+                    .into_iter()
+                    .collect()
+            )
+        );
+    }
+}
+
+/// Verifies: decision 0101. Technique: equivalence partitioning -- text
+/// that reads as itself plain, text another reader takes for a number, a
+/// day or a truth, a dash and a space first, a colon and a space within, a
+/// reference, two lines, nothing. Oracle: specification -- the editor
+/// writes text plain where it reads back as itself, quoted otherwise
+/// ([`Scalar::Text`]).
+#[test]
+fn a_text_for_one_line_is_plain_where_it_reads_as_itself_and_quoted_else() {
+    for (text, written) in [
+        ("<why it is right anyway>", "<why it is right anyway>"),
+        ("the mirror is public", "the mirror is public"),
+        ("2027-06-30", "'2027-06-30'"),
+        ("1", "'1'"),
+        ("true", "'true'"),
+        ("- a list", "'- a list'"),
+        ("why: this", "'why: this'"),
+        ("${release} holds", "$${release} holds"),
+        ("two\nlines", "\"two\\nlines\""),
+        ("", "''"),
+    ] {
+        assert_eq!(edit::one_line(text), written, "{text:?}");
+    }
+}

@@ -2089,7 +2089,7 @@ pub(super) mod tests {
                     measured: crate::testing::measuring::Measured::default(),
                     uki: std::path::PathBuf::from("prober.efi"),
                     warnings: Vec::new(),
-                    files: crate::sarif::Files::default(),
+                    files: crate::findings::Files::default(),
                     vault: None,
                     class: None,
                     lock: None,

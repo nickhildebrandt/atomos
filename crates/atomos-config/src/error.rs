@@ -185,9 +185,9 @@ impl Error {
                 .map(crate::choices::Missing::diagnostic)
                 .collect(),
             Self::Unacknowledged(unacknowledged) => unacknowledged
-                .findings
+                .files
                 .iter()
-                .map(crate::warnings::Stopped::diagnostic)
+                .flat_map(crate::warnings::Stopped::diagnostics)
                 .collect(),
             Self::Refusals(refusals) => {
                 let mut said: Vec<Diagnostic> =
@@ -378,9 +378,9 @@ impl Error {
                 .first()
                 .map_or("choices", |missing| missing.field.as_str()),
             Self::Unacknowledged(unacknowledged) => unacknowledged
-                .findings
-                .first()
-                .and_then(|stopped| stopped.warning.at.as_ref())
+                .stops()
+                .next()
+                .and_then(|(_, stop)| stop.warning.at.as_ref())
                 .map_or("acknowledge", |(field, _)| field.as_str()),
             Self::Refusals(refusals) => refusals.first().map_or("syntax", Self::field),
         }
@@ -881,10 +881,7 @@ mod tests {
         let unwritten = Error::Unwritten(Box::new(crate::choices::Unwritten {
             missing: Vec::new(),
         }));
-        let unacknowledged = crate::warnings::Unacknowledged {
-            findings: Vec::new(),
-        }
-        .at();
+        let unacknowledged = crate::warnings::Unacknowledged { files: Vec::new() }.at();
         assert_eq!(unwritten.entry().id, "choice-not-written");
         assert_eq!(unacknowledged.entry().id, "finding-not-acknowledged");
         for error in [unwritten, unacknowledged] {

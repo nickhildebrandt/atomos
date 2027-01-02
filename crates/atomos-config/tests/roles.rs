@@ -296,7 +296,7 @@ fn a_written_catalogue_holds_every_machine_until_the_project_acknowledges_it() {
     );
     let item = unbuilt
         .warning
-        .acknowledgement_item("Identity assigns the roles once it is built");
+        .acknowledgement_item("Identity assigns the roles once it is built", None);
     let acknowledged: String = std::iter::once(format!("{written}acknowledge:\n"))
         .chain(item.lines().map(|line| format!("  {line}\n")))
         .collect();

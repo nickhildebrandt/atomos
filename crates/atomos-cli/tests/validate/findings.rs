@@ -157,6 +157,7 @@ pub(super) fn a_build_and_a_test_held_by_a_finding_write_it_as_sarif() {
         let said = String::from_utf8_lossy(&out.stderr);
         assert!(!out.status.success(), "{said}");
         assert!(said.contains("warning[clients-not-isolated]"), "{said}");
+        assert!(at.join(&report).is_file(), "{command}: {said}");
         let result = sarif_result_of(&at.join(&report), "clients-not-isolated");
         assert_eq!(
             result["locations"][0]["physicalLocation"]["region"]["startLine"], line,

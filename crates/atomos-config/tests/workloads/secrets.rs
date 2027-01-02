@@ -404,7 +404,7 @@ fn a_secret_in_a_variable_is_held_until_acknowledged() {
     let unacknowledged = answered(None);
     assert!(stops(&unacknowledged));
     assert_eq!(
-        unacknowledged.lapsed,
+        unacknowledged.lapsed.map(|lapsed| lapsed.why),
         Some(Lapse::Undigested { now: digest })
     );
 

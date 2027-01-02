@@ -71,6 +71,26 @@ that keeps data no hub pulls" became "a machine".
 > for continuity and notice ([decision 0097](0097-the-velocity-brake.md)
 > as amended 2026-12-27).
 
+> **Amended 2027-01-01** (block acknowledgeform, roadmap M3; the
+> clarity rounds 7, 29, 40 and 51; the coordinator confirms it, attention
+> line clarity-r7 Z-e): **an acknowledgement is offered in one form, and
+> works as printed.** A refusal of a file that holds findings prints one
+> `acknowledge:` block for all of them -- one item for each finding by its
+> identifier, subject and digest, a finding every machine of a project
+> raises at a line of the project's file once in a run -- and, into a file
+> that has the key, its items alone, to add to its list; a list written in
+> brackets is written anew in its place, its items again among the new.
+> Every item comes from the one writer
+> (`atomos_config::warnings::Warning::acknowledgement_item`), the
+> hardware's refusal among them: its reason the placeholder `<why it is
+> right anyway>`, its last day `<last day as YYYY-MM-DD>` where its finding
+> is answered only for a while (Q-412); each placeholder is refused where it
+> is read, with the one sentence every placeholder atomos proposes is
+> refused with. A renewal keeps every key of the acknowledgement it
+> replaces and names a new last day where the old one passed; a digest that
+> is none answers nothing, and the refusal names the digest to write. The
+> keys are [S-ACK-4](../schema/rules.md)'s, as decision 0282 §3 keeps them.
+
 ## Context
 
 Decision 0042 gave every warning an entry of one catalogue, and two flags:
