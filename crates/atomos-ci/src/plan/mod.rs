@@ -1599,6 +1599,17 @@ impl Plan {
             || (self.jobs.iter().any(|job| job.work == Work::Binding) && binding_reads())
     }
 
+    /// Whether the run sweeps the build directories as it starts and as it
+    /// ends ([`crate::sweep`]): a whole tier's run, and every run one of
+    /// whose jobs builds into a directory of them ([`Need::build`]) -- a
+    /// named stage's build of a new head leaves its last one's units beside
+    /// it, which only a sweep removes. A run that builds nothing leaves the
+    /// directories as the last run found them.
+    #[must_use]
+    pub fn sweeps(&self) -> bool {
+        self.whole || self.jobs.iter().any(|job| job.need.build.is_some())
+    }
+
     /// The name `stage`'s times are kept and judged under in this run's
     /// history: its word, and a part's after it where the run is a part of
     /// the stage (`effect 1/2`), whose time is the part's and never the
