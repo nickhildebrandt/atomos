@@ -878,6 +878,10 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
     for unit in [&open, &seal] {
         for line in [
             "\nUser=root\n",
+            // In a user namespace of its own, as the early key's and the
+            // keyring's units that reach the TPM beside it (decision 0327 as
+            // amended 2027-01-01).
+            "\nPrivateUsers=yes\n",
             "\nEnvironment=SYSTEMD_LOG_TARGET=console\n",
             "\nPrivatePIDs=yes\n",
             "\nDeviceAllow=/dev/tpmrm0 rw\n",
@@ -1032,6 +1036,8 @@ fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barri
         "\nExecStart=/usr/bin/mkdir /efi/EFI/ATOMOS/ssh\n",
         "\nReadWritePaths=/efi/EFI/ATOMOS\n",
         "\nUser=root\n",
+        // Of the host key's case, in a user namespace of its own as well.
+        "\nPrivateUsers=yes\n",
         "\nDevicePolicy=closed\n",
         "\nCapabilityBoundingSet=\n",
         "\nPrivateNetwork=yes\n",

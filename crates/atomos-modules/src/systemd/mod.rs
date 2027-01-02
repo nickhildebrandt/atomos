@@ -1551,6 +1551,10 @@ fn who(part: &mut Part, service: &Service) {
                         part.comment(format!("In the machine's user namespace: {why}."));
                     }
                 }
+            } else if case.own_users() {
+                // And the one case that opens none, the host key's, in one
+                // of its own too (decision 0327 as amended 2027-01-01).
+                part.directive("PrivateUsers", "yes");
             }
             // Among the machine's processes, and why, where the build's
             // audit reads it; else each command it runs the first process

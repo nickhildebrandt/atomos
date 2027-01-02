@@ -873,7 +873,10 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     of its own), and it runs to its end.
   - `Root::HostKey` -- what keeps the SSH host key sealed to the TPM on the
     ESP ([ssh](ssh.md), decision 0065): the key and its sealed copy are
-    root's, and `systemd-creds` works as root alone.
+    root's, and `systemd-creds` works as root alone. It opens no socket,
+    and runs in a user namespace of its own all the same, as the early
+    key's and the keyring's units that reach the TPM beside it
+    (`Root::own_users`; decision 0327 as amended 2027-01-01).
   - `Root::Vault` -- the [keyring](keyring.md), which opens the vault at
     boot and holds it (Q-115, decision 0031): the vault's keys are root's,
     and NetworkManager, which asks it for two of them, is root (Q-120).
