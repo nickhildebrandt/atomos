@@ -7,7 +7,7 @@
 //! refusal.
 
 use atomos_picture::protocol::{
-    self, Colour, FRAME_LENGTH, Format, Header, LONGEST_MESSAGE, LONGEST_METADATA,
+    self, Colour, Dropped, FRAME_LENGTH, Format, Header, LONGEST_MESSAGE, LONGEST_METADATA,
     METADATA_HEADER_LENGTH, Malformed, MemoryFormat, Message, REFUSED_LENGTH, REQUEST_LENGTH,
     Refusal, Request, Size, Space,
 };
@@ -45,10 +45,21 @@ fn headers() -> impl Strategy<Value = Header> {
                 select(Space::ALL.to_vec()),
                 select(Format::ALL.to_vec()),
                 any::<bool>(),
+                proptest::option::of(select(Dropped::ALL.to_vec())),
             )
         })
         .prop_map(
-            |(stored_width, stored_height, width, height, memory, space, format, more_images)| {
+            |(
+                stored_width,
+                stored_height,
+                width,
+                height,
+                memory,
+                space,
+                format,
+                more_images,
+                dropped,
+            )| {
                 Header {
                     format,
                     stored_width,
@@ -59,6 +70,7 @@ fn headers() -> impl Strategy<Value = Header> {
                     memory,
                     space,
                     more_images,
+                    dropped,
                 }
             },
         )
@@ -236,6 +248,7 @@ fn frame_with(at: usize, bytes: &[u8]) -> Vec<u8> {
         memory: MemoryFormat::R8g8b8,
         space: Space::Srgb,
         more_images: false,
+        dropped: None,
     })
     .bytes();
     message[at..at + bytes.len()].copy_from_slice(bytes);
@@ -355,6 +368,13 @@ fn frame_malformations() -> Vec<(Vec<u8>, Malformed)> {
                 width: 4,
             },
         ),
+        (
+            frame_with(29, &[3]),
+            Malformed::Code {
+                field: "dropped part",
+                code: 3,
+            },
+        ),
     ]
 }
 
@@ -378,6 +398,19 @@ fn every_code_names_its_value_and_no_other_code_names_one() {
         assert_eq!(Refusal::of_code(refusal.code()), Some(refusal));
         assert_ne!(refusal.to_string(), "");
     }
+    for dropped in Dropped::ALL {
+        assert_eq!(Dropped::of_code(dropped.code()), Some(Some(dropped)));
+    }
+    assert_eq!(Dropped::of_code(0), Some(None));
+    assert_eq!(Dropped::of_code(3), None);
+    assert_eq!(
+        Dropped::ALL.map(|dropped| dropped.to_string()),
+        [
+            "its ICC profile is longer than a profile may be",
+            "its ICC profile's tag table asks more of its reading than a profile may",
+        ]
+    );
+    assert_eq!(Format::ALL.map(Format::word), ["JPEG", "PNG"]);
     assert_eq!(Colour::of_code(0), Some(Colour::Native));
     assert_eq!(Colour::Native.code(), 0);
     // Code 1, a request refused, is none: a request that does not read

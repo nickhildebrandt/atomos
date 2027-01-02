@@ -6,7 +6,9 @@
 //! confinement, end to end, also while the person's other processes hold
 //! more descriptors in flight than the helper may open, and why it hands
 //! over none (decision 0247 §3); the helpers it finds by descent exactly
-//! those it started; and the first frame's processor time against its
+//! those it started; the memory a profile inflating past its bound takes,
+//! and the heaviest pictures the helper takes answered within its limits
+//! (codequality-r19-1); and the first frame's processor time against its
 //! budget (rule R22.7, measurement 0173).
 //!
 //! The helper of the trace, the breakers and the budget is this binary
@@ -37,6 +39,7 @@ use std::process::ExitCode;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use atomos_colour::MOST_PROFILE_BYTES;
 use atomos_confinement::channel::{self as framed, Channel, Serving as _};
 use atomos_confinement::helper::{Ended, given};
 use atomos_confinement::launch::{self, Helper, Program};
@@ -50,8 +53,8 @@ use atomos_confinement::trace;
 use atomos_metadata::{Orientation, Record};
 use atomos_picture::client::{Error, Loader};
 use atomos_picture::protocol::{
-    self, Colour, Format, LONGEST_MESSAGE, Malformed, MemoryFormat, Message, Refusal, Request,
-    Space,
+    self, Colour, Dropped, Format, LONGEST_MESSAGE, MOST_PIXELS, Malformed, MemoryFormat, Message,
+    Refusal, Request, Space,
 };
 use atomos_picture_loader::decode;
 use atomos_picture_loader::{LIMITS, answer, memory, resized, system_calls, work};
@@ -194,6 +197,28 @@ fn main() -> ExitCode {
             "a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one",
             a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one,
         ),
+        Trial::test(
+            "a_png_profile_inflating_past_its_bound_takes_the_helper_no_more_than_twice_the_bound",
+            a_png_profile_inflating_past_its_bound_takes_the_helper_no_more_than_twice_the_bound,
+        ),
+        // The heaviest pictures, each a helper's whole limits, are built
+        // for coverage too slowly to be answered within its processor
+        // time: counted, they measure the counting, as the budget does.
+        Trial::test(
+            "the_largest_frame_converted_is_answered_within_the_helper_s_limits",
+            the_largest_frame_converted_is_answered_within_the_helper_s_limits,
+        )
+        .with_ignored_flag(cfg!(coverage)),
+        Trial::test(
+            "the_largest_profile_a_table_may_fill_is_answered_within_the_helper_s_limits",
+            the_largest_profile_a_table_may_fill_is_answered_within_the_helper_s_limits,
+        )
+        .with_ignored_flag(cfg!(coverage)),
+        Trial::test(
+            "a_progressive_cmyk_jpeg_of_the_most_pixels_is_answered_within_the_helper_s_limits",
+            a_progressive_cmyk_jpeg_of_the_most_pixels_is_answered_within_the_helper_s_limits,
+        )
+        .with_ignored_flag(cfg!(coverage)),
         atomos_testkit::budget::trial(
             "the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget",
             the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget,
@@ -1335,6 +1360,215 @@ fn a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended
     }
 }
 
+/// `picture` answered for `request` by a helper of this binary under the
+/// helper's own confinement: what it said, why it stopped short where it
+/// did, and the most memory it held resident (`VmHWM`) once it answered,
+/// where it had not ended.
+fn answered_confined(
+    picture: &[u8],
+    request: Request,
+) -> (Vec<(Message, usize)>, Option<Short>, Option<u64>) {
+    let directory = directory();
+    let (_, file) = written(directory.path(), "picture", picture);
+    let mut probe = Probe::start(&["helper", "work"], Some(&file));
+    let _memory = requested(&probe.channel, &request.bytes());
+    let (answer, short) = answer_on(&probe.channel, &mut probe.helper);
+    let resident = short.is_none().then(|| peak_resident(probe.helper.pidfd()));
+    (answer, short, resident)
+}
+
+/// The sixteen-by-sixteen photo, as a PNG carrying `iccp` as its `iCCP`
+/// chunk's data where there is one.
+fn small_png(iccp: Option<Vec<u8>>) -> Vec<u8> {
+    let chunks: Vec<([u8; 4], Vec<u8>)> = iccp.map(|data| (*b"iCCP", data)).into_iter().collect();
+    images::png(16, 16, images::RGB, 8, &images::photo(16, 16), &chunks)
+}
+
+/// Verifies: REQ-COLOUR-13. Technique: boundary (attack-r74-1's `z400`).
+/// Oracle: specification: a PNG whose `iCCP` inflates to 400 MiB is
+/// answered, its profile dropped past its bound and said, and the helper
+/// held no more memory resident than it does for the same picture without
+/// the profile and twice the bound of a profile's bytes -- where `png`
+/// inflated the profile within the whole decode's budget of a gibibyte.
+fn a_png_profile_inflating_past_its_bound_takes_the_helper_no_more_than_twice_the_bound()
+-> Result<(), Failed> {
+    let request = Request::fitted(16, 16, Colour::Native).expect("a box");
+    let stream = images::zeros_zlib(400 << 20);
+    let bomb = small_png(Some([b"bomb\0\0".as_slice(), &stream].concat()));
+    let (plain_answer, plain_short, plain) = answered_confined(&small_png(None), request);
+    let (answer, short, bombed) = answered_confined(&bomb, request);
+    let (Some(plain), Some(bombed)) = (plain, bombed) else {
+        return Err(format!(
+            "the plain picture: {plain_answer:?}, {}; the bomb: {answer:?}, {}",
+            said_short(plain_short.as_ref()),
+            said_short(short.as_ref())
+        )
+        .into());
+    };
+    match answer.as_slice() {
+        [(Message::Metadata(_), 0), (Message::Frame(header), 0)]
+            if header.dropped == Some(Dropped::ProfileBound) && header.space == Space::Srgb => {}
+        other => return Err(format!("the bomb: {other:?}").into()),
+    }
+    let bound = 2 * u64::try_from(MOST_PROFILE_BYTES).expect("a length");
+    if bombed > plain + bound {
+        return Err(format!(
+            "the helper held {bombed} bytes resident for the bomb, {plain} for the picture without \
+             it: more than {bound} bytes more"
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// The answer to `picture`, asked for `request` of a helper of this binary
+/// under the helper's own confinement -- a frame or a refusal -- where it
+/// is answered rather than ended by its limits or overrunning its time.
+fn answered_within_limits(what: &str, picture: &[u8], request: Request) -> Result<Message, Failed> {
+    let (mut answer, short, _) = answered_confined(picture, request);
+    match (answer.pop(), short) {
+        (Some((message @ (Message::Frame(_) | Message::Refused(_)), _)), None) => Ok(message),
+        (last, short) => Err(format!(
+            "{what}: {answer:?} then {last:?}, {}",
+            said_short(short.as_ref())
+        )
+        .into()),
+    }
+}
+
+/// The side of a square picture of the most pixels.
+fn largest_side() -> u32 {
+    u32::try_from(MOST_PIXELS.isqrt()).expect("a side")
+}
+
+/// Verifies: REQ-COLOUR-13. Technique: boundary (codequality-r19-1).
+/// Oracle: specification: a PNG of the most pixels, at sixteen bits a
+/// sample with alpha -- the largest frame -- under Adobe RGB's profile,
+/// asked for whole in its own colours, so converted into Rec. 2020 beside
+/// its decoded pixels, is answered with its whole frame in Rec. 2020
+/// within the helper's limits: its address space, its memory file and its
+/// processor time. A legal picture refused would leave the conversion
+/// unrun, so a refusal fails it.
+fn the_largest_frame_converted_is_answered_within_the_helper_s_limits() -> Result<(), Failed> {
+    let side = largest_side();
+    let row = 1 + 8 * u64::from(side);
+    let pixels = images::zeros_zlib(row * u64::from(side));
+    let mut header = side.to_be_bytes().to_vec();
+    header.extend(side.to_be_bytes());
+    header.extend([16, images::RGBA, 0, 0, 0]);
+    let profile = ColorProfile::new_adobe_rgb().encode().expect("a profile");
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    images::chunk(&mut png, *b"IHDR", &header);
+    images::chunk(&mut png, *b"iCCP", &images::iccp(&profile));
+    images::chunk(&mut png, *b"IDAT", &pixels);
+    images::chunk(&mut png, *b"IEND", &[]);
+    match answered_within_limits("the largest frame", &png, Request::whole(Colour::Native))? {
+        Message::Frame(header)
+            if (header.width, header.height) == (side, side) && header.space == Space::Rec2020 =>
+        {
+            Ok(())
+        }
+        other => Err(format!("the largest frame: {other:?}").into()),
+    }
+}
+
+/// The largest profile whose tags the tag table lets the engine read: one
+/// `mft2` of three channels in and out, of 120 points a side -- the most
+/// that fill [`MOST_PROFILE_BYTES`] -- named by each of the seven tags of
+/// a lookup table a profile may carry, under sRGB's header.
+fn largest_profile() -> Vec<u8> {
+    const NAMES: [&[u8; 4]; 7] = [
+        b"A2B0", b"A2B1", b"A2B2", b"B2A0", b"B2A1", b"B2A2", b"gamt",
+    ];
+    let mut table = b"mft2\0\0\0\0\x03\x03\x78\0".to_vec();
+    for row in 0..3 {
+        for column in 0..3 {
+            let one: i32 = if row == column { 0x1_0000 } else { 0 };
+            table.extend(one.to_be_bytes());
+        }
+    }
+    table.extend([0, 2, 0, 2]);
+    let ramp = [0, 0, 0xff, 0xff].repeat(3);
+    table.extend(&ramp);
+    let lattice: Vec<u8> = (0..120 * 120 * 120 * 3)
+        .flat_map(|at: u32| u16::try_from(at % 65_536).expect("a value").to_be_bytes())
+        .collect();
+    table.extend(lattice);
+    table.extend(&ramp);
+    let at = u32::try_from(132 + 12 * NAMES.len()).expect("an offset");
+    let size = u32::try_from(table.len()).expect("a size");
+    let mut profile = ColorProfile::new_srgb().encode().expect("a profile")[..128].to_vec();
+    profile.extend(u32::try_from(NAMES.len()).expect("a count").to_be_bytes());
+    for name in NAMES {
+        profile.extend(name);
+        profile.extend(at.to_be_bytes());
+        profile.extend(size.to_be_bytes());
+    }
+    profile.extend(table);
+    let length = u32::try_from(profile.len()).expect("a length");
+    profile[..4].copy_from_slice(&length.to_be_bytes());
+    profile
+}
+
+/// Verifies: REQ-COLOUR-12. Technique: boundary (codequality-r19-1).
+/// Oracle: specification: a PNG carrying the largest profile the tag table
+/// lets through -- a lattice of nearly [`MOST_PROFILE_BYTES`] shared by
+/// seven tags, each read by the engine -- is answered within the helper's
+/// limits.
+fn the_largest_profile_a_table_may_fill_is_answered_within_the_helper_s_limits()
+-> Result<(), Failed> {
+    let profile = largest_profile();
+    if profile.len() > MOST_PROFILE_BYTES {
+        return Err(format!("the profile is {} bytes", profile.len()).into());
+    }
+    atomos_colour::Profile::bounded(&profile).map_err(|unusable| atomos_error::said(&unusable))?;
+    let png = small_png(Some(images::iccp(&profile)));
+    let request = Request::fitted(16, 16, Colour::Native).expect("a box");
+    answered_within_limits("the largest profile", &png, request).map(|_| ())
+}
+
+/// A progressive JPEG of four components -- CMYK, as Adobe's segment says
+/// -- `side` by `side`, none subsampled, its every coefficient nought: a
+/// scan of the DC of all four, each block's one bit, then a scan of the AC
+/// of each component, runs of 16,384 blocks each ended at once.
+fn progressive_cmyk(side: u32) -> Vec<u8> {
+    let mut jpeg = vec![0xff, 0xd8];
+    images::segment(&mut jpeg, 0xee, b"Adobe\0\x64\0\0\0\0\0");
+    images::segment(&mut jpeg, 0xdb, &[[0].as_slice(), &[1; 64]].concat());
+    let [high, low] = u16::try_from(side).expect("a side").to_be_bytes();
+    let mut frame = vec![8, high, low, high, low, 4];
+    for component in 1..=4 {
+        frame.extend([component, 0x11, 0]);
+    }
+    images::segment(&mut jpeg, 0xc2, &frame);
+    // One symbol each, coded by one bit: a DC difference of nought, and an
+    // end of 2^14 blocks, its 14 extra bits all nought.
+    let mut huffman = vec![0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x00];
+    huffman.extend([0x10, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xe0]);
+    images::segment(&mut jpeg, 0xc4, &huffman);
+    let blocks = usize::try_from(side / 8).expect("a count").pow(2);
+    images::segment(&mut jpeg, 0xda, &[4, 1, 0, 2, 0, 3, 0, 4, 0, 0, 0, 0]);
+    jpeg.resize(jpeg.len() + blocks * 4 / 8, 0);
+    for component in 1..=4 {
+        images::segment(&mut jpeg, 0xda, &[1, component, 0, 1, 63, 0]);
+        jpeg.resize(jpeg.len() + blocks / 16_384 * 15 / 8, 0);
+    }
+    jpeg.extend([0xff, 0xd9]);
+    jpeg
+}
+
+/// Verifies: REQ-COLOUR-13. Technique: boundary (codequality-r19-1).
+/// Oracle: specification: a progressive CMYK JPEG of the most pixels --
+/// its coefficients held whole before the last scan, four components of
+/// them, then converted from CMYK -- is answered within the helper's
+/// limits, a frame or a refusal.
+fn a_progressive_cmyk_jpeg_of_the_most_pixels_is_answered_within_the_helper_s_limits()
+-> Result<(), Failed> {
+    let jpeg = progressive_cmyk(largest_side());
+    let request = Request::fitted(SCREEN.0, SCREEN.1, Colour::Native).expect("a box");
+    answered_within_limits("the progressive CMYK JPEG", &jpeg, request).map(|_| ())
+}
+
 /// The 24-megapixel photo of the budget, made once.
 fn photo() -> &'static [u8] {
     static PHOTO: OnceLock<Vec<u8>> = OnceLock::new();
@@ -1421,14 +1655,25 @@ fn first_frame_in(path: &Path, environment: &[OsString]) -> (u64, Duration, u64,
 /// The most address space the process of `pidfd` had mapped, in bytes:
 /// its `VmPeak`.
 fn peak_address_space(pidfd: BorrowedFd<'_>) -> u64 {
+    status_bytes(pidfd, "VmPeak:")
+}
+
+/// The most memory the process of `pidfd` held resident, in bytes: its
+/// `VmHWM`.
+fn peak_resident(pidfd: BorrowedFd<'_>) -> u64 {
+    status_bytes(pidfd, "VmHWM:")
+}
+
+/// The bytes the line of `/proc/<pid>/status` that begins with `field`
+/// says, of the process of `pidfd`.
+fn status_bytes(pidfd: BorrowedFd<'_>, field: &str) -> u64 {
     let status =
         std::fs::read_to_string(format!("/proc/{}/status", process_id(pidfd))).expect("its status");
     status
         .lines()
-        .find_map(|line| line.strip_prefix("VmPeak:"))
+        .find_map(|line| line.strip_prefix(field))
         .and_then(|value| value.trim().strip_suffix(" kB")?.parse::<u64>().ok())
-        .map(|kib| kib << 10)
-        .expect("its peak")
+        .map_or_else(|| panic!("its {field}"), |kib| kib << 10)
 }
 
 #[expect(

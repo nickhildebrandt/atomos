@@ -35,8 +35,10 @@
 //! kernel's limit's, so the budget spends work without bounding it.
 
 use atomos_budget::{Budget, Limits, Stop};
+use atomos_colour::Embedded;
 use atomos_jpeg::{Damage, Error, Jpeg, Output, Size};
-use atomos_picture::protocol::{self, MemoryFormat, Refusal};
+use atomos_metadata::container::jpeg as segments;
+use atomos_picture::protocol::{self, Dropped, MemoryFormat, Refusal};
 
 use super::{Decoded, Description, Raster, bounded};
 
@@ -55,9 +57,18 @@ pub(super) fn decode(bytes: &[u8], within: Option<(u32, u32)>) -> Result<Decoded
     let jpeg = Jpeg::read(bytes, Damage::Refused, &budget).map_err(|error| refusal(&error))?;
     let (width, height) = (jpeg.width(), jpeg.height());
     bounded(width, height)?;
-    let description = jpeg
-        .icc_profile()
-        .map_or(Description::Unmanaged, Description::Icc);
+    // The profile's pieces, slices of the file found by the one reader of
+    // a JPEG's segments (atomos-metadata), joined by the profile's door
+    // only within its bound.
+    let description = segments::icc_payloads(bytes)
+        .ok()
+        .and_then(|payloads| segments::icc_pieces(&payloads))
+        .map_or(Description::Unmanaged, |pieces| {
+            Embedded::joined(&pieces).map_or(
+                Description::Dropped(Dropped::ProfileBound),
+                Description::Icc,
+            )
+        });
     let size = within.map_or(Size::Whole, |(box_width, box_height)| {
         let along = protocol::fitted(width, height, box_width, box_height);
         let across = protocol::fitted(width, height, box_height, box_width);

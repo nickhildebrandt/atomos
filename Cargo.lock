@@ -4533,6 +4533,7 @@ name = "atomos-picture"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
+ "atomos-journal",
  "atomos-metadata",
  "atomos-programs",
  "atomos-syscall",
