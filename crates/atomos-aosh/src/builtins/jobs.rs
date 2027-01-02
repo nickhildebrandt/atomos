@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/jobs.rs`; the processor share measured
 //! over the time passed, split by concern without `unwrap`, the message
 //! catalogue's look-up cut, its names by atomos's rules and its tests added.
@@ -104,7 +104,7 @@ fn print_job(job: &Job, mode: JobsPrintMode, header: bool, streams: &mut IoStrea
             };
 
             let command = escape_string(
-                job.command(),
+                &job.command_str,
                 EscapeStringStyle::Script(EscapeFlags {
                     no_printables: true,
                     ..Default::default()
@@ -134,7 +134,7 @@ fn print_job(job: &Job, mode: JobsPrintMode, header: bool, streams: &mut IoStrea
             if header {
                 out += L!("Command\n");
             }
-            for process in job.processes() {
+            for process in &job.processes {
                 out += &sprintf!("%s\n", process.argv0().unwrap_or(L!("")))[..];
             }
             streams.out.append(&out);

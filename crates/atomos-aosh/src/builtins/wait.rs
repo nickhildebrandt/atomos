@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/wait.rs`; its names by atomos's rules,
 //! its panics cut, its items documented and tests added.
 //!
@@ -30,8 +30,8 @@ impl WaitHandleQuery<'_> {
     /// Whether the query names the process of `handle`.
     fn matches(self, handle: &WaitHandleRef) -> bool {
         match self {
-            WaitHandleQuery::Pid(pid) => handle.pid == pid,
-            WaitHandleQuery::ProcName(name) => name == handle.base_name,
+            WaitHandleQuery::Pid(pid) => handle.pid() == pid,
+            WaitHandleQuery::ProcName(name) => name == handle.base_name(),
         }
     }
 }
@@ -67,7 +67,7 @@ fn find_wait_handles(
     // waited for.
     for job in parser.jobs() {
         let provide_handle = can_wait_on_job(job);
-        for process in job.processes() {
+        for process in &job.processes {
             let Some(handle) = process.make_wait_handle(job.internal_job_id) else {
                 continue;
             };
@@ -88,7 +88,7 @@ fn get_all_wait_handles(parser: &Parser) -> Vec<WaitHandleRef> {
     let mut result = parser.wait_handles().get_list();
     for job in parser.jobs().iter().filter(|job| can_wait_on_job(job)) {
         result.extend(
-            job.processes()
+            job.processes
                 .iter()
                 .filter_map(|process| process.make_wait_handle(job.internal_job_id)),
         );

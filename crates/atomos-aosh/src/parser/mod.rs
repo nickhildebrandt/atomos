@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/parser.rs`; its names by atomos's rules, its
 //! evaluation and reports of place moved out, the message catalogue's look-up
 //! cut, its items documented and its tests split by concern.
@@ -662,7 +662,7 @@ impl Parser {
     ///
     /// If the job has no process, which is the caller's error.
     pub fn job_add(&mut self, job: Rc<Job>) {
-        assert!(!job.processes().is_empty());
+        assert!(!job.processes.is_empty());
         self.jobs_mut().insert(0, job);
     }
 
@@ -2607,7 +2607,7 @@ mod tests {
                     process
                 })
                 .collect();
-            *job.processes_mut() = processes.into_boxed_slice();
+            job.processes = processes.into_boxed_slice();
             Rc::new(job)
         }
 

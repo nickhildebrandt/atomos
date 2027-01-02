@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/fg.rs`; split by concern without
 //! `unwrap`, the message catalogue's look-up cut, its names by atomos's rules
 //! and its tests added.
@@ -77,7 +77,7 @@ fn chosen(
                 error_format!(
                     "Can't put job %d, '%s' to foreground because it is not under job control",
                     pid,
-                    job.command()
+                    &job.command_str
                 )
                 .cmd(cmd)
                 .finish(streams);
@@ -110,7 +110,7 @@ fn bring_to_foreground(
     job: &Job,
     group: &JobGroupRef,
 ) -> BuiltinResult {
-    let said = sprintf!(FOREGROUND_MESSAGE, job.job_id(), job.command());
+    let said = sprintf!(FOREGROUND_MESSAGE, job.job_id(), &job.command_str);
     if streams.error_is_redirected {
         streams.error.appendln(&said);
     } else {
@@ -119,7 +119,7 @@ fn bring_to_foreground(
         eprintf!("%s\n", said);
     }
 
-    let first_token = tok_command(job.command());
+    let first_token = tok_command(&job.command_str);
     if !first_token.is_empty() {
         // Provide value for `status current-command`
         parser.libdata_mut().status_vars.command = first_token.clone();
@@ -130,9 +130,9 @@ fn bring_to_foreground(
             vec![first_token],
         );
         // Provide value for `status current-commandline`
-        parser.libdata_mut().status_vars.commandline = job.command().to_owned();
+        parser.libdata_mut().status_vars.commandline = job.command_str.clone();
     }
-    reader_write_title(job.command(), parser, true);
+    reader_write_title(&job.command_str, parser, true);
 
     // Note if tty transfer fails, we still try running the job.
     parser.job_promote_at(job_pos);
@@ -144,7 +144,7 @@ fn bring_to_foreground(
     }
     if group.wants_terminal()
         && let Some(modes) = group
-            .tmodes
+            .tmodes()
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .as_ref()
@@ -243,10 +243,7 @@ mod tests {
             children.stopped("p");
             let stopped = Rc::clone(&children.shell.parser().jobs()[0]);
             let group = stopped.group.clone().expect("the job's group");
-            let pid = stopped.processes()[0]
-                .pid()
-                .expect("the job's process")
-                .get();
+            let pid = stopped.processes[0].pid().expect("the job's process").get();
             taken_out(&mut children.shell, &stopped);
             made_job(&mut children.shell, "", pid, group);
             let ran = children.shell.ran("fg; echo $status");

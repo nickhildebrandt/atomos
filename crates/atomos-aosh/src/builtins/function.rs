@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/function.rs`; split by concern without
 //! `unwrap` or `panic!`, the message catalogue's look-up cut, its names by
 //! atomos's rules and its tests added.
@@ -83,7 +83,7 @@ fn job_id_for_pid(pid: Pid, parser: &Parser) -> Option<InternalJobId> {
         parser
             .wait_handles()
             .get_by_pid(pid)
-            .map(|handle| handle.internal_job_id)
+            .map(|handle| handle.internal_job_id())
     }
 }
 
@@ -401,7 +401,10 @@ pub fn function(
             EventDescription::JobExit { pid: Some(pid), .. } => {
                 let handle = parser.wait_handles().get_by_pid(pid);
                 if let Some(handle) = handle.filter(|handle| handle.is_completed()) {
-                    event::fire(parser, event::Event::job_exit(pid, handle.internal_job_id));
+                    event::fire(
+                        parser,
+                        event::Event::job_exit(pid, handle.internal_job_id()),
+                    );
                 }
             }
             _ => (),

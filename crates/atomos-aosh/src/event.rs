@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/event.rs`; its unused kind cut, its signal 64
 //! mended and its items documented.
 //!
@@ -400,7 +400,11 @@ pub fn get_desc(parser: &Parser, evt: &Event) -> WString {
         }
         EventDescription::JobExit { pid: None, .. } => "exit handler for any job".to_owned(),
         EventDescription::JobExit { pid: Some(pid), .. } => match parser.job_get_from_pid(*pid) {
-            Some(job) => format!("exit handler for job {}, '{}'", job.job_id(), job.command()),
+            Some(job) => format!(
+                "exit handler for job {}, '{}'",
+                job.job_id(),
+                job.command_str
+            ),
             None => format!("exit handler for job with pid {pid}"),
         },
         EventDescription::CallerExit { .. } => {

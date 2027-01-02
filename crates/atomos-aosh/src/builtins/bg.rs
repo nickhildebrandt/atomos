@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/bg.rs`; the message catalogue's look-up
 //! cut, its names by atomos's rules and its tests added.
 //!
@@ -27,7 +27,7 @@ fn send_to_bg(
             error_format!(
                 "Can't put job %s, '%s' to background because it is not under job control",
                 job.job_id().to_wstring(),
-                job.command()
+                &job.command_str
             )
             .cmd(cmd)
             .finish(streams);
@@ -38,7 +38,7 @@ fn send_to_bg(
         streams.error.appendln(&sprintf!(
             "Send job %s '%s' to background",
             job.job_id().to_wstring(),
-            job.command()
+            &job.command_str
         ));
 
         job.group().set_is_foreground(false);

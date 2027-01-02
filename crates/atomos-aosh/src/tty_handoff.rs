@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/tty_handoff.rs`; its names by atomos's rules.
 //!
 //! Utility for transferring the tty to a child process in a scoped way,
@@ -416,7 +416,7 @@ impl TtyHandoff {
         };
         match tcgetattr(STDIN_FD) {
             Ok(modes) => {
-                *owner.tmodes.lock().unwrap() = Some(modes);
+                *owner.tmodes().lock().unwrap() = Some(modes);
             }
             Err(err) => {
                 if err != nix::Error::ENOTTY {
@@ -549,8 +549,8 @@ impl TtyHandoff {
                 flogf!(
                     warning,
                     "Could not send job %d ('%s') with pgid %d to foreground",
-                    jg.job_id,
-                    jg.command,
+                    jg.job_id(),
+                    jg.command(),
                     pgid
                 );
                 perror("tcsetpgrp");
