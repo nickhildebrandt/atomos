@@ -193,14 +193,15 @@ pub(crate) struct ListedLine {
     pub(crate) coming: Coming,
 }
 
-/// The carrier of the accessibility bus's line: the brief that tells the
-/// session's GTK programs to ask for no such bus.
-const ACCESSIBILITY_BUS_CLOSED: &str =
-    "started/02-accessbusclosed (GTK_A11Y=none in the session's units; attack-r62-1)";
-
 /// The claims of the layers the desktop's round asks that start the
-/// workload's stand-in, `atomos-layers-upper.service`, and stop it.
-const LAYERS_STAND_IN: &[&str] = &["layers:workload_bounded", "layers:workload_unpressed"];
+/// workload's stand-in, `atomos-layers-upper.service`, and stop it: the
+/// two whose words start it, and `layers:workload_units_weighed`, whose
+/// test daemon places it as every workload unit is and stops it again.
+const LAYERS_STAND_IN: &[&str] = &[
+    "layers:workload_bounded",
+    "layers:workload_units_weighed",
+    "layers:workload_unpressed",
+];
 
 /// The cause of lease-names' refusals said again: leases of Kea's kept
 /// from before the start, each refused its name then, not yet run out.
@@ -496,19 +497,6 @@ pub(crate) const LISTED: &[ListedLine] = &[
         starts: EVERY,
         coming: Coming::Where("the build VM's load"),
     },
-    // Every GTK program: no accessibility bus runs in the session, and
-    // GTK asks for one unless told not to (GTK_A11Y=none) -- which moved
-    // from 01-sessionunits2 to 02-accessbusclosed as a security mend
-    // (attack-r62-1: a program of the person's could own `org.a11y.Bus`).
-    ListedLine {
-        said: Instance::Words {
-            program: "atomos-shell",
-            words: "Unable to acquire the address of the accessibility bus",
-        },
-        why: Why::Carried(ACCESSIBILITY_BUS_CLOSED),
-        starts: &[StartOf::Desktop],
-        coming: Coming::Always,
-    },
     // The session's end asked of logind, which polkit refuses the
     // session's manager, and the shell's power menu told so.
     ListedLine {
@@ -538,6 +526,25 @@ pub(crate) const LISTED: &[ListedLine] = &[
         why: Why::Claimed(&["hardening:filesystems/udf_read_only"]),
         starts: &[StartOf::Desktop],
         coming: Coming::Always,
+    },
+    // The record's journald, the diagnostics module's namespace
+    // `atomos-record`: as systemd 257 starts a namespace's journald, it is
+    // refused `/dev/kmsg`, which it would only write to, and says so at each
+    // of its starts. Said so on develop's own desktop starts as well
+    // (b7d77365ab70, atomos-build9's runs C9T-desktop-b and -c), before
+    // this list was laid beside it.
+    ListedLine {
+        said: Instance::Words {
+            program: "systemd-journald",
+            words: "Failed to open /dev/kmsg for wo access, ignoring: Operation not permitted",
+        },
+        why: Why::Fact(
+            "systemd 257's journald of a namespace is refused /dev/kmsg, which it only writes to",
+        ),
+        starts: EVERY,
+        coming: Coming::Where(
+            "the record's journald of the diagnostics module starts in the window",
+        ),
     },
     // The workload's stand-in of the claims of the layers
     // (`atomos_config::expectations::layers`, its prelude's `stand_in`),
@@ -1328,28 +1335,6 @@ fn a_desktop_start_lists_its_missing_record_its_race_and_its_layers_stand_in_alo
     assert_eq!(
         unlisted(&[&past, &killed, &failed, &floor]),
         [&past, &killed, &failed].map(|entry| format!("{UNLISTED}{}", line(entry)))
-    );
-}
-
-/// Verifies: M22.420 (a listed line names the carrier that ends it).
-/// Technique: error guessing -- the desktop's start without the
-/// accessibility bus's line, as once its carrier has ended it. Oracle:
-/// attack-r62's note of 2027-01-01 to quietstart: the line's carrier is
-/// 02-accessbusclosed, which took `GTK_A11Y=none` from 01-sessionunits2.
-#[test]
-fn the_accessibility_bus_s_line_not_said_names_02_accessbusclosed_to_take_it_out() {
-    let departures = departures(StartOf::Desktop, &[], LISTED);
-    let named: Vec<&String> = departures
-        .iter()
-        .filter(|departure| departure.contains("accessibility bus"))
-        .collect();
-    assert_eq!(named.len(), 1, "{departures:?}");
-    assert!(
-        named
-            .iter()
-            .all(|departure| departure.starts_with("listed and not said")
-                && departure.contains("carried by started/02-accessbusclosed")),
-        "{named:?}"
     );
 }
 
