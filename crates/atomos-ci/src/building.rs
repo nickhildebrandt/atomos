@@ -66,7 +66,13 @@ impl Job {
                 }
                 _ => Building::Unseparated,
             },
-            Work::Refusals | Work::SanitizerTargets => Building::Whole,
+            Work::Refusals
+            | Work::SanitizerTargets
+            // The release set's repetition builds the set twice and compares
+            // the two, running nothing it built; a run that builds alone
+            // builds no set twice, and its plan leaves the repetition out
+            // ([`crate::plan`]).
+            | Work::Repeated => Building::Whole,
             Work::Docbuild(job) => job.building(),
             Work::Replay | Work::Tests { .. } | Work::Loom => Building::Stopped,
             Work::Rules(_)
@@ -81,11 +87,7 @@ impl Job {
             | Work::Models
             | Work::Selection
             | Work::Outstanding
-            | Work::Looks
-            // The release set's repetition builds the set twice to compare
-            // it: a run that builds alone builds no set twice, and its plan
-            // leaves the repetition out ([`crate::plan`]).
-            | Work::Repeated => Building::Nothing,
+            | Work::Looks => Building::Nothing,
             Work::Legacy { .. }
             | Work::Deps(_)
             | Work::Binding
