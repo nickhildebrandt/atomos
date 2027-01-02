@@ -194,7 +194,9 @@ const DECODE_WRITTEN_BY_PNG: (&str, &str) = (
 /// decoder and written by the one encoder, both through `flate2`.
 const DEFLATE_ROOT: (&str, &str) = (
     "Cargo.toml",
-    "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\nflate2 = \"1.1.10\"\n\
+    "[workspace]\nmembers = [\"crates/atomos-archive-decoder\", \
+     \"crates/atomos-archive-encoder\", \"crates/atomos-feeds\"]\n\n\
+     [workspace.dependencies]\nflate2 = \"1.1.10\"\n\
      atomos-archive-decoder = { path = \"crates/atomos-archive-decoder\" }\n",
 );
 

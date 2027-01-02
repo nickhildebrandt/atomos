@@ -298,8 +298,13 @@ fn held(tree: &Tree) -> (Vec<Finding>, Vec<String>) {
     (found, judging)
 }
 
-/// A workspace of every crate under `crates/`.
-const WORKSPACE: (&str, &str) = (ROOT, "[workspace]\nmembers = [\"crates/*\"]\n");
+/// A workspace of every crate under `crates/`, flat or in its domain's
+/// folder: the cases name crates of atomos's own, which its move lays
+/// there (roadmap M3.82).
+const WORKSPACE: (&str, &str) = (
+    ROOT,
+    "[workspace]\nmembers = [\"crates/*\", \"crates/*/atomos-*\", \"crates/*/*/*/atomos-*\"]\n",
+);
 
 /// A library that passes a judgement along: its constructor takes one.
 const PASSING_LIBRARY: (&str, &str) = (

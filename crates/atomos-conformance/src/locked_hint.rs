@@ -50,7 +50,7 @@ const ITSELF: &str = "crates/atomos-conformance/src/locked_hint.rs";
 const HINT: &str = "LockedHint";
 
 /// The files, and the directories, each ending in `/`, that may name the
-/// hint, each with its reason, in the order of their paths: the inventory
+/// hint, each with its reason, in the order of their crates: the inventory
 /// as the rule was laid (2026-12-31).
 const ALLOWED: &[(&str, &str)] = &[
     (
@@ -272,6 +272,7 @@ pub(crate) const RULE: Rule = Rule {
 #[cfg(test)]
 mod tests {
     use super::{ALLOWED, RULE};
+    use crate::domains::by_crate;
 
     /// The places the rule finds in `files`, each `path:line:column`, in
     /// order.
@@ -382,14 +383,14 @@ mod tests {
     }
 
     /// Verifies: R22.89. Technique: exhaustive. Oracle: specification --
-    /// every row once, in the order of the paths, under a crate, each a
+    /// every row once, in the order of the crates ([`by_crate`]), each a
     /// Rust file or a directory, each with its reason. Breaker: a row
     /// added out of order, twice, or with no reason fails here.
     #[test]
     fn each_row_is_listed_once_in_order_with_its_reason() {
         let places: Vec<&str> = ALLOWED.iter().map(|(place, _)| *place).collect();
         let mut sorted = places.clone();
-        sorted.sort_unstable();
+        sorted.sort_by_key(|path| by_crate(path));
         sorted.dedup();
         assert_eq!(sorted, places);
         for (place, reason) in ALLOWED {

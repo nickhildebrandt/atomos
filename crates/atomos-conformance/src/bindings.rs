@@ -396,11 +396,10 @@ mod tests {
     fn every_crate_is_one_row_and_every_hand_binding_names_its_block() {
         let names: BTreeSet<&str> = CRATES.iter().map(BindingCrate::name).collect();
         assert_eq!(names.len(), CRATES.len(), "a crate twice");
-        assert!(
-            CRATES
-                .iter()
-                .all(|row| row.path.starts_with("crates/atomos-"))
-        );
+        assert!(CRATES.iter().all(|row| {
+            crate::domains::in_crate(row.path)
+                .is_some_and(|krate| krate.within.is_empty() && krate.folder == row.name())
+        }));
         let prefixes: Vec<&str> = CRATES.iter().map(|row| row.prefix).collect();
         let unique: BTreeSet<&str> = prefixes.iter().copied().collect();
         assert_eq!(prefixes.len(), unique.len() + 1, "SC alone is shared");
