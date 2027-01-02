@@ -760,15 +760,18 @@ fn held(pidfd: Pidfd, uid: u32) -> Result<Option<OwnedFd>, Untold> {
 /// ([`Caller::admitted`]): the power service, the Network Manager, the wake
 /// broker, the location service and the login daemon; or that places its
 /// process: the keyring and the Secret Service. A placement takes the
-/// caller and closes its pidfd as it ends; an admission borrows it, and a
-/// service that judges once drops it with the judgment, so that the
-/// process is held no longer than it is judged -- what is left is the
-/// [`Admitted`] or [`Judged`] caller --, while one that judges each call anew holds it as
+/// caller and closes its pidfd as it ends; an admission and a judgment of
+/// its system unit borrow it, and a service that judges once drops it with
+/// the judgment, so that the process is held no longer than it is judged --
+/// what is left is the [`Admitted`] or [`Judged`] caller --, while one that
+/// judges each call anew, or ends the process by its pidfd, holds it as
 /// long as the connection.
 ///
 /// The kernel keeps both from the moment of `connect(2)`: a caller named
 /// after its process ended is still the user that connected, and a
-/// judgment of its process refuses it ([`Refusal::Gone`]).
+/// judgment of its process refuses it ([`Refusal::Gone`]). So it keeps the
+/// process's number as it was then ([`Caller::pid`]): what a bound a
+/// service holds each process to is keyed by, never a judgment.
 #[derive(Debug)]
 pub struct Caller {
     /// The user it ran as when it connected.
@@ -831,7 +834,10 @@ impl Caller {
         self.pid
     }
 
-    /// The process's pidfd.
+    /// The process's pidfd, as the kernel named it when the process
+    /// connected: what names that process for as long as it is open --
+    /// whatever takes its number since --, for a service that ends it or
+    /// hands it on (`SCM_RIGHTS`) rather than judges it here.
     ///
     /// # Errors
     ///
@@ -840,7 +846,7 @@ impl Caller {
     /// answers `EINVAL` then (`pidfd_prepare` finds no task), later
     /// kernels `ESRCH` --, and [`Refusal::Untold`] for any other answer of
     /// the kernel's, as for a table of descriptors that is full.
-    fn pidfd(&self) -> Result<BorrowedFd<'_>, Refusal> {
+    pub fn pidfd(&self) -> Result<BorrowedFd<'_>, Refusal> {
         match &self.process {
             Pidfd::Held(pidfd) => Ok(pidfd.as_fd()),
             Pidfd::Gone => Err(Refusal::Gone),
@@ -851,7 +857,7 @@ impl Caller {
     /// What `judgment` says of the process, as the process numbered when
     /// it was said, and still there once said ([`alive`]).
     fn judged_by<T>(
-        self,
+        &self,
         judgment: impl FnOnce(u32, u32) -> Result<T, Refusal>,
     ) -> Result<Judged<T>, Refusal> {
         let uid = self.user.uid;
@@ -923,6 +929,23 @@ impl Caller {
     /// process, [`Refusal::Unreadable`] where its control group's file
     /// cannot be read, [`Refusal::Unplaced`] where that does not read.
     pub fn system_unit(self, processes: &Path) -> Result<Judged<Option<unit::Placement>>, Refusal> {
+        self.system_unit_kept(processes)
+    }
+
+    /// [`Caller::system_unit`], the caller kept rather than taken: for a
+    /// service that keeps it for as long as the connection -- the
+    /// compositor, which ends the process by its pidfd at the person's word
+    /// -- and judges it as it accepts it, naming it no second time. Its
+    /// pidfd is held until the caller is dropped, as a rule's borrowed
+    /// judgment holds it (decision 0216 as amended 2026-12-23, point 1).
+    ///
+    /// # Errors
+    ///
+    /// As [`Caller::system_unit`]'s.
+    pub fn system_unit_kept(
+        &self,
+        processes: &Path,
+    ) -> Result<Judged<Option<unit::Placement>>, Refusal> {
         self.judged_by(|_, pid| unit::of_process(processes, pid, |group| Ok(group.system())))
     }
 
@@ -1799,10 +1822,11 @@ mod tests {
     }
 
     // Requirement: a caller whose process the kernel cannot name is judged
-    // by nothing of its process (R22.35). Technique: each answer of
-    // getsockopt(SO_PEERPIDFD) a connection can have; oracle: socket(7)
-    // and pidfd_open(2) -- no task is a process gone, anything else is
-    // untold.
+    // by nothing of its process (R22.35), and one the kernel gave no number
+    // keeps none (R-P1). Technique: each answer of getsockopt(SO_PEERPIDFD)
+    // a connection can have, with the number SO_PEERCRED gives as none (its
+    // process in no namespace of the reader's); oracle: socket(7) and
+    // pidfd_open(2) -- no task is a process gone, anything else is untold.
     #[test]
     fn a_caller_whose_process_is_not_named_is_gone_or_untold_by_the_kernel_s_answer() {
         for (errno, gone) in [
@@ -1816,7 +1840,7 @@ mod tests {
                 pid: None,
                 process: Pidfd::answered(Err(errno)),
             };
-            assert_eq!(caller.user().uid(), 1000);
+            assert_eq!((caller.user().uid(), caller.pid()), (1000, None));
             let refusal = caller.pidfd().map(drop).expect_err("no process");
             assert_eq!(matches!(refusal, Refusal::Gone), gone, "{errno:?}");
             assert_eq!(matches!(refusal, Refusal::Untold(_)), !gone, "{errno:?}");

@@ -383,14 +383,14 @@ impl Dispatch<Typed<Part>, ()> for Compositor {
 /// (wayland-server 0.31.14's `Resource`, `Weak` and `Client`).
 #[test]
 fn a_part_made_through_the_typed_layer_is_reached_by_its_client_and_references_until_destroyed() {
-    let mut display = Display::<Compositor>::new(IDS).expect("a display");
+    let mut display = Display::<Compositor>::new(IDS);
     let mut state = Compositor::default();
     let handle = display.handle();
     let _global = handle.create_global::<Compositor, Typed<Maker>, u32>(1, MADE);
     let mut peer = Peer::new(&display);
     peer.bind_named("test_maker", 1);
     peer.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut state).expect("dispatched");
+    crate::display::tests::dispatched(&mut display, &mut state);
     display.flush_clients().expect("flushed");
     let _bound = peer.events();
     assert_eq!(state.seen, ["bound", "made with 7"]);
@@ -438,7 +438,7 @@ fn a_part_made_through_the_typed_layer_is_reached_by_its_client_and_references_u
     // Destroyed by its client: its destructor runs, and it is served no
     // more.
     peer.send(4, DESTROY, &[]);
-    display.dispatch_clients(&mut state).expect("dispatched");
+    crate::display::tests::dispatched(&mut display, &mut state);
     display.clean_up(&mut state, &());
     assert_eq!(state.destroyed, ["test_part@4[0]"]);
     assert!(!part.is_alive());
@@ -476,7 +476,7 @@ fn a_part_made_through_the_typed_layer_is_reached_by_its_client_and_references_u
 /// display).
 #[test]
 fn a_new_object_refused_at_its_bind_or_its_request_ends_its_client_with_the_handler_s_error() {
-    let mut display = Display::<Compositor>::new(IDS).expect("a display");
+    let mut display = Display::<Compositor>::new(IDS);
     let mut state = Compositor {
         refusing: Some(Refusal::Itself),
         ..Compositor::default()
@@ -493,7 +493,7 @@ fn a_new_object_refused_at_its_bind_or_its_request_ends_its_client_with_the_hand
     words.extend([1, 3]);
     asking.send(2, 0, &words);
     asking.send(3, MAKE, &[4]);
-    display.dispatch_clients(&mut state).expect("dispatched");
+    crate::display::tests::dispatched(&mut display, &mut state);
     assert_eq!(
         Peer::error(&refused.events()),
         Some((3, 3, "refused at its bind".to_owned()))
@@ -516,7 +516,7 @@ fn a_new_object_refused_at_its_bind_or_its_request_ends_its_client_with_the_hand
         asking.send(1, 1, &[2]);
         asking.send(2, 0, &words);
         asking.send(3, MAKE, &[4]);
-        display.dispatch_clients(&mut state).expect("dispatched");
+        crate::display::tests::dispatched(&mut display, &mut state);
         let (object, code, said) = told;
         assert_eq!(
             Peer::error(&asking.events()),
@@ -532,14 +532,14 @@ fn a_new_object_refused_at_its_bind_or_its_request_ends_its_client_with_the_hand
 /// and data).
 #[test]
 fn a_handler_handed_what_it_cannot_serve_serves_nothing() {
-    let mut display = Display::<Compositor>::new(IDS).expect("a display");
+    let mut display = Display::<Compositor>::new(IDS);
     let mut state = Compositor::default();
     let handle = display.handle();
     let backend = handle.backend_handle();
     let global = handle.create_global::<Compositor, Typed<Maker>, u32>(1, MADE);
     let mut peer = Peer::new(&display);
     peer.bind_named("test_maker", 1);
-    display.dispatch_clients(&mut state).expect("dispatched");
+    crate::display::tests::dispatched(&mut display, &mut state);
     display.flush_clients().expect("flushed");
     let _bound = peer.events();
     let maker = backend
@@ -615,14 +615,14 @@ fn a_handler_handed_what_it_cannot_serve_serves_nothing() {
 /// `invalid_method` (wayland-server 0.31.14 only logged it).
 #[test]
 fn a_request_its_parse_refuses_ends_its_client_told_which_request_it_was() {
-    let mut display = Display::<Compositor>::new(IDS).expect("a display");
+    let mut display = Display::<Compositor>::new(IDS);
     let mut state = Compositor::default();
     let handle = display.handle();
     let backend = handle.backend_handle();
     let _global = handle.create_global::<Compositor, Typed<Maker>, u32>(1, MADE);
     let mut peer = Peer::new(&display);
     peer.bind_named("test_maker", 1);
-    display.dispatch_clients(&mut state).expect("dispatched");
+    crate::display::tests::dispatched(&mut display, &mut state);
     display.flush_clients().expect("flushed");
     let _bound = peer.events();
     let maker = backend

@@ -469,10 +469,7 @@ fn a_frame_asked_for_as_the_window_is_suspended_is_answered_with_it() {
     window.surface.commit();
     world.connection.flush().expect("the requests sent");
     let now = world.now_us();
-    world
-        .session
-        .dispatch_clients(now)
-        .expect("the clients read");
+    world.dispatch_once(now);
     world.session.desktop_mut().advance(now);
     assert_eq!(held(&world, &window).suspension, Suspension::Suspended);
     let done = world.told.done.len();
@@ -2879,4 +2876,11 @@ fn an_application_s_window_suspended_in_the_dark_returns_as_it_was() {
     let record = held(&world, &window);
     assert_eq!(record.suspension, Suspension::Active);
     assert_eq!(record.shown_again, ShownAgain::AsItWas);
+}
+
+/// The part of a process held still that clients connect as
+/// ([`common::world::Held`]): nothing in a run of the tests.
+#[test]
+fn a_held_process_connects_when_it_is_one() {
+    common::world::hold_where_asked();
 }

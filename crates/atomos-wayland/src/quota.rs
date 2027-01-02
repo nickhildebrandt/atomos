@@ -591,16 +591,21 @@ pub const ROLE_CONNECTIONS: usize = ShellRole::ALL.len() * SOCKETS_PER_ROLE * 2;
 /// interval has passed though no refusal follows.
 pub const CONNECTIONS_PER_PROCESS: usize = 16;
 
-/// Descriptors the compositor holds of each connection itself: its socket,
-/// which the protocol's backend reads, the duplicate the dispatch polls
-/// and shuts ([`crate::clients`]), and the pidfd of the process that
-/// connected, which a listening socket hands over with the connection
-/// ([`crate::socket::Accepted::Client`]) and the client's access keeps for
-/// as long as it is served, to end its program by at the person's word
-/// ([`crate::access::ClientAccess::with_process`]). A connection the
+/// Descriptors the compositor holds of each connection itself, at most:
+/// its socket, which the protocol's backend reads and the compositor's loop
+/// watches, one descriptor shared by both ([`crate::clients`]); a second
+/// descriptor of it while the loop watches it for its peer's reading, by
+/// its edges, which something waits for ([`crate::clients::passing`]);
+/// and the pidfd of the process that connected, which a listening socket
+/// hands over with the connection ([`crate::socket::Accepted::Client`])
+/// and the client's access keeps for as long as it is served, to end its
+/// program by at the person's word
+/// ([`crate::access::ClientAccess::with_caller`]). A connection the
 /// compositor made itself, of a socket pair, names no process and holds
 /// the first two alone. The sum left the pidfd out until 2026-12-30, at
-/// two: 256 descriptors short of what every connection holds (ESC-20).
+/// two: 256 descriptors short of what every connection holds (ESC-20);
+/// until 2027-01-01 the socket was held twice, its duplicate watched by an
+/// epoll instance of the clients' own beside the loop's.
 pub const CONNECTION_DESCRIPTORS: usize = 3;
 
 /// Bytes and descriptors the server's side of the wire may hold queued for
@@ -839,13 +844,13 @@ mod tests {
     }
 
     /// The descriptors held for the clients count every connection at its
-    /// bounds -- its socket, the dispatch's duplicate and its process's
-    /// pidfd among them -- with one event past its queue's and the sends
-    /// that may wait for its reading, one read in flight, and every
-    /// security context's: the two overshoots the server's side judges
-    /// only after the descriptors are held are in the sum, which left them
-    /// out until 2026-12-27, at 82,688, and the pidfd, which it left out
-    /// until 2026-12-30, at 83,197 (roadmap M22.5).
+    /// bounds -- its socket, the second descriptor of it its reading is
+    /// watched by and its process's pidfd among them -- with one event past
+    /// its queue's and the sends that may wait for its reading, one read in
+    /// flight, and every security context's: the two overshoots the
+    /// server's side judges only after the descriptors are held are in the
+    /// sum, which left them out until 2026-12-27, at 82,688, and the pidfd,
+    /// which it left out until 2026-12-30, at 83,197 (roadmap M22.5).
     ///
     /// Verifies: R22.33. Technique: partition. Oracle: specification -- the
     /// sum the bounds make, term by term, the read's from the kernel's

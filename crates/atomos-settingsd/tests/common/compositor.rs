@@ -132,7 +132,7 @@ fn serve(
     asked: Arc<Mutex<BTreeMap<u32, u32>>>,
     stopped: &AtomicBool,
 ) {
-    let mut display: Display<Served> = Display::new(IDS).expect("a display");
+    let mut display: Display<Served> = Display::new(IDS);
     let handle = display.handle();
     let spare = offered.seat.then(|| {
         handle.create_global::<Served, WlSeat, ()>(1, ());
@@ -141,10 +141,11 @@ fn serve(
     if offered.notifier {
         handle.create_global::<Served, ExtIdleNotifierV1, ()>(1, ());
     }
-    display
+    let daemon = display
         .handle()
         .insert_client(stream, Arc::new(Nothing))
-        .expect("the daemon's connection");
+        .expect("the daemon's connection")
+        .id();
     let mut served = Served {
         asked,
         notifications: BTreeMap::new(),
@@ -153,9 +154,9 @@ fn serve(
     // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the thread ends and reads
     // nothing the test wrote before setting it.
     while !stopped.load(Ordering::Relaxed) {
-        if display.dispatch_clients(&mut served).is_err() {
-            return;
-        }
+        // The daemon named at each round, as a loop names a client ready:
+        // with nothing to read, it reads nothing.
+        let _read = display.dispatch_clients(&mut served, std::slice::from_ref(&daemon));
         match orders.try_recv() {
             Ok(Order::Idle(milliseconds)) => {
                 let asked = served.asked.lock().expect("the notifications").clone();

@@ -24,6 +24,8 @@ use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1::XdgActi
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::{Connection, Dispatch, QueueHandle};
 
+use super::session_loop::SessionLoop;
+
 /// The launcher's state: the token, once the session made it.
 #[derive(Default)]
 struct Stub {
@@ -42,7 +44,10 @@ struct Stub {
     clippy::disallowed_methods,
     reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
 )]
-pub(crate) fn token<S: Screen>(session: &mut Session<S>) -> String {
+pub(crate) fn token<S: Screen + 'static>(session: &mut Session<S>) -> String {
+    // The session's clients' sockets sources of a loop of the turns here,
+    // the launcher's among them from its connection on.
+    let mut session_loop = SessionLoop::new(session);
     let (near, far) = UnixStream::pair().expect("a socket pair");
     session
         .insert_shell_client(near, HandedRole::Launcher, None)
@@ -54,9 +59,7 @@ pub(crate) fn token<S: Screen>(session: &mut Session<S>) -> String {
     let deadline = Instant::now() + Timeout::Start.duration();
     let token = loop {
         connection.flush().expect("the launcher's requests sent");
-        session
-            .dispatch_clients(now_us().expect("the clock"))
-            .expect("the clients read");
+        session_loop.dispatched(session, now_us().expect("the clock"));
         let guard = connection
             .prepare_read()
             .expect("the launcher's events all taken");

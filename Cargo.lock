@@ -7479,6 +7479,7 @@ dependencies = [
  "atomos-journal",
  "atomos-monotonic",
  "atomos-motion",
+ "atomos-peer",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",

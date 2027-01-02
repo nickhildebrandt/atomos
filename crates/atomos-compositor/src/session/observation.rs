@@ -163,7 +163,7 @@ impl<S: Screen> Session<S> {
 /// The unit of the person's own manager the process of `client` runs in,
 /// through its pidfd: none where it cannot be told.
 fn unit_of(clients: &atomos_wayland::clients::Clients, client: &ClientId) -> Option<String> {
-    let pidfd = clients.peer_pidfd(client)?.ok()?;
+    let pidfd = clients.peer_pidfd(client)?;
     let uid = atomos_syscall::process::getuid().as_raw();
     atomos_peer::unit::placed(&pidfd, uid, std::path::Path::new("/proc"))
         .ok()
