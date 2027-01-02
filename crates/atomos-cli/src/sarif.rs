@@ -6,7 +6,8 @@
 //! R9, roadmap M4.106): each at the line of the configuration that raised
 //! it, so that a forge shows it on that line.
 //!
-//! - **What is written** is what the command says, and nothing else: every
+//! - **What is written** is what the command says, and nothing else: the
+//!   one collection of the run's findings ([`crate::findings`]) -- every
 //!   finding it said ([`Findings::said`]), every finding it stopped at
 //!   ([`Findings::refused`]) and every refusal at a line of a file it read
 //!   ([`Findings::refused`]) -- each once, however many machines of a
@@ -37,21 +38,20 @@
 //!   results of a run and shows the first location of each, which is the
 //!   one place each is written with.
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::path::Path;
+use std::sync::PoisonError;
 
 use anyhow::{Context as _, Error};
-use atomos_catalogue::{Category, Entry, Kind, Severity};
+use atomos_catalogue::{Category, Entry, Kind};
 use atomos_config::error::Location;
-use atomos_config::project::FromTheProject;
-use atomos_config::warnings::{Said, Stopped, Warning};
 use atomos_security_documents::sarif::{
     self, ArtifactLocation, AutomationDetails, ColumnKind, Finding, Invocation, Level, Log,
     LogicalLocation, Message, Notification, PhysicalLocation, PropertyBag, Region,
     ReportingDescriptor, Run, Suppression, SuppressionKind, SuppressionStatus, Tool, ToolComponent,
 };
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+
+use crate::findings::{Findings, Found};
 
 /// The name each finding's identity is written under among its
 /// `partialFingerprints`, its version last (SARIF §3.27.17).
@@ -61,377 +61,7 @@ pub(crate) const IDENTITY: &str = "atomosFinding/v1";
 /// of name it is, the framing's first field.
 const IDENTITY_DOMAIN: &str = "atomos finding identity";
 
-/// The files the findings of one machine are raised in: its own, and its
-/// project's for a value it takes from the project.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Files {
-    /// The machine's own file.
-    machine: PathBuf,
-    /// Its project's file, where it is a machine of one.
-    project: Option<PathBuf>,
-    /// The values it takes from its project, by their places there
-    /// ([`atomos_config::warnings::raised_in_the_project`]).
-    from_the_project: Vec<FromTheProject>,
-}
-
-impl Files {
-    /// The files of the machine at `place`, whose configuration is
-    /// `config`.
-    pub(crate) fn of(
-        place: &crate::reading::Place,
-        config: &atomos_config::schema::Config,
-    ) -> Self {
-        Self {
-            machine: place.file().to_path_buf(),
-            project: place.project().map(Path::to_path_buf),
-            from_the_project: config.from_the_project.clone(),
-        }
-    }
-
-    /// The project's file alone, `file`: what the findings of the project's
-    /// own lines are raised in.
-    pub(crate) fn project(file: &Path) -> Self {
-        Self {
-            machine: file.to_path_buf(),
-            project: Some(file.to_path_buf()),
-            from_the_project: Vec::new(),
-        }
-    }
-
-    /// The file `warning` is raised in.
-    fn of_warning(&self, warning: &Warning) -> &Path {
-        match &self.project {
-            Some(project)
-                if atomos_config::warnings::raised_in_the_project(
-                    &self.from_the_project,
-                    warning,
-                ) =>
-            {
-                project
-            }
-            _ => &self.machine,
-        }
-    }
-}
-
-/// One finding a command said, where it is raised and how it is answered.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Found {
-    /// Its entry.
-    entry: &'static Entry,
-    /// What it says.
-    text: String,
-    /// The file it is raised in.
-    file: PathBuf,
-    /// Its line and column there, where it has them.
-    at: Option<Location>,
-    /// The field that raised it, where it is one.
-    field: Option<String>,
-    /// Its subject, where its entry has subjects.
-    subject: Option<String>,
-    /// What the risk analysis weighed it as, where it did.
-    severity: Option<Severity>,
-    /// The configuration's reason, where an acknowledgement answers it.
-    because: Option<String>,
-    /// Whether an acknowledgement can answer it: a held finding not said
-    /// alone.
-    answerable: bool,
-    /// Whether the command stopped at it: said as an error, whatever its
-    /// entry's kind (`finding-not-acknowledged`).
-    stops: bool,
-    /// The other places it is about, each with what it contributes.
-    related: Vec<(PathBuf, Option<Location>, Option<String>)>,
-}
-
-impl Found {
-    /// `warning`, raised in `file`.
-    fn of(warning: &Warning, file: &Path) -> Self {
-        Self {
-            entry: warning.entry,
-            text: warning.text.clone(),
-            file: file.to_path_buf(),
-            at: warning.at.as_ref().map(|(_, location)| *location),
-            field: warning.at.as_ref().map(|(field, _)| field.clone()),
-            subject: warning.subject.clone(),
-            severity: warning.severity,
-            because: None,
-            answerable: warning.holds(),
-            stops: false,
-            related: Vec::new(),
-        }
-    }
-
-    /// Its level: an error where the command stopped at it, else the word
-    /// its entry is labelled with.
-    fn level(&self) -> Level {
-        if self.stops {
-            Level::Error
-        } else {
-            level(self.entry.kind)
-        }
-    }
-
-    /// The order results are written in: the most severe first, then by
-    /// file and line -- and then by everything else of it, so that two
-    /// findings in the same place are one only where they are the same.
-    fn order(&self) -> impl Ord + '_ {
-        (
-            (
-                std::cmp::Reverse(self.level()),
-                std::cmp::Reverse(self.severity),
-                &self.file,
-                self.at,
-                self.entry.id,
-                &self.subject,
-            ),
-            (
-                &self.text,
-                &self.field,
-                &self.because,
-                self.answerable,
-                &self.related,
-            ),
-        )
-    }
-}
-
-/// The findings one run of a command said, kept for its SARIF report.
-#[derive(Debug, Default)]
-pub(crate) struct Findings {
-    /// Each, as it was said.
-    kept: Mutex<Vec<Found>>,
-    /// The project's file of the machines the command read, once it read
-    /// them: where a stop raised at a line of the project's is.
-    project: Mutex<Option<PathBuf>>,
-    /// How many machines the command read, once it read them.
-    read: Mutex<Option<usize>>,
-    /// How many of them it judged: built.
-    judged: AtomicUsize,
-    /// Whether it said every finding it will: once it judged its machines
-    /// and its project.
-    said_all: AtomicBool,
-    /// What it refused of the project at no line and by no entry of the
-    /// catalogue: each need of a module no machine meets.
-    unplaced: Mutex<Vec<String>>,
-}
-
 impl Findings {
-    /// What was kept, to add to.
-    fn kept(&self) -> MutexGuard<'_, Vec<Found>> {
-        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The machines the command read, `places`: of a project, whose file
-    /// is then where a stop raised at a line of the project's is.
-    pub(crate) fn located(&self, places: &[crate::reading::Place]) {
-        let project = places.iter().find_map(|place| place.project());
-        *self.project.lock().unwrap_or_else(PoisonError::into_inner) =
-            project.map(Path::to_path_buf);
-        *self.read.lock().unwrap_or_else(PoisonError::into_inner) = Some(places.len());
-    }
-
-    /// One more of the machines it read judged -- built, every finding of
-    /// it said.
-    pub(crate) fn judged(&self) {
-        // Ordering: Relaxed -- a count, read by `whole` only once `run`
-        // returned and every thread that judged was joined: the join orders it.
-        self.judged.fetch_add(1, Ordering::Relaxed);
-    }
-
-    /// Every finding the command will say said: of its machines, and of
-    /// its project.
-    pub(crate) fn said_all(&self) {
-        // Ordering: Relaxed -- read by `whole` only once `run` returned and
-        // every thread that said a finding was joined: the join orders it.
-        self.said_all.store(true, Ordering::Relaxed);
-    }
-
-    /// Whether what the command found is whole, whatever failed after:
-    /// it said all, or judged every machine it read.
-    fn whole(&self) -> bool {
-        // Ordering: Relaxed -- read once `run` returned, its threads joined:
-        // the join orders every write before it.
-        self.said_all.load(Ordering::Relaxed)
-            || self
-                .read
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                // Ordering: Relaxed -- read once `run` returned, its threads
-                // joined: the join orders every count before it.
-                .is_some_and(|read| self.judged.load(Ordering::Relaxed) >= read)
-    }
-
-    /// The findings `said`, said of the machine whose files are `files`.
-    pub(crate) fn said(&self, files: &Files, said: &[Said]) {
-        self.kept().extend(said.iter().map(|one| Found {
-            because: one.because.clone(),
-            text: lapsed(&one.warning.text, one.lapsed.as_ref()),
-            ..Found::of(&one.warning, files.of_warning(&one.warning))
-        }));
-    }
-
-    /// `warning`, said of the machine whose files are `files`, answered by
-    /// nothing: information, which nothing answers.
-    pub(crate) fn told(&self, files: &Files, warning: &Warning) {
-        self.kept()
-            .push(Found::of(warning, files.of_warning(warning)));
-    }
-
-    /// Each refusal of `waiting` at its place, waiting for the build
-    /// (R139-7): information of the catalogue, as it is said
-    /// ([`crate::reading::said_waiting`]) -- no refusal.
-    pub(crate) fn waited(&self, waiting: &[crate::reading::Waiting]) {
-        self.kept().extend(waiting.iter().filter_map(|one| {
-            let (file, at) = one.place.as_ref()?;
-            Some(Found {
-                entry: &atomos_config::warnings::WAITS_FOR_THE_BUILD,
-                text: one.said(),
-                file: PathBuf::from(file),
-                at: Some(*at),
-                field: None,
-                subject: None,
-                severity: None,
-                because: None,
-                answerable: false,
-                stops: false,
-                related: Vec::new(),
-            })
-        }));
-    }
-
-    /// The findings `stopped` a command stopped at: each in the project's
-    /// file where it is raised there, else in the file it names.
-    fn stopped(&self, stopped: &[Stopped]) {
-        let project = self
-            .project
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        self.kept().extend(stopped.iter().map(|one| {
-            let file = match (&project, one.in_the_project) {
-                (Some(project), true) => project.clone(),
-                _ => PathBuf::from(&one.path),
-            };
-            Found {
-                text: lapsed(&one.warning.text, one.lapsed.as_ref()),
-                stops: true,
-                ..Found::of(&one.warning, &file)
-            }
-        }));
-    }
-
-    /// What `error` refused at the lines of the files it read: each
-    /// finding it stopped at -- the configuration's, or the build's of its
-    /// tree -- and each refusal of a configuration at its place; each need
-    /// of a module no machine of the project meets, a refusal of the
-    /// project at no line; and whether it is such a refusal. Nothing of an
-    /// error of anything else, which is at no line.
-    pub(crate) fn refused(&self, error: &Error) -> bool {
-        if let Some(unmet) = error
-            .chain()
-            .find_map(|cause| cause.downcast_ref::<atomos_modulekit::registry::Unmet>())
-        {
-            self.unplaced
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .extend(unmet.0.iter().map(ToString::to_string));
-            return true;
-        }
-        let refused = error.chain().find_map(|cause| {
-            cause
-                .downcast_ref::<atomos_config::error::Error>()
-                .or_else(
-                    || match cause.downcast_ref::<atomos_engine::build::Error>() {
-                        Some(
-                            atomos_engine::build::Error::Held(held)
-                            | atomos_engine::build::Error::Accounts(held),
-                        ) => Some(&**held),
-                        _ => None,
-                    },
-                )
-        });
-        if let Some(refused) = refused {
-            self.refusal(refused);
-        }
-        refused.is_some()
-    }
-
-    /// What `refused`, a refusal of a configuration, holds.
-    fn refusal(&self, refused: &atomos_config::error::Error) {
-        match refused {
-            atomos_config::error::Error::Unacknowledged(unacknowledged) => {
-                self.stopped(&unacknowledged.findings);
-            }
-            atomos_config::error::Error::Refusals(refusals) => {
-                for one in refusals {
-                    self.refusal(one);
-                }
-            }
-            atomos_config::error::Error::Unwritten(unwritten) => {
-                // A choice not written has no place of its own: it is
-                // shown at the line it goes after, the words saying where.
-                let placed: Vec<Found> = unwritten
-                    .missing
-                    .iter()
-                    .map(|missing| {
-                        let said = missing.diagnostic();
-                        Found {
-                            entry: said.entry,
-                            text: format!(
-                                "{} ({})",
-                                said.message,
-                                said.at.as_deref().unwrap_or(&missing.path)
-                            ),
-                            file: PathBuf::from(&missing.path),
-                            at: Some(Location {
-                                line: missing.after.max(1),
-                                column: 1,
-                            }),
-                            field: Some(missing.field.clone()),
-                            subject: None,
-                            severity: None,
-                            because: None,
-                            answerable: false,
-                            stops: true,
-                            related: Vec::new(),
-                        }
-                    })
-                    .collect();
-                self.kept().extend(placed);
-            }
-            other => {
-                // Every other refusal names its place.
-                let placed: Vec<Found> = other
-                    .diagnostics()
-                    .into_iter()
-                    .filter_map(|diagnostic| {
-                        let primary = diagnostic.primary?;
-                        Some(Found {
-                            entry: diagnostic.entry,
-                            text: diagnostic.message,
-                            file: PathBuf::from(primary.path),
-                            at: primary.location,
-                            field: None,
-                            subject: None,
-                            severity: None,
-                            because: None,
-                            answerable: false,
-                            stops: true,
-                            related: diagnostic
-                                .related
-                                .into_iter()
-                                .map(|place| {
-                                    (PathBuf::from(place.path), place.location, place.note)
-                                })
-                                .collect(),
-                        })
-                    })
-                    .collect();
-                self.kept().extend(placed);
-            }
-        }
-    }
-
     /// The log of what was kept, of `command` -- run in the folder `root`
     /// -- which ended in `failure` where it failed after it judged every
     /// machine it read, otherwise than at what it found: one run. A finding
@@ -551,54 +181,6 @@ impl Findings {
     }
 }
 
-/// The project of the machines `places` are, kept in `findings` where a
-/// report of them is asked for ([`Findings::located`]).
-pub(crate) fn located(findings: Option<&Findings>, places: &[crate::reading::Place]) {
-    if let Some(findings) = findings {
-        findings.located(places);
-    }
-}
-
-/// The findings `said`, kept as [`Files::kept`] keeps them where a report
-/// of them is asked for ([`Findings::said`]).
-pub(crate) fn said((findings, files): (Option<&Findings>, &Files), said: &[Said]) {
-    if let Some(findings) = findings {
-        findings.said(files, said);
-    }
-}
-
-/// `warning`, told and answered by nothing, kept as [`said`] keeps a
-/// finding ([`Findings::told`]).
-pub(crate) fn told((findings, files): (Option<&Findings>, &Files), warning: &Warning) {
-    if let Some(findings) = findings {
-        findings.told(files, warning);
-    }
-}
-
-/// Each refusal of `waiting`, waiting for the build, kept in `findings`
-/// where a report of them is asked for ([`Findings::waited`]).
-pub(crate) fn waited(findings: Option<&Findings>, waiting: &[crate::reading::Waiting]) {
-    if let Some(findings) = findings {
-        findings.waited(waiting);
-    }
-}
-
-/// One more machine judged, kept in `findings` where a report of them is
-/// asked for ([`Findings::judged`]).
-pub(crate) fn judged(findings: Option<&Findings>) {
-    if let Some(findings) = findings {
-        findings.judged();
-    }
-}
-
-/// Every finding said, kept in `findings` where a report of them is asked
-/// for ([`Findings::said_all`]).
-pub(crate) fn said_all(findings: Option<&Findings>) {
-    if let Some(findings) = findings {
-        findings.said_all();
-    }
-}
-
 /// A command whose findings are reported: its name, and what it was asked
 /// to read, as given -- none where it read the folder it runs in.
 #[derive(Debug, Clone, Copy)]
@@ -636,34 +218,27 @@ impl<'a> Command<'a> {
     }
 }
 
-/// What `error` refused, kept in `findings` where a report of them is
-/// asked for ([`Findings::refused`]).
-pub(crate) fn refused(findings: Option<&Findings>, error: &Error) {
-    if let Some(findings) = findings {
-        findings.refused(error);
-    }
-}
-
-/// `run`, its findings kept where `file` asks for them and written there
-/// once it ended: whether it held or not, and whole -- a run that failed
-/// after it judged every machine it read, otherwise than at what it found,
-/// said to have failed, and why. A run that failed before writes nothing,
-/// and says so: what it found is not whole, and a forge would close every
-/// finding it left out. Its own result is the command's, and the report's
-/// failure where it held, said through `output` where it did not.
+/// `run`, its findings kept -- on every run, for all that says them again
+/// ([`crate::findings`]) -- and written where `file` asks for them once it
+/// ended: whether it held or not, and whole -- a run that failed after it
+/// judged every machine it read, otherwise than at what it found, said to
+/// have failed, and why. A run that failed before writes nothing, and says
+/// so: what it found is not whole, and a forge would close every finding it
+/// left out. Its own result is the command's, and the report's failure
+/// where it held, said through `output` where it did not.
 ///
 /// # Errors
 ///
 /// `run`'s, and a report that cannot be written.
 pub(crate) fn reported<T>(
     (command, file, output): (Command<'_>, Option<&Path>, &atomos_output::Output),
-    run: impl FnOnce(Option<&Findings>) -> Result<T, Error>,
+    run: impl FnOnce(&Findings) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    let Some(file) = file else {
-        return run(None);
-    };
     let findings = Findings::default();
-    let ran = run(Some(&findings));
+    let ran = run(&findings);
+    let Some(file) = file else {
+        return ran;
+    };
     let failure = match &ran {
         Err(error) if !findings.refused(error) => {
             if !findings.whole() {
@@ -686,15 +261,6 @@ pub(crate) fn reported<T>(
             output.error(&atomos_error::said(unwritten.as_ref()));
             Err(error)
         }
-    }
-}
-
-/// `text`, and why the acknowledgement that names it answers it no more,
-/// where one lapsed.
-fn lapsed(text: &str, lapse: Option<&atomos_config::schema::acknowledge::Lapse>) -> String {
-    match lapse {
-        Some(lapse) => format!("{text}\n\nIts acknowledgement answers it no more: {lapse}."),
-        None => text.to_owned(),
     }
 }
 
@@ -835,13 +401,14 @@ mod tests {
     use atomos_catalogue::{Kind, Severity};
     use atomos_config::error::Location;
     use atomos_config::warnings::{
-        CLIENTS_ISOLATED_ON_A_WIRE, CLIENTS_NOT_ISOLATED, NOT_KEPT, Said, Stopped, Warning,
+        CLIENTS_ISOLATED_ON_A_WIRE, CLIENTS_NOT_ISOLATED, NOT_KEPT, Said, Stop, Stopped, Warning,
     };
     use atomos_security_documents::sarif::{
         Finding, Level, Log, SOURCE_ROOT, SuppressionKind, SuppressionStatus,
     };
 
-    use super::{Files, Findings, IDENTITY, level};
+    use super::{Findings, IDENTITY, level};
+    use crate::findings::Files;
 
     /// The folder every test's command ran in.
     const ROOT: &str = "/work/site";
@@ -1097,9 +664,17 @@ mod tests {
             // finding no more, and the command says why.
             let findings = Findings::default();
             let mut lapsed = said(held("lan", (12, 7), Severity::High), None);
-            lapsed.lapsed = Some(atomos_config::schema::acknowledge::Lapse::FactsChanged {
-                written: "a".repeat(64),
-                now: "b".repeat(64),
+            lapsed.lapsed = Some(atomos_config::warnings::Lapsed {
+                why: atomos_config::schema::acknowledge::Lapse::FactsChanged {
+                    written: "a".repeat(64),
+                    now: "b".repeat(64),
+                },
+                written: atomos_yaml::read(&format!(
+                    "warning: clients-not-isolated\nsubject: lan\ndigest: {}\nbecause: a lab \
+                     of its own\n",
+                    "a".repeat(64)
+                ))
+                .expect("an acknowledgement"),
             });
             findings.said(&files(), &[lapsed]);
             let result = &results(&findings)[0];
@@ -1246,21 +821,24 @@ mod tests {
 
     mod refusals {
         use std::path::PathBuf;
-        use std::sync::Mutex;
 
         use super::{
-            Findings, Level, Location, Severity, Stopped, files, held, results, said, shown,
+            Findings, Level, Location, Severity, Stop, Stopped, files, held, results, said, shown,
         };
 
         /// A stop of the finding `warning`, raised in the project's file
         /// where `in_the_project`.
         fn stop(warning: super::Warning, in_the_project: bool) -> atomos_config::error::Error {
             atomos_config::warnings::Unacknowledged {
-                findings: vec![Stopped {
+                files: vec![Stopped {
                     path: "machines/gw.atomos.yaml".to_owned(),
-                    warning,
                     in_the_project,
-                    lapsed: None,
+                    stops: vec![Stop {
+                        warning,
+                        in_the_project,
+                        lapsed: None,
+                    }],
+                    listed: None,
                 }],
             }
             .at()
@@ -1377,10 +955,9 @@ mod tests {
         fn a_stop_raised_in_the_project_s_file_is_shown_there() {
             // What decides it: decision 0154 -- a finding of a value the project writes is shown in
             // the file a person edits.
-            let findings = Findings {
-                project: Mutex::new(Some(PathBuf::from("/work/site/project.atomos.yaml"))),
-                ..Findings::default()
-            };
+            let findings = Findings::default();
+            *findings.project.lock().expect("unpoisoned") =
+                Some(PathBuf::from("/work/site/project.atomos.yaml"));
             let held = held("lan", (30, 5), Severity::High);
             assert!(findings.refused(&anyhow::Error::from(stop(held, true))));
             assert_eq!(
@@ -1497,24 +1074,88 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-CLI-131 -- what a build that ran through said is
+        /// kept where its command keeps the run's findings, and the machine
+        /// counted judged; a command that keeps none keeps nothing of it.
+        /// Technique: partition -- kept or not. Oracle: decision 0281, R9.
+        #[test]
+        fn what_a_build_that_ran_through_said_is_kept_and_its_machine_judged() {
+            let findings = Findings::default();
+            *findings.read.lock().expect("unpoisoned") = Some(1);
+            let finding = || said(held("wan", (20, 7), Severity::High), None);
+            crate::findings::built(None, &files(), &[finding()]);
+            assert!(!findings.whole());
+            crate::findings::built(Some(&findings), &files(), &[finding()]);
+            assert!(findings.whole());
+            assert_eq!(results(&findings).len(), 1);
+        }
+
         /// Verifies: REQ-CLI-131. Technique: partition. Oracle: specification.
         #[test]
-        fn nothing_is_kept_where_no_report_is_asked_for() {
-            // What decides it: decision 0281, R9 -- the report is written where `--report
-            // sarif=` asks; the commands keep their findings where it does, nowhere else.
+        fn what_is_stopped_at_said_and_told_is_kept_once_each() {
+            // What decides it: decision 0281, R9 -- the report holds what the command said,
+            // each once -- and simpler-r61's one collection of a run's findings, which the
+            // report reads as the rest of the command does.
             let refused = anyhow::Error::from(stop(held("lan", (12, 7), Severity::High), false));
             let finding = said(held("wan", (20, 7), Severity::High), None);
             let information = super::Warning::new(&super::NOT_KEPT, "not kept");
-            super::super::located(None, &[]);
-            super::super::refused(None, &refused);
-            super::super::said((None, &files()), std::slice::from_ref(&finding));
-            super::super::told((None, &files()), &information);
             let findings = Findings::default();
-            super::super::located(Some(&findings), &[]);
-            super::super::refused(Some(&findings), &refused);
-            super::super::said((Some(&findings), &files()), &[finding]);
-            super::super::told((Some(&findings), &files()), &information);
+            findings.located(&[]);
+            assert!(findings.refused(&refused));
+            findings.said(&files(), &[finding]);
+            findings.told(&files(), &information);
             assert_eq!(results(&findings).len(), 3);
+        }
+
+        /// Verifies: REQ-CLI-131 -- the block that acknowledges the
+        /// project's file and the report read one collection of the run's
+        /// findings: two machines stopped at the same finding of the
+        /// project's file give the block one item and the report one result,
+        /// of the same finding at the same line. Technique: equivalence.
+        /// Oracle: the finding as it was stopped at.
+        #[test]
+        fn the_project_s_block_and_the_report_read_one_collection() {
+            // What decides it: simpler-r61 -- one type of a run's findings, which the per-file
+            // acknowledgement and SARIF both read -- and S-ACK-7, one item for each finding
+            // across every machine the run judged.
+            let findings = Findings::default();
+            // None before it read the machines of a project.
+            assert_eq!(findings.stopped_in_the_project().len(), 0);
+            *findings.project.lock().expect("unpoisoned") =
+                Some(PathBuf::from("/work/site/project.atomos.yaml"));
+            let held = held("lan", (30, 5), Severity::High);
+            for _machine in 0..2 {
+                assert!(findings.refused(&anyhow::Error::from(stop(held.clone(), true))));
+            }
+            let stops = findings.stopped_in_the_project();
+            let named: Vec<_> = stops.iter().map(Stop::named).collect();
+            assert_eq!(
+                named,
+                [(
+                    "clients-not-isolated",
+                    Some("lan"),
+                    Some(held.digest().expect("a held finding's"))
+                )]
+            );
+            let results = results(&findings);
+            assert_eq!(results.len(), 1, "{results:?}");
+            assert_eq!(
+                shown(&results[0]),
+                ("project.atomos.yaml".to_owned(), 30, Some(5))
+            );
+            let block = Stopped {
+                path: "project.atomos.yaml".to_owned(),
+                in_the_project: true,
+                stops,
+                listed: None,
+            }
+            .block();
+            let item: String = held
+                .acknowledgement_item(atomos_config::warnings::BECAUSE_PROPOSED, None)
+                .lines()
+                .flat_map(|line| ["  ", line, "\n"])
+                .collect();
+            assert_eq!(block, format!("acknowledge:\n{item}"));
         }
 
         /// Verifies: REQ-CLI-131. Technique: decision-table. Oracle: specification.
@@ -1632,7 +1273,7 @@ mod tests {
             let file = at.path().join("findings.sarif");
             let ended =
                 super::super::reported((super::building(), Some(&file), &output), |findings| {
-                    findings.expect("kept").said(
+                    findings.said(
                         &files(),
                         &[said(held("lan", (12, 7), Severity::High), None)],
                     );
@@ -1649,7 +1290,6 @@ mod tests {
             // failed.
             let failed =
                 super::super::reported((super::building(), Some(&file), &output), |findings| {
-                    let findings = findings.expect("kept");
                     *findings.read.lock().expect("unpoisoned") = Some(2);
                     findings.said(
                         &files(),
@@ -1673,7 +1313,7 @@ mod tests {
             // project from being judged said after.
             let unmet =
                 super::super::reported((super::building(), Some(&file), &output), |findings| {
-                    findings.expect("kept").said_all();
+                    findings.said_all();
                     Err::<(), _>(anyhow::anyhow!("no machine serves the zone"))
                 });
             assert!(unmet.is_err());
@@ -1681,12 +1321,19 @@ mod tests {
                 log_at(&file)["runs"][0]["invocations"][0]["executionSuccessful"],
                 false
             );
-            let mut asked = false;
+            // No report asked for: the run keeps its findings all the same, for
+            // what it says of them, and no file is written.
+            let mut kept = 0;
             let alone = super::super::reported((super::building(), None, &output), |findings| {
-                asked = findings.is_some();
+                findings.said(
+                    &files(),
+                    &[said(held("lan", (12, 7), Severity::High), None)],
+                );
+                kept = findings.kept().len();
                 Ok(())
             });
-            assert!(alone.is_ok() && !asked);
+            assert!(alone.is_ok());
+            assert_eq!(kept, 1);
         }
 
         /// Verifies: REQ-CLI-131. Technique: decision-table. Oracle: specification.
@@ -1701,7 +1348,6 @@ mod tests {
             let file = at.path().join("findings.sarif");
             let failed =
                 super::super::reported((super::building(), Some(&file), &output), |findings| {
-                    let findings = findings.expect("kept");
                     *findings.read.lock().expect("unpoisoned") = Some(2);
                     findings.said(
                         &files(),
@@ -1744,7 +1390,7 @@ mod tests {
             assert!(why.contains("findings.sarif"), "names the report: {why}");
             let failed =
                 super::super::reported((super::building(), Some(&nowhere), &output), |findings| {
-                    findings.expect("kept").said_all();
+                    findings.said_all();
                     Err::<(), _>(anyhow::anyhow!("the disk is full"))
                 });
             let why = atomos_error::said(failed.expect_err("failed").as_ref());

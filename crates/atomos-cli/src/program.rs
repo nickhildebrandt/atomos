@@ -701,7 +701,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
             let reading::Located {
                 places, reminders, ..
             } = reading::located_with(file.as_deref(), build::granted(build::Building::Test))?;
-            sarif::located(findings, &places);
+            findings.located(&places);
             let tested = tested(&places, arguments, &asking, (output, findings));
             reading::remind(output, &reminders);
             tested
@@ -716,7 +716,7 @@ fn tested(
     places: &[reading::Place],
     arguments: &TestArguments,
     asking: &vault::Asking,
-    (output, findings): (&Output, Option<&sarif::Findings>),
+    (output, findings): (&Output, &crate::findings::Findings),
 ) -> Result<(), Error> {
     let TestArguments {
         memory,
@@ -767,7 +767,7 @@ fn tested(
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
-            findings,
+            findings: Some(findings),
         },
         neighbours: &[],
         found: testing::Found::default(),
@@ -1072,7 +1072,7 @@ fn recipes_built(
 )]
 fn built(
     asked: &Command,
-    (yes, findings): (bool, Option<&sarif::Findings>),
+    (yes, findings): (bool, &crate::findings::Findings),
     output: &Output,
 ) -> Result<(), Error> {
     let Command::Build {
@@ -1109,7 +1109,7 @@ fn built(
         Some(recorded) => reading::located_from(config, recorded.variables.clone(), commands)?,
         None => reading::located_with(config, commands)?,
     };
-    sarif::located(findings, &places);
+    findings.located(&places);
     let record = from_record
         .as_deref()
         .zip(recorded.as_ref())
@@ -1129,7 +1129,7 @@ fn built(
         cache: cache.as_ref(),
         cache_size: *cache_size,
         keys: keys.as_ref(),
-        findings,
+        findings: Some(findings),
     };
     let wanted = Wanted::asked(*for_a_test);
     // What every machine reads that this computer provides, each input
@@ -1214,9 +1214,10 @@ pub(crate) struct Where<'a> {
     pub(crate) cache_size: Option<u64>,
     /// The cryptographic material kept between builds.
     pub(crate) keys: Option<&'a PathBuf>,
-    /// Where the findings it says are kept for their report, where one is
-    /// asked for (`--report sarif=`).
-    pub(crate) findings: Option<&'a sarif::Findings>,
+    /// Where the findings it says are kept: the command's, for all that
+    /// says them again; none for what is built for the command and is no
+    /// machine of it -- the prober.
+    pub(crate) findings: Option<&'a crate::findings::Findings>,
 }
 
 /// How a build takes its inputs: from the cache where it keeps them or
@@ -1560,7 +1561,7 @@ mod tests {
             measured: crate::testing::measuring::Measured::default(),
             uki: std::path::PathBuf::from("gw.efi"),
             warnings: Vec::new(),
-            files: crate::sarif::Files::default(),
+            files: crate::findings::Files::default(),
             vault: None,
             class: None,
             lock: None,
@@ -1626,7 +1627,7 @@ mod tests {
                 &crate::command_line::arguments::Command::Completion {
                     shell: crate::command_line::arguments::ShellName::Bash,
                 },
-                (false, None),
+                (false, &crate::findings::Findings::default()),
                 &atomos_output::Output::new(false),
             )
             .expect_err("refused")
@@ -1682,7 +1683,7 @@ mod tests {
             let asked = words(asked).expect("parsed");
             built(
                 &asked.command,
-                (true, None),
+                (true, &crate::findings::Findings::default()),
                 &atomos_output::Output::new(false),
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));

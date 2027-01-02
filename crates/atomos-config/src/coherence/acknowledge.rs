@@ -94,6 +94,7 @@ pub(crate) fn validate(path: &str, acknowledge: &[Acknowledgement]) -> Result<()
             );
         }
         seen.push((id, subject));
+        proposed(path, acknowledgement)?;
         if because.split_whitespace().count() < A_SENTENCE {
             return Err(Contradiction {
                 path: path.to_owned(),
@@ -118,13 +119,60 @@ pub(crate) fn validate(path: &str, acknowledge: &[Acknowledgement]) -> Result<()
     Ok(())
 }
 
+/// `acknowledgement` as the person wrote it, not as atomos proposed it:
+/// its reason and its last day, where it names one, each refused as a value
+/// where it is still the placeholder a refusal's block to copy holds
+/// ([`warnings::BECAUSE_PROPOSED`], [`warnings::EXPIRES_PROPOSED`]) -- so that
+/// a block pasted unedited is refused at the placeholder's line, never taken
+/// as a reason or read as a day.
+fn proposed(path: &str, acknowledgement: &Acknowledgement) -> Result<(), Error> {
+    let placeholders = [
+        (
+            Some(&acknowledgement.because),
+            "acknowledge.because",
+            warnings::BECAUSE_PROPOSED,
+            (
+                "a sentence saying why the configuration is right anyway",
+                "write your reason in its place: whoever reads the file next learns from it why \
+                 the finding is accepted",
+            ),
+        ),
+        (
+            acknowledgement.expires.as_ref(),
+            "acknowledge.expires",
+            warnings::EXPIRES_PROPOSED,
+            (
+                "the last day it answers, YYYY-MM-DD",
+                "write the last day it answers, `expires: 2027-06-30`: from the day after, the \
+                 finding holds again",
+            ),
+        ),
+    ];
+    for (written, field, placeholder, (expected, remedy)) in placeholders {
+        if let Some(written) = written.filter(|written| written.value == placeholder) {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: location(written),
+                field: field.to_owned(),
+                problem: crate::diagnostic::PLACEHOLDER_LEFT_IN.to_owned(),
+                expected: expected.to_owned(),
+                found: format!("{:?}", written.value),
+                remedy: remedy.to_owned(),
+            }
+            .at());
+        }
+    }
+    Ok(())
+}
+
 /// What binds `acknowledgement` of `entry`, written as `id`, to its facts
 /// and its time, refused as a value where it does not read (decision 0282,
-/// E1): a digest is SHA-256's, as the refusal of its finding says it to
-/// copy, and a last day is a day. A finding of the hardware is acknowledged
-/// for no facts and no time: the installer's record carries the reason
-/// alone, which every later reader -- `atomos doctor`, an update -- holds the
-/// machine to as it is.
+/// E1): a last day is a day. A digest that is none answers nothing, and the
+/// refusal of its finding names the one to write
+/// ([`crate::schema::acknowledge::Lapse::Undigestible`]). A finding of the
+/// hardware is acknowledged for no facts and no time: the installer's record
+/// carries the reason alone, which every later reader -- `atomos doctor`, an
+/// update -- holds the machine to as it is.
 fn bound(
     path: &str,
     (id, entry): (&str, &atomos_catalogue::Entry),
@@ -146,35 +194,18 @@ fn bound(
         .at())
     };
     let hardware = entry.known == atomos_catalogue::Known::Hardware;
-    if let Some(digest) = &acknowledgement.digest {
-        if hardware {
-            return refused(
-                digest,
-                "acknowledge.digest",
-                (
-                    format!("{id:?} is a finding of the hardware, acknowledged for no digest"),
-                    "no digest: the installer's record keeps the reason alone",
-                ),
-                "take `digest:` out",
-            );
-        }
-        let read = digest.value.len() == DIGEST_DIGITS
-            && digest
-                .value
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-        if !read {
-            return refused(
-                digest,
-                "acknowledge.digest",
-                (
-                    format!("{id:?} is acknowledged for a digest that is none"),
-                    "a digest is 64 lower-case hexadecimal digits, as the refusal of the finding \
-                     says it",
-                ),
-                "copy the digest the refusal of the finding says, or take `digest:` out",
-            );
-        }
+    if let Some(digest) = &acknowledgement.digest
+        && hardware
+    {
+        return refused(
+            digest,
+            "acknowledge.digest",
+            (
+                format!("{id:?} is a finding of the hardware, acknowledged for no digest"),
+                "no digest: the installer's record keeps the reason alone",
+            ),
+            "take `digest:` out",
+        );
     }
     if let Some(expires) = &acknowledgement.expires {
         if hardware {
@@ -203,9 +234,6 @@ fn bound(
     Ok(())
 }
 
-/// How many hexadecimal digits a SHA-256 digest is.
-const DIGEST_DIGITS: usize = 64;
-
 /// Why `id`, which no entry of the catalogue is, cannot be acknowledged,
 /// and what to write instead: where every identifier is listed.
 fn unknown(id: &str) -> (String, String) {
@@ -218,7 +246,6 @@ fn unknown(id: &str) -> (String, String) {
         ),
     )
 }
-
 /// Why `entry`, written as `id`, cannot be acknowledged, and what to do
 /// instead -- none for a held finding, the one kind an acknowledgement is
 /// for (decision 0154).

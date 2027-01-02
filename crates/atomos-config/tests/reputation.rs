@@ -138,10 +138,9 @@ fn a_feed_of_addresses_left_out_is_a_risk_the_project_acknowledges() {
     else {
         panic!("refused until it is acknowledged");
     };
-    let left = refused
-        .findings
-        .iter()
-        .find(|stopped| stopped.warning.id() == "threat-feed-left-out")
+    let (_, left) = refused
+        .stops()
+        .find(|(_, stop)| stop.warning.id() == "threat-feed-left-out")
         .expect("held at the project's line");
     assert!(left.in_the_project);
     assert_eq!(

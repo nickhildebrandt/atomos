@@ -524,7 +524,7 @@ fn every_proposal_filled_in_reads_as_a_test_and_unfilled_is_refused_at_its_part(
         assert_eq!(refused.found, proposal.open, "{}", proposal.entry);
         assert_eq!(
             refused.problem,
-            "a part of a proposed test still to be written"
+            atomos_config::diagnostic::PLACEHOLDER_LEFT_IN
         );
     }
     assert_eq!(
@@ -1163,7 +1163,7 @@ fn a_reason_two_parts_share_is_said_once() {
 /// says to copy it ([`warnings::Warning::acknowledgement_item`]).
 fn acknowledging(warning: &warnings::Warning, because: &str) -> String {
     let mut acknowledge = String::from("acknowledge:\n");
-    for line in warning.acknowledgement_item(because).lines() {
+    for line in warning.acknowledgement_item(because, None).lines() {
         acknowledge.push_str("  ");
         acknowledge.push_str(line);
         acknowledge.push('\n');

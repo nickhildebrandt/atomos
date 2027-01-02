@@ -190,16 +190,15 @@ pub(crate) fn acknowledging(at: &Path, file: &str, findings: &[Acknowledged]) {
 /// acknowledges already, or in a list of its own.
 pub(crate) fn acknowledged(file: &Path, warning: &atomos_config::warnings::Warning, because: &str) {
     let text = std::fs::read_to_string(file).expect("the file to acknowledge in");
-    let entry =
-        warning
-            .acknowledgement_item(because)
-            .lines()
-            .fold(String::new(), |mut listed, line| {
-                listed.push_str("  ");
-                listed.push_str(line);
-                listed.push('\n');
-                listed
-            });
+    let entry = warning.acknowledgement_item(because, None).lines().fold(
+        String::new(),
+        |mut listed, line| {
+            listed.push_str("  ");
+            listed.push_str(line);
+            listed.push('\n');
+            listed
+        },
+    );
     let text = match text.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
         None => format!("{text}\nacknowledge:\n{entry}"),

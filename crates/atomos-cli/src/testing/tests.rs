@@ -451,7 +451,7 @@ pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> sup
             measured: crate::testing::measuring::Measured::default(),
             uki,
             warnings: Vec::new(),
-            files: crate::sarif::Files::default(),
+            files: crate::findings::Files::default(),
             // The vault its build carried, as its text: what the copy
             // beside it is made from.
             vault: Some(("its build's vault".to_owned(), passphrase)),
@@ -1259,7 +1259,7 @@ fn a_class_s_second_device_is_booted_only_where_a_machine_of_its_project_runs_it
             measured: crate::testing::measuring::Measured::default(),
             uki: directory.path().join("image.efi"),
             warnings: Vec::new(),
-            files: crate::sarif::Files::default(),
+            files: crate::findings::Files::default(),
             vault: None,
             class: class.map(str::to_owned),
             lock: None,
@@ -1492,7 +1492,7 @@ fn a_neighbour_whose_test_s_file_is_gone_from_beside_it_is_refused_before_it_boo
             measured: crate::testing::measuring::Measured::default(),
             uki,
             warnings: Vec::new(),
-            files: crate::sarif::Files::default(),
+            files: crate::findings::Files::default(),
             vault: None,
             class: None,
             lock: None,

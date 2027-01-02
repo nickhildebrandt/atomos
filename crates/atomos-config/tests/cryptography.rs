@@ -149,7 +149,10 @@ fn an_exception_is_acknowledged_for_a_year_at_the_most() {
             .map(|expires| {
                 let config = of_a_project(&acknowledged(expires)).expect("accepted");
                 let held = held_by(&config, "older-cryptography-excepted").expect("held");
-                (held.warning.subject.clone(), held.lapsed)
+                (
+                    held.warning.subject.clone(),
+                    held.lapsed.map(|lapsed| lapsed.why),
+                )
             })
             .collect();
         (day, until, held)
@@ -299,5 +302,97 @@ fn what_the_project_declares_is_what_the_machine_s_clients_read() {
     assert_eq!(
         read.served("time.example.org"),
         Some(Allowance::ClassicalKeyAgreement)
+    );
+}
+
+/// What holds the project of `config`, the findings of one file: its
+/// project file's.
+fn stopped_of(config: &atomos_config::schema::Config) -> atomos_config::warnings::Stopped {
+    match atomos_config::warnings::acknowledged(common::projects::FILE, &config.clone().into()) {
+        Err(atomos_config::error::Error::Unacknowledged(mut refused))
+            if refused.files.len() == 1 =>
+        {
+            refused.files.remove(0)
+        }
+        other => panic!("held in one file: {other:?}"),
+    }
+}
+
+/// Verifies: an exception, answered for a year at the most (Q-412), is
+/// proposed with its last day to write; an acknowledgement of it expired is
+/// renewed with its reason as written and its last day to write again, and
+/// one whose digest no longer matches with its last day as written -- never
+/// fewer keys than the acknowledgement it replaces; pasted with the day's
+/// placeholder left in, the project is refused at that line. Technique:
+/// state transition -- unacknowledged, pasted half edited, acknowledged,
+/// expired, renewed; its facts changed. Oracle: Q-412's year and the
+/// acknowledgement as written.
+#[test]
+fn an_exception_is_proposed_and_renewed_with_its_last_day_to_write() {
+    use atomos_config::warnings::{BECAUSE_PROPOSED, EXPIRES_PROPOSED};
+    let one = "cryptographic_exceptions:\n  - server: s3.storage.example.net\n    allows: \
+               classical_key_agreement\n";
+    let because = "no post-quantum exchange can be had there yet";
+    let first = stopped_of(&of_a_project(one).expect("accepted"));
+    let digest = first.stops[0].warning.digest().expect("a held finding's");
+    assert_eq!(
+        first.block(),
+        format!(
+            "acknowledge:\n  - warning: older-cryptography-excepted\n    subject: \
+             s3.storage.example.net\n    digest: {digest}\n    because: {BECAUSE_PROPOSED}\n    \
+             expires: {EXPIRES_PROPOSED}\n"
+        )
+    );
+    let reasoned = format!("{one}{}", first.block().replace(BECAUSE_PROPOSED, because));
+    let left_in = common::refusals::expect_invalid_on(&reasoned, "");
+    assert_eq!(
+        (
+            left_in.field.as_str(),
+            left_in.location.line,
+            left_in.problem.as_str()
+        ),
+        (
+            "acknowledge.expires",
+            9,
+            atomos_config::diagnostic::PLACEHOLDER_LEFT_IN
+        ),
+        "{reasoned}"
+    );
+    // Expired: renewed with every key it was written with, its day to
+    // write again, in place of the item at its lines.
+    let expired = reasoned.replace(EXPIRES_PROPOSED, "2020-01-31");
+    let renewal = stopped_of(&of_a_project(&expired).expect("accepted"));
+    assert_eq!(
+        renewal.stops[0].lapsed.as_ref().map(|lapsed| &lapsed.why),
+        Some(&Lapse::Expired {
+            on: "2020-01-31".parse().expect("a day")
+        })
+    );
+    let items = format!(
+        "  - warning: older-cryptography-excepted\n    subject: s3.storage.example.net\n    \
+         digest: {digest}\n    because: {because}\n    expires: {EXPIRES_PROPOSED}\n"
+    );
+    assert_eq!(renewal.block(), items);
+    assert!(
+        renewal.told()[0].contains(
+            "add its items to the `acknowledge:` list of the project's file, lines 5 to 9, in \
+             place of the items that answer no more, at lines 5 to 9"
+        ),
+        "{:?}",
+        renewal.told()
+    );
+    let until = Day::of(std::time::SystemTime::now()).days_later(30);
+    let renewed = format!(
+        "{one}acknowledge:\n{}",
+        items.replace(EXPIRES_PROPOSED, &until.to_string())
+    );
+    let config = of_a_project(&renewed).expect("accepted");
+    assert!(held_by(&config, "older-cryptography-excepted").is_none());
+    // Its facts changed: renewed for the new digest, its day as written.
+    let stale = renewed.replace(&digest, &"0".repeat(64));
+    let changed = stopped_of(&of_a_project(&stale).expect("accepted"));
+    assert_eq!(
+        changed.block(),
+        items.replace(EXPIRES_PROPOSED, &until.to_string())
     );
 }

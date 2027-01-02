@@ -108,7 +108,7 @@ pub(crate) fn acknowledging(
         .find(|warning| warning.id() == id && warning.subject.as_deref() == subject)
         .unwrap_or_else(|| panic!("{id} of {subject:?} raised"));
     assert!(raised.digest().is_some(), "{id}: a held finding's facts");
-    listed(&raised.acknowledgement_item(because))
+    listed(&raised.acknowledgement_item(because, None))
 }
 
 /// The findings `validate` holds `config` to, by identifier.

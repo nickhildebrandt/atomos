@@ -34,7 +34,6 @@
 //! drivers make of the machine's devices ([`atomos_hardware::devices`]) is
 //! said beside what it has, and carried in `--json` as `devices`.
 
-use std::fmt::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -613,36 +612,47 @@ fn answered(
 }
 
 /// A machine's hardware held until the configuration acknowledges what it
-/// raises, as a diagnostic: what the refusal says, and the lines that
-/// acknowledge it as a block to copy into the machine's file -- laid out
-/// as they are written, never wrapped into the sentence (CONTRIBUTING.md
-/// section 6b, "A message keeps its shape"). None for a refusal no
-/// acknowledgement answers, which is said whole.
+/// raises, as a diagnostic: what the refusal says, and the block that
+/// acknowledges every finding it holds the machine by, to copy into the
+/// machine's file -- the one block a held finding's refusal writes
+/// ([`atomos_config::warnings::Stopped::block`]), laid out as it is written,
+/// never wrapped into the sentence (CONTRIBUTING.md section 6b, "A message
+/// keeps its shape"). None for a refusal no acknowledgement answers, which is
+/// said whole.
 pub(crate) fn unacknowledged(
     held: &atomos_hardware::judged::Unmet,
 ) -> Option<atomos_output::Diagnostic> {
-    let acknowledgements = held.acknowledgements();
-    if acknowledgements.is_empty() {
+    let atomos_hardware::judged::Unmet::Unacknowledged {
+        shortfalls,
+        findings,
+    } = held
+    else {
         return None;
-    }
-    let items = acknowledgements
-        .iter()
-        .fold(String::new(), |mut items, (id, subject)| {
-            let subject = subject
-                .as_ref()
-                .map_or_default(|subject| format!("    subject: {subject:?}\n"));
-            let _ = write!(
-                items,
-                "  - warning: {id}\n{subject}    because: <why this machine is right anyway>\n"
-            );
-            items
-        });
+    };
+    let stopped = atomos_config::warnings::Stopped {
+        path: String::new(),
+        in_the_project: false,
+        stops: shortfalls
+            .iter()
+            .map(atomos_config::requirements::below_recommended)
+            .chain(
+                findings
+                    .iter()
+                    .filter_map(atomos_config::requirements::of_finding),
+            )
+            .map(|warning| atomos_config::warnings::Stop {
+                warning,
+                in_the_project: false,
+                lapsed: None,
+            })
+            .collect(),
+        listed: None,
+    };
     let mut diagnostic = atomos_output::Diagnostic::new(held.to_string());
-    diagnostic
-        .said("in the machine's file, each with its reason:")
-        .block(atomos_output::Verbatim::new(
-            &["acknowledge:\n", &items].concat(),
-        ));
+    for told in stopped.told() {
+        diagnostic.said(told);
+    }
+    diagnostic.block(atomos_output::Verbatim::new(&stopped.block()));
     Some(diagnostic)
 }
 
@@ -1529,7 +1539,7 @@ pub(crate) mod tests {
         let block = [
             "acknowledge:",
             "  - warning: below-recommended-capabilities",
-            "    because: <why this machine is right anyway>",
+            "    because: <why it is right anyway>",
         ];
         let diagnostic = super::unacknowledged(&held).expect("a hold to acknowledge");
         assert!(!diagnostic.header().contains("warning:"), "{diagnostic:?}");
@@ -1686,6 +1696,95 @@ pub(crate) mod tests {
         assert_eq!(
             driverless(&atomos_hardware::devices::read(root.path()))[1],
             "the Wi-Fi controller 14c3:0616 at PCI 0000:03:00.0"
+        );
+    }
+
+    /// The block `diagnostic` says to copy, its lines as written.
+    fn copied(diagnostic: &atomos_output::Diagnostic) -> String {
+        let lines = diagnostic.laid_out(Some(80));
+        let at = lines
+            .iter()
+            .position(|line| line.trim() == "acknowledge:")
+            .expect("the block");
+        let indent = lines[at].len() - "acknowledge:".len();
+        lines[at..]
+            .iter()
+            .flat_map(|line| [line.get(indent..).unwrap_or_default(), "\n"])
+            .collect()
+    }
+
+    /// Verifies: the one form of an acknowledgement (decision 0154 as
+    /// amended 2027-01-01): the items a hardware hold proposes and the item
+    /// the refusal of a held finding of a configuration proposes are one
+    /// writer's, byte for byte -- the same keys, order, indentation and
+    /// placeholder, the digest where the finding has facts. Technique:
+    /// equivalence -- two dimensions of the hardware, and a held finding
+    /// with a digest. Oracle: the form as S-ACK-4 writes it, spelled out,
+    /// and the one writer's item of the same warning.
+    #[test]
+    fn a_hardware_hold_and_a_held_finding_propose_one_writer_s_items() {
+        use atomos_config::warnings::{Stop, Stopped, Warning};
+        use atomos_hardware::judged::{Dimension, Shortfall, Unmet};
+        use atomos_hardware::requirements::Bound;
+
+        let shortfall = |dimension, needed: &str, found: &str| Shortfall {
+            dimension,
+            bound: Bound::Recommended,
+            needed: needed.to_owned(),
+            found: found.to_owned(),
+            told: None,
+        };
+        let hardware = super::unacknowledged(&Unmet::Unacknowledged {
+            shortfalls: vec![
+                shortfall(Dimension::Capabilities, "AES instructions", "none"),
+                shortfall(Dimension::Memory, "8 GiB", "4 GiB"),
+            ],
+            findings: Vec::new(),
+        })
+        .expect("a hold to acknowledge");
+        assert_eq!(
+            copied(&hardware),
+            "acknowledge:\n  - warning: below-recommended-capabilities\n    because: <why it is \
+             right anyway>\n  - warning: below-recommended-memory\n    because: <why it is right \
+             anyway>\n"
+        );
+        // Byte for byte the item the one writer writes of the same warning
+        // (the brief's "requirements.rs's refusal and a held finding's write
+        // byte-equal items for the same warning").
+        let memory = atomos_config::requirements::below_recommended(&shortfall(
+            Dimension::Memory,
+            "8 GiB",
+            "4 GiB",
+        ))
+        .acknowledgement_item(atomos_config::warnings::BECAUSE_PROPOSED, None);
+        let indented: String = memory.lines().flat_map(|line| ["  ", line, "\n"]).collect();
+        assert!(
+            copied(&hardware).contains(&indented),
+            "{indented} in {}",
+            copied(&hardware)
+        );
+        let held = Warning::held(
+            &atomos_config::warnings::DNS_WITHOUT_DNSSEC,
+            "dns.dnssec: false",
+            "the resolver does not check answers",
+        );
+        let digest = held.digest().expect("a held finding's");
+        let stopped = Stopped {
+            path: "gw.atomos.yaml".to_owned(),
+            in_the_project: false,
+            stops: vec![Stop {
+                warning: held,
+                in_the_project: false,
+                lapsed: None,
+            }],
+            listed: None,
+        };
+        assert_eq!(
+            stopped.block(),
+            format!(
+                "acknowledge:\n  - warning: dns-without-dnssec\n    digest: {digest}\n    \
+                 because: <why it is right anyway>\n"
+            )
         );
     }
 }

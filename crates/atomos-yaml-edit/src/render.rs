@@ -94,7 +94,7 @@ pub(super) fn inline(scalar: &Scalar, context: Context) -> Result<String, Unwrit
 
 /// `text` on one line: plain where it reads back as the same text, quoted
 /// otherwise.
-fn inline_text(text: &str, context: Context) -> String {
+pub(super) fn inline_text(text: &str, context: Context) -> String {
     if plain(text, context) && reads_as_text(text) {
         return text.to_owned();
     }

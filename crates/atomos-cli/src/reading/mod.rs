@@ -377,6 +377,9 @@ pub(crate) struct Acknowledged {
     pub(crate) file: String,
     /// Its `acknowledge`.
     pub(crate) acknowledge: Vec<atomos_config::schema::acknowledge::Acknowledgement>,
+    /// How the file writes it, where it does: where the items of the block
+    /// that acknowledges the project's findings go.
+    pub(crate) written: Option<atomos_config::schema::acknowledge::Written>,
 }
 
 impl Located {
@@ -390,6 +393,7 @@ impl Located {
             acknowledged: Acknowledged {
                 file: project.display.clone(),
                 acknowledge: project.project.acknowledge.clone(),
+                written: project.project.acknowledge_written,
             },
             project: Some(project),
         }

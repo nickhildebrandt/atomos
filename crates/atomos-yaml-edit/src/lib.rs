@@ -379,6 +379,17 @@ pub fn read(text: &str) -> Result<Document, Error> {
     })
 }
 
+/// `text` as the value of one line a person copies into a configuration --
+/// after `key: ` or `- ` in a block -- written as the editor writes text
+/// ([`Scalar::Text`]): plain where that reads back as the same characters,
+/// quoted where it would not, each `${` written `$${`. What a refusal
+/// proposes to write is written so, so that what is pasted reads as what
+/// was said.
+#[must_use]
+pub fn one_line(text: &str) -> String {
+    render::inline_text(&meaning::unsubstituted(text), render::Context::Block)
+}
+
 /// How long the byte order mark that begins `text` is, where one does: the
 /// editor reads, plans and places everything in the text after it, and
 /// writes it back as it was.
