@@ -9,12 +9,22 @@
 //! What is read is this run's alone: a report left at the place -- by an
 //! earlier round, asked again after a disturbance -- is removed before the
 //! command runs, never followed where it is a link, and a place that holds
-//! anything but a file fails the claim unasked.
+//! anything but a file fails the claim unasked. The report's directory is
+//! held first, reached from the root name by name through no link, and the
+//! report is removed and read by its name in that held directory alone: a
+//! directory of the path the suite turns into a link, or renames, after the
+//! daemon held it moves neither the file the daemon removes nor the one it
+//! reads.
 
+use std::ffi::OsStr;
 use std::io::Read as _;
-use std::path::Path;
+use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::{Component, Path};
 
-use atomos_syscall::fs::{CWD, Mode, OFlags, openat};
+use atomos_syscall::fs::{
+    AtFlags, CWD, FileType, Mode, OFlags, open_beneath, openat, statat, unlinkat,
+};
 use atomos_syscall_process::Errno;
 use atomos_test_record::Status;
 use atomos_test_record::suite::{Case, Report};
@@ -89,11 +99,15 @@ fn suite(
         answer: Answer::Failed(why),
         cases: Vec::new(),
     };
-    if let Err(why) = cleared(report) {
+    let (held, name) = match place(report) {
+        Ok(place) => place,
+        Err(why) => return unanswered(why),
+    };
+    if let Err(why) = cleared(&held, name, report) {
         return unanswered(why);
     }
     let ran = run(argv);
-    let read = read(report);
+    let read = read(&held, name, report);
     let cases = match &read {
         Ok(read) => said(id, &read.cases),
         Err(_) => Vec::new(),
@@ -124,23 +138,73 @@ fn exited(argv: &[&str], ran: &Ran) -> Answer {
     ))
 }
 
-/// The report's place made free for this run's: a file left there
-/// removed -- a link as itself, never what it points to -- nothing there
-/// left so, and anything else refused.
-fn cleared(report: &Path) -> Result<(), String> {
-    match std::fs::symlink_metadata(report) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!(
+/// The directory the report at `report` lies in, held, and the report's
+/// name in it: reached from the root -- or from the daemon's directory,
+/// for a place not written from the root -- name by name, following no
+/// link anywhere on the way ([`open_beneath`]), so that the daemon removes
+/// and reads in the directory the claim names and nowhere a link or a
+/// rename of the suite's would lead it. A place that climbs (`..`), or
+/// names no file, is refused.
+fn place(report: &Path) -> Result<(OwnedFd, &OsStr), String> {
+    let unplaced = |why: String| {
+        format!(
+            "the report's place {} could not be held: {why}",
+            report.display()
+        )
+    };
+    let Some(Component::Normal(name)) = report.components().next_back() else {
+        return Err(unplaced("it names no file".to_owned()));
+    };
+    let mut beneath = Vec::new();
+    for part in report.parent().into_iter().flat_map(Path::components) {
+        match part {
+            Component::Normal(part) => {
+                if !beneath.is_empty() {
+                    beneath.push(b'/');
+                }
+                beneath.extend_from_slice(part.as_bytes());
+            }
+            Component::ParentDir => return Err(unplaced("it climbs by `..`".to_owned())),
+            Component::RootDir | Component::CurDir | Component::Prefix(_) => {}
+        }
+    }
+    let start = if report.has_root() { "/" } else { "." };
+    let directory = OFlags::PATH | OFlags::DIRECTORY;
+    let opened = openat(CWD, start, directory, Mode::empty()).and_then(|start| {
+        if beneath.is_empty() {
+            Ok(start)
+        } else {
+            open_beneath(&start, &beneath, directory, Mode::empty())
+        }
+    });
+    opened
+        .map(|held| (held, name))
+        .map_err(|errno| unplaced(atomos_error::said(&std::io::Error::from(errno))))
+}
+
+/// The report's place made free for this run's: a file left at `name` in
+/// the `held` directory removed -- a link as itself, never what it points
+/// to -- nothing there left so, and anything else refused; said of the
+/// report at `report`.
+fn cleared(held: &OwnedFd, name: &OsStr, report: &Path) -> Result<(), String> {
+    match statat(held, name, AtFlags::SYMLINK_NOFOLLOW) {
+        Err(Errno::NOENT) => Ok(()),
+        Err(errno) => Err(format!(
             "the report's place {} could not be looked at: {}",
             report.display(),
-            atomos_error::said(&error)
+            atomos_error::said(&std::io::Error::from(errno))
         )),
-        Ok(found) if found.is_file() || found.file_type().is_symlink() => {
-            std::fs::remove_file(report).map_err(|error| {
+        Ok(found)
+            if matches!(
+                FileType::from_raw_mode(found.st_mode),
+                FileType::RegularFile | FileType::Symlink
+            ) =>
+        {
+            unlinkat(held, name, AtFlags::empty()).map_err(|errno| {
                 format!(
                     "a report left at {} could not be removed before the suite ran: {}",
                     report.display(),
-                    atomos_error::said(&error)
+                    atomos_error::said(&std::io::Error::from(errno))
                 )
             })
         }
@@ -151,15 +215,16 @@ fn cleared(report: &Path) -> Result<(), String> {
     }
 }
 
-/// The report at `report`, read whole by what it is, or why it was not:
-/// opened never through a link and without waiting on what is no file --
-/// and, as every file is opened, closed to what the daemon runs -- and
-/// held to be a file by what was opened, so that nothing the suite puts in
-/// its place between a look and the read is read as its report.
-fn read(report: &Path) -> Result<Report, String> {
+/// The report at `name` in the `held` directory -- the one at `report` --
+/// read whole by what it is, or why it was not: opened never through a
+/// link and without waiting on what is no file -- and, as every file is
+/// opened, closed to what the daemon runs -- and held to be a file by what
+/// was opened, so that nothing the suite puts in its place between a look
+/// and the read is read as its report.
+fn read(held: &OwnedFd, name: &OsStr, report: &Path) -> Result<Report, String> {
     let opened = openat(
-        CWD,
-        report,
+        held,
+        name,
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
         Mode::empty(),
     );
@@ -570,6 +635,32 @@ mod tests {
     }
 
     #[test]
+    fn a_place_through_a_link_or_out_of_its_directory_is_refused_and_nothing_there_removed() {
+        // Requirement: the report removed and read in the directory the
+        // claim names alone (docs/boot/testd.md, `command-reports`).
+        // Technique: partition over the path -- a directory of it a link,
+        // a name of it `..` -- with what the link leads to as the breaker.
+        // Oracle: the specification; a file beside the place left as it was.
+        let directory = tempfile::tempdir().expect("a directory");
+        let aside = directory.path().join("aside");
+        std::fs::create_dir(&aside).expect("a directory");
+        std::fs::write(aside.join("r.tap"), "kept").expect("a file aside");
+        let through = directory.path().join("through");
+        std::os::unix::fs::symlink(&aside, &through).expect("a link");
+        for place in [through.join("r.tap"), aside.join("../aside/r.tap")] {
+            let came = suite("tests:suite", &place, &["pytest"], |_| panic!("never run"));
+            match came.answer {
+                Answer::Failed(why) => assert!(why.contains("could not be held"), "{why}"),
+                other => panic!("{other:?}"),
+            }
+        }
+        assert_eq!(
+            std::fs::read_to_string(aside.join("r.tap")).expect("still there"),
+            "kept"
+        );
+    }
+
+    #[test]
     fn every_way_the_report_cannot_be_had_fails_the_claim_and_says_which() {
         // Requirement: every input read or refused (decision 0277 §5), said
         // with its cause (§5d rule 39). Technique: partition over the
@@ -586,7 +677,7 @@ mod tests {
             Answer::Failed(why) => why,
             other => panic!("{other:?}"),
         };
-        // Below a file: no place can be looked at there (ENOTDIR).
+        // Below a file: no directory can be held there (ENOTDIR).
         let file = directory.path().join("file");
         std::fs::write(&file, "").expect("a file");
         let why = failed(suite(
@@ -595,7 +686,7 @@ mod tests {
             &["pytest"],
             |_| panic!("never run"),
         ));
-        assert!(why.contains("could not be looked at"), "{why}");
+        assert!(why.contains("could not be held"), "{why}");
         // A run that makes a directory of the place, or of the place's own
         // directory a file.
         let at = directory.path().join("made");
@@ -615,12 +706,14 @@ mod tests {
         let inner = directory.path().join("inner");
         std::fs::create_dir(&inner).expect("a directory");
         let deep = inner.join("r.tap");
+        // The held directory is the one read, gone by then: no report in
+        // it, whatever now stands at its name.
         let why = failed(suite("tests:suite", &deep, &["pytest"], |argv| {
             std::fs::remove_dir(&inner).expect("taken away");
             std::fs::write(&inner, "").expect("a file in its place");
             writing(&deep, None, true)(argv)
         }));
-        assert!(why.contains("could not be read"), "{why}");
+        assert!(why.contains("wrote no report"), "{why}");
         std::fs::remove_file(&inner).expect("taken away");
         // A link the run puts at the place is never followed to what it
         // names.
