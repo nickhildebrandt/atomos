@@ -35,12 +35,12 @@
 //! `machine` alone), has nothing to judge. A product's code that
 //! names `Unchecked` is a finding where it does, but in
 //! `atomos-cryptography`, which defines the list: its reasons are a test's
-//! world's. A crate of the domain `test` (`[package.metadata.atomos]
-//! domain = "test"`: the test kit, the test daemon, the simulators) stands
-//! up such a world as its product, and is held to neither. An absence held
-//! because it is the security property itself (class S, decision 0279): a
-//! program without a source refuses no revoked certificate, and nothing it
-//! holds says so.
+//! world's. A crate of the domain `test` -- in its folder `crates/test/`,
+//! or declared so before the move ([`Member::place`]): the test kit, the
+//! test daemon, the simulators -- stands up such a world as its product,
+//! and is held to neither. An absence held because it is the security
+//! property itself (class S, decision 0279): a program without a source
+//! refuses no revoked certificate, and nothing it holds says so.
 //!
 //! The product's Rust is a crate's code outside its tests, as the one
 //! reading of test code says ([`TestCode`]): no file under `tests/`,
@@ -180,13 +180,13 @@ fn spoken_in(tokens: Stream<'_>, spoken: &mut Spoken) {
     }
 }
 
-/// Whether `member` is of the domain whose product is a test's world.
+/// Whether `member` is of the domain whose product is a test's world: by
+/// its folder's place, or before the repository's move by its declaration's
+/// ([`Member::place`]).
 fn is_test_world(member: &Member) -> bool {
     member
-        .metadata()
-        .and_then(|metadata| metadata.get("domain"))
-        .and_then(toml::Value::as_str)
-        == Some(TEST_DOMAIN)
+        .place()
+        .is_some_and(|place| place.domain().name == TEST_DOMAIN)
 }
 
 /// Whether `member` has a binary target in `tree`: `src/main.rs`, a Rust
@@ -553,6 +553,21 @@ pub(crate) const REVOCATION: Rule = Rule {
                 ),
                 (
                     "crates/atomos-testd/src/main.rs",
+                    "use atomos_cryptography::tls::revocation::{Checked, Unchecked};\nfn main() { let _ = Checked::Not(Unchecked::TestAuthority); }\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a test's world in its domain's folder, which declares no domain",
+            files: &[
+                (ROOT, "[workspace]\nmembers = [\"crates/*/atomos-*\"]\n"),
+                (
+                    "crates/test/atomos-daemon/Cargo.toml",
+                    "[package]\nname = \"atomos-daemon\"\n",
+                ),
+                (
+                    "crates/test/atomos-daemon/src/main.rs",
                     "use atomos_cryptography::tls::revocation::{Checked, Unchecked};\nfn main() { let _ = Checked::Not(Unchecked::TestAuthority); }\n",
                 ),
             ],
