@@ -205,16 +205,21 @@ atomos-compositor = { features = ["harness"], workspace = true }
 # up after a layout, which a page whose values change under a resting
 # pointer is held to (M22.426).
 atomos-desktop-kit = { workspace = true }
-# A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
-# rule 32), and a context menu's check (R23.18).
+# A context menu's check (R23.18), by the tests of GTK clients alone
+# (tests/gtk.rs).
 atomos-desktop-testkit = { workspace = true }
+# A screen read back, held to its golden picture as the one comparison of
+# pictures holds one: straight RGBA (tests/common/golden.rs).
+atomos-png = { workspace = true }
 # A client's name read back from its quoted form, as a reader of the
 # journal reads it (roadmap M22.616).
 atomos-terminal-text = { workspace = true }
 # The tests the `harness = false` targets list and run, with libtest's
 # options and output, on the one thread they need (decision 0104).
 atomos-test-harness = { workspace = true }
-# The categories a test waits by (§7, §5d rule 35).
+# The categories a test waits by (§7, §5d rule 35); and a screen held to
+# its golden picture by the one comparison of pictures, blessed only by
+# ATOMOS_BLESS=1 (§5d rule 32, tests/common/golden.rs).
 atomos-testkit = { workspace = true }
 # The client sides of the protocols the compositor serves, for the tests'
 # clients; text-input-v3's among them, for the tests' fields.

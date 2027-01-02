@@ -24,10 +24,19 @@
 //! difference is shown as `diff -u` shows it, the golden the old text and
 //! the output the new, where both are text; otherwise by the first byte
 //! that differs.
+//!
+//! A picture is held to its reference by the one comparison of pictures,
+//! [`picture`], which judges two pictures alike within a test's tolerance
+//! and keeps the pictures of a comparison that fails, and hands its
+//! reference here. A screen a test took where the look's references are
+//! recorded is recorded as it is instead ([`record`]).
 
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+
+pub mod picture;
+pub mod record;
 
 /// The variable a person sets to bless: `ATOMOS_BLESS`.
 pub const VARIABLE: &str = "ATOMOS_BLESS";

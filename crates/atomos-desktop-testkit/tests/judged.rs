@@ -8,15 +8,16 @@
 use std::path::Path;
 
 use atomos_desktop_testkit::reference::{self, Variant};
+use atomos_testkit::golden::record;
 
 #[test]
 #[ignore = "a measurement: run it with --ignored when ATOMOS_REFERENCES names a record and ATOMOS_REFERENCE_RUN the run of every window target that made it"]
 fn a_record_holds_every_view_the_window_tests_reach_in_each_of_its_variants() {
-    let record = std::env::var_os(reference::DIRECTORY)
-        .unwrap_or_else(|| panic!("{} names no record", reference::DIRECTORY));
+    let record = std::env::var_os(record::DIRECTORY)
+        .unwrap_or_else(|| panic!("{} names no record", record::DIRECTORY));
     let record = Path::new(&record);
-    let run = std::env::var(reference::RUN)
-        .unwrap_or_else(|_| panic!("{} names no run whose views to judge", reference::RUN));
+    let run = std::env::var(record::RUN)
+        .unwrap_or_else(|_| panic!("{} names no run whose views to judge", record::RUN));
     let variants: Vec<Variant> = Variant::ALL
         .into_iter()
         .filter(|variant| record.join(variant.name()).is_dir())

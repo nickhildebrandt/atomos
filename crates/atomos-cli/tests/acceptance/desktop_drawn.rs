@@ -83,7 +83,7 @@ pub(crate) fn as_drawn(
         .unwrap_or_else(|| panic!("{} is in no directory", file.display()));
     // What [`SLACK`] is measured by: the largest difference of a channel
     // from the reference, said each run.
-    if let Ok(reference) = atomos_testkit::screen::reference(file, atomos_testkit::screen::BLESS) {
+    if let Ok(reference) = atomos_testkit::screen::reference(file, atomos_testkit::golden::REMEDY) {
         println!(
             "{}: the largest difference of a channel from its reference: {:?}",
             file.display(),

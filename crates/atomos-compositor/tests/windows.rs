@@ -14,8 +14,6 @@ mod common;
 #[path = "windows/costly.rs"]
 mod costly;
 
-use std::path::PathBuf;
-
 use atomos_compositor::desktop::{
     ANIMATION_US, Direction, Ground, MINIMUM_WORKSPACES, Mode, OutOfRange, SUSPEND_AFTER_US,
     ShellChange, ShownAgain, Side, Snap, Suspension, WindowNumber,
@@ -28,7 +26,6 @@ use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
 use atomos_wayland_server::Resource as _;
-use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
 
@@ -166,22 +163,10 @@ fn overview_settled(world: &mut World, open: bool) {
     settled(world);
 }
 
-/// Holds the screen to the golden picture `name` of this target.
+/// Holds the screen, settled, to the golden picture `name` of this target.
 fn golden(world: &mut World, name: &str) {
     settled(world);
-    let pixels = world.session.screen().read().expect("the screen read back");
-    let texture = gdk::MemoryTexture::new(
-        i32::try_from(WIDTH).expect("a width"),
-        i32::try_from(HEIGHT).expect("a height"),
-        gdk::MemoryFormat::R8g8b8a8,
-        &glib::Bytes::from_owned(pixels),
-        usize::try_from(WIDTH * 4).expect("a stride"),
-    );
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/windows")
-        .join(format!("{name}.png"));
-    atomos_desktop_testkit::picture::compare(texture.upcast_ref(), &path)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    common::golden::golden(world, (WIDTH, HEIGHT), "windows", name);
 }
 
 #[test]

@@ -11,16 +11,16 @@
 //!
 //! Nothing here asserts.
 
-use std::cell::Cell;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY};
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
+use atomos_png::picture::Pixels;
 use atomos_qemu::monitor::{self, Qmp};
 
-use crate::golden::{self, Judged};
+use crate::golden::{self, Judged, picture};
 
 /// Why a screen could not be read, or keys not pressed.
 #[derive(Debug, thiserror::Error)]
@@ -65,19 +65,24 @@ pub enum Error {
         /// The height.
         height: usize,
     },
-    /// A reference picture a test writes is not there, or could not be read
-    /// or written ([`held_to`]).
+    /// The record of the drawer beside a directory of references is not
+    /// there, or could not be read or written ([`drawn_by`]).
     #[error(transparent)]
     Golden(#[from] golden::Error),
-    /// A reference picture could not be read, or is no gzip.
+    /// A reference picture a test writes is not there, or could not be
+    /// read, written or read as a picture ([`held_to`]).
+    #[error(transparent)]
+    Picture(#[from] picture::Error),
+    /// A reference picture no test writes could not be read, or is no
+    /// gzip ([`reference()`]).
     #[error("the reference picture {}: {why}; {remedy}", file.display())]
     Reference {
         /// The picture.
         file: PathBuf,
         /// What the system said.
         why: std::io::Error,
-        /// How the reference is made: [`BLESS`] for one a test writes, or
-        /// what the caller of [`reference()`] names.
+        /// How the reference is made, as the caller of [`reference()`]
+        /// names it.
         remedy: &'static str,
     },
     /// The references of a directory were blessed under another drawer
@@ -228,49 +233,90 @@ impl Picture {
     }
 
     /// How many of its pixels differ from `other`'s at the same place by
-    /// more than `slack` in some channel; `None` where the two are not the
-    /// same size, which no count of pixels says.
+    /// more than `slack` in some channel, by the one comparison of pictures
+    /// ([`picture::difference`]); `None` where the two are not the same
+    /// size, which no count of pixels says.
     #[must_use]
     pub fn differing(&self, other: &Self, slack: u8) -> Option<usize> {
-        (self.width == other.width && self.height == other.height).then(|| {
-            self.pixels
-                .iter()
-                .zip(&other.pixels)
-                .filter(|(one, two)| {
-                    one.iter()
-                        .zip(two.iter())
-                        .any(|(&a, &b)| a.abs_diff(b) > slack)
-                })
-                .count()
-        })
+        picture::difference(&self.rgba(), &other.rgba(), slack).map(|found| found.pixels)
     }
 
     /// Where it differs from `other`: how many pixels, and the smallest
-    /// [`Region`] that holds them all; none where the two are the same,
-    /// and all of it where they are not the same size.
+    /// [`Region`] that holds them all, as the one comparison of pictures
+    /// finds them at no slack; none where the two are the same, and all of
+    /// it where they are not the same size.
     #[must_use]
     pub fn changed(&self, other: &Self) -> Option<(usize, Region)> {
-        if (self.width, self.height) != (other.width, other.height) {
+        let Some(found) = picture::difference(&self.rgba(), &other.rgba(), 0) else {
             let whole = Region::at(0, 0).joined(Region::at(
                 self.width.max(other.width).saturating_sub(1),
                 self.height.max(other.height).saturating_sub(1),
             ));
             return Some((self.pixels.len().max(other.pixels.len()), whole));
+        };
+        let place = |at: u32| usize::try_from(at).unwrap_or(usize::MAX);
+        found.region.map(|region| {
+            (
+                found.pixels,
+                Region {
+                    left: place(region.left),
+                    top: place(region.top),
+                    right: place(region.right),
+                    bottom: place(region.bottom),
+                },
+            )
+        })
+    }
+
+    /// The picture as the one comparison of pictures holds one: straight
+    /// RGBA, each pixel opaque. A size no PNG can say -- past 2^32 - 1
+    /// pixels a side, which no screen is -- is said as the largest, and is
+    /// then of no other picture's size.
+    ///
+    /// ```
+    /// use atomos_testkit::screen::Picture;
+    ///
+    /// let screen = Picture { width: 1, height: 1, pixels: vec![[36, 31, 49]] };
+    /// assert_eq!(screen.rgba().rgba, [36, 31, 49, 255]);
+    /// assert_eq!(Picture::of_rgba(&screen.rgba()), screen);
+    /// ```
+    #[must_use]
+    pub fn rgba(&self) -> Pixels {
+        let side = |side: usize| u32::try_from(side).unwrap_or(u32::MAX);
+        Pixels {
+            width: side(self.width),
+            height: side(self.height),
+            rgba: self
+                .pixels
+                .iter()
+                .flat_map(|&[red, green, blue]| [red, green, blue, u8::MAX])
+                .collect(),
         }
-        let mut changed: Option<(usize, Region)> = None;
-        for (at, _) in self
-            .pixels
-            .iter()
-            .zip(&other.pixels)
-            .enumerate()
-            .filter(|(_, (one, two))| one != two)
-        {
-            let pixel = Region::at(at % self.width, at / self.width);
-            changed = Some(changed.map_or((1, pixel), |(count, region)| {
-                (count + 1, region.joined(pixel))
-            }));
+    }
+
+    /// The picture of `pixels`, its opacity left out: what a screen holds.
+    ///
+    /// ```
+    /// use atomos_png::picture::Pixels;
+    /// use atomos_testkit::screen::Picture;
+    ///
+    /// let pixels = Pixels { width: 2, height: 1, rgba: vec![1, 2, 3, 255, 4, 5, 6, 128] };
+    /// assert_eq!(Picture::of_rgba(&pixels).pixels, [[1, 2, 3], [4, 5, 6]]);
+    /// ```
+    #[must_use]
+    pub fn of_rgba(pixels: &Pixels) -> Self {
+        let side = |side: u32| usize::try_from(side).unwrap_or(usize::MAX);
+        Self {
+            width: side(pixels.width),
+            height: side(pixels.height),
+            pixels: pixels
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|&[red, green, blue, _]| [red, green, blue])
+                .collect(),
         }
-        changed
     }
 
     /// The colour most of it is, and how much of it that is: for a message
@@ -387,21 +433,25 @@ fn count(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
 }
 
-/// How a reference a test writes is made: by the test itself.
-pub const BLESS: &str = "write it with ATOMOS_BLESS=1 and look at it";
-
 /// What holding a picture to its reference found ([`held_to`]): the
 /// comparison at the test's slack, which a run that blesses makes as a run
 /// that does not, and whether the picture was written as the reference.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug)]
 #[must_use]
 pub enum Held {
     /// No pixel differs from the reference by more than the slack; where
     /// the run blesses, the reference is left as it is.
     Same,
-    /// So many pixels differ from the reference by more than the slack;
-    /// `None` where the two are not the same size.
-    Differing(Option<usize>),
+    /// So many pixels differ from the reference by more than the slack --
+    /// `None` where the two are not the same size --, as the comparison
+    /// said it, with where the pictures are kept.
+    Differing {
+        /// How many pixels differ beyond the slack.
+        pixels: Option<usize>,
+        /// The comparison's failure, said whole: where the pictures differ
+        /// and where they are kept ([`picture::Kept`]).
+        why: Box<picture::Error>,
+    },
     /// Blessing: the picture differed from its reference beyond the slack,
     /// or there was none, and was written as it; so many of its pixels
     /// differed by more than the slack -- `None` where the two are not the
@@ -413,8 +463,8 @@ impl Held {
     /// Whether the picture holds to its reference now: within the slack,
     /// or written as it.
     #[must_use]
-    pub const fn holds(self) -> bool {
-        !matches!(self, Self::Differing(_))
+    pub const fn holds(&self) -> bool {
+        !matches!(self, Self::Differing { .. })
     }
 }
 
@@ -422,10 +472,7 @@ impl std::fmt::Display for Held {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Same => f.write_str("no pixel differs from its reference"),
-            Self::Differing(Some(count)) => {
-                write!(f, "{count} pixel(s) differ from its reference")
-            }
-            Self::Differing(None) => f.write_str("it is not its reference's size"),
+            Self::Differing { why, .. } => f.write_str(&atomos_error::said(why)),
             Self::Written(Some(count)) => write!(
                 f,
                 "{count} pixel(s) differed from its reference beyond the slack, and it is \
@@ -439,79 +486,102 @@ impl std::fmt::Display for Held {
 }
 
 /// `picture` held to its reference at `file`, a binary PPM compressed by
-/// gzip: how many of its pixels differ from the reference's by more than
-/// `slack` in some channel. The reference is a golden of the one
-/// compare-or-bless ([`golden::compared`]), in the mode the run was asked
-/// for: where the run blesses, a picture that differs from its reference
-/// beyond the slack, or has none to be held to, is written as its
-/// reference, so that every reference is one real capture. Blessing only
-/// writes: the picture is held to the reference at the slack as a run that
-/// does not bless holds it, so that both say the same count of it, and a
-/// reference the picture holds to -- the same pixels, or none beyond the
-/// slack -- is left as it is: a picture is held to the capture it was
-/// blessed from, and does not drift by blessing within the slack.
+/// gzip ([`PpmGzip`]), by the one comparison of pictures
+/// ([`picture::held_to`]) at `slack`: how many of its pixels differ from
+/// the reference's by more than `slack` in some channel. The reference is
+/// a golden of the one compare-or-bless ([`golden::compared`]), in the
+/// mode the run was asked for: where the run blesses, a picture that
+/// differs from its reference beyond the slack, or has none to be held to,
+/// is written as its reference, so that every reference is one real
+/// capture. Blessing only writes: the picture is held to the reference at
+/// the slack as a run that does not bless holds it, so that both say the
+/// same count of it, and a reference the picture holds to -- the same
+/// pixels, or none beyond the slack -- is left as it is: a picture is held
+/// to the capture it was blessed from, and does not drift by blessing
+/// within the slack. A picture that does not hold keeps the screen, its
+/// reference and where they differ in the CI driver's run, as the test's
+/// thread names it ([`picture::Keeping::in_the_run`]): a test that takes
+/// its screen again keeps its last failing attempt, and nothing once one
+/// holds ([`picture::held_in`]).
 ///
 /// # Errors
 ///
-/// Not blessing, [`Error::Golden`] where there is no reference or it cannot
-/// be read, [`Error::Reference`] where it is no gzip, and what reading a PPM
-/// can say of one that is no picture. Blessing, [`Error::Golden`] where the
+/// Not blessing, [`Error::Picture`] where there is no reference, or it
+/// cannot be read or is no picture. Blessing, [`Error::Picture`] where the
 /// picture cannot be written.
 pub fn held_to(picture: &Picture, file: &Path, slack: u8) -> Result<Held, Error> {
-    held_or_blessed(picture, file, slack, golden::Mode::asked())
+    held_or_blessed(
+        picture,
+        file,
+        slack,
+        golden::Mode::asked(),
+        &picture::Keeping::in_the_run(None),
+    )
 }
 
-/// [`held_to`], in `mode`.
+/// [`held_to`], in `mode`, its pictures kept as `keeping` says.
 fn held_or_blessed(
-    picture: &Picture,
+    screen: &Picture,
     file: &Path,
     slack: u8,
     mode: golden::Mode,
+    keeping: &picture::Keeping,
 ) -> Result<Held, Error> {
-    let compressed = encoded(picture).map_err(unreadable(file, BLESS))?;
-    // What the judgement found of the reference, carried out of it: how
-    // many pixels differ beyond the slack, or why it is no picture.
-    let counted: Cell<Option<Result<Option<usize>, Error>>> = Cell::new(None);
-    let judge = |kept: &[u8]| {
-        let (found, judged) = match decoded(file, kept, BLESS) {
-            Ok(reference) if reference == *picture => (
-                Ok(Some(0)),
-                Judged::Alike("the same pixels, compressed otherwise".to_owned()),
-            ),
-            Ok(reference) => match picture.differing(&reference, slack) {
-                Some(0) => (
-                    Ok(Some(0)),
-                    Judged::Alike(format!("no pixel differs by more than {slack}")),
-                ),
-                differing => (
-                    Ok(differing),
-                    Judged::Differs(Held::Differing(differing).to_string()),
-                ),
-            },
-            Err(error) => {
-                let said = format!("it is no picture: {}", atomos_error::said(&error));
-                (Err(error), Judged::Differs(said))
-            }
-        };
-        counted.set(Some(found));
-        Some(judged)
-    };
-    match golden::compared(mode, file, &compressed, judge) {
-        Ok(golden::Held { written: false, .. }) => Ok(Held::Same),
-        Ok(golden::Held {
-            found: golden::Found::Missing,
-            ..
-        }) => Ok(Held::Written(None)),
-        // Written over a reference that is no picture, or one that is.
-        Ok(_) => Ok(Held::Written(counted.take().and_then(Result::ok).flatten())),
-        // Not blessing, a picture that differs is a count, and a reference
-        // that is no picture is said as such.
-        // The judgement runs wherever a reference differs, so the count is
-        // there.
-        Err(differs @ golden::Error::Differs { .. }) => counted
-            .take()
-            .map_or_else(|| Err(differs.into()), |found| found.map(Held::Differing)),
+    match picture::held_in(mode, &screen.rgba(), file, &PpmGzip, slack, keeping) {
+        Ok(picture::Held::Same | picture::Held::Alike(_)) => Ok(Held::Same),
+        Ok(picture::Held::Written(difference)) => {
+            Ok(Held::Written(difference.map(|found| found.pixels)))
+        }
+        Err(why @ picture::Error::Differs { pixels, .. }) => Ok(Held::Differing {
+            pixels: Some(pixels),
+            why: Box::new(why),
+        }),
+        Err(why @ picture::Error::Size { .. }) => Ok(Held::Differing {
+            pixels: None,
+            why: Box::new(why),
+        }),
         Err(error) => Err(error.into()),
+    }
+}
+
+/// A reference written as a screen's is, a binary PPM ([`Picture::ppm`]),
+/// compressed by gzip: a twentieth of its size. A PPM holds no opacity: a picture
+/// with a pixel that is not opaque is refused, where it would be written as
+/// a reference it could never hold to.
+///
+/// ```
+/// use atomos_png::picture::Pixels;
+/// use atomos_testkit::golden::picture::Encoding;
+/// use atomos_testkit::screen::PpmGzip;
+///
+/// let screen = Pixels { width: 1, height: 1, rgba: vec![36, 31, 49, 255] };
+/// assert_eq!(PpmGzip.decoded(&PpmGzip.encoded(&screen)?)?, screen);
+/// let translucent = Pixels { rgba: vec![36, 31, 49, 254], ..screen };
+/// assert!(PpmGzip.encoded(&translucent).is_err());
+/// # Ok::<(), atomos_testkit::golden::picture::Cause>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PpmGzip;
+
+/// A picture a PPM cannot hold: a pixel of it is not opaque.
+#[derive(Debug, thiserror::Error)]
+#[error("a binary PPM holds no opacity, and a pixel of the picture is not opaque")]
+struct Translucent;
+
+impl picture::Encoding for PpmGzip {
+    fn encoded(&self, picture: &Pixels) -> Result<Vec<u8>, picture::Cause> {
+        let (pixels, _) = picture.rgba.as_chunks::<4>();
+        if pixels.iter().any(|&[.., opacity]| opacity != u8::MAX) {
+            return Err(Translucent.into());
+        }
+        Ok(encoded(&Picture::of_rgba(picture))?)
+    }
+
+    fn decoded(&self, file: &[u8]) -> Result<Pixels, picture::Cause> {
+        Ok(decompressed(file)
+            .map_err(picture::Cause::from)
+            .and_then(|ppm| Ok(Picture::from_ppm(&ppm)?))?
+            .rgba())
     }
 }
 
@@ -524,25 +594,23 @@ fn encoded(picture: &Picture) -> Result<Vec<u8>, std::io::Error> {
     encoded.finish()
 }
 
-/// The picture of `compressed`, the bytes of the reference at `file`;
-/// where it is no gzip, `remedy` says how the reference is made.
-fn decoded(file: &Path, compressed: &[u8], remedy: &'static str) -> Result<Picture, Error> {
+/// The binary PPM `compressed` holds: a screen of [`picture::LARGEST`]
+/// pixels each way at most, three bytes a pixel, and its header, refused
+/// past it by the one bounded decoder.
+fn decompressed(compressed: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     use std::io::Read as _;
 
-    // The picture of a screen of 8,192 pixels each way at most, three bytes
-    // a pixel, and its header: refused past it by the one bounded decoder.
+    let side = u64::from(picture::LARGEST);
     let bounds = Bounds {
-        expanded_bytes: 3 * 8192 * 8192 + 64,
+        expanded_bytes: 3 * side * side + 64,
         memory_bytes: PRESET_MEMORY,
     };
     let mut ppm = Vec::new();
-    Decoder::new(Gzip::default(), compressed, bounds)
-        .read_to_end(&mut ppm)
-        .map_err(unreadable(file, remedy))?;
-    Picture::from_ppm(&ppm)
+    Decoder::new(Gzip::default(), compressed, bounds).read_to_end(&mut ppm)?;
+    Ok(ppm)
 }
 
-/// The error of a reference at `file` that cannot be read, written or
+/// The error of a reference at `file` that cannot be read or
 /// decompressed, with `remedy`, which says how it is made.
 fn unreadable(file: &Path, remedy: &'static str) -> impl FnOnce(std::io::Error) -> Error {
     let file = file.to_owned();
@@ -560,7 +628,7 @@ fn unreadable(file: &Path, remedy: &'static str) -> impl FnOnce(std::io::Error) 
 /// reading a PPM can say of one that is no picture.
 pub fn reference(file: &Path, remedy: &'static str) -> Result<Picture, Error> {
     let compressed = std::fs::read(file).map_err(unreadable(file, remedy))?;
-    decoded(file, &compressed, remedy)
+    Picture::from_ppm(&decompressed(&compressed).map_err(unreadable(file, remedy))?)
 }
 
 /// What drew the pictures a test holds to its references: the renderer the
@@ -1341,7 +1409,7 @@ mod tests {
     use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
     use super::{CONSOLE_CHARACTER, CONSOLE_LINE, Held, Picture, Region, console_rows_of, qcode};
-    use crate::golden::{self, Mode};
+    use crate::golden::{self, Mode, picture};
 
     /// A picture `width` by `height` big, its pixels the first of `pixels`.
     fn sized(width: usize, height: usize, pixels: &[[u8; 3]]) -> Picture {
@@ -1354,6 +1422,28 @@ mod tests {
                 .cycle()
                 .take(width * height)
                 .collect(),
+        }
+    }
+
+    /// How a reference read back by a test is made: by the test itself.
+    const REMEDY: &str = "write it with ATOMOS_BLESS=1 and look at it";
+
+    /// What a run found, as the tests compare runs' findings: the same, so
+    /// many pixels differing, or written with its count -- `None` where the
+    /// two are not of one size.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Found {
+        Same,
+        Differing(Option<usize>),
+        Written(Option<usize>),
+    }
+
+    /// What `held` found.
+    fn found(held: &Held) -> Found {
+        match held {
+            Held::Same => Found::Same,
+            Held::Differing { pixels, .. } => Found::Differing(*pixels),
+            Held::Written(count) => Found::Written(*count),
         }
     }
 
@@ -1385,27 +1475,68 @@ mod tests {
                 std::fs::write(&file, &bytes).expect("a reference");
                 bytes
             });
-            let plain = super::held_or_blessed(&picture, &file, slack, Mode::Compare);
-            let blessed =
-                super::held_or_blessed(&picture, &file, slack, Mode::Bless).expect("blessed");
-            let said = match plain {
-                Ok(Held::Differing(count)) => Held::Written(count),
-                Ok(_) => Held::Same,
-                Err(_) => Held::Written(None),
+            let plain = super::held_or_blessed(&picture, &file, slack, Mode::Compare, &unkept());
+            let blessed = super::held_or_blessed(&picture, &file, slack, Mode::Bless, &unkept())
+                .expect("blessed");
+            let said = match plain.as_ref().map(found) {
+                Ok(Found::Differing(count)) => Found::Written(count),
+                Ok(_) => Found::Same,
+                Err(_) => Found::Written(None),
             };
-            prop_assert_eq!(blessed, said);
-            if blessed == Held::Same {
+            prop_assert_eq!(found(&blessed), said);
+            if matches!(blessed, Held::Same) {
                 prop_assert_eq!(Some(std::fs::read(&file).expect("its bytes")), kept);
             } else {
                 prop_assert_eq!(
-                    super::reference(&file, super::BLESS).expect("read"),
+                    super::reference(&file, REMEDY).expect("read"),
                     picture.clone()
                 );
                 // Where it was written, a plain run finds it exactly.
-                prop_assert_eq!(
-                    super::held_or_blessed(&picture, &file, 0, Mode::Compare).expect("held"),
-                    Held::Same
-                );
+                prop_assert!(matches!(
+                    super::held_or_blessed(&picture, &file, 0, Mode::Compare, &unkept()),
+                    Ok(Held::Same)
+                ));
+            }
+        }
+
+        /// Verifies: REQ-CI-796. Technique: property. Oracle: invariant.
+        ///
+        /// A screen whose pixels each differ from its reference's by at
+        /// most the slack in every channel holds; one whose changed pixels
+        /// differ by more does not, and says their count.
+        #[test]
+        fn a_screen_within_its_slack_holds_and_one_beyond_it_fails_with_its_count(
+            (width, height) in (1_usize..=4, 1_usize..=4),
+            drawn in proptest::collection::vec(any::<[u8; 3]>(), 16),
+            changes in proptest::collection::btree_map(0_usize..16, (0_usize..3, 1_u8..=60), 0..=6),
+            slack in 0_u8..=60,
+            beyond in any::<bool>(),
+        ) {
+            let count = width * height;
+            let reference = sized(width, height, &drawn[..count]);
+            let mut shown = reference.clone();
+            let mut touched = std::collections::BTreeSet::new();
+            for (&at, &(channel, step)) in &changes {
+                // One change a pixel, which a second could take further.
+                let at = at % count;
+                if !touched.insert(at) {
+                    continue;
+                }
+                // Beyond: by more than the slack; within: by at most it.
+                let by = if beyond { slack.saturating_add(step) } else { step.min(slack) };
+                let value = &mut shown.pixels[at][channel];
+                *value = if *value > 127 { *value - by } else { *value + by };
+            }
+            let moved = if beyond { touched } else { std::collections::BTreeSet::new() };
+            let directory = tempfile::tempdir().expect("a directory");
+            let file = directory.path().join("reference.ppm.gz");
+            std::fs::write(&file, super::encoded(&reference).expect("encoded")).expect("written");
+            let held = super::held_or_blessed(&shown, &file, slack, Mode::Compare, &unkept())
+                .expect("held");
+            if moved.is_empty() {
+                prop_assert!(matches!(held, Held::Same), "{:?}", held);
+            } else {
+                prop_assert_eq!(found(&held), Found::Differing(Some(moved.len())));
             }
         }
     }
@@ -1600,6 +1731,32 @@ mod tests {
         assert_eq!(picture.differing(&taller, 255), None);
     }
 
+    /// Verifies: REQ-TEST-911. Technique: partition (opaque, one pixel
+    /// short of it). Oracle: specification -- a PPM holds no opacity.
+    #[test]
+    fn a_picture_not_opaque_is_refused_as_a_screen_s_reference() {
+        use picture::Encoding as _;
+
+        let opaque = atomos_png::picture::Pixels {
+            width: 2,
+            height: 1,
+            rgba: vec![1, 2, 3, 255, 4, 5, 6, 255],
+        };
+        let written = super::PpmGzip.encoded(&opaque).expect("opaque");
+        assert_eq!(super::PpmGzip.decoded(&written).expect("read back"), opaque);
+        let translucent = atomos_png::picture::Pixels {
+            rgba: vec![1, 2, 3, 255, 4, 5, 6, 254],
+            ..opaque
+        };
+        let refused = super::PpmGzip
+            .encoded(&translucent)
+            .expect_err("not opaque");
+        assert_eq!(
+            refused.to_string(),
+            "a binary PPM holds no opacity, and a pixel of the picture is not opaque"
+        );
+    }
+
     #[test]
     fn a_reference_that_cannot_be_written_is_said_with_its_file() {
         let picture = super::Picture {
@@ -1608,12 +1765,18 @@ mod tests {
             pixels: vec![[36, 31, 49]],
         };
         // No file at all, and so no directory to make for it.
-        let nowhere = super::held_or_blessed(&picture, std::path::Path::new(""), 0, Mode::Bless)
-            .expect_err("nothing is written to no file");
+        let nowhere = super::held_or_blessed(
+            &picture,
+            std::path::Path::new(""),
+            0,
+            Mode::Bless,
+            &unkept(),
+        )
+        .expect_err("nothing is written to no file");
         assert!(
             matches!(
                 &nowhere,
-                super::Error::Golden(golden::Error::Unwritten { path, .. })
+                super::Error::Picture(picture::Error::Golden(golden::Error::Unwritten { path, .. }))
                     if path.as_os_str().is_empty()
             ),
             "{}",
@@ -1625,18 +1788,28 @@ mod tests {
         let file = directory.path().join("reference.ppm.gz");
         std::os::unix::fs::symlink(directory.path().join("nowhere/reference.ppm.gz"), &file)
             .expect("a link");
-        let blocked = super::held_or_blessed(&picture, &file, 0, Mode::Bless)
+        let blocked = super::held_or_blessed(&picture, &file, 0, Mode::Bless, &unkept())
             .expect_err("nothing is written through the link");
         assert!(
             matches!(
                 &blocked,
-                super::Error::Golden(golden::Error::Unwritten { path, .. }) if *path == file
+                super::Error::Picture(picture::Error::Golden(golden::Error::Unwritten { path, .. }))
+                    if *path == file
             ),
             "{}",
             atomos_error::said(&blocked)
         );
     }
 
+    /// Keeping nowhere: a comparison outside a run of the CI driver.
+    fn unkept() -> picture::Keeping {
+        picture::Keeping {
+            evidence: None,
+            test: "unnamed".to_owned(),
+        }
+    }
+
+    /// Verifies: REQ-CI-796. Technique: state transition. Oracle: specification.
     #[test]
     fn a_picture_is_held_to_its_reference_and_blessed_where_asked() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -1646,10 +1819,14 @@ mod tests {
             height: 1,
             pixels: vec![[36, 31, 49]],
         };
-        let unread =
-            super::held_or_blessed(&picture, &file, 0, Mode::Compare).expect_err("no reference");
+        let unread = super::held_or_blessed(&picture, &file, 0, Mode::Compare, &unkept())
+            .expect_err("no reference");
         assert!(
-            matches!(&unread, super::Error::Golden(golden::Error::Missing { path }) if *path == file),
+            matches!(
+                &unread,
+                super::Error::Picture(picture::Error::Golden(golden::Error::Missing { path }))
+                    if *path == file
+            ),
             "{unread:?}"
         );
         assert!(
@@ -1658,18 +1835,16 @@ mod tests {
             atomos_error::said(&unread)
         );
         // Blessed where there is none: written, its directory made.
-        let blessed = super::held_or_blessed(&picture, &file, 0, Mode::Bless).expect("blessed");
-        assert_eq!(blessed, Held::Written(None));
+        let blessed =
+            super::held_or_blessed(&picture, &file, 0, Mode::Bless, &unkept()).expect("blessed");
+        assert!(matches!(blessed, Held::Written(None)), "{blessed:?}");
         assert_eq!(
             blessed.to_string(),
             "it is written as its reference, where none of its size could be read: look at it"
         );
-        assert_eq!(
-            super::reference(&file, super::BLESS).expect("read"),
-            picture
-        );
+        assert_eq!(super::reference(&file, REMEDY).expect("read"), picture);
         let held = super::held_to(&picture, &file, 0).expect("held");
-        assert_eq!(held, Held::Same);
+        assert!(matches!(held, Held::Same), "{held:?}");
         assert!(held.holds());
         assert_eq!(held.to_string(), "no pixel differs from its reference");
         // Another picture, 219 off in red alone: within no slack below that.
@@ -1677,36 +1852,73 @@ mod tests {
             pixels: vec![[255, 31, 49]],
             ..picture
         };
-        let differing = super::held_or_blessed(&other, &file, 8, Mode::Compare).expect("held");
-        assert_eq!(differing, Held::Differing(Some(1)));
+        let differing =
+            super::held_or_blessed(&other, &file, 8, Mode::Compare, &unkept()).expect("held");
+        assert_eq!(found(&differing), Found::Differing(Some(1)));
         assert!(!differing.holds());
-        assert_eq!(
-            differing.to_string(),
-            "1 pixel(s) differ from its reference"
+        assert!(
+            differing.to_string().starts_with(&format!(
+                "the picture differs from {} in 1 pixel(s) within columns 0 to 0",
+                file.display()
+            )),
+            "{differing}"
         );
-        assert_eq!(
-            super::held_or_blessed(&other, &file, 219, Mode::Compare).expect("held"),
-            Held::Same
+        assert!(
+            matches!(
+                super::held_or_blessed(&other, &file, 219, Mode::Compare, &unkept()),
+                Ok(Held::Same)
+            ),
+            "within the slack"
         );
         let taller = super::Picture {
             width: 1,
             height: 2,
             pixels: vec![[36, 31, 49]; 2],
         };
-        let other_size = super::held_or_blessed(&taller, &file, 255, Mode::Compare).expect("held");
-        assert_eq!(other_size, Held::Differing(None));
-        assert_eq!(other_size.to_string(), "it is not its reference's size");
+        let other_size =
+            super::held_or_blessed(&taller, &file, 255, Mode::Compare, &unkept()).expect("held");
+        assert_eq!(found(&other_size), Found::Differing(None));
+        assert!(
+            other_size.to_string().starts_with(&format!(
+                "the picture is (1, 2) and its reference {} is (1, 1)",
+                file.display()
+            )),
+            "{other_size}"
+        );
+        // Blessed, the other picture is written.
+        assert!(matches!(
+            super::held_or_blessed(&other, &file, 8, Mode::Bless, &unkept()),
+            Ok(Held::Written(Some(1)))
+        ));
+    }
+
+    /// Verifies: REQ-CI-796. Technique: state transition. Oracle: specification.
+    #[test]
+    fn a_picture_blessed_beyond_its_slack_is_written_and_within_it_left() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("reference.ppm.gz");
+        let picture = super::Picture {
+            width: 1,
+            height: 1,
+            pixels: vec![[36, 31, 49]],
+        };
+        std::fs::write(&file, super::encoded(&picture).expect("encoded")).expect("written");
+        let other = super::Picture {
+            pixels: vec![[255, 31, 49]],
+            ..picture
+        };
         // Blessed, the other picture is written, and said with the count
         // a run that does not bless says.
-        let written = super::held_or_blessed(&other, &file, 8, Mode::Bless).expect("blessed");
-        assert_eq!(written, Held::Written(Some(1)));
+        let written =
+            super::held_or_blessed(&other, &file, 8, Mode::Bless, &unkept()).expect("blessed");
+        assert!(matches!(written, Held::Written(Some(1))), "{written:?}");
         assert!(written.holds());
         assert_eq!(
             written.to_string(),
             "1 pixel(s) differed from its reference beyond the slack, and it is written as its \
              reference: look at it"
         );
-        assert_eq!(super::reference(&file, super::BLESS).expect("read"), other);
+        assert_eq!(super::reference(&file, REMEDY).expect("read"), other);
         // One step off in blue: the same at the slack, and blessed the
         // reference is left as it is, so that it does not drift by blessings
         // within the slack.
@@ -1714,23 +1926,83 @@ mod tests {
             pixels: vec![[255, 31, 50]],
             ..other.clone()
         };
-        assert_eq!(
-            super::held_or_blessed(&near, &file, 8, Mode::Compare).expect("held"),
-            Held::Same
-        );
+        assert!(matches!(
+            super::held_or_blessed(&near, &file, 8, Mode::Compare, &unkept()),
+            Ok(Held::Same)
+        ));
         let bytes = std::fs::read(&file).expect("its bytes");
-        assert_eq!(
-            super::held_or_blessed(&near, &file, 8, Mode::Bless).expect("blessed"),
-            Held::Same
-        );
+        assert!(matches!(
+            super::held_or_blessed(&near, &file, 8, Mode::Bless, &unkept()),
+            Ok(Held::Same)
+        ));
         assert_eq!(std::fs::read(&file).expect("its bytes"), bytes);
-        assert_eq!(super::reference(&file, super::BLESS).expect("read"), other);
+        assert_eq!(super::reference(&file, REMEDY).expect("read"), other);
         // Blessed again, the reference that is the picture is left as it is.
-        assert_eq!(
-            super::held_or_blessed(&other, &file, 8, Mode::Bless).expect("blessed"),
-            Held::Same
-        );
+        assert!(matches!(
+            super::held_or_blessed(&other, &file, 8, Mode::Bless, &unkept()),
+            Ok(Held::Same)
+        ));
         assert_eq!(std::fs::read(&file).expect("its bytes"), bytes);
+    }
+
+    /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    ///
+    /// A screen that does not hold keeps, in the run's evidence, the
+    /// screen, its reference -- a gzip-compressed PPM, kept as a PNG as
+    /// every picture is -- and where they differ, in the one kept form of
+    /// every picture test.
+    #[test]
+    fn a_differing_screen_is_kept_with_its_reference_and_their_difference() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("screen.ppm.gz");
+        let evidence = directory.path().join("atomos-pictures");
+        let reference = sized(3, 2, &[[10, 10, 10]]);
+        std::fs::write(&file, super::encoded(&reference).expect("encoded")).expect("written");
+        let mut shown = reference.clone();
+        shown.pixels[4] = [200, 10, 10];
+        let keeping = picture::Keeping {
+            evidence: Some(evidence.clone()),
+            test: "a_screen".to_owned(),
+        };
+        let held = super::held_or_blessed(&shown, &file, 2, Mode::Compare, &keeping).expect("held");
+        let Held::Differing {
+            pixels: Some(1),
+            why,
+        } = &held
+        else {
+            panic!("{held:?}");
+        };
+        let picture::Error::Differs {
+            kept: picture::Kept::At(drawn),
+            ..
+        } = why.as_ref()
+        else {
+            panic!("{}", atomos_error::said(why.as_ref()));
+        };
+        let read = |kind: &str| {
+            let path = drawn
+                .with_extension("")
+                .with_extension(format!("{kind}.png"));
+            atomos_png::picture::read(&std::fs::read(path).expect("kept"), picture::LARGEST)
+                .expect("a PNG")
+        };
+        assert_eq!(read("drawn"), shown.rgba());
+        assert_eq!(read("reference"), reference.rgba());
+        let marks = read("difference");
+        let marked_at: Vec<usize> = marks
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+            .filter(|(_, mark)| **mark == [255, 0, 0, 255])
+            .map(|(at, _)| at)
+            .collect();
+        assert_eq!(marked_at, [4]);
+        assert!(
+            held.to_string().contains("the picture drawn is kept at"),
+            "{held}"
+        );
     }
 
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
@@ -1750,10 +2022,10 @@ mod tests {
         let fast = fast.finish().expect("compressed");
         assert_ne!(fast, super::encoded(&picture).expect("encoded"));
         std::fs::write(&file, &fast).expect("written");
-        assert_eq!(
-            super::held_or_blessed(&picture, &file, 0, Mode::Compare).expect("held"),
-            Held::Same
-        );
+        assert!(matches!(
+            super::held_or_blessed(&picture, &file, 0, Mode::Compare, &unkept()),
+            Ok(Held::Same)
+        ));
         assert_eq!(std::fs::read(&file).expect("its bytes"), fast);
         let missing = directory.path().join("none.ppm.gz");
         let unread = super::reference(&missing, "take it with the tool").expect_err("missing");
@@ -1774,10 +2046,28 @@ mod tests {
             pixels: vec![[255, 31, 49]],
         };
         std::fs::write(&file, b"not gzip").expect("written");
-        assert!(matches!(
-            super::held_or_blessed(&other, &file, 8, Mode::Compare),
-            Err(super::Error::Reference { .. })
-        ));
+        let refused = super::held_or_blessed(&other, &file, 8, Mode::Compare, &unkept())
+            .expect_err("no gzip");
+        assert!(
+            matches!(
+                &refused,
+                super::Error::Picture(picture::Error::Undecodable { path, .. }) if *path == file
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // A gzip of what is no PPM is no picture either.
+        let mut text = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
+        std::io::Write::write_all(&mut text, b"P5\n1 1\n255\nx").expect("compressed");
+        std::fs::write(&file, text.finish().expect("compressed")).expect("written");
+        let refused =
+            super::held_or_blessed(&other, &file, 8, Mode::Compare, &unkept()).expect_err("no PPM");
+        assert!(
+            atomos_error::said(&refused).ends_with("\"P5\" is not a binary PPM"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        std::fs::write(&file, b"not gzip").expect("written");
         // A reference no test writes is said with its own remedy, and never
         // with a blessing that would not make it.
         let taken = super::reference(&file, "take it again with ci/mutter-reference.sh")
@@ -1789,11 +2079,11 @@ mod tests {
         );
         assert!(!said.contains("ATOMOS_BLESS"), "{said}");
         // What is no reference is written over, blessing.
-        assert_eq!(
-            super::held_or_blessed(&other, &file, 8, Mode::Bless).expect("blessed"),
-            Held::Written(None)
-        );
-        assert_eq!(super::reference(&file, super::BLESS).expect("read"), other);
+        assert!(matches!(
+            super::held_or_blessed(&other, &file, 8, Mode::Bless, &unkept()),
+            Ok(Held::Written(None))
+        ));
+        assert_eq!(super::reference(&file, REMEDY).expect("read"), other);
     }
 
     /// The pointer's buttons as QMP's `InputButton` names them (QEMU's QAPI
