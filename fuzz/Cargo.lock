@@ -4415,6 +4415,7 @@ dependencies = [
  "atomos-test-handed",
  "atomos-test-world",
  "atomos-time-record",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-unbound-control",
  "atomos-uri",
