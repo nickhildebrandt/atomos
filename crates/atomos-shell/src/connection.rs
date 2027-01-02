@@ -248,6 +248,33 @@ struct Heard {
     /// Whether the registry's first answer is complete without the
     /// global: the role not granted.
     ungranted: bool,
+    /// The overview's areas asked before the global was bound, told as it
+    /// is: a state, not a command, which the component says only where it
+    /// changes -- dropped, the compositor would not learn where the dock
+    /// lies until its next layout, and a press held for the component's
+    /// first picture, judged where the dock comes to rest, would reach no
+    /// one (the desktop machine's first click, round 7, once the component
+    /// laid itself out only after reading its apps).
+    areas: Option<(Area, Area, Area)>,
+}
+
+/// Tells the compositor the overview's areas: the windows', the strip's
+/// and the dock's.
+fn tell_areas(shell: &AtomosDesktopShellV1, (windows, strip, dock): (Area, Area, Area)) {
+    shell.set_overview_areas(
+        windows.x,
+        windows.y,
+        windows.width,
+        windows.height,
+        strip.x,
+        strip.y,
+        strip.width,
+        strip.height,
+        dock.x,
+        dock.y,
+        dock.width,
+        dock.height,
+    );
 }
 
 /// One connection to the compositor.
@@ -297,6 +324,7 @@ impl Shell {
                 changes: Changes::default(),
                 broken: None,
                 ungranted: false,
+                areas: None,
             }),
             told,
             lost,
@@ -327,6 +355,9 @@ impl Shell {
     pub fn request(&self, request: &Request) {
         let mut heard = self.inner.heard.borrow_mut();
         let Some(shell) = heard.shell.clone() else {
+            if let Request::OverviewAreas(windows, strip, dock) = request {
+                heard.areas = Some((*windows, *strip, *dock));
+            }
             return;
         };
         match request {
@@ -341,20 +372,9 @@ impl Shell {
             Request::MoveWindowToWorkspace(window, index) => {
                 shell.move_window_to_workspace(*window, *index);
             }
-            Request::OverviewAreas(windows, strip, dock) => shell.set_overview_areas(
-                windows.x,
-                windows.y,
-                windows.width,
-                windows.height,
-                strip.x,
-                strip.y,
-                strip.width,
-                strip.height,
-                dock.x,
-                dock.y,
-                dock.width,
-                dock.height,
-            ),
+            Request::OverviewAreas(windows, strip, dock) => {
+                tell_areas(&shell, (*windows, *strip, *dock));
+            }
             Request::WaitForWindow(window) => shell.wait_for_window(*window),
             Request::ForceQuitWindow(window) => shell.force_quit_window(*window),
             Request::Caption {
@@ -574,8 +594,12 @@ impl Dispatch<WlRegistry, ()> for Heard {
             wl_registry::Event::Global {
                 name, interface, ..
             } if interface == AtomosDesktopShellV1::interface().name && state.shell.is_none() => {
-                state.shell =
-                    Some(registry.bind::<AtomosDesktopShellV1, (), Self>(name, VERSION, queue, ()));
+                let shell =
+                    registry.bind::<AtomosDesktopShellV1, (), Self>(name, VERSION, queue, ());
+                if let Some(areas) = state.areas.take() {
+                    tell_areas(&shell, areas);
+                }
+                state.shell = Some(shell);
             }
             wl_registry::Event::Global {
                 name, interface, ..

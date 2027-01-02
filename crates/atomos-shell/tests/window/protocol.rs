@@ -401,9 +401,32 @@ fn every_request_arrives() {
     let mut world = World::new();
     world.server.shell.workspaces(3, 0);
     let (shell, _, lost) = client(&mut world);
-    // Before the global is bound, a request is dropped.
+    // Before the global is bound, a request is dropped; but the overview's
+    // areas, a state the component says only where it changes, are told
+    // as it is bound, the last asked.
     shell.request(&Request::SetOverview(true));
+    shell.request(&Request::OverviewAreas(
+        Area::default(),
+        Area::default(),
+        Area::default(),
+    ));
+    let early = Area {
+        x: 300,
+        y: 520,
+        width: 424,
+        height: 80,
+    };
+    shell.request(&Request::OverviewAreas(
+        Area::default(),
+        Area::default(),
+        early,
+    ));
     world.pump();
+    assert_eq!(
+        world.server.asked,
+        ["areas None None Some(Area { x: 300, y: 520, width: 424, height: 80 })"]
+    );
+    world.server.asked.clear();
     for request in [
         Request::SetOverview(true),
         Request::SetOverview(false),

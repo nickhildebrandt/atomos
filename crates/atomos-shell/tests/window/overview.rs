@@ -158,7 +158,252 @@ pub(crate) fn overview_tests() -> Vec<Test> {
             "overview::the_results_paint_nothing_into_the_dash_s_band",
             the_results_paint_nothing_into_the_dash_s_band,
         ),
+        test(
+            "overview::the_apps_read_off_the_main_thread_are_those_read_on_it",
+            the_apps_read_off_the_main_thread_are_those_read_on_it,
+        ),
+        test(
+            "overview::a_press_on_the_dock_awaiting_its_apps_opens_its_app_once_they_are_in",
+            a_press_on_the_dock_awaiting_its_apps_opens_its_app_once_they_are_in,
+        ),
+        test(
+            "overview::the_window_is_held_ready_at_once_its_dock_awaiting_its_apps",
+            the_window_is_held_ready_at_once_its_dock_awaiting_its_apps,
+        ),
+        test(
+            "overview::a_press_at_once_on_a_component_just_started_reaches_its_app",
+            a_press_at_once_on_a_component_just_started_reaches_its_app,
+        ),
     ]
+}
+
+/// Verifies: R21.7, R12.4. Technique: state-transition. Oracle:
+/// specification. Escape: ESC-130.
+///
+/// The coordinator, 2027-01-02 16:09, form (a'): the overview's component
+/// holds its window ready -- its first picture the one the compositor
+/// counts it ready by -- the moment it starts, before the apps installed
+/// are read off the main thread, its dock saying it awaits them: after a
+/// restart of the component the compositor asks for that picture at once,
+/// and a window drawn then with a plain empty dock took a click on it
+/// right after Super and opened nothing (the desktop machine's first
+/// click, round 6). Shown at once with no app and its dock's spinner, it
+/// shows every app of the dock once they are in, and no longer awaits
+/// them.
+fn the_window_is_held_ready_at_once_its_dock_awaiting_its_apps() {
+    let state = State::new();
+    state.set_sink(Box::new(|_| {}));
+    let overview = overview(&state);
+    atomos_shell::application::hold_ready_awaiting_apps(
+        &overview,
+        &state,
+        &atomos_shell::application::Reads::default(),
+    );
+    assert!(overview.is_visible());
+    assert_eq!(state.dock().n_items(), 0);
+    assert!(spinning(&overview));
+    until_undrained("the apps in", || state.dock().n_items() == 6);
+    until_undrained("the dock no longer awaiting", || !spinning(&overview));
+    // Its apps in, a press is the dock's own again.
+    assert!(!overview.keep_press((0.0, 0.0)));
+    overview.destroy();
+}
+
+/// Verifies: R21.7, R12.4. Technique: state-transition. Oracle:
+/// specification. Escape: ESC-130.
+///
+/// The coordinator, 2027-01-02 16:09: the desktop machine's first click,
+/// round 7 -- the component restarted, the pointer resting on the dock,
+/// Super and a click on Clocks' item at once. The component's window is
+/// held ready as it starts, before its apps are read, so that the opening
+/// finds its picture ready and never awaits it (an opening that awaits
+/// its component lost a press whose pointer rests, the compositor's own
+/// fault, brief 02-awaitedpress); and the press, made on the dock before
+/// the apps are in, is kept and reaches the app under its point, Clocks,
+/// once they are -- once, and nothing else opened.
+fn a_press_at_once_on_a_component_just_started_reaches_its_app() {
+    // Where Clocks' item lies once the dock holds its apps: the first of
+    // its rows, in a window of the same size.
+    let (laid, _) = state();
+    let reference = overview(&laid);
+    reference.present();
+    until_undrained("the dock laid out", || {
+        rows_of(&reference).is_some_and(|rows| rows.len() == 6)
+    });
+    let first = rows_of(&reference)
+        .unwrap_or_default()
+        .into_iter()
+        .min_by(|a, b| a.x().total_cmp(&b.x()))
+        .unwrap_or_else(|| panic!("no row"));
+    let point = (
+        f64::from(first.x() + first.width() / 2.0),
+        f64::from(first.y() + first.height() / 2.0),
+    );
+    reference.destroy();
+    // The component started anew: no app read yet.
+    let state = State::new();
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let recorded = asked.clone();
+    state.set_sink(Box::new(move |request| {
+        recorded.borrow_mut().push(request.clone());
+    }));
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    state.set_bus(&bus);
+    let overview = overview(&state);
+    atomos_shell::application::hold_ready_awaiting_apps(
+        &overview,
+        &state,
+        &atomos_shell::application::Reads::default(),
+    );
+    // Its picture needs no app: shown at once, the opening finds it
+    // ready.
+    assert!(overview.is_visible());
+    assert_eq!(state.dock().n_items(), 0);
+    // The press at once, as Super opens the overview, the apps not in.
+    assert!(overview.keep_press(point));
+    let mut client = Client::new();
+    told_shown(&state, &mut client);
+    let opened = || {
+        commands(&asked)
+            .into_iter()
+            .filter(|request| matches!(request, Request::ActivateApplication(_)))
+            .collect::<Vec<_>>()
+    };
+    let in_front = [Request::ActivateApplication(
+        "test.atomos.Clocks".to_owned(),
+    )];
+    until_undrained("the press handed to Clocks", || opened() == in_front);
+    drained();
+    assert_eq!(opened(), in_front);
+    assert_eq!(state.dock().n_items(), 6);
+    overview.destroy();
+}
+
+/// Whether the dock of `overview` shows its spinner, awaiting its apps.
+fn spinning(overview: &Overview) -> bool {
+    crate::descendants(overview.dash().upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Spinner>().ok())
+        .any(|spinner| spinner.is_visible() && spinner.is_spinning())
+}
+
+/// Where the rows of the dock of `overview` lie in its window, once each
+/// is laid out.
+fn rows_of(overview: &Overview) -> Option<Vec<gtk::graphene::Rect>> {
+    crate::descendants(overview.dock().upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.css_name() == "row" && widget.is_visible())
+        .map(|row| row.compute_bounds(overview))
+        .collect::<Option<Vec<_>>>()
+        .filter(|rows| rows.iter().all(|bounds| bounds.width() > 0.0))
+}
+
+/// Verifies: R21.7, R12.4. Technique: equivalence. Oracle: the same apps
+/// read on the main thread.
+///
+/// The apps installed read off the main thread, as the components read
+/// them (`application::read_apps_aside`), are those read on it, each with
+/// its name and its icon, in the dock's order; `then` is called once they
+/// are in.
+fn the_apps_read_off_the_main_thread_are_those_read_on_it() {
+    let (at_once, _) = state();
+    let aside = State::new();
+    let done = std::rc::Rc::new(std::cell::Cell::new(false));
+    let called = done.clone();
+    atomos_shell::application::read_apps_aside(
+        &aside,
+        &atomos_shell::application::Reads::default(),
+        move || called.set(true),
+    );
+    until_undrained("the apps read aside", || done.get());
+    let apps = |state: &State| -> Vec<(String, String, Option<glib::Variant>)> {
+        state
+            .dock()
+            .iter::<AppItem>()
+            .filter_map(Result::ok)
+            .map(|item| {
+                (
+                    item.id(),
+                    item.name(),
+                    item.icon().and_then(|icon| icon.serialize()),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(apps(&aside), apps(&at_once));
+    assert_eq!(apps(&aside).len(), 6);
+}
+
+/// Verifies: R21.7. Technique: state-transition. Oracle: specification.
+/// Escape: ESC-130.
+///
+/// The coordinator, 2027-01-02 09:00: the overview's window shown before
+/// the apps installed are in -- their read past its bound, or the overview
+/// opened meanwhile -- says so by its dock's own state, and a press on it
+/// then waits for the apps and is not lost. Kept while they are awaited,
+/// the press opens nothing yet; once they are in, the app under its point
+/// is activated as a click there does -- Clocks, which runs, brought to
+/// the front. Not awaited, a press is not kept; leaving the overview drops
+/// the one kept.
+fn a_press_on_the_dock_awaiting_its_apps_opens_its_app_once_they_are_in() {
+    let (state, asked) = state();
+    let overview = overview(&state);
+    let mut client = Client::new();
+    told_shown(&state, &mut client);
+    until_undrained("the overview shown", || overview.is_visible());
+    let dock = overview.dock();
+    let rows = || -> Vec<gtk::graphene::Rect> {
+        crate::descendants(dock.upcast_ref())
+            .into_iter()
+            .filter(|widget| widget.css_name() == "row" && widget.is_visible())
+            .filter_map(|row| row.compute_bounds(&overview))
+            .filter(|bounds| bounds.width() > 0.0)
+            .collect()
+    };
+    until_undrained("the dock laid out", || rows().len() == 6);
+    let first = rows()
+        .into_iter()
+        .min_by(|a, b| a.x().total_cmp(&b.x()))
+        .unwrap_or_else(|| panic!("no row"));
+    let point = (
+        f64::from(first.x() + first.width() / 2.0),
+        f64::from(first.y() + first.height() / 2.0),
+    );
+    assert!(!spinning(&overview));
+    // Not awaited: a press is the dock's own.
+    assert!(!overview.keep_press(point));
+    overview.await_apps();
+    assert!(spinning(&overview));
+    asked.borrow_mut().clear();
+    assert!(overview.keep_press(point));
+    drained();
+    assert_eq!(commands(&asked), []);
+    overview.apps_in();
+    assert!(!spinning(&overview));
+    let in_front = [Request::ActivateApplication(
+        "test.atomos.Clocks".to_owned(),
+    )];
+    until_undrained("the press kept handed to Clocks", || {
+        commands(&asked) == in_front
+    });
+    // Once in, the apps are no longer awaited: nothing more is kept.
+    assert!(!overview.keep_press(point));
+    // A press kept in an overview left is dropped with it.
+    overview.await_apps();
+    assert!(overview.keep_press(point));
+    told(&state, &mut client, vec![overview_told(0)]);
+    asked.borrow_mut().clear();
+    overview.apps_in();
+    drained();
+    assert!(
+        !commands(&asked)
+            .iter()
+            .any(|request| matches!(request, Request::ActivateApplication(_))),
+        "{:?}",
+        commands(&asked)
+    );
+    overview.destroy();
 }
 
 /// The component draws its parts whole however far the compositor says
@@ -1313,7 +1558,8 @@ fn a_sender_under_check_leaves_with_its_waiting_updates() {
 /// is ever shown -- the owner's of 2026-12-29: the first opening as whole
 /// as every later one --: mapped and laid out, the areas told the
 /// compositor, which hides it until the overview opens, and its dock's
-/// apps read after that first frame (R12.4).
+/// apps read off the main thread, its dock awaiting them meanwhile
+/// (R12.4).
 fn overview_started_held_ready() {
     let application = registered();
     for window in application.windows() {
@@ -1326,8 +1572,8 @@ fn overview_started_held_ready() {
         &crate::fixture("data"),
         atomos_shell::handed::Handed::HERS,
     );
-    // Read after its first frame, which nobody sees (R12.4) -- none as it
-    // starts --, and drawn into the next.
+    // Read off the main thread -- none as it starts --, and drawn once
+    // they are in.
     assert_eq!(state.dock().n_items(), 0);
     until_undrained("the dock's apps read", || state.dock().n_items() == 6);
     let shown: Vec<Overview> = application
