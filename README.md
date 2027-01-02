@@ -93,17 +93,17 @@ the image below fail: three about its time and one about its journal.
 | To | You need | Debian 13 package |
 | --- | --- | --- |
 | Get and build atomos | Git, Python 3, a C toolchain, pkg-config | `git` `python3` `build-essential` `pkg-config` |
-| | Rust through rustup, in the version [`rust-toolchain.toml`](rust-toolchain.toml) pins | `rustup` |
+| | Rust through rustup, in the version that `rust-toolchain.toml` pins | `rustup` |
 | | OpenSSL 3.5.10 | `libssl-dev` |
 | | GTK 4.18, libadwaita 1.7, GtkSourceView 5.16, VTE 0.80 | `libgtk-4-dev` `libadwaita-1-dev` `libgtksourceview-5-dev` `libvte-2.91-gtk4-dev` |
 | | GStreamer 1.26, libinput 1.28 | `libgstreamer1.0-dev` `libinput-dev` |
 | | Graphviz, which draws the manual | `graphviz` |
-| | Room: 16 processors, 32 GB of memory and an 80 GB disk were enough; we do not know the least | |
+| | Room: 16 processors, 32 GB of memory and an 80 GB disk were enough; the least is not known | |
 | Build images | Linux 6.6 with user namespaces, `newuidmap`, and 65,536 subordinate IDs for your account | `uidmap` |
 | | 10 GB of free disk, and network access to Debian's archive | |
 | Test images | QEMU, OVMF, swtpm | `qemu-system-x86` `ovmf` `swtpm` `swtpm-tools` |
 | | `/dev/kvm`, open to your account | |
-| Develop atomos | all of the above, and [the host's tools](docs/host-tools.md), which `cargo xtask setup` installs | |
+| Develop atomos | everything named so far, and the tools that `cargo xtask setup` installs | |
 | | 32 GiB of memory; 100 GB of free disk, and 350 GB for the full checks | |
 
 The versions are the oldest that atomos accepts. Where none is given, we know
