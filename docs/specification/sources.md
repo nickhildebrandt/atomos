@@ -2650,6 +2650,7 @@ entered by the block that adds it.
 | M0.795 | - | in force | REQ-CONFIG-734, REQ-SEC-286 |
 | M22.797 | - | in force | REQ-CBOR-12, REQ-WEBPROTOCOL-15, REQ-WEBPROTOCOL-16, REQ-WEBPROTOCOL-17 |
 | M24.106 | - | in force | REQ-BUILD-789, REQ-BUILD-790, REQ-BUILD-791 |
+| M22.856 | - | in force | REQ-TERMINAL-14, REQ-TERMINAL-15, REQ-TERMINAL-16 |
 
 ## Paragraphs of CONTRIBUTING
 

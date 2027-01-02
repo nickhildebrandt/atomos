@@ -40,7 +40,7 @@ pub(crate) const FIRMWARE_VERSION: i32 = 8001;
 const DEVICE_LEVEL: i32 = 61;
 
 /// The bit VTE sets on a colour SGR 2 made faint (VTE's `VTE_DIM_COLOR`).
-const DIM_COLOUR: u32 = 1 << 10;
+pub(super) const DIM_COLOUR: u32 = 1 << 10;
 
 /// SGR's colour specification of a direct colour (VTE's
 /// `VTE_SGR_COLOR_SPEC_RGB`).
@@ -72,7 +72,7 @@ pub(super) fn parameter(value: i64) -> i32 {
 
 /// A component of a direct colour of `bits` bits at `shift`, widened to
 /// eight bits (VTE's `VTE_RGB_COLOR_GET_COMPONENT`).
-fn colour_component(packed: u32, shift: u32, bits: u32) -> i32 {
+pub(super) fn colour_component(packed: u32, shift: u32, bits: u32) -> i32 {
     let value = (((packed >> shift) & ((1 << bits) - 1)) << (8 - bits)) | ((1 << (8 - bits)) >> 1);
     i32::try_from(value).unwrap_or(0)
 }

@@ -13,6 +13,14 @@ use proptest::prelude::{prop, proptest};
 
 use common::cursor;
 
+/// The characters of the cell at `row` and `column` as its row is shown,
+/// if the program wrote the cell: empty for one erased.
+fn shown_text(terminal: &mut Terminal, row: u16, column: u16) -> Option<String> {
+    terminal.cell(i64::from(row), i64::from(column))?;
+    let shown = terminal.shown_row(i64::from(row))?;
+    Some(shown.cell_text(usize::from(column)).to_owned())
+}
+
 /// A terminal of `columns` and `rows` fed `input`.
 fn fed_sized(columns: u16, rows: u16, input: &str) -> Terminal {
     let mut terminal = Terminal::new(columns, rows, 100);
@@ -360,8 +368,8 @@ fn decera_erases_a_rectangle() {
         texts(&fed_sized(10, 3, &format!("{full}\x1b[3;1;2;10$z"))),
         ["EEEEEEEEEE", "EEEEEEEEEE", "EEEEEEEEEE"]
     );
-    let terminal = fed_sized(10, 3, &format!("{full}\x1b[2;3;3;5$z"));
-    assert_eq!(terminal.cell(1, 2).map(|cell| cell.c), Some(0));
+    let mut terminal = fed_sized(10, 3, &format!("{full}\x1b[2;3;3;5$z"));
+    assert_eq!(shown_text(&mut terminal, 1, 2), Some(String::new()));
 }
 
 /// Verifies: REQ-TERMINAL-4. Technique: partition. Oracle: DEC STD 070
@@ -376,9 +384,9 @@ fn decfra_fills_a_rectangle_with_a_character() {
     assert_eq!(texts(&fed_sized(10, 3, "\x1b[;1;1;1;3$x"))[0], "   ");
     assert_eq!(texts(&fed_sized(10, 3, "\x1b[0;1;1;1;3$x"))[0], "   ");
     // A wide character as many times as it fits, the rest erased.
-    let terminal = fed_sized(10, 3, "\x1b[12354;1;1;1;5$x");
+    let mut terminal = fed_sized(10, 3, "\x1b[12354;1;1;1;5$x");
     assert_eq!(terminal.text(0), "\u{3042}\u{3042}");
-    assert_eq!(terminal.cell(0, 4).map(|cell| cell.c), Some(0));
+    assert_eq!(shown_text(&mut terminal, 0, 4), Some(String::new()));
     // A surrogate pair, and a number of two 16-bit halves.
     assert_eq!(
         texts(&fed_sized(10, 3, "\x1b[55357:56832;1;1;1;2$x"))[0],
@@ -439,9 +447,9 @@ fn deccra_copies_a_rectangle() {
 /// kept).
 #[test]
 fn decsera_writes_spaces_over_a_rectangle() {
-    let terminal = fed_sized(10, 3, "abcdef\x1b[1;2;1;3${");
+    let mut terminal = fed_sized(10, 3, "abcdef\x1b[1;2;1;3${");
     assert_eq!(terminal.text(0), "a  def");
-    assert_eq!(terminal.cell(0, 1).map(|cell| cell.c), Some(u32::from(' ')));
+    assert_eq!(shown_text(&mut terminal, 0, 1), Some(" ".to_owned()));
     let terminal = fed_sized(10, 3, "\x1b[${");
     assert_eq!(terminal.text(2), "          ");
 }
@@ -707,15 +715,16 @@ fn deccra_in_decom_copies_inside_the_margins() {
 #[test]
 fn deccra_does_not_copy_a_wide_character_it_cuts() {
     let wide = "a\x1b[1m\u{3042}\x1b[mb";
-    let terminal = fed_sized(10, 3, &format!("{wide}\x1b[1;3;1;4;1;2;1$v"));
-    assert_eq!(terminal.cell(1, 0).map(|cell| cell.c), Some(0));
-    assert_eq!(terminal.cell(1, 1).map(|cell| cell.c), Some(u32::from('b')));
-    let terminal = fed_sized(10, 3, &format!("{wide}\x1b[1;1;1;2;1;2;1$v"));
-    assert_eq!(terminal.cell(1, 0).map(|cell| cell.c), Some(u32::from('a')));
+    let mut terminal = fed_sized(10, 3, &format!("{wide}\x1b[1;3;1;4;1;2;1$v"));
+    assert_eq!(shown_text(&mut terminal, 1, 0), Some(String::new()));
+    assert_eq!(shown_text(&mut terminal, 1, 1), Some("b".to_owned()));
+    let mut terminal = fed_sized(10, 3, &format!("{wide}\x1b[1;1;1;2;1;2;1$v"));
+    assert_eq!(shown_text(&mut terminal, 1, 0), Some("a".to_owned()));
     let erased = terminal
         .cell(1, 1)
-        .map(|cell| (cell.c, cell.attr.bold(), cell.attr.fragment()));
-    assert_eq!(erased, Some((0, true, false)));
+        .map(|cell| (cell.attr.bold(), cell.attr.fragment()));
+    assert_eq!(erased, Some((true, false)));
+    assert_eq!(shown_text(&mut terminal, 1, 1), Some(String::new()));
     assert_eq!(terminal.text(0), "a\u{3042}b");
 }
 
@@ -738,9 +747,9 @@ fn deccara_as_a_stream_visits_only_written_cells() {
     assert!(!bold(&terminal, 1, 0));
     assert!(bold(&terminal, 2, 0) && bold(&terminal, 2, 2));
     // Erased cells are left alone.
-    let terminal = fed_sized(10, 3, "a\x1b[2Cb\x1b[1;1;1;4;1$r");
+    let mut terminal = fed_sized(10, 3, "a\x1b[2Cb\x1b[1;1;1;4;1$r");
     assert!(bold(&terminal, 0, 0) && !bold(&terminal, 0, 1) && bold(&terminal, 0, 3));
-    assert_eq!(terminal.cell(0, 1).map(|cell| cell.c), Some(0));
+    assert_eq!(shown_text(&mut terminal, 0, 1), Some(String::new()));
     // A wide character cut by the right edge keeps its attributes.
     let terminal = fed_sized(10, 3, "\u{3042}b\x1b[1;1;1;1;1$r");
     assert!(!bold(&terminal, 0, 0) && !bold(&terminal, 0, 1));
@@ -752,9 +761,9 @@ fn deccara_as_a_stream_visits_only_written_cells() {
 /// holds them).
 #[test]
 fn deccara_as_a_rectangle_makes_erased_cells_spaces() {
-    let terminal = fed_sized(10, 3, "a\x1b[2Cb\x1b[2*x\x1b[1;1;1;4;1$r");
-    let cell = terminal.cell(0, 1).map(|cell| (cell.c, cell.attr.bold()));
-    assert_eq!(cell, Some((u32::from(' '), true)));
+    let mut terminal = fed_sized(10, 3, "a\x1b[2Cb\x1b[2*x\x1b[1;1;1;4;1$r");
+    assert_eq!(terminal.cell(0, 1).map(|cell| cell.attr.bold()), Some(true));
+    assert_eq!(shown_text(&mut terminal, 0, 1), Some(" ".to_owned()));
     assert_eq!(terminal.text(0), "a  b");
 }
 

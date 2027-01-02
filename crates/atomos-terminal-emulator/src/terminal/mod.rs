@@ -19,8 +19,9 @@
 //! characters take VTE's fast paths, a run of single-width ones written
 //! row by row. What the terminal answers is queued for
 //! [`Terminal::take_replies`], what the view or the daemon must act on for
-//! [`Terminal::take_events`], and the rows changed for
-//! [`Terminal::take_damage`].
+//! [`Terminal::take_events`], and what changed on the screen shown for
+//! [`Terminal::take_damage`], its rows read as a view draws them by
+//! [`Terminal::shown_row`].
 
 mod cursor;
 mod dispatch;
@@ -29,16 +30,18 @@ mod osc;
 mod reports;
 mod screen;
 mod settings;
+mod shown;
 mod window;
 
 use std::mem;
 
-use crate::cell::{Attributes, Cell};
+use crate::cell::{Attributes, CURSOR_BACKGROUND, CURSOR_FOREGROUND, Cell};
 use crate::cluster::{CLUSTER_LENGTH_MAX, CLUSTER_START, Clusters};
 use crate::colour::Rgb;
 use crate::modes::{EcmaMode, EcmaModes, PrivateMode, PrivateModes};
 use crate::parser::{Kind, Parser, Sequence};
 use crate::row::Row;
+use crate::shown::{Damage, DamageTracker, Place};
 use crate::tabstops::{TAB_WIDTH, Tabstops};
 use crate::termprops::Change;
 use crate::utf8::{Decoded, Decoder};
@@ -46,9 +49,7 @@ use screen::{index, row_number};
 use settings::BIDI_FLAG_ALL;
 
 pub use osc::{Palette, Properties};
-pub use screen::{
-    ALTERNATE, Damage, NORMAL, Position, Replacement, Saved, Screen, ScrollingRegion,
-};
+pub use screen::{ALTERNATE, NORMAL, Position, Replacement, Saved, Screen, ScrollingRegion};
 pub use settings::CursorStyle;
 pub use window::{Event, KeyboardFlags};
 
@@ -173,8 +174,8 @@ pub(crate) struct State {
     pub(crate) events: Vec<Event>,
     /// The changes not yet told.
     pub(crate) changes: Changes,
-    /// The rows changed.
-    pub(crate) damage: Damage,
+    /// The rows changed, kept from the screen's top they were noted at.
+    pub(crate) damage: DamageTracker,
     /// Whether RIS asked for the parser and the decoder to start over.
     pub(crate) reset_requested: bool,
 }
@@ -248,7 +249,11 @@ impl Terminal {
             replies: Vec::new(),
             events: Vec::new(),
             changes: Changes::default(),
-            damage: Damage::default(),
+            damage: DamageTracker::new(Place {
+                top: 0,
+                screen: NORMAL,
+                height: u16::try_from(rows).unwrap_or(u16::MAX),
+            }),
             reset_requested: false,
         };
         for screen in &mut state.screens {
@@ -381,7 +386,9 @@ impl Terminal {
     /// What VTE does after a chunk: the screen's top moved to the cursor,
     /// the rows written noted as damage, the cursor's move told, and the
     /// hyperlinks collected now and then (end of VTE's
-    /// `process_incoming`).
+    /// `process_incoming`). The cursor is no part of a shown row
+    /// ([`crate::shown`]): its move is told by [`Changes::cursor`] alone,
+    /// where VTE draws its old and new rows again.
     fn finish(&mut self, context: &Context, bytes: usize) {
         let state = &mut self.state;
         if context.modified {
@@ -391,10 +398,9 @@ impl Terminal {
         if context.invalidated_text {
             state.invalidate_rows_and_context(context.bbox_top, context.bbox_bottom);
         }
-        let cursor = state.screen().cursor;
-        if context.saved_cursor != cursor || context.saved_screen != state.active {
-            state.invalidate_rows(context.saved_cursor.row, context.saved_cursor.row);
-            state.invalidate_rows(cursor.row, cursor.row);
+        // VTE's end of a chunk compares the cursor's look as well
+        // (vte.cc:4038); its style notes itself where it is set.
+        if context.saved_cursor != CursorLook::of(state) {
             state.changes.cursor = true;
         }
         let increment = u64::try_from(bytes).unwrap_or(u64::MAX).saturating_mul(8);
@@ -435,8 +441,9 @@ impl Terminal {
             let ring = &mut state.screens[state.active].ring;
             state.defaults.attr.hyperlink = ring.hyperlink_index("");
             ring.set_hyperlink_hover(0);
-            state.invalidate_all();
         }
+        // Every cell's hyperlink is shown or hidden anew.
+        state.invalidate_all();
     }
 
     /// Whether urxvt's OSC 777 notifications are taken (VTE's
@@ -455,6 +462,10 @@ impl Terminal {
         };
         if changed {
             self.state.invalidate_all();
+            // The cursor's own colours are no part of a row.
+            if matches!(index, CURSOR_BACKGROUND | CURSOR_FOREGROUND) {
+                self.state.changes.cursor = true;
+            }
         }
     }
 
@@ -470,6 +481,8 @@ impl Terminal {
             .palette
             .set_colours(foreground, background, palette);
         self.state.invalidate_all();
+        // The cursor's own colours are unset with the other special ones.
+        self.state.changes.cursor = true;
     }
 
     /// Resets the terminal as RIS does, or only as DECSTR does when not
@@ -502,9 +515,11 @@ impl Terminal {
         self.state.properties.take_changes()
     }
 
-    /// The rows changed since last taken, taken.
+    /// What changed on the screen shown since last taken, taken: how far
+    /// its rows scrolled up, and the rows drawn anew after the scroll.
     pub fn take_damage(&mut self) -> Damage {
-        mem::take(&mut self.state.damage)
+        let place = self.state.place();
+        self.state.damage.take(place)
     }
 
     /// The columns.
@@ -637,15 +652,6 @@ impl Terminal {
     #[must_use]
     pub fn cell(&self, row: i64, col: i64) -> Option<&Cell> {
         self.row(row).and_then(|data| data.get(index(col)))
-    }
-
-    /// The characters a cell holds: one, a cluster's, or none for an
-    /// empty cell.
-    #[must_use]
-    pub fn cell_text(&self, cell: &Cell) -> String {
-        let mut text = String::new();
-        self.state.push_cell_text(cell.c, &mut text);
-        text
     }
 
     /// The text of the row `row` of the screen shown, from its top: each
@@ -783,9 +789,30 @@ struct Context {
     /// Whether the cursor stood inside restricted margins.
     in_scroll_region: bool,
     /// The cursor before.
-    saved_cursor: Position,
-    /// The screen shown before.
-    saved_screen: usize,
+    saved_cursor: CursorLook,
+}
+
+/// Where the cursor stands and whether it is shown: what a view draws of it
+/// beside the rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CursorLook {
+    /// Its place.
+    position: Position,
+    /// The screen it stands on.
+    screen: usize,
+    /// Whether it is shown (DECTCEM).
+    shown: bool,
+}
+
+impl CursorLook {
+    /// The cursor of `state` as it is now.
+    fn of(state: &State) -> Self {
+        Self {
+            position: state.screen().cursor,
+            screen: state.active,
+            shown: state.modes_private.get(PrivateMode::DecTextCursor),
+        }
+    }
 }
 
 impl Context {
@@ -797,8 +824,7 @@ impl Context {
             modified: false,
             invalidated_text: false,
             in_scroll_region: state.cursor_in_scroll_region(),
-            saved_cursor: state.screen().cursor,
-            saved_screen: state.active,
+            saved_cursor: CursorLook::of(state),
         }
     }
 
@@ -1245,6 +1271,8 @@ impl State {
         }
         self.invalidate_all();
         self.changes.contents = true;
+        // The cursor may stand elsewhere on the screen resized.
+        self.changes.cursor = true;
     }
 
     /// Sets how many rows of history the normal screen keeps, at least a
@@ -1313,6 +1341,7 @@ impl State {
             }
         }
         self.cursor_style = CursorStyle::default();
+        self.changes.cursor = true;
         self.scrolling_region = ScrollingRegion::new(self.column_count, self.row_count);
         self.save_cursor(NORMAL);
         self.save_cursor(ALTERNATE);

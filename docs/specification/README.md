@@ -3268,9 +3268,10 @@ not the decision tables or the mutants.
 | crates/atomos-terminal-emulator/src/parser/builder.rs | critical | REQ-TERMINAL-3 | writes every answer the terminal gives a program, which the program reads as typed input; a text of a program's in it could type a command |
 | crates/atomos-terminal-emulator/src/ring.rs | major | REQ-TERMINAL-2; REQ-TERMINAL-4; REQ-TERMINAL-18 | the rows of a screen, its history frozen and thawed, and the hyperlinks' pool, bounded; a fault loses or garbles what is shown |
 | crates/atomos-terminal-emulator/src/row.rs | major | REQ-TERMINAL-4 | a row's cells and its wrapping; a fault garbles what is shown |
+| crates/atomos-terminal-emulator/src/shown/ | major | REQ-TERMINAL-14; REQ-TERMINAL-15; REQ-TERMINAL-16 | the screen as shown, its damage and their one encoding, which the terminal's view reads from its daemon; a fault draws a wrong screen or refuses a right one, visibly |
 | crates/atomos-terminal-emulator/src/stream.rs | major | REQ-TERMINAL-2; REQ-TERMINAL-18 | the history's streams, their blocks in memory; a fault loses or garbles the rows read back |
 | crates/atomos-terminal-emulator/src/tabstops.rs | major | REQ-TERMINAL-4 | the tab stops; a wrong stop misaligns what is shown |
-| crates/atomos-terminal-emulator/src/terminal/ | major | REQ-TERMINAL-2; REQ-TERMINAL-4; REQ-TERMINAL-8 | the handlers and the screens; a fault shows a wrong screen, visibly |
+| crates/atomos-terminal-emulator/src/terminal/ | major | REQ-TERMINAL-2; REQ-TERMINAL-4; REQ-TERMINAL-8; REQ-TERMINAL-14; REQ-TERMINAL-15 | the handlers and the screens; a fault shows a wrong screen, visibly |
 | crates/atomos-terminal-emulator/src/terminal/osc.rs | critical | REQ-TERMINAL-3; REQ-TERMINAL-4 | the operating system commands, which set titles, colours and properties and answer colour queries; an answer that carried a text a program set could type a command |
 | crates/atomos-terminal-emulator/src/terminal/reports.rs | critical | REQ-TERMINAL-3 | the reports the terminal answers; an answer that carried a text a program set could type a command |
 | crates/atomos-terminal-emulator/src/terminal/window.rs | critical | REQ-TERMINAL-3; REQ-TERMINAL-4 | the window's functions, the title stack and the title's report; a report of the title a program set could type a command |

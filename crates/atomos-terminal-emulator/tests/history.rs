@@ -5,7 +5,6 @@
 //! `Ring::thaw_row`), through [`Terminal::feed`], [`Terminal::read_row`],
 //! [`Terminal::read_text`] and [`Terminal::hyperlink_at`].
 
-use atomos_terminal_emulator::ring::HYPERLINK_IN_HISTORY;
 use atomos_terminal_emulator::terminal::Terminal;
 use proptest::collection;
 use proptest::prelude::{prop_assert_eq, proptest};
@@ -77,10 +76,10 @@ fn rows_above_the_screen_read_back_with_text_attributes_and_hyperlinks() {
     );
     assert!(cells.iter().skip(3).all(|cell| !cell.attr.bold()));
     assert!(
-        cells
-            .iter()
-            .skip(4)
-            .all(|cell| cell.attr.hyperlink == HYPERLINK_IN_HISTORY)
+        (4..8).all(|column| {
+            terminal.hyperlink_at(red, column).as_deref() == Some("a;https://example.org/")
+        }),
+        "each cell of the link keeps it in the history"
     );
     assert_eq!(terminal.hyperlink_at(red, 3), None);
     assert_eq!(

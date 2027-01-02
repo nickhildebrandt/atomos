@@ -24,6 +24,7 @@ use crate::cluster::Clusters;
 use crate::modes::{EcmaMode, PrivateMode};
 use crate::ring::Ring;
 use crate::row::Row;
+use crate::shown::Place;
 
 /// A position on a screen (VTE's `VteVisualPosition`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -273,28 +274,6 @@ fn mend_right(cells: &mut [Cell], end: usize) -> Option<bool> {
     }
 }
 
-/// The rows of damage: the absolute rows a view must draw again.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Damage {
-    /// Whether every row changed.
-    pub all: bool,
-    /// The first and last row changed, if any.
-    pub rows: Option<(i64, i64)>,
-}
-
-impl Damage {
-    /// Adds the rows from `first` to `last`.
-    pub(crate) fn add(&mut self, first: i64, last: i64) {
-        if first > last {
-            return;
-        }
-        self.rows = Some(match self.rows {
-            Some((low, high)) => (low.min(first), high.max(last)),
-            None => (first, last),
-        });
-    }
-}
-
 impl State {
     /// The screen shown.
     pub(crate) fn screen(&self) -> &Screen {
@@ -312,10 +291,21 @@ impl State {
         (&mut self.screens[self.active].ring, &mut self.clusters)
     }
 
+    /// Where the screen shown stands, for its damage: its top, which
+    /// screen it is, and its rows.
+    pub(crate) fn place(&self) -> Place {
+        Place {
+            top: self.screen().insert_delta,
+            screen: self.active,
+            height: u16::try_from(self.row_count).unwrap_or(u16::MAX),
+        }
+    }
+
     /// Notes that the rows from `first` to `last` changed (VTE's
     /// `invalidate_rows`).
     pub(crate) fn invalidate_rows(&mut self, first: i64, last: i64) {
-        self.damage.add(first, last);
+        let place = self.place();
+        self.damage.add(place, first, last);
     }
 
     /// Notes that the rows from `first` to `last` changed, with the rows of
@@ -333,12 +323,14 @@ impl State {
         {
             last += 1;
         }
-        self.damage.add(first, last);
+        let place = self.place();
+        self.damage.add(place, first, last);
     }
 
     /// Notes that every row changed (VTE's `invalidate_all`).
     pub(crate) fn invalidate_all(&mut self) {
-        self.damage.all = true;
+        let place = self.place();
+        self.damage.add_all(place);
     }
 
     /// The row `row` of the screen shown, if writable (VTE's
@@ -597,6 +589,10 @@ impl State {
     /// Scrolls the text of `region` up by `amount` rows; rows that leave
     /// a region at the screen's top, left and right go to the history
     /// (VTE's `scroll_text_up`). The cursor stays where it is on the screen.
+    ///
+    /// Where the rows go to the history, the screen's top moves down and
+    /// the damage follows it as a scroll, the rows that came in noted new
+    /// (`crate::shown`); VTE draws everything again there.
     pub(crate) fn scroll_text_up(&mut self, region: ScrollingRegion, amount: i64, fill: bool) {
         let insert_delta = self.screen().insert_delta;
         let top = insert_delta + region.top();
@@ -611,7 +607,6 @@ impl State {
             for _ in 0..amount {
                 self.ring_append(fill);
             }
-            self.invalidate_all();
         } else if region.top() == 0 && left == 0 && right == self.column_count - 1 {
             self.set_hard_wrapped(bottom);
             let screen = self.screen_mut();
@@ -620,9 +615,9 @@ impl State {
             for insert_at in bottom + 1..=bottom + amount {
                 self.ring_insert(insert_at, fill);
             }
+            // The rows below the margin stay where they were: drawn again.
             let last = self.screen().insert_delta + self.row_count - 1;
             self.invalidate_rows(bottom + 1, last);
-            self.invalidate_all();
         } else if left == 0 && right == self.column_count - 1 {
             self.set_hard_wrapped(top - 1);
             self.set_hard_wrapped(bottom);
@@ -850,6 +845,11 @@ impl State {
         screen.cursor.col = saved.cursor.col;
         screen.cursor.row = screen.insert_delta + saved.cursor.row.clamp(0, row_count - 1);
         screen.cursor_advanced_by_graphic_character = saved.cursor_advanced_by_graphic_character;
+        // atomos: the screen's reverse video restored is every row drawn
+        // anew, as when DECSCNM sets it; VTE redraws nothing here.
+        if self.modes_private.get(PrivateMode::DecReverseImage) != saved.reverse_mode {
+            self.invalidate_all();
+        }
         self.modes_private
             .set(PrivateMode::DecReverseImage, saved.reverse_mode);
         self.modes_private
@@ -928,23 +928,3 @@ const LINE_DRAWING: [char; 32] = [
     '\u{23ba}', '\u{23bb}', '\u{2500}', '\u{23bc}', '\u{23bd}', '\u{251c}', '\u{2524}', '\u{2534}',
     '\u{252c}', '\u{2502}', '\u{2264}', '\u{2265}', '\u{3c0}', '\u{2260}', '\u{a3}', '\u{b7}',
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::Damage;
-
-    /// Verifies: REQ-TERMINAL-4. Technique: boundary. Oracle: VTE 0.80.1's
-    /// vte.cc (`invalidate_rows` ignores an empty range): the rows of
-    /// damage grow to hold each range added, and an empty one adds none.
-    #[test]
-    fn damage_holds_every_range_added() {
-        let mut damage = Damage::default();
-        damage.add(5, 4);
-        assert_eq!(damage.rows, None);
-        damage.add(3, 6);
-        damage.add(1, 2);
-        damage.add(9, 8);
-        assert_eq!(damage.rows, Some((1, 6)));
-        assert!(!damage.all);
-    }
-}
