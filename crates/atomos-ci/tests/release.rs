@@ -875,6 +875,89 @@ fn a_signature_by_a_key_that_is_not_the_project_s_is_refused_by_the_lane() {
     );
 }
 
+/// The tests' repository of [`repository`], its release set carrying
+/// beside the command line `standin`, a program under GPL-2.0-only, in a
+/// second commit: its root, and that commit.
+fn with_a_program_under_the_gpl_2(directory: &Path) -> (PathBuf, String) {
+    let (root, _) = repository(directory, Some(ROOTED));
+    let manifest = |name: &str, program: &str, licence: &str| {
+        format!(
+            "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"{licence}\"\n\n[[bin]]\nname = \"{program}\"\npath = \"src/main.rs\"\n"
+        )
+    };
+    for (path, text) in [
+        (
+            "crates/atomos-cli/Cargo.toml",
+            manifest("atomos-cli", "atomos", "Apache-2.0"),
+        ),
+        ("crates/atomos-cli/src/main.rs", "fn main() {}\n".to_owned()),
+        (
+            "crates/atomos-standin/Cargo.toml",
+            manifest("atomos-standin", "standin", "GPL-2.0-only"),
+        ),
+        (
+            "crates/atomos-standin/src/main.rs",
+            "fn main() {}\n".to_owned(),
+        ),
+        (
+            "crates/atomos-programs/programs.tsv",
+            "standin\tatomos-standin\tusr/bin\trelease\tbeside\n".to_owned(),
+        ),
+    ] {
+        let path = root.join(path);
+        fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        fs::write(path, text).expect("written");
+    }
+    succeeded("git", &["add", "--all"], &root);
+    succeeded(
+        "git",
+        &["commit", "--quiet", "--message", "the Shell"],
+        &root,
+    );
+    let commit = succeeded("git", &["rev-parse", "HEAD"], &root);
+    (root, commit)
+}
+
+/// Verifies: the GPL, version 2, section 3 -- the signing lane signs no
+/// release whose set carries a program under GPL-2.0-only and whose list
+/// names no source of it beside it (brief item 2). Technique: the lane's
+/// request of a release build listing the package alone, then the same
+/// build listing the source too. Oracle: specification -- the refusal's
+/// words; with the source listed, the request goes on to the signer.
+#[test]
+fn a_lane_refuses_a_release_of_a_gpl_2_program_whose_list_holds_no_source() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (root, commit) = with_a_program_under_the_gpl_2(directory.path());
+    let (_, keys) = key(directory.path(), "release");
+    let exchange = directory.path().join("exchange");
+    let source = atomos_ci::release::source::file_name("standin", VERSION);
+
+    let unsourced = directory.path().join("unsourced");
+    let build = release_build(&unsourced, &commit, &entries(&[(PACKAGE, A)]));
+    let outcome = requested(&root, &commit, &build, (None, &keys), &exchange);
+    let Outcome::Refused(Refusal::Unsourced(unsourced)) = &outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(
+        atomos_error::said(unsourced.as_ref()),
+        format!(
+            "the release carries standin, conveyed under GPL-2.0-only, and its SHA256SUMS lists no {source}, its complete corresponding source, beside it (the GPL, version 2, section 3): build the release with the commit's own `cargo xtask release build`, which writes the source and builds the program from it"
+        )
+    );
+    assert!(
+        !exchange.join(REQUEST).exists(),
+        "nothing handed to the signer"
+    );
+
+    let sourced = directory.path().join("sourced");
+    let build = release_build(&sourced, &commit, &entries(&[(PACKAGE, A), (&source, B)]));
+    let outcome = requested(&root, &commit, &build, (None, &keys), &exchange);
+    assert!(
+        matches!(outcome, Outcome::Refused(Refusal::Unanswered)),
+        "{outcome:?}"
+    );
+}
+
 #[test]
 fn a_lane_whose_signer_does_not_answer_is_refused_and_says_so() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");

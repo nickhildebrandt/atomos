@@ -24,7 +24,10 @@
 //! not attest the commit is said without asking the key; then, as the lane
 //! reads the repository, the statement's version and lock list held to the
 //! ones the commit makes ([`Release::sourced`]); then the
-//! publication's precondition ([`crate::release::held`]); then the request
+//! publication's precondition ([`crate::release::held`]); then the source
+//! of every program the release carries under the GPL, version 2, in its
+//! list ([`crate::release::source::listed`]), which its build proved to
+//! build the program; then the request
 //! handed to the seam through the exchange directory, and its answer
 //! checked: every file the one the lane writes itself from the same inputs,
 //! and each signature verified against the project's public half in the
@@ -179,6 +182,9 @@ pub enum Refusal {
     /// The commit is not signed yet.
     #[error(transparent)]
     Held(#[from] Held),
+    /// A program under the GPL, version 2, has not its source beside it.
+    #[error(transparent)]
+    Unsourced(Box<crate::release::source::Unsourced>),
     /// The request names no commit as Git does.
     #[error("the request names no commit")]
     NoCommit,
@@ -487,8 +493,10 @@ pub struct Asked<'a> {
 }
 
 /// The lane: `asked`'s build checked against the commit, held to the
-/// version and lock list the commit makes and to the precondition, handed
-/// to the seam, and its answer checked.
+/// version and lock list the commit makes, to the precondition and to the
+/// source of every program it carries under the GPL, version 2, in its list
+/// ([`crate::release::source::listed`]), handed to the seam, and its answer
+/// checked.
 ///
 /// # Errors
 ///
@@ -518,6 +526,11 @@ pub fn request(asked: &Asked<'_>) -> Result<Outcome, Error> {
     };
     if let Err(held) = held::signable(asked.root, &commit) {
         return Ok(Outcome::Held(held));
+    }
+    if let Err(unsourced) =
+        crate::release::source::listed(asked.root, &commit, &source.version, release.entries())
+    {
+        return Ok(Outcome::Refused(Refusal::Unsourced(Box::new(unsourced))));
     }
     // What the answer must hold, written here from the same inputs.
     let expected = checks::published(&release);
