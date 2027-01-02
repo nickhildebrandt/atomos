@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The corpus of atomos's own traffic generator for the pinned ET Open set
-//! (roadmap M5.255): `cargo xtask intrusion-rules traffic --into <dir>`
+//! (roadmap M5.255): `cargo xtask build traffic --into <dir>`
 //! reads every enabled rule of the vendored archive against Suricata 8's
 //! variables and ET's classes, has `atomos-traffic-synthesis` make each
 //! rule's flows and the evasions, and writes each capture, the manifest

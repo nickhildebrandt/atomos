@@ -4363,7 +4363,7 @@ inherited from the workspace, each by the crate it is:
   documentation and the RFCs, through an evaluator of the documentation's
   meaning of its own -- never from the engine it judges, whose crate it
   does not link. It is harness (§5d rule 3): `atomos-manual-build`'s task
-  `intrusion-rules traffic` and tests are its users, and no build ships
+  `build traffic` and tests are its users, and no build ships
   it.
 - `atomos-ruleset` depends on nothing of this project, and of the
   libraries on `thiserror` alone. It reads the text the kernel loads and
@@ -6130,7 +6130,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-task-grammar`, the tree of `cargo xtask` it reads its words by
   (M3.221) -- the tree alone, never the CI's driver -- and on
   `atomos-intrusion-rules` and `atomos-traffic-synthesis`, by which its
-  `intrusion-rules traffic` task reads the pinned ET Open set and writes
+  `build traffic` task reads the pinned ET Open set and writes
   the corpus of traffic with known answers for it (roadmap M5.255). It reads a
   style sheet -- the manual's theme, the site's sheet, what a sheet loads -- by
   its one module `stylesheet`, the crate's one reader of a style sheet.
@@ -7345,7 +7345,7 @@ rule.
    answers (roadmap M5.255), is harness too: the engine's tests take it
    only as a development dependency, and its other dependent is
    `atomos-manual-build`, the workspace's tasks, never shipped, whose
-   `intrusion-rules traffic` writes its corpus.
+   `build traffic` writes its corpus.
    `atomos-hardware-harness`, the hardware test harness, is harness too:
    a program no crate depends on and no image carries, copied by `cargo
    xtask machine verify` to a machine under test for one run (decision 0263).
