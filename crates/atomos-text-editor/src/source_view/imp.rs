@@ -224,6 +224,21 @@ impl TextViewImpl for SourceView {
         self.parent_move_cursor(step, count, extend_selection);
         self.obj().reveal_padding();
     }
+
+    // A wrapped text's selection is copied as it was read, without the
+    // breaks it is shown with; cut copies it alone, as no edit goes into
+    // the text (the desktop's rule R12.7).
+    fn copy_clipboard(&self) {
+        if !self.obj().copied_as_read() {
+            self.parent_copy_clipboard();
+        }
+    }
+
+    fn cut_clipboard(&self) {
+        if !self.obj().copied_as_read() {
+            self.parent_cut_clipboard();
+        }
+    }
 }
 
 impl ViewImpl for SourceView {}

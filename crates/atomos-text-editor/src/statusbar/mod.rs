@@ -15,7 +15,6 @@ mod imp;
 
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use sourceview5::prelude::*;
 
 use crate::document::Document;
 use crate::messages::{POSITION, filled};
@@ -105,9 +104,7 @@ impl Statusbar {
         imp.selection_count.set_label(
             &selection_size(&document).map_or_else(String::new, |size| size.to_string()),
         );
-        let insert = document.iter_at_mark(&document.get_insert());
-        let line = u32::try_from(insert.line()).unwrap_or(0).saturating_add(1);
-        let column = page.view().visual_column(&insert).saturating_add(1);
+        let (line, column) = page.position_of(&document.iter_at_mark(&document.get_insert()));
         imp.position
             .set_label(&filled(POSITION, &[&line.to_string(), &column.to_string()]));
     }
@@ -115,13 +112,16 @@ impl Statusbar {
 
 /// How much is selected, as upstream counts it: the lines the selection
 /// spans past its first, or the characters of a selection within one line;
-/// `None` where that is nothing.
-fn selection_size(document: &Document) -> Option<i32> {
+/// `None` where that is nothing. Both are counted in the text as it was
+/// read, the breaks of a text shown wrapped left out (the desktop's rule
+/// R12.7, [`Document::read_place`]).
+fn selection_size(document: &Document) -> Option<u64> {
     let (start, end) = document.selection_bounds()?;
-    let size = if start.line() == end.line() {
-        end.line_offset() - start.line_offset()
+    let (start, end) = (document.read_place(&start), document.read_place(&end));
+    let size = if start.line == end.line {
+        end.column.saturating_sub(start.column)
     } else {
-        end.line() - start.line()
+        end.line.saturating_sub(start.line)
     };
     (size != 0).then_some(size)
 }

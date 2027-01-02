@@ -66,6 +66,8 @@ mod pages;
 mod panels;
 #[path = "window/print_preview.rs"]
 mod print_preview;
+#[path = "window/read_bound.rs"]
+mod read_bound;
 #[path = "window/restoring.rs"]
 mod restoring;
 #[path = "window/shell.rs"]
@@ -123,6 +125,7 @@ fn main() -> ExitCode {
     tests.extend(panels::panel_tests());
     tests.extend(pages::page_tests());
     tests.extend(print_preview::print_preview_tests());
+    tests.extend(read_bound::read_bound_tests());
     tests.extend(restoring::restoring_tests());
     tests.extend(shell::shell_tests());
     tests.extend(views::view_tests());

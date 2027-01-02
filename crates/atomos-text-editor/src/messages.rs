@@ -214,6 +214,14 @@ pub const LARGE_DOCUMENT: Message = Message::new("Highlighting is off for this l
 /// (new in the port).
 pub const LONG_LINES: Message =
     Message::new("Highlighting is off for this document\u{2019}s very long lines");
+/// The banner of a document whose lines are wrapped, for a line longer than
+/// the longest a line is shown with, read-only and not highlighted (new in
+/// the port, the desktop's rule R12.7): `%s` the longest line's characters,
+/// then the most a line is shown with, counted by the first.
+pub const WRAPPED_LINES: Message = Message::counted(
+    "Read-only and not highlighted: the longest line has %s character, more than the %s a line is shown with, so the lines are wrapped",
+    "Read-only and not highlighted: the longest line has %s characters, more than the %s a line is shown with, so the lines are wrapped",
+);
 /// The button of the large-file mode's banner that highlights the document
 /// anyway (new in the port).
 pub const HIGHLIGHT_ANYWAY: Label = Label::new("Highlight Anyway");
@@ -221,6 +229,12 @@ pub const HIGHLIGHT_ANYWAY: Label = Label::new("Highlight Anyway");
 /// upstream read any file whole), `%s` its size and then the largest.
 pub const FILE_TOO_LARGE: Message =
     Message::new("The file is %s, larger than the %s the Text Editor opens");
+/// A read stopped once it had read more text than the largest, whatever
+/// it read -- a file, standard input, a place whose size is not told (new
+/// in the port, the desktop's rule R12.7): `%s` what was read, then the
+/// largest.
+pub const READ_TOO_LARGE: Message =
+    Message::new("The read was stopped after %s, more than the %s the Text Editor opens");
 /// The submenu of the actions apps offer on the file shown past the main
 /// menu's first few (new in the port, decision 0329).
 pub const MORE_ACTIONS: Message = Message::new("_More Actions");
@@ -643,8 +657,10 @@ pub fn all() -> Vec<Message> {
         FOLDER_NOT_SHOWN,
         LARGE_DOCUMENT,
         LONG_LINES,
+        WRAPPED_LINES,
         HIGHLIGHT_ANYWAY.message(),
         FILE_TOO_LARGE,
+        READ_TOO_LARGE,
         MORE_ACTIONS,
         COULD_NOT_RUN,
     ];
@@ -779,6 +795,12 @@ pub fn note(message: Message) -> Option<&'static str> {
         ),
         FILE_TOO_LARGE => Some(
             "translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both in decimal units with a no-break space before the unit, the file's size rounded up, such as \u{201c}401\u{a0}MB\u{201d}",
+        ),
+        READ_TOO_LARGE => Some(
+            "translators: the first %s is replaced with how much text was read when the read was stopped, the second %s with the largest size opened, both in decimal units with a no-break space before the unit, what was read rounded up, such as \u{201c}401\u{a0}MB\u{201d}",
+        ),
+        WRAPPED_LINES => Some(
+            "translators: a banner over a document shown with its lines wrapped; the first %s is replaced with how many characters its longest line has, the second %s with the most characters a line is shown with, both numbers grouped as the language groups them, such as \u{201c}1,048,576\u{201d} and \u{201c}10,000\u{201d}; the plural form follows the first",
         ),
         _ => crate::print::note(message)
             .or_else(|| crate::search_bar::note(message))

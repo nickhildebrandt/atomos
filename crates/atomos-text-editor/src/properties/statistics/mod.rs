@@ -138,8 +138,7 @@ impl Statistics {
             return;
         }
         imp.stale.set(false);
-        let (start, end) = document.bounds();
-        let text = document.text(&start, &end, true).to_string();
+        let text = document.text_as_read();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = statistics)]
             self,
