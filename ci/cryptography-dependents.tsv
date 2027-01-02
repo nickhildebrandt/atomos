@@ -46,7 +46,6 @@ file	crates/atomos-aosh/src/builtins/math.rs	test	test	the cases of a property t
 file	crates/atomos-aosh/src/builtins/path.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
 file	crates/atomos-aosh/src/builtins/string/escape.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
 file	crates/atomos-aosh/src/builtins/test.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
-file	crates/atomos-aosh/src/tests/prelude.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
 file	crates/atomos-aosh/src/ast/mod.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
 file	crates/atomos-aosh/src/parse_util/indent.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
 file	crates/atomos-aosh/src/tokenizer.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
