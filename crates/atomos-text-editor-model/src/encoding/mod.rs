@@ -428,6 +428,62 @@ pub fn nul_escaped(text: &str) -> Option<String> {
     text.contains('\0').then(|| text.replace('\0', "\\00"))
 }
 
+/// The bytes [`escaped`] writes of `bytes`, counted before any is written
+/// and no further than `most`: `Err` with the count that first passed it
+/// -- a byte that is no UTF-8 and a NUL are written in three --, so that a
+/// text past a bound is refused before it is built (the desktop's rule
+/// R12.7).
+///
+/// # Errors
+///
+/// The count that first passed `most`.
+pub fn escaped_length(bytes: &[u8], most: u64) -> Result<u64, u64> {
+    let widths = bytes.utf8_chunks().flat_map(|chunk| {
+        let valid = chunk
+            .valid()
+            .bytes()
+            .map(|byte| if byte == 0 { 3 } else { 1 });
+        valid.chain(chunk.invalid().iter().map(|_| 3))
+    });
+    counted(widths, most)
+}
+
+/// The bytes [`nul_escaped`] writes of `text`, or `text` holds where it
+/// holds no NUL, counted as [`escaped_length`] counts.
+///
+/// # Errors
+///
+/// The count that first passed `most`.
+pub fn nul_escaped_length(text: &str, most: u64) -> Result<u64, u64> {
+    counted(text.bytes().map(|byte| if byte == 0 { 3 } else { 1 }), most)
+}
+
+/// The bytes [`latin1`] writes of `bytes`, counted as [`escaped_length`]
+/// counts: a byte past ASCII is a character of two.
+///
+/// # Errors
+///
+/// The count that first passed `most`.
+pub fn latin1_length(bytes: &[u8], most: u64) -> Result<u64, u64> {
+    counted(
+        bytes.iter().map(|byte| if byte.is_ascii() { 1 } else { 2 }),
+        most,
+    )
+}
+
+/// The sum of `widths`, added one by one no further than `most`: `Err`
+/// with the sum that first passed it.
+fn counted(widths: impl Iterator<Item = u64>, most: u64) -> Result<u64, u64> {
+    let mut sum = 0_u64;
+    for width in widths {
+        sum = sum.saturating_add(width);
+        if sum > most {
+            return Err(sum);
+        }
+    }
+    Ok(sum)
+}
+
 /// `bytes` read in ISO 8859-1, each byte the character of its value, as
 /// iconv reads them: no byte is refused.
 #[must_use]

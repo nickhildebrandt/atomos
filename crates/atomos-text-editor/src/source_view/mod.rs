@@ -231,6 +231,23 @@ impl SourceView {
         self.queue_draw();
     }
 
+    /// Copies the selection to the clipboard as it was read where the text
+    /// is a wrapped document's ([`crate::document::Document::is_wrapped`]),
+    /// the breaks it is shown with left out (the desktop's rule R12.7);
+    /// whether it did.
+    pub(crate) fn copied_as_read(&self) -> bool {
+        let selected = self
+            .buffer()
+            .downcast::<crate::document::Document>()
+            .ok()
+            .and_then(|document| document.selected_as_read());
+        let Some(selected) = selected else {
+            return false;
+        };
+        self.clipboard().set_text(&selected);
+        true
+    }
+
     /// Deletes the cursor's lines, puts them on the primary selection, and
     /// puts the cursor on the next line's first character that is not a
     /// space (`buffer.delete-line`, `Ctrl+D`).
