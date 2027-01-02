@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use atomos_config::expectations::{Argv, Check};
 use indoc::indoc;
 
-use super::common::claims::{claims, claims_on, held_under_its_ceiling};
+use super::common::claims::{claims, claims_on};
 
 #[test]
 fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardware() {
