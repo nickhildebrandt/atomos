@@ -26,8 +26,8 @@ use atomos_vault::CREDENTIAL_TABLES;
 
 use super::{
     DEVICE_VAULT, EARLY_POOL, ENDED_UNIT, GIVEN, Issue, KEEPING, KEPT, Keyring, NOT_KEPT, Named,
-    REASON_WIDTH, UNLOCK, barrier, early_unit, ended, holding_a_key, keyring, named_by_the_tables,
-    reason, serial_watch, services,
+    REASON_WIDTH, UNLOCK, barrier, early_unit, end_said, holding_a_key, keyring,
+    named_by_the_tables, reason, serial_watch, services,
 };
 
 /// Where the unit module writes a unit.
@@ -510,7 +510,7 @@ fn the_units_named_are_the_keyring_s_own_reading_of_its_tables() {
     assert_eq!(named.keeping, owned(table.units_taking()));
     assert_eq!(named.given.len(), 4, "{named:?}");
     let mut image = Rootfs::new();
-    crate::systemd::install(&mut image, super::ID, &ended(&named))
+    crate::systemd::install(&mut image, super::ID, &end_said(&named))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let written = unit(&image, ENDED_UNIT);
     let start = set(&written, "ExecStart");
@@ -526,7 +526,7 @@ fn the_units_named_are_the_keyring_s_own_reading_of_its_tables() {
     // No table, no unit named: the program's words alone.
     assert_eq!(named_by_the_tables([]), Named::default());
     let mut image = Rootfs::new();
-    crate::systemd::install(&mut image, super::ID, &ended(&Named::default()))
+    crate::systemd::install(&mut image, super::ID, &end_said(&Named::default()))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(
         set(&unit(&image, ENDED_UNIT), "ExecStart")
@@ -550,8 +550,12 @@ fn the_units_named_are_the_keyring_s_own_reading_of_its_tables() {
 #[test]
 fn the_keyring_s_end_is_said_by_a_user_of_the_moment_with_nothing_of_the_vault() {
     let mut image = Rootfs::new();
-    crate::systemd::install(&mut image, super::ID, &ended(&named_by_the_tables(TABLES)))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    crate::systemd::install(
+        &mut image,
+        super::ID,
+        &end_said(&named_by_the_tables(TABLES)),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let ended = unit(&image, ENDED_UNIT);
     for line in [
         "Type=oneshot",

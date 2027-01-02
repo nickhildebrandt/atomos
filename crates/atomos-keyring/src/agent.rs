@@ -546,7 +546,7 @@ mod tests {
     /// The places of a test's agent unit, in its own directory, and the
     /// socket systemd is told at.
     struct Unit {
-        _directory: tempfile::TempDir,
+        _directory: atomos_testkit::shallow::Directory,
         give: PathBuf,
         agent: PathBuf,
         public: PathBuf,
@@ -1225,7 +1225,7 @@ mod tests {
         assert!(asked.is_ok(), "{asked:?}");
         assert_eq!(
             journal.said(),
-            [CONNECTION_NOT_ACCEPTED.name, ACCEPTING_AGAIN.name]
+            [CONNECTION_NOT_ACCEPTED.id, ACCEPTING_AGAIN.id]
         );
         let shut = UnixListener::bind(directory.path().join("shut")).expect("bound");
         shut.set_nonblocking(true).expect("not waiting");
@@ -1238,7 +1238,7 @@ mod tests {
             asked.map_err(|error| error.kind()).err(),
             Some(std::io::ErrorKind::BrokenPipe)
         );
-        assert_eq!(journal.said(), [SOCKET_SHUT.name]);
+        assert_eq!(journal.said(), [SOCKET_SHUT.id]);
     }
 
     /// An event of a boot of the agent's unit, as the property drives it.

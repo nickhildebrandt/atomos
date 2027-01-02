@@ -91,7 +91,10 @@ impl Job {
             | Work::Candidate
             | Work::Mutation
             | Work::Fuzz
-            | Work::Sanitizer(_) => Building::Unseparated,
+            | Work::Sanitizer(_)
+            // The release set's repetition builds and compares in one step
+            // of its own, and asks each program its revision.
+            | Work::Repeated => Building::Unseparated,
         }
     }
 
