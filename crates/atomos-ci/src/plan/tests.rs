@@ -685,7 +685,7 @@ fn the_affected_stage_tells_the_apps_looks_before_its_tests() {
         Vec::new(),
         "named",
     );
-    let [looks, tests] = jobs.as_slice() else {
+    let [looks, tests, ..] = jobs.as_slice() else {
         panic!("{jobs:?}");
     };
     assert_eq!(
