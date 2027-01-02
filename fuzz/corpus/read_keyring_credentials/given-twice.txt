@@ -1,0 +1,2 @@
+give	atomos-feeds.service	feeds_key	feeds-key
+give	atomos-feeds.service	feeds_key	other-key

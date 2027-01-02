@@ -6,35 +6,36 @@
 //! cut and its own pool imported again without force (M19.51); a dataset
 //! its pool lost said and held, never made again (M19.68); a pool another
 //! host left imported refused (M19.52); a reboot asked while the pool is
-//! created (M19.58); a pool whose GUID cannot be kept let go, and kept at
-//! the next start (M0.358); a mirror started without a member, imported
-//! degraded and healed once it is back (Q-296); a RAIDZ2 short of a disk,
-//! absent two, absent all and back (M0.358); the journal kept on the pool
-//! across a restart of journald (Q-136); and a router's kept places, its
-//! leases and its threat zones, through a reboot; and each kind of call the
-//! backup's programs make of `zfs` answered by its OpenZFS as recorded
-//! (Q-454). And a disk of a pool imported said in use by the refusal of a
-//! serial no disk has (M8.64). And block cloning off, blocks cloned before
-//! still read and freed (Q-510, as amended on 2026-12-24). And the server's
-//! attack round, on a start of its own (decision 0152), and its base kept
-//! serving beside a run its own condition skips as an attack begins
-//! (realuse-r11-9). And its power cut at a write of its dataset said
-//! synced, which it keeps, and at a file of its ESP put back, which it
-//! keeps only synced under its name (Q-335). And, measured on demand,
-//! OpenZFS's open defects met by the loads that reproduce them (measurement
-//! 0250), what a copy costs with cloning off (0348), and how long an app's
-//! draft takes to be kept beside a large copy (0494). And a pool's root
-//! properties and headroom held, a person's own mount without set-user-ID
-//! programs or devices, a full pool given room by the command its warning
-//! names (roadmap M19.20); and, measured on demand, what each `failmode`,
-//! normalised names and `/dev/zfs` do (0529). And attack-r35's act on the
-//! kept machine: a grant to everybody planted on its datasets, refused at
-//! ZFS's device, which is root's alone (M19.76). And a cluster's founding
-//! made once: a member whose etcd's data, on its pool, are lost founds
-//! nothing on empty data (M19.73).
-//! And the keyring's end said, the SSH host key agent's restarts served
-//! from systemd's store without it (the coordinator's ruling on speed-r15
-//! D-1 (a), 2026-12-31).
+//! created (M19.58); a pool whose GUID cannot be kept let go, and kept at the
+//! next start (M0.358); a mirror started without a member, imported degraded
+//! and healed once it is back (Q-296); a RAIDZ2 short of a disk, absent two,
+//! absent all and back (M0.358); the journal kept on the pool across a restart
+//! of journald (Q-136); and a router's kept places, its leases and its threat
+//! zones, through a reboot; and each kind of call the backup's programs make of
+//! `zfs` answered by its OpenZFS as recorded (Q-454). And a disk of a pool
+//! imported said in use by the refusal of a serial no disk has (M8.64). And
+//! block cloning off, blocks cloned before still read and freed (Q-510, as
+//! amended on 2026-12-24). And the server's attack round, on a start of its own
+//! (decision 0152), and its base kept serving beside a run its own condition
+//! skips as an attack begins (realuse-r11-9). And its power cut at a write of
+//! its dataset said synced, which it keeps, and at a file of its ESP put back,
+//! which it keeps only synced under its name (Q-335). And, measured and taken
+//! again in stage 3's measurements stage, OpenZFS's open defects met by the
+//! loads that reproduce them (measurement 0250), what a copy costs with cloning
+//! off (0348), and how long an app's draft takes to be kept beside a large copy
+//! (0494). And a pool's root properties and headroom held, a person's own mount
+//! without set-user-ID programs or devices, a full pool given room by the
+//! command its warning names (roadmap M19.20); and, measured and taken again
+//! there too, what a pool of data whose every write fails does to its machine,
+//! what each `failmode`, normalised names and `/dev/zfs` do, and what a
+//! `/dev/zfs` of root's alone breaks (0529), and the memory bomb's stall of the
+//! base at the flagship's shape (0544). And attack-r35's act on the kept
+//! machine: a grant to everybody planted on its datasets, refused at ZFS's
+//! device, which is root's alone (M19.76). And a cluster's founding made once:
+//! a member whose etcd's data, on its pool, are lost founds nothing on empty
+//! data (M19.73). And the keyring's end said, the SSH host key agent's restarts
+//! served from systemd's store without it (the coordinator's ruling on
+//! speed-r15 D-1 (a), 2026-12-31).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
@@ -705,7 +706,7 @@ fn a_disk_of_a_pool_that_fails_its_writes_never_takes_its_machine_down() {
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when what a pool of data whose every write fails does to its machine is asked again (measurement 0529)"]
+#[ignore = "a measurement: run it with --ignored when what a pool of data whose every write fails does to its machine is asked again; stage 3's measurements stage runs it (measurement 0529)"]
 fn what_a_pool_of_data_whose_writes_fail_does_to_its_machine_is_measured() {
     // Measurement 0529, the coordinator's ruling 1 of 2026-12-29: a pool
     // of data on a disk of its own, every write to it failed from outside
@@ -717,7 +718,7 @@ fn what_a_pool_of_data_whose_writes_fail_does_to_its_machine_is_measured() {
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when who needs /dev/zfs open to anybody but root is asked again (measurement 0529)"]
+#[ignore = "a measurement: run it with --ignored when who needs /dev/zfs open to anybody but root is asked again; stage 3's measurements stage runs it (measurement 0529)"]
 fn what_a_narrower_dev_zfs_breaks_is_measured_on_a_machine_with_a_pool() {
     // Measurement 0529, archreview-r35, and again for roadmap M19.76: the
     // pooled machine with /dev/zfs root's alone by its own rule (0660 by a
@@ -728,7 +729,7 @@ fn what_a_narrower_dev_zfs_breaks_is_measured_on_a_machine_with_a_pool() {
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when a pool role's failmode, normalised names or what /dev/zfs gives a process without privileges are asked again (measurement 0529)"]
+#[ignore = "a measurement: run it with --ignored when a pool role's failmode, normalised names or what /dev/zfs gives a process without privileges are asked again; stage 3's measurements stage runs it (measurement 0529)"]
 fn what_each_failmode_normalised_names_and_dev_zfs_do_is_measured_on_a_machine_with_a_pool() {
     // Measurement 0529: failmode wait and continue with a pool's one
     // member gone under a writer, and the machine's own pool under failed
@@ -749,7 +750,7 @@ fn what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when how an app's draft is made durable changes, or its time beside a large copy is asked again (measurement 0494)"]
+#[ignore = "a measurement: run it with --ignored when how an app's draft is made durable changes, or its time beside a large copy is asked again; stage 3's measurements stage runs it (measurement 0494)"]
 fn a_draft_s_write_beside_a_large_copy_is_measured_on_a_machine_with_a_pool() {
     // Measurement 0494: forty versions of a draft written into a store on
     // the pool, quiet and while a file of 384 MiB is copied again and
@@ -829,7 +830,7 @@ fn every_other_attack_s_claim_holds_asked_again_after_its_mend_four_times_in_one
 }
 
 #[test]
-#[ignore = "a measurement: run it with --ignored when exhaustion:memory_bomb's stall of the base, the layers' bounds or the kernel's reclaim are in question, ATOMOS_ASKED_AGAIN_HOST_LOAD, ATOMOS_ASKED_AGAIN_WORKLOAD and ATOMOS_ASKED_AGAIN_WARM naming the host's load, the workload's bounds and a warm cache it is asked under (measurement 0544)"]
+#[ignore = "a measurement: run it with --ignored when exhaustion:memory_bomb's stall of the base, the layers' bounds or the kernel's reclaim are in question, ATOMOS_ASKED_AGAIN_HOST_LOAD, ATOMOS_ASKED_AGAIN_WORKLOAD and ATOMOS_ASKED_AGAIN_WARM naming the host's load, the workload's bounds and a warm cache it is asked under; stage 3's measurements stage runs it with none of them set (measurement 0544)"]
 fn the_memory_bomb_s_claim_asked_again_at_the_flagship_s_shape_sixteen_times_in_one_boot() {
     // Decision 0152's breaking round, as measurement 0456 asks it, at the
     // shape the office's gateway is tested at, one processor and 1.25 GiB:

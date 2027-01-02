@@ -1,0 +1,1 @@
+issue	atomos-time-serve.service	nts.pem	nts.key	ca_issuing_gw01	gw01..office.example.com

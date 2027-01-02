@@ -1235,7 +1235,9 @@ serde = { version = "1.0.228", features = ["derive"] }
 # (`read_secret_table`, decision 0032), the keyring's configuration
 # (`read_keyring_configuration`, Q-266), the atomos Network Manager's
 # request for a network's secret (`read_network_secret_request`, roadmap
-# M21.25), and the SSH host key agent's record (`read_host_key_record`).
+# M21.25), the SSH host key agent's record (`read_host_key_record`), and
+# its table of which unit is given and keeps which entry
+# (`read_keyring_credentials`, Q-115, Q-128).
 atomos-keyring = { path = "../crates/atomos-keyring" }
 # The S3 protocol as atomos serves it (decision 0348): SigV4's parts and a
 # whole request's verification (`read_s3_signature`, `verify_s3_request`),
@@ -4520,3 +4522,7 @@ path = "targets/plain_serial_console.rs"
 [[bin]]
 name = "read_observed_reach"
 path = "targets/read_observed_reach.rs"
+
+[[bin]]
+name = "read_keyring_credentials"
+path = "targets/read_keyring_credentials.rs"
