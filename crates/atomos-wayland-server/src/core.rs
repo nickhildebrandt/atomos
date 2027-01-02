@@ -7,7 +7,13 @@
 //! itself, rather than a handler: `wl_display`, `wl_registry` and the
 //! `wl_callback` of `wl_display.sync`. Their names are the protocol's, and
 //! the protocol's crate's generated tables of the same names are the same
-//! interfaces to every comparison (`same_interface` compares names).
+//! interfaces to every comparison (`same_interface` compares names). They
+//! are written here, not generated: the protocols' crate, where generated
+//! code alone stands, depends on this one. So each is held to the pinned
+//! XML by that crate's test of its tables, message by message, as its
+//! generated tables are (`tests/tables.rs`), and the codes of
+//! `wl_display.error` to the XML's entries the same way; each opcode here
+//! is held to the name of its message in the table (the tests below).
 
 use wayland_backend::protocol::{
     ANONYMOUS_INTERFACE, AllowNull, ArgumentType, Interface, MessageDesc,
@@ -21,6 +27,15 @@ pub(crate) const INVALID_METHOD: u32 = 1;
 pub(crate) const NO_MEMORY: u32 = 2;
 /// `wl_display`'s `error` code: the server failed in itself.
 pub(crate) const IMPLEMENTATION: u32 = 3;
+
+/// The codes of `wl_display.error` the server posts, each beside the name
+/// of its entry in `wayland.xml`: every code the server ends a client with.
+pub const DISPLAY_ERRORS: [(&str, u32); 4] = [
+    ("invalid_object", INVALID_OBJECT),
+    ("invalid_method", INVALID_METHOD),
+    ("no_memory", NO_MEMORY),
+    ("implementation", IMPLEMENTATION),
+];
 
 /// The id of every client's `wl_display`.
 pub(crate) const DISPLAY_ID: u32 = 1;
@@ -145,3 +160,59 @@ pub static WL_CALLBACK_INTERFACE: Interface = Interface {
     }],
     c_ptr: None,
 };
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CALLBACK_DONE, DISPLAY_DELETE_ID, DISPLAY_ERROR, DISPLAY_GET_REGISTRY, DISPLAY_ID,
+        DISPLAY_SYNC, MessageDesc, REGISTRY_GLOBAL, REGISTRY_GLOBAL_REMOVE, WL_CALLBACK_INTERFACE,
+        WL_DISPLAY_INTERFACE, WL_REGISTRY_INTERFACE,
+    };
+
+    /// The name of the message `opcode` is of in `messages`, or none.
+    fn named(messages: &[MessageDesc], opcode: u16) -> Option<&'static str> {
+        messages
+            .get(usize::from(opcode))
+            .map(|message| message.name)
+    }
+
+    /// Verifies: M0.830. Technique: exhaustive -- every opcode the server
+    /// answers or reads by. Oracle: the held tables: each opcode is the
+    /// place of its message, by name, in its interface's table, which
+    /// `tests/tables.rs` of the protocols' crate holds to `wayland.xml`.
+    #[test]
+    fn every_opcode_is_the_place_of_its_message_in_the_held_table() {
+        let events = [
+            (&WL_DISPLAY_INTERFACE, DISPLAY_ERROR, "error"),
+            (&WL_DISPLAY_INTERFACE, DISPLAY_DELETE_ID, "delete_id"),
+            (&WL_REGISTRY_INTERFACE, REGISTRY_GLOBAL, "global"),
+            (
+                &WL_REGISTRY_INTERFACE,
+                REGISTRY_GLOBAL_REMOVE,
+                "global_remove",
+            ),
+            (&WL_CALLBACK_INTERFACE, CALLBACK_DONE, "done"),
+        ];
+        for (interface, opcode, name) in events {
+            assert_eq!(
+                named(interface.events, opcode),
+                Some(name),
+                "{}",
+                interface.name
+            );
+        }
+        let requests = [
+            (&WL_DISPLAY_INTERFACE, DISPLAY_SYNC, "sync"),
+            (&WL_DISPLAY_INTERFACE, DISPLAY_GET_REGISTRY, "get_registry"),
+        ];
+        for (interface, opcode, name) in requests {
+            assert_eq!(
+                named(interface.requests, opcode),
+                Some(name),
+                "{}",
+                interface.name
+            );
+        }
+        assert_eq!(DISPLAY_ID, 1, "the display is the client's first object");
+    }
+}

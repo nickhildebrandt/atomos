@@ -929,7 +929,8 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # compositor reads it (`check_shm_buffer`); the DMA-BUF buffer a client asks
 # for, as the protocol checks it (`check_dmabuf_params`); and each protocol
 # driven from a client's side against the crate's reference compositor
-# (`drive_*`, the `harness` feature).
+# (`drive_*`, the `harness` feature), whose clients are read raw, quotas
+# and all (`receive_wayland_stream`).
 atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
 # The machine's keyboard layout, its input devices' keys, the theme's
 # pointer image and the firmware's logo, as the compositor reads them
@@ -963,7 +964,8 @@ syn = { version = "3.0.6", default-features = false, features = ["full", "parsin
 atomos-wayland-protocols = { path = "../crates/atomos-wayland-protocols", default-features = false, features = ["server"] }
 # The server's side of the wire: the display `drive_compositor` serves its
 # client on, and what a client sends read by it (`read_wire_message`,
-# roadmap M22.5).
+# roadmap M22.5), and the display `receive_wayland_stream` serves the
+# reference compositor on.
 atomos-wayland-server = { path = "../crates/atomos-wayland-server" }
 # A document's modelines and EditorConfig files, and the Text Editor's
 # A document's modelines and EditorConfig files, a folder's `.gitignore`
@@ -3983,6 +3985,10 @@ path = "targets/accept_tls.rs"
 [[bin]]
 name = "receive_dbus_stream"
 path = "targets/receive_dbus_stream.rs"
+
+[[bin]]
+name = "receive_wayland_stream"
+path = "targets/receive_wayland_stream.rs"
 
 [[bin]]
 name = "frame_stream_response"
