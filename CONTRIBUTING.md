@@ -4340,7 +4340,10 @@ inherited from the workspace, each by the crate it is:
   seeded stream every number of a flow is drawn from and which makes a
   TLS server's certificate from a seed, on `atomos-intrusion-rules`,
   whose one typed form each rule's flows are made from (decision 0402),
-  and on `atomos-tsv`, which writes the corpus's manifest. It is pure:
+  on `atomos-tsv`, which writes the corpus's manifest, and on
+  `atomos-uri`, the one percent-encoding, whose lax reader reads a
+  buffer under `url_decode` as Suricata reads it (decision 0366, amended
+  2027-01-02). It is pure:
   the same seed gives the same bytes, and a capture is handed to its
   caller as bytes. Its verdicts come from the rule language's
   documentation and the RFCs, through an evaluator of the documentation's

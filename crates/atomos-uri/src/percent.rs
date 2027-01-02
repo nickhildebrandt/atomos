@@ -19,6 +19,11 @@
 //! [`write()`] writes, [`read`] reads back as the bytes written. The sets
 //! RFC 3986 names are here, and the Trash specification's, which two
 //! writers share; a format's own set is its own constant, made from them.
+//!
+//! [`read_laxly`] reads a text as another program's lax reader reads it --
+//! Suricata's `url_decode`, which an intrusion detection rule is evaluated
+//! by --: a `%` without its two digits kept as it stands, and `+` a space. It is for saying what such a reader makes of the bytes,
+//! never for a format of atomos's own, which [`read`] reads.
 
 /// A set of bytes a writer leaves bare, every other byte escaped: ASCII
 /// alone, never `%`.
@@ -47,6 +52,29 @@ impl Bare {
                 "a bare byte is ASCII and never `%`"
             );
             set |= 1 << byte;
+            at += 1;
+        }
+        Self(set)
+    }
+
+    /// Every ASCII byte but `%`: the set a writer takes bytes out of where
+    /// it escapes only those a reader would read otherwise.
+    pub const ASCII: Self = Self(!(1 << b'%'));
+
+    /// This set without `bytes`.
+    ///
+    /// # Panics
+    ///
+    /// Where `bytes` holds a byte outside ASCII, which no set holds. A set
+    /// is a constant, so the build fails instead.
+    #[must_use]
+    pub const fn without(self, bytes: &[u8]) -> Self {
+        let mut set = self.0;
+        let mut at = 0;
+        while at < bytes.len() {
+            let byte = bytes[at];
+            assert!(byte.is_ascii(), "a set holds ASCII alone");
+            set &= !(1 << byte);
             at += 1;
         }
         Self(set)
@@ -143,6 +171,39 @@ pub fn read_each(input: &[u8], mut each: impl FnMut(u8)) -> Result<(), Error> {
     Ok(())
 }
 
+/// The bytes `input` decodes to as Suricata's `url_decode` transform
+/// decodes them (Suricata 8's rule documentation, "Transformations"):
+/// every `%` and two hexadecimal digits of either case the byte they name,
+/// every `+` a space, and every other byte -- a `%` without its two
+/// digits among them, and so IIS's `%u` and four digits -- kept as it is.
+/// Nothing is refused, and the bytes decoded are never decoded again.
+#[must_use]
+pub fn read_laxly(input: &[u8]) -> Vec<u8> {
+    let mut decoded = Vec::with_capacity(input.len());
+    let mut at = 0;
+    while let Some(&byte) = input.get(at) {
+        let value = match input.get(at + 1..at + 3) {
+            Some(&[high, low]) if byte == b'%' => digit(high).zip(digit(low)),
+            _ => None,
+        };
+        match (byte, value) {
+            (_, Some((high, low))) => {
+                decoded.push((high << 4) | low);
+                at += 3;
+            }
+            (b'+', None) => {
+                decoded.push(b' ');
+                at += 1;
+            }
+            (_, None) => {
+                decoded.push(byte);
+                at += 1;
+            }
+        }
+    }
+    decoded
+}
+
 /// The value of a hexadecimal digit, in either case.
 fn digit(byte: u8) -> Option<u8> {
     match byte {
@@ -187,7 +248,9 @@ fn upper_digit(nibble: u8) -> char {
 
 #[cfg(test)]
 mod tests {
-    use super::{ALPHANUMERIC, Bare, Error, SEGMENT, UNRESERVED, read, read_into, write};
+    use super::{
+        ALPHANUMERIC, Bare, Error, SEGMENT, UNRESERVED, read, read_into, read_laxly, write,
+    };
 
     /// Verifies: REQ-FORMAT-244. Technique: partition, each class of
     /// escape. Oracle: specification, RFC 3986 section 2.1.
@@ -258,6 +321,50 @@ mod tests {
         assert_eq!((written.len(), written.capacity()), (9, 9));
     }
 
+    /// Verifies: REQ-FORMAT-223. Technique: partition, each class of
+    /// escape the strict reader refuses, and boundary, the escape cut at
+    /// the end. Oracle: specification, Suricata 8's `url_decode`
+    /// ("Transformations").
+    #[test]
+    fn the_lax_reader_decodes_what_it_can_and_keeps_the_rest_as_it_stands() {
+        for (input, decoded) in [
+            (&b""[..], &b""[..]),
+            (b"a b%20c", b"a b c"),
+            (b"%c3%A9%Ff%00", b"\xc3\xa9\xff\0"),
+            (b"a+b++", b"a b  "),
+            (b"%2B%25", b"+%"),
+            (b"%2525", b"%25"),
+            (b"%", b"%"),
+            (b"ab%4", b"ab%4"),
+            (b"%zz%", b"%zz%"),
+            (b"%41+%4", b"A %4"),
+            (b"%%41", b"%A"),
+            (b"%+41", b"% 41"),
+            (b"%u0041", b"%u0041"),
+            (b"\xff%\xc3\xa4", b"\xff%\xc3\xa4"),
+        ] {
+            assert_eq!(read_laxly(input), decoded, "{input:?}");
+        }
+    }
+
+    /// Verifies: REQ-FORMAT-245. Technique: exhaustive, every byte.
+    /// Oracle: specification, the set's invariant, and RFC 3986 section
+    /// 2.1 read back.
+    #[test]
+    fn every_ascii_byte_but_those_taken_out_is_bare_and_reads_back() {
+        let set = Bare::ASCII.without(b"+");
+        for byte in 0..=u8::MAX {
+            let bare = byte.is_ascii() && byte != b'%' && byte != b'+';
+            assert_eq!(set.contains(byte), bare, "{byte:#04x}");
+            assert_eq!(
+                read(write(&[byte], set).as_bytes()).as_deref(),
+                Ok(&[byte][..])
+            );
+        }
+        assert_eq!(write(b"a%+b \xff", set), "a%25%2Bb %FF");
+        assert_eq!(read_laxly(write(b"a%+b", set).as_bytes()), b"a%+b");
+    }
+
     /// Verifies: REQ-FORMAT-245. Technique: exhaustive, every byte.
     /// Oracle: specification, RFC 3986 sections 1.3, 2.2, 2.3 and 3.3.
     #[test]
@@ -298,5 +405,14 @@ mod tests {
     fn a_set_never_leaves_a_byte_outside_ascii_bare() {
         let high = [0x80];
         let _ = Bare::NONE.with(&high);
+    }
+
+    /// Verifies: REQ-FORMAT-245. Technique: partition, a byte outside
+    /// ASCII taken out. Oracle: specification, the set's invariant.
+    #[test]
+    #[should_panic(expected = "a set holds ASCII alone")]
+    fn a_byte_outside_ascii_is_never_taken_out_of_a_set() {
+        let high = [0x80];
+        let _ = Bare::ASCII.without(&high);
     }
 }

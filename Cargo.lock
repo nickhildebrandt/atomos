@@ -6864,6 +6864,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-tsv",
+ "atomos-uri",
  "proptest",
  "thiserror",
 ]

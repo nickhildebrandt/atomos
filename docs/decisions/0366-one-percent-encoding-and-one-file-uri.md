@@ -220,3 +220,18 @@ shared part offered under MIT as well"); every crate above still links it,
 the desktop's GPL ones among them. Every file was read for its origin
 before the offer; the paths and URIs `tests/vectors.rs` writes are atomos's
 own, each answer still GLib's. Nothing else of this decision changes.
+
+## Amended 2027-01-02: another program's lax reading (ordersheld-r35-4; the owner's "every core technology once", D-20261226-2153 and -2249)
+
+"A `%` not followed by two digits is refused ..., never passed through"
+holds for every text atomos reads as its own. Besides it,
+**`percent::read_laxly`** says what another program's lax reader makes
+of bytes: Suricata's `url_decode`, by which atomos's traffic generator
+evaluates an intrusion detection rule (roadmap M5.255). Every `%` and
+two hexadecimal digits is the byte they name, every `+` a space, and
+every other byte, a `%` without its two digits among them, is itself.
+Nothing is refused. It never reads a format of atomos's own. The generator
+had its own decoder and encoder for this; both go, and it writes what
+`url_decode` would read otherwise by `percent::write` with a set made by
+`Bare::ASCII.without`: every ASCII byte but `%` and what is taken out.
+Nothing else of this decision changes.
