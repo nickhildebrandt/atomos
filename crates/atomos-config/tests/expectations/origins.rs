@@ -517,7 +517,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "journal",
         "reference.atomos.yaml journal:keep",
-        "atomos.project.yaml: retention.security_evidence:342:22",
+        "atomos.project.yaml: retention.security_evidence:343:22",
     ),
     (
         "k3s",
