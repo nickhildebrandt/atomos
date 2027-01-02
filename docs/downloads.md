@@ -120,7 +120,7 @@ The release tier's `package` stage installs the release's Debian package on
 a new Debian 13 that mmdebstrap lays in a user namespace
 (`ci/package-check.sh`, [decision 0069](decisions/0069-a-debian-package-for-debian-13.md)):
 it fetches Debian 13's packages, and then lintian's, from
-`http://deb.debian.org/debian`, held to the archive's signature by apt as on
+`http://deb.debian.org/debian` and `.../debian-security`, held to the archive's signature by apt as on
 any Debian machine. Until 1.0 Debian 13 is the one system atomos supports and
 tests; the stage that booted Ubuntu's and Fedora's cloud images waits for 1.0
 (roadmap M15.8).
