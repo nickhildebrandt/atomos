@@ -46,7 +46,6 @@ mod accuracy;
 mod amplification;
 mod api;
 mod attributes;
-mod beneath;
 mod binaries;
 pub mod bindings;
 mod blessing;
@@ -723,7 +722,6 @@ pub const RULES: &[Rule] = &[
     hardening::BASELINE,
     hardening::UNIT_WRITERS,
     hardening::SWITCHES,
-    beneath::RULE,
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
@@ -1303,7 +1301,6 @@ mod tests {
         "C-HARDENING-1",
         "C-HARDENING-2",
         "C-HARDENING-3",
-        "C-HARDENING-4",
         "C-DOCS-8",
         "C-WARNINGS-2",
         "C-FORM-1",

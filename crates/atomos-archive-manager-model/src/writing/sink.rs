@@ -18,7 +18,7 @@ use crate::codec::{self, Level};
 use crate::control::{Control, PIECE, copied};
 use crate::error::Error;
 use crate::format::{Compression, Container, Format};
-use crate::sources::Addition;
+use crate::sources::{Addition, Opener};
 use crate::time::Clock;
 
 /// What an entry put into a sink is.
@@ -123,7 +123,10 @@ pub(crate) fn compressed(
 ) -> Result<(), Error> {
     let unwritable = writer_error(path);
     let unreadable = super::unreadable_source(addition);
-    let mut data = BufReader::with_capacity(PIECE, super::source_file(addition, size)?);
+    let mut data = BufReader::with_capacity(
+        PIECE,
+        super::source_file(addition, size, &mut Opener::default())?,
+    );
     let mut encoder = codec::encoder(compression, level, file).map_err(&unwritable)?;
     copied(
         &mut data,

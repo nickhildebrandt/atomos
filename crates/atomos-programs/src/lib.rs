@@ -425,10 +425,6 @@ impl Datum {
 
 /// A program of atomos's own: one binary target of the workspace, as its
 /// crate's manifest declares it.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "a program's declared facts, each said in its manifest or not: the desktop's, the Management Plane's, undumpable, opening beneath its root"
-)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Program {
     /// Its name, as it is installed: the binary target's.
@@ -514,15 +510,6 @@ pub struct Program {
     /// `fs/exec.c`; `prctl(2)`, `PR_SET_DUMPABLE`). The compositor, which is
     /// handed the lock's record at its start (`atomos_compositor::lock_record`).
     pub undumpable: bool,
-    /// Whether it opens files beneath a directory with `openat2(2)`
-    /// (`RESOLVE_BENEATH`, through no link: decisions 0114 and 0205) -- in
-    /// its own crate or in one it links. Declared as `opens_beneath`, and
-    /// held to what its crates' code calls by atomos-conformance's
-    /// C-HARDENING-4: the unit builders read it, as systemd's
-    /// `RestrictSUIDSGID=` answers that call `ENOSYS` whole (its seccomp
-    /// rule cannot read the flags `openat2` holds in a struct,
-    /// systemd.exec(5)).
-    pub opens_beneath: bool,
     /// Where it runs, where its manifest says so (`session`): a program
     /// that declares settings says it ([`settings::refusals`]); none where
     /// it is not said.
@@ -1101,7 +1088,6 @@ mod tests {
         plane: false,
         profile: "release",
         undumpable: false,
-        opens_beneath: false,
         session: None,
         acts: &[],
         changes: &[],

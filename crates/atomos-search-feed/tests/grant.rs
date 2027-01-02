@@ -116,12 +116,17 @@ fn a_mount_root_this_process_does_not_see_whole_and_in_its_place_is_refused() {
     );
 }
 
+/// Verifies: REQ-PERM-299. Technique: boundary values of the depth a link
+/// is planted at. Oracle: open(2): a place is opened name by name from `/`
+/// with `O_NOFOLLOW | O_DIRECTORY` on every name, which a link anywhere on
+/// the way answers `ENOTDIR`.
 #[test]
 fn a_place_reached_by_a_symbolic_link_is_refused_and_not_followed() {
     // The table's place for `/` written as a link to `/`: followed, it
     // would be the very directory passed; it is refused unfollowed.
     let place = tempfile::tempdir().expect("a place");
-    let link = place.path().join("root");
+    let within = fs::canonicalize(place.path()).expect("its path through no link");
+    let link = within.join("root");
     symlink("/", &link).expect("a link");
     let linked = Mount {
         point: link,
@@ -129,8 +134,34 @@ fn a_place_reached_by_a_symbolic_link_is_refused_and_not_followed() {
     };
     assert_eq!(
         granted(0, &opened(Path::new("/")), &[linked]).map(drop),
-        Err(Refusal::Kernel(Errno::LOOP))
+        Err(Refusal::Kernel(Errno::NOTDIR))
     );
+    // A link at each depth of a place three directories down, to a copy of
+    // the way outside it: refused wherever it lies.
+    for depth in 0..3 {
+        let names = ["a", "b", "c"];
+        let planted: PathBuf = names[..=depth].iter().collect();
+        let deep: PathBuf = names.iter().collect();
+        fs::create_dir_all(within.join("way").join(&deep)).expect("the way");
+        fs::create_dir_all(within.join("copy").join(&deep)).expect("a copy");
+        fs::remove_dir_all(within.join("way").join(&planted)).expect("a part taken away");
+        symlink(
+            within.join("copy").join(&planted),
+            within.join("way").join(&planted),
+        )
+        .expect("a link planted");
+        let at = Mount {
+            point: within.join("way").join(&deep),
+            ..root_as("zfs", HOME)
+        };
+        assert_eq!(
+            granted(0, &opened(Path::new("/")), &[at]).map(drop),
+            Err(Refusal::Kernel(Errno::NOTDIR)),
+            "a link at depth {depth}"
+        );
+        fs::remove_dir_all(within.join("way")).expect("the way taken away");
+        fs::remove_dir_all(within.join("copy")).expect("the copy taken away");
+    }
 }
 
 #[test]

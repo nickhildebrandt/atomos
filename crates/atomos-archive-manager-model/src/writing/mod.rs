@@ -40,7 +40,7 @@ use crate::format::{Container, Format};
 use crate::naming;
 use crate::reading::{self, Archive, Stoppable, damaged};
 use crate::register::{self, Partial};
-use crate::sources::{Addition, AdditionKind};
+use crate::sources::{Addition, AdditionKind, Opener};
 use crate::time::Clock;
 use sink::{Holder, Meta, Payload, Sink, writer_error};
 
@@ -444,14 +444,16 @@ fn copy_entries<'a>(
     Ok(relinked)
 }
 
-/// Puts every addition into `sink`, each file read from its source.
+/// Puts every addition into `sink`, each file read from its source,
+/// opened from the folders the one before it was opened from.
 fn put_additions(sink: &mut dyn Sink, additions: &[Addition]) -> Result<(), Error> {
+    let mut opener = Opener::default();
     for addition in additions {
         let meta = Meta {
             mode: addition.mode,
             modified: addition.modified,
         };
-        put_addition(sink, addition, &addition.path, meta)?;
+        put_addition(sink, addition, &addition.path, meta, &mut opener)?;
     }
     Ok(())
 }
@@ -460,28 +462,30 @@ fn put_additions(sink: &mut dyn Sink, additions: &[Addition]) -> Result<(), Erro
 /// each a hard link to the new file, or a copy of it where the sink holds
 /// no hard link.
 fn relink(sink: &mut dyn Sink, relinked: &[Relinked<'_>]) -> Result<(), Error> {
+    let mut opener = Opener::default();
     for (path, meta, addition) in relinked {
         if !sink.hard_link(path, *meta, &addition.path)? {
-            put_addition(sink, addition, path, *meta)?;
+            put_addition(sink, addition, path, *meta, &mut opener)?;
         }
     }
     Ok(())
 }
 
 /// Puts `addition` into `sink` as `path` with `meta`, a file read from its
-/// source.
+/// source, opened from the folders `opener` holds.
 fn put_addition(
     sink: &mut dyn Sink,
     addition: &Addition,
     path: &Name,
     meta: Meta,
+    opener: &mut Opener,
 ) -> Result<(), Error> {
     match &addition.kind {
         AdditionKind::Folder => sink.put(path, meta, Payload::Folder),
         AdditionKind::Link(target) => sink.put(path, meta, Payload::Link(target)),
         AdditionKind::File { size } => {
             let unreadable = unreadable_source(addition);
-            let file = source_file(addition, *size)?;
+            let file = source_file(addition, *size, opener)?;
             let mut data = BufReader::new(file);
             sink.put(
                 path,
@@ -498,12 +502,17 @@ fn put_addition(
 
 /// The file `addition` adds, opened as the walk reached it -- from the
 /// chosen folder, through no link, without waiting on a pipe put there
-/// since it was gathered ([`Addition::opened`]) -- and still the very file
-/// gathered -- its device and inode -- of `size` bytes: whatever was put in
-/// its place or in the place of a folder above it since, the file read is
-/// the one the person chose, or none, and nothing else was opened.
-pub(crate) fn source_file(addition: &Addition, size: u64) -> Result<File, Error> {
-    let file = File::from(addition.opened()?);
+/// since it was gathered ([`Addition::opened`], from the folders `opener`
+/// holds) -- and still the very file gathered -- its device and inode -- of
+/// `size` bytes: whatever was put in its place or in the place of a folder
+/// above it since, the file read is the one the person chose, or none, and
+/// nothing else was opened.
+pub(crate) fn source_file(
+    addition: &Addition,
+    size: u64,
+    opener: &mut Opener,
+) -> Result<File, Error> {
+    let file = File::from(addition.opened(opener)?);
     let metadata = file.metadata().map_err(unreadable_source(addition))?;
     if !metadata.is_file()
         || (metadata.dev(), metadata.ino()) != addition.identity
@@ -630,7 +639,7 @@ mod tests {
     use crate::control::{Control, Limits};
     use crate::error::Error;
     use crate::register::{Partial, Register};
-    use crate::sources::{self, Addition, AdditionKind};
+    use crate::sources::{self, Addition, AdditionKind, Opener};
     use crate::time::Utc;
 
     /// The member's name `name`, read normalised within the default bounds.
@@ -645,8 +654,8 @@ mod tests {
     /// nothing beneath the link is opened -- here the very folder, moved,
     /// so that its file keeps its device, inode and size and only the way
     /// to it tells (technique: state transition, the swap made between
-    /// gathering and reading; oracle: openat2(2)'s `RESOLVE_NO_SYMLINKS`,
-    /// which refuses the link before anything is opened).
+    /// gathering and reading; oracle: open(2)'s `O_NOFOLLOW` on each
+    /// name, which refuses the link before anything is opened).
     #[test]
     fn a_folder_swapped_for_a_link_after_gathering_opens_nothing_beneath_it() {
         let folder =
@@ -669,7 +678,7 @@ mod tests {
             .unwrap_or_else(|| panic!("not gathered: {found:?}"));
         // As gathered, it is read.
         let mut data = String::new();
-        source_file(addition, 4)
+        source_file(addition, 4, &mut Opener::default())
             .and_then(|mut file| {
                 file.read_to_string(&mut data)
                     .map_err(super::unreadable_source(addition))
@@ -683,7 +692,7 @@ mod tests {
         )
         .and_then(|()| std::os::unix::fs::symlink(folder.path().join("moved"), share.join("sub")))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        match source_file(addition, 4) {
+        match source_file(addition, 4, &mut Opener::default()) {
             Err(Error::Changed { path }) => assert_eq!(path, share.join("sub/data")),
             other => panic!("not refused: {other:?}"),
         }
@@ -727,6 +736,65 @@ mod tests {
                 );
             }
             other => panic!("not said: {other:?}"),
+        }
+    }
+
+    /// Requirement: a new archive holds every file gathered beneath a
+    /// chosen folder, each read through the folders the file before it was
+    /// read through (measurement 0538). Technique: scenario -- two files
+    /// in one folder three deep and one beside the folder, written as a
+    /// tar. Oracle: the tar format, which holds each member's name and
+    /// bytes as they are.
+    #[test]
+    fn a_new_archive_holds_every_file_gathered_beneath_a_folder() {
+        let folder =
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let top = folder.path().join("top");
+        fs::create_dir_all(top.join("a/b/c"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for (name, content) in [
+            ("a/b/c/one", "the first file's bytes"),
+            ("a/b/c/two", "the second file's bytes"),
+            ("a/beside", "the third file's bytes"),
+        ] {
+            fs::write(top.join(name), content)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        let found = sources::gathered(
+            std::slice::from_ref(&top),
+            &Name::root(),
+            &Limits::default(),
+            &Control::new(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let (kind, _) =
+            crate::format::by_name("top.tar").unwrap_or_else(|| panic!("no type for tar"));
+        let target = folder.path().join("top.tar");
+        super::create(
+            &target,
+            kind.format,
+            Level::default(),
+            &found.additions,
+            &Utc,
+            &Control::new(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let written =
+            fs::read(&target).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for held in [
+            "top/a/b/c/one",
+            "the first file's bytes",
+            "top/a/b/c/two",
+            "the second file's bytes",
+            "top/a/beside",
+            "the third file's bytes",
+        ] {
+            assert!(
+                written
+                    .windows(held.len())
+                    .any(|window| window == held.as_bytes()),
+                "the archive holds no {held:?}"
+            );
         }
     }
 

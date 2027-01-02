@@ -281,12 +281,12 @@ so that no name can do it:
   when the archive is read, never extracted, and a bar over the list says
   how many names were refused. A leading `/` is dropped, as tar drops it.
 - Extraction opens every folder on the way to a file one at a time, from
-  the destination, through the kernel's `openat2` with
-  `RESOLVE_BENEATH` and `RESOLVE_NO_SYMLINKS`. No symbolic link is
-  followed, neither one the archive made a moment ago nor one that was in
-  the destination before, so nothing is written outside the destination.
-  Symbolic links are made after every file, and a hard link only to a file
-  the same extraction made.
+  the destination, each by its name alone, and asks the kernel to follow
+  no symbolic link on any of them. No symbolic link is followed, neither
+  one the archive made a moment ago nor one that was in the destination
+  before, so nothing is written outside the destination. Symbolic links
+  are made after every file, and a hard link only to a file the same
+  extraction made.
 - A file is never extracted with the set-user-ID, set-group-ID or sticky
   bits, and your umask applies; owners are not restored.
 - The sizes the archive declares are compared with the free space before

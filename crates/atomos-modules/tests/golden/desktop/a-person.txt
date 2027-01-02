@@ -1430,7 +1430,7 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-# RestrictSUIDSGID= left out: it opens files beneath a directory with openat2(2), which the seccomp rule of RestrictSUIDSGID= answers ENOSYS as a whole, as it cannot read the flags openat2 holds in a struct (systemd.exec(5)); harmless, as it writes nowhere but what is its own unit's alone and gone when it stops -- ProtectSystem=strict, no writable path and no directory of its own -- so that no file it could make set-user-ID is there for another, and NoNewPrivileges=yes keeps whatever it runs from gaining by one.
+RestrictSUIDSGID=yes
 RemoveIPC=yes
 RestrictRealtime=yes
 RestrictNamespaces=yes
@@ -1444,7 +1444,7 @@ UMask=0077
 DevicePolicy=closed
 
 # Excepted from the baseline (§12, §5a): this unit feeds a person's search service the changes of their home's file system (decision 0205), and therefore makes the fanotify_init and fanotify_mark system calls, which @system-service leaves out; has ProtectHome narrowed to read-only, as it opens each home's mount point where the mount table names it, and writes none of it.
-X-AtomosExposure=1.4
+X-AtomosExposure=1.2
 == /etc/systemd/system/atomos-session-manager.service  file, 0644, 0:0
 # Written by atomos: the atomos-session-manager service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1981,7 +1981,7 @@ Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
-# RestrictSUIDSGID= left out: it opens files beneath a directory with openat2(2), which the seccomp rule of RestrictSUIDSGID= answers ENOSYS as a whole, as it cannot read the flags openat2 holds in a struct (systemd.exec(5)); harmless for a unit of the person's, as a set-user-ID or set-group-ID file it makes grants no more than the person's own user and groups, which any program of theirs may grant so anyway, and NoNewPrivileges=yes keeps whatever it runs from gaining by one.
+RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 # What an app may open, and so what it can leave in flight over Unix

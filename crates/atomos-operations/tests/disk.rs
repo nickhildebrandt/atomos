@@ -916,6 +916,63 @@ fn the_disk_keeps_renames_removes_and_syncs_what_the_kernel_says_it_did() {
     assert_eq!(executor::streams(0).get(), 4);
 }
 
+/// Verifies: REQ-OPS-13. Technique: boundary values of the depth a link is
+/// planted at beneath a folder handed -- each folder of `a/b/c/file` in
+/// turn taken away and a link to a copy outside put at its name -- and a
+/// climb that stays within. Oracle: open(2): every name is opened with
+/// `O_NOFOLLOW`, and `..` is refused before anything is opened
+/// (`atomos_syscall::fs::open_beneath`), so nothing outside is read,
+/// written or listed.
+#[test]
+fn a_link_planted_at_any_depth_beneath_a_folder_handed_leads_nowhere() {
+    let place = directory();
+    let root = place.path().join("handed");
+    let copy = place.path().join("copy");
+    let names = ["a", "b", "c"];
+    let deep: PathBuf = names.iter().collect();
+    for depth in 0..names.len() {
+        fs::create_dir_all(root.join(&deep)).expect("made");
+        fs::create_dir_all(copy.join(&deep)).expect("made");
+        write(&root.join(&deep).join("file"), b"inside", 0o600);
+        write(&copy.join(&deep).join("file"), b"outside", 0o600);
+        let planted: PathBuf = names[..=depth].iter().collect();
+        fs::remove_dir_all(root.join(&planted)).expect("taken away");
+        std::os::unix::fs::symlink(copy.join(&planted), root.join(&planted)).expect("a link");
+        let disk = at(&root);
+        let file = root.join(&deep).join("file");
+        assert!(disk.entry(&file).is_err(), "depth {depth}");
+        assert!(disk.names(&root.join(&deep)).is_err(), "depth {depth}");
+        assert!(
+            disk.copy_file(&file, &root.join("taken"), 0, &mut |_| true)
+                .is_err(),
+            "depth {depth}"
+        );
+        assert!(disk.make_folder(&root.join(&deep).join("made")).is_err());
+        assert!(!copy.join(&deep).join("made").exists(), "depth {depth}");
+        assert_eq!(
+            fs::read(copy.join(&deep).join("file")).expect("read"),
+            b"outside"
+        );
+        fs::remove_dir_all(&root).expect("taken away");
+        fs::remove_dir_all(&copy).expect("taken away");
+    }
+    // A climb refused even where it would end within.
+    fs::create_dir_all(root.join("inner")).expect("made");
+    write(&root.join("inner/file"), b"inside", 0o600);
+    let disk = at(&root);
+    let refused = disk
+        .entry(&root.join("inner/../inner/file"))
+        .expect_err("refused");
+    assert_eq!(
+        refused.raw_os_error(),
+        Some(atomos_syscall_process::Errno::XDEV.raw_os_error())
+    );
+    assert_eq!(
+        disk.entry(&root.join("inner/./file")).expect("there").size,
+        6
+    );
+}
+
 /// Verifies: REQ-OPS-13. Technique: partition (each way out of what was
 /// handed). Oracle: specification (nothing beyond the descriptors is
 /// reached).

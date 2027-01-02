@@ -7,11 +7,12 @@
 //! The job's helper reaches no path of its own: every path the work names
 //! is the path of a descriptor it holds -- a source, the destination, its
 //! journal -- or one beneath it, and is reached from that descriptor alone.
-//! A path beneath one is opened by `openat2(2)` with `RESOLVE_BENEATH`,
-//! `RESOLVE_NO_SYMLINKS` and `RESOLVE_NO_MAGICLINKS`, so that no name in
-//! it, swapped for a link between two calls, leads outside; its last name
-//! is then acted on from the folder above it, never followed. The
-//! helper's Landlock domain grants nothing beyond the same descriptors,
+//! A path beneath one is opened by atomos's opener beneath a folder
+//! ([`open_beneath`](atomos_syscall::fs::open_beneath)): name by name from
+//! the descriptor, `O_NOFOLLOW` on every name and `..` refused, so that no
+//! name in it, swapped for a link between two calls, leads outside; its
+//! last name is then acted on from the folder above it, never followed.
+//! The helper's Landlock domain grants nothing beyond the same descriptors,
 //! so that a path that escaped would still reach nothing.
 //!
 //! A file's data is copied by `copy_file_range(2)`, which shares the
@@ -29,11 +30,11 @@ use std::ffi::{OsStr, OsString};
 use std::fs::{File, Permissions};
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::os::unix::ffi::OsStringExt as _;
+use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::{FileExt as _, PermissionsExt as _};
 use std::path::{Component, Path, PathBuf};
 
-use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, ResolveFlags, Stat, Timestamps};
+use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, Stat, Timestamps, open_beneath};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{self, Existing, Name};
@@ -53,12 +54,6 @@ const FUSE_SUPER_MAGIC: i64 = 0x6573_5546;
 
 /// The permission bits a copy keeps.
 const PERMISSIONS: u32 = 0o777;
-
-/// How a path beneath a descriptor is walked: beneath it, through no link
-/// of either kind.
-const BENEATH: ResolveFlags = ResolveFlags::BENEATH
-    .union(ResolveFlags::NO_SYMLINKS)
-    .union(ResolveFlags::NO_MAGICLINKS);
 
 /// The files a job was handed, each descriptor under the path it is
 /// named by.
@@ -167,15 +162,26 @@ impl Anchored {
 }
 
 /// `path`, beneath the folder `anchor`, opened as `flags` say, through no
-/// link.
+/// link: its names, `.` passed over, parted by one `/` each, as the opener
+/// takes them; a path that climbs (`..`) or starts at the root is refused
+/// with `EXDEV`, as it would leave the folder.
 fn beneath(anchor: BorrowedFd<'_>, path: &Path, flags: OFlags) -> Result<OwnedFd, io::Error> {
-    Ok(atomos_syscall::fs::openat2(
-        anchor,
-        path,
-        flags,
-        Mode::empty(),
-        BENEATH,
-    )?)
+    let mut names = Vec::with_capacity(path.as_os_str().len());
+    for component in path.components() {
+        match component {
+            Component::Normal(name) => {
+                if !names.is_empty() {
+                    names.push(b'/');
+                }
+                names.extend_from_slice(name.as_bytes());
+            }
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(Errno::XDEV.into());
+            }
+        }
+    }
+    Ok(open_beneath(anchor, &names, flags, Mode::empty())?)
 }
 
 /// The entry `status` says.

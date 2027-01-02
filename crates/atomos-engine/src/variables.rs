@@ -63,6 +63,7 @@
 //! anywhere: that is the configuration's reader's, which knows no process and
 //! no filesystem.
 
+use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::Duration;
 
@@ -71,7 +72,7 @@ use atomos_config::schema::at;
 use atomos_config::schema::variables::{Datum, From as Source, Variable, detected};
 use atomos_config::substitution::Values;
 use atomos_journal::entry::FieldName;
-use atomos_syscall_process::bounded;
+use atomos_syscall_process::{Errno, bounded};
 use atomos_yaml::Spanned;
 
 use crate::sandbox::COMMAND;
@@ -864,18 +865,20 @@ const LARGEST: u64 = 16 << 20;
 /// as text, if it is a file and not too large to be a value: read through
 /// the one bounded read (`atomos_syscall_process::bounded`) to [`LARGEST`].
 ///
-/// Opened beneath `beside` (`openat2(2)`, `RESOLVE_BENEATH`): a link on its
-/// way that leads out of the project is refused where it leads, as level one
-/// refuses an absolute path and a `..` -- a configuration takes no file from
-/// the build machine (D-20261224-1424-2, R68-10). A link that stays in the
-/// project is followed.
+/// Its links resolved by the one rule every reader of a project's file holds
+/// (`atomos_config::inputs::inside`): a link on its way that leads out of
+/// the project is refused where it leads, as level one refuses an absolute
+/// path and a `..` -- a configuration takes no file from the build machine
+/// (D-20261224-1424-2, R68-10) -- and a link that stays in the project is
+/// followed. The path it resolves to is then opened beneath `beside` name by
+/// name, following no link (`atomos_syscall::fs::open_beneath`), so that a
+/// link put on the way since it was resolved leads nowhere.
 ///
 /// Opened without waiting: a named pipe opened for reading waits for
 /// somebody to write, which may be never. And refused unless it is a regular
 /// file, because a device or a pipe is read for as long as it gives.
 fn text_of(name: &str, (beside, within): (&Path, &Path), from: &str) -> Result<String, Error> {
-    use atomos_syscall::fs::{Mode, OFlags, ResolveFlags};
-    use atomos_syscall_process::Errno;
+    use atomos_syscall::fs::{Mode, OFlags};
 
     let unreadable = |because: String| Error::Unreadable {
         name: name.to_owned(),
@@ -888,26 +891,16 @@ fn text_of(name: &str, (beside, within): (&Path, &Path), from: &str) -> Result<S
     let directory =
         atomos_syscall::fs::open(beside, OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty())
             .map_err(|error| failed(error.into()))?;
-    let file = atomos_syscall::fs::openat2(
-        &directory,
-        within,
-        OFlags::RDONLY | OFlags::NONBLOCK,
-        Mode::empty(),
-        ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS,
-    )
-    .map(std::fs::File::from)
-    .map_err(|errno| {
-        if errno == Errno::XDEV {
-            unreadable(
-                "a link on its way leads out of the project, or names an absolute path, which \
-                 depends on where the project lies: a configuration takes no file from the build \
-                 machine"
-                    .to_owned(),
-            )
-        } else {
-            failed(errno.into())
-        }
-    })?;
+    let below = atomos_config::inputs::below(beside, within, true)
+        .map_err(|outside| unreadable(outside_because(&outside)))?;
+    // A path that resolves to the configuration's directory itself names
+    // no file below it, and the opener takes no empty name: that directory
+    // is judged as it is already open, and refused as no file.
+    let file = if below.as_os_str().is_empty() {
+        std::fs::File::from(directory)
+    } else {
+        opened_below(&directory, &below).map_err(|errno| failed(errno.into()))?
+    };
     let is_a_file = file.metadata().map_err(failed)?.is_file();
     if !is_a_file {
         return Err(unreadable(
@@ -925,6 +918,40 @@ fn text_of(name: &str, (beside, within): (&Path, &Path), from: &str) -> Result<S
         read => read.map_err(|error| failed(error.into()))?,
     };
     String::from_utf8(bytes).map_err(|_| unreadable("it is not UTF-8 text".to_owned()))
+}
+
+/// Why a file a variable names is no file of the project, as
+/// [`Error::Unreadable`] says it.
+fn outside_because(outside: &atomos_config::inputs::Outside) -> String {
+    use atomos_config::inputs::Outside;
+
+    match outside {
+        Outside::Rooted { .. } | Outside::Absolute { .. } | Outside::Above { .. } => {
+            "a link on its way leads out of the project, or names an absolute path, which \
+             depends on where the project lies: a configuration takes no file from the build \
+             machine"
+                .to_owned()
+        }
+        other => atomos_error::said(other),
+    }
+}
+
+/// The file `below` the configuration's directory `directory`, resolved by
+/// `atomos_config::inputs::below`, opened to be read without waiting, name
+/// by name following no link (`atomos_syscall::fs::open_beneath`): a link
+/// put on its way since it was resolved is refused, never followed.
+fn opened_below(directory: &OwnedFd, below: &Path) -> Result<std::fs::File, Errno> {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    use atomos_syscall::fs::{Mode, OFlags};
+
+    atomos_syscall::fs::open_beneath(
+        directory,
+        below.as_os_str().as_bytes(),
+        OFlags::RDONLY | OFlags::NONBLOCK,
+        Mode::empty(),
+    )
+    .map(std::fs::File::from)
 }
 
 /// The debug line of the command that fills the variable `name`, `argv`,
@@ -1053,9 +1080,10 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
+    use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, Granted, ran_within};
+    use super::{Error, Granted, opened_below, ran_within};
 
     #[test]
     fn a_file_that_cannot_be_read_to_its_end_is_unreadable_and_says_why() {
@@ -1259,5 +1287,96 @@ mod tests {
         }
         assert_eq!(super::keyed(&Datum::Truth(true)), None);
         assert_eq!(super::keyed(&Datum::Decimal(1.5)), None);
+    }
+
+    /// A project of the test's own, opened as `text_of` opens the
+    /// configuration's directory, and a folder beside it outside.
+    fn a_project_and_outside() -> (tempfile::TempDir, std::os::fd::OwnedFd) {
+        let scratch = tempfile::tempdir().expect("a scratch");
+        std::fs::create_dir_all(scratch.path().join("project/sub")).expect("the project");
+        std::fs::create_dir_all(scratch.path().join("elsewhere/sub")).expect("outside");
+        std::fs::write(scratch.path().join("project/sub/REAL"), "1.2.3\n").expect("inside");
+        std::fs::write(scratch.path().join("elsewhere/sub/REAL"), "9.9.9\n").expect("outside");
+        let directory = atomos_syscall::fs::open(
+            scratch.path().join("project"),
+            atomos_syscall::fs::OFlags::RDONLY | atomos_syscall::fs::OFlags::DIRECTORY,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .expect("the project opened");
+        (scratch, directory)
+    }
+
+    /// What `within` of the project holds, read by `text_of`, or why not.
+    fn read_by_the_one_rule(scratch: &Path, within: &str) -> Result<String, String> {
+        super::text_of(
+            "version",
+            (&scratch.join("project"), Path::new(within)),
+            "its file",
+        )
+        .map_err(|error| atomos_error::said(&error))
+    }
+
+    /// Verifies: REQ-RESOURCE-84. Technique: partition -- a link within the
+    /// project, one that leads out, a `..` that climbs out, a link naming an
+    /// absolute path, one into the project among them, a link that never
+    /// ends, and the configuration's directory itself. Oracle:
+    /// D-20261224-1424-2 (a configuration takes no file from the build
+    /// machine; a link that stays in the project is followed), the one rule
+    /// of `atomos_config::inputs::inside`.
+    #[test]
+    fn a_link_within_the_project_is_followed_and_every_way_out_refused() {
+        let (scratch, _directory) = a_project_and_outside();
+        let root = scratch.path();
+        std::os::unix::fs::symlink("sub/REAL", root.join("project/in")).expect("a link inside");
+        std::os::unix::fs::symlink("../elsewhere/sub/REAL", root.join("project/out"))
+            .expect("a link out");
+        std::os::unix::fs::symlink(root.join("project/sub/REAL"), root.join("project/inward"))
+            .expect("an absolute link into the project");
+        assert_eq!(read_by_the_one_rule(root, "in"), Ok("1.2.3\n".to_owned()));
+        assert_eq!(
+            read_by_the_one_rule(root, "sub/../sub/REAL"),
+            Ok("1.2.3\n".to_owned())
+        );
+        // The configuration's directory itself, however it is named, is no
+        // file, and is said so -- never as an argument the opener refused.
+        for itself in [".", "sub/.."] {
+            let why = read_by_the_one_rule(root, itself).expect_err(itself);
+            assert!(why.contains("it is not a file"), "{itself}: {why}");
+        }
+        // A link that never ends is no way out, and is said as what it is.
+        std::os::unix::fs::symlink("loop", root.join("project/loop")).expect("a loop");
+        let why = read_by_the_one_rule(root, "loop").expect_err("a loop");
+        assert!(why.contains("links"), "{why}");
+        for refused in ["out", "../elsewhere/sub/REAL", "inward", "/etc/hostname"] {
+            let why = read_by_the_one_rule(root, refused).expect_err(refused);
+            assert!(why.contains("leads out of the project"), "{refused}: {why}");
+        }
+    }
+
+    /// Verifies: REQ-RESOURCE-84. Technique: state transition -- a folder on
+    /// the way swapped for a link to a folder outside between the path's
+    /// resolution and its opening, the seam between the two steps. Oracle:
+    /// open(2): the opening follows no link (`O_NOFOLLOW | O_DIRECTORY`,
+    /// `ENOTDIR`), so the swap gives the refusal, never the outside file's
+    /// content.
+    #[test]
+    fn a_folder_swapped_for_a_link_after_resolution_gives_the_refusal() {
+        let (scratch, directory) = a_project_and_outside();
+        let root = scratch.path();
+        let below =
+            atomos_config::inputs::below(&root.join("project"), Path::new("sub/REAL"), true)
+                .expect("inside");
+        atomos_syscall_process::replacement::moved(
+            atomos_syscall_process::replacement::Name::path(&root.join("project/sub")),
+            atomos_syscall_process::replacement::Name::path(&root.join("project/moved")),
+            atomos_syscall_process::replacement::Existing::Refused,
+        )
+        .expect("moved");
+        std::os::unix::fs::symlink(root.join("elsewhere/sub"), root.join("project/sub"))
+            .expect("a link swapped in");
+        assert_eq!(
+            opened_below(&directory, &below).map(drop),
+            Err(Errno::NOTDIR)
+        );
     }
 }

@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 use atomos_syscall::fs::{
-    AtFlags, CWD, Mode, OFlags, ResolveFlags, mkdirat, openat, openat2, statat, unlinkat,
+    AtFlags, CWD, FileType, Mode, OFlags, mkdirat, open_beneath, openat, statat, unlinkat,
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{
@@ -364,12 +364,11 @@ pub(crate) fn asked(claim: &Claim, asking: &crate::answer::Asking) -> Answer {
 /// first where it is not there -- and whether it was made.
 fn into(parent: &File, name: &str) -> Result<(File, bool), Errno> {
     let open = || {
-        openat2(
+        open_beneath(
             parent,
-            name,
+            name.as_bytes(),
             OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
-            ResolveFlags::NO_SYMLINKS,
         )
         .map(File::from)
     };
@@ -377,6 +376,15 @@ fn into(parent: &File, name: &str) -> Result<(File, bool), Errno> {
         Err(Errno::NOENT) => {
             mkdirat(parent, name, Mode::from_raw_mode(0o755))?;
             Ok((open()?, true))
+        }
+        // `O_DIRECTORY | O_NOFOLLOW` answers a link `ENOTDIR`, as it does a
+        // file: a link is said as the link it is.
+        Err(Errno::NOTDIR)
+            if statat(parent, name, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|status| {
+                FileType::from_raw_mode(status.st_mode) == FileType::Symlink
+            }) =>
+        {
+            Err(Errno::LOOP)
         }
         found => found.map(|directory| (directory, false)),
     }
@@ -724,6 +732,7 @@ pub(crate) mod tests {
             ("/srv/linked", b"the test's", 0o644),
             ("/srv/below/x", b"the test's", 0o644),
             ("/srv/through/x", b"the test's", 0o644),
+            ("/srv/deeper/through/x", b"the test's", 0o644),
         ]);
         std::fs::create_dir(machine.at("/srv")).expect("there");
         std::fs::write(machine.at("/srv/readings.csv"), b"the machine's").expect("there");
@@ -734,6 +743,9 @@ pub(crate) mod tests {
         std::fs::create_dir(machine.at("/srv/aside")).expect("there");
         std::os::unix::fs::symlink(machine.at("/srv/aside"), machine.at("/srv/through"))
             .expect("a link to a directory");
+        std::fs::create_dir(machine.at("/srv/deeper")).expect("there");
+        std::os::unix::fs::symlink(machine.at("/srv/aside"), machine.at("/srv/deeper/through"))
+            .expect("a link to a directory, a level further down");
         for (to, said) in [
             ("/srv/readings.csv", "/srv/readings.csv is there already"),
             // A link is taken as a link: never followed, never written
@@ -743,6 +755,10 @@ pub(crate) mod tests {
             (
                 "/srv/through/x",
                 "/srv/through is a link, which a test never follows",
+            ),
+            (
+                "/srv/deeper/through/x",
+                "/srv/deeper/through is a link, which a test never follows",
             ),
         ] {
             let placing = machine.placing(vec![fixture("tests:imported", to, "root")]);

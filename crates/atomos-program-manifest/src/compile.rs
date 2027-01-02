@@ -8,8 +8,8 @@ use atomos_unit_file::written::Line;
 
 use crate::{
     AddressFamily, BASELINE, BluetoothAccess, Capability, ClockAccess, Device, Exception,
-    GroupAccess, Helpers, Kind, Mounting, Network, OPENS_BENEATH, PERSON_UMASK, Pids,
-    ProgramManifest, REALTIME_LIMITED_BECAUSE, Realtime, Root, SystemCalls, User,
+    GroupAccess, Helpers, Kind, Mounting, Network, PERSON_UMASK, Pids, ProgramManifest,
+    REALTIME_LIMITED_BECAUSE, Realtime, Root, SystemCalls, User,
 };
 
 /// The loopback's network, as `IPAddressAllow=` reads it: every address the
@@ -318,21 +318,6 @@ impl Walls<'_> {
                 lines.push(Line::directive("LimitRTPRIO", "0"));
                 continue;
             }
-            if *directive == "RestrictSUIDSGID"
-                && self.program.opens_beneath()
-                && self.beneath_unlifted().is_none()
-            {
-                // Only where it writes nowhere; any other unit of such a
-                // program the unit writer refuses before it writes it.
-                lines.push(Line::Comment(format!(
-                    "RestrictSUIDSGID= left out: {OPENS_BENEATH}; harmless, as it writes \
-                     nowhere but what is its own unit's alone and gone when it stops -- \
-                     ProtectSystem=strict, no writable path and no directory of its own -- \
-                     so that no file it could make set-user-ID is there for another, and \
-                     NoNewPrivileges=yes keeps whatever it runs from gaining by one."
-                )));
-                continue;
-            }
             let value = self
                 .program
                 .exception
@@ -410,59 +395,6 @@ impl Walls<'_> {
     /// them. Its unit starts it with the person's mask ([`PERSON_UMASK`]).
     fn runs_in_a_session(self) -> bool {
         self.program.session.is_some() || self.program.persons_own.is_some()
-    }
-
-    /// Why a program that opens files beneath a directory cannot have
-    /// `RestrictSUIDSGID=` left out of its unit at no cost, if it cannot
-    /// ([`ProgramManifest::opens_beneath`]); nothing for one that can, or
-    /// that opens nothing so. The lift is harmless only where the unit
-    /// writes nowhere a file it made set-user-ID would outlast it or reach
-    /// another -- `ProtectSystem=strict`, which every unit has, no writable
-    /// path, no state or runtime directory of its own, no home of its
-    /// account's and nothing of a person's or a session's bound into it --
-    /// and where
-    /// `NoNewPrivileges=yes` holds; and it takes only where the unit runs
-    /// as a user fixed in the image, its own account or `root`, as systemd
-    /// lays the directive on every unit of a user of the moment whatever
-    /// the unit says (`DynamicUser=` implies it, systemd.exec(5)). A program that opens beneath and
-    /// writes somewhere is a case for the coordinator to rule, with its
-    /// reason, before it is written.
-    #[must_use]
-    pub fn beneath_unlifted(self) -> Option<&'static str> {
-        let program = self.program;
-        if !program.opens_beneath() {
-            return None;
-        }
-        if program.user == User::Dynamic {
-            return Some(
-                "it opens files beneath a directory with openat2(2), and runs as a user of the \
-                 moment, on whose every unit systemd lays RestrictSUIDSGID=, which answers that \
-                 call ENOSYS: give it a user fixed in the image",
-            );
-        }
-        if program
-            .exception
-            .is_some_and(|exception| exception.lifts("NoNewPrivileges"))
-        {
-            return Some(
-                "it opens files beneath a directory with openat2(2), and its case lifts \
-                 NoNewPrivileges=, under which leaving RestrictSUIDSGID= out would let what it \
-                 runs gain by a set-user-ID file",
-            );
-        }
-        let writes = !program.writable.is_empty()
-            || !program.directories.state.is_empty()
-            || !program.directories.runtime.is_empty()
-            || program.persons_own.is_some()
-            || program.session.is_some()
-            || program.person_bus.is_some()
-            || program.exception == Some(Exception::OwnHome);
-        writes.then_some(
-            "it opens files beneath a directory with openat2(2), which RestrictSUIDSGID= answers \
-             ENOSYS, and writes somewhere -- a writable path, a directory of its own, its \
-             account's home bound in, or a place of a person's or a session's -- where a set-user-ID file it made would outlast it: \
-             lifting the directive there is a case for the coordinator to rule, with its reason",
-        )
     }
 
     /// Why what it reads of `/proc` beside its own processes

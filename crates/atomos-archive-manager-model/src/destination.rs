@@ -4,8 +4,8 @@
 //!
 //! Every file, folder and link is made by a system call on one name inside
 //! a folder already open: the folder is reached from the destination one
-//! component at a time with `openat2(2)` under `RESOLVE_BENEATH`,
-//! `RESOLVE_NO_SYMLINKS` and `RESOLVE_NO_MAGICLINKS`, and the name is made
+//! component at a time by atomos's opener beneath a folder
+//! ([`open_beneath`]: `O_NOFOLLOW`, `..` refused), and the name is made
 //! there with `mkdirat`, `openat(O_CREAT | O_EXCL | O_NOFOLLOW)`,
 //! `symlinkat` or `linkat`. A symbolic link in the destination -- one the
 //! archive made a moment ago, or one that was there before -- is therefore
@@ -44,7 +44,7 @@ use std::os::unix::ffi::{OsStrExt, OsStringExt as _};
 use std::path::{Path, PathBuf};
 
 use atomos_archive::name::Name;
-use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, ResolveFlags, Timestamps};
+use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, Timestamps, open_beneath};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::replacement::{
     self, Attributes, Replacement, Synced, Uncommitted, moved,
@@ -52,12 +52,6 @@ use atomos_syscall_process::replacement::{
 
 use crate::error::Error;
 use crate::register::{self, Partial, Register};
-
-/// How every folder on the way to a name is opened: beneath the
-/// destination, through no link.
-const RESOLVE: ResolveFlags = ResolveFlags::BENEATH
-    .union(ResolveFlags::NO_SYMLINKS)
-    .union(ResolveFlags::NO_MAGICLINKS);
 
 /// The permission bits an extracted file may have: no set-user-ID,
 /// set-group-ID or sticky bit.
@@ -653,12 +647,12 @@ impl Destination {
     }
 
     /// What is at `path`, found through no link: every folder on the way
-    /// opened beneath the destination under `RESOLVE_NO_SYMLINKS`, the name
-    /// itself opened with `O_PATH | O_NOFOLLOW` -- so that a link is opened
-    /// as the link, never as what it names -- and told by that descriptor's
-    /// own status. What is handed to another program is held to
-    /// [`Kind::File`] this way first: a member that is a link to a file
-    /// outside the archive is never opened in its place.
+    /// opened beneath the destination with `O_NOFOLLOW`, the name itself
+    /// opened with `O_PATH | O_NOFOLLOW` -- so that a link is opened as the
+    /// link, never as what it names -- and told by that descriptor's own
+    /// status. What is handed to another program is held to [`Kind::File`]
+    /// this way first: a member that is a link to a file outside the
+    /// archive is never opened in its place.
     ///
     /// # Errors
     ///
@@ -666,13 +660,7 @@ impl Destination {
     /// folder on the way missing, a link or no folder among them.
     pub fn kind(&self, path: &Name) -> Result<Kind, io::Error> {
         let folder = self.folder_of(path, false)?;
-        let opened = atomos_syscall::fs::openat2(
-            &folder,
-            path.last(),
-            OFlags::PATH | OFlags::NOFOLLOW,
-            Mode::empty(),
-            RESOLVE,
-        )?;
+        let opened = open_beneath(&folder, path.last(), OFlags::PATH, Mode::empty())?;
         let status = atomos_syscall::fs::fstat(&opened)?;
         Ok(match FileType::from_raw_mode(status.st_mode) {
             FileType::RegularFile => Kind::File,
@@ -704,12 +692,11 @@ impl Destination {
 
 /// The folder `name` in `folder`, open, reached through no link.
 fn open_folder(folder: &OwnedFd, name: &[u8]) -> Result<OwnedFd, atomos_syscall_process::Errno> {
-    atomos_syscall::fs::openat2(
+    open_beneath(
         folder,
         name,
-        OFlags::DIRECTORY | OFlags::RDONLY | OFlags::NOFOLLOW,
+        OFlags::DIRECTORY | OFlags::RDONLY,
         Mode::empty(),
-        RESOLVE,
     )
 }
 
@@ -741,8 +728,8 @@ fn missing(error: &io::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::io::Write as _;
-    use std::path::Path;
+    use std::io::{self, Write as _};
+    use std::path::{Path, PathBuf};
 
     use atomos_archive::name::{Bounds, Form, Name};
     use atomos_syscall::fs::{Mode, OFlags};
@@ -1032,5 +1019,59 @@ mod tests {
             Err(std::io::ErrorKind::IsADirectory)
         );
         assert!(folder.path().join("inner").is_dir());
+    }
+
+    /// Verifies: REQ-FORMAT-314. Technique: boundary values of the depth a
+    /// link is planted at in the destination -- each folder of `a/b/c` in
+    /// turn taken away and a link to a copy outside put at its name, the
+    /// file at its end a link too at the last depth. Oracle: open(2): every
+    /// folder on the way is opened with `O_NOFOLLOW | O_DIRECTORY`, which a
+    /// link answers `ENOTDIR`, and the name itself with `O_PATH |
+    /// O_NOFOLLOW`, which opens the link itself; nothing is made in the copy.
+    #[test]
+    fn a_link_planted_at_any_depth_of_the_destination_is_never_followed() {
+        let scratch = scratch();
+        let out = scratch.path().join("out");
+        let copy = scratch.path().join("copy");
+        let made = |result: Result<(), io::Error>| {
+            result.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        };
+        for depth in 0..4 {
+            made(fs::create_dir_all(out.join("a/b/c")));
+            made(fs::create_dir_all(copy.join("a/b/c")));
+            made(fs::write(out.join("a/b/c/file"), "inside"));
+            made(fs::write(copy.join("a/b/c/file"), "outside"));
+            let planted: PathBuf = ["a", "b", "c", "file"][..=depth].iter().collect();
+            if depth == 3 {
+                made(fs::remove_file(out.join(&planted)));
+            } else {
+                made(fs::remove_dir_all(out.join(&planted)));
+            }
+            made(std::os::unix::fs::symlink(
+                copy.join(&planted),
+                out.join(&planted),
+            ));
+            let destination = Destination::open(&out)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let kind = destination.kind(&member_name("a/b/c/file"));
+            if depth == 3 {
+                assert_eq!(kind.ok(), Some(super::Kind::Link), "the link itself");
+            } else {
+                assert_eq!(
+                    kind.map_err(|error| error.raw_os_error()).err(),
+                    Some(Some(atomos_syscall_process::Errno::NOTDIR.raw_os_error())),
+                    "depth {depth}"
+                );
+                assert!(
+                    destination
+                        .file(&member_name("a/b/c/new"), 0o644, false, None)
+                        .is_err(),
+                    "depth {depth}"
+                );
+                assert!(!copy.join("a/b/c/new").exists(), "depth {depth}");
+            }
+            made(fs::remove_dir_all(&out));
+            made(fs::remove_dir_all(&copy));
+        }
     }
 }

@@ -60,10 +60,6 @@ fn read(path: &Path) -> Manifest {
 
 /// What a package declares of its one program.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "a program's declared facts, each said in its manifest or not: the desktop's, the Management Plane's, undumpable, opening beneath its root"
-)]
 struct Declared {
     name: String,
     package: String,
@@ -85,7 +81,6 @@ struct Declared {
     plane: bool,
     profile: String,
     undumpable: bool,
-    opens_beneath: bool,
     session: Option<Session>,
     /// What it is, as its desktop entry says, where a project names it
     /// ([`nameable`]); none for every other program.
@@ -141,7 +136,7 @@ const RELEASE: &str = "release";
 /// that it does without, each with the roadmap row that lays it -- are the
 /// rule of §5's "Shipping"'s (`atomos-conformance`'s provision), which
 /// reads them with the code; the table carries neither.
-const FACTS: [&str; 26] = [
+const FACTS: [&str; 25] = [
     "role",
     "host",
     "identifier",
@@ -156,7 +151,6 @@ const FACTS: [&str; 26] = [
     "plane",
     "profile",
     "licence",
-    "opens_beneath",
     "serves",
     "waits",
     "undumpable",
@@ -284,7 +278,6 @@ fn declared(
         plane: truth("plane", false)?,
         profile: text("profile")?.unwrap_or_else(|| RELEASE.to_owned()),
         undumpable: truth("undumpable", false)?,
-        opens_beneath: truth("opens_beneath", false)?,
         session,
         help: None,
         acts,
@@ -979,7 +972,6 @@ fn written(derived: &Derived) -> String {
     plane: {plane},
     profile: {profile:?},
     undumpable: {undumpable},
-    opens_beneath: {opens_beneath},
     session: {session},
     acts: &[{acts}],
     changes: &[{changes}],
@@ -1014,7 +1006,6 @@ fn written(derived: &Derived) -> String {
             plane = declared.plane,
             profile = declared.profile,
             undumpable = declared.undumpable,
-            opens_beneath = declared.opens_beneath,
             session = declared.session.map_or_else(
                 || "None".to_owned(),
                 |session| format!("Some(crate::Session::{session:?})")
@@ -1286,7 +1277,6 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
             declared.identifier.as_deref()
         );
         assert_eq!(program.undumpable, declared.undumpable);
-        assert_eq!(program.opens_beneath, declared.opens_beneath);
         assert_eq!(program.session, declared.session);
         assert_eq!(program.acts, declared.acts.as_slice());
         assert_eq!(program.changes, declared.changes.as_slice());
@@ -1540,9 +1530,9 @@ const REFUSALS: [(&str, bool, &str); 44] = [
         "`tested_on_machines`, which is true or false",
     ),
     (
-        "role = \"app\"\nopens_beneath = \"yes\"\n",
+        "role = \"app\"\nopens_beneath = true\n",
         true,
-        "`opens_beneath`, which is true or false",
+        "`opens_beneath`, no fact of a program",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\ntested_on_machines = true\n",

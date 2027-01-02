@@ -14,11 +14,10 @@
 //! decodes the entries asked for, and answers in the messages of
 //! [`protocol`]. The engine checks every name, size and
 //! link it answers again (`members`), holds each entry's data to the
-//! size the listing said, and writes beneath its destination with
-//! `openat2` as before (`extraction`). Whatever an archive does to a
-//! decoder, it does it in a process that can open nothing, reach nobody
-//! and use no more than its limits; the engine sees a refusal or a reader
-//! that ended.
+//! size the listing said, and writes beneath its destination through no
+//! link as before (`extraction`). Whatever an archive does to a decoder, it
+//! does it in a process that can open nothing, reach nobody and use no more
+//! than its limits; the engine sees a refusal or a reader that ended.
 //!
 //! The reader lives as long as its [`Archive`]: listing starts it, each
 //! later read asks it again -- a compressed tar archive has no index to

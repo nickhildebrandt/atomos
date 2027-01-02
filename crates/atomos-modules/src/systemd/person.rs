@@ -18,13 +18,12 @@
 //! the person, holds no right the person does not, and confines its units
 //! only as far as an unprivileged manager can -- an app's own confinement
 //! is the sandbox helper's (M22.3). What a unit lays on its program is
-//! decided here and by what the program is, never by a caller's directive.
-//! One directive of the baseline is left out, and only by what the program
-//! is: `RestrictSUIDSGID=`, for a program that opens files beneath a
-//! directory with `openat2(2)` (its row of the table of programs,
-//! [`Program::opens_beneath`]), which is harmless in a unit of the
-//! person's. What they are is a closed list of four, each said by what it
-//! is for:
+//! decided here and by what the program is, never by a caller's directive;
+//! every unit holds the whole baseline, `RestrictSUIDSGID=` among it, as
+//! every program opens beneath a directory name by name with `openat(2)`,
+//! which that directive's filter reads
+//! (`atomos_syscall::fs::open_beneath`). What they are is a closed list of
+//! four, each said by what it is for:
 //!
 //! - [`Unit::App`]: an app of the person's graphical session, a D-Bus
 //!   service of its identifier, which the session bus starts for a
@@ -62,7 +61,7 @@ use atomos_arguments::APP_SERVICE_NAME;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_program_manifest::{OPENS_BENEATH, PERSON_UMASK, SessionEnvironment};
+use atomos_program_manifest::{PERSON_UMASK, SessionEnvironment};
 use atomos_programs::Program;
 use atomos_unit_file::written;
 
@@ -185,38 +184,16 @@ const UNPRIVILEGED_BASELINE: &[(&str, &str)] = &[
     ("NoNewPrivileges", "yes"),
     ("LockPersonality", "yes"),
     ("RestrictRealtime", "yes"),
-    // Left out for a program that opens beneath a directory alone
-    // ([`baseline_of`]).
     ("RestrictSUIDSGID", "yes"),
     ("SystemCallArchitectures", "native"),
     ("UnsetEnvironment", "LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT"),
 ];
 
-/// Why leaving `RestrictSUIDSGID=` out of a unit of the person's takes no
-/// protection away: what it guards against, a set-user-ID or set-group-ID
-/// file that grants its owner's user or group, is one any program of the
-/// person's may make anyway, granting the person's own; and
-/// `NoNewPrivileges=yes` keeps whatever the unit runs from gaining by one.
-const HARMLESS_FOR_THE_PERSON: &str = "harmless for a unit of the person's, as a set-user-ID \
-                                       or set-group-ID file it makes grants no more than the \
-                                       person's own user and groups, which any program of \
-                                       theirs may grant so anyway, and NoNewPrivileges=yes \
-                                       keeps whatever it runs from gaining by one";
-
-/// The unprivileged baseline as `program`'s unit says it, into `service`:
-/// every directive of [`UNPRIVILEGED_BASELINE`], but `RestrictSUIDSGID=`
-/// for a program that opens files beneath a directory with `openat2(2)`
-/// ([`Program::opens_beneath`]), which systemd's rule for it answers
-/// `ENOSYS` whole, said as left out and why.
-fn baseline_of(service: &mut written::Part, program: &Program) {
+/// The unprivileged baseline as a unit says it, into `service`: every
+/// directive of [`UNPRIVILEGED_BASELINE`].
+fn baseline_of(service: &mut written::Part) {
     for (directive, value) in UNPRIVILEGED_BASELINE {
-        if *directive == "RestrictSUIDSGID" && program.opens_beneath {
-            service.comment(format!(
-                "{directive}= left out: {OPENS_BENEATH}; {HARMLESS_FOR_THE_PERSON}."
-            ));
-        } else {
-            service.directive(*directive, *value);
-        }
+        service.directive(*directive, *value);
     }
 }
 
@@ -461,7 +438,7 @@ impl Unit {
                     service.comment(*line);
                 }
                 service.directive("Restart", "no");
-                baseline_of(&mut service, program);
+                baseline_of(&mut service);
                 app_files(&mut service);
             }
             Self::Infrastructure {
@@ -489,7 +466,7 @@ impl Unit {
                 service
                     .directive("Slice", "session.slice")
                     .directive("Restart", "on-failure");
-                baseline_of(&mut service, program);
+                baseline_of(&mut service);
                 if *local_sockets_only {
                     // A filter of the system calls, as the baseline's are,
                     // which no new privileges lets an unprivileged manager
@@ -514,7 +491,7 @@ impl Unit {
                     .directive("Type", "dbus")
                     .directive("BusName", bus_name.as_str());
                 started(&mut service, &[program.path.to_owned()], environment);
-                baseline_of(&mut service, program);
+                baseline_of(&mut service);
                 for (directive, value) in HOST_SPAWN_CONFINEMENT {
                     service.directive(*directive, *value);
                 }
@@ -937,32 +914,21 @@ mod tests {
         );
     }
 
-    /// The line a unit of a program that opens beneath a directory says in
-    /// place of `RestrictSUIDSGID=yes`, as the builder is to say it.
-    fn left_out() -> String {
-        format!(
-            "# RestrictSUIDSGID= left out: {}; harmless for a unit of the person's, as a \
-             set-user-ID or set-group-ID file it makes grants no more than the person's own \
-             user and groups, which any program of theirs may grant so anyway, and \
-             NoNewPrivileges=yes keeps whatever it runs from gaining by one.\n",
-            atomos_program_manifest::OPENS_BENEATH
-        )
-    }
-
-    /// Verifies: REQ-PERM-280. Technique: decision table over the property
-    /// of the program's row (opens beneath, or not) and the two kinds of a
-    /// person's unit that run a program -- an app, a service of the
+    /// Verifies: REQ-PERM-299. Technique: equivalence partitioning over the
+    /// two kinds of a person's unit that run a program -- an app, among
+    /// them the Archive Manager, which once had `RestrictSUIDSGID=` left out
+    /// for the `openat2(2)` it extracted with, and a service of the
     /// session's infrastructure started with words that need escaping and
-    /// opening local sockets alone. Oracle: systemd.exec(5):
-    /// `RestrictSUIDSGID=`'s filter answers `openat2(2)` `ENOSYS` whole; and
-    /// systemd.service(5)'s quoted words, `$$` for a dollar, and
-    /// systemd.unit(5)'s `%%`. And one that holds secrets gives none of its
-    /// memory to a swap device, the compressed cache or a core dump (the
-    /// secretmemory block): systemd.resource-control(5)'s `MemorySwapMax=`
-    /// and `MemoryZSwapMax=`, and systemd.exec(5)'s `LimitCORE=`.
+    /// opening local sockets alone. Oracle: the unprivileged baseline, whole
+    /// in every unit, as every program opens beneath a directory name by
+    /// name (`atomos_syscall::fs::open_beneath`); systemd.service(5)'s
+    /// quoted words, `$$` for a dollar, and systemd.unit(5)'s `%%`. And one
+    /// that holds secrets gives none of its memory to a swap device, the
+    /// compressed cache or a core dump (the secretmemory block):
+    /// systemd.resource-control(5)'s `MemorySwapMax=` and
+    /// `MemoryZSwapMax=`, and systemd.exec(5)'s `LimitCORE=`.
     #[test]
-    fn a_program_that_opens_beneath_has_restrict_suid_sgid_left_out_of_its_unit_and_says_why() {
-        const { assert!(atomos_programs::ARCHIVE_MANAGER.opens_beneath) };
+    fn every_unit_of_the_person_s_holds_the_whole_baseline_and_says_its_words() {
         let archives = Unit::App {
             profile: AppProfile::new(
                 "de.ts13.atomos.ArchiveManager"
@@ -982,30 +948,24 @@ mod tests {
                  Slice=app.slice\n\
                  # Never started again once it ended: an app the person closed stays\n\
                  # closed, and an end by a fault is said in the journal by its manager.\n\
-                 Restart=no\nNoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n{}\
-                 SystemCallArchitectures=native\n\
+                 Restart=no\nNoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
+                 RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
                  UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
                  # What an app may open, and so what it can leave in flight over Unix\n\
                  # sockets, which the kernel counts for all of the person's programs: below\n\
                  # what the session's own programs may, so that they go on passing\n\
                  # descriptors whatever an app holds (rulebook R22.64).\n\
-                 LimitNOFILE=1024:16384\n",
-                left_out()
+                 LimitNOFILE=1024:16384\n"
             )
         );
         // One started with words after its program, each as systemd hands
         // it back -- a space quoted, a percent sign and a dollar doubled --
-        // that opens local sockets alone, its row saying it opens beneath a
-        // directory (as the search's did until its walk opened name by name).
-        let opening: &'static Program = Box::leak(Box::new(Program {
-            opens_beneath: true,
-            ..atomos_programs::SEARCH
-        }));
+        // that opens local sockets alone.
         let search = Unit::Infrastructure {
             name: "search".to_owned(),
             description: "Search".to_owned(),
             bus_name: "de.ts13.Search".to_owned(),
-            program: opening,
+            program: &atomos_programs::SEARCH,
             arguments: vec!["serve".to_owned(), "a b".to_owned(), "100%$".to_owned()],
             local_sockets_only: true,
             unswapped: true,
@@ -1023,8 +983,8 @@ mod tests {
                  ExecStart=/usr/lib/atomos/atomos-search serve \"a b\" 100%%$$\n{TOLD}\
                  # The person's index of names,\n#   kept up.\n\
                  Slice=session.slice\nRestart=on-failure\n\
-                 NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n{}\
-                 SystemCallArchitectures=native\n\
+                 NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
+                 RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
                  UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
                  RestrictAddressFamilies=AF_UNIX\n\
                  # Above what every app can leave in flight over Unix sockets, which the\n\
@@ -1033,53 +993,7 @@ mod tests {
                  LimitNOFILE=65536\n\
                  MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0\n\n\
                  [Install]\nWantedBy=graphical-session.target\n\
-                 X-AtomosStartedBecause=The person's index of names, kept up.\n",
-                left_out()
-            )
-        );
-    }
-
-    /// Verifies: REQ-PERM-280. Technique: the decision table's other half --
-    /// the infrastructure's program whose row says it opens nothing
-    /// beneath. Oracle: systemd.exec(5), as
-    /// `a_program_that_opens_beneath_has_restrict_suid_sgid_left_out_of_its_unit_and_says_why`:
-    /// the whole baseline, `RestrictSUIDSGID=` with it.
-    #[test]
-    fn a_program_that_opens_nothing_beneath_keeps_restrict_suid_sgid() {
-        // The same program, its row saying it opens nothing beneath -- the
-        // search's own row now -- keeps the whole baseline: the row decides,
-        // nothing else.
-        let unopened: &'static Program = Box::leak(Box::new(Program {
-            opens_beneath: false,
-            ..atomos_programs::SEARCH
-        }));
-        let kept = Unit::Infrastructure {
-            name: "search".to_owned(),
-            description: "Search".to_owned(),
-            bus_name: "de.ts13.Search".to_owned(),
-            program: unopened,
-            arguments: Vec::new(),
-            local_sockets_only: true,
-            unswapped: false,
-            because: Vec::new(),
-        };
-        assert_eq!(
-            kept.render("ada", &told()).expect("it says itself"),
-            format!(
-                "[Unit]\nDescription=Search\nConditionUser=ada\n\
-             PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
-             [Service]\nType=dbus\nBusName=de.ts13.Search\n\
-             ExecStart=/usr/lib/atomos/atomos-search\n{TOLD}\
-             Slice=session.slice\nRestart=on-failure\n\
-             NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
-             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
-             UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
-             RestrictAddressFamilies=AF_UNIX\n\
-             # Above what every app can leave in flight over Unix sockets, which the\n\
-             # kernel counts for all of the person's programs: so that this one goes on\n\
-             # passing descriptors whatever an app holds (rulebook R22.64).\n\
-             LimitNOFILE=65536\n\n\
-             [Install]\nWantedBy=graphical-session.target\n"
+                 X-AtomosStartedBecause=The person's index of names, kept up.\n"
             )
         );
     }

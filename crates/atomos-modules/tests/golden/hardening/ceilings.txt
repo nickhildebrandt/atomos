@@ -474,10 +474,9 @@ atomos-scrub-system.service 1.5
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-search-feed@.service 1.4
+atomos-search-feed@.service 1.2
     ProtectHome
     CapabilityBoundingSet_CAP_SYS_ADMIN
-    RestrictSUIDSGID
     AmbientCapabilities
 atomos-session-manager.service 0.8
     RestrictAddressFamilies_AF_UNIX

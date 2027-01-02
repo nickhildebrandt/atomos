@@ -207,7 +207,6 @@ mod tests {
         plane: false,
         profile: "release",
         undumpable: false,
-        opens_beneath: false,
         session: None,
         acts: &[],
         changes: &[],

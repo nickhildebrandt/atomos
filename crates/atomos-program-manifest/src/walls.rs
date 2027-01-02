@@ -780,14 +780,6 @@ pub fn borne() -> impl Iterator<Item = &'static Borne> {
 /// somebody reading the image finds the exception rather than wondering why
 /// one unit is shorter than the others.
 ///
-/// One directive leaves a unit by what its program is rather than by a
-/// case: `RestrictSUIDSGID=`, for a program that opens files beneath a
-/// directory with `openat2(2)` ([`crate::ProgramManifest::opens_beneath`],
-/// its row of the table of programs, held to its crates' calls), where
-/// that costs no protection ([`crate::Walls::beneath_unlifted`]). It is no
-/// caller's ask either: the program's own code decides it, and the unit
-/// says why beside it.
-///
 /// [§12]: ../../../CONTRIBUTING.md
 /// [§5a]: ../../../CONTRIBUTING.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -857,11 +849,7 @@ pub enum Exception {
     /// `@privileged` holds and `@system-service` leaves out; it opens
     /// each mount point the mount table names beneath `/home`, so
     /// `ProtectHome` is narrowed to `read-only` rather than lifted -- every
-    /// home there, and nothing of it writable. That it opens them with
-    /// `openat2(2)`, beneath a directory and following no link, is no part
-    /// of the case: it is the program's, which its unit's walls read from
-    /// the table of programs as every program's
-    /// ([`crate::ProgramManifest::opens_beneath`]).
+    /// home there, and nothing of it writable.
     ChangeFeed,
     /// What makes the places of the home of the account it runs as, as that
     /// account, holding no right (D-20261226-1659: a person's places are

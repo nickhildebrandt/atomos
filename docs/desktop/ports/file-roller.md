@@ -485,9 +485,9 @@ decided. Numbers in brackets are upstream issues.
 1. **F** Extraction follows symbolic links already in the destination, so
    two archives extracted one after the other write outside it [#326, open];
    upstream's guard is an in-memory list of links the current run made
-   (`fr-archive-libarchive.c:735-770`). Port: every component opened with
-   `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS)`
-   from the destination's descriptor, the last created with `O_EXCL |
+   (`fr-archive-libarchive.c:735-770`). Port: every component opened
+   name by name with `O_NOFOLLOW` from the destination's descriptor
+   (`atomos_syscall::fs::open_beneath`), the last created with `O_EXCL |
    O_NOFOLLOW`; links are made after every file (`tests/safety.rs`).
 2. **F** A hard link's target is not checked for symbolic parents
    (`:937-958`): resolved beneath the destination, and only to a file this
@@ -496,8 +496,8 @@ decided. Numbers in brackets are upstream issues.
    (`fr-window.c:8225-8228`): members are extracted through the same
    `Destination` into a private folder, with their paths. What Open and
    Open With hand to an application is first found beneath that folder
-   through no link (`Destination::kind`: `openat2` under
-   `RESOLVE_NO_SYMLINKS`, the name opened `O_PATH | O_NOFOLLOW`, its own
+   through no link (`Destination::kind`: each folder opened name by name
+   with `O_NOFOLLOW`, the name opened `O_PATH | O_NOFOLLOW`, its own
    `fstat`) and must be a regular file: a member that is a symbolic link
    -- `notes.pdf -> ~/.ssh/id_ed25519` -- would hand the file it names to
    the application, and is refused with "“%s” is a link; extract it to see

@@ -12,8 +12,11 @@
 //! systemd holds it for that unit, and in one under the same confinement
 //! but `RestrictSUIDSGID=`, whose seccomp filter answers `openat2` `ENOSYS`
 //! as a whole (systemd.exec(5)): the breaker of the claim that the search
-//! service walks the home under its unit's whole baseline. The command
-//! judges nothing; the test reads both answers of both units.
+//! service walks the home under its unit's whole baseline. And in a
+//! transient unit of the system's manager under the feed unit's
+//! confinement, and of the person's under the Archive Manager's: the trace
+//! of the filter each runs under. The command judges nothing; the test
+//! reads the answers.
 
 use std::os::fd::OwnedFd;
 

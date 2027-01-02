@@ -14,6 +14,21 @@ specification](../desktop/ports/file-roller.md) · **Superseded in part by:**
 [0300](0300-the-exit-from-debian.md) (2026-12-23: libbz2 is its Rust port,
 libbz2-rs, not Debian's, in M24.18)
 
+> **Amended 2027-01-01** (block oneopener, roadmap M22.845): 3.'s
+> extraction opens every component beneath the destination name by name
+> with `openat(2)` and `O_NOFOLLOW`, `..` refused
+> (`atomos_syscall::fs::open_beneath`), never by `openat2`, which the
+> `RestrictSUIDSGID=` of the app's unit answers `ENOSYS`; what is added is
+> gathered beneath a chosen folder through a descent that keeps the
+> folders on its way down (`atomos_syscall::fs::Descent`), and read again
+> through a descent held from one addition to the next
+> (`sources::Opener`), not from the chosen folder each time: a folder it
+> holds that is renamed away meanwhile is read where it went, and what
+> keeps the read to the person's choice is the check of the file's
+> device, inode and size against those gathered
+> (`writing::source_file`), any other file refused. The unit holds the
+> whole baseline.
+
 > **Amended 2026-12-20** (reconciliation R-47 f): three of the owner's
 > decisions of 2026-12-20 overtake the design below, which stays for its
 > reasons:

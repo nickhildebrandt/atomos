@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The Archive Manager extracting in a person's session (decision 0114;
-//! REQ-PERM-280, roadmap M0.512): its batch run under its own app unit as
-//! the image writes it -- the unit `app-<identifier>.service` of `ada`'s
-//! service manager, with a drop-in of hers that has it run the batch once
-//! (`Type=oneshot`) in place of the window a launcher starts, every wall of
-//! the image's unit kept -- extracts an archive beneath a folder of hers:
-//! each member's bytes as the archive holds them, a set-user-ID member
-//! without its bit, a member that climbs out with `..` refused, a link out
-//! of the destination made as a link and never written through, and an
-//! archive that writes through it refused. The unit leaves
-//! `RestrictSUIDSGID=` out, as the program's row says it opens beneath a
-//! directory with `openat2(2)`; the breaker lays the directive back over
-//! the image's unit as the baseline says it, and the same extraction fails
-//! with `ENOSYS` (`os error 38`), which systemd's rule answers `openat2`
-//! with as a whole (systemd.exec(5)).
+//! REQ-PERM-299, REQ-FORMAT-314, roadmap M22.845): its batch run under its
+//! own app unit as the image writes it -- the unit
+//! `app-<identifier>.service` of `ada`'s service manager, with a drop-in of
+//! hers that has it run the batch once (`Type=oneshot`) in place of the
+//! window a launcher starts, every wall of the image's unit kept --
+//! extracts an archive beneath a folder of hers: each member's bytes as the
+//! archive holds them, a set-user-ID member without its bit, a member that
+//! climbs out with `..` refused, a link out of the destination made as a
+//! link and never written through, and an archive that writes through it
+//! refused. The unit holds the whole baseline, `RestrictSUIDSGID=` among
+//! it, as the extraction opens every folder name by name with `openat(2)`;
+//! the breaker lays the unit's confinement, as her manager holds it, on a
+//! transient unit that runs `atomos-testd opened-beneath`, whose
+//! `openat2(2)` is answered `ENOSYS` (`errno 38`) -- the filter that would
+//! have refused the extraction's former way -- while its `openat` name by
+//! name opens the folder.
 
 #![expect(
     clippy::print_stdout,
@@ -24,7 +26,6 @@
 use std::path::Path;
 
 use atomos_archive::tar::{Format, Header, Writer};
-use atomos_test_world::refusal::Borne;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::as_ada;
@@ -218,24 +219,56 @@ fn beneath(port: u16, key: &Path, folder: &str) -> String {
     )
 }
 
-/// The refusal the breaker of
-/// [`the_archive_manager_extracts_beneath_its_destination_in_her_session`]
-/// provokes, which the kernel records as every filter's of a person's unit:
-/// the Archive Manager's `openat2(2)` answered `ENOSYS`, its program's
-/// alone, declared to the machine's judge and wanted at its end.
-pub(crate) fn openat2_refused_to_the_archive_manager() -> Borne {
-    Borne::of(
-        atomos_programs::ARCHIVE_MANAGER.path,
-        "seccomp",
-        "errno",
-        "openat2",
-    )
-    .expect("a declaration of an enforcer's")
+/// The breaker of the claim
+/// [`the_archive_manager_extracts_beneath_its_destination_in_her_session`]:
+/// the unit's confinement, as her manager holds it, laid on a transient
+/// unit -- its filter refuses openat2 whole, and lets the extraction's way,
+/// openat name by name, through.
+fn the_unit_s_filter_refuses_openat2_and_lets_the_extraction_s_way_through(port: u16, key: &Path) {
+    let held = as_ada(
+        port,
+        key,
+        &format!(
+            "systemctl --user show -p NoNewPrivileges -p LockPersonality -p RestrictRealtime \
+             -p RestrictSUIDSGID -p SystemCallArchitectures '{}'",
+            archives_unit()
+        ),
+        "the unit's confinement could not be read",
+    );
+    let properties: Vec<String> = held
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| format!("--property={line}"))
+        .collect();
+    assert!(
+        properties.contains(&"--property=RestrictSUIDSGID=yes".to_owned()),
+        "the unit's confinement: {held}"
+    );
+    let opened = as_ada(
+        port,
+        key,
+        &format!(
+            "systemd-run --user --wait --pipe --collect --quiet {} \
+             /usr/lib/atomos/atomos-testd opened-beneath {FOLDER} out",
+            properties.join(" ")
+        ),
+        "the confinement's answers could not be asked",
+    );
+    println!("extraction: {held}\nextraction: {opened}");
+    assert_eq!(
+        opened.trim(),
+        format!(
+            "openat2: errno {}\nopenat: opened",
+            atomos_syscall_process::Errno::NOSYS.raw_os_error()
+        ),
+        "under the Archive Manager's unit's confinement"
+    );
 }
 
 /// The step: the extraction beneath a folder of hers, each member as
 /// decision 0114 says; then the breaker
-/// ([`openat2_refused_to_the_archive_manager`]).
+/// ([`the_unit_s_filter_refuses_openat2_and_lets_the_extraction_s_way_through`]).
 pub(crate) fn the_archive_manager_extracts_beneath_its_destination_in_her_session(
     port: u16,
     key: &Path,
@@ -262,10 +295,10 @@ pub(crate) fn the_archive_manager_extracts_beneath_its_destination_in_her_sessio
         &through(),
     );
 
-    // The unit as the image writes it: RestrictSUIDSGID= left out.
+    // The unit as the image writes it: the whole baseline.
     let into = format!("{FOLDER}/out");
     extraction_laid(port, key, &format!("{FOLDER}/members.tar"), &into, "");
-    assert_eq!(restricted(port, key), "no");
+    assert_eq!(restricted(port, key), "yes");
     assert_eq!(extraction_ended(port, key, root), BatchEnded::Finished);
     assert_eq!(
         beneath(port, key, &into),
@@ -281,8 +314,11 @@ pub(crate) fn the_archive_manager_extracts_beneath_its_destination_in_her_sessio
         .as_bytes(),
         TEXT
     );
-    // The set-user-ID member, extracted without its bit; the link made as
-    // the archive says, pointing out.
+    // The set-user-ID member, extracted without its bit and under the
+    // person's mask (`PERSON_UMASK`, which her service manager hands every
+    // unit it starts); the link made as the archive says, pointing out.
+    let mask = u32::from_str_radix(atomos_program_manifest::PERSON_UMASK, 8)
+        .expect("the person's mask, in octal");
     assert_eq!(
         as_ada(
             port,
@@ -290,7 +326,7 @@ pub(crate) fn the_archive_manager_extracts_beneath_its_destination_in_her_sessio
             &format!("stat -c '%a' {into}/kept/run; readlink {into}/escape"),
             "the members' modes"
         ),
-        format!("755\n{OUTSIDE}\n")
+        format!("{:o}\n{OUTSIDE}\n", 0o755 & !mask)
     );
     // The member that climbs out was refused: her folder holds the two
     // archives and the destination alone.
@@ -304,9 +340,8 @@ pub(crate) fn the_archive_manager_extracts_beneath_its_destination_in_her_sessio
 
     // An archive that writes through the link, extracted over the same
     // destination: refused where the link is met -- the folder on the way
-    // is opened by openat2 with O_DIRECTORY and O_NOFOLLOW, which a link
-    // answers ENOTDIR (open(2)) -- and nothing reaches the folder it
-    // points at.
+    // is opened with O_DIRECTORY and O_NOFOLLOW, which a link answers
+    // ENOTDIR (open(2)) -- and nothing reaches the folder it points at.
     extraction_laid(port, key, &format!("{FOLDER}/through.tar"), &into, "");
     let ended = extraction_ended(port, key, root);
     assert!(
@@ -315,23 +350,7 @@ pub(crate) fn the_archive_manager_extracts_beneath_its_destination_in_her_sessio
     );
     assert_eq!(beneath(port, key, OUTSIDE), "");
 
-    // The breaker: the baseline's directive laid back over the image's
-    // unit, and the same extraction fails with ENOSYS.
-    let broken = format!("{FOLDER}/broken");
-    extraction_laid(
-        port,
-        key,
-        &format!("{FOLDER}/members.tar"),
-        &broken,
-        "RestrictSUIDSGID=yes\\n",
-    );
-    assert_eq!(restricted(port, key), "yes");
-    let ended = extraction_ended(port, key, root);
-    assert!(
-        matches!(&ended, BatchEnded::Failed(said) if said.contains("os error 38")),
-        "the batch under RestrictSUIDSGID= did not fail with ENOSYS: {ended:?}"
-    );
-    assert_eq!(beneath(port, key, &broken), "");
+    the_unit_s_filter_refuses_openat2_and_lets_the_extraction_s_way_through(port, key);
 
     // Her unit as the image writes it again.
     as_ada(

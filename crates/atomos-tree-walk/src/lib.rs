@@ -17,11 +17,12 @@
 //!   so that a directory swapped for a link while the tree is walked is
 //!   never walked through: its path fails instead, where no [`Descent`]
 //!   kept it.
-//! - [`Descent`]: one reading thread's way down the tree: the directories
-//!   on the way to the last one it opened kept open ([`KEPT`] at most), so
+//! - [`Descent`]: one reading thread's way down the tree, atomos-syscall's
+//!   descent beneath the root: the directories on the way to the last one
+//!   it opened kept open ([`KEPT`](atomos_syscall::fs::KEPT) at most), so
 //!   that the next -- most often beside the last -- is opened by the names
-//!   that differ alone, one `openat(2)` for a sibling (measurement 0538).
-//!   A directory it kept and that is swapped for a link is never walked
+//!   that differ alone, one `openat(2)` for a sibling (measurement 0538). A
+//!   directory it kept and that is swapped for a link is never walked
 //!   through either: the descent goes on in the directory it holds,
 //!   wherever that now lies, until it leaves its path.
 //! - [`entries`]: a directory's entries, read from its descriptor with
@@ -101,5 +102,5 @@ mod root;
 mod scheduler;
 
 pub use listing::{Entry, entries, kind_of};
-pub use root::{Descent, KEPT, Mount, Root, mount_of};
+pub use root::{Descent, Mount, Root, mount_of};
 pub use scheduler::walk;

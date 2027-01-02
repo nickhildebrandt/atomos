@@ -44,11 +44,12 @@
 //! above, so the name moved is the one judged.
 
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
-use std::path::{Component, Path, PathBuf};
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::{Path, PathBuf};
 
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_syscall::fs::{
-    Access, AtFlags, CWD, Mode, OFlags, Stat, accessat, fcntl_getfl, fstat, openat, statat,
+    Access, AtFlags, Mode, OFlags, Stat, accessat, fcntl_getfl, fstat, open_absolute, statat,
 };
 use atomos_syscall_process::Errno;
 use atomos_trash::Trash;
@@ -182,24 +183,15 @@ pub fn trashed(file: Option<&OwnedFd>, app: &App, trash: &Trash) -> Result<Strin
     Ok(put.name.to_string_lossy().into_owned())
 }
 
-/// The directory at the absolute `path`, opened as `O_PATH` one name at a
-/// time from `/`, each through no link: a link anywhere on the way, or a
-/// `..`, is refused.
+/// The directory at the absolute `path`, opened as `O_PATH` by atomos's one
+/// opener, one name at a time from `/`, each through no link
+/// ([`open_absolute`]): a link anywhere on the way, or a `..`, is refused.
 fn through_no_link(path: &Path) -> Result<OwnedFd, Errno> {
-    let flags = OFlags::PATH | OFlags::DIRECTORY;
-    let mut directory = openat(CWD, "/", flags, Mode::empty())?;
-    for component in path.components() {
-        match component {
-            Component::RootDir => {}
-            Component::Normal(name) => {
-                directory = openat(&directory, name, flags | OFlags::NOFOLLOW, Mode::empty())?;
-            }
-            Component::CurDir | Component::ParentDir | Component::Prefix(_) => {
-                return Err(Errno::INVAL);
-            }
-        }
-    }
-    Ok(directory)
+    open_absolute(
+        path.as_os_str().as_bytes(),
+        OFlags::PATH | OFlags::DIRECTORY,
+        Mode::empty(),
+    )
 }
 
 /// Whether two statuses are of one file.
@@ -211,6 +203,7 @@ const fn same(left: &Stat, right: &Stat) -> bool {
 mod tests {
     use std::path::Path;
 
+    use atomos_syscall_process::Errno;
     use atomos_trash::Trash;
 
     use super::{Error, through_no_link, trashed};
@@ -229,7 +222,9 @@ mod tests {
     /// Verifies: decision 0227 as amended 2026-12-26 -- the file's
     /// directory reached through no link, without `openat2`.
     /// Technique: equivalence partitioning -- the root, a directory, a
-    /// link to it, a path that climbs. Oracle: open(2)'s `O_NOFOLLOW`.
+    /// link to it, a path that climbs; boundary -- a link planted in place
+    /// of each directory on a path three deep. Oracle: open(2)'s
+    /// `O_NOFOLLOW`.
     #[test]
     fn a_directory_is_reached_through_no_link_and_no_climb() {
         assert!(through_no_link(Path::new("/")).is_ok());
@@ -241,5 +236,26 @@ mod tests {
         assert!(through_no_link(&place.join("real")).is_ok());
         assert!(through_no_link(&place.join("link")).is_err());
         assert!(through_no_link(&place.join("real/../real")).is_err());
+        for depth in 0..3 {
+            let way = place.join(format!("way{depth}"));
+            let copy = place.join(format!("copy{depth}"));
+            std::fs::create_dir_all(way.join("a/b/c")).expect("the way");
+            std::fs::create_dir_all(copy.join("a/b/c")).expect("its copy");
+            let planted = ["a", "b", "c"][..=depth]
+                .iter()
+                .fold(way.clone(), |path, name| path.join(name));
+            std::fs::remove_dir_all(&planted).expect("a directory taken away");
+            let aimed = ["a", "b", "c"][..=depth]
+                .iter()
+                .fold(copy.clone(), |path, name| path.join(name));
+            std::os::unix::fs::symlink(&aimed, &planted).expect("a link in its place");
+            // The last name too is opened `O_PATH` and `O_DIRECTORY` with
+            // no link followed: a link there is no directory.
+            assert_eq!(
+                through_no_link(&way.join("a/b/c")).map(drop),
+                Err(Errno::NOTDIR),
+                "a link at depth {depth}"
+            );
+        }
     }
 }

@@ -383,7 +383,7 @@ pub fn walked(
 /// folder read and searched before the next is opened (rulebook R4.6: a
 /// model never spawns a thread), so it holds one folder's descriptor at a
 /// time, beside those its descent keeps on the way down
-/// ([`atomos_tree_walk::KEPT`] at most).
+/// ([`atomos_syscall::fs::KEPT`] at most).
 fn walked_holding(
     folder: &Path,
     on: Option<u64>,

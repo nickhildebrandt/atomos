@@ -752,18 +752,10 @@ fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_us
             "Slice=app.slice\n".to_owned(),
             // Closed stays closed.
             "Restart=no\n".to_owned(),
-            // All an unprivileged service manager can lay on it.
+            // All an unprivileged service manager can lay on it, every app
+            // alike (REQ-PERM-299).
             "NoNewPrivileges=yes\n".to_owned(),
-            // But set-user-ID programs' refusal, for an app that opens
-            // beneath a directory with openat2(2), which its rule answers
-            // ENOSYS (REQ-PERM-280): its row says which.
-            if app.opens_beneath {
-                "# RestrictSUIDSGID= left out: it opens files beneath a directory with \
-                 openat2(2)"
-                    .to_owned()
-            } else {
-                "RestrictSUIDSGID=yes\n".to_owned()
-            },
+            "RestrictSUIDSGID=yes\n".to_owned(),
             "SystemCallArchitectures=native\n".to_owned(),
             // The manager's environment loads no code into it, as the
             // Console's host service trusts the Console's unit (M22.24).
@@ -1661,12 +1653,11 @@ fn a_desktop_session_carries_the_person_s_search_and_the_feed_of_their_home() {
     }
 }
 
-/// Verifies: REQ-PERM-280. The feed, whose unit has `RestrictSUIDSGID=`
-/// left out for the `openat2(2)` its row of the table of programs says it
-/// opens beneath with, writes nowhere -- what makes the lift harmless
-/// (decision 0205 point 6; the coordinator's ruling of 2026-12-24): the
-/// file system read-only to it, no path made writable, no directory of its own, no
-/// user of the moment, and no new privileges. Technique: the unit's
+/// Verifies: REQ-PERM-299. The feed, which opens each home's mount point
+/// and datasets name by name (decision 0205 point 6), runs under the whole
+/// baseline, `RestrictSUIDSGID=` among it, and writes nowhere: the file
+/// system read-only to it, no path made writable, no directory of its own,
+/// its account its own, and no new privileges. Technique: the unit's
 /// directives read back whole, each that could give it a place to write
 /// looked for. Oracle: systemd.exec(5) -- `ProtectSystem=strict` leaves
 /// `/dev`, `/proc` and `/sys` alone writable, which `PrivateTmp=` and the
@@ -1674,7 +1665,7 @@ fn a_desktop_session_carries_the_person_s_search_and_the_feed_of_their_home() {
 /// with it; `ReadWritePaths=` and the five kinds of `*Directory=` are the
 /// ways out.
 #[test]
-fn the_feed_whose_suid_filter_is_lifted_writes_nowhere() {
+fn the_feed_holds_the_whole_baseline_and_writes_nowhere() {
     let unit = text(
         &build(&desktop(""), &Recording::default()),
         "/etc/systemd/system/atomos-search-feed@.service",
@@ -1691,7 +1682,7 @@ fn the_feed_whose_suid_filter_is_lifted_writes_nowhere() {
             .map(|(_, value)| *value)
             .collect()
     };
-    assert_eq!(value("RestrictSUIDSGID"), Vec::<&str>::new(), "{unit}");
+    assert_eq!(value("RestrictSUIDSGID"), ["yes"], "{unit}");
     assert_eq!(value("ProtectSystem"), ["strict"], "{unit}");
     assert_eq!(value("ProtectHome"), ["read-only"], "{unit}");
     assert_eq!(value("NoNewPrivileges"), ["yes"], "{unit}");
@@ -1808,12 +1799,7 @@ ProtectKernelLogs=yes\n\
 ProtectControlGroups=yes\n\
 ProtectClock=yes\n\
 ProtectHostname=yes\n\
-# RestrictSUIDSGID= left out: it opens files beneath a directory with openat2(2), which the seccomp rule of \
-RestrictSUIDSGID= answers ENOSYS as a whole, as it cannot read the flags openat2 holds in a struct \
-(systemd.exec(5)); harmless, as it writes nowhere but what is its own \
-unit's alone and gone when it stops -- ProtectSystem=strict, no writable path and no directory \
-of its own -- so that no file it could make set-user-ID is there for another, and \
-NoNewPrivileges=yes keeps whatever it runs from gaining by one.\n\
+RestrictSUIDSGID=yes\n\
 RemoveIPC=yes\n\
 RestrictRealtime=yes\n\
 RestrictNamespaces=yes\n\
@@ -1831,7 +1817,7 @@ of their home's file system (decision 0205), and therefore makes the fanotify_in
 fanotify_mark system calls, which @system-service leaves out; has ProtectHome narrowed to \
 read-only, as it opens each home's mount point where the mount table names it, and writes none \
 of it.\n\
-X-AtomosExposure=1.4\n";
+X-AtomosExposure=1.2\n";
 
 /// The session bus's file of the search service.
 const SEARCH_BUS: &str = "# Written by atomos: the search service started for its name on the \

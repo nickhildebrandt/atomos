@@ -248,9 +248,8 @@ fn a_change_feed_is_a_case_with_fanotify_s_calls_and_the_homes_read_only() {
 }
 
 /// The feed's program, as its unit runs it: its row of the table of
-/// programs, which says it opens beneath a directory, as an account of its
-/// own that writes nowhere.
-fn opening_beneath() -> ProgramManifest {
+/// programs, as an account of its own that writes nowhere.
+fn feed() -> ProgramManifest {
     ProgramManifest {
         user: User::Fixed("atomos-search-feed".to_owned()),
         ..ProgramManifest::new("atomos-search-feed", "A feed")
@@ -258,68 +257,36 @@ fn opening_beneath() -> ProgramManifest {
     }
 }
 
-/// Verifies: REQ-PERM-280. Technique: decision table -- a program that
-/// opens beneath, writing nowhere as an account of its own; and the same
-/// as a user of the moment, with a writable path, and with a directory of
-/// its own, each installed. Oracle: systemd.exec(5): `RestrictSUIDSGID=`'s
-/// seccomp rule answers `openat2(2)` `ENOSYS` whole and `DynamicUser=`
-/// implies it.
+/// Verifies: REQ-PERM-299. Technique: equivalence partitioning -- the
+/// feed's program, which once opened beneath a directory with `openat2(2)`
+/// and had the directive left out, as an account of its own, as a user of
+/// the moment, with a writable path and with a directory of its own, each
+/// installed. Oracle: the baseline (§12): every system unit holds
+/// `RestrictSUIDSGID=yes`, whoever it runs as and wherever it writes, as
+/// every program opens beneath a directory name by name.
 #[test]
-fn a_system_unit_of_a_program_that_opens_beneath_leaves_restrict_suid_sgid_out_only_writing_nowhere()
- {
-    let unit = unit_of(&Service::declared(opening_beneath()));
-    assert!(
-        unit.contains(&format!(
-            "\nProtectHostname=yes\n# RestrictSUIDSGID= left out: {}; harmless, as it writes \
-             nowhere but what is its own unit's alone and gone when it stops -- \
-             ProtectSystem=strict, no writable path and no directory of its own -- so that no \
-             file it could make set-user-ID is there for another, and NoNewPrivileges=yes keeps \
-             whatever it runs from gaining by one.\nRemoveIPC=yes\n",
-            atomos_program_manifest::OPENS_BENEATH
-        )),
-        "{unit}"
-    );
-    let rendered = directives(&unit);
-    assert_eq!(rendered["NoNewPrivileges"], "yes", "{unit}");
-    assert_eq!(rendered["ProtectSystem"], "strict", "{unit}");
-    for (why, program) in [
-        (
-            "a user fixed in the image",
-            ProgramManifest {
-                user: User::Dynamic,
-                ..opening_beneath()
+fn every_system_unit_holds_restrict_suid_sgid_whoever_it_runs_as_and_wherever_it_writes() {
+    for program in [
+        feed(),
+        ProgramManifest {
+            user: User::Dynamic,
+            ..feed()
+        },
+        ProgramManifest {
+            writable: vec!["/var/lib/elsewhere".to_owned()],
+            ..feed()
+        },
+        ProgramManifest {
+            directories: Directories {
+                state: vec!["feed".to_owned()],
+                ..Directories::default()
             },
-        ),
-        (
-            "writes somewhere",
-            ProgramManifest {
-                writable: vec!["/var/lib/elsewhere".to_owned()],
-                ..opening_beneath()
-            },
-        ),
-        (
-            "writes somewhere",
-            ProgramManifest {
-                directories: Directories {
-                    state: vec!["feed".to_owned()],
-                    ..Directories::default()
-                },
-                ..opening_beneath()
-            },
-        ),
+            ..feed()
+        },
     ] {
-        let mut rootfs = Rootfs::new();
-        let refused = systemd::install(
-            &mut rootfs,
-            atomos_modules::systemd::ID,
-            &Service::declared(program),
-        )
-        .expect_err(why);
-        let refused = atomos_error::said(&refused);
-        assert!(
-            refused.contains("the atomos-search-feed service") && refused.contains(why),
-            "{refused}"
-        );
-        assert!(rootfs.entries().is_empty(), "{refused}");
+        let unit = unit_of(&Service::declared(program));
+        let rendered = directives(&unit);
+        assert_eq!(rendered["RestrictSUIDSGID"], "yes", "{unit}");
+        assert_eq!(rendered["NoNewPrivileges"], "yes", "{unit}");
     }
 }

@@ -4,13 +4,13 @@
 //! name in one directory of the person's, and for each app the permissions
 //! it was granted on it.
 //!
-//! **A document is a name in a directory held open.** The directory is
-//! held by a descriptor opened when the document was made, with no link
-//! followed on the way (`RESOLVE_NO_SYMLINKS`): a directory renamed or
-//! moved since takes the document with it, and a link planted where it
-//! was sends nothing elsewhere. The name is a name in that directory and
-//! never a path: whatever is reached through the document is that name's
-//! regular file at the moment it is reached, opened with no link followed
+//! **A document is a name in a directory held open.** The directory is held
+//! by a descriptor opened when the document was made, with no link followed
+//! on the way (each name opened `O_NOFOLLOW`): a directory renamed or moved
+//! since takes the document with it, and a link planted where it was sends
+//! nothing elsewhere. The name is a name in that directory and never a
+//! path: whatever is reached through the document is that name's regular
+//! file at the moment it is reached, opened with no link followed
 //! ([`Document::opened`]). A file saved by being written anew and renamed
 //! over the name -- as editors save -- is the document still; a link, a
 //! directory or a device put there is no document's.
@@ -87,8 +87,8 @@ use std::sync::Arc;
 use atomos_app_id::AppId;
 use atomos_peer::unit::Principal;
 use atomos_syscall::fs::{
-    Access, AtFlags, CWD, Mode, OFlags, ResolveFlags, Stat, accessat, fcntl_getfl, fstat, openat2,
-    readlinkat, statat,
+    Access, AtFlags, CWD, Mode, OFlags, Stat, accessat, fcntl_getfl, fstat, open_absolute,
+    open_beneath, openat, readlinkat, statat,
 };
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
@@ -391,19 +391,12 @@ impl Document {
     /// As said, and what the kernel answered.
     pub fn opened(&self, flags: OFlags, mode: Mode) -> Result<OwnedFd, Errno> {
         self.live()?;
-        let resolve = ResolveFlags::NO_SYMLINKS | ResolveFlags::BENEATH;
-        let base = OFlags::NOFOLLOW;
+        let name = self.name.as_bytes();
         if flags.contains(OFlags::CREATE) {
             // Made here, never opened as it is: the kernel asks to make a
             // name only where it found none, and whatever came there since
             // -- a device among them -- is refused rather than opened.
-            let created = openat2(
-                &self.directory,
-                &*self.name,
-                flags | base | OFlags::EXCL,
-                mode,
-                resolve,
-            );
+            let created = open_beneath(&self.directory, name, flags | OFlags::EXCL, mode);
             let file = match created {
                 Ok(file) => regular(file)?,
                 Err(Errno::EXIST) => {
@@ -427,14 +420,8 @@ impl Document {
             }
             return Ok(file);
         }
-        let path = openat2(
-            &self.directory,
-            &*self.name,
-            OFlags::PATH | base,
-            Mode::empty(),
-            resolve,
-        )
-        .map_err(|errno| self.gone(errno))?;
+        let path = open_beneath(&self.directory, name, OFlags::PATH, Mode::empty())
+            .map_err(|errno| self.gone(errno))?;
         let status = fstat(&path)?;
         self.reaches((status.st_dev, status.st_ino))?;
         if status.st_mode & TYPE != REGULAR {
@@ -562,12 +549,12 @@ impl Target {
     /// [`beneath`](Self::beneath), the directory named `path`: a name for
     /// the document alone, whatever it leads to.
     fn beneath_named(directory: &OwnedFd, path: PathBuf, name: &OsStr) -> Result<Self, Error> {
-        let opened = openat2(
+        // The directory itself, opened anew: `.` is no link.
+        let opened = openat(
             directory,
-            ".",
+            c".",
             OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
-            ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
         )
         .map_err(|source| Error::Unreached {
             path: path.clone(),
@@ -589,12 +576,10 @@ impl Target {
         // namespace, to the directory held is asked of it, never to reach
         // the file: a document whose path leads elsewhere is not found by
         // it.
-        let located = openat2(
-            CWD,
-            &path,
+        let located = open_absolute(
+            path.as_os_str().as_bytes(),
             OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
-            ResolveFlags::NO_SYMLINKS,
         )
         .and_then(fstat)
         .is_ok_and(|status| (status.st_dev, status.st_ino) == directory_key);
@@ -612,12 +597,10 @@ impl Target {
     /// followed on the way.
     fn of_name(directory: &Path, name: &OsStr) -> Result<Self, Error> {
         component(name)?;
-        let opened = openat2(
-            CWD,
-            directory,
+        let opened = open_absolute(
+            directory.as_os_str().as_bytes(),
             OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
-            ResolveFlags::NO_SYMLINKS,
         )
         .map_err(|source| Error::Unreached {
             path: directory.to_owned(),
@@ -1956,6 +1939,10 @@ mod tests {
         );
         fs::remove_file(home.path().join("a")).expect("removed");
         assert_eq!(document.status().err(), Some(Errno::NOENT));
+        assert_eq!(
+            document.opened(OFlags::RDONLY, Mode::empty()).err(),
+            Some(Errno::NOENT)
+        );
         fs::create_dir(home.path().join("a")).expect("made");
         assert_eq!(document.status().err(), Some(Errno::ACCESS));
         assert_eq!(
@@ -2308,5 +2295,40 @@ mod tests {
         assert_eq!(documents.get(&hosts).expect("there").fresh(), None);
         let again = fresh(&mut documents, "shared.txt");
         assert!(again != apps && again != hosts);
+    }
+
+    /// Verifies: REQ-PERM-299. Technique: boundary values of the depth a
+    /// link is planted at on a document's directory's path -- each folder
+    /// of `a/b/c` in turn taken away and a link to a copy elsewhere put at
+    /// its name. Oracle: open(2): the path is opened from the root name by
+    /// name with `O_NOFOLLOW | O_DIRECTORY`, which a link answers
+    /// `ENOTDIR`, so the copy's document is never reached.
+    #[test]
+    fn a_link_planted_at_any_depth_of_a_directory_s_path_reaches_nothing() {
+        let home = tempfile::tempdir().expect("a home");
+        let home = fs::canonicalize(home.path()).expect("its path through no link");
+        let (inside, copy) = (home.join("inside"), home.join("copy"));
+        let names = ["a", "b", "c"];
+        let deep: std::path::PathBuf = names.iter().collect();
+        for depth in 0..names.len() {
+            fs::create_dir_all(inside.join(&deep)).expect("made");
+            fs::create_dir_all(copy.join(&deep)).expect("made");
+            fs::write(copy.join(&deep).join("doc.txt"), b"elsewhere's").expect("written");
+            let planted: std::path::PathBuf = names[..=depth].iter().collect();
+            fs::remove_dir_all(inside.join(&planted)).expect("taken away");
+            std::os::unix::fs::symlink(copy.join(&planted), inside.join(&planted)).expect("linked");
+            assert!(
+                matches!(
+                    Target::of_name(&inside.join(&deep), OsStr::new("doc.txt")),
+                    Err(Error::Unreached {
+                        source: Errno::NOTDIR,
+                        ..
+                    })
+                ),
+                "depth {depth}"
+            );
+            fs::remove_dir_all(&inside).expect("taken away");
+            fs::remove_dir_all(&copy).expect("taken away");
+        }
     }
 }

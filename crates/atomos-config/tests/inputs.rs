@@ -464,12 +464,12 @@ fn a_tree_named_through_a_link_out_of_the_project_is_refused_whatever_its_mode()
 
 /// Verifies: REQ-RESOURCE-84. Technique: partition of the links on a
 /// source's way -- one naming an absolute path that leads back into the
-/// project, one relative that climbs out of it and back in -- for a file,
-/// a tree and a test's file. Oracle: the one rule every reader of a
-/// project's file holds, the rule a variable's file is opened by
-/// (`RESOLVE_BENEATH`, openat2(2)): where such a link leads depends on the
-/// computer the project lies on, inside its checkout here and elsewhere on
-/// the next, so it is refused though it ends inside the project here.
+/// project, one relative that climbs out of it and back in -- for a file, a
+/// tree and a test's file. Oracle: the one rule every reader of a project's
+/// file holds, the rule a variable's file is resolved by before it is
+/// opened: where such a link leads depends on the computer the project lies
+/// on, inside its checkout here and elsewhere on the next, so it is refused
+/// though it ends inside the project here.
 #[test]
 fn a_link_naming_an_absolute_path_or_climbing_out_and_back_is_refused_for_every_source() {
     let ws = Workspace::new("link-absolute");
@@ -541,11 +541,20 @@ fn a_path_is_inside_its_directory_through_relative_links_alone() {
         ("missing/motd", true, "missing/motd"),
         ("plain/motd", true, "plain/motd"),
         ("real/../plain", true, "plain"),
+        ("real/..", true, ""),
     ] {
         assert_eq!(
             walked(path, follow_last).map_err(|outside| atomos_error::said(&outside)),
             Ok(base.join(there)),
             "{path}, the last followed: {follow_last}"
+        );
+        // The same place said below the directory, for a reader that opens
+        // it beneath the directory name by name.
+        assert_eq!(
+            inputs::below(base, Path::new(path), follow_last)
+                .map_err(|outside| atomos_error::said(&outside)),
+            Ok(PathBuf::from(there)),
+            "{path} below, the last followed: {follow_last}"
         );
     }
     let refused = |path: &str, follow_last: bool| {

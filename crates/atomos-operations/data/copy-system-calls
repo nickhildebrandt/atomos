@@ -23,7 +23,6 @@ mremap  # realloc grows a buffer in place
 munmap
 newfstatat
 openat
-openat2
 pread64
 pwrite64
 readlinkat

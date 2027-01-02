@@ -263,7 +263,7 @@ fn an_absolute_source_is_refused_though_the_file_is_there() {
 /// tree's root linked out, and a link that stays inside, each read the
 /// ways a source is. Oracle: D-20261224-1424-2 -- where the links lead,
 /// not the spelling; and one rule for every reader of a project's file,
-/// the rule a variable's file is opened by (`RESOLVE_BENEATH`), under
+/// the rule a variable's file is resolved by before it is opened, under
 /// which an absolute link leads wherever the computer has that path.
 #[test]
 fn a_source_whose_links_lead_out_is_refused_and_one_that_stays_is_read() {

@@ -50,7 +50,7 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Component, Path, PathBuf};
 
 use atomos_syscall::fs::{
-    AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, mkdirat, openat, statat,
+    AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, mkdirat, open_beneath, openat, statat,
 };
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::bounded;
@@ -580,7 +580,7 @@ impl Directory {
         };
         let folder = open_directory_following_links(&self.top)
             .and_then(|top| {
-                open_beneath(top.as_fd(), below, making).map_err(|failure| failure.below(&self.top))
+                open_below(top.as_fd(), below, making).map_err(|failure| failure.below(&self.top))
             })
             .map_err(|failure| failure.said(Step::Restore))?;
         Ok((folder, name.to_owned()))
@@ -956,38 +956,57 @@ fn system_failure<E: Into<io::Error>>(step: Step, path: &Path) -> impl FnOnce(E)
     }
 }
 
-/// the directory at the relative `path` below the open directory `top`, reached
-/// one name at a time from `top` through no link.
+/// the directory at the relative `path` below the open directory `top`, opened by the one
+/// opener beneath a directory, [`open_beneath`], following no link.
 ///
 /// Every component of `path` must be a normal name: `..`, `.` or a root is
-/// [`Unopened::Unusable`] before anything is made. A link or anything not a directory on the
-/// way is [`Unopened::Unusable`]. Where `making` is [`Making::Made`], each missing folder is
-/// made first, with the mode `0o777` less the process's umask; otherwise a missing one is
-/// [`Unopened::Io`] of the kind `NotFound`. An empty `path` is `top` itself, duplicated. So no
-/// folder is made or entered outside `top`, whatever a stranger crafted on the disk.
-fn open_beneath(top: BorrowedFd<'_>, path: &Path, making: Making) -> Result<OwnedFd, Unopened> {
+/// [`Unopened::Unusable`] before anything is made, and so is a link or anything not a
+/// directory on the way. The whole path is opened at once. Where a folder on it is missing
+/// and `making` is [`Making::Made`], the path is then walked name by name, each missing
+/// folder made first, with the mode `0o777` less the process's umask, and opened by the
+/// opener from the one before; otherwise a missing one is [`Unopened::Io`] of the kind
+/// `NotFound`. A path of `PATH_MAX` bytes or more is [`Unopened::Io`] before anything is
+/// made, as the opener refuses it. An empty `path` is `top` itself, duplicated. So no folder
+/// is made or entered outside `top`, whatever a stranger crafted on the disk.
+fn open_below(top: BorrowedFd<'_>, path: &Path, making: Making) -> Result<OwnedFd, Unopened> {
     if path
         .components()
         .any(|component| !matches!(component, Component::Normal(_)))
     {
         return Err(Unopened::Unusable(path.to_path_buf()));
     }
+    // The names alone, each parted from the next by one `/`, as the opener takes them.
+    let names: PathBuf = path.components().collect();
+    if names.as_os_str().is_empty() {
+        return top_itself(top);
+    }
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY;
+    match open_beneath(top, names.as_os_str().as_bytes(), flags, Mode::empty()) {
+        Err(errno) if errno == Errno::NOENT && making == Making::Made => {}
+        opened => return opened.map_err(|errno| refusal(&names, errno)),
+    }
     // A folder made on the way is the person's, not the trash's: the umask decides its mode.
     let mode = Mode::from_raw_mode(0o777);
-    // The top itself first, a descriptor of its own: `.` in it.
-    let mut current = open_or_make(top, OsStr::new("."), Path::new(""), Making::Found, mode)?;
+    let mut current = top_itself(top)?;
     let mut reached = PathBuf::new();
-    for name in path {
+    for name in &names {
         reached.push(name);
         current = open_or_make(current.as_fd(), name, &reached, making, mode)?;
     }
     Ok(current)
 }
 
-/// opens the directory `name` in the open directory `folder`
-/// through no link, first making it with `mode` where `making` is [`Making::Made`], one there
-/// already being no error. A link or anything not a directory there is [`Unopened::Unusable`],
-/// any other refusal [`Unopened::Io`]; `path` is only what these name.
+/// the open directory `top` itself, a descriptor of its own: `.` in it.
+fn top_itself(top: BorrowedFd<'_>) -> Result<OwnedFd, Unopened> {
+    openat(top, ".", OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty())
+        .map_err(|errno| Unopened::Io(PathBuf::new(), errno.into()))
+}
+
+/// opens the directory `name` in the open directory `folder` by the one opener beneath a
+/// directory, through no link, first making it with `mode` where `making` is
+/// [`Making::Made`], one there already being no error. A link or anything not a directory
+/// there is [`Unopened::Unusable`], any other refusal [`Unopened::Io`]; `path` is only what
+/// these name.
 fn open_or_make(
     folder: BorrowedFd<'_>,
     name: &OsStr,
@@ -1001,16 +1020,20 @@ fn open_or_make(
     {
         return Err(Unopened::Io(path.to_path_buf(), errno.into()));
     }
-    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW;
-    openat(folder, name, flags, Mode::empty()).map_err(|errno| {
-        // A link at the name is refused by NOFOLLOW (ELOOP), anything else not a directory by
-        // DIRECTORY (ENOTDIR).
-        if errno == Errno::LOOP || errno == Errno::NOTDIR {
-            Unopened::Unusable(path.to_path_buf())
-        } else {
-            Unopened::Io(path.to_path_buf(), errno.into())
-        }
-    })
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY;
+    open_beneath(folder, name.as_bytes(), flags, Mode::empty())
+        .map_err(|errno| refusal(path, errno))
+}
+
+/// What the opener's `errno` for `path` is to the trash: a link or anything not a directory
+/// on the way -- refused by `O_NOFOLLOW` (`ELOOP`) or by a name that must be a directory
+/// (`ENOTDIR`) -- is [`Unopened::Unusable`], any other refusal [`Unopened::Io`].
+fn refusal(path: &Path, errno: Errno) -> Unopened {
+    if errno == Errno::LOOP || errno == Errno::NOTDIR {
+        Unopened::Unusable(path.to_path_buf())
+    } else {
+        Unopened::Io(path.to_path_buf(), errno.into())
+    }
 }
 
 #[cfg(test)]
@@ -1032,7 +1055,7 @@ mod tests {
 
     use super::{Directory, Kind};
     use super::{
-        Making, PRIVATE, Unopened, directory_status, is_single_name, open_beneath,
+        Making, PRIVATE, Unopened, directory_status, is_single_name, open_below,
         open_containing_folder, open_directory_following_links, open_subdirectory,
         open_subdirectory_for, read_information, staging_prefix, swept, system_failure,
         whole_second,
@@ -1550,8 +1573,28 @@ mod tests {
     fn an_empty_path_is_the_top_itself() {
         let dir = temporary();
         let top = open(dir.path());
-        let same = opened(open_beneath(top.as_fd(), Path::new(""), Making::Found));
+        let same = opened(open_below(top.as_fd(), Path::new(""), Making::Found));
         assert_eq!(identity(&same), identity(&top));
+    }
+
+    /// Verifies: a top that is no directory is no top: the empty path below it, the top
+    /// itself, is refused as the system refused it. Technique: error guessing -- a regular
+    /// file's descriptor handed as the top. Oracle: openat(2): a relative path from a
+    /// descriptor that is not a directory fails with ENOTDIR.
+    #[test]
+    fn a_top_that_is_no_directory_is_refused_as_the_system_said() {
+        let dir = temporary();
+        let path = dir.path().join("file");
+        done(fs::write(&path, "x"));
+        let file = OwnedFd::from(done(File::open(&path)));
+        let result = open_below(file.as_fd(), Path::new(""), Making::Found);
+        assert!(
+            matches!(
+                &result,
+                Err(Unopened::Io(_, error)) if error.kind() == io::ErrorKind::NotADirectory
+            ),
+            "{result:?}"
+        );
     }
 
     /// Verifies: missing folders below the top are made, as section 6 restores to a relative
@@ -1561,10 +1604,35 @@ mod tests {
     fn missing_folders_below_the_top_are_made() {
         let dir = temporary();
         let top = open(dir.path());
-        let deep = opened(open_beneath(top.as_fd(), Path::new("a/b/c"), Making::Made));
+        let deep = opened(open_below(top.as_fd(), Path::new("a/b/c"), Making::Made));
         assert_eq!(identity(&deep), identity(&open(&dir.path().join("a/b/c"))));
-        let found = opened(open_beneath(top.as_fd(), Path::new("a/b"), Making::Found));
+        let found = opened(open_below(top.as_fd(), Path::new("a/b"), Making::Found));
         assert_eq!(identity(&found), identity(&open(&dir.path().join("a/b"))));
+        // The same folder by a path of doubled and trailing slashes, as an information file
+        // may say it: its names are what is opened.
+        let slashed = opened(open_below(top.as_fd(), Path::new("a//b/"), Making::Found));
+        assert_eq!(identity(&slashed), identity(&found));
+    }
+
+    /// Verifies: a path below the top of `PATH_MAX` bytes or more is refused before any
+    /// folder of it is made, as the one opener beneath a directory refuses it, though each of
+    /// its names is short enough to be made one by one. Technique: boundary value analysis --
+    /// seventeen names of 250 bytes, 4266 bytes in all. Oracle: the kernel's `PATH_MAX`,
+    /// 4096 bytes, as [`crate::info::PATH_MAX`] says it.
+    #[test]
+    fn a_path_of_path_max_bytes_is_refused_before_anything_is_made() {
+        let dir = temporary();
+        let top = open(dir.path());
+        let name = "a".repeat(250);
+        let path: PathBuf = std::iter::repeat_n(name.as_str(), 17).collect();
+        assert!(path.as_os_str().len() >= crate::info::PATH_MAX);
+        let result = open_below(top.as_fd(), &path, Making::Made);
+        let too_long = Some(Errno::NAMETOOLONG.raw_os_error());
+        assert!(matches!(
+            result,
+            Err(Unopened::Io(_, error)) if error.raw_os_error() == too_long
+        ));
+        assert!(!dir.path().join(&name).exists());
     }
 
     /// Verifies: a missing folder is not found where none is to be made, as section 6 asks
@@ -1575,7 +1643,7 @@ mod tests {
     fn a_missing_folder_is_not_found_where_none_is_made() {
         let dir = temporary();
         let top = open(dir.path());
-        let result = open_beneath(top.as_fd(), Path::new("a/b"), Making::Found);
+        let result = open_below(top.as_fd(), Path::new("a/b"), Making::Found);
         assert!(matches!(
             result,
             Err(Unopened::Io(_, error)) if error.kind() == io::ErrorKind::NotFound
@@ -1591,7 +1659,7 @@ mod tests {
         let dir = temporary();
         let top = open(dir.path());
         for path in ["a/../b", "..", ".", "./a", "/a"] {
-            let result = open_beneath(top.as_fd(), Path::new(path), Making::Made);
+            let result = open_below(top.as_fd(), Path::new(path), Making::Made);
             assert!(matches!(result, Err(Unopened::Unusable(_))), "{path}");
         }
         assert!(!dir.path().join("a").exists());
@@ -1600,20 +1668,49 @@ mod tests {
 
     /// Verifies: a link or a file on the way is refused and nothing is made outside the top,
     /// as section 5 asks of a trash's own directory: "The implementation also MUST check that
-    /// this directory is not a symbolic link." Technique: error guessing. Oracle: the
-    /// specification's sentence.
+    /// this directory is not a symbolic link." Technique: error guessing -- a link and a file
+    /// at the first name and below an existing folder, the last name or one before it, each
+    /// where folders are made and where they are only found (the one whole-path open a
+    /// restore into an existing folder takes), and a folder beyond the link that following
+    /// it would reach. Oracle: the specification's sentence.
     #[test]
     fn a_link_or_file_on_the_way_is_refused() {
         let dir = temporary();
         let outside = temporary();
+        done(fs::create_dir(outside.path().join("there")));
         done(symlink(outside.path(), dir.path().join("link")));
         done(fs::write(dir.path().join("file"), "x"));
+        done(fs::create_dir(dir.path().join("real")));
+        done(symlink(outside.path(), dir.path().join("real/link")));
+        done(fs::write(dir.path().join("real/file"), "x"));
         let top = open(dir.path());
-        for path in ["link/new", "file/new", "link"] {
-            let result = open_beneath(top.as_fd(), Path::new(path), Making::Made);
-            assert!(matches!(result, Err(Unopened::Unusable(_))), "{path}");
+        for making in [Making::Made, Making::Found] {
+            for path in [
+                "link/new",
+                "link/there",
+                "file/new",
+                "link",
+                "real/link/new",
+                "real/link/there",
+                "real/link",
+                "real/file/new",
+            ] {
+                let result = open_below(top.as_fd(), Path::new(path), making);
+                assert!(
+                    matches!(result, Err(Unopened::Unusable(_))),
+                    "{path}, {making:?}"
+                );
+            }
         }
-        assert!(!outside.path().join("new").exists());
+        let beyond: Vec<OsString> = done(fs::read_dir(outside.path()))
+            .map(|entry| done(entry).file_name())
+            .collect();
+        assert_eq!(beyond, [OsString::from("there")]);
+        assert!(
+            done(fs::read_dir(outside.path().join("there")))
+                .next()
+                .is_none()
+        );
     }
 
     /// Verifies: a folder made below the top is made with the full mode less the umask, so at
@@ -1625,11 +1722,7 @@ mod tests {
     fn a_folder_made_below_the_top_lets_the_umask_decide() {
         let dir = temporary();
         let top = open(dir.path());
-        let _made = opened(open_beneath(
-            top.as_fd(),
-            Path::new("restored"),
-            Making::Made,
-        ));
+        let _made = opened(open_below(top.as_fd(), Path::new("restored"), Making::Made));
         let mode = done(fs::metadata(dir.path().join("restored")))
             .permissions()
             .mode();

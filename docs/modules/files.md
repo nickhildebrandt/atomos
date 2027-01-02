@@ -66,7 +66,8 @@ refused by the input check whatever mode it declares, and wherever the link
 would end: a link naming `/home/alice/project/data` leads into the project
 on Alice's computer and nowhere on Bob's, so one project would be another
 image on each. Every reader of a project's file holds this one rule, the
-rule a variable's file is opened by (`RESOLVE_BENEATH`, openat2(2)). A link
+rule a variable's file is resolved by before it is opened name by name,
+following no link. A link
 named as the source is copied as a link, so where it points is nothing the
 build reads; nothing inside a tree is followed, so nothing in a tree is
 anywhere but below its root. A secret file or a token is no file of the

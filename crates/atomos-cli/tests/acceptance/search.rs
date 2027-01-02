@@ -116,9 +116,11 @@ const CONFINEMENT: &str = "-p NoNewPrivileges -p LockPersonality -p RestrictReal
 
 /// The refusal the breaker of
 /// [`the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through`]
-/// provokes, which the kernel records as every filter's of a person's unit:
-/// the test daemon's `openat2(2)` answered `ENOSYS`, its program's alone,
-/// declared to the machine's judge and wanted at its end.
+/// provokes, which the kernel records as every filter's of a unit -- and so
+/// do [`the_feed_s_unit_refuses_openat2_and_lets_its_way_through`] and the
+/// Archive Manager's breaker, with the same probe: the test daemon's
+/// `openat2(2)` answered `ENOSYS`, its program's alone, declared to the
+/// machine's judge and wanted at its end.
 pub(crate) fn openat2_refused_to_the_test_daemon() -> Borne {
     Borne::of(atomos_programs::TESTD.path, "seccomp", "errno", "openat2")
         .expect("a declaration of an enforcer's")
@@ -174,6 +176,53 @@ pub(crate) fn the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_t
         unrestricted.trim(),
         "openat2: opened\nopenat: opened",
         "under it but RestrictSUIDSGID="
+    );
+}
+
+/// The feed's confinement that bears on a process's system calls, as
+/// `systemctl show` names it: its filter's directives, `RestrictSUIDSGID=`
+/// among them.
+const FEED_CONFINEMENT: &str = "-p NoNewPrivileges -p LockPersonality -p RestrictRealtime \
+                                -p RestrictSUIDSGID -p SystemCallArchitectures";
+
+/// The claim: the feed of a home's changes runs under `RestrictSUIDSGID=`
+/// as every unit does (roadmap M22.845): an instance of its unit, as
+/// systemd loads it from the template, holds the directive; and that
+/// confinement, laid on a transient unit of the system's manager that runs
+/// `atomos-testd opened-beneath` over the homes, answers its `openat2(2)`
+/// `ENOSYS` and opens by `openat(2)` name by name, the feed's way to a
+/// home's mount point and its datasets. This image has no home dataset,
+/// so the feed itself opens no home here (the claim after this one): the
+/// filter is shown by the probe's trace in its place.
+pub(crate) fn the_feed_s_unit_refuses_openat2_and_lets_its_way_through(desktop: &Desktop) {
+    let held = desktop.as_root(&format!(
+        "systemctl show {FEED_CONFINEMENT} atomos-search-feed@claim-845.service"
+    ));
+    let properties: Vec<String> = held
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| format!("--property={line}"))
+        .collect();
+    assert!(
+        properties
+            .iter()
+            .any(|property| property == "--property=RestrictSUIDSGID=yes"),
+        "the feed unit's confinement: {held}"
+    );
+    let confined = desktop.as_root(&format!(
+        "systemd-run --wait --pipe --collect --quiet {} \
+         /usr/lib/atomos/atomos-testd opened-beneath / home",
+        properties.join(" ")
+    ));
+    println!("feed: {held}\nfeed: {confined}");
+    assert_eq!(
+        confined.trim(),
+        format!(
+            "openat2: errno {}\nopenat: opened",
+            atomos_syscall_process::Errno::NOSYS.raw_os_error()
+        ),
+        "under the feed unit's confinement"
     );
 }
 

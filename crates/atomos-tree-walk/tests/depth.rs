@@ -11,9 +11,10 @@ use std::fs;
 use std::ops::ControlFlow;
 use std::os::fd::{AsRawFd as _, OwnedFd};
 
+use atomos_syscall::fs::KEPT;
 use atomos_syscall::malformed::Unreadable;
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
-use atomos_tree_walk::{KEPT, Root, entries, walk};
+use atomos_tree_walk::{Root, entries, walk};
 
 /// The directories of the tree, one in each: far more than the descriptors
 /// the walk may hold.

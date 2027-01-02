@@ -226,16 +226,13 @@ fn unsayable_environment(service: &Service) -> Option<String> {
 }
 
 /// Why `service`'s walls cannot hold its program, if they cannot: one that
-/// opens beneath a directory cannot have `RestrictSUIDSGID=` left out, as
-/// the lift costs a system unit nothing only where it writes nowhere
-/// (REQ-PERM-280); and one that reads of `/proc` what they hide, handed it
-/// by nothing, would read nothing (the brief procsubset, item 4).
+/// reads of `/proc` what they hide, handed it by nothing, would read
+/// nothing (the brief procsubset, item 4).
 fn unsayable_walls(service: &Service) -> Option<String> {
-    let walls = service.program.walls();
-    walls
-        .beneath_unlifted()
-        .map(str::to_owned)
-        .or_else(|| walls.proc_unreached())
+    service
+        .program
+        .walls()
+        .proc_unreached()
         .or_else(|| unsayable_open_files(&service.program.open_files))
 }
 

@@ -48,9 +48,10 @@ atomos-fnmatch = { workspace = true }
 # The desktop's one matching, which the search over an archive's members
 # finds names by (decision 0205).
 atomos-matching = { workspace = true }
-# The system calls extraction stays beneath its destination with:
-# openat2(2)'s RESOLVE_BENEATH and the *at(2) calls on one name (decision
-# 0114); the reader's channel, a SOCK_SEQPACKET pair, and its wait.
+# The system calls extraction stays beneath its destination with: the
+# opener beneath a folder, name by name through no link, and the *at(2)
+# calls on one name (decision 0114); the reader's channel, a SOCK_SEQPACKET
+# pair, and its wait.
 atomos-syscall = { workspace = true }
 # The error number those calls fail with (decision 0200); each file
 # extracted, and a new archive put in place of the old one, written whole

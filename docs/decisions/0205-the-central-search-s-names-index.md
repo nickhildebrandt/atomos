@@ -163,6 +163,19 @@ search service's lift of `RestrictSUIDSGID=` (its crate's
 `opens_beneath`) is gone with it: the service runs under the whole
 unprivileged baseline.
 
+**Amended 2027-01-01** (block oneopener, roadmap M22.845): **the feed
+opens name by name too.** Each home's mount point, a path the mount table
+names whole, is opened from the root name by name with `O_NOFOLLOW` on
+every name (`atomos_syscall::fs::open_absolute`), and each dataset beneath
+the home from the home's descriptor (`open_beneath`); the checks that
+follow -- the mount point's device and inode against the home's, a
+dataset's mount root, device and owner -- judge the file reached, as they
+judged it after `openat2`. The feed's system unit holds the whole
+baseline, `RestrictSUIDSGID=` among it. The reason the amendment of
+2026-12-24 gave for an account of its own rather than a user of the
+moment -- that lift -- is gone; the account stays, never root, as 6.
+says.
+
 ## Context
 
 The owner, voice, 2026-12-20 from about 22:00: the overview's search

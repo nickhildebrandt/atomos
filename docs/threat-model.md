@@ -182,7 +182,7 @@ claims and the manual's [protection
 matrix](../manual/src/reference/protection-matrix.md) are written from; the
 walls of every unit atomos writes are the baseline of
 [the unit module](modules/systemd-unit.md), held by C-HARDENING-1 to
-C-HARDENING-4.
+C-HARDENING-3.
 
 ### B1 -- The boot chain: firmware to the running system
 
@@ -307,7 +307,7 @@ units' walls (claims `hardening:confined/<unit>`, `services:confined/<name>`).
 | B5.13 | D | A chatty mDNS or SSDP device through the reflector | the services | the reflector's budget below the kernel's ([the firewall's page](modules/firewall.md)); REQ-FIREWALL-75; M5.68 |
 | B5.14 | S | A second mDNS sender takes a printer's name through the reflector | served networks | open: M4.337 |
 | B5.15 | SID | A station rides on a port 802.1X opened, forges a logoff, or floods the RADIUS server | served networks | decision 0433's threat model: riding on a port accepted for 1.0 by decision 0433, to be confirmed by the owner, MACsec Q-560; REQ-NET-824 and REQ-NET-825: open, M5.72 |
-| B5.16 | E | A declared service leaves its unit | the vault; the configuration | its own account and an empty set of capabilities, claims `services:confined/<name>` ([services](modules/services.md)); C-HARDENING-1 to C-HARDENING-4; mandatory access control: M4.9 |
+| B5.16 | E | A declared service leaves its unit | the vault; the configuration | its own account and an empty set of capabilities, claims `services:confined/<name>` ([services](modules/services.md)); C-HARDENING-1 to C-HARDENING-3; mandatory access control: M4.9 |
 | B5.17 | E | OpenSSH's daemon, run as shipped, taken over | the vault | REQ-SEC-34; pre-authentication parsing in `sshd-auth`; the host key held by an agent (D-20261231-0325-2); its confinement: open, M4.9 |
 | B5.18 | I | An operator's own service speaks in the clear | served networks | the operator declares it, and the claim `traffic:encrypted` passes no other flow in the clear (REQ-CRYPTO-10) |
 
@@ -702,7 +702,7 @@ unprivileged process. **Check it against:** `docs/specification/bus.md`,
 | B24.5 | E | One process traces another | the session; the vault | `ptrace` scope 1 with a desktop and 2 elsewhere (REQ-SEC-131, REQ-SEC-132; claim `hardening:ptrace`); every service that holds a secret undumpable (REQ-SEC-141) |
 | B24.6 | E | An unprivileged process reaches the kernel's surface | the system image; the vault | claims `hardening:bpf/unprivileged`, `hardening:userfaultfd`, `hardening:tiocsti`, `hardening:modules/lockdown`, `hardening:modules/signed_only` and the others of `kernel_settings.rs` and `hardening/`; CIS's settings as atomos's own (REQ-SEC-143): M4.76 |
 | B24.7 | E | An unprivileged process creates a user namespace | the system image; the vault | granted to named domains alone, Chromium's among them (REQ-SEC-271): M4.9 |
-| B24.8 | SE | A service reached over its Unix socket by a process it does not expect | the services; the vault | claim `sockets:attributed`; the units' baseline (C-HARDENING-1 to C-HARDENING-4; claim `hardening:exposure/every_unit_held`); a bus peer known by `SO_PEERCRED` (REQ-BUS-141); every process in its SELinux domain (REQ-SEC-262): M4.9; every restriction proven against real workflows (REQ-SEC-147): M4.79 |
+| B24.8 | SE | A service reached over its Unix socket by a process it does not expect | the services; the vault | claim `sockets:attributed`; the units' baseline (C-HARDENING-1 to C-HARDENING-3; claim `hardening:exposure/every_unit_held`); a bus peer known by `SO_PEERCRED` (REQ-BUS-141); every process in its SELinux domain (REQ-SEC-262): M4.9; every restriction proven against real workflows (REQ-SEC-147): M4.79 |
 
 ## External parts
 

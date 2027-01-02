@@ -610,21 +610,32 @@ pub enum Outside {
 const LINKS: usize = 40;
 
 /// Where `relative` lies below `base`, every link on its way resolved one
-/// component at a time, as the kernel resolves a path under
-/// `RESOLVE_BENEATH` (openat2(2)) -- the rule a variable's file is opened
-/// by (`atomos_engine::variables`), so that every reader of a project's
-/// file holds one rule (D-20261224-1424-2): a link naming an absolute
-/// path, and a `..` or a link climbing above `base`, are refused, whether
-/// or not they would end inside the project's checkout on this computer,
-/// since where they end depends on the computer. The last component is
-/// followed only where `follow_last` says (a tree's root, a document read
-/// through its link); a component that is not there ends the walk, and the
-/// read that follows says so.
+/// component at a time -- the rule a variable's file is resolved by before
+/// it is opened name by name following no link
+/// (`atomos_engine::variables`), so that every reader of a project's file
+/// holds one rule (D-20261224-1424-2): a link naming an absolute path, and
+/// a `..` or a link climbing above `base`, are refused, whether or not they
+/// would end inside the project's checkout on this computer, since where
+/// they end depends on the computer. The last component is followed only
+/// where `follow_last` says (a tree's root, a document read through its
+/// link); a component that is not there ends the walk, and the read that
+/// follows says so.
 ///
 /// # Errors
 ///
 /// [`Outside`], saying which link or which climb.
 pub fn inside(base: &Path, relative: &Path, follow_last: bool) -> Result<PathBuf, Outside> {
+    below(base, relative, follow_last).map(|reached| base.join(reached))
+}
+
+/// Where `relative` lies below `base`, as [`inside`] resolves it, said as a
+/// path relative to `base` -- empty for `base` itself: for a reader that
+/// then opens it beneath `base` name by name (`atomos_engine::variables`).
+///
+/// # Errors
+///
+/// [`Outside`], as [`inside`]'s.
+pub fn below(base: &Path, relative: &Path, follow_last: bool) -> Result<PathBuf, Outside> {
     use std::collections::VecDeque;
     use std::ffi::OsString;
     use std::io::ErrorKind;
@@ -692,7 +703,7 @@ pub fn inside(base: &Path, relative: &Path, follow_last: bool) -> Result<PathBuf
         }
         through = Some(here);
     }
-    Ok(base.join(reached))
+    Ok(reached)
 }
 
 /// A copy without a declared mode whose source its owner keeps from

@@ -51,7 +51,7 @@ use std::path::Path;
 use atomos_mounts::Mount;
 use atomos_search_feed_interface::refusal::Refusal;
 use atomos_syscall::fs::{
-    AtFlags, FileType, Mode, OFlags, ResolveFlags, StatxAttributes, StatxFlags,
+    AtFlags, FileType, Mode, OFlags, StatxAttributes, StatxFlags, open_absolute, open_beneath,
 };
 use atomos_syscall_process::Errno;
 
@@ -130,12 +130,10 @@ pub fn granted(peer: u32, home: &OwnedFd, mounts: &[Mount]) -> Result<Vec<Datase
     for &mount in &homes {
         // The table's place for the mount, opened as it names it: an
         // absolute path, no symbolic link followed on the way.
-        let place = atomos_syscall::fs::openat2(
-            atomos_syscall::fs::CWD,
-            &mount.point,
+        let place = open_absolute(
+            mount.point.as_os_str().as_bytes(),
             OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
-            ResolveFlags::NO_SYMLINKS,
         )?;
         let there = atomos_syscall::fs::fstat(&place)?;
         if (there.st_dev, there.st_ino) == (status.st_dev, status.st_ino) {
@@ -202,12 +200,11 @@ fn dataset(peer: u32, home: &OwnedFd, homes: &Mount, mount: &Mount) -> Option<Da
     if path.is_empty() || mount.kind != homes.kind || !child || mount.root != Path::new("/") {
         return None;
     }
-    let root = atomos_syscall::fs::openat2(
+    let root = open_beneath(
         home,
-        path,
+        path.as_bytes(),
         OFlags::RDONLY | OFlags::DIRECTORY,
         Mode::empty(),
-        ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
     )
     .ok()?;
     let status = atomos_syscall::fs::fstat(&root).ok()?;

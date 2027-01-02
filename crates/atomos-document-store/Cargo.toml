@@ -15,7 +15,6 @@ description = "atomos's own document store (decision 0334): org.freedesktop.port
 # portal it stands beside.
 carried = false
 domain = "desktop/session/document-store"
-opens_beneath = true
 role = "service"
 
 [package.metadata.atomos.origin]

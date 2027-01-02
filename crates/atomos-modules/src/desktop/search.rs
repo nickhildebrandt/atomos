@@ -27,12 +27,9 @@ use crate::systemfile::{self, SystemFile};
 /// [`SEARCH_FEED_NAME`], whose one capability is `CAP_SYS_ADMIN`, ambient,
 /// which alone may mark a whole file system, and which it gives up once the
 /// mark is made; no socket of its own at all, its connection handed to it;
-/// under the baseline, with the calls of fanotify and every home there to
-/// be opened, none written ([`Exception::ChangeFeed`]); and, as it opens
-/// them with `openat2(2)` (its row of the table of programs,
-/// [`ProgramManifest::opens_beneath`]), `RestrictSUIDSGID=` left out of its
-/// walls, harmless as it writes nowhere -- no directory of its own, no
-/// writable path -- which the unit writer holds. One thread.
+/// under the whole baseline, `RestrictSUIDSGID=` among it, with the calls
+/// of fanotify and every home there to be opened, none written
+/// ([`Exception::ChangeFeed`]). One thread.
 #[must_use]
 pub fn search_feed() -> Service {
     let program = ProgramManifest {
@@ -46,10 +43,8 @@ pub fn search_feed() -> Service {
         // reading frames' asks as Varlink: ended, its peer sees the end at
         // once and asks again with a connection of its own.
         restart: Restart::Never,
-        // An account of its own rather than a user of the moment: systemd
-        // lays `RestrictSUIDSGID=` on every unit of a user of the moment
-        // (`DynamicUser=` implies it), which its walls leave out for the
-        // openat2(2) it opens the homes with.
+        // An account of its own, never root (decision 0205, amended
+        // 2026-12-24).
         user: User::Fixed(SEARCH_FEED_NAME.to_owned()),
         ..ProgramManifest::new(
             SEARCH_FEED_NAME,

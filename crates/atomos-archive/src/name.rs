@@ -9,17 +9,16 @@
 //! Every place where a member's name becomes a path -- the Archive
 //! Manager's listing and extraction, an OCI layer applied, a release's
 //! content pinned and the same release unpacked for its build, a
-//! toolchain's tarball laid, a Debian package's files read and laid into
-//! an image's root, a crate's `.crate` unpacked for a Cargo project's
-//! build -- holds a [`Name`], and so cannot meet a name that
-//! climbs out of where it is laid: the refusal of `..`, of an absolute
-//! name and of a zero byte is this type's, written once, and a release is
-//! verified and built from one reading of each name. Where a name is then
-//! laid -- beneath a destination by `openat2`, past a link that leads out,
-//! over a name laid before -- stays each caller's. Upstream left the name
-//! to every extractor, and paid for it: file-roller's
-//! `_g_path_is_external_to_destination` after the fact (CVE-2019-16680,
-//! CVE-2020-11736).
+//! toolchain's tarball laid, a Debian package's files read and laid into an
+//! image's root, a crate's `.crate` unpacked for a Cargo project's build --
+//! holds a [`Name`], and so cannot meet a name that climbs out of where it
+//! is laid: the refusal of `..`, of an absolute name and of a zero byte is
+//! this type's, written once, and a release is verified and built from one
+//! reading of each name. Where a name is then laid -- beneath a destination
+//! name by name, past a link that leads out, over a name laid before --
+//! stays each caller's. Upstream left the name to every extractor, and paid
+//! for it: file-roller's `_g_path_is_external_to_destination` after the
+//! fact (CVE-2019-16680, CVE-2020-11736).
 //!
 //! A name is read in one of two [`Form`]s: normalised, as tar extracts a
 //! member and a layer is applied -- a leading `/` and empty and `.`

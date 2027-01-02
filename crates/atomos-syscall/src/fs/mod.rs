@@ -13,10 +13,11 @@
 //! mounted there ([`handed`]); a directory a user keeps to themself, made
 //! so or read, never written again ([`alone`]); and a file opened beneath a
 //! directory name by name, following no link, where a unit's filter refuses
-//! `openat2(2)` ([`open_beneath`]). A file's content replaced whole, a name
-//! moved, two names exchanged and a program's temporary directory are
-//! atomos-syscall-process's
-//! ([`atomos_syscall_process::replacement`],
+//! `openat2(2)` ([`open_beneath`]), an absolute path so from the root
+//! ([`open_absolute`]), and a walk's paths so from the directories it keeps
+//! ([`Descent`]). A file's content replaced whole, a name moved, two names
+//! exchanged and a program's temporary directory are
+//! atomos-syscall-process's ([`atomos_syscall_process::replacement`],
 //! [`atomos_syscall_process::temporary`]), and so are the locks held on
 //! them ([`atomos_syscall_process::locked`]); the calls this module shares
 //! with the replacement -- `openat`, `mkdirat`, `linkat`, `unlinkat`,
@@ -55,7 +56,7 @@ use crate::raw;
 use crate::time::Timespec;
 
 pub use alone::{ALONE, Laid, NotAlone, alone};
-pub use beneath::open_beneath;
+pub use beneath::{Descent, KEPT, open_absolute, open_beneath};
 pub use descriptor::{
     Copying, Extent, copy_file_range, copy_whole, fadvise, fallocate, fcntl_getfl, fcntl_setfl,
     ioctl_blksszget, ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange, ioctl_fiemap,

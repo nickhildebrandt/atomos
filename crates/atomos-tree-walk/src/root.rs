@@ -22,18 +22,18 @@
 //! [`Root::opened`] reaches a directory from the root again, name by name,
 //! holding two descriptors at most: the way for a directory asked by its
 //! path alone. A walk opens through a [`Descent`], one for each reading
-//! thread, which keeps the directories on its way down ([`KEPT`] at most)
-//! and opens the next directory by the names that differ alone -- one
-//! `openat(2)` for a sibling of the last -- which brings a walk by one
-//! thread to `openat2`'s time, where opening each directory from the
-//! root took twice it (measurement 0538). A kept directory is the one its
-//! name named when it was opened, so no link put in its place is walked
-//! through; one renamed out of the tree while it is kept leads the descent
-//! on where it went, until the descent leaves its path -- as a descriptor
-//! held does, and as the coordinator ruled acceptable for the walk
-//! (2026-12-29).
+//! thread, which keeps the directories on its way down
+//! ([`KEPT`](atomos_syscall::fs::KEPT) at most) and opens the next
+//! directory by the names that differ alone -- one `openat(2)` for a
+//! sibling of the last -- which brings a walk by one thread to `openat2`'s
+//! time, where opening each directory from the root took twice it
+//! (measurement 0538). A kept directory is the one its name named when it
+//! was opened, so no link put in its place is walked through; one renamed
+//! out of the tree while it is kept leads the descent on where it went,
+//! until the descent leaves its path -- as a descriptor held does, and as
+//! the coordinator ruled acceptable for the walk (2026-12-29).
 
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 use atomos_syscall::fs::{AtFlags, Mode, OFlags, StatxAttributes, StatxFlags};
 use atomos_syscall_process::Errno;
@@ -160,7 +160,7 @@ impl Root {
     pub fn descent(&self) -> Descent<'_> {
         Descent {
             root: self,
-            kept: Vec::new(),
+            beneath: atomos_syscall::fs::Descent::new(self.directory.as_fd()),
         }
     }
 
@@ -186,20 +186,16 @@ impl Root {
     }
 }
 
-/// The directories a descent keeps open on its way down, at most: a
-/// directory deeper than this is opened name by name from the deepest one
-/// kept.
-pub const KEPT: usize = 32;
-
-/// One thread's descent through a walk's tree: the directories on the way
-/// to the last one it opened, each kept open by its name, so that the next
-/// directory -- most often a sibling or a cousin of the last, as a walk
-/// reads a directory's directories together -- is opened from the deepest
-/// one its path shares, by the names that differ alone. At most [`KEPT`]
-/// are kept, opened only to be searched (`O_PATH`); every name is opened by
-/// [`open_beneath`](atomos_syscall::fs::open_beneath)'s rules, following no
-/// link. A descent is one thread's, and its descriptors are gone with it
-/// (made for each reading thread by [`walk()`](crate::walk)'s `state`).
+/// One thread's descent through a walk's tree: atomos-syscall's
+/// [`Descent`](atomos_syscall::fs::Descent) beneath the root -- the
+/// directories on the way to the last one it opened kept open by their
+/// names, [`KEPT`](atomos_syscall::fs::KEPT) at most, so that the next
+/// directory, most often a sibling or a cousin of the last, as a walk reads
+/// a directory's directories together, is opened from the deepest one its
+/// path shares, by the names that differ alone -- each directory it opens
+/// held to the mounts the walk may enter, as [`Root::opened`] holds it. A
+/// descent is one thread's, and its descriptors are gone with it (made for
+/// each reading thread by [`walk()`](crate::walk)'s `state`).
 ///
 /// What it gives beyond [`Root::opened`]: one `openat(2)` for a directory
 /// beside the last rather than one for each name of its path (measurement
@@ -211,9 +207,8 @@ pub const KEPT: usize = 32;
 pub struct Descent<'root> {
     /// The tree's root.
     root: &'root Root,
-    /// The directories on the way to the last one opened, from the root's
-    /// first: each name, and the directory opened by it.
-    kept: Vec<(Vec<u8>, OwnedFd)>,
+    /// The descent beneath its directory.
+    beneath: atomos_syscall::fs::Descent<BorrowedFd<'root>>,
 }
 
 impl Descent<'_> {
@@ -228,47 +223,9 @@ impl Descent<'_> {
         if path.is_empty() {
             return self.root.itself();
         }
-        if path.len() >= atomos_syscall::fs::PATH_MAX {
-            return Err(Errno::NAMETOOLONG);
-        }
-        let mut names = path.split(|byte| *byte == b'/');
-        let last = names.next_back().unwrap_or_default();
-        let before: Vec<&[u8]> = names.collect();
-        let shared = self
-            .kept
-            .iter()
-            .zip(&before)
-            .take_while(|((kept, _), name)| kept.as_slice() == **name)
-            .count();
-        self.kept.truncate(shared);
-        let mut beyond: Option<OwnedFd> = None;
-        for name in before.iter().skip(shared) {
-            let parent = beyond
-                .as_ref()
-                .or_else(|| self.kept.last().map(|(_, kept)| kept))
-                .map_or(self.root.directory.as_fd(), AsFd::as_fd);
-            let opened = atomos_syscall::fs::open_beneath(
-                parent,
-                name,
-                OFlags::PATH | OFlags::DIRECTORY,
-                Mode::empty(),
-            )?;
-            if beyond.is_none() && self.kept.len() < KEPT {
-                self.kept.push((name.to_vec(), opened));
-            } else {
-                beyond = Some(opened);
-            }
-        }
-        let parent = beyond
-            .as_ref()
-            .or_else(|| self.kept.last().map(|(_, kept)| kept))
-            .map_or(self.root.directory.as_fd(), AsFd::as_fd);
-        let directory = atomos_syscall::fs::open_beneath(
-            parent,
-            last,
-            OFlags::RDONLY | OFlags::DIRECTORY,
-            Mode::empty(),
-        )?;
+        let directory =
+            self.beneath
+                .opened(path, OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty())?;
         self.root.entered(directory)
     }
 }

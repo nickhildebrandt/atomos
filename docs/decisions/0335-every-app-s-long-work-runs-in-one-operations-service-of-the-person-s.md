@@ -2,6 +2,13 @@
 
 **Date:** 2026-12-24 · **Status:** amended; accepted (the owner, D-20261224-0145-2 and Q-629; the coordinator's R45-2) · **Amends:** [decision 0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) and [decision 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) · **Amended** 2026-12-29 (grantproofs): the rule a folder is granted to an app by is one function, the write proof's access mode read whole, cutting granted to the run that goes on within a file alone (§3, §4) · **Amended** 2026-12-24 (fileservicegrants, laid after grantproofs): each right beneath the destination proven by an item the app made, renamed and removed there, each helper granted what its operation takes of it, the proofs kept and judged again (§3, §4, §6) · **Amended by:** [0350](0350-where-a-function-several-programs-need-lives.md) (2026-12-29: the copy's helper started as every helper)
 
+**Amended 2027-01-01** (block oneopener, roadmap M22.845): every path
+beneath a folder the job was handed is opened from the folder's
+descriptor name by name with `openat(2)` and `O_NOFOLLOW` on every name,
+`..` refused (`atomos_syscall::fs::open_beneath`), never by `openat2`,
+which the `RestrictSUIDSGID=` of the service's unit answers `ENOSYS`; the
+helper's list of calls holds `openat2` no more.
+
 ## Context
 
 Long work -- a copy, an archive packed, a picture converted, a drive

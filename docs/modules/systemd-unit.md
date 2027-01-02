@@ -602,7 +602,7 @@ Every unit gets these, whatever the caller asked for:
 | `ProtectProc`, `ProcSubset` | `invisible`, `pid` | A process table with nothing else in it |
 | `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs` | `yes` | The kernel is not the service's business |
 | `ProtectControlGroups`, `ProtectClock`, `ProtectHostname` | `yes` | `ProtectClock` is left out for a service granted `CAP_WAKE_ALARM`, which it would take away again, and for one granted the reading of the clock's discipline (`clock: ClockAccess::Read`, `SystemCallFilter=@clock` added), as it refuses even a reading -- with no `CAP_SYS_TIME` in the bounding set the kernel refuses every change; the clock's system calls stay outside `@system-service` and its device behind `DevicePolicy=closed` |
-| `RestrictSUIDSGID` | `yes` | No setuid binary it drops can be used to climb back out; left out for a program that opens files beneath a directory with `openat2(2)` and writes nowhere (below, "A program that opens beneath a directory") |
+| `RestrictSUIDSGID` | `yes` | No setuid binary it drops can be used to climb back out. Held by every unit: its seccomp rule answers `openat2(2)` `ENOSYS` as a whole, so every program opens beneath a directory name by name (below, "A program that opens beneath a directory") |
 | `RemoveIPC`, `RestrictRealtime`, `RestrictNamespaces`, `LockPersonality` | `yes` | |
 | `SystemCallArchitectures` | `native` | |
 | `SystemCallFilter` | `@system-service memfd_secret` | The set a well-behaved service uses, and nothing beyond it but `memfd_secret(2)`, which systemd puts in no set: every secret atomos-secret's types hold is kept in the memory it makes, which the kernel itself does not map ([atomos-secret](../../crates/atomos-secret/src/lib.rs)), and a program refused it ends saying so rather than keep a secret in ordinary memory. It gives the program memory of its own alone, counted against its memory-lock limit |
@@ -957,35 +957,17 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     `@privileged`), which mark a person's home's whole file system for the
     search's feed of its changes; and `ProtectHome` *narrowed* to
     `read-only` rather than lifted, as the feed opens each home's mount point
-    where the mount table names it and writes none. That it opens them with
-    `openat2(2)` is its program's, below.
-- **A program that opens beneath a directory** (REQ-PERM-280, roadmap
-  M0.512). systemd's `RestrictSUIDSGID=` cannot read the flags `openat2(2)`
-  holds in a struct, so its seccomp rule answers the call `ENOSYS` as a
-  whole (systemd.exec(5)), and a program that opens beneath a directory
-  through no link has no other way to. Whether a program does is no
-  caller's ask and no case: its crate declares `opens_beneath = true` in
-  `[package.metadata.atomos]`, the table of programs carries it
-  (`atomos_programs::Program::opens_beneath`), and atomos-conformance's
-  C-HARDENING-4 holds the declaration to the code -- declared exactly where
-  a crate the program links names `openat2` outside its tests, the two
-  wrappers of the call aside, each held to name it only within its own
-  `openat2`. A unit that runs such a program -- named by its row
-  (`ProgramManifest::program`) or by its path, as its start, a oneshot's
-  step or what runs before, after or on a reload, all under the one filter
-  -- then has `RestrictSUIDSGID=` left out of its walls, with the reason in
-  a comment where the line would be -- only where that costs no
-  protection: the unit runs as a user fixed in the image, never one of the
-  moment (`DynamicUser=` implies the directive whatever the unit says),
-  under `NoNewPrivileges=yes`, and writes nowhere but what is its own
-  unit's alone and gone when it stops (`ProtectSystem=strict`, no writable
-  path, no state or runtime directory, nothing of a person's or a
-  session's bound in), so that no set-user-ID file it could make is there
-  for another. `install` refuses any other unit of such a program
-  (`Walls::beneath_unlifted`) until the coordinator rules it a case with
-  its reason. The feed of a
-  home's changes is one today; a person's units lift the directive for the
-  same property ([desktop](desktop.md)).
+    where the mount table names it and writes none.
+- **A program that opens beneath a directory** (REQ-PERM-299, roadmap
+  M22.845) holds the whole baseline, `RestrictSUIDSGID=` among it: systemd's
+  seccomp rule for that directive cannot read the flags `openat2(2)` holds
+  in a struct and answers the call `ENOSYS` as a whole (systemd.exec(5)),
+  so every program an image carries opens beneath a directory name by
+  name with `openat(2)` and `O_NOFOLLOW` on every name
+  (`atomos_syscall::fs::open_beneath`, CONTRIBUTING §12 "A program opens
+  beneath a directory name by name"), which the rule reads. No unit leaves
+  the directive out, the feed of a home's changes included; a person's
+  units alike ([desktop](desktop.md)).
 
 ### What is typed at a console
 

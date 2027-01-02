@@ -13,9 +13,7 @@ desktop = true
 domain = "desktop/session/operations"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
-# what it needs, whether an image carries it yet. Its helpers open beneath
-# the folders they were handed alone (`storage::anchored`).
-opens_beneath = true
+# what it needs, whether an image carries it yet.
 role = "service"
 serves = ["de.ts13.atomos.Operations"]
 # The notifications of its work, which the notification server shows, laid

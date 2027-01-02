@@ -20,6 +20,13 @@ Q-592 · builds on [decision 0227](0227-the-portal-front-end-is-atomos-s-own.md)
 [decision 0216](0216-a-peer-s-identity-by-its-pidfd.md) and
 [decision 0274](0274-one-permission-model-one-store-two-ways-to-grant.md)
 
+**Amended 2027-01-01** (block oneopener, roadmap M22.845): a document's
+directory, asked by the path the kernel says it is at, is opened from the
+root name by name with `O_NOFOLLOW` on every name
+(`atomos_syscall::fs::open_absolute`), and its name beneath the directory
+held (`open_beneath`), never by `openat2`, which the `RestrictSUIDSGID=`
+of the store's unit answers `ENOSYS`.
+
 ## Context
 
 The owner decided on 2026-12-20 (Q-592, P4) that atomos has its own

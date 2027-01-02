@@ -6,42 +6,40 @@
 //!
 //! A folder is walked whole, in the order of its names so that the same
 //! folder makes the same archive, and walked by open folder, never by path
-//! name: each thing is opened once, by `O_PATH | O_NOFOLLOW`, and what it is
-//! -- its type, size, mode and time -- is read from that descriptor, a
+//! name: each thing is opened once, by `O_PATH | O_NOFOLLOW`, and what it
+//! is -- its type, size, mode and time -- is read from that descriptor, a
 //! folder's names from it too. What lies beneath a chosen folder is opened
-//! from the folder's own descriptor by `openat2(2)` with
-//! `RESOLVE_NO_SYMLINKS | RESOLVE_BENEATH`: a folder replaced by a symbolic
-//! link after its names were read is refused, never followed (the porting
-//! specification's Add, 3.3). A symbolic link is stored as one, never followed
-//! -- upstream's add dialog offered "Follow symbolic links", the port does
-//! not -- and a file is read later only as it was reached, from the chosen
-//! folder through no link, and only where it is still the very file
-//! gathered: its device and inode, and its size. A device, a pipe or a
-//! socket is never read -- reading a pipe would wait for ever, opening a
-//! tape rewinds it -- and is left out and said ([`Gathered::skipped`]). What
-//! is left out counts against the limit of entries as what is added does,
-//! and a folder's names are read no further than the entries left.
+//! from the folder's own descriptor name by name, following no link, by a
+//! descent that keeps the folders on its way down ([`Descent`]), so that a
+//! thing beside the last is opened by one `openat(2)` (measurement 0538): a
+//! folder replaced by a symbolic link after its names were read is never
+//! followed -- it is refused, or, where the descent holds it already,
+//! walked on as the folder it holds (the porting specification's Add, 3.3).
+//! A symbolic link is stored as one, never followed -- upstream's add
+//! dialog offered "Follow symbolic links", the port does not -- and a file
+//! is read later only as it was reached, from the chosen folder through no
+//! link -- by a descent again, held from one file to the next (`Opener`) --
+//! and only where it is still the very file gathered: its device and inode,
+//! and its size. A device, a pipe or a socket is never read -- reading a
+//! pipe would wait for ever, opening a tape rewinds it -- and is left out
+//! and said ([`Gathered::skipped`]). What is left out counts against the
+//! limit of entries as what is added does, and a folder's names are read no
+//! further than the entries left.
 //!
 //! The folders of a person's choice above it are theirs to have reached
 //! through links: the chosen path itself is opened by its name, its last
 //! component never followed.
 
 use std::ffi::OsString;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 
 use atomos_archive::name::Name;
-use atomos_syscall::fs::{Dir, FileType, Mode, OFlags, ResolveFlags};
+use atomos_syscall::fs::{Descent, Dir, FileType, Mode, OFlags};
 
 use crate::control::{Control, Limits};
 use crate::error::Error;
-
-/// How a thing beneath a chosen folder is reached from it: through no
-/// symbolic link, `/proc`'s among them, and never above it.
-const RESOLVE: ResolveFlags = ResolveFlags::BENEATH
-    .union(ResolveFlags::NO_SYMLINKS)
-    .union(ResolveFlags::NO_MAGICLINKS);
 
 /// How a thing is opened to be looked at: for nothing but naming it, so
 /// that no device is opened and no pipe waited on, and a symbolic link as
@@ -102,23 +100,48 @@ impl Addition {
     /// The file it is, opened to be read as the walk reached it: the chosen
     /// path by its name, its last component never followed, and what lies
     /// beneath it from it, through no symbolic link -- so that a folder on
-    /// its way replaced by a link since it was gathered opens nothing.
+    /// its way replaced by a link since it was gathered opens nothing. The
+    /// folders on its way are those `opener` holds from the addition read
+    /// before it, where they are on its way too.
     ///
     /// # Errors
     ///
     /// [`Error::Changed`] where a folder on its way is a link now, and
     /// [`Error::Source`] where it cannot be opened.
-    pub(crate) fn opened(&self) -> Result<OwnedFd, Error> {
+    pub(crate) fn opened(&self, opener: &mut Opener) -> Result<OwnedFd, Error> {
         let source = self.source();
         if self.beneath.as_os_str().is_empty() {
             return atomos_syscall::fs::open(&self.chosen, READ, Mode::empty())
                 .map_err(refused(&source));
         }
-        let chosen = atomos_syscall::fs::open(&self.chosen, LOOKED_AT, Mode::empty())
-            .map_err(refused(&source))?;
-        atomos_syscall::fs::openat2(&chosen, &self.beneath, READ, Mode::empty(), RESOLVE)
-            .map_err(|errno| beneath_failed(&source, errno))
+        let (chosen, mut descent) = match opener.held.take() {
+            Some((chosen, descent)) if chosen == self.chosen => (chosen, descent),
+            _ => (
+                self.chosen.clone(),
+                Descent::new(
+                    atomos_syscall::fs::open(&self.chosen, LOOKED_AT, Mode::empty())
+                        .map_err(refused(&source))?,
+                ),
+            ),
+        };
+        let file = descent.opened(self.beneath.as_os_str().as_bytes(), READ, Mode::empty());
+        opener.held = Some((chosen, descent));
+        file.map_err(|errno| beneath_failed(&source, errno))
     }
+}
+
+/// The folders the files of an archive's additions are read from, held
+/// from one addition to the next: the chosen path's folder, opened once by
+/// its name, and the folders beneath it on the way to the file read last
+/// ([`Descent`]), so that a file beside or below it is opened from them,
+/// never walked to again from the chosen folder. What it opens from the
+/// folders it holds is told by its device and inode
+/// (`writing::source_file`): a folder renamed since it was held is read on
+/// where it went, the very files the person chose.
+#[derive(Debug, Default)]
+pub(crate) struct Opener {
+    /// The chosen path and the descent beneath its folder.
+    held: Option<(PathBuf, Descent<OwnedFd>)>,
 }
 
 /// A thing left out: a device, a pipe or a socket, which no archive is made
@@ -230,9 +253,10 @@ struct Pending {
 struct Walk<'a> {
     /// The chosen path, as the person gave it.
     chosen: PathBuf,
-    /// The chosen thing, opened by its name, never followed: what is
-    /// beneath it is opened from it.
-    opened: OwnedFd,
+    /// The descent beneath the chosen thing, which is opened by its name,
+    /// never followed: what is beneath it is opened from it, or from a
+    /// folder the descent keeps on the way.
+    descent: Descent<OwnedFd>,
     /// What is yet to be opened, the next last.
     pending: Vec<Pending>,
     /// How many more things the walk may meet: the limit of entries, less
@@ -264,7 +288,7 @@ impl<'a> Walk<'a> {
             .map_err(refused(&chosen))?;
         Ok(Self {
             chosen,
-            opened,
+            descent: Descent::new(opened),
             pending: vec![Pending {
                 beneath: Vec::new(),
                 path,
@@ -295,17 +319,14 @@ impl<'a> Walk<'a> {
             None
         } else {
             Some(
-                atomos_syscall::fs::openat2(
-                    &self.opened,
-                    &pending.beneath[..],
-                    LOOKED_AT,
-                    Mode::empty(),
-                    RESOLVE,
-                )
-                .map_err(|errno| beneath_failed(&source, errno))?,
+                self.descent
+                    .opened(&pending.beneath, LOOKED_AT, Mode::empty())
+                    .map_err(|errno| beneath_failed(&source, errno))?,
             )
         };
-        let opened = beneath.as_ref().unwrap_or(&self.opened);
+        let opened = beneath
+            .as_ref()
+            .map_or_else(|| self.descent.directory(), AsFd::as_fd);
         let status = atomos_syscall::fs::fstat(opened).map_err(refused(&source))?;
         let kind = FileType::from_raw_mode(status.st_mode);
         if let Some(special) = Special::of(kind) {
@@ -369,7 +390,7 @@ impl Iterator for Walk<'_> {
 /// [`Error::TooManyEntries`] of `limit` where it holds more than `left`, and
 /// [`Error::InvalidName`] for a name the archive cannot hold.
 fn inside(
-    opened: &OwnedFd,
+    opened: BorrowedFd<'_>,
     pending: &Pending,
     source: &Path,
     left: usize,
@@ -410,11 +431,15 @@ fn named(folder: &Name, name: &[u8]) -> Result<Name, Error> {
 }
 
 /// The error of `source`, beneath a chosen folder, which `errno` kept from
-/// being opened: a symbolic link on its way, where each folder was read as
-/// one, is a folder replaced since -- the file the person chose changed --;
-/// anything else is the system's reason it could not be read.
+/// being opened: a symbolic link on its way -- `ENOTDIR` where a folder was
+/// asked for, `ELOOP` at its end -- or anything but a folder where each was
+/// read as one, is a folder replaced since -- the file the person chose
+/// changed --; anything else is the system's reason it could not be read.
 fn beneath_failed(source: &Path, errno: atomos_syscall_process::Errno) -> Error {
-    if errno == atomos_syscall_process::Errno::LOOP {
+    if matches!(
+        errno,
+        atomos_syscall_process::Errno::LOOP | atomos_syscall_process::Errno::NOTDIR
+    ) {
         return Error::Changed {
             path: source.to_owned(),
         };
@@ -446,7 +471,7 @@ mod tests {
     use atomos_archive::name::{Bounds, Name, Refusal};
     use atomos_syscall::fs::{CWD, FileType, Mode};
 
-    use super::{AdditionKind, Found, Gathered, Skipped, Special, Walk, gathered};
+    use super::{AdditionKind, Found, Gathered, Opener, Skipped, Special, Walk, gathered};
     use crate::control::{Control, Limits};
     use crate::error::Error;
 
@@ -458,6 +483,16 @@ mod tests {
     /// What `result` holds; the test fails with the error said whole.
     fn held<T>(result: Result<T, impl std::error::Error>) -> T {
         result.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// `from` moved to `to` by the one move (§5d rule 52), nothing there
+    /// before.
+    fn moved_away(from: &Path, to: &Path) -> std::io::Result<()> {
+        atomos_syscall_process::replacement::moved(
+            atomos_syscall_process::replacement::Name::path(from),
+            atomos_syscall_process::replacement::Name::path(to),
+            atomos_syscall_process::replacement::Existing::Refused,
+        )
     }
 
     /// The folders and files `names` name under `root`, a name ending in
@@ -595,7 +630,8 @@ mod tests {
     /// Requirement: a folder replaced by a symbolic link after its names
     /// were read is refused as changed, not followed (technique: state
     /// transition, the swap made between two steps of the walk; oracle:
-    /// openat2(2)'s `RESOLVE_NO_SYMLINKS`, which refuses the link).
+    /// open(2)'s `O_NOFOLLOW | O_DIRECTORY`, which refuses the link with
+    /// `ENOTDIR`).
     #[test]
     fn a_folder_swapped_for_a_link_between_two_reads_is_refused() {
         let root = scratch();
@@ -647,7 +683,7 @@ mod tests {
     /// Requirement: a file removed after its folder's names were read is
     /// said by the system's reason, as a source that cannot be read, and
     /// the walk ends there (technique: state transition, the removal made
-    /// between two steps of the walk; oracle: openat2(2), which answers
+    /// between two steps of the walk; oracle: open(2), which answers
     /// `ENOENT` for a name that is gone).
     #[test]
     fn a_file_removed_between_two_reads_is_said_unreadable() {
@@ -885,5 +921,85 @@ mod tests {
                 Some(Special::Unknown),
             ]
         );
+    }
+
+    /// Requirement: the files added from one chosen folder are opened from
+    /// the folders the file before was opened from, never walked to again
+    /// from the chosen folder (measurement 0538). Technique: state
+    /// transition -- the folder of two files renamed between reading the
+    /// first and the second. Oracle: the descent's kept folders: through
+    /// them the second file is reached where its folder went, the very
+    /// file gathered; walked to anew from the chosen folder, its old way is
+    /// not there.
+    #[test]
+    fn the_files_of_one_folder_are_opened_from_the_folders_held() {
+        let root = scratch();
+        lay_out(
+            root.path(),
+            &["top/", "top/a/b/", "top/a/b/one", "top/a/b/two"],
+        );
+        let found = held(gathered(
+            &[root.path().join("top")],
+            &Name::root(),
+            &Limits::default(),
+            &Control::new(),
+        ));
+        let of = |name: &str| {
+            found
+                .additions
+                .iter()
+                .find(|addition| addition.path.to_string() == name)
+                .unwrap_or_else(|| panic!("{name} gathered"))
+        };
+        let mut opener = Opener::default();
+        held(of("top/a/b/one").opened(&mut opener));
+        held(moved_away(
+            &root.path().join("top/a"),
+            &root.path().join("top/z"),
+        ));
+        held(of("top/a/b/two").opened(&mut opener));
+        match of("top/a/b/two").opened(&mut Opener::default()) {
+            Err(Error::Source { path, .. }) => assert_eq!(path, of("top/a/b/two").source()),
+            Err(error) => panic!("{}", atomos_error::said(&error)),
+            Ok(_) => panic!("reached by a way no longer there"),
+        }
+    }
+
+    /// Verifies: REQ-FORMAT-314. Technique: boundary values of the depth a
+    /// link is planted at beneath a chosen folder after gathering -- each
+    /// folder of `a/b/c` in turn moved away and a link to it put at its
+    /// name, so that the file at the end is the very file gathered -- and
+    /// the file itself. Oracle: open(2): every name is opened with
+    /// `O_NOFOLLOW`, which a link answers `ENOTDIR` on the way and `ELOOP`
+    /// at the end, both said as the chosen folder changed.
+    #[test]
+    fn a_link_planted_at_any_depth_after_gathering_opens_nothing() {
+        let names = ["a", "b", "c", "file"];
+        for depth in 0..names.len() {
+            let root = scratch();
+            lay_out(root.path(), &["top/", "top/a/b/c/", "top/a/b/c/file"]);
+            let found = held(gathered(
+                &[root.path().join("top")],
+                &Name::root(),
+                &Limits::default(),
+                &Control::new(),
+            ));
+            let file = found
+                .additions
+                .iter()
+                .find(|addition| addition.path.to_string() == "top/a/b/c/file")
+                .unwrap_or_else(|| panic!("the file gathered"));
+            held(file.opened(&mut Opener::default()));
+            let planted: PathBuf = names[..=depth].iter().collect();
+            let at = root.path().join("top").join(&planted);
+            let moved = root.path().join("moved");
+            held(moved_away(&at, &moved));
+            held(std::os::unix::fs::symlink(&moved, &at));
+            match file.opened(&mut Opener::default()) {
+                Err(Error::Changed { path }) => assert_eq!(path, file.source()),
+                Err(error) => panic!("depth {depth}: {}", atomos_error::said(&error)),
+                Ok(_) => panic!("depth {depth}: opened through the link"),
+            }
+        }
     }
 }

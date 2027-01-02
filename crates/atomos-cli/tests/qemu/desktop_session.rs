@@ -2101,13 +2101,16 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
     // (roadmap M22.741): a file laid deep before the service starts is
     // found; and its breaker, that confinement refusing `openat2(2)` to a
     // unit of the person's manager and letting the walk's `openat(2)`
-    // through, where without `RestrictSUIDSGID=` `openat2` is let through.
+    // through, where without `RestrictSUIDSGID=` `openat2` is let through;
+    // and the feed's unit under `RestrictSUIDSGID=` too (roadmap M22.845),
+    // its filter shown by the same probe.
     // The image raises the desktop's detail: what a peer of the feed did is
     // said at debug alone (decisions 0352, 0369).
     use acceptance::alarms::a_desktop_raised_to_log_in_to;
     use acceptance::search::{
         a_file_made_in_the_home_is_found_by_the_shell_s_search,
         files_search_asks_the_index_its_own_question, openat2_refused_to_the_test_daemon,
+        the_feed_s_unit_refuses_openat2_and_lets_its_way_through,
         the_home_is_refused_the_feed_and_followed_by_its_own_marks,
         the_home_is_walked_under_the_search_unit_s_whole_baseline,
         the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through,
@@ -2117,11 +2120,14 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
     let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let mut desktop = a_desktop_raised_to_log_in_to(&at);
+    // The breakers' openat2, refused on purpose to the test daemon's probe
+    // under the search unit's confinement and the feed's.
     desktop
         .machine
         .excusing(openat2_refused_to_the_test_daemon());
     the_home_is_walked_under_the_search_unit_s_whole_baseline(&desktop);
     the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through(&desktop);
+    the_feed_s_unit_refuses_openat2_and_lets_its_way_through(&desktop);
     the_home_is_refused_the_feed_and_followed_by_its_own_marks(&desktop);
     a_file_made_in_the_home_is_found_by_the_shell_s_search(&desktop);
     files_search_asks_the_index_its_own_question(&desktop);

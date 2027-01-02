@@ -13,7 +13,6 @@ domain = "desktop/session/search"
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-opens_beneath = true
 role = "service"
 serves = ["de.ts13.atomos.SearchFeed"]
 
@@ -54,7 +53,8 @@ atomos-peer = { workspace = true }
 # What it and the person's search speak: the interface, its refusals,
 # its frames and the wait bounded by a deadline (§5d rule 4).
 atomos-search-feed-interface = { workspace = true }
-# fanotify, statx, openat2, capabilities and no_new_privs (decision 0125).
+# fanotify, statx, the opener beneath a directory, capabilities and
+# no_new_privs (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
