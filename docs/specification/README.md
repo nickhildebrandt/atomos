@@ -3510,6 +3510,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
 | crates/atomos-testkit/src/address_space.rs | minor | CONTRIBUTING §5d; M12.112 | a test's work in a process of its own, its address space bounded |
 | crates/atomos-testkit/src/administrators.rs | minor | CONTRIBUTING §5d rule 30 | an administrator's entry as a project's list holds one, for the tests of every crate that lists one |
+| crates/atomos-testkit/src/backlog.rs | minor | CONTRIBUTING §7; roadmap M0.831 | what a machine holds for a peer that does not read, held after every step of a fuzz target's run to the bound the machine states |
 | crates/atomos-testkit/src/blocked.rs | minor | CONTRIBUTING §5d rule 44 | the system call a thread sleeps in, as the kernel says it, looked at until it says what a test waits for |
 | crates/atomos-testkit/src/bound.rs | minor | CONTRIBUTING §5d rule 38; roadmap M3.239 | the one shape of a test of a fetcher's body bound: its length read, a byte more refused |
 | crates/atomos-testkit/src/budget/ | major | CONTRIBUTING §5d; REQ-CI-6086 | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage, and the one judgement of an absolute budget: its runs apart, each held to one processor, and whether each had its core to itself |

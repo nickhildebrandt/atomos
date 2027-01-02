@@ -1235,6 +1235,46 @@ fn a_client_that_reads_nothing_is_ended_past_the_outgoing_bound_and_one_that_rea
     assert!(deaf.ended_once_closed());
 }
 
+/// Verifies: R22.33. Technique: partition. Oracle: specification -- the
+/// descriptors of the server's own queued for a client are counted until
+/// its socket takes them, as its bytes are, and a client the display does
+/// not serve holds none.
+#[test]
+fn descriptors_queued_for_a_client_are_counted_until_its_socket_takes_them() {
+    let mut display = display();
+    let mut served = Served::new(Making::Make);
+    let mut peer = Peer::new(&display);
+    peer.bind(3);
+    display.dispatch_clients(&mut served).expect("dispatched");
+    display.flush_clients().expect("flushed");
+    let _bound = peer.events();
+    let handle = display.handle().backend_handle();
+    let factory = handle
+        .object_for_protocol_id(&peer.id, &TEST_FACTORY, 3)
+        .expect("the factory");
+    let file = File::open("/dev/null").expect("a descriptor");
+    for _ in 0..3 {
+        handle
+            .send_event(Message {
+                sender_id: factory.clone(),
+                opcode: HANDED,
+                args: [Argument::Fd(file.as_fd())].into_iter().collect(),
+            })
+            .expect("sent");
+    }
+    assert_eq!(handle.unsent_descriptors(&peer.id), 3);
+    assert!(handle.unsent(&peer.id) > 0);
+    display.flush_clients().expect("flushed");
+    assert_eq!(handle.unsent_descriptors(&peer.id), 0);
+    assert_eq!(handle.unsent(&peer.id), 0);
+    assert_eq!(peer.events().len(), 3);
+    let id = peer.id.clone();
+    peer.hang_up();
+    display.dispatch_clients(&mut served).expect("dispatched");
+    assert!(handle.get_client_data(&id).is_err());
+    assert_eq!(handle.unsent_descriptors(&id), 0);
+}
+
 /// Verifies: R22.33. Technique: boundary, error guessing. Oracle:
 /// specification -- a client that hung up is told past the bound before
 /// its own dispatch reads its end: its socket fails as the queue is sent,
