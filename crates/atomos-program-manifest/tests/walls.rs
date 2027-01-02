@@ -1860,6 +1860,59 @@ fn every_place_a_unit_writes_is_named_unexecutable_and_nothing_without_the_direc
     );
 }
 
+// Requirement: REQ-SEC-37 (amended): a unit whose `/run` is a temporary
+// one of its own mounted `noexec` has its runtime directories named
+// nowhere, every other place it writes still named; a `/run` of its own
+// that is not `noexec`, another place's temporary file system, or one
+// taken back by an empty assignment leaves them named. Technique:
+// partition over the temporary file systems a unit holds. Oracle:
+// systemd.exec(5) -- `TemporaryFileSystem=` with its mount options, an
+// empty assignment resetting its list -- and the measurement on
+// atomos-build20, 2027-01-02, systemd 257: a dynamic user's runtime
+// directory kept across restarts under `/run:noexec`, named in
+// `NoExecPaths=`, fails the unit 226/NAMESPACE; left out, the unit starts
+// and a program copied there is refused its start (EACCES).
+#[test]
+fn a_unit_s_own_noexec_run_leaves_its_runtime_directories_unnamed() {
+    let held = ("MemoryDenyWriteExecute", "yes");
+    let granted = [
+        ("StateDirectory", "agent"),
+        ("RuntimeDirectory", "agent"),
+        ("ReadWritePaths", "/srv/agent"),
+    ];
+    let with = |temporary: &[(&'static str, &'static str)]| {
+        let mut lines = vec![held];
+        lines.extend_from_slice(temporary);
+        lines.extend_from_slice(&granted);
+        unexecuted(&lines)
+    };
+    let all = Some("NoExecPaths=%S/agent %t/agent /srv/agent".to_owned());
+    let own = Some("NoExecPaths=%S/agent /srv/agent".to_owned());
+    assert_eq!(with(&[("TemporaryFileSystem", "/run:noexec")]), own);
+    assert_eq!(
+        with(&[(
+            "TemporaryFileSystem",
+            "/dev/shm:mode=1777,noexec /run:mode=0755,noexec"
+        )]),
+        own
+    );
+    assert_eq!(with(&[]), all);
+    assert_eq!(with(&[("TemporaryFileSystem", "/run")]), all);
+    assert_eq!(with(&[("TemporaryFileSystem", "/run:mode=0755")]), all);
+    assert_eq!(with(&[("TemporaryFileSystem", "/run/agent:noexec")]), all);
+    assert_eq!(
+        with(&[("TemporaryFileSystem", "/dev/shm:mode=1777,noexec")]),
+        all
+    );
+    assert_eq!(
+        with(&[
+            ("TemporaryFileSystem", "/run:noexec"),
+            ("TemporaryFileSystem", ""),
+        ]),
+        all
+    );
+}
+
 /// Verifies: M19.76. Technique: partition over the ways a program is
 /// stopped, by whether `SIGTERM` is sent and handled. Oracle:
 /// specification -- `signal(7)` (`SIGKILL` is neither caught nor ignored)
