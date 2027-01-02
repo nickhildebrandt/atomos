@@ -67,6 +67,7 @@ use crate::compositor::IMPLEMENTATION;
 use crate::data_device::Clipboard;
 use crate::locking::locked;
 use crate::primary_selection::Primary;
+use crate::quota::{Ending, refuse};
 use crate::retained::RetainedHandler;
 use crate::seat::{Inner, SeatData};
 use crate::selection::{self, Offered, Protocol, SelectionHandler, Source};
@@ -123,7 +124,7 @@ impl ControlSourceData {
     /// each once.
     #[must_use]
     pub fn mime_types(&self) -> Vec<WireString> {
-        locked(&self.inner).offered.mime_types.clone()
+        locked(&self.inner).offered.types().to_vec()
     }
 
     /// The source used -- given to a `set_selection`, a
@@ -304,6 +305,10 @@ where
                     );
                 };
                 let inner = Arc::clone(shared.inner());
+                let ticket = match locked(&inner).selections.control_ticket(&client.id()) {
+                    Ok(ticket) => ticket,
+                    Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                };
                 let (device, taken) = data_init.init(
                     id,
                     ControlDeviceData {
@@ -311,9 +316,7 @@ where
                         introduce: make_offer::<D>,
                     },
                 );
-                locked(&inner)
-                    .selections
-                    .add_control(client, handle, device);
+                locked(&inner).selections.add_control(device, ticket);
                 taken
             }
         }

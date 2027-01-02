@@ -328,6 +328,81 @@ fn the_apps_stop_short_of_the_shell_s_reserve_and_an_app_holding_none_is_refused
     assert!(world.server.activation.take(&own, now_us).is_some());
 }
 
+/// Verifies: R22.33. Technique: boundary. Oracle: specification
+/// (`quota::ACTIVATION_TOKENS`: the tokens of every client and the
+/// compositor's own together).
+///
+/// The shell's roles, each at its own bound, fill the whole: an app holding
+/// none is refused then as well as another role, though the apps' share is
+/// empty.
+#[test]
+fn the_shell_s_roles_fill_the_whole_and_an_app_is_refused_past_it() {
+    let mut world = World::new();
+    let now_us = world.server.now_us;
+    let roles = quota::ACTIVATION_TOKENS / quota::ACTIVATION_TOKENS_PER_PROCESS;
+    for role in &ShellRole::ALL[..roles] {
+        for app in 0..quota::ACTIVATION_TOKENS_PER_PROCESS {
+            let _held = world
+                .server
+                .activation
+                .mint(of(Some(Holder::Role(*role)), app, now_us));
+        }
+    }
+    assert_eq!(
+        world.server.activation.held(now_us),
+        quota::ACTIVATION_TOKENS
+    );
+    for asker in [instance(0), Holder::Role(ShellRole::ALL[roles])] {
+        let refused = world
+            .server
+            .activation
+            .mint(of(Some(asker), 0, now_us))
+            .expect("an answer");
+        assert!(world.server.activation.take(&refused, now_us).is_none());
+        assert_eq!(
+            world.server.activation.held(now_us),
+            quota::ACTIVATION_TOKENS
+        );
+    }
+}
+
+/// Verifies: R22.33. Technique: state-transition. Oracle: specification
+/// (`quota::RETAINED_BYTES`: a value a client sizes counted while it is
+/// kept).
+///
+/// The application id a token is asked for is counted as its client's while
+/// the request holds it -- its text and the string that holds it, in place
+/// of the one set before -- and given back at the commit, which hands it on
+/// to the token.
+#[test]
+fn a_request_s_application_id_is_counted_until_its_commit() {
+    let mut world = World::new();
+    let activation: XdgActivationV1 = world.bind(1);
+    let client = world.client.id();
+    let before = world.server.retained.held(&client);
+    let string = size_of::<String>();
+    let request = activation.get_activation_token(&world.queue(), ());
+    request.set_app_id(common::wire("de.ts13.atomos.TextEditor"));
+    world.assert_served();
+    assert_eq!(
+        world.server.retained.held(&client),
+        before + string + "de.ts13.atomos.TextEditor".len()
+    );
+    request.set_app_id(common::wire("de.ts13.atomos.Files"));
+    world.assert_served();
+    assert_eq!(
+        world.server.retained.held(&client),
+        before + string + "de.ts13.atomos.Files".len()
+    );
+    request.commit();
+    world.assert_served();
+    assert_eq!(world.server.retained.held(&client), before);
+    assert_eq!(
+        world.server.token_requests[0].app_id.as_deref(),
+        Some("de.ts13.atomos.Files")
+    );
+}
+
 /// Verifies: R22.33. Technique: boundary. Oracle: the bound of one
 /// process, which the compositor's own tokens are held to as well.
 #[test]

@@ -74,6 +74,7 @@ use crate::linux_dmabuf::Dmabuf;
 use crate::locking::locked;
 use crate::motion::Running;
 use crate::quota;
+use crate::retained::RetainedHandler;
 use crate::seat::ConstraintState;
 use crate::shm::BufferData;
 use crate::single_pixel_buffer::SinglePixel;
@@ -433,6 +434,21 @@ impl Default for SurfaceState {
 }
 
 impl SurfaceState {
+    /// The bytes of what its client said that the state holds: its damage
+    /// and its regions, each region whole whether the state shares it with
+    /// another or with the region's object or not: a bound above what the
+    /// states share.
+    pub(crate) fn retained_bytes(&self) -> usize {
+        let rectangles = |region: &Option<Arc<Region>>| {
+            region.as_ref().map_or(0, |region| region.rectangles.len())
+        };
+        self.damage.len() * size_of::<Damage>()
+            + (rectangles(&self.opaque_region)
+                + rectangles(&self.input_region)
+                + self.pointer_constraint.rectangles())
+                * region::RECTANGLE_BYTES
+    }
+
     /// What a commit takes from the pending state: the fields that apply
     /// once (buffer, offset, damage, callbacks) are taken and the pending
     /// state forgets them; the others stay, as the protocol says, until the
@@ -661,10 +677,13 @@ pub(crate) struct Inner {
     /// `wp_fractional_scale_v1` while one lives.
     pub(crate) scale: crate::fractional_scale::ScaleState,
     /// What the damage and the regions the surface holds -- pending,
-    /// waiting in the cache and current -- are counted as against its
-    /// client's [`quota::RETAINED_BYTES`]: counted again at each request
-    /// that adds to them and at each commit of the surface's own, so that
-    /// what the compositor took since is counted until the next.
+    /// waiting in the cache, waiting in its queue of content updates with
+    /// the cached commits of its subsurfaces they claimed, and current --
+    /// are counted as against its client's [`quota::RETAINED_BYTES`]:
+    /// counted again at each request that adds to them and at each commit
+    /// of the surface's own, so that what the compositor took since, and
+    /// what an ancestor's update claimed of its cache, is counted until the
+    /// next.
     pub(crate) retained: Option<crate::retained::Charge>,
     /// The surface's content updates and what paces them ([`queue`]).
     pub(crate) queue: queue::Queue,
@@ -672,9 +691,9 @@ pub(crate) struct Inner {
     pub(crate) alpha_modifier: Option<
         atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_surface_v1::WpAlphaModifierSurfaceV1,
     >,
-    /// The surface's `atomos_motion_v1`, while one lives.
-    pub(crate) motion:
-        Option<atomos_wayland_protocols::atomos_motion::server::atomos_motion_v1::AtomosMotionV1>,
+    /// What the surface holds of its `atomos_motion_v1` while one lives:
+    /// its place in its client's counts.
+    pub(crate) motion: Option<crate::motion::Tickets>,
     /// The lock or confinement of the pointer asked for on the surface,
     /// while it is not spent (`crate::seat`'s constraints).
     pub(crate) constraint: Option<crate::seat::Constraint>,
@@ -691,24 +710,18 @@ pub(crate) struct Inner {
 
 impl Inner {
     /// The bytes of what its client said that the surface holds: its
-    /// damage and its regions, pending, cached and current, each state's
-    /// regions whole whether it shares them with another state or with
-    /// the region's object or not: counted as when each was a copy, a bound
-    /// above what the states share.
+    /// damage and its regions, pending, cached, waiting in its queue and
+    /// current, each state's regions whole whether it shares them with
+    /// another state or with the region's object or not: counted as when
+    /// each was a copy, a bound above what the states share.
     pub(crate) fn retained_bytes(&self) -> usize {
-        let held = |state: &SurfaceState| {
-            let rectangles = |region: &Option<Arc<Region>>| {
-                region.as_ref().map_or(0, |region| region.rectangles.len())
-            };
-            state.damage.len() * size_of::<Damage>()
-                + (rectangles(&state.opaque_region)
-                    + rectangles(&state.input_region)
-                    + state.pointer_constraint.rectangles())
-                    * region::RECTANGLE_BYTES
-        };
-        held(&self.pending)
-            + self.cached.as_ref().map_or(0, |cached| held(&cached.state))
-            + held(&self.current)
+        self.pending.retained_bytes()
+            + self
+                .cached
+                .as_ref()
+                .map_or(0, |cached| cached.state.retained_bytes())
+            + self.queue.retained_bytes()
+            + self.current.retained_bytes()
     }
 }
 
@@ -999,13 +1012,15 @@ pub(crate) fn post_display_error(client: &ClientId, handle: &DisplayHandle, code
 /// applies -- at once where nothing waits in front of it and its
 /// constraints are met -- with the cached commits of its synchronised
 /// subsurfaces it claims, each surface applied handed to `state` a parent
-/// first ([`CompositorHandler::commit`]). `client` committed it.
+/// first ([`CompositorHandler::commit`]). `client` committed it. The
+/// subsurfaces whose cached commits its update claimed: what they hold is
+/// to be counted again.
 pub(crate) fn commit<D: CompositorHandler>(
     surface: &WlSurface,
     client: &Client,
     handle: &DisplayHandle,
     state: &mut D,
-) {
+) -> Vec<WlSurface> {
     let Some((surface_state, stack, mut constraints, mut fences)) = with_inner(surface, |inner| {
         (
             inner.pending.take_commit(),
@@ -1014,7 +1029,7 @@ pub(crate) fn commit<D: CompositorHandler>(
             std::mem::take(&mut inner.queue.fences),
         )
     }) else {
-        return;
+        return Vec::new();
     };
     // A DMA-BUF whose writers are not done keeps the commit waiting: one
     // path, a refused export told and the commit applied.
@@ -1051,7 +1066,7 @@ pub(crate) fn commit<D: CompositorHandler>(
             Some(cached) => cached.absorb(commit),
             None => inner.cached = Some(commit),
         });
-        return;
+        return Vec::new();
     }
     // What waited while the surface was synchronised -- its parent since
     // gone, or its wl_subsurface -- applies with this commit, beneath it.
@@ -1059,7 +1074,7 @@ pub(crate) fn commit<D: CompositorHandler>(
         cached.absorb(commit);
         commit = cached;
     }
-    queue::enqueue(surface, client, commit, handle, state);
+    queue::enqueue(surface, client, commit, handle, state)
 }
 
 /// What waited in `surface`'s cache made a content update of its own, now
@@ -1067,7 +1082,10 @@ pub(crate) fn commit<D: CompositorHandler>(
 /// `wl_subsurface.set_desync` does, as wayland.xml says. It applies as any
 /// update does ([`queue`]), behind what of the surface an ancestor's
 /// waiting update claimed. Its pending state stays pending. `client` asked.
-pub(crate) fn apply_cached<D: CompositorHandler>(
+/// What the subsurfaces whose cached commits the update claimed hold is
+/// counted again, and then what the surface holds, as a commit's claims
+/// are ([`surface`]).
+pub(crate) fn apply_cached<D: CompositorHandler + RetainedHandler>(
     surface: &WlSurface,
     client: &Client,
     handle: &DisplayHandle,
@@ -1077,7 +1095,10 @@ pub(crate) fn apply_cached<D: CompositorHandler>(
         return;
     }
     if let Some(cached) = with_inner(surface, |inner| inner.cached.take()).flatten() {
-        queue::enqueue(surface, client, cached, handle, state);
+        for claimed in queue::enqueue(surface, client, cached, handle, state) {
+            let _counted = recount_surface(state, client, handle, &claimed);
+        }
+        let _counted = recount_surface(state, client, handle, surface);
     }
 }
 
@@ -1188,6 +1209,7 @@ mod tests {
     };
     use crate::geometry::{Logical, Point, Rectangle, Size, Transform};
     use crate::quota;
+    use crate::retained::{Retained, RetainedHandler};
 
     #[test]
     fn a_client_exhausted_is_told_on_its_display_and_one_gone_is_told_nothing() {
@@ -1242,8 +1264,15 @@ mod tests {
         assert_eq!(committed.held().clone(), again);
     }
 
-    /// A compositor that counts the surfaces applied.
-    struct Counting(usize);
+    /// A compositor that counts the surfaces applied, and the bytes its
+    /// clients have it keep.
+    struct Counting(usize, Retained);
+
+    impl RetainedHandler for Counting {
+        fn retained(&self) -> &Retained {
+            &self.1
+        }
+    }
 
     impl super::CompositorHandler for Counting {
         fn commit(&mut self, _surface: &WlSurface) {
@@ -1262,8 +1291,11 @@ mod tests {
             .insert_client(theirs, Arc::new(()))
             .expect("a client");
         let surface = WlSurface::from_id(&handle, ObjectId::null()).expect("an inert object");
-        let mut applied = Counting(0);
-        commit(&surface, &client, &handle, &mut applied);
+        let mut applied = Counting(0, Retained::new());
+        assert_eq!(
+            commit(&surface, &client, &handle, &mut applied),
+            Vec::<WlSurface>::new()
+        );
         assert_eq!(applied.0, 0);
         // Its cache is none to make an update of either.
         super::apply_cached(&surface, &client, &handle, &mut applied);
@@ -1275,7 +1307,7 @@ mod tests {
         let display = Display::<()>::new(crate::quota::IDS).expect("a display");
         let surface =
             WlSurface::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
-        let mut applied = Counting(0);
+        let mut applied = Counting(0, Retained::new());
         let fence = eventfd(0, EventfdFlags::NONBLOCK).expect("an eventfd");
         super::CompositorHandler::await_fence(&mut applied, &surface, fence);
         super::CompositorHandler::unready(&mut applied, &surface, Unready::Failed(Errno::IO));

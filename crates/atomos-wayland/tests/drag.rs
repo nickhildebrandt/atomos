@@ -575,6 +575,38 @@ fn a_sandboxed_client_drags_and_is_dragged_to_as_any_and_the_lock_screen_is_offe
     }
 }
 
+/// Verifies: R22.33. Technique: state-transition. Oracle: specification
+/// (`quota::RETAINED_BYTES`: a value a client sizes counted while it is
+/// kept).
+///
+/// The mime type a target accepts is kept counted as its own: its text
+/// and the string that holds it, in place of the one it accepted before,
+/// and given back as it accepts none.
+#[test]
+fn a_target_s_accepted_type_is_counted_as_its_own_while_it_is_kept() {
+    let mut drag = Dragging::started(3);
+    let heard = drag.over_target(5.0, 6.0);
+    let offer = drag.entered_offer(&heard);
+    let target = drag.target.neighbour.client.id();
+    let before = drag.world.server.retained.held(&target);
+    let string = size_of::<atomos_wayland_protocols::WireString>();
+    offer.accept(1, Some("text/uri-list".to_owned()));
+    let _ = drag.heard();
+    assert_eq!(
+        drag.world.server.retained.held(&target),
+        before + string + "text/uri-list".len()
+    );
+    offer.accept(1, Some("text/plain".to_owned()));
+    let _ = drag.heard();
+    assert_eq!(
+        drag.world.server.retained.held(&target),
+        before + string + "text/plain".len()
+    );
+    offer.accept(1, None);
+    let _ = drag.heard();
+    assert_eq!(drag.world.server.retained.held(&target), before);
+}
+
 /// Verifies: R22.37. Technique: partition. Oracle: specification.
 ///
 /// A client older than version 3 takes part without actions: it copies,

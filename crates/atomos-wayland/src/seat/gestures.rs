@@ -62,9 +62,9 @@ use atomos_wayland_server::{
     ObjectId, Resource, Taken,
 };
 
-use super::{Inner, SeatState, is_full};
-use crate::compositor::exhausted;
+use super::{Inner, SeatState, ticket};
 use crate::locking::locked;
+use crate::quota::{Counted, Ending, refuse};
 use crate::serial::SerialCounter;
 
 /// The version of `zwp_pointer_gestures_v1` served: 3, which adds the hold
@@ -136,14 +136,6 @@ impl Object {
         }
     }
 
-    fn client(&self) -> Option<Client> {
-        match self {
-            Self::Swipe(object) => object.client(),
-            Self::Pinch(object) => object.client(),
-            Self::Hold(object) => object.client(),
-        }
-    }
-
     fn id(&self) -> ObjectId {
         match self {
             Self::Swipe(object) => object.id(),
@@ -156,8 +148,9 @@ impl Object {
 /// The gesture objects of the seat, and the gesture under way.
 #[derive(Debug, Default)]
 pub(super) struct Gestures {
-    /// Every object made, of every client.
-    objects: Vec<Object>,
+    /// Every object made, of every client, each counted among its client's
+    /// seat objects.
+    objects: Vec<Counted<Object>>,
     /// The gesture under way, from its begin to its end: the objects told
     /// of its begin, while they are to be told of the rest; none once it
     /// was cancelled for them, or where none was told.
@@ -191,14 +184,6 @@ impl Told {
 }
 
 impl Gestures {
-    /// How many objects `client` made.
-    pub(super) fn of_client(&self, client: &ClientId) -> usize {
-        self.objects
-            .iter()
-            .filter(|object| object.client().is_some_and(|its| its.id() == *client))
-            .count()
-    }
-
     /// The gesture under way ended for the objects told of it, `cancelled`
     /// or not, with a serial of `serials`; it reaches them no more.
     fn end_for_told(&mut self, serials: &SerialCounter, time: u32, cancelled: bool) {
@@ -262,7 +247,7 @@ impl SeatState {
                 object.gesture() == gesture && object.id().same_client_as(&surface.id())
             });
             for object in theirs {
-                match object {
+                match &**object {
                     Object::Swipe(swipe) => told.swipes.push(swipe.clone()),
                     Object::Pinch(pinch) => told.pinches.push(pinch.clone()),
                     Object::Hold(hold) => told.holds.push(hold.clone()),
@@ -433,9 +418,25 @@ where
         _gestures: &ZwpPointerGesturesV1,
         making: zwp_pointer_gestures_v1::Making,
         data: &PointerGesturesData,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) -> Taken {
+        let ticket = match ticket(&data.seat, &client.id()) {
+            Ok(ticket) => ticket,
+            Err(count) => {
+                return match making {
+                    zwp_pointer_gestures_v1::Making::GetSwipeGesture { id, .. } => {
+                        refuse(data_init, id, &count, Ending::NoMemory)
+                    }
+                    zwp_pointer_gestures_v1::Making::GetPinchGesture { id, .. } => {
+                        refuse(data_init, id, &count, Ending::NoMemory)
+                    }
+                    zwp_pointer_gestures_v1::Making::GetHoldGesture { id, .. } => {
+                        refuse(data_init, id, &count, Ending::NoMemory)
+                    }
+                };
+            }
+        };
         let made = || GestureData {
             seat: Arc::clone(&data.seat),
         };
@@ -453,16 +454,10 @@ where
                 (Object::Hold(hold), taken)
             }
         };
-        let mut inner = locked(&data.seat);
-        if is_full(&inner, &client.id()) {
-            exhausted(
-                client,
-                handle,
-                "a client made more gesture objects than it may",
-            );
-            return taken;
-        }
-        inner.gestures.objects.push(object);
+        locked(&data.seat)
+            .gestures
+            .objects
+            .push(Counted::new(object, ticket));
         taken
     }
 }

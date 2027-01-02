@@ -60,10 +60,11 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, Taken,
 };
-use atomos_wayland_server::{ClientId, GlobalId};
+use atomos_wayland_server::{ClientId, GlobalId, Ticket};
 
 use crate::access::{Privilege, permits, role_of};
 use crate::compositor::{Role, RoleTaken, give_role};
+use crate::quota::Count;
 use outbox::{Changed, Outbox, State};
 
 /// The version of `atomos_desktop_shell_v1` served.
@@ -272,10 +273,11 @@ pub struct ShellState {
     global: GlobalId,
     components: Vec<Component>,
     state: State,
-    /// The client of each window told.
-    clients: BTreeMap<u32, ClientId>,
-    /// How many windows of each client are told.
-    counts: BTreeMap<ClientId, usize>,
+    /// The ticket of each window told, under its client's
+    /// [`TOLD_WINDOWS_PER_CLIENT`]: given back as the window is forgotten.
+    tickets: BTreeMap<u32, Ticket>,
+    /// The windows told of each client.
+    counts: Count,
     /// The windows refused for a bound, each with its client, as shown
     /// last: told, the first that fits, once a window told closes. As many
     /// as the compositor shows past the bounds, each of which it holds
@@ -307,8 +309,8 @@ impl ShellState {
             global,
             components: Vec::new(),
             state: State::new(),
-            clients: BTreeMap::new(),
-            counts: BTreeMap::new(),
+            tickets: BTreeMap::new(),
+            counts: Count::new(TOLD_WINDOWS_PER_CLIENT, "windows told of one client"),
             refused: BTreeMap::new(),
         }
     }
@@ -331,8 +333,7 @@ impl ShellState {
     /// [`ShellHandler::bound`], before the state is told whole.
     pub fn forget_told(&mut self) {
         self.state = State::new();
-        self.clients.clear();
-        self.counts.clear();
+        self.tickets.clear();
         self.refused.clear();
     }
 
@@ -359,13 +360,13 @@ impl ShellState {
                 self.state.windows.insert(window, shown);
                 self.changed(Changed::Window(window));
             }
-            None => {
-                if let Err(untold) = self.room_for(client) {
+            None => match self.room_for(client) {
+                Ok(ticket) => self.admit(window, ticket, shown),
+                Err(untold) => {
                     self.refused.insert(window, (client.clone(), shown));
                     return Err(untold);
                 }
-                self.admit(window, client.clone(), shown);
-            }
+            },
         }
         Ok(())
     }
@@ -374,30 +375,22 @@ impl ShellState {
     /// refused for a bound and tells once it fits.
     #[must_use]
     pub fn holds(&self, client: &ClientId) -> bool {
-        self.counts.contains_key(client)
-            || self.refused.values().any(|(holder, _)| holder == client)
+        self.counts.held(client) > 0 || self.refused.values().any(|(holder, _)| holder == client)
     }
 
-    /// Whether a window of `client` not told yet is told: within
-    /// [`TOLD_WINDOWS`] and [`TOLD_WINDOWS_PER_CLIENT`].
-    fn room_for(&self, client: &ClientId) -> Result<(), Untold> {
+    /// The ticket of a window of `client` not told yet, where it is told:
+    /// within [`TOLD_WINDOWS`] and [`TOLD_WINDOWS_PER_CLIENT`].
+    fn room_for(&self, client: &ClientId) -> Result<Ticket, Untold> {
         if self.state.windows.len() >= TOLD_WINDOWS {
             return Err(Untold::Desktop);
         }
-        if self
-            .counts
-            .get(client)
-            .is_some_and(|count| *count >= TOLD_WINDOWS_PER_CLIENT)
-        {
-            return Err(Untold::Client);
-        }
-        Ok(())
+        self.counts.take(client).ok_or(Untold::Client)
     }
 
-    /// The window `window` of `client`, not told yet, told as `shown`.
-    fn admit(&mut self, window: u32, client: ClientId, shown: Window) {
-        *self.counts.entry(client.clone()).or_default() += 1;
-        self.clients.insert(window, client);
+    /// The window `window`, not told yet, told as `shown` under its
+    /// client's `ticket`.
+    fn admit(&mut self, window: u32, ticket: Ticket, shown: Window) {
+        self.tickets.insert(window, ticket);
         self.state.windows.insert(window, shown);
         self.changed(Changed::Window(window));
     }
@@ -406,16 +399,8 @@ impl ShellState {
     pub fn window_closed(&mut self, window: u32) {
         self.refused.remove(&window);
         if self.state.windows.remove(&window).is_some() {
-            // Every window told has its client, counted: the client whose
-            // last window told this was is forgotten.
-            let emptied = self.clients.remove(&window).filter(|client| {
-                let count = self.counts.entry(client.clone()).or_default();
-                *count = count.saturating_sub(1);
-                *count == 0
-            });
-            if let Some(client) = emptied {
-                self.counts.remove(&client);
-            }
+            // The window's ticket is given back.
+            self.tickets.remove(&window);
             for component in &mut self.components {
                 component.outbox.closed(window);
             }
@@ -424,12 +409,11 @@ impl ShellState {
             let fits = self
                 .refused
                 .iter()
-                .find(|(_, (client, _))| self.room_for(client).is_ok())
-                .map(|(window, _)| *window);
-            if let Some((window, (client, shown))) =
-                fits.and_then(|window| self.refused.remove_entry(&window))
+                .find_map(|(window, (client, _))| Some((*window, self.room_for(client).ok()?)));
+            if let Some((window, ticket)) = fits
+                && let Some((_, shown)) = self.refused.remove(&window)
             {
-                self.admit(window, client, shown);
+                self.admit(window, ticket, shown);
             }
         }
     }
