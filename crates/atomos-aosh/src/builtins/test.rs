@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/test.rs`; its tokens regrouped, a
-//! combination's first expression judged once, its panics cut, its names by
-//! atomos's rules and its tests by concern.
+//! combination's first expression judged once, its panics cut, the effective
+//! IDs read through atomos-syscall and a terminal on standard input asked by
+//! std, each in place of nix, its names by atomos's rules and its tests by
+//! concern.
 //!
 //! The `test` builtin, also called as `[`: an expression of primaries on
 //! files, strings and numbers, combined by `-a`, `-o`, `!` and
@@ -20,12 +22,14 @@ mod expressions {
     //! POSIX's rules for three and four arguments, and its evaluation.
 
     use std::fs::Metadata;
+    use std::io::IsTerminal as _;
     use std::ops::Range;
     use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 
     use atomos_aosh_fallback::fish_wcswidth;
     use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
-    use nix::unistd::{AccessFlags, Gid, Uid};
+    use atomos_syscall::process::{getegid, geteuid};
+    use nix::unistd::AccessFlags;
 
     use crate::builtins;
     use crate::builtins::prelude::*;
@@ -216,7 +220,10 @@ mod expressions {
                 return false;
             };
             match descriptor {
-                0 => isatty(streams.stdin_fd()),
+                0 => streams
+                    .stdin_file
+                    .as_ref()
+                    .is_some_and(|file| file.is_terminal()),
                 1 => !streams.out_is_redirected && isatty(libc::STDOUT_FILENO),
                 2 => !streams.error_is_redirected && isatty(libc::STDERR_FILENO),
                 other => isatty(other),
@@ -819,10 +826,10 @@ mod expressions {
             FileTest::Directory => kind.is_dir(),
             FileTest::Exists => true,
             FileTest::Regular => kind.is_file(),
-            FileTest::EffectiveGroup => metadata.gid() == Gid::effective().as_raw(),
+            FileTest::EffectiveGroup => metadata.gid() == getegid().as_raw(),
             FileTest::SetGroupId => has(libc::S_ISGID),
             FileTest::Sticky => has(libc::S_ISVTX),
-            FileTest::EffectiveOwner => metadata.uid() == Uid::effective().as_raw(),
+            FileTest::EffectiveOwner => metadata.uid() == geteuid().as_raw(),
             FileTest::Fifo => kind.is_fifo(),
             FileTest::Socket => kind.is_socket(),
             FileTest::NotEmpty => metadata.len() > 0,
@@ -966,12 +973,13 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use atomos_aosh_feature_flags::{FeatureFlag, with_overridden_feature};
-    use nix::sys::stat::Mode;
-    use nix::unistd::{Uid, mkfifo};
+    use atomos_syscall::fs::{CurrentDirectory, FileType, Mode, mknodat};
+    use atomos_syscall::process::geteuid;
     use rand::RngExt as _;
 
     use super::test as builtin_test;
     use crate::builtins::shared::tests::{Answer, run};
+    use crate::builtins::tests::{pseudo_terminal, ran};
     use crate::nix::isatty;
     use crate::tests::prelude::property;
 
@@ -1043,7 +1051,14 @@ mod tests {
         let directory = place.text("");
         let missing = place.text("missing");
         let fifo = place.path("fifo");
-        mkfifo(&fifo, Mode::from_bits_truncate(0o644)).expect("a named pipe is made");
+        mknodat(
+            CurrentDirectory,
+            &fifo,
+            FileType::Fifo,
+            Mode::from_bits_truncate(0o644),
+            0,
+        )
+        .expect("a named pipe is made");
         let fifo = fifo.display().to_string();
         let _listener = UnixListener::bind(place.path("socket")).expect("a socket is bound");
         let socket = place.text("socket");
@@ -1105,7 +1120,7 @@ mod tests {
         set_mode(&sticky, 0o1777);
         let sticky = sticky.display().to_string();
         let missing = place.text("missing");
-        let root = Uid::effective().is_root();
+        let root = geteuid().is_root();
         let root_owns_slash = fs::metadata("/").map(|status| status.uid()).ok() == Some(0);
         let not_ours = c_int::from(!(root && root_owns_slash));
 
@@ -1142,8 +1157,8 @@ mod tests {
     /// own output is one as the system answers for it.
     #[test]
     fn minus_t_is_true_of_a_terminal_s_descriptor_alone() {
-        let terminal = nix::pty::openpty(None, None).expect("a pseudo-terminal is opened");
-        let follower = terminal.slave.as_raw_fd().to_string();
+        let (_terminal, side) = pseudo_terminal();
+        let follower = side.as_raw_fd().to_string();
         assert_eq!(judged(&["-t", &follower]), 0);
 
         let file = File::open("/dev/null").expect("/dev/null is opened");
@@ -1166,6 +1181,20 @@ mod tests {
         let refused = tested(&["-t", "tty"]);
         assert_eq!(refused.status, 2);
         assert_eq!(refused.error, "Argument is not a number: 'tty'\n");
+    }
+
+    /// Verifies: REQ-SHELL-83. Technique: partition. Oracle: specification.
+    /// `doc_src/cmds/test.rst`'s -t 0: the standard input the builtin is
+    /// given is a terminal when it is led from a pseudo-terminal, and none
+    /// when it is led from a file.
+    #[test]
+    fn minus_t_0_asks_the_standard_input_the_builtin_is_given() {
+        let (terminal, _side) = pseudo_terminal();
+        let outcome = ran(&format!(
+            "test -t 0 < {}; echo $status; test -t 0 < /dev/null; echo $status",
+            terminal.path().display()
+        ));
+        assert_eq!(outcome.output, "0\n1\n", "{}", outcome.errors);
     }
 
     /// Verifies: REQ-SHELL-84. Technique: partition. Oracle: specification.
@@ -1365,7 +1394,10 @@ mod tests {
     /// Verifies: REQ-SHELL-87. Technique: partition. Oracle: specification.
     /// `doc_src/cmds/test.rst`, "Operators to compare files and
     /// directories", with fish's tests/checks/test.fish's files that do
-    /// not exist.
+    /// not exist. `-ef` is shown of one name, of a symbolic link to it and
+    /// of two different files. Not covered here: the hard-link case of
+    /// `-ef` waits for `atomos_testkit::links::hard`; carried by 03-aoshu1,
+    /// which moves the Shell's tests onto the kit after 03-aoshtestkit.
     #[test]
     fn files_compare_by_their_modification_and_their_identity() {
         let place = Place::new();
@@ -1390,10 +1422,9 @@ mod tests {
             place.text("newest"),
         );
         let missing = place.text("missing");
-        fs::hard_link(place.path("epoch"), place.path("hard")).expect("a hard link is made");
         std::os::unix::fs::symlink(place.path("epoch"), place.path("soft"))
             .expect("a link is made");
-        let (hard, soft) = (place.text("hard"), place.text("soft"));
+        let soft = place.text("soft");
 
         let table: &[(&str, &str, &str, c_int)] = &[
             (&newest, "-nt", &older, 0),
@@ -1407,7 +1438,6 @@ mod tests {
             (&epoch, "-ot", &missing, 1),
             (&missing, "-ot", &missing, 1),
             (&epoch, "-ef", &soft, 0),
-            (&epoch, "-ef", &hard, 0),
             (&epoch, "-ef", &epoch, 0),
             (&epoch, "-ef", &older, 1),
         ];

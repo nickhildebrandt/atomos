@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/disown.rs`; the builtin's name read by a
-//! guard, its names by atomos's rules and its tests added.
+//! guard, a stopped job's group continued through atomos-syscall-process in
+//! place of nix, its names by atomos's rules and its tests added.
 //!
 //! The `disown` builtin: removes jobs from the Shell's list of jobs, so that
 //! they go on after it ends; a stopped one is first told to continue
 //! (`doc_src/cmds/disown.rst`).
 
-use nix::sys::signal::{Signal, killpg};
+use atomos_syscall_process::process::{Pid, Signal, kill_process_group};
 
 use super::prelude::*;
 use crate::builtins::Error;
@@ -26,8 +27,8 @@ fn disown_job(cmd: &wstr, streams: &mut IoStreams, job: &Job) {
     // Stopped disowned jobs must be manually signaled; explain how to do so.
     let pgid = job.pgid();
     if job.is_stopped() {
-        if let Some(pgid) = pgid {
-            _ = killpg(pgid.as_nullable_pid(), Some(Signal::SIGCONT));
+        if let Some(group) = pgid.and_then(|pgid| Pid::from_raw(pgid.get())) {
+            _ = kill_process_group(group, Signal::CONT);
         }
         error_format!(
             "job %d ('%s') was stopped and has been signalled to continue.",

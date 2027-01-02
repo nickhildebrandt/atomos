@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/source.rs`; its names by atomos's rules,
-//! its assertion cut, its items documented and tests added.
+//! its assertion cut, a terminal on standard input asked by std in place of
+//! nix, its items documented and tests added.
 //!
 //! The `source` builtin, also `.`: runs the commands of a file, or of
 //! standard input, in the current Shell as a block of their own
 //! (`doc_src/cmds/source.rst`).
 
+use std::io::IsTerminal as _;
 use std::os::fd::AsRawFd as _;
 
 use atomos_aosh_common::{FilenameRef, escape};
@@ -15,7 +17,7 @@ use nix::{fcntl::OFlag, sys::stat::Mode};
 
 use super::prelude::*;
 use crate::{
-    builtins::Error, error_format, error_text, fds::wopen_cloexec, nix::isatty, parser::Block,
+    builtins::Error, error_format, error_text, fds::wopen_cloexec, parser::Block,
     reader::reader_read,
 };
 
@@ -53,7 +55,12 @@ pub fn source(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) 
             return Err(STATUS_CMD_ERROR);
         }
         // Either a bare `source` which means to implicitly read from stdin or an explicit `-`.
-        if count == optind && isatty(streams.stdin_fd()) {
+        if count == optind
+            && streams
+                .stdin_file
+                .as_ref()
+                .is_some_and(|file| file.is_terminal())
+        {
             // Don't implicitly read from the terminal.
             error_text!("missing filename argument or input redirection")
                 .cmd(cmd)
@@ -191,8 +198,7 @@ mod tests {
     }
 
     mod input {
-        use nix::pty::openpty;
-        use nix::unistd::ttyname;
+        use atomos_syscall::pseudo_terminal;
 
         use crate::builtins::tests::ran;
 
@@ -219,9 +225,11 @@ mod tests {
         /// Verifies: REQ-SHELL-63. Technique: partition. Oracle: specification.
         #[test]
         fn a_terminal_is_never_read_without_a_file_or_dash() {
-            let terminal = openpty(None, None).expect("a pseudo-terminal");
-            let name = ttyname(&terminal.slave).expect("the terminal's name");
-            let outcome = ran(&format!("source < {}; echo $status", name.display()));
+            let terminal = pseudo_terminal::open().expect("a pseudo-terminal");
+            let outcome = ran(&format!(
+                "source < {}; echo $status",
+                terminal.path().display()
+            ));
             assert_eq!(outcome.output, "1\n");
             assert_eq!(
                 outcome.errors,

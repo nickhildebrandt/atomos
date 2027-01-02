@@ -36,7 +36,7 @@ pub mod fg;
 pub mod fish_indent;
 pub mod fish_key_reader;
 pub mod function;
-pub mod functions;
+pub mod function_management;
 pub mod r#gettext;
 pub mod history;
 pub mod jobs;
@@ -82,15 +82,19 @@ pub use shared::*;
 
 #[cfg(test)]
 mod tests {
+    use std::fs::{File, OpenOptions};
+    use std::os::unix::fs::OpenOptionsExt as _;
     use std::panic::AssertUnwindSafe;
     use std::rc::Rc;
     use std::sync::MutexGuard;
     use std::sync::mpsc::{self, RecvTimeoutError};
     use std::time::Duration;
 
+    use atomos_syscall::pseudo_terminal::PseudoTerminal;
+    use atomos_syscall_process::process::{
+        Pid as ProcessId, Signal, WaitId, WaitIdOptions, WaitStatus, kill_process, waitid,
+    };
     use libc::{STDERR_FILENO, STDOUT_FILENO};
-    use nix::sys::signal::{Signal, kill};
-    use nix::sys::wait::{Id, WaitPidFlag, WaitStatus, waitid};
 
     use super::{BuiltinResult, BuiltinResultExt as _};
     use crate::io::{IoBufferfill, IoChain, IoStreams, OutputStream, StringOutputStream};
@@ -216,7 +220,7 @@ mod tests {
     /// numbers may name no child of the test's by then. The watchdog has
     /// ended when this returns or fails.
     fn watched<T>(
-        children: Vec<nix::unistd::Pid>,
+        children: Vec<ProcessId>,
         bound: Duration,
         wait: impl FnOnce() -> T,
     ) -> (T, bool) {
@@ -225,7 +229,7 @@ mod tests {
             let late = matches!(heard.recv_timeout(bound), Err(RecvTimeoutError::Timeout));
             if late {
                 for child in children {
-                    _ = kill(child, Signal::SIGKILL);
+                    _ = kill_process(child, Signal::KILL);
                 }
             }
             late
@@ -284,16 +288,18 @@ mod tests {
                     .all(seen)
             });
             if !known {
-                let child = nix::unistd::Pid::from_raw(number);
-                let (status, late) = watched(vec![child], CHANGE_BOUND, || {
+                let child = ProcessId::from_raw(number).expect("a process's ID");
+                let (waited, late) = watched(vec![child], CHANGE_BOUND, || {
                     waitid(
-                        Id::Pid(child),
-                        WaitPidFlag::WSTOPPED | WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT,
+                        WaitId::Pid(child),
+                        WaitIdOptions::STOPPED | WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
                     )
                     .expect("the child's change")
+                    .expect("a child, as a wait without WNOHANG returns with one")
                 });
                 assert!(!late, "process {number} neither stopped nor ended in time");
-                let stopped = matches!(status, WaitStatus::Stopped(..));
+                let status = waited.status;
+                let stopped = matches!(status, WaitStatus::Stopped(_));
                 assert_eq!(
                     stopped,
                     awaited == Change::Stop,
@@ -318,7 +324,7 @@ mod tests {
 
         /// The processes of the jobs the script left that have not ended,
         /// by their own IDs.
-        fn left(&mut self) -> Vec<nix::unistd::Pid> {
+        fn left(&mut self) -> Vec<ProcessId> {
             self.shell
                 .parser()
                 .jobs()
@@ -326,7 +332,7 @@ mod tests {
                 .flat_map(|job| job.external_procs())
                 .filter(|process| !process.is_completed())
                 .filter_map(Process::pid)
-                .map(|pid| nix::unistd::Pid::from_raw(pid.get()))
+                .filter_map(|pid| ProcessId::from_raw(pid.get()))
                 .collect()
         }
     }
@@ -336,7 +342,7 @@ mod tests {
             // The processes of the jobs a failed test left; `wait` then
             // reaps them.
             for child in self.left() {
-                _ = kill(child, Signal::SIGKILL);
+                _ = kill_process(child, Signal::KILL);
             }
             self.shell.ran("wait; status job-control interactive");
             crate::signal::signal_reset_handlers();
@@ -379,6 +385,21 @@ mod tests {
             .retain(|listed| !Rc::ptr_eq(listed, job));
     }
 
+    /// A new pseudo-terminal, and its terminal's side opened to read and
+    /// write without becoming the test process's controlling terminal
+    /// (`O_NOCTTY`, as openpty(3) opens it), so that the controlling side's
+    /// close hangs up no process of the test's.
+    pub(crate) fn pseudo_terminal() -> (PseudoTerminal, File) {
+        let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
+        let side = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_NOCTTY)
+            .open(terminal.path())
+            .expect("the terminal's side");
+        (terminal, side)
+    }
+
     /// Calls `builtin` with `args` on the Shell's parser, its output and
     /// errors into strings and not redirected, as at a terminal: its
     /// output, its errors and its status.
@@ -406,28 +427,38 @@ mod tests {
     mod watchdog {
         use std::time::Duration;
 
-        use nix::errno::Errno;
-        use nix::sys::signal::{Signal, kill};
-        use nix::sys::wait::{Id, WaitPidFlag, WaitStatus, waitid};
+        use atomos_syscall_process::Errno;
+        use atomos_syscall_process::process::{
+            Pid as ProcessId, Signal, WaitId, WaitIdOptions, WaitStatus, Waited, kill_process,
+            waitid,
+        };
 
         use super::{CHANGE_BOUND, Children, watched};
 
         /// Starts a job that runs until it is told to end; its process.
-        fn sleeper(children: &mut Children) -> nix::unistd::Pid {
+        fn sleeper(children: &mut Children) -> ProcessId {
             let ran = children
                 .shell
                 .ran("command sleep infinity &; echo $last_pid");
-            nix::unistd::Pid::from_raw(ran.output.trim().parse().expect("a process ID"))
+            ProcessId::from_raw(ran.output.trim().parse().expect("a process ID"))
+                .expect("a process's ID")
         }
 
         /// How `child` ended, once it has ended, waited for within
         /// `CHANGE_BOUND` and left for the Shell to reap.
-        fn ending(child: nix::unistd::Pid) -> WaitStatus {
+        fn ending(child: ProcessId) -> WaitStatus {
             let (ended, late) = watched(vec![child], CHANGE_BOUND, || {
-                waitid(Id::Pid(child), WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT)
+                waitid(
+                    WaitId::Pid(child),
+                    WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+                )
             });
-            assert!(!late, "process {child} did not end in time");
-            ended.expect("the child's end")
+            assert!(!late, "process {child:?} did not end in time");
+            let waited = ended
+                .expect("the child's end")
+                .expect("a child, as a wait without WNOHANG returns with one");
+            assert_eq!(waited.pid, child);
+            waited.status
         }
 
         /// Verifies: REQ-SHELL-453. Technique: fault-injection. Oracle: specification.
@@ -441,11 +472,8 @@ mod tests {
             assert!(failed.is_err());
             // A watchdog that killed did so before `watched` failed on, and
             // SIGKILL then wins over the SIGTERM sent here.
-            kill(child, Signal::SIGTERM).expect("the child is told to end");
-            assert_eq!(
-                ending(child),
-                WaitStatus::Signaled(child, Signal::SIGTERM, false)
-            );
+            kill_process(child, Signal::TERM).expect("the child is told to end");
+            assert_eq!(ending(child), WaitStatus::Killed(Signal::TERM));
         }
 
         /// Verifies: REQ-SHELL-453. Technique: partition. Oracle: specification.
@@ -454,11 +482,8 @@ mod tests {
             let mut children = Children::new();
             let child = sleeper(&mut children);
             assert_eq!(watched(vec![child], CHANGE_BOUND, || 7), (7, false));
-            kill(child, Signal::SIGTERM).expect("the child is told to end");
-            assert_eq!(
-                ending(child),
-                WaitStatus::Signaled(child, Signal::SIGTERM, false)
-            );
+            kill_process(child, Signal::TERM).expect("the child is told to end");
+            assert_eq!(ending(child), WaitStatus::Killed(Signal::TERM));
         }
 
         /// Verifies: REQ-SHELL-453. Technique: boundary. Oracle: specification.
@@ -467,12 +492,18 @@ mod tests {
             let mut children = Children::new();
             let child = sleeper(&mut children);
             let (ended, late) = watched(vec![child], Duration::ZERO, || {
-                waitid(Id::Pid(child), WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT)
+                waitid(
+                    WaitId::Pid(child),
+                    WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+                )
             });
             assert!(late);
-            assert!(
-                matches!(ended, Ok(WaitStatus::Signaled(_, Signal::SIGKILL, _))),
-                "{ended:?}"
+            assert_eq!(
+                ended,
+                Ok(Some(Waited {
+                    pid: child,
+                    status: WaitStatus::Killed(Signal::KILL),
+                }))
             );
         }
 
@@ -486,10 +517,11 @@ mod tests {
             let number: i32 = ran.output.trim().parse().expect("a process ID");
             // A test that fails drops its children without `done`.
             drop(children);
-            assert_eq!(
-                kill(nix::unistd::Pid::from_raw(number), None),
-                Err(Errno::ESRCH)
-            );
+            // The null signal of kill(2), 0, sends nothing and asks only
+            // whether the process is there; `Signal` holds the number as
+            // the kernel reads it.
+            let child = ProcessId::from_raw(number).expect("a process's ID");
+            assert_eq!(kill_process(child, Signal::from_raw(0)), Err(Errno::SRCH));
         }
     }
 }

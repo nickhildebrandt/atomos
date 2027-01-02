@@ -21,9 +21,9 @@ use crate::builtins::prelude::*;
 use crate::builtins::{
     abbr, argparse, bg, bind, block, r#break, breakpoint, builtin, cd, command, commandline,
     complete, contains, r#continue, count, disown, echo, emit, eval, exit, r#false, fg,
-    fish_indent, fish_key_reader, functions, gettext, history, jobs, math, path, printf, pwd,
-    random, read, realpath, r#return, set, set_color, source, status, string, test, r#true, r#type,
-    ulimit, wait,
+    fish_indent, fish_key_reader, function_management, gettext, history, jobs, math, path, printf,
+    pwd, random, read, realpath, r#return, set, set_color, source, status, string, test, r#true,
+    r#type, ulimit, wait,
 };
 use crate::error_format;
 use crate::fds::BorrowedFdFile;
@@ -309,7 +309,7 @@ const BUILTINS: &[Builtin] = &[
     },
     Builtin {
         name: L!("functions"),
-        function: functions::functions,
+        function: function_management::functions,
     },
     Builtin {
         name: L!("history"),

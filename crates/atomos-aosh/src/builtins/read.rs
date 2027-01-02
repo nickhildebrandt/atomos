@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/read.rs`; its reading and storing split
-//! into functions, its panics and unwraps cut, a reserved character skipped,
-//! its names by atomos's rules and tests added.
+//! into functions, its panics and unwraps cut, a reserved character skipped, a
+//! terminal on standard input asked by std in place of nix, its names by
+//! atomos's rules and tests added.
 //!
 //! The `read` builtin: reads a line, a number of characters or a record
 //! up to a NUL from standard input -- from the terminal through the line
@@ -11,7 +12,7 @@
 //! (`doc_src/cmds/read.rst`).
 
 use std::fs::File;
-use std::io::{self, Seek as _, SeekFrom};
+use std::io::{self, IsTerminal as _, Seek as _, SeekFrom};
 use std::num::NonZeroUsize;
 use std::os::fd::RawFd;
 use std::sync::atomic::Ordering;
@@ -29,7 +30,6 @@ use crate::{
     error_format, error_text,
     history::{HistoryId, MemoryHistoryId},
     input::{DecodeState, InvalidPolicy, decode_utf8},
-    nix::isatty,
     parse_execution::varname_error,
     parser::ParserEnvSetMode,
     reader::{
@@ -815,7 +815,10 @@ pub fn read(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) ->
         next: 0,
         mode: options.set_mode,
     };
-    let stdin_is_a_tty = streams.stdin_fd() >= 0 && isatty(streams.stdin_fd());
+    let stdin_is_a_tty = streams
+        .stdin_file
+        .as_ref()
+        .is_some_and(|file| file.is_terminal());
 
     // Normally, we either consume a line of input or all available input. But if we are reading a
     // line at a time, we need a middle ground where we only consume as many lines as we need to
@@ -1211,13 +1214,10 @@ mod tests {
         use std::io::{Read as _, Write as _};
         use std::os::fd::{AsRawFd as _, OwnedFd};
 
-        use nix::unistd::{dup, dup2_stderr};
-
-        use super::super::read_in_chunks;
+        use super::super::{offset_moved, read_in_chunks};
         use super::{input_file, printed};
-        use crate::fds::make_fd_nonblocking;
         use crate::prelude::*;
-        use crate::tests::prelude::serial;
+        use crate::tests::prelude::{serial, test_init};
 
         /// Verifies: REQ-SHELL-75. Technique: partition. Oracle: specification.
         #[test]
@@ -1248,40 +1248,29 @@ mod tests {
 
         /// Verifies: REQ-SHELL-348. Technique: fault-injection. Oracle: specification.
         #[test]
-        fn bytes_that_cannot_be_given_back_are_said_and_fail_the_read_with_status_1() {
+        fn bytes_that_cannot_be_given_back_fail_the_read_with_status_1() {
             // `read` gives bytes back only to an input whose offset it could
             // ask (`read_input`), and no input the kernel offers refuses
             // then a move back within what was just read; a pipe, whose
-            // every move is refused, stands in for one, given to the
-            // give-back step as `read_input` gives a seekable input.
+            // every move is refused with ESPIPE (lseek(2)), stands in for
+            // one, given to the give-back step as `read_input` gives a
+            // seekable input. The refusal is said on the process's own
+            // error output by `perror_nix`, whose text is wutil's: the said
+            // text, `lseek: ` and the system's text, is held once block U3's
+            // `perror` of atomos's `Errno` is joined, whose join writes that
+            // assertion (the line's lead, aosh, 2026-12-31).
             let _serial = serial();
+            test_init();
             let (reader, mut writer) = std::io::pipe().expect("a pipe");
             writer.write_all(b"ab\ncd").expect("the input");
             drop(writer);
             let input = File::from(OwnedFd::from(reader));
-            // The refusal is said on the process's own error output: it is
-            // led into a pipe of the test's for the read, then put back.
-            let (mut said, said_into) = std::io::pipe().expect("a pipe for the error output");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "the test leads the process's own error output, where `perror_nix` says the refusal, into its pipe and back"
-            )]
-            let error_output = dup(std::io::stderr()).expect("the error output");
-            dup2_stderr(&said_into).expect("the error output led into the pipe");
-            drop(said_into);
+            let refused = offset_moved(&input, -1).expect_err("a pipe is not sought");
+            assert_eq!(refused.raw_os_error(), Some(libc::ESPIPE));
             let mut line = WString::new();
             let status = read_in_chunks(input.as_raw_fd(), &mut line, false, Some(&input));
-            dup2_stderr(&error_output).expect("the error output put back");
-            // A child another test started meanwhile may hold the pipe's
-            // other end, so what was said is taken without waiting for its
-            // end: it is in the pipe already.
-            make_fd_nonblocking(said.as_raw_fd()).expect("the pipe does not block");
-            let mut text = [0_u8; 512];
-            let length = said.read(&mut text).expect("what was said");
             assert_eq!(status, Err(1));
-            let text = String::from_utf8_lossy(&text[..length]);
-            let refusal = format!("lseek: {}\n", nix::errno::Errno::ESPIPE.desc());
-            assert!(text.contains(&refusal), "{text}");
+            assert_eq!(line, "", "nothing is stored of a read that failed");
         }
     }
 

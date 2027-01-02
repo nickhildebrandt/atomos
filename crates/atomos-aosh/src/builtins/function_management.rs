@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/functions.rs`; split by concern without
-//! `unwrap` or `panic!`, the message catalogue's look-up cut, its names by
-//! atomos's rules and its tests added.
+//! `unwrap` or `panic!`, the message catalogue's look-up cut, its module and
+//! names by atomos's rules and its tests added.
 //!
 //! The `functions` builtin: lists, prints, queries, erases, copies and
 //! describes functions, reports where one was defined, and lists the
