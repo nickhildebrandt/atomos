@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/wutil/printf.rs`; its crate paths renamed to
 //! atomos's crates, the macros reached by one path, and its documentation
 //! and test by atomos's rules.
@@ -68,6 +68,9 @@ macro_rules! eprintf {
 
 #[cfg(test)]
 mod tests {
+    /// Verifies: REQ-SHELL-224. Technique: partition (each kind of directive). Oracle:
+    /// specification (`printf(3)`'s formatting).
+    ///
     /// `sprintf!` formats a literal and a string argument into a wide string.
     #[test]
     fn sprintf_writes_its_arguments_into_the_format() {

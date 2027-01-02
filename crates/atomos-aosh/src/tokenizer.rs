@@ -15,8 +15,8 @@ use std::ops::Range;
 use std::os::fd::RawFd;
 
 use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
+use atomos_syscall::fs::OFlags;
 use libc::{STDIN_FILENO, STDOUT_FILENO};
-use nix::fcntl::OFlag;
 
 use crate::ast::unescape_keyword;
 use crate::common::valid_var_name_char;
@@ -1284,7 +1284,7 @@ impl TryFrom<&wstr> for PipeOrRedir {
 impl PipeOrRedir {
     /// Return the oflags (as in open(2)) for this redirection.
     #[must_use]
-    pub fn oflags(&self) -> Option<OFlag> {
+    pub fn oflags(&self) -> Option<OFlags> {
         self.mode.oflags()
     }
 
@@ -2268,7 +2268,7 @@ mod tests {
 
     mod operators {
         use atomos_aosh_feature_flags::{FeatureFlag, with_overridden_feature};
-        use nix::fcntl::OFlag;
+        use atomos_syscall::fs::OFlags;
 
         use crate::prelude::*;
         use crate::tokenizer::{
@@ -2318,13 +2318,13 @@ mod tests {
         /// descriptor opens no file (`doc_src/language.rst`, "Input and output redirection").
         #[test]
         fn a_redirection_opens_its_file_as_its_operator_asks() {
-            let write = OFlag::O_CREAT | OFlag::O_WRONLY;
+            let write = OFlags::CREATE | OFlags::WRONLY;
             let cases = [
-                (L!(">"), Some(write | OFlag::O_TRUNC)),
-                (L!(">>"), Some(write | OFlag::O_APPEND)),
-                (L!(">?"), Some(write | OFlag::O_EXCL)),
-                (L!("<"), Some(OFlag::O_RDONLY)),
-                (L!("<?"), Some(OFlag::O_RDONLY)),
+                (L!(">"), Some(write | OFlags::TRUNC)),
+                (L!(">>"), Some(write | OFlags::APPEND)),
+                (L!(">?"), Some(write | OFlags::EXCL)),
+                (L!("<"), Some(OFlags::RDONLY)),
+                (L!("<?"), Some(OFlags::RDONLY)),
                 (L!(">&2"), None),
                 (L!("<&3"), None),
             ];

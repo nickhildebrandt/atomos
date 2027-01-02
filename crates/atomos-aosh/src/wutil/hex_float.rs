@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/wutil/hex_float.rs`; its error named by its
 //! condition, its parser cut into named steps, and its names, documentation and
 //! tests by atomos's rules.
@@ -270,13 +270,14 @@ mod tests {
 
     /// Parse a float, expecting to succeed and consume the entire string.
     fn parse(input: &str) -> f64 {
-        let parsed = parse_hex_float(input.chars(), '.')
-            .unwrap_or_else(|_| panic!("Failed to parse {input}"));
+        let parsed = parse_hex_float(input.chars(), '.').expect("the test's input is a hex float");
         // We expect to consume the entire string.
         assert_eq!(parsed.1, input.len());
         parsed.0
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: boundary (a mantissa past 53 bits, at and beside a
+    /// half). Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_mantissa_beyond_53_bits_rounds_half_to_even() {
         // Helper to get the first float before a float.
@@ -310,6 +311,9 @@ mod tests {
         assert_eq!(parse("-0x1.FFFFFFFFFFFFEFp0"), nb2);
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (hexadecimal floats with and without a point
+    /// and an exponent). Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17
+    /// 7.22.1).
     #[test]
     fn each_hex_float_reads_as_its_value() {
         assert_eq!(parse("0x0"), 0.0);
@@ -360,11 +364,13 @@ mod tests {
         assert_eq!(parse("0x20p-5"), 1.0);
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: partition (a hexadecimal float followed by other text).
+    /// Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_hex_float_ends_before_its_first_foreign_character() {
         let parse_len = |input: &str| {
-            let parsed = parse_hex_float(input.chars(), '.')
-                .unwrap_or_else(|_| panic!("Failed to parse {input}"));
+            let parsed =
+                parse_hex_float(input.chars(), '.').expect("the test's input is a hex float");
             parsed.1
         };
         assert_eq!(parse_len("0x0ZZZ"), 3);
@@ -372,6 +378,8 @@ mod tests {
         assert_eq!(parse_len("0x1234ZZZZZZZ"), 6);
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: error guessing (no `0x`, no digit). Oracle:
+    /// specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_text_without_prefix_or_digit_is_malformed() {
         assert_eq!(parse_hex_float("".chars(), '.'), Err(Malformed));
@@ -380,6 +388,8 @@ mod tests {
         assert_eq!(parse_hex_float("1A3G.1p2".chars(), '.'), Err(Malformed));
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: boundary (a positive and a negative zero). Oracle:
+    /// specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn a_zero_keeps_its_sign() {
         let z1 = parse_hex_float("0x0p0".chars(), '.').unwrap().0;
@@ -390,6 +400,8 @@ mod tests {
         assert!(!z2.is_sign_positive());
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: boundary (an exponent past the largest float). Oracle:
+    /// specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn an_exponent_beyond_the_range_saturates_to_infinity() {
         // Huge and positive (negative) exponents give us inf (-inf).
@@ -413,6 +425,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SHELL-496. Technique: boundary (an exponent below the smallest normal float).
+    /// Oracle: specification (C's `strtod`, `strtol` and `strtoul`, ISO C17 7.22.1).
     #[test]
     fn an_exponent_below_the_normals_gives_a_subnormal() {
         assert_eq!(parse("0x1p-1022"), f64::MIN_POSITIVE);

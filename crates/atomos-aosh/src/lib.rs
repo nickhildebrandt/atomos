@@ -57,7 +57,6 @@ pub mod job_group;
 pub mod key;
 pub mod kill;
 mod local_time;
-pub mod locale;
 pub mod nix;
 pub mod null_terminated_array;
 pub mod operation_context;

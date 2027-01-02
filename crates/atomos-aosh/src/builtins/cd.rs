@@ -33,7 +33,9 @@ fn is_relative_cd_path(path: &wstr) -> bool {
 /// `deref_symlink` is set.
 fn try_chdir(parser: &mut Parser, dir: &wstr, deref_symlink: bool) -> Result<(), Errno> {
     let normalised = normalise_path(dir, true);
-    let fd = wopen_dir(&normalised, BEST_O_SEARCH)?;
+    // atomos-syscall's error number, as nix names it until `fchdir` leaves nix (00-shellcalls2).
+    let fd = wopen_dir(&normalised, BEST_O_SEARCH)
+        .map_err(|error| Errno::from_raw(error.raw_os_error()))?;
     fchdir(&fd)?;
 
     // Stash the fd for the cwd in the parser so it stays open.

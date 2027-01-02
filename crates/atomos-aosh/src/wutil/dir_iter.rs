@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/wutil/dir_iter.rs`; every other platform's code
-//! cut, the standard `matches!` in place of the `assert_matches` crate, and an
-//! entry's name and inode read through its methods; its names, errors,
-//! documentation and tests by atomos's rules.
+//! cut, the standard `matches!` in place of the `assert_matches` crate, an
+//! entry's name and inode read through its methods, and an entry's status
+//! asked by atomos-syscall's `statat`; its names, errors, documentation and
+//! tests by atomos's rules.
 
 use std::{cell::Cell, io, os::unix::prelude::BorrowedFd, ptr::NonNull};
 
 use atomos_aosh_widestring::{WString, bytes2wcstring, wcs2zstring, wstr};
+use atomos_syscall::fs::{AtFlags, statat};
+use atomos_syscall_process::Errno;
 use libc::{S_IFBLK, S_IFCHR, S_IFDIR, S_IFIFO, S_IFLNK, S_IFMT, S_IFREG, S_IFSOCK};
-use nix::{errno::Errno, fcntl::AtFlags, sys::stat::fstatat};
 
 use super::wopendir;
 use crate::wutil::DevInode;
@@ -130,7 +132,7 @@ impl DirEntry {
         // populate the stat buffer.
         let Some(fd) = self.dirfd.fd() else { return };
         let narrow = wcs2zstring(&self.name);
-        match fstatat(fd, narrow.as_c_str(), AtFlags::empty()) {
+        match statat(fd, narrow.as_c_str(), AtFlags::empty()) {
             Ok(s) => {
                 let dev_inode = DevInode {
                     device: s.st_dev,
@@ -139,32 +141,18 @@ impl DirEntry {
                 self.dev_inode.set(Some(dev_inode));
                 self.entry_type.set(stat_mode_to_entry_type(s.st_mode));
             }
-            Err(error) => {
-                match error {
-                    Errno::ELOOP => {
-                        self.entry_type.set(Some(DirEntryType::Link));
-                    }
-                    Errno::EACCES
-                    | Errno::EIO
-                    | Errno::ENOENT
-                    | Errno::ENOTDIR
-                    | Errno::ENAMETOOLONG
-                    | Errno::ENODEV => {
-                        // These are "expected" errors.
-                        self.entry_type.set(None);
-                    }
-                    _ => {
-                        self.entry_type.set(None);
-                        // This used to print an error, but given that we have seen
-                        // both ENODEV (above) and ENOTCONN,
-                        // and that the error isn't actionable and shows up while typing,
-                        // let's not do that.
-                        // perror("fstatat");
-                    }
-                }
-            }
+            Err(error) => self.entry_type.set(type_of_failed_stat(error)),
         }
     }
+}
+
+/// The type of an entry whose `stat` failed with `error`: a link where links loop (`ELOOP`), and
+/// unknown otherwise -- the errors one expects (`EACCES`, `EIO`, `ENOENT`, `ENOTDIR`,
+/// `ENAMETOOLONG`, `ENODEV`) and any other alike. This used to print an error for the others,
+/// but given that we have seen both `ENODEV` and `ENOTCONN`, and that the error isn't actionable
+/// and shows up while typing, it does not.
+fn type_of_failed_stat(error: Errno) -> Option<DirEntryType> {
+    (error == Errno::LOOP).then_some(DirEntryType::Link)
 }
 
 fn dirent_type_to_entry_type(dt: u8) -> Option<DirEntryType> {
@@ -181,7 +169,7 @@ fn dirent_type_to_entry_type(dt: u8) -> Option<DirEntryType> {
     }
 }
 
-fn stat_mode_to_entry_type(m: libc::mode_t) -> Option<DirEntryType> {
+fn stat_mode_to_entry_type(m: u32) -> Option<DirEntryType> {
     match m & S_IFMT {
         S_IFIFO => Some(DirEntryType::Fifo),
         S_IFCHR => Some(DirEntryType::CharacterDevice),
@@ -197,6 +185,22 @@ fn stat_mode_to_entry_type(m: libc::mode_t) -> Option<DirEntryType> {
     }
 }
 
+/// The descriptor `dirfd` answered, or none where it answered none (with `error`, which is never
+/// `EINVAL`: the stream is a live one).
+fn descriptor_of_stream(fd: libc::c_int, error: Errno) -> Option<libc::c_int> {
+    if fd < 0 {
+        assert_ne!(error, Errno::INVAL);
+        return None;
+    }
+    Some(fd)
+}
+
+/// What a `readdir` that gave no entry left in `errno`, `error`: the end of the directory where
+/// it is unchanged from none, else the error it read with.
+fn read_failure(error: nix::errno::Errno) -> Option<io::Error> {
+    (error != nix::errno::Errno::from_raw(0)).then(|| io::Error::from(error))
+}
+
 /// A directory stream the C library opened, closed when dropped.
 #[derive(Debug)]
 struct DirFd(NonNull<libc::DIR>);
@@ -205,11 +209,11 @@ impl DirFd {
     /// Return the underlying file descriptor.
     #[inline]
     fn fd(&self) -> Option<BorrowedFd<'_>> {
-        let fd = unsafe { libc::dirfd(self.dir()) };
-        if fd < 0 {
-            assert_ne!(Errno::last(), Errno::EINVAL);
-            return None;
-        }
+        // SAFETY: `self.dir()` is the live stream `opendir` gave, closed only by `drop`.
+        // (Waits on 00-shellcalls2's `DirEntry::inode`, M3, for atomos-syscall's reader.)
+        let fd = descriptor_of_stream(unsafe { libc::dirfd(self.dir()) }, Errno::last())?;
+        // SAFETY: the stream's own descriptor, open for as long as the stream, which the borrow
+        // of `self` outlives no longer than.
         Some(unsafe { BorrowedFd::borrow_raw(fd) })
     }
 
@@ -223,6 +227,7 @@ impl DirFd {
 /// Autoclose wrapper for DIR*.
 impl Drop for DirFd {
     fn drop(&mut self) {
+        // SAFETY: the live stream `opendir` gave, closed here once, its last use.
         unsafe {
             _ = libc::closedir(self.dir());
         }
@@ -292,6 +297,7 @@ impl DirIter {
 
     /// Rewind the directory to the beginning. This cannot fail.
     pub fn rewind(&mut self) {
+        // SAFETY: the live stream `opendir` gave; the call writes the stream alone.
         unsafe { libc::rewinddir(self.dir()) };
     }
 
@@ -304,16 +310,16 @@ impl DirIter {
                   return"
     )]
     pub fn next(&mut self) -> Option<Result<&DirEntry, io::Error>> {
-        let no_errno = Errno::from_raw(0);
-        Errno::set(no_errno);
-        let raw_entry = unsafe { libc::readdir(self.dir()).as_ref() };
+        let no_errno = nix::errno::Errno::from_raw(0);
+        nix::errno::Errno::set(no_errno);
+        // SAFETY: the live stream `opendir` gave, read by this thread alone (`&mut self`).
+        let raw_entry = unsafe { libc::readdir(self.dir()) };
+        // SAFETY: readdir's entry is null at the end or on an error, else valid until the next
+        // readdir or closedir of the stream, which `&mut self` holds off while it is borrowed.
+        let raw_entry = unsafe { raw_entry.as_ref() };
         let Some(raw_entry) = raw_entry else {
             // readdir distinguishes between EOF and error via errno.
-            let error = Errno::last();
-            if error == no_errno {
-                return None;
-            }
-            return Some(Err(io::Error::from(error)));
+            return read_failure(nix::errno::Errno::last()).map(Err);
         };
 
         // raw_entry.d_name is c_char; pretend it's u8.
@@ -325,6 +331,8 @@ impl DirIter {
         // the nominal buffer size; instead use the terminating nul byte.
         // libc issue 2669 (<https://github.com/rust-lang/libc/issues/2669>)
         // fish-shell issue 11221
+        // SAFETY: the kernel ends every entry's name with a NUL inside the entry, valid as long as
+        // the entry (above).
         let d_name =
             unsafe { std::ffi::CStr::from_ptr(raw_entry.d_name.as_ptr().cast()) }.to_bytes();
 
@@ -354,15 +362,75 @@ impl DirIter {
 #[cfg(test)]
 mod tests {
     use std::fs::File;
+    use std::os::unix::fs::DirBuilderExt as _;
     use std::path::PathBuf;
 
     use atomos_aosh_widestring::L;
-    use nix::errno::Errno;
-    use nix::sys::stat::Mode;
+    use atomos_syscall::fs::{CWD, FileType, Mode, mknodat};
+    use atomos_syscall_process::Errno;
 
-    use super::{DirEntryType, DirIter};
+    use super::{
+        DirEntryType, DirIter, descriptor_of_stream, dirent_type_to_entry_type, read_failure,
+        stat_mode_to_entry_type, type_of_failed_stat,
+    };
     use crate::prelude::*;
 
+    /// Verifies: REQ-SHELL-492. Technique: exhaustive (each type a directory entry or a `stat`
+    /// names, one neither knows, and each failure of a `stat`). Oracle: specification
+    /// (POSIX.1-2024 XBD `<sys/stat.h>` and glibc's `<dirent.h>` types; a link for `ELOOP`).
+    #[test]
+    fn each_type_the_system_names_is_the_entry_s_type() {
+        let types = [
+            (libc::DT_FIFO, libc::S_IFIFO, Some(DirEntryType::Fifo)),
+            (
+                libc::DT_CHR,
+                libc::S_IFCHR,
+                Some(DirEntryType::CharacterDevice),
+            ),
+            (libc::DT_DIR, libc::S_IFDIR, Some(DirEntryType::Dir)),
+            (libc::DT_BLK, libc::S_IFBLK, Some(DirEntryType::BlockDevice)),
+            (libc::DT_REG, libc::S_IFREG, Some(DirEntryType::Regular)),
+            (libc::DT_LNK, libc::S_IFLNK, Some(DirEntryType::Link)),
+            (libc::DT_SOCK, libc::S_IFSOCK, Some(DirEntryType::Sock)),
+            (libc::DT_UNKNOWN, 0, None),
+        ];
+        for (entry_type, mode, expected) in types {
+            assert_eq!(
+                dirent_type_to_entry_type(entry_type),
+                expected,
+                "{entry_type}"
+            );
+            assert_eq!(stat_mode_to_entry_type(mode | 0o644), expected, "{mode:o}");
+        }
+        assert_eq!(type_of_failed_stat(Errno::LOOP), Some(DirEntryType::Link));
+        for unknown in [Errno::ACCESS, Errno::NOENT, Errno::NODEV, Errno::NOTCONN] {
+            assert_eq!(
+                type_of_failed_stat(unknown),
+                None,
+                "{}",
+                unknown.raw_os_error()
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-492. Technique: partition (a directory opened; a descriptor `dirfd`
+    /// answered and none; a read that ended and one that failed). Oracle: specification
+    /// (POSIX.1-2024 XSH `dirfd`: the stream's own open descriptor; XSH `readdir`: the end where
+    /// `errno` is unchanged, else the error).
+    #[test]
+    fn a_directory_read_lends_its_own_descriptor_and_tells_its_end_from_a_failure() {
+        let directory = DirIter::new(L!("/")).expect("the root is read");
+        let descriptor = directory.fd().expect("the stream's descriptor");
+        assert!(atomos_syscall::io::fcntl_getfd(descriptor).is_ok());
+        assert_eq!(descriptor_of_stream(3, Errno::INVAL), Some(3));
+        assert_eq!(descriptor_of_stream(-1, Errno::BADF), None);
+        assert!(read_failure(nix::errno::Errno::from_raw(0)).is_none());
+        let failed = read_failure(nix::errno::Errno::EIO).expect("a failure");
+        assert_eq!(failed.raw_os_error(), Some(libc::EIO));
+    }
+
+    /// Verifies: REQ-SHELL-492. Technique: error guessing (a path that names nothing). Oracle:
+    /// specification (POSIX.1-2024 XSH `opendir`: an error, no stream).
     #[test]
     fn a_directory_that_does_not_exist_is_refused() {
         // Regression test: DirIter does not crash given a bad path.
@@ -370,6 +438,8 @@ mod tests {
         assert!(dir.is_err());
     }
 
+    /// Verifies: REQ-SHELL-492. Technique: partition (a directory read without its dot
+    /// entries). Oracle: specification (`.` and `..` left out).
     #[test]
     fn the_dot_entries_are_left_out_by_default() {
         // DirIter does not return . or .. by default.
@@ -381,6 +451,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SHELL-492. Technique: partition (a directory read with its dot entries).
+    /// Oracle: specification (`.` and `..` among the entries).
     #[test]
     fn the_dot_entries_are_given_when_asked_for() {
         // DirIter returns . or .. if you ask nicely.
@@ -399,6 +471,9 @@ mod tests {
         assert!(seen_dotdot);
     }
 
+    /// Verifies: REQ-SHELL-492. Technique: partition (a directory, a regular file, a named pipe,
+    /// a link to each of the first two, one that leads nowhere and one that loops). Oracle:
+    /// specification (each entry's type, a link's that of what it leads to).
     #[test]
     fn each_kind_of_entry_reads_as_its_type_with_links_followed() {
         const DIRNAME: &str = "dir";
@@ -409,13 +484,10 @@ mod tests {
         const SELFLINKNAME: &str = "selflink"; // link to self
         const FIFONAME: &str = "fifo";
 
-        let baditer = DirIter::new(L!("/definitely/not/a/valid/directory/for/sure"));
-        assert!(baditer.is_err());
-        let Err(error) = baditer else {
-            panic!("Expected error");
-        };
-        let error = Errno::try_from(error).expect("Should have an errno value");
-        assert!(matches!(error, Errno::ENOENT | Errno::EACCES));
+        let error = DirIter::new(L!("/definitely/not/a/valid/directory/for/sure"))
+            .expect_err("Expected error");
+        let error = Errno::from_io_error(&error).expect("Should have an errno value");
+        assert!(matches!(error, Errno::NOENT | Errno::ACCESS));
 
         let temp_dir = crate::tests::prelude::scratch_directory();
         let basepath = WString::from(temp_dir.path().to_str().unwrap());
@@ -436,7 +508,10 @@ mod tests {
         };
 
         // Make our different file types
-        nix::unistd::mkdir(&makepath(DIRNAME), Mode::from_bits(0o700).unwrap()).unwrap();
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(makepath(DIRNAME))
+            .expect("the directory is made");
         File::create(makepath(REGNAME)).unwrap();
         {
             use std::os::unix::fs::symlink;
@@ -446,7 +521,14 @@ mod tests {
             symlink("/this/is/an/invalid/path", makepath(BADLINKNAME)).unwrap();
             symlink(makepath(SELFLINKNAME), makepath(SELFLINKNAME)).unwrap();
         }
-        nix::unistd::mkfifo(&makepath(FIFONAME), Mode::from_bits(0o600).unwrap()).unwrap();
+        mknodat(
+            CWD,
+            makepath(FIFONAME),
+            FileType::Fifo,
+            Mode::from_bits_truncate(0o600),
+            0,
+        )
+        .expect("the named pipe is made");
 
         let mut iter1 = DirIter::new(&basepath).expect("Should be able to open directory");
         let mut seen = 0;
@@ -456,14 +538,19 @@ mod tests {
             assert!(entry.name != "." && entry.name != "..");
             assert!(names.iter().any(|&n| entry.name == n));
 
-            let expected = match entry.name.to_string().as_str() {
-                DIRNAME | DIRLINKNAME => Some(DirEntryType::Dir),
-                REGNAME | REGLINKNAME => Some(DirEntryType::Regular),
-                BADLINKNAME => None,
-                SELFLINKNAME => Some(DirEntryType::Link),
-                FIFONAME => Some(DirEntryType::Fifo),
-                _ => panic!("Unexpected file type"),
-            };
+            let expected = [
+                (DIRNAME, Some(DirEntryType::Dir)),
+                (DIRLINKNAME, Some(DirEntryType::Dir)),
+                (REGNAME, Some(DirEntryType::Regular)),
+                (REGLINKNAME, Some(DirEntryType::Regular)),
+                (BADLINKNAME, None),
+                (SELFLINKNAME, Some(DirEntryType::Link)),
+                (FIFONAME, Some(DirEntryType::Fifo)),
+            ]
+            .into_iter()
+            .find(|(name, _)| entry.name == *name)
+            .map(|(_, expected)| expected)
+            .expect("Unexpected file type");
 
             // Links should never have a fast type if we are resolving them, since we cannot resolve a
             // symlink from readdir.
@@ -484,6 +571,9 @@ mod tests {
         assert_eq!(seen, names.len());
     }
 
+    /// Verifies: REQ-SHELL-492. Technique: state transition (a link's type unknown, then looked
+    /// up once and kept). Oracle: specification (the type read without a further look-up where
+    /// the directory says it).
     #[test]
     fn a_link_s_type_is_unknown_until_it_is_resolved_once() {
         // is_dir_fast() must not require a stat(): for a symlink it should report None
@@ -494,7 +584,10 @@ mod tests {
         let basepath = WString::from(temp_dir.path().to_str().unwrap());
         let makepath = |s: &str| -> PathBuf { temp_dir.path().join(s) };
 
-        nix::unistd::mkdir(&makepath("dir"), Mode::from_bits(0o700).unwrap()).unwrap();
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(makepath("dir"))
+            .expect("the directory is made");
         File::create(makepath("reg")).unwrap();
         {
             use std::os::unix::fs::symlink;
@@ -503,21 +596,23 @@ mod tests {
         }
 
         let mut iter = DirIter::new(&basepath).expect("Should be able to open directory");
+        let mut seen = Vec::new();
         while let Some(entry) = iter.next() {
             let entry = entry.expect("Should not have gotten error");
-            match entry.name.to_string().as_str() {
-                "dir" => assert_eq!(entry.is_dir_fast(), Some(true)),
-                "reg" => assert_eq!(entry.is_dir_fast(), Some(false)),
-                name @ ("dirlink" | "reglink") => {
-                    // Unknown before we've resolved the symlink...
-                    assert_eq!(entry.is_dir_fast(), None);
-                    // ...and correctly known, without a further stat(), once we have.
-                    let expected = name == "dirlink";
-                    assert_eq!(entry.is_dir(), expected);
-                    assert_eq!(entry.is_dir_fast(), Some(expected));
-                }
-                other => panic!("Unexpected entry {other}"),
+            let name = entry.name.to_string();
+            if name == "dir" || name == "reg" {
+                assert_eq!(entry.is_dir_fast(), Some(name == "dir"));
+            } else {
+                // Unknown before we've resolved the symlink...
+                assert_eq!(entry.is_dir_fast(), None, "{name}");
+                // ...and correctly known, without a further stat(), once we have.
+                let expected = name == "dirlink";
+                assert_eq!(entry.is_dir(), expected);
+                assert_eq!(entry.is_dir_fast(), Some(expected));
             }
+            seen.push(name);
         }
+        seen.sort();
+        assert_eq!(seen, ["dir", "dirlink", "reg", "reglink"]);
     }
 }

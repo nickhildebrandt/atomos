@@ -20,7 +20,7 @@ use atomos_aosh_fallback::wcscasecmp;
 use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
 use atomos_aosh_wcstringutil::{CaseSensitivity, StringFuzzyMatch, string_fuzzy_match_string};
 use atomos_aosh_widestring::{ANY_CHAR, ANY_STRING, ANY_STRING_RECURSIVE};
-use nix::unistd::AccessFlags;
+use atomos_syscall::fs::Access;
 
 use crate::{
     complete::{
@@ -361,7 +361,7 @@ fn file_get_desc(
     definitely_executable: bool,
 ) -> &'static wstr {
     let is_executable =
-        |path: &wstr| -> bool { definitely_executable || waccess(path, AccessFlags::X_OK).is_ok() };
+        |path: &wstr| -> bool { definitely_executable || waccess(path, Access::EXEC_OK).is_ok() };
 
     if is_link {
         if is_dir {
@@ -414,7 +414,7 @@ fn wildcard_test_flags_then_complete(
             .is_some_and(|x| x == DirEntryType::Regular)
     });
     let is_executable =
-        LazyCell::new(|| *is_regular_file && waccess(filepath, AccessFlags::X_OK).is_ok());
+        LazyCell::new(|| *is_regular_file && waccess(filepath, Access::EXEC_OK).is_ok());
     if executables_only && !*is_executable {
         return false;
     }
@@ -472,7 +472,7 @@ mod expander {
 
     use atomos_aosh_wcstringutil::string_fuzzy_match_string;
     use atomos_aosh_widestring::ANY_STRING_RECURSIVE;
-    use nix::unistd::AccessFlags;
+    use atomos_syscall::fs::Access;
 
     use super::{
         WildcardResult, wildcard_has_internal, wildcard_match, wildcard_test_flags_then_complete,
@@ -634,7 +634,7 @@ mod expander {
             // Don't do fuzzy matches if the literal segment was valid (fish-shell issue 3211)
             if self.flags.fuzzy_match
                 && self.resolved_completions.len() == before
-                && waccess(&intermediate_dirpath, AccessFlags::F_OK).is_err()
+                && waccess(&intermediate_dirpath, Access::empty()).is_err()
             {
                 assert!(
                     self.flags.for_completions,
@@ -748,7 +748,7 @@ mod expander {
 
             if !self.flags.for_completions {
                 // Trailing slash and not accepting incomplete, e.g. `echo /xyz/`. Insert this file after checking it exists.
-                if waccess(base_dir, AccessFlags::F_OK).is_ok() {
+                if waccess(base_dir, Access::empty()).is_ok() {
                     self.add_expansion_result(base_dir.to_owned());
                 }
                 return;

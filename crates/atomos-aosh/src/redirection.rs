@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/redirection.rs`; its documentation and tests by
 //! atomos's rules, and the open flags of a redirection asked of its mode alone.
 //!
@@ -7,7 +7,7 @@
 
 use std::os::fd::RawFd;
 
-use nix::fcntl::OFlag;
+use atomos_syscall::fs::OFlags;
 
 use crate::io::IoChain;
 use crate::prelude::*;
@@ -53,12 +53,12 @@ impl RedirectionMode {
     /// The open flags for this redirection mode, or none for a descriptor redirection, which
     /// opens no file.
     #[must_use]
-    pub fn oflags(self) -> Option<OFlag> {
+    pub fn oflags(self) -> Option<OFlags> {
         match self {
-            RedirectionMode::Append => Some(OFlag::O_CREAT | OFlag::O_APPEND | OFlag::O_WRONLY),
-            RedirectionMode::Overwrite => Some(OFlag::O_CREAT | OFlag::O_WRONLY | OFlag::O_TRUNC),
-            RedirectionMode::NoClob => Some(OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_WRONLY),
-            RedirectionMode::Input | RedirectionMode::TryInput => Some(OFlag::O_RDONLY),
+            RedirectionMode::Append => Some(OFlags::CREATE | OFlags::APPEND | OFlags::WRONLY),
+            RedirectionMode::Overwrite => Some(OFlags::CREATE | OFlags::WRONLY | OFlags::TRUNC),
+            RedirectionMode::NoClob => Some(OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY),
+            RedirectionMode::Input | RedirectionMode::TryInput => Some(OFlags::RDONLY),
             RedirectionMode::Fd => None,
         }
     }
@@ -191,6 +191,8 @@ mod tests {
     use crate::io::{IoChain, IoClose, IoFd};
     use crate::redirection::dup2_list_resolve_chain;
 
+    /// Verifies: REQ-SHELL-491. Technique: partition (a close, a duplication and a file in one
+    /// chain). Oracle: specification (each redirection applied in its order).
     #[test]
     fn a_chain_resolves_to_its_closes_and_dup2s_in_order() {
         let mut chain = IoChain::new();
@@ -208,6 +210,8 @@ mod tests {
         assert_eq!(act2.target, 3);
     }
 
+    /// Verifies: REQ-SHELL-491. Technique: partition (a target duplicated through several
+    /// descriptors). Oracle: specification (the descriptor the chain leads back to).
     #[test]
     fn the_descriptor_for_a_target_follows_the_dup2_chain_back_to_its_source() {
         let mut chain = IoChain::new();

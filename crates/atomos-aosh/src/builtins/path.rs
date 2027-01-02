@@ -18,9 +18,9 @@ use std::time::SystemTime;
 
 use atomos_aosh_util::wcsfilecmp_glob;
 use atomos_aosh_wcstringutil::split_string_tok;
+use atomos_syscall::fs::Access;
 use atomos_syscall::process::{Gid, Uid, getegid, geteuid};
 use libc::{PATH_MAX, S_ISGID, S_ISUID};
-use nix::unistd::AccessFlags;
 
 use super::prelude::*;
 use crate::builtins::Error;
@@ -816,15 +816,15 @@ fn has_permissions(
     uid: Option<Uid>,
     gid: Option<Gid>,
 ) -> bool {
-    let mut amode = AccessFlags::empty();
+    let mut amode = Access::empty();
     if permissions.read {
-        amode.insert(AccessFlags::R_OK);
+        amode.insert(Access::READ_OK);
     }
     if permissions.write {
-        amode.insert(AccessFlags::W_OK);
+        amode.insert(Access::WRITE_OK);
     }
     if permissions.execute {
-        amode.insert(AccessFlags::X_OK);
+        amode.insert(Access::EXEC_OK);
     }
     // Skip this if we don't have a mode to check - the stat can do existence too.
     // It's tempting to check metadata here if we have it,
@@ -898,7 +898,7 @@ fn path_filter_maybe_is(
         unfiltered || (filter_path(&opts, arg, uid, gid) != opts.invert)
     }) {
         // If we don't have filters, check if it exists.
-        if unfiltered && waccess(arg, AccessFlags::F_OK).is_ok() == opts.invert {
+        if unfiltered && waccess(arg, Access::empty()).is_ok() == opts.invert {
             // For --all, fail early if any path does not match the filter.
             if opts.all {
                 return Err(STATUS_CMD_ERROR);

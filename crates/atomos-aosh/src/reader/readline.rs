@@ -1042,7 +1042,11 @@ impl Reader<'_> {
         let mut path = var.map_or_else(|| L!("~/.bash_history").to_owned(), |var| var.as_string());
         expand_tilde(&mut path, self.vars());
 
-        let Ok(file) = wopen_cloexec(&path, OFlag::O_RDONLY, Mode::empty()) else {
+        let Ok(file) = wopen_cloexec(
+            &path,
+            atomos_syscall::fs::OFlags::RDONLY,
+            atomos_syscall::fs::Mode::empty(),
+        ) else {
             return;
         };
         self.history.populate_from_bash(BufReader::new(file));

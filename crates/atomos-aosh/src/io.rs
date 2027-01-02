@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/io.rs`; the streams' error fields named by
 //! atomos's rules; its names, errors, documentation and tests by atomos's
 //! rules, a poisoned lock taken on rather than unwrapped, and a redirection's
@@ -9,26 +9,25 @@ use std::{
     fmt,
     fs::File,
     io,
-    os::fd::{AsFd as _, AsRawFd, BorrowedFd, OwnedFd, RawFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd},
     sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
-use atomos_aosh_util::perror;
 use atomos_aosh_widestring::{bytes2wcstring, wcs2bytes};
-use libc::STDOUT_FILENO;
-use nix::{errno::Errno, fcntl::OFlag, sys::stat::Mode};
+use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall_process::Errno;
 
 use crate::{
     builtins::{STATUS_CMD_ERROR, STATUS_CMD_OK, STATUS_READ_TOO_MUCH},
     fd_monitor::{Callback, FdMonitor, FdMonitorItemId},
     fds::{BorrowedFdFile, PIPE_ERROR, make_autoclose_pipes, make_fd_nonblocking, wopen_cloexec},
-    flog::{flog, flogf, should_flog},
+    flog::{flog, should_flog},
     nix::isatty,
     path::path_apply_working_directory,
     prelude::*,
     proc::JobGroupRef,
     redirection::{RedirectionMode, RedirectionSpec, RedirectionSpecList},
-    wutil::{perror_io, perror_nix, unescape_bytes_and_write_to_fd, wdirname, wstat},
+    wutil::{perror, unescape_bytes_and_write_to_fd, wdirname, wstat},
 };
 
 /// How an element of a [`SeparatedBuffer`] is split further when the buffer becomes a
@@ -211,8 +210,8 @@ pub trait IoData: Send + Sync + fmt::Debug {
     /// Source fd. This is dup2'd to fd, or if it is -1, then fd is closed.
     /// That is, we call `dup2(source_fd, fd)`.
     fn source_fd(&self) -> RawFd;
-    /// Write a line describing the redirection to standard error, for debugging.
-    fn print(&self);
+    /// The redirection described on a line, for debugging: its kind and its descriptors.
+    fn description(&self) -> WString;
 
     /// If this is an `IoBufferfill`, return a reference to it.
     fn as_bufferfill(&self) -> Option<&IoBufferfill> {
@@ -242,8 +241,8 @@ impl IoData for IoClose {
     fn source_fd(&self) -> RawFd {
         -1
     }
-    fn print(&self) {
-        eprintf!("close %d\n", self.fd);
+    fn description(&self) -> WString {
+        sprintf!("close %d", self.fd)
     }
 }
 
@@ -271,8 +270,8 @@ impl IoData for IoFd {
     fn source_fd(&self) -> RawFd {
         self.source_fd
     }
-    fn print(&self) {
-        eprintf!("FD map %d -> %d\n", self.source_fd, self.fd);
+    fn description(&self) -> WString {
+        sprintf!("FD map %d -> %d", self.source_fd, self.fd)
     }
 }
 
@@ -303,8 +302,8 @@ impl IoData for IoFile {
     fn source_fd(&self) -> RawFd {
         self.file.as_raw_fd()
     }
-    fn print(&self) {
-        eprintf!("file %d -> %d\n", self.file.as_raw_fd(), self.fd);
+    fn description(&self) -> WString {
+        sprintf!("file %d -> %d", self.file.as_raw_fd(), self.fd)
     }
 }
 
@@ -338,13 +337,13 @@ impl IoData for IoPipe {
     fn source_fd(&self) -> RawFd {
         self.pipe_fd.as_raw_fd()
     }
-    fn print(&self) {
-        eprintf!(
-            "pipe {%d} (input: %s) -> %d\n",
+    fn description(&self) -> WString {
+        sprintf!(
+            "pipe {%d} (input: %s) -> %d",
             self.source_fd(),
             if self.is_input { "yes" } else { "no" },
             self.fd
-        );
+        )
     }
 }
 
@@ -369,7 +368,7 @@ impl IoBufferfill {
     ///
     /// As [`IoBufferfill::create_opts`].
     pub fn create() -> Result<Arc<Self>, io::Error> {
-        Self::create_opts(0, STDOUT_FILENO)
+        Self::create_opts(0, libc::STDOUT_FILENO)
     }
 
     /// Create an `IoBufferfill` which, when written from, fills a buffer with the contents,
@@ -392,11 +391,7 @@ impl IoBufferfill {
         // Our buffer will read from the read end of the pipe. This end must be non-blocking. This is
         // because our fillthread needs to poll to decide if it should shut down, and also accept input
         // from direct buffer transfers.
-        if let Err(error) = make_fd_nonblocking(pipes.read.as_raw_fd()) {
-            flog!(warning, PIPE_ERROR);
-            perror_io("fcntl", &error);
-            return Err(error);
-        }
+        make_fd_nonblocking(&pipes.read).map_err(nonblocking_refused)?;
         // Our fillthread gets the read end of the pipe. Our returned Bufferfill gets the write end.
         let buffer = IoBuffer::new(buffer_limit);
         let item_id = begin_filling(buffer.clone(), pipes.read);
@@ -444,12 +439,8 @@ impl IoData for IoBufferfill {
     fn source_fd(&self) -> RawFd {
         self.write_fd.as_raw_fd()
     }
-    fn print(&self) {
-        eprintf!(
-            "bufferfill %d -> %d\n",
-            self.write_fd.as_raw_fd(),
-            self.fd()
-        );
+    fn description(&self) -> WString {
+        sprintf!("bufferfill %d -> %d", self.write_fd.as_raw_fd(), self.fd())
     }
     fn as_bufferfill(&self) -> Option<&IoBufferfill> {
         Some(self)
@@ -495,27 +486,22 @@ impl IoBuffer {
     pub fn read_once(
         fd: BorrowedFd<'_>,
         buffer: &mut MutexGuard<'_, SeparatedBuffer>,
-    ) -> Result<usize, nix::errno::Errno> {
+    ) -> Result<usize, Errno> {
         let mut bytes = [b'\0'; 4096 * 4];
 
         // We want to swallow EINTR only; in particular EAGAIN needs to be returned back to the caller.
-        loop {
-            let amount = nix::unistd::read(fd, &mut bytes);
-            match amount {
-                Ok(amount) => {
-                    if amount != 0 {
-                        buffer.append(&bytes[0..amount], SeparationType::Inferred);
-                    }
-                }
-                Err(Errno::EINTR) => continue,
-                Err(error) => {
-                    if ![nix::Error::EAGAIN, nix::Error::EWOULDBLOCK].contains(&error) {
-                        perror_nix("read", error);
-                    }
+        let amount = atomos_syscall::io::retry_on_intr(|| atomos_syscall::io::read(fd, &mut bytes));
+        match amount {
+            Ok(amount) => {
+                if amount != 0 {
+                    buffer.append(&bytes[0..amount], SeparationType::Inferred);
                 }
             }
-            break amount;
+            // `EWOULDBLOCK` is `EAGAIN` on Linux.
+            Err(Errno::AGAIN) => {}
+            Err(error) => perror("read", error),
         }
+        amount
     }
 
     /// Read what `fd` holds now into the buffer, without waiting for more.
@@ -526,9 +512,7 @@ impl IoBuffer {
 
     fn do_read_all_available(fd: BorrowedFd, locked_buffer: &mut MutexGuard<'_, SeparatedBuffer>) {
         // Read any remaining data from the pipe.
-        while IoBuffer::read_once(fd, &mut *locked_buffer).is_ok_and(|amount| amount != 0) {
-            // pass
-        }
+        while IoBuffer::read_once(fd, &mut *locked_buffer).is_ok_and(|amount| amount != 0) {}
     }
 
     /// End the background fillthread operation, and return the buffer, transferring ownership.
@@ -565,25 +549,31 @@ fn begin_filling(iobuffer: IoBuffer, fd: OwnedFd) -> FdMonitorItemId {
     // In this case, when complete_background_fillthread() is called, we grab the file descriptor
     // and read until we get EAGAIN and then give up.
     // Run our function to read until the receiver is closed.
-    let item_callback: Callback = Box::new(move |fd: &mut Option<OwnedFd>| {
-        // The monitor calls an item only while it holds its descriptor; a closed one has nothing
-        // left to read.
-        let Some(read_end) = fd.as_ref() else {
-            return;
-        };
-        let mut buffer = iobuffer.locked();
-        let finished = match IoBuffer::read_once(read_end.as_fd(), &mut buffer) {
-            Err(error) if [nix::Error::EAGAIN, nix::Error::EWOULDBLOCK].contains(&error) => false,
-            Ok(0) | Err(_) => true,
-            Ok(_) => false,
-        };
-        if finished {
-            // Either it's finished or some other error - we're done.
-            drop(fd.take());
-        }
-    });
+    let item_callback: Callback =
+        Box::new(move |fd: &mut Option<OwnedFd>| fill_once(&iobuffer, fd));
 
     fd_monitor().add(fd, item_callback)
+}
+
+/// The fd monitor's callback of a filling buffer: read once from the pipe's read end `fd` into
+/// `iobuffer`, and drop the read end where the pipe is closed or the read fails, which ends the
+/// filling.
+fn fill_once(iobuffer: &IoBuffer, fd: &mut Option<OwnedFd>) {
+    // The monitor calls an item only while it holds its descriptor; a closed one has nothing
+    // left to read.
+    let Some(read_end) = fd.as_ref() else {
+        return;
+    };
+    let mut buffer = iobuffer.locked();
+    let finished = match IoBuffer::read_once(read_end.as_fd(), &mut buffer) {
+        Err(Errno::AGAIN) => false,
+        Ok(0) | Err(_) => true,
+        Ok(_) => false,
+    };
+    if finished {
+        // Either it's finished or some other error - we're done.
+        drop(fd.take());
+    }
 }
 
 /// A redirection shared among the chains and jobs that apply it.
@@ -663,34 +653,32 @@ impl IoChain {
             // We have a path-based redirection. Resolve it to a file.
             // Mark it as CLOEXEC because we don't want it to be open in any child.
             let path = path_apply_working_directory(&spec.target, pwd);
-            match wopen_cloexec(&path, oflags, OPEN_MASK) {
-                Ok(file) => {
-                    self.push(Arc::new(IoFile::new(spec.fd, file)));
-                }
+            let opened = match wopen_cloexec(&path, oflags, OPEN_MASK) {
+                Ok(file) => Some(file),
                 Err(error) => {
-                    if oflags.contains(OFlag::O_EXCL) && error == nix::Error::EEXIST {
-                        flogf!(warning, NOCLOB_ERROR, spec.target);
-                    } else if spec.mode != RedirectionMode::TryInput && should_flog!(warning) {
-                        print_redirection_error(Errno::last(), &spec.target);
+                    if should_flog!(warning)
+                        && let Some(refusal) = refusal_of(spec, oflags, error)
+                    {
+                        say(&refusal);
                     }
+                    // If we're told to try via `<?`, we use /dev/null
                     if spec.mode == RedirectionMode::TryInput {
-                        // If we're told to try via `<?`, we use /dev/null
-                        if let Ok(file) = wopen_cloexec(L!("/dev/null"), oflags, OPEN_MASK) {
-                            self.push(Arc::new(IoFile::new(spec.fd, file)));
-                            continue;
-                        }
-                        // /dev/null can't be opened???
-                        if should_flog!(warning) {
-                            print_redirection_error(Errno::last(), L!("/dev/null"));
-                        }
+                        let null = wopen_cloexec(L!("/dev/null"), oflags, OPEN_MASK);
+                        opened_or_said(null, L!("/dev/null"))
+                    } else {
+                        None
                     }
-                    // If opening a file fails, insert a closed FD instead of the file redirection
-                    // and return false. This lets execution potentially recover and at least gives
-                    // the shell a chance to gracefully regain control of the shell (see
-                    // fish-shell issue 7038).
-                    self.push(Arc::new(IoClose::new(spec.fd)));
-                    have_error = true;
                 }
+            };
+            if let Some(file) = opened {
+                self.push(Arc::new(IoFile::new(spec.fd, file)));
+            } else {
+                // If opening a file fails, insert a closed FD instead of the file
+                // redirection and return false. This lets execution potentially recover
+                // and at least gives the shell a chance to gracefully regain control of
+                // the shell (see fish-shell issue 7038).
+                self.push(Arc::new(IoClose::new(spec.fd)));
+                have_error = true;
             }
         }
         !have_error
@@ -712,48 +700,109 @@ impl IoChain {
 
     /// Output debugging information to stderr.
     pub fn print(&self) {
-        if self.0.is_empty() {
-            eprintf!("Empty chain %s\n", format!("{:p}", &raw const self));
-            return;
-        }
+        eprintf!("%s", self.description());
+    }
 
-        eprintf!(
-            "Chain %s (%d items):\n",
-            format!("{:p}", &raw const self),
-            self.0.len()
-        );
-        for (i, io) in self.0.iter().enumerate() {
-            eprintf!("\t%u: fd:%d, ", i, io.fd());
-            io.print();
+    /// The chain described for debugging, as [`IoChain::print`] writes it: a heading line, then
+    /// a line for each redirection in the order they apply.
+    #[must_use]
+    pub fn description(&self) -> WString {
+        let address = format!("{:p}", &raw const self);
+        if self.0.is_empty() {
+            return sprintf!("Empty chain %s\n", address);
         }
+        let mut text = sprintf!("Chain %s (%d items):\n", address, self.0.len());
+        for (i, io) in self.0.iter().enumerate() {
+            text.push_utfstr(&sprintf!("\t%u: fd:%d, %s\n", i, io.fd(), io.description()));
+        }
+        text
     }
 }
 
-/// Warn that the redirection to `target` failed with `error`. Where the file does not exist or a
-/// component is no directory, name the first component at fault, for a better message.
-fn print_redirection_error(error: Errno, target: &wstr) {
-    if [Errno::ENOENT, Errno::ENOTDIR].contains(&error) {
-        flogf!(warning, FILE_ERROR, target);
+/// The file `opened` holds, or none where it could not be opened, which is warned of as a
+/// redirection to `target` that failed (the null device a `<?` falls back to cannot be opened).
+fn opened_or_said(opened: Result<File, Errno>, target: &wstr) -> Option<File> {
+    opened
+        .inspect_err(|&error| {
+            if should_flog!(warning) {
+                say(&redirection_refusal(error, target));
+            }
+        })
+        .ok()
+}
+
+/// The pipe's error, `error`, where its read end cannot be made one that does not wait, after
+/// the warning and the reason are printed.
+fn nonblocking_refused(error: Errno) -> io::Error {
+    flog!(warning, PIPE_ERROR);
+    perror("fcntl", error);
+    error.into()
+}
+
+/// What a redirection that failed says: its warnings, in order, and the error said after them
+/// as `open: <reason>`, where it is said.
+#[derive(Debug, PartialEq)]
+struct RedirectionRefusal {
+    /// The warnings of the log.
+    warnings: Vec<WString>,
+    /// The error said on standard error after the warnings.
+    reason: Option<Errno>,
+}
+
+/// Say `refusal`: its warnings in the log, then its reason on standard error.
+fn say(refusal: &RedirectionRefusal) {
+    for line in &refusal.warnings {
+        flog!(warning, line);
+    }
+    if let Some(reason) = refusal.reason {
+        perror("open", reason);
+    }
+}
+
+/// What the redirection `spec`, opened with `oflags`, says where the open failed with `error`:
+/// a `>?` onto a file that exists says that it exists; a `<?` says nothing, as it reads the null
+/// device in the file's place; any other says its [`redirection_refusal`].
+fn refusal_of(spec: &RedirectionSpec, oflags: OFlags, error: Errno) -> Option<RedirectionRefusal> {
+    if oflags.contains(OFlags::EXCL) && error == Errno::EXIST {
+        Some(RedirectionRefusal {
+            warnings: vec![sprintf!(NOCLOB_ERROR, spec.target)],
+            reason: None,
+        })
+    } else if spec.mode == RedirectionMode::TryInput {
+        None
+    } else {
+        Some(redirection_refusal(error, &spec.target))
+    }
+}
+
+/// What the redirection to `target` that failed with `error` says. Where the file does not exist
+/// or a component is no directory, the first component at fault is named, for a better message.
+fn redirection_refusal(error: Errno, target: &wstr) -> RedirectionRefusal {
+    let mut warnings = Vec::new();
+    let mut reason = None;
+    if [Errno::NOENT, Errno::NOTDIR].contains(&error) {
+        warnings.push(sprintf!(FILE_ERROR, target));
         let mut directory: &wstr = target;
         while !directory.is_empty() {
             let next: &wstr = wdirname(directory);
             if let Ok(metadata) = wstat(next) {
-                if metadata.is_dir() {
-                    flogf!(warning, "Path '%s' does not exist", directory);
+                warnings.push(if metadata.is_dir() {
+                    sprintf!("Path '%s' does not exist", directory)
                 } else {
-                    flogf!(warning, "Path '%s' is not a directory", next);
-                }
+                    sprintf!("Path '%s' is not a directory", next)
+                });
                 break;
             }
             directory = next;
         }
-    } else if error != Errno::EINTR {
+    } else if error != Errno::INTR {
         // If we get EINTR we had a cancel signal.
         // That's expected (ctrl-c on the commandline),
         // so no warning.
-        flogf!(warning, FILE_ERROR, target);
-        perror("open");
+        warnings.push(sprintf!(FILE_ERROR, target));
+        reason = Some(error);
     }
+    RedirectionRefusal { warnings, reason }
 }
 
 /// Base class representing the output that a builtin can generate.
@@ -1028,13 +1077,19 @@ impl<'a> IoStreams<'a> {
     /// Whether the builtin's output goes to a terminal: not redirected, and stdout a terminal.
     #[must_use]
     pub fn out_is_terminal(&self) -> bool {
-        !self.out_is_redirected && isatty(STDOUT_FILENO)
+        !self.out_is_redirected && isatty(libc::STDOUT_FILENO)
     }
 
     /// Return the fd for stdin, or -1 if stdin is closed.
     #[must_use]
     pub fn stdin_fd(&self) -> RawFd {
         self.stdin_file.as_ref().map_or(-1, AsRawFd::as_raw_fd)
+    }
+
+    /// Return stdin's descriptor, borrowed while the streams are, or `None` if stdin is closed.
+    #[must_use]
+    pub fn stdin_borrowed(&self) -> Option<BorrowedFd<'_>> {
+        self.stdin_file.as_deref().map(AsFd::as_fd)
     }
 
     /// Return whether stdin is closed.
@@ -1061,4 +1116,364 @@ static FD_MONITOR: LazyLock<FdMonitor> = LazyLock::new(FdMonitor::new);
 #[must_use]
 pub fn fd_monitor() -> &'static FdMonitor {
     &FD_MONITOR
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+    use std::io::Write as _;
+    use std::os::fd::{AsFd as _, AsRawFd as _};
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+
+    use atomos_syscall_process::Errno;
+
+    use super::{
+        BufferedOutputStream, FILE_ERROR, IoBuffer, IoBufferfill, IoChain, IoClose, IoData as _,
+        IoDataRef, IoFd, IoFile, IoMode, IoPipe, IoStreams, OutputStream, RedirectionRefusal,
+        SeparatedBuffer, SeparationType, fill_once, redirection_refusal, refusal_of, say,
+    };
+    use crate::builtins::STATUS_READ_TOO_MUCH;
+    use crate::fds::{BorrowedFdFile, make_autoclose_pipes, make_fd_nonblocking};
+    use crate::prelude::*;
+    use crate::redirection::{RedirectionMode, RedirectionSpec};
+    use crate::tests::prelude::{serial, test_init};
+
+    /// The text of `path`, as a redirection's target names it.
+    fn target_of(path: &std::path::Path) -> WString {
+        WString::from_str(path.to_str().expect("a UTF-8 path"))
+    }
+
+    /// Verifies: REQ-SHELL-236. Technique: boundary (a buffer of a limit filled past it, then
+    /// appended to again). Oracle: specification (output past the limit is discarded, and
+    /// stays discarded).
+    #[test]
+    fn a_buffer_past_its_limit_discards_everything_and_takes_nothing_more() {
+        let mut buffer = SeparatedBuffer::new(4);
+        assert!(buffer.is_empty());
+        assert!(buffer.append(b"ab", SeparationType::Explicitly));
+        assert!(!buffer.is_empty());
+        assert_eq!(buffer.newline_serialised(), b"ab\n");
+        assert!(!buffer.append(b"cde", SeparationType::Inferred));
+        assert!(buffer.discarded());
+        assert!(!buffer.append(b"", SeparationType::Inferred));
+        assert!(buffer.is_empty());
+        assert_eq!(buffer.newline_serialised(), Vec::<u8>::new());
+    }
+
+    /// Verifies: REQ-SHELL-236. Technique: boundary (a narrow buffer appended to a stream whose
+    /// buffer takes fewer bytes). Oracle: specification (output past `fish_read_limit` is
+    /// discarded and the status is 122).
+    #[test]
+    fn a_narrow_buffer_past_the_stream_limit_is_refused() {
+        let mut source = SeparatedBuffer::new(0);
+        assert!(source.append(b"more than two", SeparationType::Inferred));
+        let mut out = OutputStream::Buffered(BufferedOutputStream::new(IoBuffer::new(2)));
+        assert!(!out.append_narrow_buffer(&source));
+        assert_eq!(out.flush_and_check_error(), STATUS_READ_TOO_MUCH);
+        assert!(out.take().is_empty());
+        assert!(OutputStream::Null.take().is_empty());
+    }
+
+    /// Verifies: REQ-SHELL-50. Technique: state transition (an empty pipe, bytes written, the
+    /// write end closed, the read end dropped). Oracle: fish 4.10.0's behaviour (a command
+    /// substitution's buffer takes what the pipe holds and stops filling at its end).
+    #[test]
+    fn filling_reads_what_the_pipe_holds_and_ends_where_the_pipe_is_closed() {
+        let pipes = make_autoclose_pipes().expect("a pipe");
+        make_fd_nonblocking(&pipes.read).expect("the read end does not block");
+        let buffer = IoBuffer::new(0);
+        let mut read_end = Some(pipes.read);
+        let mut writer = File::from(pipes.write);
+
+        fill_once(&buffer, &mut read_end);
+        assert!(
+            read_end.is_some(),
+            "an empty pipe still open is filled from later"
+        );
+
+        writer.write_all(b"abc").expect("the bytes written");
+        fill_once(&buffer, &mut read_end);
+        assert!(read_end.is_some());
+
+        drop(writer);
+        fill_once(&buffer, &mut read_end);
+        assert!(read_end.is_none(), "a closed pipe ends the filling");
+        fill_once(&buffer, &mut read_end);
+        assert!(read_end.is_none());
+
+        assert_eq!(
+            buffer.complete_and_take_buffer(None).newline_serialised(),
+            b"abc"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-50. Technique: error guessing (a directory read as a pipe). Oracle:
+    /// POSIX `read` (a directory is refused with `EISDIR`) and fish 4.10.0's behaviour (the
+    /// refusal is returned and nothing is buffered).
+    #[test]
+    fn a_failed_read_is_returned_and_buffers_nothing() {
+        let directory = crate::tests::prelude::scratch_directory();
+        let opened = File::open(directory.path()).expect("the directory opened");
+        let buffer = IoBuffer::new(0);
+        let result = IoBuffer::read_once(opened.as_fd(), &mut buffer.locked());
+        assert_eq!(result, Err(Errno::ISDIR));
+        assert!(buffer.locked().is_empty());
+    }
+
+    /// Verifies: REQ-SHELL-491. Technique: partition (a chain appended to another, a held
+    /// redirection removed). Oracle: fish 4.10.0's behaviour (a chain's redirections in the
+    /// order they apply; only a buffer's filler is one).
+    #[test]
+    fn a_chain_appends_the_redirections_of_another_and_removes_one_it_holds() {
+        let closing: IoDataRef = Arc::new(IoClose::new(5));
+        assert!(closing.as_bufferfill().is_none());
+        let mut second = IoChain::new();
+        second.push(Arc::clone(&closing));
+        let mut first = IoChain::new();
+        assert!(first.append(&second));
+        assert!(
+            first
+                .io_for_fd(5)
+                .is_some_and(|io| io.io_mode() == IoMode::Close)
+        );
+        first.remove(closing.as_ref());
+        assert!(first.0.is_empty());
+    }
+
+    /// Verifies: REQ-SHELL-358. Technique: partition (stdin closed, stdin open). Oracle:
+    /// specification (a closed stdin has no descriptor; an open one is the descriptor its
+    /// number names).
+    #[test]
+    fn a_builtin_s_stdin_is_borrowed_where_it_is_open_and_absent_where_it_is_closed() {
+        let mut out = OutputStream::Null;
+        let mut error = OutputStream::Null;
+        let chain = IoChain::new();
+        let mut streams = IoStreams::new(&mut out, &mut error, &chain);
+        assert!(streams.is_stdin_closed());
+        assert_eq!(streams.stdin_fd(), -1);
+        assert!(streams.stdin_borrowed().is_none());
+        streams.stdin_file = Some(BorrowedFdFile::stdin());
+        assert!(!streams.is_stdin_closed());
+        assert_eq!(streams.stdin_fd(), libc::STDIN_FILENO);
+        assert_eq!(
+            streams.stdin_borrowed().map(|stdin| stdin.as_raw_fd()),
+            Some(libc::STDIN_FILENO)
+        );
+    }
+
+    /// Verifies: REQ-SHELL-491. Technique: error guessing (a redirection the chain never held).
+    /// Oracle: fish 4.10.0's behaviour (a caller removes only what it pushed).
+    #[test]
+    #[should_panic(expected = "Element not found")]
+    fn removing_a_redirection_the_chain_does_not_hold_panics() {
+        let never_held = IoClose::new(5);
+        IoChain::new().remove(&never_held);
+    }
+
+    /// Verifies: REQ-SHELL-491. Technique: error guessing (a descriptor redirection whose
+    /// target is no number). Oracle: fish 4.10.0's behaviour (the parser refuses such a
+    /// target before a chain is built).
+    #[test]
+    #[should_panic(expected = "fd redirection should have been validated already")]
+    fn a_descriptor_redirection_to_no_descriptor_panics() {
+        let specs = vec![RedirectionSpec::new(
+            2,
+            RedirectionMode::Fd,
+            L!("no descriptor").to_owned(),
+        )];
+        _ = IoChain::new().append_from_specs(&specs, L!("/"));
+    }
+
+    /// Verifies: REQ-SHELL-491. Technique: error guessing (`>?` onto a file that exists).
+    /// Oracle: fish 4.10.0's behaviour (the file is kept, its existence said, and the
+    /// descriptor closed in its place).
+    #[test]
+    fn a_noclobber_redirection_onto_an_existing_file_is_refused_and_closes_the_descriptor() {
+        let _serial = serial();
+        test_init();
+        let directory = crate::tests::prelude::scratch_directory();
+        let existing = directory.path().join("existing");
+        std::fs::write(&existing, b"kept").expect("the existing file");
+        let specs = vec![RedirectionSpec::new(
+            1,
+            RedirectionMode::NoClob,
+            target_of(&existing),
+        )];
+        let mut chain = IoChain::new();
+        assert!(!chain.append_from_specs(&specs, L!("/")));
+        assert!(
+            chain
+                .io_for_fd(1)
+                .is_some_and(|io| io.io_mode() == IoMode::Close)
+        );
+        assert_eq!(std::fs::read(&existing).expect("the file"), b"kept");
+        let oflags = RedirectionMode::NoClob.oflags().expect("a file's flags");
+        let refusal = format!("The file '{}' already exists", existing.display());
+        assert_eq!(
+            refusal_of(&specs[0], oflags, Errno::EXIST),
+            Some(RedirectionRefusal {
+                warnings: vec![WString::from_str(&refusal)],
+                reason: None,
+            })
+        );
+    }
+
+    /// Verifies: REQ-SHELL-491. Technique: error guessing (a redirection through a plain file
+    /// as though it were a directory; one into a directory that does not exist). Oracle: fish
+    /// 4.10.0's behaviour (the component at fault is named: the one that is no directory, or the
+    /// first that does not exist).
+    #[test]
+    fn a_redirection_through_a_plain_file_names_the_file_that_is_no_directory() {
+        let _serial = serial();
+        test_init();
+        let directory = crate::tests::prelude::scratch_directory();
+        let plain = directory.path().join("plain");
+        std::fs::write(&plain, b"").expect("the plain file");
+        let through_plain = target_of(&plain.join("inner"));
+        let specs = vec![RedirectionSpec::new(
+            1,
+            RedirectionMode::Overwrite,
+            through_plain.clone(),
+        )];
+        assert!(!IoChain::new().append_from_specs(&specs, L!("/")));
+        let missing = directory.path().join("missing");
+        let into_missing = target_of(&missing.join("inner"));
+        for (error, target, fault) in [
+            (
+                Errno::NOTDIR,
+                &through_plain,
+                format!("Path '{}' is not a directory", plain.display()),
+            ),
+            (
+                Errno::NOENT,
+                &into_missing,
+                format!("Path '{}' does not exist", missing.display()),
+            ),
+        ] {
+            assert_eq!(
+                redirection_refusal(error, target),
+                RedirectionRefusal {
+                    warnings: vec![
+                        sprintf!(FILE_ERROR, target.as_utfstr()),
+                        WString::from_str(&fault),
+                    ],
+                    reason: None,
+                }
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-491. Technique: partition (`<?` from a file that does not exist).
+    /// Oracle: fish 4.10.0's behaviour (`/dev/null` is read in its place, silently).
+    #[test]
+    fn a_try_input_redirection_from_a_missing_file_reads_the_null_device() {
+        let _serial = serial();
+        test_init();
+        let directory = crate::tests::prelude::scratch_directory();
+        let missing = directory.path().join("missing");
+        let specs = vec![RedirectionSpec::new(
+            0,
+            RedirectionMode::TryInput,
+            target_of(&missing),
+        )];
+        let mut chain = IoChain::new();
+        assert!(chain.append_from_specs(&specs, L!("/")));
+        assert!(
+            chain
+                .io_for_fd(0)
+                .is_some_and(|io| io.io_mode() == IoMode::File)
+        );
+        let oflags = RedirectionMode::TryInput.oflags().expect("a file's flags");
+        assert_eq!(refusal_of(&specs[0], oflags, Errno::NOENT), None);
+    }
+
+    /// Verifies: REQ-SHELL-491. Technique: partition (an interrupted open, a refused one).
+    /// Oracle: fish 4.10.0's behaviour (an open a cancel signal interrupted is not warned of;
+    /// another refusal is said with its cause).
+    #[test]
+    fn an_interrupted_redirection_is_not_warned_of_and_another_refusal_is() {
+        let _serial = serial();
+        test_init();
+        assert_eq!(
+            redirection_refusal(Errno::INTR, L!("/interrupted-target")),
+            RedirectionRefusal {
+                warnings: Vec::new(),
+                reason: None,
+            }
+        );
+        let refused = redirection_refusal(Errno::ACCESS, L!("/refused-target"));
+        assert_eq!(
+            refused,
+            RedirectionRefusal {
+                warnings: vec![sprintf!(FILE_ERROR, L!("/refused-target"))],
+                reason: Some(Errno::ACCESS),
+            }
+        );
+        say(&refused);
+    }
+
+    /// Verifies: REQ-SHELL-491. Technique: error guessing (the null device a `<?` falls back to
+    /// refused; a pipe whose read end cannot be made one that does not wait). Oracle:
+    /// specification (the refusal said with its target, no file; the pipe's error returned).
+    #[test]
+    fn a_fallback_that_cannot_be_opened_is_said_and_gives_no_file() {
+        let _serial = serial();
+        test_init();
+        let warning = &crate::flog::categories::warning.enabled;
+        // With warnings on, and with them off, where nothing is said.
+        for warned in [true, false] {
+            let was = warning.swap(warned, Ordering::Relaxed);
+            let refused = super::opened_or_said(Err(Errno::NODEV), L!("/dev/null"));
+            warning.store(was, Ordering::Relaxed);
+            assert!(refused.is_none());
+        }
+        let error = super::nonblocking_refused(Errno::BADF);
+        assert_eq!(error.raw_os_error(), Some(Errno::BADF.raw_os_error()));
+        let null = std::fs::File::open("/dev/null").expect("the null device");
+        assert!(super::opened_or_said(Ok(null), L!("/dev/null")).is_some());
+    }
+
+    /// Verifies: REQ-SHELL-468. Technique: partition (an empty chain; a chain of each kind of
+    /// redirection, a pipe's input end and output end). Oracle: fish 4.10.0's behaviour (each
+    /// redirection written on a line of its own, its descriptors named).
+    #[test]
+    fn a_chain_prints_each_redirection_for_debugging() {
+        let _serial = serial();
+        test_init();
+        let null = File::open("/dev/null").expect("the null device");
+        let null_descriptor = null.as_raw_fd();
+        let pipes = make_autoclose_pipes().expect("a pipe");
+        let read_descriptor = pipes.read.as_raw_fd();
+        let write_descriptor = pipes.write.as_raw_fd();
+        let filler = IoBufferfill::create_opts(0, 1).expect("a buffer's filler");
+        let mut chain = IoChain::new();
+        chain.push(Arc::new(IoClose::new(5)));
+        chain.push(Arc::new(IoFd::new(2, 1)));
+        chain.push(Arc::new(IoFile::new(3, null)));
+        chain.push(Arc::new(IoPipe::new(4, true, pipes.read)));
+        chain.push(Arc::new(IoPipe::new(7, false, pipes.write)));
+        chain.push(filler.clone());
+        assert!(
+            IoChain::new()
+                .description()
+                .to_string()
+                .starts_with("Empty chain ")
+        );
+        let said = chain.description().to_string();
+        chain.print();
+        for line in [
+            "(6 items):\n".to_owned(),
+            "\t0: fd:5, close 5\n".to_owned(),
+            "\t1: fd:2, FD map 1 -> 2\n".to_owned(),
+            format!("\t2: fd:3, file {null_descriptor} -> 3\n"),
+            format!("\t3: fd:4, pipe {{{read_descriptor}}} (input: yes) -> 4\n"),
+            format!("\t4: fd:7, pipe {{{write_descriptor}}} (input: no) -> 7\n"),
+            format!("\t5: fd:1, bufferfill {} -> 1\n", filler.source_fd()),
+        ] {
+            assert!(said.contains(&line), "{line:?} in {said}");
+        }
+        chain.clear();
+        assert!(IoBufferfill::finish(filler).is_empty());
+    }
 }

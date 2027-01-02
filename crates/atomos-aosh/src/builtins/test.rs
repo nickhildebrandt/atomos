@@ -28,8 +28,8 @@ mod expressions {
 
     use atomos_aosh_fallback::fish_wcswidth;
     use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
+    use atomos_syscall::fs::Access;
     use atomos_syscall::process::{getegid, geteuid};
-    use nix::unistd::AccessFlags;
 
     use crate::builtins;
     use crate::builtins::prelude::*;
@@ -73,7 +73,7 @@ mod expressions {
         /// A question asked of the file's status, following links.
         File(FileTest),
         /// `-r`, `-w`, `-x`: whether access(2) grants the access.
-        Access(AccessFlags),
+        Access(Access),
         /// `-h` and `-L`: whether the file is a symbolic link.
         SymbolicLink,
         /// `-t`: whether the descriptor is a terminal.
@@ -170,9 +170,9 @@ mod expressions {
             ['-', 'u'] => file(FileTest::SetUserId),
             ['-', 'h' | 'L'] => Token::Unary(Unary::SymbolicLink),
             ['-', 't'] => Token::Unary(Unary::Terminal),
-            ['-', 'r'] => Token::Unary(Unary::Access(AccessFlags::R_OK)),
-            ['-', 'w'] => Token::Unary(Unary::Access(AccessFlags::W_OK)),
-            ['-', 'x'] => Token::Unary(Unary::Access(AccessFlags::X_OK)),
+            ['-', 'r'] => Token::Unary(Unary::Access(Access::READ_OK)),
+            ['-', 'w'] => Token::Unary(Unary::Access(Access::WRITE_OK)),
+            ['-', 'x'] => Token::Unary(Unary::Access(Access::EXEC_OK)),
             ['-', 'n'] => Token::Unary(Unary::NotEmpty),
             ['-', 'z'] => Token::Unary(Unary::Empty),
             ['='] => Token::Binary(Binary::Strings { equal: true }),

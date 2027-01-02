@@ -21,16 +21,13 @@ use std::{
     os::unix::prelude::*,
 };
 
-use atomos_aosh_util::perror;
 use atomos_aosh_wcstringutil::join_strings;
 use atomos_aosh_widestring::{
     IntoCharIter, L, WExt as _, WString, bytes2wcstring, fish_reserved_codepoint, osstr2wcstring,
     str2bytes_callback, wcs2osstring, wcs2zstring, wstr,
 };
-use nix::{
-    errno::Errno,
-    unistd::{self, AccessFlags},
-};
+use atomos_syscall::fs::{Access, AtFlags, CWD, accessat};
+use atomos_syscall_process::Errno;
 
 use crate::{eprintf, fds::BorrowedFdFile, flog, signal::SigChecker};
 
@@ -50,6 +47,9 @@ pub(crate) use crate::sprintf;
 #[must_use]
 pub fn wopendir(name: &wstr) -> *mut libc::DIR {
     let narrow = wcs2zstring(name);
+    // SAFETY: `narrow` is a NUL-terminated string that outlives the call, which copies it; the
+    // stream returned is owned by its one caller, `DirIter`, which closes it. (Waits on
+    // 00-shellcalls2's `DirEntry::inode`, M3, for atomos-syscall's directory reader.)
     unsafe { libc::opendir(narrow.as_ptr()) }
 }
 
@@ -78,17 +78,26 @@ pub fn lwstat(file_name: &wstr) -> Result<fs::Metadata, io::Error> {
 ///
 /// The error of `fstat`, as [`fs::File::metadata`] returns it.
 pub fn fstat(fd: RawFd) -> Result<fs::Metadata, io::Error> {
+    // SAFETY: `fd` is a descriptor its caller holds open for the call (`FromRawFd`), never -1;
+    // a borrowed file never closes it, which stays its owner's. (Waits on 00-shellcalls2's
+    // `dup_number`, M2.)
     let file = unsafe { BorrowedFdFile::from_raw_fd(fd) };
     file.metadata()
 }
 
-/// Wide character version of `access()`: whether `file_name` may be used as `mode` asks.
+/// Wide character version of `access()`: whether `file_name` may be used as `mode` asks, by the
+/// process's real user and group; [`Access::empty`] asks whether the file is there.
 ///
 /// # Errors
 ///
 /// The `errno` of `access`: the access is refused, or the file is not there.
-pub fn waccess(file_name: &wstr, mode: AccessFlags) -> Result<(), Errno> {
-    nix::unistd::access(wcs2osstring(file_name).as_os_str(), mode)
+pub fn waccess(file_name: &wstr, mode: Access) -> Result<(), Errno> {
+    accessat(
+        CWD,
+        wcs2osstring(file_name).as_os_str(),
+        mode,
+        AtFlags::empty(),
+    )
 }
 
 /// Wide character version of `unlink()`: remove the file `file_name`.
@@ -100,16 +109,57 @@ pub fn wunlink(file_name: &wstr) -> Result<(), io::Error> {
     fs::remove_file(wcs2osstring(file_name))
 }
 
+/// The C library's description of `error`, as `strerror(3)` words it: English, since the Shell
+/// never sets the C library's locale, which stays the C locale whatever the locale variables
+/// say (D-20261227-1936-3; CONTRIBUTING §3, no `setlocale(3)` anywhere). It is the standard
+/// library's text of the error without the number it adds.
+#[must_use]
+pub fn errno_text(error: Errno) -> String {
+    os_error_text(&io::Error::from(error))
+}
+
+/// `error` said whole: its text, an error number's as [`errno_text`] words it, then the text of
+/// each cause under it, each after `: ` (CONTRIBUTING §5d rule 39).
+#[must_use]
+pub fn said_whole(error: &io::Error) -> String {
+    let mut text = os_error_text(error);
+    let mut under = std::error::Error::source(error);
+    while let Some(cause) = under {
+        text.push_str(": ");
+        text.push_str(&cause.to_string());
+        under = cause.source();
+    }
+    text
+}
+
+/// The C library's description of the error number `error` holds, as [`errno_text`] says it;
+/// the standard library's whole text of an error that holds none.
+fn os_error_text(error: &io::Error) -> String {
+    let said = error.to_string();
+    match error.raw_os_error() {
+        Some(number) => said
+            .strip_suffix(&format!(" (os error {number})"))
+            .map_or_else(|| said.clone(), str::to_owned),
+        None => said,
+    }
+}
+
 /// Write `context: <the error's text>` to standard error, as `perror(3)` does, for an error a
-/// call through `nix` returned.
-pub fn perror_nix(context: &str, error: Errno) {
-    eprintf!("%s: %s\n", context, error.desc());
+/// system call answered.
+pub fn perror(context: &str, error: Errno) {
+    eprintf!("%s: %s\n", context, errno_text(error));
+}
+
+/// [`perror`] for an error a call through `nix` returned, in the same text; it goes with the last
+/// caller that calls through `nix`.
+pub fn perror_nix(context: &str, error: nix::errno::Errno) {
+    eprintf!("%s: %s\n", context, os_error_text(&io::Error::from(error)));
 }
 
 /// Write `context: <the error's text>` to standard error, as `perror(3)` does, for an error of
 /// the standard library.
 pub fn perror_io(context: &str, error: &io::Error) {
-    eprintf!("%s: %s\n", context, error);
+    eprintf!("%s: %s\n", context, os_error_text(error));
 }
 
 /// Wide character version of `getcwd()`: the working directory, or the empty string when it
@@ -374,6 +424,25 @@ pub fn wbasename(mut path: &wstr) -> &wstr {
     path
 }
 
+/// Whether a write that failed with `error` is made again: where a signal interrupted it that is
+/// not one of SIGHUP, SIGINT and SIGTERM since `signal_checker` last looked. Some of our builtins
+/// emit multiple screens worth of data sent to a pager (the primary example being the `history`
+/// builtin) and receiving SIGINT should be considered normal and non-exceptional (user request to
+/// abort via Ctrl-C), meaning we shouldn't print an error; nor for a reader that went
+/// (`EPIPE`). Any other error is printed. A write not made again flags the entire output stream
+/// as errored, causing us to both return false and skip any future writes, since no callers
+/// check the result of `append()` (it was always a void function before).
+fn write_goes_on(error: &io::Error, signal_checker: &mut SigChecker) -> bool {
+    match error.kind() {
+        io::ErrorKind::Interrupted => !signal_checker.check(),
+        io::ErrorKind::BrokenPipe => false,
+        _ => {
+            eprintf!("%s: %s\n", "write", os_error_text(error));
+            false
+        }
+    }
+}
+
 /// Write a wide string to a file descriptor. This avoids doing any additional allocation.
 /// Returns nothing when interrupted by ctrl-c or HUP.
 pub fn unescape_bytes_and_write_to_fd(input: impl IntoCharIter, fd: RawFd) -> Option<usize> {
@@ -386,30 +455,22 @@ pub fn unescape_bytes_and_write_to_fd(input: impl IntoCharIter, fd: RawFd) -> Op
         mut bytes: &[u8],
     ) -> bool {
         while !bytes.is_empty() {
-            let amount = match unistd::write(unsafe { BorrowedFd::borrow_raw(fd) }, bytes) {
+            if fd < 0 {
+                // A negative number names no descriptor, whatever a caller was handed (the log's
+                // place, or a `fprintf!`'s): the write is refused as `write(2)` refuses it.
+                return write_goes_on(&io::Error::from(Errno::BADF), signal_checker);
+            }
+            // SAFETY: `fd` is no negative number (above), and each caller holds it open while it
+            // writes: an output stream's descriptor, the log's, or the one a `fprintf!` names,
+            // each a standard stream or a file its owner keeps open; a borrowed file never closes
+            // it. Made only where there are bytes to write, as fish wrote nothing to an empty
+            // write's descriptor. (Waits on 00-shellcalls2's `dup_number`, M2.)
+            let file = unsafe { BorrowedFdFile::from_raw_fd(fd) };
+            let mut writer: &fs::File = &file;
+            let amount = match io::Write::write(&mut writer, bytes) {
                 Ok(amount) => amount,
-                Err(error) => {
-                    // Some of our builtins emit multiple screens worth of data sent to a pager (the primary
-                    // example being the `history` builtin) and receiving SIGINT should be considered normal and
-                    // non-exceptional (user request to abort via Ctrl-C), meaning we shouldn't print an error.
-                    //
-                    // We have two options here: we can either return false without setting errored_ to
-                    // true (*this* write will be silently aborted but the onus is on the caller to check
-                    // the return value and skip future calls to `append()`) or we can flag the entire
-                    // output stream as errored, causing us to both return false and skip any future writes.
-                    // We're currently going with the latter, especially seeing as no callers currently
-                    // check the result of `append()` (since it was always a void function before).
-                    match error {
-                        Errno::EINTR => {
-                            if !signal_checker.check() {
-                                continue;
-                            }
-                        }
-                        Errno::EPIPE => (),
-                        _ => perror("write"),
-                    }
-                    return false;
-                }
+                Err(error) if write_goes_on(&error, signal_checker) => continue,
+                Err(_) => return false,
             };
             *total_written += amount;
             assert!(amount <= bytes.len(), "Wrote more than requested");
@@ -455,16 +516,11 @@ pub fn unescape_bytes_and_write_to_fd(input: impl IntoCharIter, fd: RawFd) -> Op
                 return false;
             }
         }
-        if chunk.len() + accumulated_length <= accum_capacity {
-            // Accumulate more.
-            accumulated[accumulated_length..(accumulated_length + chunk.len())]
-                .copy_from_slice(chunk);
-            accumulated_length += chunk.len();
-            true
-        } else {
-            // Too much data to even fit, just write it immediately.
-            do_write(&mut signal_checker, fd, &mut total_written, chunk)
-        }
+        // Accumulate more: a chunk is one character's bytes, at most four, which the buffer,
+        // flushed, always has room for.
+        accumulated[accumulated_length..(accumulated_length + chunk.len())].copy_from_slice(chunk);
+        accumulated_length += chunk.len();
+        true
     });
     // Flush any remaining.
     if success {
@@ -518,9 +574,9 @@ pub fn wstr_offset_in(cursor: &wstr, base: &wstr) -> usize {
         base_range.start <= cursor_range.start && cursor_range.end <= base_range.end,
         "cursor should be a subslice of base"
     );
-    let offset = unsafe { cursor.as_ptr().offset_from(base.as_ptr()) };
-    assert!(offset >= 0, "offset should be non-negative");
-    offset.cast_unsigned()
+    // The distance of two addresses within one slice, in its elements: the subtraction cannot
+    // underflow, as the assertion above holds the cursor at or after the base.
+    (cursor_range.start.addr() - base_range.start.addr()) / size_of::<char>()
 }
 
 #[cfg(test)]
@@ -532,11 +588,14 @@ mod tests {
     };
 
     use atomos_aosh_widestring::bytes2wcstring;
+    use atomos_syscall_process::Errno;
     use rand::RngExt as _;
 
     use super::{
-        normalise_path, unescape_bytes_and_write_to_fd, wbasename, wdirname, wstr_offset_in,
+        errno_text, normalise_path, said_whole, unescape_bytes_and_write_to_fd, wbasename,
+        wdirname, wreadlink, wrealpath, write_goes_on, wstr_offset_in,
     };
+    use crate::signal::SigChecker;
     use crate::{prelude::*, tests::prelude::*};
 
     /// `cd`'s join of a path onto the working directory (fish-shell issue 5341).
@@ -545,6 +604,8 @@ mod tests {
 
         use super::super::path_normalise_for_cd;
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn a_relative_path_is_appended_to_the_working_directory() {
             let wd = L!("/home/user/");
@@ -556,6 +617,8 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn an_absolute_path_is_kept_as_it_is() {
             let wd = L!("/home/user/");
@@ -567,6 +630,8 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn a_leading_parent_component_leaves_the_working_directory() {
             let wd = L!("/home/user/projects/");
@@ -578,6 +643,8 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn a_leading_current_directory_component_is_dropped() {
             let wd = L!("/home/user/");
@@ -589,6 +656,8 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn each_leading_parent_component_leaves_one_directory() {
             let wd = L!("/home/user/projects/");
@@ -600,6 +669,8 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn components_after_the_first_ordinary_one_are_kept_as_written() {
             let wd = L!("/home/user/projects/");
@@ -611,6 +682,8 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn a_parent_of_the_root_is_kept_as_written() {
             let wd = L!("/");
@@ -622,6 +695,8 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn leaving_the_last_directory_reaches_the_root() {
             let wd = L!("/foo/");
@@ -633,6 +708,8 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn an_empty_path_is_the_working_directory() {
             let wd = L!("/home/user/");
@@ -644,6 +721,8 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-SHELL-212. Technique: partition (one form of a path joined onto the
+        /// working directory). Oracle: specification (`cd`'s logical path, fish-shell issue 5341).
         #[test]
         fn a_trailing_slash_of_the_path_is_kept() {
             let wd = L!("/home/user/projects/");
@@ -656,6 +735,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SHELL-212. Technique: partition (runs of slashes, `.` and `..` components).
+    /// Oracle: specification (the logical path `cd` keeps).
     #[test]
     fn normalising_collapses_slashes_and_current_and_parent_components() {
         fn normalised(path: &wstr) -> WString {
@@ -686,6 +767,8 @@ mod tests {
         assert_eq!(normalised(L!("foo/././bar/.././baz")), "foo/baz");
     }
 
+    /// Verifies: REQ-SHELL-165. Technique: partition (the Open Group's examples and their edge
+    /// cases). Oracle: specification (POSIX.1-2024 XCU `dirname` and `basename`).
     #[test]
     fn dirname_and_basename_follow_the_open_group_recipes() {
         const PATH_MAX: usize = libc::PATH_MAX as usize;
@@ -694,6 +777,7 @@ mod tests {
         struct Case(&'static wstr, &'static wstr, &'static wstr);
         let cases: &[Case] = &[
             Case(L!(""), L!("."), L!(".")),
+            Case(L!("//"), L!("//"), L!("/")),
             Case(L!("foo//"), L!("."), L!("foo")),
             Case(L!("foo//////"), L!("."), L!("foo")),
             Case(L!("/////foo"), L!("/"), L!("foo")),
@@ -734,6 +818,8 @@ mod tests {
         assert_eq!(wbasename(&long_path), L!("overlong"));
     }
 
+    /// Verifies: REQ-SHELL-463. Technique: random (bytes of each length up to two buffers). Oracle:
+    /// specification (every byte written, in order).
     #[test]
     fn random_bytes_reach_the_descriptor_unchanged() {
         let _serial = serial();
@@ -767,6 +853,74 @@ mod tests {
         }
     }
 
+    /// An error of the test's own with a cause under it, or none.
+    #[derive(Debug)]
+    struct Layer(&'static str, Option<Box<Layer>>);
+
+    impl std::fmt::Display for Layer {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str(self.0)
+        }
+    }
+
+    impl std::error::Error for Layer {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            self.1
+                .as_deref()
+                .map(|cause| cause as &(dyn std::error::Error + 'static))
+        }
+    }
+
+    /// Verifies: REQ-SHELL-466. Technique: partition (an error number, an error number held by
+    /// the standard library's error, an error of words with causes under it). Oracle:
+    /// specification (the C locale's `strerror` texts, POSIX.1-2024 XSH `open`; each cause after
+    /// `: `, CONTRIBUTING §5d rule 39).
+    #[test]
+    fn an_error_is_said_in_the_c_locale_s_english_with_every_cause() {
+        assert_eq!(errno_text(Errno::ISDIR), "Is a directory");
+        assert_eq!(
+            said_whole(&std::io::Error::from(Errno::NOENT)),
+            "No such file or directory"
+        );
+        let layered = Layer(
+            "outer",
+            Some(Box::new(Layer(
+                "middle",
+                Some(Box::new(Layer("inner", None))),
+            ))),
+        );
+        assert_eq!(
+            said_whole(&std::io::Error::other(layered)),
+            "outer: middle: inner"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-466. Technique: partition (a descriptor not open for writing, a
+    /// negative number, which names no descriptor, a pipe whose reader is gone). Oracle:
+    /// specification (no byte counted where the write fails, POSIX.1-2024 XSH `write`: `EBADF`,
+    /// `EPIPE`).
+    #[test]
+    fn a_failed_write_counts_nothing() {
+        let _serial = serial();
+        test_init();
+        let read_only = std::fs::File::open("/dev/null").expect("the null device");
+        assert_eq!(
+            unescape_bytes_and_write_to_fd(L!("x"), read_only.as_raw_fd()),
+            None
+        );
+        for no_descriptor in [-1, -2] {
+            assert_eq!(unescape_bytes_and_write_to_fd(L!("x"), no_descriptor), None);
+        }
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        drop(reader);
+        assert_eq!(
+            unescape_bytes_and_write_to_fd(L!("x"), writer.as_raw_fd()),
+            None
+        );
+    }
+
+    /// Verifies: REQ-SHELL-463. Technique: boundary (a subslice at the start, inside and at the
+    /// end). Oracle: specification (the distance in characters).
     #[test]
     fn a_subslice_s_offset_is_its_distance_from_the_base() {
         let base = L!("hello world");
@@ -774,5 +928,59 @@ mod tests {
         assert_eq!(wstr_offset_in(&base[0..], base), 0);
         assert_eq!(wstr_offset_in(&base[6..], &base[6..]), 0);
         assert_eq!(wstr_offset_in(&base[base.len()..], base), base.len());
+    }
+
+    /// Verifies: REQ-SHELL-463. Technique: partition (an interruption, a reader gone, another
+    /// failure; text wider than the buffer, written as it fills). Oracle: specification (an
+    /// interrupted write made again unless a cancelling signal came; no word for a reader gone;
+    /// the other failure said; every byte written).
+    #[test]
+    fn a_write_goes_on_after_an_interruption_alone_and_writes_a_wide_chunk_whole() {
+        let _serial = serial();
+        test_init();
+        let mut signal_checker = SigChecker::new_sighupintterm();
+        let interrupted = std::io::Error::from(std::io::ErrorKind::Interrupted);
+        assert!(write_goes_on(&interrupted, &mut signal_checker));
+        let gone = std::io::Error::from(Errno::PIPE);
+        assert!(!write_goes_on(&gone, &mut signal_checker));
+        let refused = std::io::Error::from(Errno::NOSPC);
+        assert!(!write_goes_on(&refused, &mut signal_checker));
+
+        let temp_file = crate::tests::prelude::ScratchFile::new();
+        let wide = "x".repeat(1000);
+        let amount =
+            unescape_bytes_and_write_to_fd(&WString::from_str(&wide), temp_file.file().as_raw_fd());
+        assert_eq!(amount, Some(1000));
+        let contents = std::fs::read_to_string(temp_file.path()).expect("the file is read");
+        assert_eq!(contents, wide);
+    }
+
+    /// Verifies: REQ-SHELL-212. Technique: partition (a link, a plain file, nothing; a missing
+    /// name with no directory part, one under the root reached by `..`, an empty path). Oracle:
+    /// specification (POSIX.1-2024 XSH `readlink`: `EINVAL` for no link, said; `realpath` of
+    /// the directory part, the last component kept as written).
+    #[test]
+    fn a_link_is_read_and_a_missing_last_component_is_kept_as_written() {
+        let _serial = serial();
+        test_init();
+        let directory = crate::tests::prelude::scratch_directory();
+        let plain = directory.path().join("plain");
+        std::fs::write(&plain, "plain").expect("a plain file");
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink("plain", &link).expect("a link");
+        let wide = |path: &std::path::Path| WString::from_str(path.to_str().expect("text"));
+        assert_eq!(wreadlink(&wide(&link)), Some(WString::from_str("plain")));
+        assert_eq!(wreadlink(&wide(&plain)), None);
+        assert_eq!(wreadlink(&wide(&directory.path().join("missing"))), None);
+
+        let here = std::env::current_dir().expect("the working directory");
+        let missing = wrealpath(L!("no-such-entry-of-aosh")).expect("kept as written");
+        assert_eq!(missing, wide(&here.join("no-such-entry-of-aosh")));
+        let under_root = wrealpath(L!("/../no-such-entry-of-aosh")).expect("kept as written");
+        assert_eq!(under_root, L!("/no-such-entry-of-aosh"));
+        assert_eq!(
+            wrealpath(L!("")).map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::InvalidInput)
+        );
     }
 }

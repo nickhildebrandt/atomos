@@ -19,7 +19,7 @@ use std::sync::OnceLock;
 use atomos_aosh_feature_flags::{self as features, feature_test};
 use atomos_aosh_util::wcsfilecmp_glob;
 use atomos_aosh_widestring::{bytes2wcstring, osstr2wcstring, wcs2osstring};
-use nix::unistd::AccessFlags;
+use atomos_syscall::fs::Access;
 
 use super::prelude::*;
 use crate::builtins;
@@ -638,7 +638,7 @@ fn fish_path_text(path: &FishPath) -> WString {
             let path = osstr2wcstring(path);
             wrealpath(&path)
                 .ok()
-                .filter(|resolved| waccess(resolved, AccessFlags::F_OK).is_ok())
+                .filter(|resolved| waccess(resolved, Access::empty()).is_ok())
                 .unwrap_or(path)
         }
         FishPath::LookUpInPath => get_program_name().to_owned(),
