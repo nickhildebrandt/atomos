@@ -30,7 +30,8 @@
 
 use std::collections::BTreeMap;
 
-use atomos_uefi_variables::{EFIVARS, Name, Value, Variable, Variables, Vendor};
+use atomos_uefi_identifiers::{Name, Variable, Vendor};
+use atomos_uefi_variables::{EFIVARS, Value, Variables};
 
 use super::Captured;
 use super::archive::Archive;
@@ -209,7 +210,8 @@ pub fn captured(machine: &Machine, check: &Check) -> Captured {
 
 #[cfg(test)]
 mod tests {
-    use atomos_uefi_variables::{Attributes, EFIVARS, Vendor};
+    use atomos_uefi_identifiers::Vendor;
+    use atomos_uefi_variables::{Attributes, EFIVARS};
 
     use super::{Read, captured, read_as, state};
     use crate::capture::privacy::{Check, Identifier, Kind, Value};

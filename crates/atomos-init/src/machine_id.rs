@@ -37,7 +37,8 @@ use atomos_kernel_modules::{Name, aliases, dependencies, soft};
 use atomos_syscall::net::netlink::uevent::{self, Heard};
 use atomos_syscall_process::kept::Directory;
 use atomos_syscall_process::replacement::{Attributes, Existing};
-use atomos_uefi_variables::{Value, Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::{Value, Variables};
 
 use crate::sys;
 

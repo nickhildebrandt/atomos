@@ -175,6 +175,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-http-agent | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
+| atomos-pe | yes | yes | yes | yes |
+| atomos-initramfs | yes | yes | no -- one writer of a fixed format, its every field and its padding held by the unit and integration tests and read back by the kernel's own unpacking in the image's QEMU tests | no -- writes, reads nothing |
 | atomos-image-viewer-model | yes | yes | yes | yes |
 | atomos-metadata | yes | yes | yes | yes |
 | atomos-picture | yes | yes | yes | yes |
@@ -258,6 +260,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-fat | yes | yes | yes | yes |
 | atomos-uefi-variables | yes | no -- its five calls are held by its unit tests on its stand-in, which holds a write to the kernel's rules of efivarfs, and on a directory of the test's own; and through its callers' integration tests -- the installer's boot entries, Setup's one-shot entry, the updater's -- and the QEMU tests, which write the boot entries through a real efivarfs | yes | yes |
+| atomos-uefi-identifiers | yes | no -- constants, held by its unit tests and by the tests of each side that names a variable: efivarfs's reader and atomos's own stub | no -- constants | yes |
+| atomos-stub | yes | no -- its one interface is the firmware, a trait its unit tests implement; the program is proven by 06-ownstub2's QEMU matrix under OVMF | yes | yes |
+| atomos-uefi | yes | no -- its entry runs under a machine's firmware alone, proven by 06-ownstub2's QEMU matrix under OVMF; its calls are held by its unit tests over the binding's fakes of the firmware's tables | no -- each call is one the firmware answers, held by its fakes | no -- what it reads of the firmware is read by readers of safe Rust their own targets feed: `read_pe` (`atomos_pe::loaded`), `read_stub_options`, `plan_stub_kernel`, `read_device_path` |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-firewall | yes | yes | yes | yes |
 | atomos-firewall-interface | yes | yes | yes | yes |

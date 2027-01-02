@@ -30,7 +30,8 @@ use atomos_image::gpt;
 use atomos_image::sector;
 use atomos_ledger::anchor::{Anchor, Reading};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
-use atomos_uefi_variables::{Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::Variables;
 use atomos_vault::administrator::{Administrator, Day, PublicKey};
 
 use crate::floor::{Lost, Proven};

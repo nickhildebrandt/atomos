@@ -43,7 +43,8 @@ use atomos_syscall_process::kept::Directory;
 use atomos_syscall_process::replacement::{
     Attributes, Existing, Name, Replacement, directory_synced, moved_durably,
 };
-use atomos_uefi_variables::{Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::Variables;
 
 use crate::manifest::Held;
 use crate::prefix::{self, Begun, Prefix};
@@ -2396,9 +2397,9 @@ mod tests {
         // entry and no Setup entry, is none; `atomos_*` takes Setup's.
         std::fs::remove_file(&conf).expect("taken away");
         let default =
-            efivars.join(atomos_uefi_variables::Variable::LOADER_ENTRY_DEFAULT.file_name());
+            efivars.join(atomos_uefi_identifiers::Variable::LOADER_ENTRY_DEFAULT.file_name());
         let one_shot =
-            efivars.join(atomos_uefi_variables::Variable::LOADER_ENTRY_ONE_SHOT.file_name());
+            efivars.join(atomos_uefi_identifiers::Variable::LOADER_ENTRY_ONE_SHOT.file_name());
         std::fs::write(&default, variable("")).expect("written");
         assert_eq!(at.pinned(&variables), None);
         std::fs::write(&default, variable(entries::DEFAULT)).expect("written");

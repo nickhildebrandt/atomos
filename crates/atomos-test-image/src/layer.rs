@@ -24,8 +24,8 @@
 //! that declared them wrote them: a test's own code, which no image ships.
 
 use atomos_engine::deliver::{COMMAND_LINE, TEST_LAYER, Testable};
-use atomos_image::initramfs::Content;
 use atomos_image_names::TEST_PARTS;
+use atomos_initramfs::Content;
 use atomos_modules::systemd::tested::{self, AtTheStop, TestSocket, TestUnit, Tester, Told, Word};
 use atomos_program_manifest::Kind;
 use atomos_test_world::{FIXTURES, TEST_SLICE};
@@ -1353,7 +1353,7 @@ fn provisioning_stand_in(installed: u64) -> Result<Vec<tested::Laid>, crate::Err
 #[cfg(test)]
 mod tests {
     use atomos_engine::deliver::{TEST_LAYER, Testable};
-    use atomos_image::initramfs::Content;
+    use atomos_initramfs::Content;
 
     use super::{
         JOURNAL_COPIER, JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, JOURNAL_SOCKET_UNIT,
@@ -1776,7 +1776,7 @@ mod tests {
                     || entry.path.ends_with(atomos_image::admission::SIGNERS)
             })
             .map(|entry| match entry.content {
-                atomos_image::initramfs::Content::File(bytes) => {
+                atomos_initramfs::Content::File(bytes) => {
                     (entry.fitting, entry.path, entry.mode, bytes)
                 }
                 other => panic!("{other:?}"),
@@ -1826,7 +1826,7 @@ mod tests {
                 Fitting::Daemon,
                 format!("{TEST_LAYER}{JOURNAL_ON_THE_HARNESS_LINE}"),
                 0o644,
-                atomos_image::initramfs::Content::File(journal_on_the_harness_line().into_bytes())
+                atomos_initramfs::Content::File(journal_on_the_harness_line().into_bytes())
             )]
         );
         assert!(

@@ -259,6 +259,9 @@ atomos-time-interface = { workspace = true }
 # reader of tab-separated values, its columns declared once beside its
 # writer (roadmap M0.296).
 atomos-tsv = { workspace = true }
+# The UEFI variables, each named once -- its name and its vendor's GUID
+# -- by the crate atomos's own stub names them by too.
+atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables' names and efivarfs's place, which the
 # generated checks of the updates and the health breaker read and write in
 # shell on the image: their one place (roadmap M8.67).

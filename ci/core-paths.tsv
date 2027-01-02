@@ -108,7 +108,7 @@ crates/atomos-config/src/expectations/hardening/media.rs	expectation derivation,
 crates/atomos-config/src/expectations/hardening/unbound_control.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Debian's control program of Unbound, which no image carries
 crates/atomos-config/src/expectations/firewall.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `firewall` block
 crates/atomos-config/src/expectations/files.rs	expectation derivation, which decides whether anything is checked at all (section 23) -- Expectations derived from the `files` block
-crates/atomos-image/src/initramfs.rs	the image's layout on disk -- The initramfs
+crates/atomos-initramfs/src/lib.rs	the image's layout on disk -- The initramfs
 crates/atomos-image/src/squashfs/mod.rs	the image's layout on disk -- squashfs 4.0
 crates/atomos-image/src/squashfs/metadata.rs	the image's layout on disk -- Metadata blocks
 crates/atomos-image/src/squashfs/inode.rs	the image's layout on disk -- Inodes
@@ -120,7 +120,11 @@ crates/atomos-modulekit/src/sources.rs	composer expansion -- The tree the config
 crates/atomos-modulekit/src/registry.rs	composer expansion -- The set of modules a build may use, in the order their steps run
 crates/atomos-modulekit/src/rootfs.rs	composer expansion -- The image a module writes into
 crates/atomos-image/src/uki.rs	the UKI's section layout -- The Unified Kernel Image
-crates/atomos-image/src/pe.rs	the UKI's section layout -- A PE image's headers, read once for the UKI and its signature
+crates/atomos-pe/src/lib.rs	the UKI's section layout -- A PE image's headers, read once for the UKI and its signature
+crates/atomos-pe/src/uki.rs	the UKI's section layout -- The sections a profile sees and the one model of what PCR 11 measures, by which the build predicts it and atomos's own stub measures it
+crates/atomos-stub/src/options.rs	atomos's own stub's reading of the load options, whoever wrote the boot entry: the profile it starts -- read from outside (M0.17)
+crates/atomos-stub/src/kernel.rs	atomos's own stub's plan of the `.linux` it lays out and starts, as its PE headers say -- read from outside (M0.17)
+crates/atomos-stub/src/device_path.rs	atomos's own stub's reading of the partition it was started from, out of the firmware's device path -- read from outside (M0.17)
 
 # Readers of what comes from outside (M0.17): what anyone on a link
 # sends a machine before it has an address -- DHCP's messages and their

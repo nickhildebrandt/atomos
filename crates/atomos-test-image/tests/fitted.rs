@@ -21,9 +21,9 @@ use std::fmt::Write as _;
 
 use atomos_config::schema::vault::Unlock;
 use atomos_engine::deliver;
-use atomos_image::initramfs::Content;
 use atomos_image::pcr::unlaid;
 use atomos_image::uki::{Section, carried, carried_in};
+use atomos_initramfs::Content;
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::periods::Periods;
 use atomos_modulekit::rootfs::Rootfs;
@@ -1596,9 +1596,7 @@ fn a_test_lays_the_files_it_stands_in_with_each_once_and_nothing_where_it_names_
         assert!(
             matches!(
                 made(&twice),
-                Err(Error::Initramfs(atomos_image::initramfs::Error::Duplicate(
-                    _
-                )))
+                Err(Error::Initramfs(atomos_initramfs::Error::Duplicate(_)))
             ),
             "{twice:?}"
         );

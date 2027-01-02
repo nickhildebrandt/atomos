@@ -23,7 +23,8 @@
 
 use std::path::Path;
 
-use atomos_uefi_variables::{EFIVARS, Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::{EFIVARS, Variables};
 
 /// Where efivarfs shows the variable systemd-stub sets, below the root:
 /// the partition's GUID as UTF-16 text, behind four bytes of attributes.

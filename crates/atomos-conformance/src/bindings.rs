@@ -2,8 +2,9 @@
 
 //! The table of binding crates (decision 0422, CONTRIBUTING §3 "Binding a C
 //! library"): every crate of the workspace that binds a C library, the C
-//! library's own two among them, and the one list the stages that judge
-//! `unsafe` read it from.
+//! library's own two among them, the one crate that binds the UEFI
+//! firmware's interface (D-20270101-0915), and the one list the stages that
+//! judge `unsafe` read it from.
 //!
 //! A binding crate is the only kind of crate that holds `unsafe`: its root
 //! denies the lint where every other root forbids it, and its `raw` module
@@ -22,7 +23,8 @@
 //! Granting a further crate is a row here, argued on its own (§3): a
 //! visible diff, which every stage that reads the table follows.
 
-/// A crate that binds a C library, as the table of binding crates names it.
+/// A crate that binds a C library or the firmware's interface, as the table
+/// of binding crates names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BindingCrate {
     /// The crate, under the repository: `crates/atomos-openssl`.
@@ -61,6 +63,14 @@ pub enum Declarations {
     /// keeps (D-20261227-1953), and generated rows over glibc's headers for
     /// the functions it lacks (decision 0422 §1.3).
     CLibrary,
+    /// Written by hand from the interface's own specification, each
+    /// declaration citing its section: an interface no C library of
+    /// atomos's ships headers of, so that no generator has a source to read
+    /// (the UEFI firmware's, D-20270101-0915).
+    Specification {
+        /// The specification and its release: `UEFI 2.11`.
+        standard: &'static str,
+    },
     /// Written by hand, until the block that generates them.
     ByHand {
         /// The block that brings the crate to the generator: its brief's
@@ -81,6 +91,13 @@ pub enum CSide {
     /// (measurement 0182).
     Uninstrumented {
         /// Why, and the block that ends it.
+        why: &'static str,
+    },
+    /// No C side: the crate binds an interface no library of the process
+    /// implements -- the firmware's tables, behind the one entry the
+    /// firmware calls -- so the stage sees the binding's own code alone.
+    None {
+        /// What stands where the library would.
         why: &'static str,
     },
 }
@@ -235,6 +252,24 @@ pub const ZFS: BindingCrate = BindingCrate {
     },
 };
 
+/// The UEFI firmware's interface, atomos's own stub's (roadmap M4.352;
+/// D-20270101-0915): the one crate that binds no C library, its
+/// declarations the specification's, its `raw` module the firmware's
+/// calls and tables alone.
+pub const UEFI: BindingCrate = BindingCrate {
+    path: "crates/atomos-uefi",
+    library: "the UEFI firmware's interface (UEFI 2.11)",
+    prefix: "UE",
+    raw: Raw::Directory,
+    declarations: Declarations::Specification {
+        standard: "UEFI 2.11",
+    },
+    c_side: CSide::None {
+        why: "the firmware's tables, called through the one entry the firmware calls; no \
+              library is linked, and its host tests call the binding's fakes of them",
+    },
+};
+
 /// Every binding crate of the workspace: the table CONTRIBUTING §3 shows.
 pub const CRATES: &[BindingCrate] = &[
     SYSCALL,
@@ -246,6 +281,7 @@ pub const CRATES: &[BindingCrate] = &[
     GIAC,
     OPENSSL,
     ZFS,
+    UEFI,
 ];
 
 #[cfg(test)]
@@ -280,6 +316,9 @@ mod tests {
                 Declarations::Generated => declared.starts_with("generated"),
                 Declarations::ByHand { carrier } => {
                     declared.starts_with("by hand, until ") && declared.contains(carrier)
+                }
+                Declarations::Specification { standard } => {
+                    declared.starts_with("by hand, from ") && declared.contains(standard)
                 }
             };
             assert!(held, "{}: {declared}", binding.name());
@@ -336,6 +375,7 @@ mod tests {
         assert_eq!(prefixes.len(), unique.len() + 1, "SC alone is shared");
         assert!(CRATES.iter().all(|row| match row.declarations {
             Declarations::ByHand { carrier } => !carrier.is_empty(),
+            Declarations::Specification { standard } => !standard.is_empty(),
             Declarations::Generated | Declarations::CLibrary => true,
         }));
     }

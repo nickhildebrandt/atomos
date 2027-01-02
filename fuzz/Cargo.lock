@@ -278,6 +278,7 @@ dependencies = [
  "atomos-elf",
  "atomos-error",
  "atomos-image",
+ "atomos-initramfs",
  "atomos-pki",
  "atomos-secret",
  "atomos-signer",
@@ -682,6 +683,7 @@ dependencies = [
  "atomos-text-location",
  "atomos-time-interface",
  "atomos-tsv",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-uri",
  "atomos-vault",
@@ -1092,6 +1094,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-ingress-definition",
  "atomos-init",
+ "atomos-initramfs",
  "atomos-installer",
  "atomos-journal",
  "atomos-json",
@@ -1609,6 +1612,7 @@ dependencies = [
  "atomos-pdf-lab",
  "atomos-pdf-syntax",
  "atomos-pdf-write",
+ "atomos-pe",
  "atomos-peer",
  "atomos-permissions",
  "atomos-pgwire",
@@ -1675,6 +1679,7 @@ dependencies = [
  "atomos-sound-recorder-model",
  "atomos-statement",
  "atomos-status",
+ "atomos-stub",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-sysroot",
@@ -1699,6 +1704,7 @@ dependencies = [
  "atomos-trash",
  "atomos-trusted-list",
  "atomos-tsv",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-unbound-control",
  "atomos-unit-file",
@@ -1805,6 +1811,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-quantity-notation",
  "atomos-syscall-process",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "serde",
  "thiserror",
@@ -1846,6 +1853,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-varlink",
  "atomos-version",
@@ -1918,8 +1926,10 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-image-names",
  "atomos-init",
+ "atomos-initramfs",
  "atomos-json",
  "atomos-namespace",
+ "atomos-pe",
  "atomos-syscall-process",
  "atomos-update-interface",
  "thiserror",
@@ -1987,6 +1997,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-version",
  "thiserror",
@@ -1999,6 +2010,13 @@ dependencies = [
  "atomos-fat",
  "atomos-hexadecimal",
  "atomos-layer-memory",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-initramfs"
+version = "0.1.0"
+dependencies = [
  "thiserror",
 ]
 
@@ -2023,6 +2041,7 @@ dependencies = [
  "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "thiserror",
 ]
@@ -2994,6 +3013,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-pe"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
@@ -3932,6 +3958,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-stub"
+version = "0.1.0"
+dependencies = [
+ "atomos-image-names",
+ "atomos-initramfs",
+ "atomos-pe",
+ "atomos-uefi-identifiers",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
@@ -4368,11 +4405,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-uefi-identifiers"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-uefi-variables"
 version = "0.1.0"
 dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uefi-identifiers",
  "bitflags",
  "thiserror",
 ]
@@ -4429,6 +4471,7 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-time-record",
  "atomos-tpm",
+ "atomos-uefi-identifiers",
  "atomos-uefi-variables",
  "atomos-update-interface",
  "atomos-vault",

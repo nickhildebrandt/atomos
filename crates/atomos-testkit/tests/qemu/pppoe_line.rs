@@ -33,7 +33,7 @@ use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace::{self, Traced};
 use atomos_error::said;
-use atomos_image::initramfs::{Content as Entry, Initramfs};
+use atomos_initramfs::{Content as Entry, Initramfs};
 use atomos_netlink::route::{KernelKind, KernelLink, Observed, OperationalState};
 use atomos_network_manager::engine::confinement::{LINE_SYSTEM_CALLS, SYSTEM_CALLS};
 use atomos_network_manager::engine::slot::Slot;

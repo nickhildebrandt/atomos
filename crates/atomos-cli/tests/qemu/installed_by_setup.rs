@@ -484,7 +484,7 @@ fn the_disk_s_entry_is_first(run: &Path) {
         .expect("a boot order");
     let first = store
         .find(
-            atomos_uefi_variables::Name::boot_entry(order[0]).as_str(),
+            atomos_uefi_identifiers::Name::boot_entry(order[0]).as_str(),
             atomos_qemu::variables::GLOBAL_VARIABLE,
         )
         .map(|entry| atomos_image::load_option::read(&entry.data).expect("a load option"))

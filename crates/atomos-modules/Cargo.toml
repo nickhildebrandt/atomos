@@ -426,6 +426,9 @@ atomos-init = { workspace = true }
 # The places of the layers' memory and of the sealed secrets as PID 1 reads
 # them, in what it shares with the programs after it (§5d rule 4).
 atomos-init-interface = { workspace = true }
+# The initramfs written as the newc archive the kernel unpacks, by its
+# one writer.
+atomos-initramfs = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }

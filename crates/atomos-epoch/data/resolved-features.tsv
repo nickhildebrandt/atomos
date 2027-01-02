@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	129d836a9acac206
+inputs	1f1c92b9dd18d05f
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -164,6 +164,7 @@ workspace	atomos-ingress 0.1.0	-
 workspace	atomos-ingress-definition 0.1.0	-
 workspace	atomos-init 0.1.0	-
 workspace	atomos-init-interface 0.1.0	-
+workspace	atomos-initramfs 0.1.0	-
 workspace	atomos-installer 0.1.0	-
 workspace	atomos-instance-channel 0.1.0	-
 workspace	atomos-instance-listener 0.1.0	-
@@ -245,6 +246,7 @@ workspace	atomos-pdf-interpret 0.1.0	-
 workspace	atomos-pdf-lab 0.1.0	-
 workspace	atomos-pdf-syntax 0.1.0	-
 workspace	atomos-pdf-write 0.1.0	-
+workspace	atomos-pe 0.1.0	-
 workspace	atomos-peer 0.1.0	-
 workspace	atomos-permissions 0.1.0	-
 workspace	atomos-pgwire 0.1.0	-
@@ -337,6 +339,7 @@ workspace	atomos-sound-recorder-model 0.1.0	-
 workspace	atomos-statement 0.1.0	-
 workspace	atomos-statistics 0.1.0	-
 workspace	atomos-status 0.1.0	-
+workspace	atomos-stub 0.1.0	-
 workspace	atomos-style 0.1.0	-
 workspace	atomos-synthetic 0.1.0	-
 workspace	atomos-syscall 0.1.0	-
@@ -378,6 +381,8 @@ workspace	atomos-trial-generator 0.1.0	-
 workspace	atomos-trusted-list 0.1.0	-
 workspace	atomos-tsv 0.1.0	-
 workspace	atomos-tui 0.1.0	-
+workspace	atomos-uefi 0.1.0	-
+workspace	atomos-uefi-identifiers 0.1.0	-
 workspace	atomos-uefi-variables 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
 workspace	atomos-unbound-reload 0.1.0	-
@@ -884,6 +889,7 @@ workspace-tests	atomos-ingress 0.1.0	-
 workspace-tests	atomos-ingress-definition 0.1.0	-
 workspace-tests	atomos-init 0.1.0	-
 workspace-tests	atomos-init-interface 0.1.0	-
+workspace-tests	atomos-initramfs 0.1.0	-
 workspace-tests	atomos-installer 0.1.0	-
 workspace-tests	atomos-instance-channel 0.1.0	-
 workspace-tests	atomos-instance-listener 0.1.0	-
@@ -965,6 +971,7 @@ workspace-tests	atomos-pdf-interpret 0.1.0	-
 workspace-tests	atomos-pdf-lab 0.1.0	-
 workspace-tests	atomos-pdf-syntax 0.1.0	-
 workspace-tests	atomos-pdf-write 0.1.0	-
+workspace-tests	atomos-pe 0.1.0	-
 workspace-tests	atomos-peer 0.1.0	-
 workspace-tests	atomos-permissions 0.1.0	-
 workspace-tests	atomos-pgwire 0.1.0	-
@@ -1057,6 +1064,7 @@ workspace-tests	atomos-sound-recorder-model 0.1.0	-
 workspace-tests	atomos-statement 0.1.0	-
 workspace-tests	atomos-statistics 0.1.0	-
 workspace-tests	atomos-status 0.1.0	-
+workspace-tests	atomos-stub 0.1.0	-
 workspace-tests	atomos-style 0.1.0	-
 workspace-tests	atomos-synthetic 0.1.0	-
 workspace-tests	atomos-syscall 0.1.0	-
@@ -1098,6 +1106,8 @@ workspace-tests	atomos-trial-generator 0.1.0	-
 workspace-tests	atomos-trusted-list 0.1.0	-
 workspace-tests	atomos-tsv 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
+workspace-tests	atomos-uefi 0.1.0	-
+workspace-tests	atomos-uefi-identifiers 0.1.0	-
 workspace-tests	atomos-uefi-variables 0.1.0	stand-in
 workspace-tests	atomos-unbound-control 0.1.0	-
 workspace-tests	atomos-unbound-reload 0.1.0	-
@@ -1571,6 +1581,7 @@ release	atomos-ingress 0.1.0	-
 release	atomos-ingress-definition 0.1.0	-
 release	atomos-init 0.1.0	-
 release	atomos-init-interface 0.1.0	-
+release	atomos-initramfs 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
 release	atomos-ip-address 0.1.0	-
@@ -1631,6 +1642,7 @@ release	atomos-pdf-font 0.1.0	-
 release	atomos-pdf-lab 0.1.0	-
 release	atomos-pdf-syntax 0.1.0	-
 release	atomos-pdf-write 0.1.0	-
+release	atomos-pe 0.1.0	-
 release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
@@ -1728,6 +1740,7 @@ release	atomos-tree-walk 0.1.0	-
 release	atomos-trial-generator 0.1.0	-
 release	atomos-tsv 0.1.0	-
 release	atomos-tui 0.1.0	-
+release	atomos-uefi-identifiers 0.1.0	-
 release	atomos-uefi-variables 0.1.0	-
 release	atomos-unbound-control 0.1.0	-
 release	atomos-unbound-reload 0.1.0	-
@@ -2085,6 +2098,7 @@ atomos-cli	atomos-image-names 0.1.0	-
 atomos-cli	atomos-ingress-definition 0.1.0	-
 atomos-cli	atomos-init 0.1.0	-
 atomos-cli	atomos-init-interface 0.1.0	-
+atomos-cli	atomos-initramfs 0.1.0	-
 atomos-cli	atomos-installer 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
 atomos-cli	atomos-ip-address 0.1.0	-
@@ -2124,6 +2138,7 @@ atomos-cli	atomos-packet 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-pdf-syntax 0.1.0	-
 atomos-cli	atomos-pdf-write 0.1.0	-
+atomos-cli	atomos-pe 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-plugin-registries 0.1.0	-
@@ -2181,6 +2196,7 @@ atomos-cli	atomos-tpm 0.1.0	-
 atomos-cli	atomos-tree-digest 0.1.0	-
 atomos-cli	atomos-tsv 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
+atomos-cli	atomos-uefi-identifiers 0.1.0	-
 atomos-cli	atomos-uefi-variables 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-unit-file 0.1.0	-
@@ -2371,6 +2387,7 @@ atomos-manual-build	atomos-image-names 0.1.0	-
 atomos-manual-build	atomos-ingress-definition 0.1.0	-
 atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-init-interface 0.1.0	-
+atomos-manual-build	atomos-initramfs 0.1.0	-
 atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
 atomos-manual-build	atomos-ip-address 0.1.0	-
@@ -2418,6 +2435,7 @@ atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-pdf-syntax 0.1.0	-
 atomos-manual-build	atomos-pdf-write 0.1.0	-
+atomos-manual-build	atomos-pe 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
@@ -2484,6 +2502,7 @@ atomos-manual-build	atomos-tpm 0.1.0	-
 atomos-manual-build	atomos-tree-digest 0.1.0	-
 atomos-manual-build	atomos-tsv 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
+atomos-manual-build	atomos-uefi-identifiers 0.1.0	-
 atomos-manual-build	atomos-uefi-variables 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-unit-file 0.1.0	-

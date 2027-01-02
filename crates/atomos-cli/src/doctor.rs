@@ -618,7 +618,8 @@ pub(crate) mod tests {
     use atomos_hardware::inventory::Inventory;
     use atomos_hardware::requirements::{Level, Requirements};
     use atomos_hardware::sysfs::SecureBoot;
-    use atomos_uefi_variables::{Attributes, Value, Variable, Variables};
+    use atomos_uefi_identifiers::Variable;
+    use atomos_uefi_variables::{Attributes, Value, Variables};
 
     use super::{SHORT, answered, examined, found, judged_roles, required, running, unenforced};
     use crate::command_line::arguments::{DoctorArguments, DoctorRole};

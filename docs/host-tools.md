@@ -182,6 +182,7 @@ The stages are named as `cargo xtask stage list` names them, or by a group: `all
 | --- | --- | --- | --- |
 | `x86_64-unknown-linux-gnuasan` | the pin's | sanitizers, clippy | the standard library built with AddressSanitizer, distributed with the pinned stable release and built for with no unstable flag (measurement 0182; Q-642): the sanitizers' stage alone builds and runs for it, in no tier; the clippy stage checks for it what that stage builds, where a change touches what the build is made by (cargo check, nothing linked or run) |
 | `x86_64-unknown-linux-gnutsan` | the pin's | sanitizers, clippy | the standard library built with ThreadSanitizer, distributed with the pinned stable release beside AddressSanitizer's (Q-642): the sanitizers' stage alone builds and runs for it, in no tier; the clippy stage checks for it what that stage builds, where a change touches what the build is made by (cargo check, nothing linked or run) |
+| `x86_64-unknown-uefi` | the pin's | by-hand | the firmware's target, the pinned release's, tier 2 with no unstable flag (CONTRIBUTING section 2, the firmware's target; D-20270101-0915): atomos-stub, atomos's own UEFI stub, is built for it alone, by hand until 06-ownstub2 builds it into the image, which names that stage here |
 
 ## Memory
 

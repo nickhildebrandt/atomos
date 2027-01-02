@@ -8,7 +8,8 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_uefi_variables::{Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::Variables;
 
 use super::{Field, Kind, LARGEST, Parts, SYSTEM};
 use crate::cpuid::Identity;

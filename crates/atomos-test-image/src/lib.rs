@@ -40,8 +40,8 @@ mod epoch {
 }
 
 use atomos_engine::deliver;
-use atomos_image::initramfs::Initramfs;
 use atomos_image::uki::{self, Payload, Section};
+use atomos_initramfs::Initramfs;
 
 use crate::fitting::TestFitting;
 
@@ -55,7 +55,7 @@ pub enum Error {
 
     /// The test's layer could not be written.
     #[error("the test's layer")]
-    Initramfs(#[from] atomos_image::initramfs::Error),
+    Initramfs(#[from] atomos_initramfs::Error),
 
     /// The authority a test image trusts the world's clock by could not be
     /// made.
@@ -219,7 +219,7 @@ pub fn kept_as(shipped: &[u8], fitting: &TestFitting<'_>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use atomos_config::schema::vault::Unlock;
-    use atomos_image::initramfs::Content;
+    use atomos_initramfs::Content;
     use atomos_testkit::cache_key::{self, Input, Keyed};
     use proptest::prelude::{Just, any, prop_oneof, proptest};
     use proptest::strategy::{BoxedStrategy, Strategy as _};

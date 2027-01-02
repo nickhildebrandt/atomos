@@ -111,7 +111,7 @@ pub fn said(named: &Result<u16, Unnamed>) -> String {
     match named {
         Ok(number) => format!(
             "it names the disk as the firmware's own entry {} does",
-            atomos_uefi_variables::Name::boot_entry(*number)
+            atomos_uefi_identifiers::Name::boot_entry(*number)
         ),
         Err(why) => short_form(&why.0),
     }
@@ -818,7 +818,8 @@ mod tests {
         number: u16,
         option: &atomos_image::load_option::LoadOption,
     ) {
-        use atomos_uefi_variables::{Attributes, Name, Value, Variable, Vendor};
+        use atomos_uefi_identifiers::{Name, Variable, Vendor};
+        use atomos_uefi_variables::{Attributes, Value};
         stand_in
             .laid(
                 &Variable::new(Name::boot_entry(number), Vendor::GLOBAL),
@@ -838,7 +839,8 @@ mod tests {
         // same path does not, nor does none; a disk not named, and
         // variables that cannot be read, give the short form too.
         use atomos_image::load_option::{ACTIVE, LoadOption, MADE_BY_THE_FIRMWARE};
-        use atomos_uefi_variables::{Name, StandIn, Variable, Variables, Vendor};
+        use atomos_uefi_identifiers::{Name, Variable, Vendor};
+        use atomos_uefi_variables::{StandIn, Variables};
 
         use super::super::boot_entry::BootEntries;
 

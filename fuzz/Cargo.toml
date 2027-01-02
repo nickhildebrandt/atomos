@@ -384,6 +384,9 @@ atomos-hexadecimal = { path = "../crates/atomos-hexadecimal" }
 # them (`read_uefi_variable`), and Secure Boot's two variables as the
 # hardware's reader takes them (`read_hardware`).
 atomos-uefi-variables = { path = "../crates/atomos-uefi-variables" }
+# A firmware variable's name, as the one naming of them reads it
+# (`read_uefi_variable`).
+atomos-uefi-identifiers = { path = "../crates/atomos-uefi-identifiers" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
 # (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
@@ -404,6 +407,14 @@ atomos-selinux-policy = { path = "../crates/atomos-selinux-policy" }
 # (`check_shell_pattern`, roadmap M0.560).
 atomos-fnmatch = { path = "../crates/atomos-fnmatch" }
 atomos-image = { path = "../crates/atomos-image" }
+# A PE image's headers, as the file holds them and as the firmware loaded
+# them, by the one reader of them (`read_pe`).
+atomos-pe = { path = "../crates/atomos-pe" }
+# What atomos's own stub reads of what the firmware hands it: its load
+# options (`read_stub_options`), the kernel it lays out
+# (`plan_stub_kernel`) and the device path it reads its partition from
+# (`read_device_path`).
+atomos-stub = { path = "../crates/atomos-stub" }
 atomos-init = { path = "../crates/atomos-init" }
 # What PID 1 shares with the programs after it: the credential sealed to
 # the TPM it holds the ESP's to (`check_sealed_key`).
@@ -1579,6 +1590,18 @@ path = "targets/read_image.rs"
 [[bin]]
 name = "read_pe"
 path = "targets/read_pe.rs"
+
+[[bin]]
+name = "read_stub_options"
+path = "targets/read_stub_options.rs"
+
+[[bin]]
+name = "plan_stub_kernel"
+path = "targets/plan_stub_kernel.rs"
+
+[[bin]]
+name = "read_device_path"
+path = "targets/read_device_path.rs"
 
 [[bin]]
 name = "read_authenticode"

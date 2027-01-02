@@ -160,7 +160,9 @@ impl Places {
             pcr_12: PathBuf::from(PCR_12),
             pcr_7: PathBuf::from(host_identity::PCR_7),
             storage_key: PathBuf::from(host_identity::STORAGE_KEY),
-            policy_key: Path::new("/").join(policy::TO).join(policy::KEY),
+            policy_key: Path::new("/")
+                .join(policy::TO)
+                .join(atomos_image_names::policy::KEY),
             handed: Path::new("/").join(HOST_KEY.handed),
             sealed_now: PathBuf::from(SEALED_NOW),
             sealed: esp.join(HOST_KEY.sealed),

@@ -40,6 +40,9 @@ atomos-quantity-notation = { workspace = true }
 # `control_group`); and in the tests a block device renamed in a test's
 # tree, by the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
+# The UEFI variables, each named once -- its name and its vendor's GUID
+# -- by the crate atomos's own stub names them by too.
+atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables, read at their one place: Secure Boot's state
 # and its signature databases.
 atomos-uefi-variables = { workspace = true }

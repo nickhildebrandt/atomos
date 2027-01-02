@@ -61,8 +61,13 @@ pub enum Error {
 pub fn hand(esp: &Path, root: &Path, kept: &Kept) -> Result<Handed, Error> {
     let verdict = match read(&esp.join(kept.sealed)) {
         Ok(None) => Ok(None),
-        Ok(Some(file)) => { held_to_the_policy(&file, &root.join(policy::TO).join(policy::KEY)) }
-            .map(|()| Some(file)),
+        Ok(Some(file)) => {
+            held_to_the_policy(
+                &file,
+                &root.join(policy::TO).join(atomos_image_names::policy::KEY),
+            )
+        }
+        .map(|()| Some(file)),
         Err(refusal) => Err(refusal),
     };
     match verdict {

@@ -168,6 +168,9 @@ atomos-ingress-definition = { workspace = true }
 # build writes it. The build knows what runs on the target, never the other
 # way.
 atomos-init = { workspace = true }
+# The initramfs written as the newc archive the kernel unpacks, by its
+# one writer.
+atomos-initramfs = { workspace = true }
 # The one rule a disk's derived identifiers are named by, the
 # installer's, which the system's verity salt is derived by as well
 # (§13): the build knows what runs on the target, never the other way.

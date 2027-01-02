@@ -117,7 +117,7 @@ impl Enrolled {
 pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>, Error> {
     use atomos_image::boot_order;
     use atomos_qemu::variables::{BOOT, GLOBAL_VARIABLE, State};
-    use atomos_uefi_variables::{Name, Variable};
+    use atomos_uefi_identifiers::{Name, Variable};
     let mut store =
         atomos_qemu::variables::read(variables).context("reading the firmware's variables")?;
     let taken: Vec<u16> = store

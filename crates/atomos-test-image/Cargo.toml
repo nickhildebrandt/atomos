@@ -30,6 +30,9 @@ atomos-image = { workspace = true }
 # The test's layer, the test's line and the breaking run's parameter,
 # written once for the fitting and their readers.
 atomos-image-names = { workspace = true }
+# The initramfs written as the newc archive the kernel unpacks, by its
+# one writer.
+atomos-initramfs = { workspace = true }
 # The message of the stand-in for atomos Setup a test finds its installed
 # vault's line by.
 atomos-journal = { workspace = true }

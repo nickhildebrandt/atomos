@@ -17,7 +17,7 @@
 //! found, which ends its QEMU ([`machine::Reboot::Ends`]).
 
 use atomos_error::said;
-use atomos_image::initramfs::Initramfs;
+use atomos_initramfs::Initramfs;
 use atomos_qemu::machine;
 use atomos_syscall::mount::{MountFlags, mount};
 use atomos_syscall::system::{RebootCommand, reboot};

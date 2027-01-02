@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use atomos_image::initramfs::Content as Entry;
+use atomos_initramfs::Content as Entry;
 use atomos_qemu::machine::{self, Bus};
 use atomos_testkit::qemu::{
     Machine, Machines, beside, booted_from, declared, described, plain, serial_number, workspace,

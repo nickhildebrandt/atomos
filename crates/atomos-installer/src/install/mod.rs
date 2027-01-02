@@ -698,7 +698,7 @@ pub fn installed(
                 .map(|entry| {
                     format!(
                         "; {}: {}",
-                        atomos_uefi_variables::Name::boot_entry(entry.number),
+                        atomos_uefi_identifiers::Name::boot_entry(entry.number),
                         device_path::said(&entry.named)
                     )
                 })
@@ -709,7 +709,9 @@ pub fn installed(
                  boot order and handed no load options{named}",
                 written
                     .iter()
-                    .map(|entry| atomos_uefi_variables::Name::boot_entry(entry.number).to_string())
+                    .map(
+                        |entry| atomos_uefi_identifiers::Name::boot_entry(entry.number).to_string()
+                    )
                     .collect::<Vec<_>>()
                     .join(", ")
             )

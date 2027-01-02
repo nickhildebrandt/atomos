@@ -52,7 +52,7 @@ fn raise_proves_marked_asked(
     (vars, esp): (&str, &str),
     (tpm, floor): (&str, &str),
 ) -> Vec<String> {
-    let variable = atomos_uefi_variables::Variable::LOADER_BOOT_COUNT_PATH.file_name();
+    let variable = atomos_uefi_identifiers::Variable::LOADER_BOOT_COUNT_PATH.file_name();
     let script = format!(
         "{{ . {os_release} && [ -n \"$IMAGE_VERSION\" ]; }} || \
          {{ echo \"{os_release} names no IMAGE_VERSION\"; exit 1; }}; \
