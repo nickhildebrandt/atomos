@@ -33,11 +33,15 @@ library or a crate already in the lock does.
 What was measured on 2026-12-29: each crate's licence, repository,
 authors as its manifest lists them, and the lines of Rust it carries, by
 `cargo metadata --locked` over the lock on a build VM; where the Shell uses
-it, by its sources. Not read: each crate's maintainers on crates.io and
-the day of its newest release, which this lane has no web to read; and
-RustSec's advisories, of which no build VM holds a copy. The pages that say
-them are crates.io's `https://crates.io/crates/<name>` for each crate
-below, and the advisory database `https://rustsec.org/packages/<name>.html`.
+it, by its sources. Each crate's owners, newest releases and RustSec
+advisories were read the same day from crates.io's API
+(`https://crates.io/api/v1/crates/<name>` and its owners) and
+`https://rustsec.org/packages/<name>.html` by the coordinator's reader:
+the ten have one to five owners each; `lru` (0.18.5 locked, 0.19.3 the
+newest) and `rand` (0.10.4 locked, 0.10.5) stand a release behind; every
+advisory published against `lru`, `nix` or `rand` is fixed in the version
+the lock holds; the rest have none. Each row of `ci/dependencies.tsv` says
+its crate's.
 
 ## Decision
 
