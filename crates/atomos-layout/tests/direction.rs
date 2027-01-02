@@ -8,8 +8,8 @@
 mod common;
 
 use atomos_layout::{
-    Adaptive, Alignment, Axis, Cell, Constraints, Container, Direction, Grid, Insets, Item, Linear,
-    NodeId, Size, Tree,
+    Adaptive, Alignment, Axis, Cell, Constraints, Container, Direction, Error, Grid, Insets, Item,
+    Linear, NodeId, Size, Tree,
 };
 
 use common::{at, container, fixed, rectangle};
@@ -27,7 +27,7 @@ struct Calculator {
     nine: NodeId,
 }
 
-fn calculator(tree: &mut Tree) -> Calculator {
+fn calculator(tree: &mut Tree) -> Result<Calculator, Error> {
     let back = fixed(
         tree,
         24,
@@ -53,7 +53,7 @@ fn calculator(tree: &mut Tree) -> Calculator {
             ..Item::default()
         },
     );
-    let header = container(tree, Container::Box(Linear::default()), &[back, menu]);
+    let header = container(tree, Container::Box(Linear::default()), &[back, menu])?;
     let display = fixed(
         tree,
         100,
@@ -95,7 +95,7 @@ fn calculator(tree: &mut Tree) -> Calculator {
             ..Item::default()
         },
         &keys,
-    );
+    )?;
     let window = container(
         tree,
         Container::Box(Linear {
@@ -103,8 +103,8 @@ fn calculator(tree: &mut Tree) -> Calculator {
             ..Linear::default()
         }),
         &[header, display, keypad],
-    );
-    Calculator {
+    )?;
+    Ok(Calculator {
         window,
         back,
         menu,
@@ -112,55 +112,64 @@ fn calculator(tree: &mut Tree) -> Calculator {
         keypad,
         seven: keys[0],
         nine: keys[2],
-    }
+    })
 }
 
-fn lay_calculator(tree: &mut Tree, calculator: &Calculator, direction: Direction) {
+fn lay_calculator(
+    tree: &mut Tree,
+    calculator: &Calculator,
+    direction: Direction,
+) -> Result<Size, Error> {
     tree.layout(
         calculator.window,
         Constraints::exactly(Size::new(200, 200)),
         direction,
-    );
+    )
 }
 
 #[test]
-fn a_window_read_right_to_left_puts_the_start_on_the_right() {
+fn a_window_read_right_to_left_puts_the_start_on_the_right() -> Result<(), Error> {
     let mut tree = Tree::new();
-    let calculator = calculator(&mut tree);
-    lay_calculator(&mut tree, &calculator, Direction::LeftToRight);
-    assert_eq!(rectangle(&tree, calculator.back), at(6, 0, 24, 24));
-    assert_eq!(rectangle(&tree, calculator.menu), at(176, 0, 24, 24));
-    assert_eq!(rectangle(&tree, calculator.seven), at(0, 0, 64, 66));
-    lay_calculator(&mut tree, &calculator, Direction::RightToLeft);
-    assert_eq!(rectangle(&tree, calculator.back), at(170, 0, 24, 24));
-    assert_eq!(rectangle(&tree, calculator.menu), at(0, 0, 24, 24));
-    assert_eq!(rectangle(&tree, calculator.seven), at(136, 0, 64, 66));
+    let calculator = calculator(&mut tree)?;
+    lay_calculator(&mut tree, &calculator, Direction::LeftToRight)?;
+    assert_eq!(rectangle(&tree, calculator.back)?, at(6, 0, 24, 24));
+    assert_eq!(rectangle(&tree, calculator.menu)?, at(176, 0, 24, 24));
+    assert_eq!(rectangle(&tree, calculator.seven)?, at(0, 0, 64, 66));
+    lay_calculator(&mut tree, &calculator, Direction::RightToLeft)?;
+    assert_eq!(rectangle(&tree, calculator.back)?, at(170, 0, 24, 24));
+    assert_eq!(rectangle(&tree, calculator.menu)?, at(0, 0, 24, 24));
+    assert_eq!(rectangle(&tree, calculator.seven)?, at(136, 0, 64, 66));
+    Ok(())
 }
 
 #[test]
-fn the_keypad_and_display_stay_left_to_right_in_a_right_to_left_session() {
+fn the_keypad_and_display_stay_left_to_right_in_a_right_to_left_session() -> Result<(), Error> {
     let mut tree = Tree::new();
-    let calculator = calculator(&mut tree);
-    tree.set_direction(calculator.keypad, Some(Direction::LeftToRight));
-    tree.set_direction(calculator.display, Some(Direction::LeftToRight));
-    lay_calculator(&mut tree, &calculator, Direction::RightToLeft);
+    let calculator = calculator(&mut tree)?;
+    tree.set_direction(calculator.keypad, Some(Direction::LeftToRight))?;
+    tree.set_direction(calculator.display, Some(Direction::LeftToRight))?;
+    lay_calculator(&mut tree, &calculator, Direction::RightToLeft)?;
     // The header follows the session; the keypad keeps seven on the left
     // and the display its number at the right edge.
-    assert_eq!(rectangle(&tree, calculator.back), at(170, 0, 24, 24));
-    assert_eq!(rectangle(&tree, calculator.seven), at(0, 0, 64, 66));
-    assert_eq!(rectangle(&tree, calculator.nine), at(136, 0, 64, 66));
-    assert_eq!(rectangle(&tree, calculator.display), at(100, 24, 100, 40));
-    let placement = |node| tree.placement(node).map(|placement| placement.direction);
-    assert_eq!(placement(calculator.seven), Some(Direction::LeftToRight));
-    assert_eq!(placement(calculator.back), Some(Direction::RightToLeft));
+    assert_eq!(rectangle(&tree, calculator.back)?, at(170, 0, 24, 24));
+    assert_eq!(rectangle(&tree, calculator.seven)?, at(0, 0, 64, 66));
+    assert_eq!(rectangle(&tree, calculator.nine)?, at(136, 0, 64, 66));
+    assert_eq!(rectangle(&tree, calculator.display)?, at(100, 24, 100, 40));
+    let placement = |node| -> Result<Option<Direction>, Error> {
+        Ok(tree.placement(node)?.map(|placement| placement.direction))
+    };
+    assert_eq!(placement(calculator.seven)?, Some(Direction::LeftToRight));
+    assert_eq!(placement(calculator.back)?, Some(Direction::RightToLeft));
+    Ok(())
 }
 
 #[test]
-fn a_subtree_without_a_direction_of_its_own_follows_its_parent_again() {
+fn a_subtree_without_a_direction_of_its_own_follows_its_parent_again() -> Result<(), Error> {
     let mut tree = Tree::new();
-    let calculator = calculator(&mut tree);
-    tree.set_direction(calculator.keypad, Some(Direction::LeftToRight));
-    tree.set_direction(calculator.keypad, None);
-    lay_calculator(&mut tree, &calculator, Direction::RightToLeft);
-    assert_eq!(rectangle(&tree, calculator.seven), at(136, 0, 64, 66));
+    let calculator = calculator(&mut tree)?;
+    tree.set_direction(calculator.keypad, Some(Direction::LeftToRight))?;
+    tree.set_direction(calculator.keypad, None)?;
+    lay_calculator(&mut tree, &calculator, Direction::RightToLeft)?;
+    assert_eq!(rectangle(&tree, calculator.seven)?, at(136, 0, 64, 66));
+    Ok(())
 }

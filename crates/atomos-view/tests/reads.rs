@@ -71,15 +71,11 @@ fn details(view: &mut StateContext<'_, Folder>) -> NodeElement {
 fn a_scope_runs_again_when_the_value_it_selected_changes_and_not_when_another_part_does() {
     let mut runtime = runtime();
     runtime.mount((), counter).expect("nothing is refused");
-    runtime
-        .handle(|folder| folder.name.push('!'))
-        .expect("nothing is refused");
+    runtime.handle(|folder| folder.name.push('!'));
     let flushed = runtime.flush().expect("nothing is refused");
     assert!(flushed.reruns.is_empty() && flushed.changes.is_empty());
     assert_eq!(flushed.counts.evaluated, 1);
-    runtime
-        .handle(|folder| folder.count += 1)
-        .expect("nothing is refused");
+    runtime.handle(|folder| folder.count += 1);
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!(flushed.reruns.len(), 1);
     assert!(matches!(
@@ -105,11 +101,9 @@ fn a_whole_read_runs_the_scope_again_on_every_write_of_what_it_read() {
                 .write(listing)
                 .map(|listing| listing.push(String::new()))
         })
-        .expect("nothing is refused")
         .expect("the listing is the runtime's");
     runtime
         .handle(|folder| folder.write(listing).map(Vec::pop))
-        .expect("nothing is refused")
         .expect("the listing is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!(flushed.reruns.len(), 1);
@@ -132,7 +126,6 @@ fn a_selection_from_a_signal_is_computed_again_only_when_that_signal_is_written(
     let listing = runtime.state().listing;
     runtime
         .handle(|folder| folder.write(listing).map(Vec::clear))
-        .expect("nothing is refused")
         .expect("the listing is the runtime's");
     assert_eq!(
         runtime
@@ -144,14 +137,12 @@ fn a_selection_from_a_signal_is_computed_again_only_when_that_signal_is_written(
     );
     runtime
         .handle(|folder| folder.write(signal).map(|unread| *unread = 3))
-        .expect("nothing is refused")
         .expect("the count is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.counts.evaluated, flushed.reruns.len()), (1, 1));
     // Three to four unread changes the count but not the value selected.
     runtime
         .handle(|folder| folder.write(signal).map(|unread| *unread = 4))
-        .expect("nothing is refused")
         .expect("the count is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.counts.evaluated, flushed.reruns.len()), (1, 0));
@@ -168,7 +159,6 @@ fn a_scope_that_selected_from_two_written_sources_runs_once_for_the_first_that_d
             folder.count += 1;
             folder.write(signal).map(|unread| *unread = 1)
         })
-        .expect("nothing is refused")
         .expect("the count is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     // The handle selected from the state is the same; the value from the
@@ -188,12 +178,8 @@ fn a_scope_that_selected_from_two_written_sources_runs_once_for_the_first_that_d
 fn a_value_changed_and_changed_back_within_a_turn_runs_nothing() {
     let mut runtime = runtime();
     runtime.mount((), counter).expect("nothing is refused");
-    runtime
-        .handle(|folder| folder.count = 5)
-        .expect("nothing is refused");
-    runtime
-        .handle(|folder| folder.count = 0)
-        .expect("nothing is refused");
+    runtime.handle(|folder| folder.count = 5);
+    runtime.handle(|folder| folder.count = 0);
     let flushed = runtime.flush().expect("nothing is refused");
     assert!(flushed.reruns.is_empty() && flushed.changes.is_empty());
 }
@@ -203,9 +189,7 @@ fn a_value_changed_and_changed_back_within_a_turn_runs_nothing() {
 fn a_handler_that_only_reads_marks_nothing_and_the_flush_after_it_does_no_work() {
     let mut runtime = runtime();
     runtime.mount((), counter).expect("nothing is refused");
-    let count = runtime
-        .handle(|folder| folder.count)
-        .expect("nothing is refused");
+    let count = runtime.handle(|folder| folder.count);
     assert_eq!(count, 0);
     assert_eq!(
         runtime.flush().expect("nothing is refused"),
@@ -219,18 +203,12 @@ fn a_scope_depends_only_on_what_its_last_run_read() {
     let mut runtime = runtime();
     runtime.mount((), details).expect("nothing is refused");
     // Not detailed: the name is not read, so its change runs nothing.
-    runtime
-        .handle(|folder| folder.name.push('!'))
-        .expect("nothing is refused");
+    runtime.handle(|folder| folder.name.push('!'));
     assert_eq!(runtime.flush().expect("nothing is refused").reruns.len(), 0);
-    runtime
-        .handle(|folder| folder.detailed = true)
-        .expect("nothing is refused");
+    runtime.handle(|folder| folder.detailed = true);
     assert_eq!(runtime.flush().expect("nothing is refused").reruns.len(), 1);
     // Detailed: the state is read whole, so any change of it runs the scope.
-    runtime
-        .handle(|folder| folder.count += 1)
-        .expect("nothing is refused");
+    runtime.handle(|folder| folder.count += 1);
     let flushed = runtime.flush().expect("nothing is refused");
     assert!(matches!(
         flushed.reruns.as_slice(),
@@ -243,12 +221,8 @@ fn a_scope_depends_only_on_what_its_last_run_read() {
         }]
     ));
     assert_eq!(flushed.counts.evaluated, 0);
-    runtime
-        .handle(|folder| folder.detailed = false)
-        .expect("nothing is refused");
+    runtime.handle(|folder| folder.detailed = false);
     runtime.flush().expect("nothing is refused");
-    runtime
-        .handle(|folder| folder.count += 1)
-        .expect("nothing is refused");
+    runtime.handle(|folder| folder.count += 1);
     assert_eq!(runtime.flush().expect("nothing is refused").reruns.len(), 0);
 }

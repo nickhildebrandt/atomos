@@ -233,7 +233,6 @@ proptest! {
                     for (signal, value) in writes {
                         runtime
                             .handle(|world| world.write(signals[signal]).map(|held| *held = value))
-                            .expect("nothing is refused")
                             .expect("the signal is the runtime's");
                         values[signal] = value;
                         written.insert(signal);
@@ -252,7 +251,6 @@ proptest! {
                     let signal = runtime.state().shown;
                     runtime
                         .handle(|world| world.write(signal).map(|held| *held = now))
-                        .expect("nothing is refused")
                         .expect("the signal is the runtime's");
                     runtime.flush().expect("nothing is refused");
                     let ran: BTreeSet<usize> = log.drain().into_iter().collect();
@@ -312,7 +310,6 @@ fn an_effect_that_writes_what_another_reads_runs_it_again_within_the_flush() {
     assert_eq!(runtime.read(second), Ok(&2));
     runtime
         .handle(|state| state.write(first).map(|value| *value = 5))
-        .expect("nothing is refused")
         .expect("the signal is the runtime's");
     assert_eq!(
         runtime.flush().expect("nothing is refused").counts.effects,
@@ -322,7 +319,6 @@ fn an_effect_that_writes_what_another_reads_runs_it_again_within_the_flush() {
     // A write nothing reads runs nothing.
     runtime
         .handle(|state| state.write(second).map(|value| *value = 0))
-        .expect("nothing is refused")
         .expect("the signal is the runtime's");
     assert_eq!(
         runtime.flush().expect("nothing is refused").counts.effects,
@@ -355,9 +351,7 @@ fn a_cycle_of_effects_is_refused_at_the_bound_naming_the_effect_and_the_runtime_
     // The runtime is used on: the cycle goes on, and is refused again at
     // the next flush, until a handler breaks it.
     assert_eq!(runtime.flush().err(), Some(refused));
-    runtime
-        .handle(|cycle| cycle.cyclic = false)
-        .expect("the runtime is in use");
+    runtime.handle(|cycle| cycle.cyclic = false);
     let flushed = runtime.flush().expect("the cycle is broken");
     // The changes of the refused flushes come with it: the root shown.
     let mut mirror = common::mirror::Mirror::default();
@@ -381,12 +375,10 @@ fn a_cycle_of_effects_is_refused_at_the_bound_naming_the_effect_and_the_runtime_
 #[test]
 fn an_effect_s_refusal_is_the_flush_s() {
     let mut runtime = Runtime::new(|signals| signals.add(1_u8));
-    runtime
-        .handle(|state| {
-            let foreign = *Runtime::new(|signals| signals.add(2_u8)).state();
-            state.effect(move |effect| effect.read(foreign).map(|_| ()));
-        })
-        .expect("nothing is refused");
+    runtime.handle(|state| {
+        let foreign = *Runtime::new(|signals| signals.add(2_u8)).state();
+        state.effect(move |effect| effect.read(foreign).map(|_| ()));
+    });
     assert!(matches!(
         runtime.flush(),
         Err(Error::ForeignSignal { value: "u8" })
@@ -407,7 +399,6 @@ fn a_kept_effect_runs_no_more_once_its_view_no_longer_declares_it() {
     let first = runtime.state().first;
     runtime
         .handle(|state| state.write(first).map(|value| *value = 7))
-        .expect("nothing is refused")
         .expect("the signal is the runtime's");
     assert_eq!(
         runtime.flush().expect("nothing is refused").counts.effects,
@@ -433,8 +424,7 @@ fn a_one_off_effect_s_write_wakes_its_readers_within_the_flush() {
     runtime.mount((), cycle).expect("nothing is refused");
     let first = runtime.state().first;
     runtime
-        .handle(|state| state.effect(move |effect| effect.write(first).map(|value| *value = 21)))
-        .expect("nothing is refused");
+        .handle(|state| state.effect(move |effect| effect.write(first).map(|value| *value = 21)));
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!(flushed.counts.effects, 2);
     assert_eq!(runtime.read(runtime.state().second), Ok(&42));
@@ -486,7 +476,6 @@ fn a_flush_counts_the_selections_scopes_and_effects_it_ran() {
     for (value, evaluated, ran, effects) in [(2, 1, 1, 1), (3, 1, 2, 1), (5, 1, 1, 1)] {
         runtime
             .handle(|tally| tally.write(count).map(|held| *held = value))
-            .expect("nothing is refused")
             .expect("the count is the runtime's");
         let counts = runtime.flush().expect("nothing is refused").counts;
         assert_eq!(
@@ -506,11 +495,12 @@ fn passing_on(_: &mut StateContext<'_, Cycle>) -> Result<NodeElement, Error> {
 }
 
 /// Verifies: R4.3. Technique: fault-injection. Oracle: specification.
-/// A cycle's refusal a view passes on is the view's refusal, which ends
-/// the runtime as every other does: only the flush's own bound leaves the
-/// runtime in use.
+/// A cycle's refusal a view passes on is the view's refusal, as every
+/// other is: its round changes nothing -- the root is not shown -- and the
+/// runtime is used on, the root waiting: refused again by the next flush,
+/// and where it is mounted again.
 #[test]
-fn a_cycle_a_view_passes_on_ends_the_runtime() {
+fn a_cycle_a_view_passes_on_is_the_view_s_refusal() {
     let mut runtime = Runtime::new(|signals| Cycle {
         first: signals.add(1),
         second: signals.add(0),
@@ -518,5 +508,8 @@ fn a_cycle_a_view_passes_on_ends_the_runtime() {
     });
     let refused = runtime.mount((), passing_on).expect_err("the view refuses");
     assert!(matches!(refused, Error::Cycle { rounds: 1, .. }));
-    assert_eq!(runtime.handle(|_| ()).err(), Some(refused));
+    assert_eq!(runtime.nodes(), 0);
+    runtime.handle(|cycle| cycle.cyclic = true);
+    assert_eq!(runtime.flush().err(), Some(refused.clone()));
+    assert_eq!(runtime.mount((), passing_on).err(), Some(refused));
 }

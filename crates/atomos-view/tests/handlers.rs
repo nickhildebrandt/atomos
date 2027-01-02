@@ -73,17 +73,15 @@ fn tallied() -> Runtime<Tally> {
 #[test]
 fn a_flush_runs_the_handlers_then_per_scope_its_derived_values_and_its_view_then_the_effects() {
     let mut runtime = tallied();
-    runtime
-        .handle(|tally| {
-            note("handler");
-            tally.heading.push('s');
-            tally.effect(|effect| {
-                note("effect");
-                assert_eq!(effect.state().heading, "counts");
-                Ok(())
-            });
-        })
-        .expect("nothing is refused");
+    runtime.handle(|tally| {
+        note("handler");
+        tally.heading.push('s');
+        tally.effect(|effect| {
+            note("effect");
+            assert_eq!(effect.state().heading, "counts");
+            Ok(())
+        });
+    });
     assert_eq!(ran(), ["handler"]);
     runtime.flush().expect("nothing is refused");
     // The parent's selection is judged and the parent runs; only then is
@@ -96,12 +94,8 @@ fn a_flush_runs_the_handlers_then_per_scope_its_derived_values_and_its_view_then
 #[test]
 fn a_parent_and_its_child_both_changed_run_parent_first_and_each_once() {
     let mut runtime = tallied();
-    runtime
-        .handle(|tally| tally.count += 1)
-        .expect("nothing is refused");
-    runtime
-        .handle(|tally| tally.heading.push('s'))
-        .expect("nothing is refused");
+    runtime.handle(|tally| tally.count += 1);
+    runtime.handle(|tally| tally.heading.push('s'));
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!(ran(), ["selection", "parent", "selection", "child"]);
     assert_eq!(flushed.reruns.len(), 2);
@@ -116,9 +110,7 @@ fn a_parent_and_its_child_both_changed_run_parent_first_and_each_once() {
 fn the_writes_of_many_handlers_are_flushed_once() {
     let mut runtime = tallied();
     for _ in 0..3 {
-        runtime
-            .handle(|tally| tally.count += 1)
-            .expect("nothing is refused");
+        runtime.handle(|tally| tally.count += 1);
     }
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.reruns.len(), flushed.counts.layout), (1, 1));
@@ -135,14 +127,12 @@ fn effects_run_once_in_the_order_they_were_left() {
     let order = Rc::new(RefCell::new(Vec::new()));
     for step in 0..3 {
         let order = Rc::clone(&order);
-        runtime
-            .handle(move |tally| {
-                tally.effect(move |_| {
-                    order.borrow_mut().push(step);
-                    Ok(())
-                });
-            })
-            .expect("nothing is refused");
+        runtime.handle(move |tally| {
+            tally.effect(move |_| {
+                order.borrow_mut().push(step);
+                Ok(())
+            });
+        });
     }
     runtime.flush().expect("nothing is refused");
     runtime.flush().expect("nothing is refused");
@@ -183,11 +173,9 @@ fn a_row_its_parent_removes_has_nothing_of_it_computed_after_its_entry_is_gone()
     })
     .checking(Checking::Twice);
     runtime.mount((), sheet).expect("nothing is refused");
-    runtime
-        .handle(|sheet| {
-            sheet.rows.pop();
-        })
-        .expect("nothing is refused");
+    runtime.handle(|sheet| {
+        sheet.rows.pop();
+    });
     let flushed = runtime.flush().expect("the removed row selects nothing");
     assert_eq!(flushed.reruns.len(), 1);
     assert!(flushed.reruns[0].view.ends_with("::sheet"));
@@ -228,16 +216,12 @@ fn scopes_are_judged_parents_first_whatever_their_places_among_the_scopes() {
     // takes a place the old row left, and its row one before it, so that a
     // row's place among the scopes comes before its table's.
     runtime.mount((), headed).expect("nothing is refused");
-    runtime
-        .handle(|sheet| sheet.headed = false)
-        .expect("nothing is refused");
+    runtime.handle(|sheet| sheet.headed = false);
     runtime.flush().expect("nothing is refused");
-    runtime
-        .handle(|sheet| {
-            sheet.rows[0] = "grace".to_owned();
-            sheet.rows.push("hedy".to_owned());
-        })
-        .expect("nothing is refused");
+    runtime.handle(|sheet| {
+        sheet.rows[0] = "grace".to_owned();
+        sheet.rows.push("hedy".to_owned());
+    });
     let flushed = runtime.flush().expect("nothing is refused");
     let views: Vec<&str> = flushed
         .reruns

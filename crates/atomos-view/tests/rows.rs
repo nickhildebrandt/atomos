@@ -70,20 +70,15 @@ fn reorder(runtime: &mut Runtime<Inbox>, mirror: &mut Mirror, rows: &[u64]) {
     let rows = rows.to_vec();
     runtime
         .handle(|inbox| inbox.write(signal).map(|held| *held = rows))
-        .expect("nothing is refused")
         .expect("the rows are the runtime's");
     mirror.apply(&runtime.flush().expect("nothing is refused").changes);
 }
 
 /// Presses `node`; gives whether a handler ran, and what it opened.
 fn press(runtime: &mut Runtime<Inbox>, mirror: &mut Mirror, node: &ViewNodeId) -> (bool, Vec<u64>) {
-    let ran = runtime
-        .dispatch(node, Activate, &())
-        .expect("nothing is refused");
+    let ran = runtime.dispatch(node, Activate, &());
     mirror.apply(&runtime.flush().expect("nothing is refused").changes);
-    let opened = runtime
-        .handle(|inbox| std::mem::take(&mut inbox.opened))
-        .expect("nothing is refused");
+    let opened = runtime.handle(|inbox| std::mem::take(&mut inbox.opened));
     (ran, opened)
 }
 
@@ -207,9 +202,7 @@ fn a_component_s_row_handler_runs_its_own_row_s_closure_wherever_the_row_moves()
         <[ViewNodeId; 3]>::try_from(mirror.children(&list)).expect("three rows");
     let opened = runtime.state().opened.clone();
     let press = |runtime: &mut Runtime<Listing>, node: &ViewNodeId| {
-        let ran = runtime
-            .dispatch(node, Activate, &())
-            .expect("nothing is refused");
+        let ran = runtime.dispatch(node, Activate, &());
         (ran, std::mem::take(&mut *opened.0.borrow_mut()))
     };
     assert_eq!(press(&mut runtime, &second), (true, vec![201]));
@@ -219,7 +212,6 @@ fn a_component_s_row_handler_runs_its_own_row_s_closure_wherever_the_row_moves()
         let order = order.to_vec();
         runtime
             .handle(|state| state.write(rows).map(|held| *held = order))
-            .expect("nothing is refused")
             .expect("the rows are the runtime's");
         mirror.apply(&runtime.flush().expect("nothing is refused").changes);
     };

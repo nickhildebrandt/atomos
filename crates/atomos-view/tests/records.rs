@@ -59,9 +59,7 @@ fn each_run_is_recorded_with_the_read_that_caused_it() {
         shown.reruns[0].view.ends_with("records::roster")
             && shown.reruns[1].view.ends_with("records::list")
     );
-    runtime
-        .handle(|roster| roster.title.clear())
-        .expect("nothing is refused");
+    runtime.handle(|roster| roster.title.clear());
     let names = runtime.state().names;
     runtime
         .handle(|roster| {
@@ -69,7 +67,6 @@ fn each_run_is_recorded_with_the_read_that_caused_it() {
                 .write(names)
                 .map(|names| names.push("ada".to_owned()))
         })
-        .expect("nothing is refused")
         .expect("the names are the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     let [first, second] = flushed.reruns.as_slice() else {
@@ -126,12 +123,8 @@ fn a_scope_run_for_new_props_is_recorded_so() {
         names: signals.add(Vec::new()),
     });
     runtime.mount((), roster).expect("nothing is refused");
-    let other = runtime
-        .handle(|roster| roster.add(vec!["grace".to_owned()]))
-        .expect("nothing is refused");
-    runtime
-        .handle(|roster| roster.names = other)
-        .expect("nothing is refused");
+    let other = runtime.handle(|roster| roster.add(vec!["grace".to_owned()]));
+    runtime.handle(|roster| roster.names = other);
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!(flushed.reruns.len(), 2);
     assert_eq!(

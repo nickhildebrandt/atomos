@@ -85,7 +85,6 @@ fn a_write_of_one_item_runs_only_its_reader_and_an_unrelated_write_none() {
                 .push_str(" (1817)");
             Ok(())
         })
-        .expect("nothing is refused")
         .expect("the collection is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!(flushed.counts.ran, 1);
@@ -94,7 +93,6 @@ fn a_write_of_one_item_runs_only_its_reader_and_an_unrelated_write_none() {
     let unread = runtime.state().unread;
     runtime
         .handle(|state| state.write(unread).map(|value| *value += 1))
-        .expect("nothing is refused")
         .expect("the signal is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.counts.ran, flushed.changes.len()), (0, 0));
@@ -115,18 +113,15 @@ fn a_list_of_a_collection_follows_its_items_by_their_keys() {
                 .items(books)?
                 .insert(1, Key::from("d"), String::from("Lady Susan"))
         })
-        .expect("nothing is refused")
         .expect("d is new");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.counts.ran, flushed.counts.skipped), (2, 3));
     assert_eq!(runtime.state().rows_run(), [Key::from("d")]);
-    let moved = runtime
-        .handle(|state| {
-            state
-                .items(books)
-                .map(|mut items| items.move_to(&Key::from("a"), 3))
-        })
-        .expect("nothing is refused");
+    let moved = runtime.handle(|state| {
+        state
+            .items(books)
+            .map(|mut items| items.move_to(&Key::from("a"), 3))
+    });
     assert_eq!(moved, Ok(true));
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!(flushed.counts.ran, 1);
@@ -139,7 +134,6 @@ fn a_list_of_a_collection_follows_its_items_by_their_keys() {
                 .items(books)
                 .map(|mut items| items.remove(&Key::from("b")))
         })
-        .expect("nothing is refused")
         .expect("the collection is the runtime's");
     assert_eq!(taken.as_deref(), Some("Persuasion"));
     let flushed = runtime.flush().expect("nothing is refused");
@@ -158,13 +152,11 @@ fn a_list_of_a_collection_follows_its_items_by_their_keys() {
 fn a_key_given_twice_is_refused_and_an_absent_one_is_told_so() {
     let mut runtime = library_shown();
     let books = runtime.state().books;
-    let twice = runtime
-        .handle(|state| {
-            state
-                .items(books)?
-                .push(Key::from("a"), String::from("Emma"))
-        })
-        .expect("nothing is refused");
+    let twice = runtime.handle(|state| {
+        state
+            .items(books)?
+            .push(Key::from("a"), String::from("Emma"))
+    });
     assert_eq!(
         twice,
         Err(Error::Present {
@@ -179,13 +171,11 @@ fn a_key_given_twice_is_refused_and_an_absent_one_is_told_so() {
             value: "alloc::string::String"
         })
     );
-    let absent = runtime
-        .handle(|state| {
-            state
-                .items(books)
-                .map(|mut items| items.get_mut(&Key::from("z")).is_none())
-        })
-        .expect("nothing is refused");
+    let absent = runtime.handle(|state| {
+        state
+            .items(books)
+            .map(|mut items| items.get_mut(&Key::from("z")).is_none())
+    });
     assert_eq!(absent, Ok(true));
     let made =
         Runtime::new(|signals| signals.collection([(Key::from(1_u64), 1), (Key::from(1_u64), 2)]));
@@ -222,7 +212,6 @@ fn a_view_of_an_absent_item_runs_again_when_the_item_comes() {
                 .items(books)?
                 .push(Key::from("d"), String::from("Lady Susan"))
         })
-        .expect("nothing is refused")
         .expect("d is new");
     assert_eq!(runtime.flush().expect("nothing is refused").counts.ran, 1);
     runtime
@@ -234,7 +223,6 @@ fn a_view_of_an_absent_item_runs_again_when_the_item_comes() {
                 .push('!');
             Ok(())
         })
-        .expect("nothing is refused")
         .expect("the collection is the runtime's");
     assert_eq!(runtime.flush().expect("nothing is refused").counts.ran, 1);
 }

@@ -16,8 +16,8 @@
 use crate::measure::{self, own_height, own_width};
 use crate::tree::{Kind, Terms};
 use crate::{
-    Alignment, Bounds, Breakpoint, Constraints, Container, Direction, NodeId, Placement, Rectangle,
-    Size, Statistics, Tree, clamp, grid, linear, stack, wrap,
+    Alignment, Bounds, Breakpoint, Constraints, Container, Direction, Error, NodeId, Placement,
+    Rectangle, Size, Statistics, Tree, clamp, grid, linear, stack, wrap,
 };
 
 /// What a node tells its parent once it is laid out: its size and its
@@ -134,16 +134,28 @@ impl Tree {
     /// place, by its parent's next pass: the layouts its ancestors kept are
     /// dropped.
     ///
+    /// # Errors
+    ///
+    /// [`Error::Removed`] where `root` was removed; nothing is laid out
+    /// then.
+    ///
     /// ```
     /// use atomos_layout::{Constraints, Container, Direction, Fixed, Item, Linear, Size, Tree};
     ///
     /// let mut tree = Tree::new();
     /// let icon = tree.leaf(Fixed { size: Size::new(16, 16) }, Item::default());
-    /// let row = tree.container(Container::Box(Linear::default()), Item::default(), &[icon]);
-    /// let size = tree.layout(row, Constraints::exactly(Size::new(100, 16)), Direction::RightToLeft);
+    /// let row = tree.container(Container::Box(Linear::default()), Item::default(), &[icon])?;
+    /// let size = tree.layout(row, Constraints::exactly(Size::new(100, 16)), Direction::RightToLeft)?;
     /// assert_eq!(size, Size::new(100, 16));
+    /// # Ok::<(), atomos_layout::Error>(())
     /// ```
-    pub fn layout(&mut self, root: NodeId, constraints: Constraints, direction: Direction) -> Size {
+    pub fn layout(
+        &mut self,
+        root: NodeId,
+        constraints: Constraints,
+        direction: Direction,
+    ) -> Result<Size, Error> {
+        self.standing(root)?;
         self.pass += 1;
         self.statistics = Statistics::default();
         let context = Context {
@@ -155,7 +167,7 @@ impl Tree {
             self.slot_mut(ancestor).cache.laid = None;
             above = self.slot(ancestor).parent;
         }
-        lay(self, root, constraints, None, context, |_| (0, 0)).size
+        Ok(lay(self, root, constraints, None, context, |_| (0, 0)).size)
     }
 }
 

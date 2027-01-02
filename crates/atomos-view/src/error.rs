@@ -5,11 +5,14 @@
 //!
 //! A fault of the program is found in a view's output or by the debug
 //! check of its view functions -- a duplicated key too, which says the view
-//! keys a list by something other than its entries' identities; the
-//! runtime that refused stays refused, and says the same refusal to every
-//! later call, since the retained tree no longer shows its state. A cycle
-//! of effects ([`Error::Cycle`]) is the one fault that falls between whole
-//! rounds of a flush: it leaves the runtime in use, and the next flush
+//! keys a list by something other than its entries' identities. The flush
+//! that found it is refused, and changes nothing the refused round did: the
+//! retained tree and the runtime's records stay as the last whole round
+//! left them, and the runtime stays in use -- its handlers run, and the
+//! next flush tries again what was refused, refused again until a handler
+//! changes what the view made of it ([`crate::Runtime::flush`], and the
+//! runtime module's *A refused flush*). A cycle of effects
+//! ([`Error::Cycle`]) falls between whole rounds of a flush: the next flush
 //! gives the changes of the rounds run.
 //!
 //! A refusal of one read or write -- a locked binding ([`Error::Locked`]),
@@ -21,12 +24,12 @@
 //! view or an effect that gives it on instead refuses its flush, as a
 //! fault of the program.
 //!
-//! **Until a refused flush changes nothing** (the transactional flush,
-//! 03-uitreeedits), a fault ends the window's runtime, in a release build
-//! too. So a list's key comes from the model's own identity -- a
-//! row's number in the model's table, an id the model made unique -- never
-//! from foreign text the model has not made unique: two files `A.txt` and
-//! `a.txt` on a share that ignores case, or an id a provider sends twice.
+//! A refused flush is no way around a fault: nothing the refused round
+//! was to show is shown until the view is mended, so a list's key comes
+//! from the model's own identity -- a row's number in the model's table,
+//! an id the model made unique -- never from foreign text the model has
+//! not made unique: two files `A.txt` and `a.txt` on a share that ignores
+//! case, or an id a provider sends twice.
 
 use std::borrow::Cow;
 use std::panic::Location;
@@ -50,7 +53,9 @@ use crate::element::Key;
 /// let mut runtime = Runtime::new(|_| ());
 /// let refusal = runtime.mount((), twice).err();
 /// assert!(matches!(&refusal, Some(Error::Duplicated { view, .. }) if view.ends_with("::twice")));
-/// // Refused once, refused from then on.
+/// // Refused, the root is not shown, and the runtime is as it was; the
+/// // root waits, and the next flush tries it again.
+/// assert_eq!(runtime.nodes(), 0);
 /// assert_eq!(runtime.flush().err(), refusal);
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

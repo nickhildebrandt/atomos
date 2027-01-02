@@ -300,7 +300,8 @@ fn a_change_is_drawn_at_once_after_rest_and_at_the_answer_otherwise() {
 /// A key typed that counts up what the window shows.
 fn type_a_key(main_loop: &mut MainLoop<Timed>) {
     main_loop.inbox().input(Handler::Key, |runtime| {
-        runtime.handle(|timed| timed.count += 1)
+        runtime.handle(|timed| timed.count += 1);
+        Ok(())
     });
 }
 
@@ -365,7 +366,8 @@ fn a_frame_committed_while_a_task_runs_is_no_rest() {
                 task.update(|timed| timed.count += 1);
             });
             timed.tasks.push(task);
-        })
+        });
+        Ok(())
     });
     let typed = look(&mut main_loop);
     assert_eq!(typed.frames_drawn, 1);
@@ -534,7 +536,8 @@ fn a_handle_dropped_cancels_what_it_asked() {
         .expect("declared");
     clock.advance(second());
     main_loop.inbox().input(Handler::Button, |runtime| {
-        runtime.handle(|timed| timed.timers.clear())
+        runtime.handle(|timed| timed.timers.clear());
+        Ok(())
     });
     let turned = look(&mut main_loop);
     assert_eq!((turned.timers_fired, turned.declared_fired), (1, 0));
@@ -769,7 +772,8 @@ fn a_short_timer_asked_by_a_timer_s_handler_is_refused() {
                 timed.timers.push(again);
             });
             timed.timers.push(held);
-        })
+        });
+        Ok(())
     });
     assert_eq!(look(&mut main_loop).steps, [Step::Input, Step::Flush]);
     clock.advance(second() / 2);
@@ -861,7 +865,8 @@ fn a_task_s_short_wait_past_its_first_is_refused() {
                 task.update(|timed| push(timed, "never"));
             });
             timed.tasks.push(task);
-        })
+        });
+        Ok(())
     });
     let typed = look(&mut main_loop);
     assert_eq!(typed.tasks_polled, 1);
@@ -1059,7 +1064,8 @@ fn the_loop_marks_each_step_for_its_watchdog() {
     main_loop.inbox().input(Handler::Key, move |runtime| {
         let mut byte = [0];
         reader.read_exact(&mut byte).expect("the helper's byte");
-        runtime.handle(|timed| timed.count += 1)
+        runtime.handle(|timed| timed.count += 1);
+        Ok(())
     });
     look(&mut main_loop);
     let (hanging, heard) = helper.join().expect("the helper");

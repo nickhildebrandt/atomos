@@ -359,10 +359,22 @@ where
     }
 }
 
-/// The element of a view of the state `S`: `view` run with `props`. The
-/// one place such a scope is made, for [`crate::StateContext::scope`] and
-/// the root a runtime mounts.
+/// The element of a view of the state `S`: `view` run with `props`, for
+/// [`crate::StateContext::scope`].
 pub(crate) fn of_state<S, P, F, R>(props: P, view: F) -> Element
+where
+    S: 'static,
+    P: PartialEq + 'static,
+    F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
+    R: Output + 'static,
+{
+    Element::scope(Scope::State(Box::new(state_scope(props, view))))
+}
+
+/// A view of the state `S`: `view` run with `props`. The one place such a
+/// scope is made, for [`of_state`] and for the root a runtime mounts
+/// ([`Mounting::of`]).
+fn state_scope<S, P, F, R>(props: P, view: F) -> StateScope<S, P, F, R>
 where
     S: 'static,
     P: PartialEq + 'static,
@@ -375,11 +387,83 @@ where
             "a view function is a named function or a closure that captures nothing, never a function pointer: it reads state only through its props and its context, and is known by its own type (the desktop's rulebook, R4.3, rule 2)"
         );
     }
-    Element::scope(Scope::State(Box::new(StateScope {
+    StateScope {
         props,
         view,
         reads: PhantomData::<fn(&S) -> R>,
-    })))
+    }
+}
+
+/// A root a runtime of the state `S` was told to mount, held until a
+/// round that shows it stands: a round refused takes back the scope it
+/// made of the root, and the root is shown again from here by the next
+/// flush. Each flush shows it as an element of its own, which shares the
+/// view and its props.
+pub(crate) struct Mounting<S: 'static>(Rc<dyn Mountable<S>>);
+
+/// A root as a runtime of the state `S` runs it, and as an element
+/// compares it with the root shown.
+trait Mountable<S: 'static>: Run<S> + Compared {}
+
+impl<S: 'static, T: Run<S> + Compared> Mountable<S> for T {}
+
+impl<S: 'static> Mounting<S> {
+    /// The root `view`, run with `props`.
+    pub(crate) fn of<P, F, R>(props: P, view: F) -> Self
+    where
+        P: PartialEq + 'static,
+        F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
+        R: Output + 'static,
+    {
+        Self(Rc::new(state_scope(props, view)))
+    }
+
+    /// The root as an element, to be shown.
+    pub(crate) fn element(&self) -> Element {
+        Element::scope(Scope::State(Box::new(Self(Rc::clone(&self.0)))))
+    }
+}
+
+impl<S: 'static> Named for Mounting<S> {
+    fn view_type(&self) -> TypeId {
+        self.0.view_type()
+    }
+
+    fn view(&self) -> &'static str {
+        self.0.view()
+    }
+
+    fn props_equal(&self, other: &dyn Any) -> bool {
+        self.0.props_equal(other)
+    }
+}
+
+impl<S: 'static> Compared for Mounting<S> {
+    fn as_any(&self) -> &dyn Any {
+        self.0.as_any()
+    }
+}
+
+impl<S: 'static> Stated for Mounting<S> {
+    fn state(&self) -> &'static str {
+        type_name::<S>()
+    }
+
+    fn into_any(self: Box<Self>) -> Box<dyn Any> {
+        let run: Box<dyn Run<S>> = self;
+        Box::new(run)
+    }
+}
+
+impl<S: 'static> Run<S> for Mounting<S> {
+    fn run<'a>(
+        &'a self,
+        state: &'a S,
+        staged: Stage<'a>,
+        pass: Pass<'a, Tracked<S>>,
+    ) -> (Result<Element, Error>, Option<Finding>) {
+        self.0.run(state, staged, pass)
+    }
 }
 
 /// A component's scope: `view` run with `props`, its output standing where

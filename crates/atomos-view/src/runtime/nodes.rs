@@ -2,7 +2,8 @@
 
 //! The names of the retained nodes and the handlers each holds: a table
 //! whose places are given again, in a new generation, once their nodes are
-//! removed.
+//! removed. What a round of a flush changes of it is kept to be undone
+//! where the round is refused.
 
 use crate::change::ViewNodeId;
 use crate::element::EventId;
@@ -20,11 +21,29 @@ struct Entry<S: 'static> {
     handlers: Vec<Bound<S>>,
 }
 
+/// One change of the table a round made, with what undoes it.
+enum Edit<S: 'static> {
+    /// A node was named at `index`: at a vacant place, or at a new one.
+    Made { index: usize, reused: bool },
+    /// The node at `index` was removed, holding `handlers`.
+    Freed {
+        index: usize,
+        handlers: Vec<Bound<S>>,
+    },
+    /// The node at `index` was given new handlers in place of `handlers`.
+    Held {
+        index: usize,
+        handlers: Vec<Bound<S>>,
+    },
+}
+
 /// The nodes the runtime has named, with their handlers.
 pub(crate) struct Nodes<S: 'static> {
     store: Identity,
     slots: Vec<Entry<S>>,
     vacant: Vec<usize>,
+    /// What the round under way changed; none outside a round.
+    journal: Option<Vec<Edit<S>>>,
 }
 
 impl<S: 'static> Nodes<S> {
@@ -34,18 +53,70 @@ impl<S: 'static> Nodes<S> {
             store,
             slots: Vec::new(),
             vacant: Vec::new(),
+            journal: None,
+        }
+    }
+
+    /// Begins a round whose changes are kept to be undone.
+    pub(crate) fn begin(&mut self) {
+        self.journal = Some(Vec::new());
+    }
+
+    /// Ends the round, its changes standing.
+    pub(crate) fn commit(&mut self) {
+        self.journal = None;
+    }
+
+    /// Ends the round, its changes undone, the last first.
+    pub(crate) fn roll_back(&mut self) {
+        for edit in self.journal.take().unwrap_or_default().into_iter().rev() {
+            match edit {
+                Edit::Made { index, reused } => {
+                    if reused {
+                        let slot = &mut self.slots[index];
+                        slot.generation = slot.generation.wrapping_sub(1);
+                        slot.live = false;
+                        slot.handlers = Vec::new();
+                        self.vacant.push(index);
+                    } else {
+                        self.slots.pop();
+                    }
+                }
+                Edit::Freed { index, handlers } => {
+                    self.vacant.pop();
+                    let slot = &mut self.slots[index];
+                    slot.live = true;
+                    slot.handlers = handlers;
+                }
+                Edit::Held { index, handlers } => self.slots[index].handlers = handlers,
+            }
+        }
+    }
+
+    /// Keeps `edit`, where a round is under way.
+    fn note(&mut self, edit: Edit<S>) {
+        if let Some(journal) = &mut self.journal {
+            journal.push(edit);
         }
     }
 
     /// Names a new node, holding `handlers`.
     pub(crate) fn make(&mut self, handlers: Vec<Bound<S>>) -> ViewNodeId {
         if let Some(index) = self.vacant.pop() {
+            self.note(Edit::Made {
+                index,
+                reused: true,
+            });
             let slot = &mut self.slots[index];
             slot.generation = slot.generation.wrapping_add(1);
             slot.live = true;
             slot.handlers = handlers;
             ViewNodeId::new(self.store.clone(), index, slot.generation)
         } else {
+            self.note(Edit::Made {
+                index: self.slots.len(),
+                reused: false,
+            });
             self.slots.push(Entry {
                 generation: 0,
                 live: true,
@@ -67,7 +138,9 @@ impl<S: 'static> Nodes<S> {
     /// Gives `node` the handlers its element holds now, in place of the
     /// ones before.
     pub(crate) fn hold(&mut self, node: &ViewNodeId, handlers: Vec<Bound<S>>) {
-        self.slots[node.index()].handlers = handlers;
+        let index = node.index();
+        let handlers = std::mem::replace(&mut self.slots[index].handlers, handlers);
+        self.note(Edit::Held { index, handlers });
     }
 
     /// The events `node`'s handlers answer, in order.
@@ -88,10 +161,12 @@ impl<S: 'static> Nodes<S> {
 
     /// Frees `node`'s place, dropping its handlers.
     pub(crate) fn free(&mut self, node: &ViewNodeId) {
-        let slot = &mut self.slots[node.index()];
+        let index = node.index();
+        let slot = &mut self.slots[index];
         slot.live = false;
-        slot.handlers = Vec::new();
-        self.vacant.push(node.index());
+        let handlers = std::mem::take(&mut slot.handlers);
+        self.vacant.push(index);
+        self.note(Edit::Freed { index, handlers });
     }
 
     /// How many nodes are named now.
@@ -164,5 +239,36 @@ mod tests {
         assert!(nodes.handler(&node, EventId::of::<Activate>()).is_some());
         assert!(nodes.handler(&foreign, EventId::of::<Activate>()).is_none());
         assert_eq!(nodes.events(&foreign).count(), 0);
+    }
+
+    /// Verifies: R4.3. Technique: state-transition. Oracle: the table
+    /// before the round.
+    #[test]
+    fn a_round_rolled_back_names_again_what_it_removed_and_forgets_what_it_named() {
+        let identity = Identity::new();
+        let mut nodes: Nodes<()> = Nodes::new(identity.clone());
+        let kept = nodes.make(activate(&identity));
+        let freed = nodes.make(Vec::new());
+        nodes.free(&freed);
+        nodes.begin();
+        let reused = nodes.make(activate(&identity));
+        let new = nodes.make(Vec::new());
+        nodes.hold(&kept, Vec::new());
+        nodes.free(&kept);
+        assert_eq!(nodes.live(), 2);
+        nodes.roll_back();
+        assert_eq!(nodes.live(), 1);
+        assert_eq!(nodes.events(&kept).count(), 1);
+        assert!(nodes.handler(&reused, EventId::of::<Activate>()).is_none());
+        assert_eq!(nodes.events(&new).count(), 0);
+        // Named again, the places are what they would have been.
+        assert_eq!(nodes.make(Vec::new()), reused);
+        assert_eq!(nodes.make(Vec::new()), new);
+        // A round committed stands.
+        nodes.begin();
+        nodes.free(&new);
+        nodes.commit();
+        nodes.roll_back();
+        assert_eq!(nodes.live(), 2);
     }
 }

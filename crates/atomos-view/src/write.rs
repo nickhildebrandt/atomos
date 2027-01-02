@@ -90,7 +90,7 @@ pub(crate) fn set_bound<T: 'static>(
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| Calculator { expression: String::new() });
-/// runtime.handle(|calculator| calculator.expression.push('7'))?;
+/// runtime.handle(|calculator| calculator.expression.push('7'));
 /// assert_eq!(runtime.state().expression, "7");
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
@@ -143,7 +143,7 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     /// let sum = runtime.handle(|numbers| {
     ///     let signal = **numbers;
     ///     numbers.read(signal).map(|numbers| numbers.iter().sum::<u32>())
-    /// })??;
+    /// })?;
     /// assert_eq!(sum, 6);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -165,7 +165,7 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     ///     let signal = **count;
     ///     *count.write(signal)? += 1;
     ///     Ok(())
-    /// })??;
+    /// })?;
     /// assert_eq!(*runtime.read(*runtime.state())?, 1);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -192,9 +192,9 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     ///     (Binding::new(value), Binding::locked_by(value, lock))
     /// });
     /// let (free, fixed) = *runtime.state();
-    /// assert!(runtime.handle(|state| state.set(free, true))?.is_ok());
+    /// assert!(runtime.handle(|state| state.set(free, true)).is_ok());
     /// assert_eq!(
-    ///     runtime.handle(|state| state.set(fixed, false))?,
+    ///     runtime.handle(|state| state.set(fixed, false)),
     ///     Err(Error::Locked { reason: "Set by the organisation".into() })
     /// );
     /// assert!(*runtime.read(free)?);
@@ -214,7 +214,7 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     /// runtime.handle(|tabs| {
     ///     let tab = tabs.add(String::from("notes.txt"));
     ///     tabs.push(tab);
-    /// })?;
+    /// });
     /// assert_eq!(runtime.read(runtime.state()[0])?, "notes.txt");
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -236,7 +236,7 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     ///     let made = state.collection([(Key::from("a"), 1)])?;
     ///     **state = Some(made);
     ///     Ok(())
-    /// })??;
+    /// })?;
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     pub fn collection<T: 'static>(
@@ -257,7 +257,7 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     ///
     /// let mut runtime = Runtime::new(|signals| signals.collection([(Key::from("a"), 1_u8)]));
     /// let numbers = runtime.state().clone()?;
-    /// runtime.handle(|state| state.items(numbers)?.push(Key::from("b"), 2))??;
+    /// runtime.handle(|state| state.items(numbers)?.push(Key::from("b"), 2))?;
     /// assert_eq!(runtime.order(numbers)?.len(), 2);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -286,7 +286,7 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     ///         sender.send(effect.state().clone()).unwrap_or_default();
     ///         Ok(())
     ///     });
-    /// })?;
+    /// });
     /// // Nothing runs before the flush.
     /// assert!(received.try_recv().is_err());
     /// runtime.flush()?;
@@ -359,7 +359,7 @@ impl<S: 'static> WriteContext<'_, S> {
 /// }) else {
 ///     panic!("the stepper is put in the window");
 /// };
-/// runtime.dispatch(&node, Activate, &())?;
+/// runtime.dispatch(&node, Activate, &());
 /// runtime.flush()?;
 /// assert_eq!(*runtime.read(*runtime.state())?, 1);
 /// # Ok::<(), atomos_view::Error>(())

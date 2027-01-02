@@ -101,7 +101,7 @@ impl<T> Store<T> {
 /// runtime.handle(|state| -> Result<(), atomos_view::Error> {
 ///     state.items(names)?.push(Key::from(3_u64), "hedy")?;
 ///     Ok(())
-/// })??;
+/// })?;
 /// assert_eq!(runtime.order(names)?, [Key::from(1_u64), Key::from(2_u64), Key::from(3_u64)]);
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
@@ -198,7 +198,7 @@ impl<'a, T: 'static> Items<'a, T> {
     /// runtime.handle(|state| -> Result<(), atomos_view::Error> {
     ///     state.items(numbers)?.insert(0, Key::from("a"), 1)?;
     ///     Ok(())
-    /// })??;
+    /// })?;
     /// assert_eq!(runtime.order(numbers)?, [Key::from("a"), Key::from("b")]);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -219,7 +219,7 @@ impl<'a, T: 'static> Items<'a, T> {
     ///
     /// let mut runtime = Runtime::new(|signals| signals.collection(Vec::<(Key, u8)>::new()));
     /// let numbers = runtime.state().clone()?;
-    /// runtime.handle(|state| state.items(numbers)?.push(Key::from("a"), 1))??;
+    /// runtime.handle(|state| state.items(numbers)?.push(Key::from("a"), 1))?;
     /// assert_eq!(*runtime.item(numbers, &Key::from("a"))?, 1);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -235,7 +235,7 @@ impl<'a, T: 'static> Items<'a, T> {
     ///
     /// let mut runtime = Runtime::new(|signals| signals.collection([(Key::from("a"), 1_u8)]));
     /// let numbers = runtime.state().clone()?;
-    /// let taken = runtime.handle(|state| Ok::<_, atomos_view::Error>(state.items(numbers)?.remove(&Key::from("a"))))??;
+    /// let taken = runtime.handle(|state| Ok::<_, atomos_view::Error>(state.items(numbers)?.remove(&Key::from("a"))))?;
     /// assert_eq!(taken, Some(1));
     /// assert!(runtime.order(numbers)?.is_empty());
     /// # Ok::<(), atomos_view::Error>(())
@@ -260,7 +260,7 @@ impl<'a, T: 'static> Items<'a, T> {
     ///         *number += 1;
     ///     }
     ///     Ok(())
-    /// })??;
+    /// })?;
     /// assert_eq!(*runtime.item(numbers, &Key::from("a"))?, 2);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -280,7 +280,7 @@ impl<'a, T: 'static> Items<'a, T> {
     ///     signals.collection([(Key::from("a"), 1_u8), (Key::from("b"), 2)])
     /// });
     /// let numbers = runtime.state().clone()?;
-    /// runtime.handle(|state| Ok::<_, atomos_view::Error>(state.items(numbers)?.move_to(&Key::from("b"), 0)))??;
+    /// runtime.handle(|state| Ok::<_, atomos_view::Error>(state.items(numbers)?.move_to(&Key::from("b"), 0)))?;
     /// assert_eq!(runtime.order(numbers)?, [Key::from("b"), Key::from("a")]);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```

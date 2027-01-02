@@ -9,7 +9,7 @@
 )]
 
 use atomos_layout::{
-    Baseline, Container, Content, Extent, Fixed, Height, Item, NodeId, Rectangle, Size, Tree,
+    Baseline, Container, Content, Error, Extent, Fixed, Height, Item, NodeId, Rectangle, Size, Tree,
 };
 
 /// A paragraph of words of fixed widths, one space between them, set in
@@ -121,16 +121,20 @@ pub(crate) fn elastic(
 }
 
 /// A container told the default item.
-pub(crate) fn container(tree: &mut Tree, container: Container, children: &[NodeId]) -> NodeId {
+pub(crate) fn container(
+    tree: &mut Tree,
+    container: Container,
+    children: &[NodeId],
+) -> Result<NodeId, Error> {
     tree.container(container, Item::default(), children)
 }
 
 /// The rectangle the last layout gave `node`, in its parent.
-pub(crate) fn rectangle(tree: &Tree, node: NodeId) -> Rectangle {
-    tree.placement(node).map_or_else(
+pub(crate) fn rectangle(tree: &Tree, node: NodeId) -> Result<Rectangle, Error> {
+    Ok(tree.placement(node)?.map_or_else(
         || panic!("{node:?} was not placed by the last layout"),
         |placement| placement.rectangle,
-    )
+    ))
 }
 
 /// A rectangle at `x`, `y`, `width` by `height`.

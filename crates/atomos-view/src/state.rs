@@ -16,8 +16,8 @@ use crate::element::{Element, Key};
 use crate::error::Error;
 use crate::handler::{Call, Closure, Handler, Making, Places, Slot};
 use crate::scope::{Output, of_state};
-use crate::signal::Source;
-use crate::view::{Finding, Last, Pass, Record, Stage, ViewContext, compare, place_at};
+use crate::signal::{Signals, Source};
+use crate::view::{Finding, Last, Pass, Record, Stage, ViewContext, compare};
 use crate::write::WriteContext;
 
 /// A value a scope selected from the state `S`, which the runtime computes
@@ -25,16 +25,16 @@ use crate::write::WriteContext;
 pub(crate) trait Selection<S: 'static> {
     /// Where the view selected it.
     fn at(&self) -> &'static Location<'static>;
-    /// Computes the value again from the state, keeps it, and says whether
-    /// it differs from the one kept before.
-    fn changed(&mut self, state: &S) -> bool;
+    /// Computes the value again from the state, keeping nothing, and says
+    /// whether it differs from the one kept: a scope whose value differs
+    /// runs again, and its run selects anew, so that a refused flush leaves
+    /// the value kept as it was and the next flush finds the change again.
+    fn changed(&self, state: &S) -> bool;
     /// Computes the value again, keeping nothing, and says what the debug
     /// check finds of it against the one kept.
     fn finding(&self, state: &S) -> Option<Finding>;
     /// The selection as [`Any`], to find it again on the next run.
     fn as_any(&self) -> &dyn Any;
-    /// The selection as [`Any`], to update it in place on the next run.
-    fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
 /// A value selected from the window's state.
@@ -49,11 +49,8 @@ impl<S: 'static, F: Fn(&S) -> V + 'static, V: PartialEq + 'static> Selection<S> 
         self.at
     }
 
-    fn changed(&mut self, state: &S) -> bool {
-        let value = (self.select)(state);
-        let changed = value != self.last;
-        self.last = value;
-        changed
+    fn changed(&self, state: &S) -> bool {
+        (self.select)(state) != self.last
     }
 
     fn finding(&self, state: &S) -> Option<Finding> {
@@ -61,10 +58,6 @@ impl<S: 'static, F: Fn(&S) -> V + 'static, V: PartialEq + 'static> Selection<S> 
     }
 
     fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
 }
@@ -104,11 +97,25 @@ impl<S: 'static> Tracked<S> {
         }
     }
 
+    /// What a run starts from, the record of the runs before it left as
+    /// it is: the values kept and the handlers' and effects' places, the
+    /// same places; the reads and selections, which a run makes anew, none.
+    /// A run refused leaves this record, and the places its copy changed
+    /// are put back by `signals`' journal.
+    pub(crate) fn fork(&self) -> Self {
+        Self {
+            record: self.record.fork(),
+            selections: Vec::new(),
+            handlers: self.handlers.clone(),
+            effects: self.effects.clone(),
+        }
+    }
+
     /// Takes down every handler the view made, over the state and over
-    /// the signals: its scope is removed.
-    pub(crate) fn retire(&self) {
-        self.handlers.retire();
-        self.record.handlers.retire();
+    /// the signals, in `signals`' journal: its scope is removed.
+    pub(crate) fn retire(&self, signals: &Signals) {
+        self.handlers.retire(signals);
+        self.record.handlers.retire(signals);
     }
 
     /// Each source read or selected from, once.
@@ -150,12 +157,12 @@ impl<'a, S: 'static> Pass<'a, Tracked<S>> {
 /// How a run of a view of the state treats what it selects of the state
 /// and the handlers and effects it makes.
 enum Mode<'a, S: 'static> {
-    /// Each selection, handler and effect is kept at its place in the order,
-    /// reusing the one the last run made there; a handler made for a row, at
-    /// the row's place.
+    /// Each selection is made anew, in the order the view makes them; each
+    /// handler and effect is kept at its place in the order, reusing the one
+    /// the last run made there; a handler made for a row, at the row's
+    /// place.
     Tracking {
         selections: &'a mut Vec<Box<dyn Selection<S>>>,
-        selected: usize,
         handlers: &'a mut Places<Call<S>>,
         making: Making,
         effects: &'a mut Vec<Rc<EffectSlot<S>>>,
@@ -199,11 +206,11 @@ enum Mode<'a, S: 'static> {
 /// assert_eq!(shown.reruns.len(), 1);
 ///
 /// // The name is not selected: changing it runs no view.
-/// runtime.handle(|counter| counter.name.push('!'))?;
+/// runtime.handle(|counter| counter.name.push('!'));
 /// assert!(runtime.flush()?.reruns.is_empty());
 ///
 /// // The count is: changing it runs the view again.
-/// runtime.handle(|counter| counter.count += 1)?;
+/// runtime.handle(|counter| counter.count += 1);
 /// assert_eq!(runtime.flush()?.reruns.len(), 1);
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
@@ -263,9 +270,9 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
                     handlers,
                     effects,
                 } = tracked;
+                selections.clear();
                 let mode = Mode::Tracking {
                     selections,
-                    selected: 0,
                     handlers,
                     making: Making::default(),
                     effects,
@@ -296,17 +303,16 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
     /// first value selected that is not the one the run before selected,
     /// if one is not.
     pub(crate) fn conclude(self) -> Option<Finding> {
+        let signals = self.view.stage().signals;
         if let Mode::Tracking {
-            selections,
-            selected,
             handlers,
             making,
             effects,
             declared,
+            ..
         } = self.mode
         {
-            selections.truncate(selected);
-            handlers.conclude(&making);
+            handlers.conclude(&making, signals);
             effects.truncate(declared);
         }
         self.view.conclude()
@@ -331,7 +337,7 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
     /// let mut runtime = Runtime::new(|_| (1_u64, 2_u64));
     /// runtime.mount((), whole)?;
     /// // The part the view does not show changes, and still it runs again.
-    /// runtime.handle(|pair| pair.1 += 1)?;
+    /// runtime.handle(|pair| pair.1 += 1);
     /// assert!(matches!(runtime.flush()?.reruns[0].cause, Cause::Read { .. }));
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -372,9 +378,9 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
     /// let mut runtime = Runtime::new(|_| Download { received: 0, total: 1000 });
     /// runtime.mount((), percent)?;
     /// // Five bytes more change no percent: the view does not run.
-    /// runtime.handle(|download| download.received += 5)?;
+    /// runtime.handle(|download| download.received += 5);
     /// assert_eq!(runtime.flush()?.counts.ran, 0);
-    /// runtime.handle(|download| download.received += 5)?;
+    /// runtime.handle(|download| download.received += 5);
     /// assert_eq!(runtime.flush()?.counts.ran, 1);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -392,17 +398,7 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
             at,
         };
         match &mut self.mode {
-            Mode::Tracking {
-                selections,
-                selected,
-                ..
-            } => place_at(
-                selections,
-                selected,
-                |held| held.as_any_mut().downcast_mut(),
-                make,
-                |made| Box::new(made),
-            ),
+            Mode::Tracking { selections, .. } => selections.push(Box::new(make())),
             Mode::Checking {
                 selections,
                 selected,
@@ -469,12 +465,12 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
     /// }) else {
     ///     panic!("the adder's button is put in the stepper's");
     /// };
-    /// runtime.handle(|stepper| stepper.step = 10)?;
+    /// runtime.handle(|stepper| stepper.step = 10);
     /// // The stepper runs; the adder, given the same handler, is skipped.
     /// let flushed = runtime.flush()?;
     /// assert_eq!((flushed.counts.ran, flushed.counts.skipped), (1, 1));
     /// // Its button runs the newest closure: it adds ten.
-    /// runtime.dispatch(&node, Activate, &())?;
+    /// runtime.dispatch(&node, Activate, &());
     /// assert_eq!(runtime.state().total, 10);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -490,16 +486,18 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
     /// `closure` is it boxed, so that this is compiled once for each
     /// payload, not again for each closure.
     fn boxed<Q: 'static>(&mut self, function: TypeId, closure: Closure<S, Q>) -> Handler<Q> {
-        let brand = self.view.stage().signals.identity();
+        let signals = self.view.stage().signals;
+        let brand = signals.identity();
         let made = |closure| Slot::new(brand.clone(), function, closure);
         Handler::new(match &mut self.mode {
             Mode::Tracking {
                 handlers, making, ..
             } => handlers.in_order(
                 making,
+                signals,
                 function,
                 closure,
-                |slot, closure| slot.renew(closure),
+                |slot, closure| slot.renew(closure, signals),
                 made,
             ),
             Mode::Checking {
@@ -551,9 +549,9 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
     ///     panic!("the first row is put in the inbox");
     /// };
     /// // A row comes in before it: the first row's node still opens it.
-    /// runtime.handle(|inbox| inbox.rows.insert(0, 3))?;
+    /// runtime.handle(|inbox| inbox.rows.insert(0, 3));
     /// runtime.flush()?;
-    /// runtime.dispatch(&first, Activate, &())?;
+    /// runtime.dispatch(&first, Activate, &());
     /// assert_eq!(runtime.state().opened, [1]);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -572,7 +570,8 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
         function: TypeId,
         closure: Closure<S, Q>,
     ) -> Handler<Q> {
-        let brand = self.view.stage().signals.identity();
+        let signals = self.view.stage().signals;
+        let brand = signals.identity();
         let made = |closure| Slot::new(brand.clone(), function, closure);
         Handler::new(match &mut self.mode {
             Mode::Tracking {
@@ -581,7 +580,7 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
                 making,
                 (key, function),
                 closure,
-                |slot, closure| slot.renew(closure),
+                |slot, closure| slot.renew(closure, signals),
                 made,
             ),
             Mode::Checking {
@@ -630,7 +629,7 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
     ///     let name = named.name;
     ///     named.write(name)?.push_str(" lovelace");
     ///     Ok(())
-    /// })??;
+    /// })?;
     /// assert_eq!(runtime.flush()?.counts.effects, 1);
     /// assert_eq!(*runtime.read(runtime.state().length)?, 12);
     /// # Ok::<(), atomos_view::Error>(())
@@ -645,12 +644,13 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
 
     /// [`Self::effect`] past the closure's type, as [`Self::boxed`].
     fn kept_effect(&mut self, at: &'static Location<'static>, function: TypeId, closure: Kept<S>) {
+        let signals = self.view.stage().signals;
         match &mut self.mode {
             Mode::Tracking {
                 effects, declared, ..
             } => {
                 match effects.get(*declared) {
-                    Some(slot) if slot.holds(function) => slot.renew(closure),
+                    Some(slot) if slot.holds(function) => slot.renew(closure, signals),
                     _ => {
                         effects.truncate(*declared);
                         effects.push(Rc::new(EffectSlot::new(at, function, closure)));
@@ -697,7 +697,7 @@ impl<'a, S: 'static, P: 'static> StateContext<'a, S, P> {
     /// let mut runtime = Runtime::new(|_| Tally { count: 0, heading: String::from("count") });
     /// runtime.mount((), tally)?;
     /// // The count alone runs again.
-    /// runtime.handle(|tally| tally.count += 1)?;
+    /// runtime.handle(|tally| tally.count += 1);
     /// let flushed = runtime.flush()?;
     /// assert!(flushed.reruns.len() == 1 && flushed.reruns[0].view.ends_with("::count"));
     /// # Ok::<(), atomos_view::Error>(())
@@ -979,7 +979,9 @@ mod tests {
             tracked.selections[1].finding(&2),
             Some(Finding::Written(tracked.selections[1].at()))
         );
-        assert!(tracked.selections[0].changed(&2) && !tracked.selections[0].changed(&2));
+        // Nothing is kept: the change is found again.
+        assert!(tracked.selections[0].changed(&2) && tracked.selections[0].changed(&2));
+        assert!(!tracked.selections[0].changed(&1));
     }
 
     /// The effects of one view, declared alike on every run.

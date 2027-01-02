@@ -71,9 +71,7 @@ fn shown(rows: &[u32]) -> (Runtime<Table>, Mirror) {
 #[test]
 fn a_child_scope_with_equal_props_is_skipped_with_its_whole_subtree() {
     let (mut runtime, mut mirror) = shown(&[1, 2, 3, 4]);
-    runtime
-        .handle(|table| table.selected = Some(3))
-        .expect("nothing is refused");
+    runtime.handle(|table| table.selected = Some(3));
     let flushed = runtime.flush().expect("nothing is refused");
     mirror.apply(&flushed.changes);
     assert_eq!((flushed.counts.ran, flushed.counts.skipped), (2, 3));
@@ -88,9 +86,7 @@ fn a_child_scope_with_equal_props_is_skipped_with_its_whole_subtree() {
 fn a_scope_whose_output_changes_kind_puts_its_new_node_where_the_old_one_was() {
     let (mut runtime, mut mirror) = shown(&[1, 2]);
     let before = mirror.children(&mirror.root().expect("a root is shown"));
-    runtime
-        .handle(|table| table.buttons = true)
-        .expect("nothing is refused");
+    runtime.handle(|table| table.buttons = true);
     let flushed = runtime.flush().expect("nothing is refused");
     mirror.apply(&flushed.changes);
     let root = mirror.root().expect("a root is shown");
@@ -156,9 +152,7 @@ fn a_scope_whose_output_is_another_scope_shows_that_scope_s_node_wherever_it_goe
     mirror.apply(&shown.changes);
     let column = mirror.root().expect("a root is shown");
     // The inner scope's output changes kind: the column holds its new node.
-    runtime
-        .handle(|nested| nested.text.clear())
-        .expect("nothing is refused");
+    runtime.handle(|nested| nested.text.clear());
     mirror.apply(&runtime.flush().expect("nothing is refused").changes);
     assert_eq!(
         mirror.picture_of(&column).children,
@@ -166,20 +160,14 @@ fn a_scope_whose_output_is_another_scope_shows_that_scope_s_node_wherever_it_goe
     );
     // And back to a label: each new node of the inner scope is the column's
     // child, the outer scope's node with it.
-    runtime
-        .handle(|nested| nested.text.push('2'))
-        .expect("nothing is refused");
+    runtime.handle(|nested| nested.text.push('2'));
     mirror.apply(&runtime.flush().expect("nothing is refused").changes);
     let label = picture("label", &[("text", "2".to_owned().into())], Vec::new());
     assert_eq!(mirror.picture_of(&column).children, [label]);
     // The outer scope gives up the inner: the inner scope runs no more.
-    runtime
-        .handle(|nested| nested.inner = false)
-        .expect("nothing is refused");
+    runtime.handle(|nested| nested.inner = false);
     mirror.apply(&runtime.flush().expect("nothing is refused").changes);
-    runtime
-        .handle(|nested| nested.text.push('3'))
-        .expect("nothing is refused");
+    runtime.handle(|nested| nested.text.push('3'));
     let flushed = runtime.flush().expect("nothing is refused");
     assert!(flushed.reruns.is_empty() && flushed.changes.is_empty());
     assert_eq!(
@@ -204,9 +192,7 @@ fn the_root_scope_whose_output_changes_kind_gives_the_tree_a_new_root() {
             .changes,
     );
     let first = mirror.root();
-    runtime
-        .handle(|nested| nested.text.clear())
-        .expect("nothing is refused");
+    runtime.handle(|nested| nested.text.clear());
     let flushed = runtime.flush().expect("nothing is refused");
     mirror.apply(&flushed.changes);
     assert!(matches!(
@@ -225,13 +211,9 @@ fn the_root_scope_whose_output_changes_kind_gives_the_tree_a_new_root() {
 #[test]
 fn a_row_taken_out_of_the_list_is_run_no_more_and_its_nodes_go() {
     let (mut runtime, mut mirror) = shown(&[1, 2, 3]);
-    runtime
-        .handle(|table| table.rows.retain(|row| *row != 2))
-        .expect("nothing is refused");
+    runtime.handle(|table| table.rows.retain(|row| *row != 2));
     mirror.apply(&runtime.flush().expect("nothing is refused").changes);
-    runtime
-        .handle(|table| table.buttons = true)
-        .expect("nothing is refused");
+    runtime.handle(|table| table.buttons = true);
     let flushed = runtime.flush().expect("nothing is refused");
     mirror.apply(&flushed.changes);
     assert_eq!(flushed.counts.ran, 2);

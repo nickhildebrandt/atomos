@@ -201,7 +201,8 @@ pub(crate) fn arrange(
                 let laid = child.place(tree, slot, None, context);
                 if first.is_none() {
                     let top = tree
-                        .placement(node)
+                        .slot(node)
+                        .placement
                         .map_or(0, |placement| placement.rectangle.y);
                     first = Some(laid.baseline.map(|baseline| top.saturating_add(baseline)));
                 }

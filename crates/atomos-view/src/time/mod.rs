@@ -139,8 +139,9 @@ pub use schedule::{Cancelled, Period, Task, Timer, Work};
 /// What a window's loop fails with.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The window's runtime refused a flush (a fault of the program, which
-    /// it keeps).
+    /// The window's runtime refused a flush (a fault of the program): the
+    /// refused round changed nothing, and the loop flushes again once a
+    /// handler ran.
     #[error("the window's runtime refused")]
     Runtime(#[from] crate::Error),
     /// The loop failed, or ended.
@@ -534,19 +535,15 @@ impl<S: 'static> MainLoop<S> {
     ///
     /// # Errors
     ///
-    /// The runtime's refusal, or what taking a timer in failed with;
-    /// a worker its work needed that could not be started
-    /// ([`Error::Thread`]), said first; or a wait under a second it asked
-    /// ([`Error::Hurried`]).
+    /// What taking a timer in failed with; a worker its work needed that
+    /// could not be started ([`Error::Thread`]), said first; or a wait
+    /// under a second it asked ([`Error::Hurried`]).
     pub fn handle<R>(
         &mut self,
         handler: impl FnOnce(&mut WriteContext<'_, S>) -> R,
     ) -> Result<R, Error> {
-        let answer = self
-            .runtime
-            .handle(handler)
-            .map_err(Error::from)
-            .and_then(|answer| self.take_in().map(|()| answer));
+        let answer = self.runtime.handle(handler);
+        let answer = self.take_in().map(|()| answer);
         self.said(answer)
     }
 
@@ -735,7 +732,7 @@ impl<S: 'static> MainLoop<S> {
                 break;
             };
             self.mark(Handler::Task);
-            self.runtime.handle(update)?;
+            self.runtime.handle(update);
             turned.handlers += 1;
             self.take_in()?;
         }
@@ -784,7 +781,7 @@ impl<S: 'static> MainLoop<S> {
         {
             life.left();
         }
-        self.runtime.handle(|context| (declared.fired)(context))?;
+        self.runtime.handle(|context| (declared.fired)(context));
         self.take_in()?;
         if !declared.once && declared.life.strong_count() > 0 {
             self.core.timers.borrow_mut().insert(number, declared);
@@ -811,7 +808,7 @@ impl<S: 'static> MainLoop<S> {
                 running.set(false);
                 // Awaited still, its handle lives: the work left the loop.
                 life.upgrade().into_iter().for_each(|life| life.left());
-                self.runtime.handle(done)?;
+                self.runtime.handle(done);
                 self.take_in()?;
                 Ok(true)
             }
@@ -1034,9 +1031,10 @@ mod tests {
             matches!(failed, Err(Error::Runtime(crate::Error::Unequal { .. }))),
             "{failed:?}"
         );
-        main_loop
-            .inbox()
-            .input(Handler::Key, |runtime| runtime.handle(|_| ()));
+        main_loop.inbox().input(Handler::Key, |runtime| {
+            runtime.handle(|_| ());
+            Ok(())
+        });
         let typed = main_loop.turn(Some(Duration::ZERO)).expect("its own turn");
         assert_eq!(typed.handlers, 1);
         // Both turns are counted, the failed one too.
@@ -1124,8 +1122,10 @@ mod tests {
     /// Verifies: R22.5, R4.3. Technique: fault-injection. Oracle: specification.
     ///
     /// A refusal kept goes with a call of the program's that fails on its
-    /// own -- a mount the runtime refuses, a handler of a refused runtime
-    /// --: it says its own error, and nothing is left for a later call.
+    /// own -- a mount the runtime refuses --: it says its own error, and
+    /// nothing is left for a later call. The refused runtime stays in use:
+    /// the loop does not flush it again until a handler ran, and a handler
+    /// runs and says what its own call kept.
     #[test]
     fn a_refusal_kept_goes_with_a_call_that_fails() {
         let mut main_loop =
@@ -1140,25 +1140,23 @@ mod tests {
             "{mounted:?}"
         );
         assert_eq!(main_loop.core.hurried.get(), None);
-        // Refused, the runtime stays so: a handler's call fails with it.
+        assert!(!main_loop.runtime.is_pending());
         main_loop.core.hurry(SECOND / 4);
-        let handled = main_loop.handle(|_| ());
+        let handled = main_loop.handle(|_| 7_u8);
         assert!(
-            matches!(
-                handled,
-                Err(Error::Runtime(crate::Error::Duplicated { .. }))
-            ),
+            matches!(handled, Err(Error::Hurried { after }) if after == SECOND / 4),
             "{handled:?}"
         );
         assert_eq!(main_loop.core.hurried.get(), None);
+        assert_eq!(main_loop.handle(|_| 7_u8).ok(), Some(7));
     }
 
     /// Verifies: R12.1, R4.3. Technique: fault-injection. Oracle: specification.
     ///
     /// A worker that could not be started, kept, is said before the
-    /// call's own error -- a mount the runtime refuses, a handler of a
-    /// refused runtime --, as the calls' errors promise, and is gone with
-    /// it.
+    /// call's own error -- a mount the runtime refuses --, as the calls'
+    /// errors promise, and is gone with it; a handler of the runtime
+    /// refused before says it too.
     #[test]
     fn a_worker_kept_is_said_before_a_call_s_own_error() {
         let mut main_loop =
@@ -1170,7 +1168,7 @@ mod tests {
             "{mounted:?}"
         );
         assert!(main_loop.core.refused.borrow().is_none());
-        // Refused, the runtime stays so: the kept worker still goes first.
+        // The runtime in use, a handler runs, and its call says the worker.
         *main_loop.core.refused.borrow_mut() = Some(io::Error::other("no thread left"));
         let handled = main_loop.handle(|_| ());
         assert!(

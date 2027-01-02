@@ -101,7 +101,7 @@ impl Stamp {
 ///     let listing = files.listing;
 ///     files.write(listing)?.push(String::from("notes.txt"));
 ///     Ok(())
-/// })??;
+/// })?;
 /// assert_eq!(runtime.read(runtime.state().listing)?.len(), 1);
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
@@ -213,7 +213,7 @@ pub(crate) enum Source {
 ///     let signal = **count;
 ///     *count.write(signal)? += 1;
 ///     Ok(())
-/// })??;
+/// })?;
 /// let Cause::Selected { origin, .. } = runtime.flush()?.reruns[0].cause else {
 ///     panic!("the view ran for the value it selected");
 /// };
@@ -346,12 +346,73 @@ pub struct Signals {
     restorable: RefCell<Restorable>,
     /// How many restorable values were ever saved.
     saved: u64,
+    /// What the round of a flush under way changed, to be undone where the
+    /// round is refused; none outside a round.
+    journal: RefCell<Option<Vec<Edit>>>,
+}
+
+/// One change of the signals a round of a flush made, with what undoes it.
+enum Edit {
+    /// A signal was made at `index`: at a vacant place, or at the next new
+    /// one; of a restorable value taken from `restored`, where it was.
+    Made {
+        index: u32,
+        reused: bool,
+        restored: Option<(RestorablePlace, u64)>,
+    },
+    /// The signal at `index`, of `owner` and of `type_path`, was freed in
+    /// `generation`: its place made vacant where its generations are not
+    /// spent, its value kept here, or saved restorable as `saved` says.
+    Freed {
+        index: u32,
+        generation: u32,
+        vacated: bool,
+        type_path: &'static str,
+        owner: Owner,
+        value: Option<Box<dyn Any>>,
+        saved: Option<Saved>,
+    },
+    /// A restorable value of another type than asked was taken from
+    /// `place` and dropped.
+    Taken {
+        place: RestorablePlace,
+        value: Stored,
+    },
+    /// A place a view shares with the runtime's nodes and effects -- a
+    /// handler's or a kept effect's closure, whether a handler stands, the
+    /// entry of a kept effect -- was changed; the closure puts it back.
+    Shared(Box<dyn FnOnce()>),
+}
+
+/// Where a restorable value is kept: its scope's path and its word.
+pub(crate) type RestorablePlace = (ScopePath, &'static str);
+
+/// A value saved restorable at `place`, in place of `replaced`; past the
+/// bound `evicted` was dropped.
+struct Saved {
+    place: RestorablePlace,
+    replaced: Option<Stored>,
+    evicted: Option<(RestorablePlace, Stored)>,
+}
+
+impl Saved {
+    /// Takes the saved value out of `restorable` again, and puts back what
+    /// it replaced and dropped.
+    fn undo(self, restorable: &mut Restorable) -> Option<Box<dyn Any>> {
+        let (_, value) = restorable.remove(&self.place)?;
+        restorable.extend(self.replaced.map(|replaced| (self.place, replaced)));
+        restorable.extend(self.evicted);
+        Some(value)
+    }
 }
 
 /// The restorable values of removed scopes, by the scope's path and the
 /// word each was declared under, each with the count of values saved
 /// before it.
-type Restorable = BTreeMap<(ScopePath, &'static str), (u64, Box<dyn Any>)>;
+type Restorable = BTreeMap<RestorablePlace, Stored>;
+
+/// A restorable value, with the count of values saved before it.
+type Stored = (u64, Box<dyn Any>);
 
 /// How many restorable values of removed scopes a runtime keeps at most.
 pub(crate) const RESTORABLE: usize = 1024;
@@ -370,6 +431,100 @@ impl Signals {
             live: Cell::new(0),
             restorable: RefCell::new(BTreeMap::new()),
             saved: 0,
+            journal: RefCell::new(None),
+        }
+    }
+
+    /// Begins a round whose changes of the signals are kept to be undone:
+    /// what views keep, restore and free, and what removed scopes free and
+    /// save.
+    pub(crate) fn begin(&self) {
+        *self.journal.borrow_mut() = Some(Vec::new());
+    }
+
+    /// Ends the round, its changes standing.
+    pub(crate) fn commit(&self) {
+        self.journal.borrow_mut().take();
+    }
+
+    /// Ends the round, its changes undone, the last first: the signals are
+    /// as they were when it began.
+    pub(crate) fn roll_back(&mut self) {
+        let steps = self.journal.get_mut().take().unwrap_or_default();
+        for step in steps.into_iter().rev() {
+            self.undo(step);
+        }
+    }
+
+    /// Keeps `undo`, which puts back a place a view shares with the
+    /// runtime's nodes and effects, to be run where the round under way is
+    /// refused; outside a round the change stands and `undo` is dropped.
+    pub(crate) fn on_roll_back(&self, undo: impl FnOnce() + 'static) {
+        self.note(Edit::Shared(Box::new(undo)));
+    }
+
+    /// Keeps `step`, where a round is under way.
+    fn note(&self, step: Edit) {
+        if let Some(steps) = self.journal.borrow_mut().as_mut() {
+            steps.push(step);
+        }
+    }
+
+    /// Undoes `step`, the last change not yet undone.
+    fn undo(&mut self, step: Edit) {
+        match step {
+            Edit::Made {
+                index,
+                reused,
+                restored,
+            } => {
+                let held = self.place_mut(index).and_then(|place| place.held.take());
+                if reused {
+                    self.vacant.get_mut().push(index);
+                } else {
+                    self.made.set(index);
+                }
+                self.live.set(self.live.get() - 1);
+                if let (Some((place, saved)), Some(held)) = (restored, held) {
+                    self.restorable.get_mut().insert(place, (saved, held.value));
+                }
+            }
+            Edit::Freed {
+                index,
+                generation,
+                vacated,
+                type_path,
+                owner,
+                value,
+                saved,
+            } => {
+                let value = match saved {
+                    Some(saved) => {
+                        self.saved -= 1;
+                        saved.undo(self.restorable.get_mut())
+                    }
+                    None => value,
+                };
+                if vacated {
+                    self.vacant.get_mut().pop();
+                }
+                let place = self.reach(index);
+                place.generation.set(generation);
+                // The place is empty, its value taken when it was freed and
+                // given back from the journal or the restorable values.
+                let _ = value.map(|value| {
+                    place.held.set(Held {
+                        value,
+                        type_path,
+                        owner,
+                    })
+                });
+                self.live.set(self.live.get() + 1);
+            }
+            Edit::Taken { place, value } => {
+                self.restorable.get_mut().insert(place, value);
+            }
+            Edit::Shared(undo) => undo(),
         }
     }
 
@@ -418,10 +573,55 @@ impl Signals {
     /// new one: made through a shared reference, so that a view keeps one
     /// while it reads the others.
     pub(crate) fn make<T: 'static>(&self, value: T, owner: Owner) -> Signal<T> {
-        let index = self.vacant.borrow_mut().pop().unwrap_or_else(|| {
+        self.made_from(value, owner, None)
+    }
+
+    /// A signal owned by `owner` holding the restorable value kept under
+    /// `word` for the scope at `path`, taken out, where there is one of
+    /// `T`; else `initial`'s value, and one of another type dropped.
+    pub(crate) fn make_restored<T: 'static>(
+        &self,
+        path: &ScopePath,
+        word: &'static str,
+        initial: impl FnOnce() -> T,
+        owner: Owner,
+    ) -> Signal<T> {
+        let place = (path.clone(), word);
+        let taken = self.restorable.borrow_mut().remove(&place);
+        let Some((saved, value)) = taken else {
+            return self.make(initial(), owner);
+        };
+        match value.downcast::<T>() {
+            Ok(value) => self.made_from(*value, owner, Some((place, saved))),
+            Err(value) => {
+                self.note(Edit::Taken {
+                    place,
+                    value: (saved, value),
+                });
+                self.make(initial(), owner)
+            }
+        }
+    }
+
+    /// A signal holding `value`, owned by `owner`, at a vacant place or a
+    /// new one; taken from the restorable values at `restored`, where it
+    /// was.
+    fn made_from<T: 'static>(
+        &self,
+        value: T,
+        owner: Owner,
+        restored: Option<(RestorablePlace, u64)>,
+    ) -> Signal<T> {
+        let reused = self.vacant.borrow_mut().pop();
+        let index = reused.unwrap_or_else(|| {
             let index = self.made.get();
             self.made.set(index + 1);
             index
+        });
+        self.note(Edit::Made {
+            index,
+            reused: reused.is_some(),
+            restored,
         });
         let place = self.reach(index);
         // A vacant place is empty: its value was taken when it was freed.
@@ -503,9 +703,20 @@ impl Signals {
     }
 
     /// Frees the signal at `index`, which its owner `owner` kept, and gives
-    /// its value and the generation it had; nothing where it is no longer
-    /// that owner's.
-    pub(crate) fn free(&mut self, index: u32, owner: Owner) -> Option<(Box<dyn Any>, u32)> {
+    /// the generation it had; nothing where it is no longer that owner's.
+    /// Its value is dropped, or, where `restorable` names the scope's path
+    /// and the word the value was declared restorable under, kept there
+    /// until a scope shown at that path keeps it again.
+    ///
+    /// At most [`RESTORABLE`] are kept: past it, the one kept longest is
+    /// dropped, so that rows removed for good and never shown again hold
+    /// no memory past the bound.
+    pub(crate) fn free(
+        &mut self,
+        index: u32,
+        owner: Owner,
+        restorable: Option<RestorablePlace>,
+    ) -> Option<u32> {
         let place = self.place_mut(index)?;
         if place.held.get().map(|held| held.owner) != Some(owner) {
             return None;
@@ -514,40 +725,56 @@ impl Signals {
         let generation = place.generation.get();
         // A place whose generations are spent is given no more, so that no
         // handle of an earlier generation names a later signal.
-        if let Some(next) = generation.checked_add(1) {
+        let next = generation.checked_add(1);
+        if let Some(next) = next {
             place.generation.set(next);
             self.vacant.get_mut().push(index);
         }
         self.live.set(self.live.get() - 1);
-        Some((held.value, generation))
+        let Held {
+            value,
+            type_path,
+            owner,
+        } = held;
+        let (value, saved) = match restorable {
+            Some(place) => (None, Some(self.save(place, value))),
+            None => (Some(value), None),
+        };
+        // Outside a round the value is dropped here; in one, the journal
+        // keeps it until the round ends.
+        self.note(Edit::Freed {
+            index,
+            generation,
+            vacated: next.is_some(),
+            type_path,
+            owner,
+            value,
+            saved,
+        });
+        Some(generation)
     }
 
-    /// Keeps `value`, a restorable value of the scope at `path`, under
-    /// `word`, until a scope shown there keeps it again.
-    ///
-    /// At most [`RESTORABLE`] are kept: past it, the one kept longest is
-    /// dropped, so that rows removed for good and never shown again hold
-    /// no memory past the bound.
-    pub(crate) fn save(&mut self, path: ScopePath, word: &'static str, value: Box<dyn Any>) {
+    /// Keeps `value` restorable at `place`, the one kept longest dropped
+    /// past the bound, and says what it replaced and dropped.
+    fn save(&mut self, place: RestorablePlace, value: Box<dyn Any>) -> Saved {
         let saved = self.saved;
         self.saved += 1;
         let restorable = self.restorable.get_mut();
-        restorable.insert((path, word), (saved, value));
-        if restorable.len() > RESTORABLE
-            && let Some(oldest) = restorable
+        let replaced = restorable.insert(place.clone(), (saved, value));
+        let evicted = if restorable.len() > RESTORABLE {
+            restorable
                 .iter()
                 .min_by_key(|(_, (saved, _))| *saved)
-                .map(|(place, _)| place.clone())
-        {
-            restorable.remove(&oldest);
+                .map(|(oldest, _)| oldest.clone())
+                .and_then(|oldest| restorable.remove_entry(&oldest))
+        } else {
+            None
+        };
+        Saved {
+            place,
+            replaced,
+            evicted,
         }
-    }
-
-    /// The restorable value kept under `word` for the scope at `path`,
-    /// taken out, where there is one of `T`.
-    pub(crate) fn restore<T: 'static>(&self, path: &ScopePath, word: &'static str) -> Option<T> {
-        let (_, value) = self.restorable.borrow_mut().remove(&(path.clone(), word))?;
-        value.downcast::<T>().ok().map(|value| *value)
     }
 
     /// How many signals live.
@@ -593,7 +820,9 @@ impl fmt::Debug for Signals {
 mod tests {
     use std::marker::PhantomData;
 
-    use super::{FIRST, Identity, Origin, Owner, RESTORABLE, Signal, Signals, Source};
+    use super::{
+        FIRST, Identity, Origin, Owner, RESTORABLE, RestorablePlace, Signal, Signals, Source,
+    };
     use crate::element::Key;
     use crate::error::Error;
     use crate::scope::{ScopePath, Step};
@@ -646,16 +875,9 @@ mod tests {
         let mut signals = Signals::new();
         let kept = signals.make(1_u8, Owner::Scope(4));
         // Its owner alone frees it.
-        assert!(signals.free(0, Owner::Runtime).is_none());
-        assert!(signals.free(0, Owner::Scope(5)).is_none());
-        let value = signals.free(0, Owner::Scope(4));
-        assert_eq!(
-            value.and_then(|(value, generation)| value
-                .downcast::<u8>()
-                .ok()
-                .map(|value| (*value, generation))),
-            Some((1, 0))
-        );
+        assert!(signals.free(0, Owner::Runtime, None).is_none());
+        assert!(signals.free(0, Owner::Scope(5), None).is_none());
+        assert_eq!(signals.free(0, Owner::Scope(4), None), Some(0));
         assert_eq!(
             (kept.source(), kept.item_source(3)),
             (
@@ -670,7 +892,7 @@ mod tests {
                 }
             )
         );
-        assert!(signals.free(0, Owner::Scope(4)).is_none());
+        assert!(signals.free(0, Owner::Scope(4), None).is_none());
         let freed = Error::Freed {
             index: 0,
             generation: 0,
@@ -691,7 +913,7 @@ mod tests {
         assert!(signals.get(kept).is_err());
         assert_eq!(signals.get(again), Ok(&2));
         assert_eq!(signals.live(), 1);
-        assert!(signals.free(99, Owner::Runtime).is_none());
+        assert!(signals.free(99, Owner::Runtime, None).is_none());
         // A place in its last generation is given no more once freed.
         let last = signals.make(3_u8, Owner::Runtime);
         signals
@@ -699,7 +921,7 @@ mod tests {
             .expect("the place is made")
             .generation
             .set(u32::MAX);
-        assert!(signals.free(last.index, Owner::Runtime).is_some());
+        assert!(signals.free(last.index, Owner::Runtime, None).is_some());
         assert_ne!(signals.make(4_u8, Owner::Runtime).index, last.index);
         // A handle of another type at a live place and generation -- none
         // the runtime gives -- reads nothing.
@@ -745,25 +967,154 @@ mod tests {
     fn a_restorable_value_is_given_back_once_to_its_path_and_word_and_of_its_type() {
         let mut signals = Signals::new();
         let path = ScopePath::root();
-        signals.save(path.clone(), "depth", Box::new(3_u64));
-        signals.save(path.clone(), "open", Box::new(true));
-        assert_eq!(signals.restore::<u64>(&path, "other"), None);
-        assert_eq!(signals.restore::<u64>(&path, "depth"), Some(3));
-        assert_eq!(signals.restore::<u64>(&path, "depth"), None);
+        kept(&mut signals, &path, "depth", 3_u64);
+        kept(&mut signals, &path, "open", true);
+        assert_eq!(restored(&signals, &path, "other"), Ok(u64::MAX));
+        assert_eq!(restored(&signals, &path, "depth"), Ok(3));
+        assert_eq!(restored(&signals, &path, "depth"), Ok(u64::MAX));
         // Of another type: taken out, and not given.
-        assert_eq!(signals.restore::<u64>(&path, "open"), None);
-        assert_eq!(signals.restore::<bool>(&path, "open"), None);
+        assert_eq!(restored(&signals, &path, "open"), Ok(u64::MAX));
+        assert!(signals.restorable.borrow().is_empty());
         // Past the bound, the one kept longest goes.
-        let row = |key: usize| path.child(Step::Key(Key::from(format!("{key}"))));
         for key in 0..=RESTORABLE {
-            signals.save(row(key), "open", Box::new(key));
+            kept(&mut signals, &row(key), "open", key as u64);
         }
-        assert_eq!(signals.restore::<usize>(&row(0), "open"), None);
-        assert_eq!(signals.restore::<usize>(&row(1), "open"), Some(1));
+        assert_eq!(restored(&signals, &row(0), "open"), Ok(u64::MAX));
+        assert_eq!(restored(&signals, &row(1), "open"), Ok(1));
         assert_eq!(
-            signals.restore::<usize>(&row(RESTORABLE), "open"),
-            Some(RESTORABLE)
+            restored(&signals, &row(RESTORABLE), "open"),
+            Ok(RESTORABLE as u64)
         );
+    }
+
+    /// The place of the row of `key` below the root.
+    fn row(key: usize) -> ScopePath {
+        ScopePath::root().child(Step::Key(Key::from(format!("{key}"))))
+    }
+
+    /// `value`, a value of the scope at `path`, freed restorable under
+    /// `word`.
+    fn kept<T: 'static>(signals: &mut Signals, path: &ScopePath, word: &'static str, value: T) {
+        let signal = signals.make(value, Owner::Scope(1));
+        let freed = signals.free(signal.index, Owner::Scope(1), Some((path.clone(), word)));
+        assert_eq!(freed, Some(signal.generation));
+    }
+
+    /// The value a scope at `path` keeps under `word`: the restorable one,
+    /// or `u64::MAX`.
+    fn restored(signals: &Signals, path: &ScopePath, word: &'static str) -> Result<u64, Error> {
+        let signal = signals.make_restored(path, word, || u64::MAX, Owner::Scope(2));
+        signals.get(signal).copied()
+    }
+
+    /// What `signals` hold, as a test compares it: the live signals' types
+    /// and count, and each restorable value's place and order.
+    fn held(signals: &Signals) -> (String, usize, Vec<(RestorablePlace, u64)>) {
+        let mut restorable: Vec<(RestorablePlace, u64)> = signals
+            .restorable
+            .borrow()
+            .iter()
+            .map(|(place, (saved, _))| (place.clone(), *saved))
+            .collect();
+        restorable.sort_by_key(|(_, saved)| *saved);
+        (format!("{signals:?}"), signals.live(), restorable)
+    }
+
+    /// Verifies: R4.3. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_place_in_its_last_generation_freed_in_a_round_rolled_back_holds_its_value_again() {
+        let mut signals = Signals::new();
+        let made = signals.make(3_u8, Owner::Runtime);
+        signals
+            .place_mut(made.index)
+            .expect("the place is made")
+            .generation
+            .set(u32::MAX);
+        let last = Signal {
+            generation: u32::MAX,
+            ..made
+        };
+        signals.begin();
+        assert_eq!(
+            signals.free(last.index, Owner::Runtime, None),
+            Some(u32::MAX)
+        );
+        signals.roll_back();
+        assert_eq!(signals.get(last), Ok(&3));
+        // Freed for good, it is given no more.
+        assert!(signals.free(last.index, Owner::Runtime, None).is_some());
+        assert_ne!(signals.make(4_u8, Owner::Runtime).index, last.index);
+    }
+
+    /// Verifies: R4.3. Technique: state-transition. Oracle: the signals
+    /// before the round.
+    #[test]
+    fn a_round_rolled_back_leaves_the_signals_as_they_were_and_one_committed_stands() {
+        let mut signals = Signals::new();
+        let path = ScopePath::root();
+        let app = signals.add(1_u8);
+        let scope = signals.make(2_u16, Owner::Scope(1));
+        let gone = signals.make(0_u8, Owner::Scope(1));
+        assert!(signals.free(gone.index, Owner::Scope(1), None).is_some());
+        kept(&mut signals, &path, "open", true);
+        kept(&mut signals, &path, "depth", 4_u64);
+        let before = held(&signals);
+        signals.begin();
+        // Made at the vacant place and at a new one, restored, a value of
+        // another type taken, a value freed and one freed restorable.
+        let vacant = signals.make(5_u8, Owner::Scope(2));
+        let new = signals.make(6_u8, Owner::Scope(2));
+        let open = signals.make_restored(&path, "open", || false, Owner::Scope(2));
+        let depth = signals.make_restored(&path, "depth", || false, Owner::Scope(2));
+        assert_eq!(
+            (signals.get(open), signals.get(depth)),
+            (Ok(&true), Ok(&false))
+        );
+        assert!(signals.free(app.index, Owner::Runtime, None).is_some());
+        assert!(
+            signals
+                .free(scope.index, Owner::Scope(1), Some((path.clone(), "scope")))
+                .is_some()
+        );
+        assert_ne!(held(&signals), before);
+        signals.roll_back();
+        assert_eq!(held(&signals), before);
+        assert_eq!((signals.get(app), signals.get(scope)), (Ok(&1), Ok(&2)));
+        for made in [vacant, new] {
+            assert!(matches!(signals.get(made), Err(Error::Freed { .. })));
+        }
+        // The places are given again as they were in the round.
+        assert_eq!(signals.make(7_u8, Owner::Scope(2)), vacant);
+        assert_eq!(signals.make(8_u8, Owner::Scope(2)), new);
+        // A round committed stands, and rolling back after it undoes
+        // nothing.
+        signals.begin();
+        let _ = signals.make_restored(&path, "open", || false, Owner::Scope(2));
+        signals.commit();
+        let after = held(&signals);
+        signals.roll_back();
+        assert_eq!(held(&signals), after);
+        assert_eq!(restored(&signals, &path, "open"), Ok(u64::MAX));
+    }
+
+    /// Verifies: R4.3. Technique: boundary. Oracle: the signals before the
+    /// round.
+    #[test]
+    fn a_restorable_value_dropped_past_the_bound_in_a_round_rolled_back_is_kept_again() {
+        let mut signals = Signals::new();
+        for key in 0..RESTORABLE {
+            kept(&mut signals, &row(key), "open", key as u64);
+        }
+        let before = held(&signals);
+        signals.begin();
+        // The same place saved again, then one past the bound.
+        kept(&mut signals, &row(3), "open", 30_u64);
+        kept(&mut signals, &row(RESTORABLE), "open", 0_u64);
+        assert_eq!(restored(&signals, &row(0), "open"), Ok(u64::MAX));
+        signals.roll_back();
+        assert_eq!(held(&signals), before);
+        assert_eq!(restored(&signals, &row(0), "open"), Ok(0));
+        assert_eq!(restored(&signals, &row(3), "open"), Ok(3));
     }
 
     /// Verifies: R4.3. Technique: boundary. Oracle: specification.

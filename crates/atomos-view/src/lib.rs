@@ -90,7 +90,7 @@
 //!
 //! // The button pressed: the handler counts, the view runs again, and the
 //! // one change is the label's.
-//! assert!(runtime.dispatch(node, Activate, &())?);
+//! assert!(runtime.dispatch(node, Activate, &()));
 //! let flushed = runtime.flush()?;
 //! assert!(matches!(flushed.changes.as_slice(), [Change::Set { .. }]));
 //! assert!(matches!(flushed.reruns[0].cause, Cause::Selected { .. }));

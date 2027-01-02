@@ -497,7 +497,8 @@ impl<S: 'static> WriteContext<'_, S> {
     ///             task.after(Duration::from_millis(300)).await;
     ///             task.update(|search| search.found.push(String::from("notes.txt")));
     ///         }));
-    ///     })
+    ///     });
+    ///     Ok(())
     /// });
     /// main_loop.turn(Some(Duration::ZERO))?;
     /// clock.advance(Duration::from_millis(300));

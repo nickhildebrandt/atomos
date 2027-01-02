@@ -114,10 +114,7 @@ fn each_kind_of_payload_reaches_the_app_s_closure_through_the_component_s_handle
         // An event of a payload the node answers, which it does not.
         runtime.dispatch(&node, LongPressed, &()),
     ];
-    assert_eq!(
-        dispatched,
-        [Ok(true), Ok(true), Ok(true), Ok(true), Ok(true), Ok(false)]
-    );
+    assert_eq!(dispatched, [true, true, true, true, true, false]);
     assert_eq!(
         runtime.state(),
         &[
@@ -180,33 +177,23 @@ fn a_component_given_the_same_handler_is_skipped_and_runs_its_view_s_newest_clos
             .changes,
     );
     let row = step_node(&mirror);
-    runtime
-        .dispatch(&row, Activate, &())
-        .expect("nothing is refused");
-    runtime
-        .handle(|steps| steps.step = 10)
-        .expect("nothing is refused");
+    runtime.dispatch(&row, Activate, &());
+    runtime.handle(|steps| steps.step = 10);
     // The steps run; the row, given the same handler, is skipped, and the
     // debug check runs it again and finds it showing what it shows.
     let flushed = runtime.flush().expect("nothing is refused");
     mirror.apply(&flushed.changes);
     assert_eq!((flushed.counts.ran, flushed.counts.skipped), (1, 1));
-    runtime
-        .dispatch(&row, Activate, &())
-        .expect("nothing is refused");
+    runtime.dispatch(&row, Activate, &());
     assert_eq!(runtime.state().total, 11);
     // Another closure at the handler's place is another handler: the row
     // runs again, and its node runs the new closure.
-    runtime
-        .handle(|steps| steps.down = true)
-        .expect("nothing is refused");
+    runtime.handle(|steps| steps.down = true);
     let flushed = runtime.flush().expect("nothing is refused");
     mirror.apply(&flushed.changes);
     assert_eq!((flushed.counts.ran, flushed.counts.skipped), (2, 0));
     assert_eq!(step_node(&mirror), row);
-    runtime
-        .dispatch(&row, Activate, &())
-        .expect("nothing is refused");
+    runtime.dispatch(&row, Activate, &());
     assert_eq!(runtime.state().total, 1);
 }
 
@@ -287,12 +274,9 @@ fn a_handler_another_runtime_made_is_refused_where_it_is_shown_and_its_own_runs_
     // Another window of the same state, and a window of another, each
     // shown first giving it.
     let mut same = smuggling(8_u32, &shared);
-    same.handle(|taker| taker.gives = true)
-        .expect("nothing is refused yet");
+    same.handle(|taker| taker.gives = true);
     let mut other = smuggling(String::from("eight"), &shared);
-    other
-        .handle(|taker| taker.gives = true)
-        .expect("nothing is refused yet");
+    other.handle(|taker| taker.gives = true);
     for refusal in [
         same.mount((), handler_taker).err(),
         other.mount((), handler_taker).err(),
@@ -307,20 +291,32 @@ fn a_handler_another_runtime_made_is_refused_where_it_is_shown_and_its_own_runs_
         );
     }
     // Shown first without it, the same window refuses it when its node
-    // takes it later, and from then on.
+    // takes it later, and the refused flush changes nothing: the node
+    // holds no handler still, the window's handlers run, a flush that
+    // shows the node with it again is refused again, and one that shows
+    // it without it again, once a handler said so, finds nothing to do.
     let mut later = smuggling(9_u32, &shared);
-    later
-        .mount((), handler_taker)
-        .expect("nothing is given yet");
-    later
-        .handle(|taker| taker.gives = true)
-        .expect("nothing is refused yet");
+    let later_node = root_of(
+        &later
+            .mount((), handler_taker)
+            .expect("nothing is given yet")
+            .changes,
+    );
+    later.handle(|taker| taker.gives = true);
     let refusal = later
         .flush()
         .expect_err("the node takes another runtime's handler");
-    assert_eq!(later.flush().expect_err("refused from then on"), refusal);
+    assert!(
+        matches!(&refusal, Error::ForeignHandler { view, event: "activate" } if view.contains("components::handler_taker")),
+        "{refusal:?}"
+    );
+    assert!(!later.dispatch(&later_node, Activate, &()));
+    assert_eq!(later.nodes(), 1);
+    assert_eq!(later.flush().err(), Some(refusal));
+    later.handle(|taker| taker.gives = false);
+    assert_eq!(later.flush().map(|flushed| flushed.changes), Ok(Vec::new()));
     // The window that made it runs it on.
-    assert_eq!(made.dispatch(&made_node, Activate, &()), Ok(true));
+    assert!(made.dispatch(&made_node, Activate, &()));
     assert!(made.state().gives && made.state().own == 7);
 }
 
@@ -331,9 +327,7 @@ fn a_view_of_another_state_is_refused_where_it_is_shown_and_one_of_the_same_is_s
     let mut made = smuggling(7_u32, &shared);
     made.mount((), maker).expect("nothing is refused");
     let mut other = smuggling(String::from("eight"), &shared);
-    other
-        .handle(|taker| taker.gives = true)
-        .expect("nothing is refused");
+    other.handle(|taker| taker.gives = true);
     let refusal = other
         .mount((), element_taker)
         .expect_err("the view reads another state");
@@ -349,13 +343,11 @@ fn a_view_of_another_state_is_refused_where_it_is_shown_and_one_of_the_same_is_s
     );
     // A view of the same state, made by another window's view, is a view
     // of this state all the same: shown, and run over this window's state.
-    made.handle(|made| made.gives = false)
-        .expect("nothing is refused");
+    made.handle(|made| made.gives = false);
     made.flush()
         .expect("the maker runs again and leaves a new view");
     let mut same = smuggling(8_u32, &shared);
-    same.handle(|taker| taker.gives = true)
-        .expect("nothing is refused");
+    same.handle(|taker| taker.gives = true);
     let shown = same.mount((), element_taker).expect("a view of this state");
     assert_eq!((shown.counts.ran, same.nodes()), (2, 2));
 }

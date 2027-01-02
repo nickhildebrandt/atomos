@@ -211,9 +211,7 @@ fn a_binding_is_read_and_written_as_its_signal_and_its_lock_say() {
             .expect("the lock is the runtime's")
             .writable();
         assert_eq!(writable, case.written.is_ok(), "{:?}", case.made);
-        let written = runtime
-            .handle(|state| state.set(binding, 42))
-            .expect("nothing is refused");
+        let written = runtime.handle(|state| state.set(binding, 42));
         assert_eq!(written, case.written, "{:?}", case.made);
         let flushed = runtime.flush().expect("nothing is refused");
         // A set from outside runs the field again where it was written,
@@ -261,9 +259,7 @@ fn a_binding_of_a_freed_kept_value_is_refused() {
         Err(Error::Freed { value: "u64", .. })
     ));
     assert!(matches!(runtime.lock(binding), Err(Error::Freed { .. })));
-    let written = runtime
-        .handle(|state| state.set(binding, 1))
-        .expect("nothing is refused");
+    let written = runtime.handle(|state| state.set(binding, 1));
     assert!(matches!(written, Err(Error::Freed { value: "u64", .. })));
     // A binding the app holds outlives the field it was given to.
     let mut runtime = Runtime::new(|signals| Bound::new(signals, Made::App));
@@ -293,7 +289,6 @@ fn bindings_compare_by_their_signals() {
     let title = runtime.state().document.title;
     runtime
         .handle(|state| state.write(title).map(|title| title.push('!')))
-        .expect("nothing is refused")
         .expect("the title is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.counts.ran, flushed.counts.skipped), (1, 1));
@@ -318,11 +313,7 @@ fn a_person_s_change_writes_through_the_binding() {
         mirror.apply(&shown.changes);
         let root = mirror.root().expect("the window is shown");
         let label = mirror.children(&root)[0].clone();
-        assert!(
-            runtime
-                .dispatch(&label, Activate, &())
-                .expect("nothing is refused")
-        );
+        assert!(runtime.dispatch(&label, Activate, &()));
         let flushed = runtime.flush().expect("nothing is refused");
         assert_eq!(flushed.counts.ran, ran, "{made:?}");
         assert_eq!(runtime.state().seen.changed.get(), 1, "{made:?}");

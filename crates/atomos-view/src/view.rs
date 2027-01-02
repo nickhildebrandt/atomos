@@ -30,6 +30,7 @@
 
 use std::any::{Any, TypeId};
 use std::panic::Location;
+use std::rc::Rc;
 
 use crate::binding::{Binding, Lock, Readable, signal_of};
 use crate::collection::{Collection, Store};
@@ -98,19 +99,18 @@ pub(crate) trait Selection {
     fn source(&self) -> Source;
     /// Where the view selected it.
     fn at(&self) -> &'static Location<'static>;
-    /// Computes the value again from the signals, keeps it, and says
-    /// whether it differs from the one kept before: it does where the
-    /// signal was freed, so that the scope runs again and its read is
-    /// refused.
-    fn changed(&mut self, signals: &Signals) -> bool;
+    /// Computes the value again from the signals, keeping nothing, and
+    /// says whether it differs from the one kept: it does where the signal
+    /// was freed, so that the scope runs again and its read is refused. A
+    /// scope whose value differs runs again and selects anew, so that a
+    /// refused flush leaves the value kept as it was.
+    fn changed(&self, signals: &Signals) -> bool;
     /// Computes the value again, keeping nothing, and says what the debug
     /// check finds of it against the one kept; nothing where the signal
     /// was freed, which the scope's next run refuses.
     fn finding(&self, signals: &Signals) -> Option<Finding>;
     /// The selection as [`Any`], to find it again on the next run.
     fn as_any(&self) -> &dyn Any;
-    /// The selection as [`Any`], to update it in place on the next run.
-    fn as_any_mut(&mut self) -> &mut dyn Any;
 }
 
 /// A selection's value as its last computation gave it.
@@ -138,13 +138,12 @@ impl<T: 'static, F: Fn(&T) -> V + 'static, V: PartialEq + 'static> Selection for
         self.at
     }
 
-    fn changed(&mut self, signals: &Signals) -> bool {
-        let Ok(value) = signals.get(self.signal).map(&self.select) else {
-            return true;
-        };
-        let changed = value != self.last;
-        self.last = value;
-        changed
+    fn changed(&self, signals: &Signals) -> bool {
+        signals
+            .get(self.signal)
+            .map(&self.select)
+            .ok()
+            .is_none_or(|value| value != self.last)
     }
 
     fn finding(&self, signals: &Signals) -> Option<Finding> {
@@ -153,10 +152,6 @@ impl<T: 'static, F: Fn(&T) -> V + 'static, V: PartialEq + 'static> Selection for
     }
 
     fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
 }
@@ -174,12 +169,14 @@ impl<T, F, V> Last<V> for OfSignal<T, F, V> {
 /// A place where a view keeps a value: the signal it keeps there, if it
 /// made one yet -- none while a binding stands in for it
 /// ([`ViewContext::binding`]).
+#[derive(Clone)]
 pub(crate) struct KeptPlace {
     /// The kept signal's place among the runtime's signals.
     pub(crate) index: Option<u32>,
     /// The kept signal, its type forgotten; of the type the place was
-    /// made for where there is none.
-    held: Box<dyn Any>,
+    /// made for where there is none. Shared by a record and the copy a run
+    /// starts from, which never changes it.
+    held: Rc<dyn Any>,
     /// The word it is restored by, where the component declared it
     /// restorable.
     pub(crate) restorable: Option<&'static str>,
@@ -226,6 +223,21 @@ pub(crate) struct Record {
     pub(crate) handlers: Places<SignalCall>,
 }
 
+impl Record {
+    /// What a run starts from, as [`crate::state::Tracked::fork`] says: the
+    /// values kept and the handlers' places, the same; the reads and
+    /// selections none.
+    pub(crate) fn fork(&self) -> Self {
+        Self {
+            reads: Vec::new(),
+            selections: Vec::new(),
+            kept: self.kept.clone(),
+            dropped: Vec::new(),
+            handlers: self.handlers.clone(),
+        }
+    }
+}
+
 /// Which run of a view function a context serves, over the record `T` the
 /// scope keeps of what it read.
 pub(crate) enum Pass<'a, T> {
@@ -235,32 +247,13 @@ pub(crate) enum Pass<'a, T> {
     Checking(&'a T),
 }
 
-/// Puts what `make` makes at `cursor` of `held`, in place of the one there
-/// where that is of its type, else in place of it and all after it; moves
-/// the cursor on.
-pub(crate) fn place_at<T: ?Sized, K: 'static>(
-    held: &mut Vec<Box<T>>,
-    cursor: &mut usize,
-    reuse: impl FnOnce(&mut T) -> Option<&mut K>,
-    make: impl FnOnce() -> K,
-    boxed: impl FnOnce(K) -> Box<T>,
-) {
-    if let Some(place) = held.get_mut(*cursor).and_then(|place| reuse(&mut **place)) {
-        *place = make();
-    } else {
-        held.truncate(*cursor);
-        held.push(boxed(make()));
-    }
-    *cursor += 1;
-}
-
 /// How a run of a view function treats what it reads.
 enum Mode<'a> {
-    /// Every read is recorded, each selection and each kept value at its
-    /// place in the order, reusing the one the last run made there.
+    /// Every read and every selection is recorded anew, in the order the
+    /// view makes them; each kept value at its place in the order, reusing
+    /// the one the last run kept there.
     Tracking {
         record: &'a mut Record,
-        selected: usize,
         kept: usize,
         making: Making,
     },
@@ -319,14 +312,14 @@ pub(crate) struct Stage<'a> {
 ///     let signal = **names;
 ///     names.write(signal)?[0] = String::from("grace");
 ///     Ok(())
-/// })??;
+/// })?;
 /// assert_eq!(runtime.flush()?.counts.ran, 0);
 /// // A name more: it runs again.
 /// runtime.handle(|names| -> Result<(), atomos_view::Error> {
 ///     let signal = **names;
 ///     names.write(signal)?.push(String::from("hedy"));
 ///     Ok(())
-/// })??;
+/// })?;
 /// assert_eq!(runtime.flush()?.counts.ran, 1);
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
@@ -399,9 +392,9 @@ impl<'a, P: 'static> ViewContext<'a, P> {
         let mode = match pass {
             Pass::Tracking(record) => {
                 record.reads.clear();
+                record.selections.clear();
                 Mode::Tracking {
                     record,
-                    selected: 0,
                     kept: 0,
                     making: Making::default(),
                 }
@@ -425,14 +418,12 @@ impl<'a, P: 'static> ViewContext<'a, P> {
         match self.mode {
             Mode::Tracking {
                 record,
-                selected,
                 kept,
                 making,
             } => {
-                record.selections.truncate(selected);
                 let past = record.kept.split_off(kept.min(record.kept.len()));
                 record.dropped.extend(past);
-                record.handlers.conclude(&making);
+                record.handlers.conclude(&making, self.stage.signals);
                 None
             }
             Mode::Checking { finding, .. } => finding,
@@ -513,7 +504,7 @@ impl<'a, P: 'static> ViewContext<'a, P> {
     ///     let signal = **names;
     ///     names.write(signal)?.push(String::from("grace"));
     ///     Ok(())
-    /// })??;
+    /// })?;
     /// assert_eq!(runtime.flush()?.counts.ran, 1);
     /// # let _: Option<Key> = None;
     /// # Ok::<(), atomos_view::Error>(())
@@ -596,7 +587,7 @@ impl<'a, P: 'static> ViewContext<'a, P> {
     /// runtime.handle(|state| -> Result<(), atomos_view::Error> {
     ///     state.items(numbers)?.get_mut(&Key::from("a")).map(|number| *number += 1);
     ///     Ok(())
-    /// })??;
+    /// })?;
     /// assert_eq!(runtime.flush()?.counts.ran, 0);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -655,7 +646,7 @@ impl<'a, P: 'static> ViewContext<'a, P> {
     ///         *name = String::from("hedy");
     ///     }
     ///     Ok(())
-    /// })??;
+    /// })?;
     /// assert_eq!(runtime.flush()?.counts.ran, 1);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -715,7 +706,7 @@ impl<'a, P: 'static> ViewContext<'a, P> {
     ///     let signal = **names;
     ///     names.write(signal)?[0] = String::from("grace");
     ///     Ok(())
-    /// })??;
+    /// })?;
     /// assert_eq!(runtime.flush()?.counts.ran, 0);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -740,15 +731,7 @@ impl<'a, P: 'static> ViewContext<'a, P> {
             at,
         };
         match &mut self.mode {
-            Mode::Tracking {
-                record, selected, ..
-            } => place_at(
-                &mut record.selections,
-                selected,
-                |held| held.as_any_mut().downcast_mut(),
-                make,
-                |made| Box::new(made),
-            ),
+            Mode::Tracking { record, .. } => record.selections.push(Box::new(make())),
             Mode::Checking {
                 record,
                 selected,
@@ -852,9 +835,9 @@ impl<'a, P: 'static> ViewContext<'a, P> {
     ///
     /// let mut runtime = Runtime::new(|_| true);
     /// runtime.mount((), window)?;
-    /// runtime.handle(|shown| **shown = false)?;
+    /// runtime.handle(|shown| **shown = false);
     /// runtime.flush()?;
-    /// runtime.handle(|shown| **shown = true)?;
+    /// runtime.handle(|shown| **shown = true);
     /// runtime.flush()?;
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -1002,12 +985,12 @@ impl<'a, P: 'static> ViewContext<'a, P> {
     ///     panic!("the expander is put in the window");
     /// };
     /// // Pressed: it expands, and its content is shown.
-    /// assert!(runtime.dispatch(&node, Activate, &())?);
+    /// assert!(runtime.dispatch(&node, Activate, &()));
     /// let flushed = runtime.flush()?;
     /// assert_eq!(flushed.counts.ran, 1);
     /// assert!(matches!(flushed.changes.as_slice(), [Change::Create { .. }, Change::Insert { .. }]));
     /// // Pressed again: it folds.
-    /// runtime.dispatch(&node, Activate, &())?;
+    /// runtime.dispatch(&node, Activate, &());
     /// assert!(matches!(runtime.flush()?.changes.as_slice(), [Change::Remove { .. }]));
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -1077,7 +1060,7 @@ impl<'a, P: 'static> ViewContext<'a, P> {
     ///     panic!("the row is made");
     /// };
     /// // Pressed: the row takes itself out, and is removed.
-    /// assert!(runtime.dispatch(&row, Activate, &())?);
+    /// assert!(runtime.dispatch(&row, Activate, &()));
     /// assert!(matches!(runtime.flush()?.changes.as_slice(), [Change::Remove { .. }]));
     /// assert!(runtime.order(names)?.is_empty());
     /// # Ok::<(), atomos_view::Error>(())
@@ -1100,13 +1083,14 @@ impl<'a, P: 'static> ViewContext<'a, P> {
         function: TypeId,
         closure: SignalClosure<Q>,
     ) -> Handler<Q> {
-        let brand = self.stage.signals.identity();
+        let signals = self.stage.signals;
+        let brand = signals.identity();
         let made = |closure| SignalSlot::of_signals(brand.clone(), function, closure);
-        let renew = |slot: &SignalSlot, closure| slot.renew_signals(closure);
+        let renew = |slot: &Rc<SignalSlot>, closure| slot.renew_signals(closure, signals);
         Handler::new(match (&mut self.mode, key) {
             (Mode::Tracking { record, making, .. }, None) => record
                 .handlers
-                .in_order(making, function, closure, renew, made),
+                .in_order(making, signals, function, closure, renew, made),
             (Mode::Tracking { record, making, .. }, Some(key)) => {
                 record
                     .handlers
@@ -1136,10 +1120,13 @@ impl<'a, P: 'static> ViewContext<'a, P> {
     ) -> Signal<T> {
         let stage = self.stage;
         let make = |initial: Box<dyn FnOnce() -> T + '_>| {
-            let value = word
-                .and_then(|word| stage.signals.restore::<T>(stage.path, word))
-                .unwrap_or_else(initial);
-            stage.signals.make(value, Owner::Scope(stage.owner))
+            let owner = Owner::Scope(stage.owner);
+            match word {
+                Some(word) => stage
+                    .signals
+                    .make_restored(stage.path, word, initial, owner),
+                None => stage.signals.make(initial(), owner),
+            }
         };
         match &mut self.mode {
             Mode::Tracking { record, kept, .. } => {
@@ -1215,7 +1202,7 @@ fn replace<T: 'static>(
 fn place_of<T: 'static>(signal: Option<Signal<T>>, word: Option<&'static str>) -> KeptPlace {
     KeptPlace {
         index: signal.map(Signal::index),
-        held: Box::new(signal),
+        held: Rc::new(signal),
         restorable: word,
     }
 }
@@ -1393,7 +1380,10 @@ mod tests {
             record.selections[0].finding(&signals),
             Some(Finding::Written(at))
         );
+        // Nothing is kept by a judgement either: the change is found again.
         assert!(record.selections[0].changed(&signals));
+        assert!(record.selections[0].changed(&signals));
+        signals.get_mut(names).expect("the names live").pop();
         assert!(!record.selections[0].changed(&signals));
         assert_eq!(
             Finding::Written(at).refusal("files::count"),
@@ -1415,7 +1405,7 @@ mod tests {
             ViewContext::new(stage(&signals, &path), &(), Pass::Tracking(&mut record));
         assert_eq!(context.select_from(kept, |value: &u8| *value), Ok(3));
         context.conclude();
-        signals.free(0, crate::signal::Owner::Scope(0));
+        signals.free(0, crate::signal::Owner::Scope(0), None);
         assert!(record.selections[0].changed(&signals));
         assert_eq!(record.selections[0].finding(&signals), None);
         let mut context =

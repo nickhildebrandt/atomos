@@ -60,7 +60,7 @@ pub(crate) struct EffectSlot<S: 'static> {
     /// while an effect does.
     closure: RefCell<Kept<S>>,
     /// The runtime's entry of the effect, once it took it in.
-    pub(crate) entry: Cell<Option<usize>>,
+    entry: Cell<Option<usize>>,
 }
 
 impl<S: 'static> EffectSlot<S> {
@@ -79,9 +79,25 @@ impl<S: 'static> EffectSlot<S> {
         self.function == function
     }
 
-    /// Holds `closure` from now on.
-    pub(crate) fn renew(&self, closure: Kept<S>) {
-        *self.closure.borrow_mut() = closure;
+    /// Holds `closure` from now on, or, in a round of a flush that is
+    /// refused, the closure before it again (`signals`' journal).
+    pub(crate) fn renew(self: &Rc<Self>, closure: Kept<S>, signals: &Signals) {
+        let before = self.closure.replace(closure);
+        let slot = Rc::clone(self);
+        signals.on_roll_back(move || drop(slot.closure.replace(before)));
+    }
+
+    /// Takes `entry` as the runtime's entry of the effect, or none, as
+    /// [`Self::renew`] takes a closure.
+    pub(crate) fn enter(self: &Rc<Self>, entry: Option<usize>, signals: &Signals) {
+        let before = self.entry.replace(entry);
+        let slot = Rc::clone(self);
+        signals.on_roll_back(move || slot.entry.set(before));
+    }
+
+    /// The runtime's entry of the effect, once it took it in.
+    pub(crate) fn entry(&self) -> Option<usize> {
+        self.entry.get()
     }
 
     /// The newest closure.
@@ -116,7 +132,7 @@ impl<S: 'static> fmt::Debug for EffectSlot<S> {
 ///         sender.send(*effect.state()).unwrap_or_default();
 ///         Ok(())
 ///     });
-/// })?;
+/// });
 /// runtime.flush()?;
 /// assert_eq!(received.try_recv().ok(), Some(7));
 /// # Ok::<(), atomos_view::Error>(())
@@ -171,7 +187,7 @@ impl<'a, S: 'static> EffectContext<'a, S> {
     ///         sender.send(*effect.state()).unwrap_or_default();
     ///         Ok(())
     ///     });
-    /// })?;
+    /// });
     /// runtime.flush()?;
     /// assert_eq!(received.try_recv().ok(), Some(8));
     /// # Ok::<(), atomos_view::Error>(())
@@ -202,7 +218,7 @@ impl<'a, S: 'static> EffectContext<'a, S> {
     ///         sender.send(effect.read(signal)?.clone()).unwrap_or_default();
     ///         Ok(())
     ///     });
-    /// })?;
+    /// });
     /// runtime.flush()?;
     /// assert_eq!(received.try_recv().ok(), Some(String::from("notes.txt")));
     /// # Ok::<(), atomos_view::Error>(())
@@ -230,7 +246,7 @@ impl<'a, S: 'static> EffectContext<'a, S> {
     ///         *effect.write(signal)? += 1;
     ///         Ok(())
     ///     });
-    /// })?;
+    /// });
     /// runtime.flush()?;
     /// assert_eq!(*runtime.read(*runtime.state())?, 1);
     /// # Ok::<(), atomos_view::Error>(())
@@ -256,7 +272,7 @@ impl<'a, S: 'static> EffectContext<'a, S> {
     /// runtime.handle(|binding| {
     ///     let bound = **binding;
     ///     binding.effect(move |effect| effect.set(bound, true));
-    /// })?;
+    /// });
     /// runtime.flush()?;
     /// assert!(*runtime.read(*runtime.state())?);
     /// # Ok::<(), atomos_view::Error>(())
@@ -321,10 +337,46 @@ mod tests {
             Rc::new(|_: &mut EffectContext<'_, u8>| Ok(())),
         );
         assert!(slot.holds(TypeId::of::<u8>()) && !slot.holds(TypeId::of::<u16>()));
-        slot.renew(Rc::new(|_: &mut EffectContext<'_, u8>| {
-            Err(crate::error::Error::ForeignSignal { value: "u8" })
-        }));
         let mut signals = Signals::new();
+        let slot = Rc::new(slot);
+        signals.begin();
+        slot.renew(
+            Rc::new(|_: &mut EffectContext<'_, u8>| {
+                Err(crate::error::Error::ForeignSignal { value: "u8" })
+            }),
+            &signals,
+        );
+        slot.enter(Some(3), &signals);
+        assert_eq!(slot.entry(), Some(3));
+        let mut written = Written::default();
+        assert!(
+            (slot.closure())(&mut EffectContext::new(
+                &0,
+                &mut signals,
+                &mut written,
+                None
+            ))
+            .is_err()
+        );
+        // A round rolled back holds the closure and the entry before it.
+        signals.roll_back();
+        assert_eq!(slot.entry(), None);
+        let mut written = Written::default();
+        assert!(
+            (slot.closure())(&mut EffectContext::new(
+                &0,
+                &mut signals,
+                &mut written,
+                None
+            ))
+            .is_ok()
+        );
+        slot.renew(
+            Rc::new(|_: &mut EffectContext<'_, u8>| {
+                Err(crate::error::Error::ForeignSignal { value: "u8" })
+            }),
+            &signals,
+        );
         let mut written = Written::default();
         let closure = slot.closure();
         assert!(

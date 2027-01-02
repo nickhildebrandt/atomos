@@ -31,7 +31,7 @@ use crate::signal::Origin;
 ///
 /// let mut runtime = Runtime::new(|_| 0_u64);
 /// assert_eq!(runtime.mount((), number)?.reruns[0].cause, Cause::Mounted);
-/// runtime.handle(|number| **number += 1)?;
+/// runtime.handle(|number| **number += 1);
 /// let cause = runtime.flush()?.reruns[0].cause;
 /// assert!(cause.to_string().starts_with("the value it selected from the state at "));
 /// # Ok::<(), atomos_view::Error>(())
@@ -128,7 +128,7 @@ impl fmt::Display for Rerun {
 ///
 /// let mut runtime = Runtime::new(|_| 0_u64);
 /// runtime.mount((), number)?;
-/// runtime.handle(|number| **number += 2)?;
+/// runtime.handle(|number| **number += 2);
 /// // The value was computed again, found the same, and nothing ran.
 /// assert_eq!(runtime.flush()?.counts, Counts { evaluated: 1, ..Counts::default() });
 /// # Ok::<(), atomos_view::Error>(())

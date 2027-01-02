@@ -3361,6 +3361,7 @@ dependencies = [
  "atomos-motion",
  "atomos-testkit",
  "proptest",
+ "thiserror",
 ]
 
 [[package]]

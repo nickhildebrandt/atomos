@@ -11,8 +11,8 @@
 mod common;
 
 use atomos_layout::{
-    Adaptive, Alignment, Axis, Breakpoint, Cell, Clamp, Constraints, Container, Direction, Expand,
-    Flex, Grid, Insets, Item, Linear, NodeId, Placement, Size, Stack, Tree, Wrap,
+    Adaptive, Alignment, Axis, Breakpoint, Cell, Clamp, Constraints, Container, Direction, Error,
+    Expand, Flex, Grid, Insets, Item, Linear, NodeId, Placement, Size, Stack, Tree, Wrap,
 };
 use proptest::prelude::*;
 
@@ -245,7 +245,7 @@ fn build(
     item: Item,
     nodes: &mut Vec<NodeId>,
     overlaid: &mut Vec<NodeId>,
-) -> NodeId {
+) -> Result<NodeId, Error> {
     let node = match shape {
         Shape::Elastic(elastic) => tree.leaf(*elastic, item),
         Shape::Words(words) => tree.leaf(words.clone(), item),
@@ -253,36 +253,36 @@ fn build(
             let children: Vec<NodeId> = children
                 .iter()
                 .map(|(item, child)| build(tree, child, item.clone(), nodes, overlaid))
-                .collect();
+                .collect::<Result<_, _>>()?;
             if *container == Container::Overlay {
                 overlaid.extend(children.iter().skip(1));
             }
-            tree.container(container.clone(), item, &children)
+            tree.container(container.clone(), item, &children)?
         }
     };
     nodes.push(node);
-    node
+    Ok(node)
 }
 
 /// A new tree of `shape`, its root and its nodes.
-fn tree_of(shape: &Shape) -> (Tree, NodeId, Vec<NodeId>) {
-    let (tree, root, nodes, _) = overlaid_tree_of(shape);
-    (tree, root, nodes)
+fn tree_of(shape: &Shape) -> Result<(Tree, NodeId, Vec<NodeId>), Error> {
+    let (tree, root, nodes, _) = overlaid_tree_of(shape)?;
+    Ok((tree, root, nodes))
 }
 
 /// The same, with the children an overlay sets over its first: those GTK
 /// lays out at their own size, which its measure does not count, so that
 /// their parent never had their room.
-fn overlaid_tree_of(shape: &Shape) -> (Tree, NodeId, Vec<NodeId>, Vec<NodeId>) {
+fn overlaid_tree_of(shape: &Shape) -> Result<(Tree, NodeId, Vec<NodeId>, Vec<NodeId>), Error> {
     let mut tree = Tree::new();
     let mut nodes = Vec::new();
     let mut overlaid = Vec::new();
-    let root = build(&mut tree, shape, Item::default(), &mut nodes, &mut overlaid);
-    (tree, root, nodes, overlaid)
+    let root = build(&mut tree, shape, Item::default(), &mut nodes, &mut overlaid)?;
+    Ok((tree, root, nodes, overlaid))
 }
 
 /// Every node's placement.
-fn placements(tree: &Tree, nodes: &[NodeId]) -> Vec<Option<Placement>> {
+fn placements(tree: &Tree, nodes: &[NodeId]) -> Result<Vec<Option<Placement>>, Error> {
     nodes.iter().map(|&node| tree.placement(node)).collect()
 }
 
@@ -295,11 +295,11 @@ proptest! {
         given in constraints(),
         direction in prop_oneof![Just(Direction::LeftToRight), Just(Direction::RightToLeft)],
     ) {
-        let (mut tree, root, nodes, overlaid) = overlaid_tree_of(&shape);
-        let size = tree.layout(root, given, direction);
+        let (mut tree, root, nodes, overlaid) = overlaid_tree_of(&shape)?;
+        let size = tree.layout(root, given, direction)?;
         prop_assert!(given.allow(size));
         for &node in &nodes {
-            let Some(placement) = tree.placement(node) else {
+            let Some(placement) = tree.placement(node)? else {
                 continue;
             };
             let rectangle = placement.rectangle;
@@ -312,7 +312,12 @@ proptest! {
             // What a parent offers a child -- its constraints' greatest
             // width and height -- is within the parent's own size, where
             // the parent had the room its children need.
-            let Some(above) = tree.parent(node).and_then(|parent| tree.placement(parent)) else {
+            let Some(above) = tree
+                .parent(node)?
+                .map(|parent| tree.placement(parent))
+                .transpose()?
+                .flatten()
+            else {
                 continue;
             };
             if above.squeezed || overlaid.contains(&node) {
@@ -336,13 +341,13 @@ proptest! {
         shape in shape(),
         given in constraints(),
     ) {
-        let (mut tree, root, nodes, overlaid) = overlaid_tree_of(&shape);
-        tree.layout(root, given, Direction::LeftToRight);
+        let (mut tree, root, nodes, overlaid) = overlaid_tree_of(&shape)?;
+        tree.layout(root, given, Direction::LeftToRight)?;
         for &node in &nodes {
-            let (Some(parent), Some(placement)) = (tree.parent(node), tree.placement(node)) else {
+            let (Some(parent), Some(placement)) = (tree.parent(node)?, tree.placement(node)?) else {
                 continue;
             };
-            let Some(above) = tree.placement(parent) else {
+            let Some(above) = tree.placement(parent)? else {
                 continue;
             };
             if above.squeezed || overlaid.contains(&node) {
@@ -366,19 +371,21 @@ proptest! {
         shape in shape(),
         given in constraints(),
     ) {
-        let (mut tree, root, nodes) = tree_of(&shape);
-        tree.layout(root, given, Direction::LeftToRight);
-        let left_to_right = placements(&tree, &nodes);
-        tree.layout(root, given, Direction::RightToLeft);
+        let (mut tree, root, nodes) = tree_of(&shape)?;
+        tree.layout(root, given, Direction::LeftToRight)?;
+        let left_to_right = placements(&tree, &nodes)?;
+        tree.layout(root, given, Direction::RightToLeft)?;
         for (&node, before) in nodes.iter().zip(&left_to_right) {
-            let after = tree.placement(node);
+            let after = tree.placement(node)?;
             let (Some(before), Some(after)) = (before, after) else {
                 prop_assert_eq!(before.is_some(), after.is_some());
                 continue;
             };
             let parent_width = tree
-                .parent(node)
-                .and_then(|parent| tree.placement(parent))
+                .parent(node)?
+                .map(|parent| tree.placement(parent))
+                .transpose()?
+                .flatten()
                 .map_or(before.rectangle.width, |parent| parent.rectangle.width);
             prop_assert_eq!(after.rectangle, before.rectangle.mirrored(parent_width));
             prop_assert_eq!(after.rectangle.mirrored(parent_width), before.rectangle);
@@ -393,13 +400,13 @@ proptest! {
         given in constraints(),
         direction in prop_oneof![Just(Direction::LeftToRight), Just(Direction::RightToLeft)],
     ) {
-        let (mut first, first_root, first_nodes) = tree_of(&shape);
-        let (mut second, second_root, second_nodes) = tree_of(&shape);
-        let first_size = first.layout(first_root, given, direction);
-        let second_size = second.layout(second_root, given, direction);
+        let (mut first, first_root, first_nodes) = tree_of(&shape)?;
+        let (mut second, second_root, second_nodes) = tree_of(&shape)?;
+        let first_size = first.layout(first_root, given, direction)?;
+        let second_size = second.layout(second_root, given, direction)?;
         prop_assert_eq!(first_size, second_size);
-        prop_assert_eq!(placements(&first, &first_nodes), placements(&second, &second_nodes));
-        prop_assert_eq!(first.width(first_root), second.width(second_root));
+        prop_assert_eq!(placements(&first, &first_nodes)?, placements(&second, &second_nodes)?);
+        prop_assert_eq!(first.width(first_root)?, second.width(second_root)?);
     }
 
     #[test]
@@ -411,13 +418,13 @@ proptest! {
         changed in any::<proptest::sample::Index>(),
         change in 0..3_u8,
     ) {
-        let (mut kept, root, nodes) = tree_of(&shape);
+        let (mut kept, root, nodes) = tree_of(&shape)?;
         for &(given, direction) in &earlier {
-            kept.layout(root, given, direction);
+            kept.layout(root, given, direction)?;
         }
         // A change to one node between passes, made in the fresh tree too:
         // its item, its own direction, or its children's order.
-        let (mut fresh, fresh_root, fresh_nodes) = tree_of(&shape);
+        let (mut fresh, fresh_root, fresh_nodes) = tree_of(&shape)?;
         let index = changed.index(nodes.len());
         for (tree, node) in [(&mut kept, nodes[index]), (&mut fresh, fresh_nodes[index])] {
             match change {
@@ -427,17 +434,17 @@ proptest! {
                         margin: Insets::uniform(3),
                         ..Item::default()
                     },
-                ),
-                1 => tree.set_direction(node, Some(Direction::RightToLeft)),
+                )?,
+                1 => tree.set_direction(node, Some(Direction::RightToLeft))?,
                 _ => {
-                    let reversed: Vec<NodeId> = tree.children(node).iter().rev().copied().collect();
-                    tree.set_children(node, &reversed);
+                    let reversed: Vec<NodeId> = tree.children(node)?.iter().rev().copied().collect();
+                    tree.set_children(node, &reversed)?;
                 }
             }
         }
-        kept.layout(root, last, last_direction);
-        fresh.layout(fresh_root, last, last_direction);
-        prop_assert_eq!(placements(&kept, &nodes), placements(&fresh, &fresh_nodes));
+        kept.layout(root, last, last_direction)?;
+        fresh.layout(fresh_root, last, last_direction)?;
+        prop_assert_eq!(placements(&kept, &nodes)?, placements(&fresh, &fresh_nodes)?);
     }
 
     #[test]
@@ -445,13 +452,13 @@ proptest! {
         shape in shape(),
         given in constraints(),
     ) {
-        let (mut tree, root, nodes) = tree_of(&shape);
-        tree.layout(root, given, Direction::LeftToRight);
-        let placed = nodes.iter().filter(|&&node| tree.placement(node).is_some()).count();
+        let (mut tree, root, nodes) = tree_of(&shape)?;
+        tree.layout(root, given, Direction::LeftToRight)?;
+        let placed = placements(&tree, &nodes)?.iter().flatten().count();
         let first = tree.statistics();
         prop_assert_eq!(first.laid, placed);
         prop_assert_eq!(first.kept, 0);
-        tree.layout(root, given, Direction::LeftToRight);
+        tree.layout(root, given, Direction::LeftToRight)?;
         let second = tree.statistics();
         prop_assert_eq!((second.laid, second.kept), (0, 1));
     }

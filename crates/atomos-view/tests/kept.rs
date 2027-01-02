@@ -68,9 +68,7 @@ impl<S: 'static> Shown<S> {
     fn press<E: Event>(&mut self, path: &[usize], event: E, payload: &E::Payload) {
         let node = self.node(path);
         assert!(
-            self.runtime
-                .dispatch(&node, event, payload)
-                .expect("nothing is refused"),
+            self.runtime.dispatch(&node, event, payload),
             "the node holds a handler"
         );
     }
@@ -190,7 +188,6 @@ fn write_order(runtime: &mut Runtime<Shelf>, order: &[u64]) {
     let order = order.to_vec();
     runtime
         .handle(|shelf| shelf.write(signal).map(|held| *held = order))
-        .expect("nothing is refused")
         .expect("the order is the runtime's");
 }
 
@@ -306,11 +303,10 @@ fn a_freed_kept_value_is_refused_for_a_write_and_the_runtime_goes_on() {
     let gone = window.node(&[1]);
     write_order(&mut window.runtime, &[0]);
     window.flush();
-    assert_eq!(window.runtime.dispatch(&gone, Set, &7), Ok(false));
+    assert!(!window.runtime.dispatch(&gone, Set, &7));
     let written = window
         .runtime
-        .handle(|shelf| shelf.write(removed).map(|held| *held = 7))
-        .expect("nothing is refused");
+        .handle(|shelf| shelf.write(removed).map(|held| *held = 7));
     assert!(matches!(written, Err(Error::Freed { value: "u64", .. })));
     // A new row takes the freed place, under a new generation: the old
     // handle is still refused, never the new row's value.
@@ -455,7 +451,6 @@ fn show_page(window: &mut Shown<Pages>, now: bool) {
     window
         .runtime
         .handle(|pages| pages.write(shown).map(|held| *held = now))
-        .expect("nothing is refused")
         .expect("the signal is the runtime's");
     window.flush();
 }
@@ -680,7 +675,6 @@ fn a_conditional_keep_before_others_hands_its_place_to_the_later_keep() {
                 *gate.write(open)? = false;
                 Ok(())
             })
-            .expect("nothing is refused")
             .expect("the values are the runtime's");
         window.flush();
         let (later, tail) = seen.0.get().expect("the component ran");

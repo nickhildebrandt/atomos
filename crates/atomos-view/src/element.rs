@@ -611,7 +611,7 @@ impl NodeElement {
     /// let Some(Change::Root { node }) = runtime.mount((), button)?.changes.last().cloned() else {
     ///     panic!("the first flush shows the root last");
     /// };
-    /// runtime.dispatch(&node, Activate, &())?;
+    /// runtime.dispatch(&node, Activate, &());
     /// assert_eq!(*runtime.state(), 1);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -688,7 +688,7 @@ impl NodeElement {
     /// let mut runtime = Runtime::new(|_| vec!["ada", "grace", "hedy"]);
     /// runtime.mount((), list)?;
     /// // The last entry first: one move, every node kept.
-    /// runtime.handle(|names| names.rotate_right(1))?;
+    /// runtime.handle(|names| names.rotate_right(1));
     /// let flushed = runtime.flush()?;
     /// assert!(matches!(flushed.changes.as_slice(), [Change::Move { .. }]));
     /// # Ok::<(), atomos_view::Error>(())
@@ -726,7 +726,7 @@ impl NodeElement {
     /// let mut runtime = Runtime::new(|_| String::from("notes.txt"));
     /// runtime.mount((), editor)?;
     /// // Another file: a new editor, not the old one changed.
-    /// runtime.handle(|file| **file = String::from("todo.txt"))?;
+    /// runtime.handle(|file| **file = String::from("todo.txt"));
     /// let flushed = runtime.flush()?;
     /// assert!(matches!(
     ///     flushed.changes.as_slice(),
@@ -889,7 +889,7 @@ impl Element {
     /// let mut runtime = Runtime::new(|_| "notes.txt");
     /// runtime.mount((), shown)?;
     /// // Another key: the scope is shown anew and runs as it is mounted.
-    /// runtime.handle(|name| **name = "todo.txt")?;
+    /// runtime.handle(|name| **name = "todo.txt");
     /// let flushed = runtime.flush()?;
     /// assert_eq!(flushed.reruns[1].cause, atomos_view::Cause::Mounted);
     /// # Ok::<(), atomos_view::Error>(())

@@ -195,7 +195,8 @@ pub(crate) fn arrange(
     };
     let laid = child.place(tree, slot, baseline, context);
     let top = tree
-        .placement(node)
+        .slot(node)
+        .placement
         .map_or(0, |placement| placement.rectangle.y);
     laid.baseline.map(|own| top + own)
 }

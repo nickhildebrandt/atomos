@@ -270,7 +270,7 @@ pub(crate) fn expands(
 #[cfg(test)]
 mod tests {
     use super::{breakpoints_width, expands, height, width};
-    use crate::{Axis, Container, Expand, Extent, Fixed, Insets, Item, Size, Tree};
+    use crate::{Axis, Container, Error, Expand, Extent, Fixed, Insets, Item, Size, Tree};
 
     fn fixed(tree: &mut Tree, width: i32, height: i32, item: Item) -> crate::NodeId {
         tree.leaf(
@@ -304,7 +304,7 @@ mod tests {
     }
 
     #[test]
-    fn a_node_expands_as_it_says_or_as_any_shown_child_does() {
+    fn a_node_expands_as_it_says_or_as_any_shown_child_does() -> Result<(), Error> {
         let mut tree = Tree::new();
         let expanding = fixed(
             &mut tree,
@@ -319,7 +319,7 @@ mod tests {
             },
         );
         let plain = fixed(&mut tree, 1, 1, Item::default());
-        let parent = tree.container(Container::Overlay, Item::default(), &[expanding, plain]);
+        let parent = tree.container(Container::Overlay, Item::default(), &[expanding, plain])?;
         assert!(expands(&mut tree, parent, Axis::Horizontal, None));
         assert!(!expands(&mut tree, parent, Axis::Vertical, None));
         let refusing = tree.container(
@@ -332,7 +332,7 @@ mod tests {
                 ..Item::default()
             },
             &[parent],
-        );
+        )?;
         assert!(!expands(&mut tree, refusing, Axis::Horizontal, None));
         tree.set_item(
             expanding,
@@ -344,8 +344,9 @@ mod tests {
                 },
                 ..Item::default()
             },
-        );
+        )?;
         assert!(!expands(&mut tree, parent, Axis::Horizontal, None));
+        Ok(())
     }
 
     #[test]

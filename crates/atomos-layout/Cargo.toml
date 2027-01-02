@@ -18,6 +18,8 @@ kind = "own"
 # The desktop's curve of what moves, libadwaita's ease-out cubic, along
 # which a clamp's child grows (decision 0257).
 atomos-motion = { workspace = true }
+# A removed node's id refused, its cause said once (CONTRIBUTING §6).
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The property tests' one configuration (§5d rule 51) and the floats they

@@ -31,10 +31,15 @@
 //! whatever the language's -- a calculator's keypad -- says so
 //! ([`Tree::set_direction`]).
 //!
+//! The tree is edited in place as a view changes: a node's children are
+//! set anew in time linear in them, and a node removed -- an element taken
+//! out, a row scrolled away -- is freed with its subtree, its id refused
+//! from then on ([`Error::Removed`]) and never taken by a later node.
+//!
 //! ```
 //! use atomos_layout::{
-//!     Alignment, Constraints, Container, Direction, Expand, Fixed, Item, Linear, Rectangle,
-//!     Size, Tree,
+//!     Alignment, Constraints, Container, Direction, Error, Expand, Fixed, Item, Linear,
+//!     Rectangle, Size, Tree,
 //! };
 //!
 //! let mut tree = Tree::new();
@@ -54,16 +59,25 @@
 //!     Container::Box(Linear { spacing: 6, ..Linear::default() }),
 //!     Item::default(),
 //!     &[icon, title, menu],
-//! );
+//! )?;
 //!
-//! tree.layout(header, Constraints::exactly(Size::new(360, 24)), Direction::LeftToRight);
-//! let place = |tree: &Tree, node| tree.placement(node).map(|placement| placement.rectangle);
-//! assert_eq!(place(&tree, title), Some(Rectangle { x: 22, y: 0, width: 316, height: 24 }));
-//! assert_eq!(place(&tree, menu), Some(Rectangle { x: 344, y: 4, width: 16, height: 16 }));
+//! tree.layout(header, Constraints::exactly(Size::new(360, 24)), Direction::LeftToRight)?;
+//! let place = |tree: &Tree, node| -> Result<Option<Rectangle>, Error> {
+//!     Ok(tree.placement(node)?.map(|placement| placement.rectangle))
+//! };
+//! assert_eq!(place(&tree, title)?, Some(Rectangle { x: 22, y: 0, width: 316, height: 24 }));
+//! assert_eq!(place(&tree, menu)?, Some(Rectangle { x: 344, y: 4, width: 16, height: 16 }));
 //!
 //! // Read right to left, the same header is its mirror image.
-//! tree.layout(header, Constraints::exactly(Size::new(360, 24)), Direction::RightToLeft);
-//! assert_eq!(place(&tree, menu), Some(Rectangle { x: 0, y: 4, width: 16, height: 16 }));
+//! tree.layout(header, Constraints::exactly(Size::new(360, 24)), Direction::RightToLeft)?;
+//! assert_eq!(place(&tree, menu)?, Some(Rectangle { x: 0, y: 4, width: 16, height: 16 }));
+//!
+//! // The title taken out: the menu moves up to it.
+//! tree.remove(title)?;
+//! tree.layout(header, Constraints::exactly(Size::new(360, 24)), Direction::LeftToRight)?;
+//! assert_eq!(place(&tree, menu)?, Some(Rectangle { x: 22, y: 4, width: 16, height: 16 }));
+//! assert_eq!(tree.placement(title), Err(Error::Removed { node: title }));
+//! # Ok::<(), Error>(())
 //! ```
 
 #![forbid(unsafe_code)]
@@ -86,4 +100,4 @@ pub use breakpoint::{Adaptive, Breakpoint, MINIMUM_SIZE};
 pub use container::{Cell, Clamp, Container, Expand, Flex, Grid, Item, Linear, Stack, Wrap};
 pub use content::{Baseline, Content, Extent, Fixed, Height};
 pub use geometry::{Alignment, Axis, Bounds, Constraints, Direction, Insets, Rectangle, Size};
-pub use tree::{NodeId, Placement, Statistics, Tree};
+pub use tree::{Error, NodeId, Placement, Statistics, Tree};

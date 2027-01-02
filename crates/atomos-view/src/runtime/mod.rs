@@ -39,11 +39,38 @@
 //! An effect that writes a signal something read marks it, and steps 2 and
 //! 3 run again for what it woke, round after round, until a round writes
 //! nothing; past [`ROUNDS`] rounds the flush is refused
-//! ([`Error::Cycle`]). That refusal falls between two whole rounds, so it
-//! leaves the runtime in use: the changes of the rounds run are held for
-//! the next flush, which gives them first, and what the last round wrote
-//! still wakes its readers there -- the cycle goes on until a handler
-//! breaks it, and is refused again at each flush until then.
+//! ([`Error::Cycle`]). That refusal falls between two whole rounds: the
+//! changes of the rounds run are held for the next flush, which gives them
+//! first, and what the last round wrote still wakes its readers there --
+//! the cycle goes on until a handler breaks it, and is refused again at
+//! each flush until then.
+//!
+//! **A refused flush.** A round's views run as one whole. Where one is
+//! refused -- two children keyed alike ([`Error::Duplicated`]), a handler
+//! or a view another runtime made ([`Error::ForeignHandler`],
+//! [`Error::ForeignState`]), a read or a write a view made, or the debug
+//! check's refusal of a view's second run ([`Error::Unequal`],
+//! [`Error::Written`], [`Error::Irreflexive`], [`Error::Unkept`]) -- the
+//! round changes nothing: the scopes, what they show and read and keep, the
+//! nodes and their handlers, the readers of each source and the signals are
+//! as they were before it, a root it was to show is not shown but waits for
+//! the next flush ([`Runtime::mount`]), and what woke its computations
+//! wakes them again. A refusal in the first round's views so leaves the
+//! runtime as it was before the flush. What an effect did cannot be taken
+//! back -- its work outside the runtime, a one-off effect spent --, so a
+//! refusal once a round's effects ran -- an effect's own, a later round's,
+//! or the debug check's at the flush's end over the scopes that did not run
+//! ([`Error::Untracked`] among them) -- leaves the whole rounds before it
+//! standing, as the cycle does: their changes are held for the next flush,
+//! which gives them first. Until then the caller's tree still shows what
+//! those rounds changed or removed: a node they removed is gone from the
+//! runtime, and a dispatch to it runs nothing, as to any node removed --
+//! never another node's handler, its place named again only in a new
+//! generation -- until the refusal is mended and the flush gives the
+//! changes. Either way the runtime stays in use: handlers run, and the next
+//! flush tries again what was refused, and is refused again until a handler
+//! changes what the view made of it. Nothing is mended on the view's
+//! behalf: a refusal is the view's fault, said, never worked around.
 //!
 //! There is no global and no thread-local state: two runtimes in one thread
 //! know nothing of each other, and every test makes its own.
@@ -63,7 +90,7 @@ use crate::effect::{EffectContext, EffectSlot, Left, ROUNDS};
 use crate::element::{Element, Event, EventId, Key, KindId, PropertyId, PropertyValue};
 use crate::error::Error;
 use crate::record::{Cause, Flushed};
-use crate::scope::{Output, Run, ScopePath, of_state};
+use crate::scope::{Mounting, Output, Run, ScopePath};
 use crate::signal::{Signals, Source};
 use crate::state::{StateContext, Tracked};
 use crate::time::Schedule;
@@ -158,6 +185,7 @@ struct Entry<S: 'static> {
 
 /// An element as it is shown: what the runtime compares the next output
 /// with.
+#[derive(Clone)]
 pub(crate) struct Mounted {
     /// Its key among its siblings.
     key: Option<Key>,
@@ -166,6 +194,7 @@ pub(crate) struct Mounted {
 }
 
 /// What a shown element is.
+#[derive(Clone)]
 enum MountedBody {
     /// A node.
     Node(MountedNode),
@@ -178,6 +207,7 @@ enum MountedBody {
 }
 
 /// A shown node.
+#[derive(Clone)]
 struct MountedNode {
     node: ViewNodeId,
     kind: KindId,
@@ -198,28 +228,109 @@ enum Computation {
 /// when the first reads it, and dropped when the last stops -- an item of a
 /// collection has readers only while one reads it.
 #[derive(Default)]
-struct Readers(BTreeMap<Source, BTreeSet<Computation>>);
+struct Readers {
+    sources: BTreeMap<Source, BTreeSet<Computation>>,
+    /// What the round under way changed -- a reader recorded, or one taken
+    /// off --, to be undone where the round is refused; none outside a
+    /// round.
+    journal: Option<Vec<(Source, Computation, bool)>>,
+}
 
 impl Readers {
-    /// Records `computation` a reader of `source`.
-    fn add(&mut self, source: Source, computation: Computation) {
-        self.0.entry(source).or_default().insert(computation);
+    /// Begins a round whose changes are kept to be undone.
+    fn begin(&mut self) {
+        self.journal = Some(Vec::new());
     }
 
-    /// Takes `computation` off the readers of `source`.
-    fn remove(&mut self, source: Source, computation: Computation) {
-        if let Some(readers) = self.0.get_mut(&source) {
-            readers.remove(&computation);
-            if readers.is_empty() {
-                self.0.remove(&source);
+    /// Ends the round, its changes standing.
+    fn commit(&mut self) {
+        self.journal = None;
+    }
+
+    /// Ends the round, its changes undone, the last first.
+    fn roll_back(&mut self) {
+        for (source, computation, added) in
+            self.journal.take().unwrap_or_default().into_iter().rev()
+        {
+            if added {
+                self.take_off(source, computation);
+            } else {
+                self.sources.entry(source).or_default().insert(computation);
             }
         }
     }
 
+    /// Records `computation` a reader of `source`.
+    fn add(&mut self, source: Source, computation: Computation) {
+        if self.sources.entry(source).or_default().insert(computation)
+            && let Some(journal) = &mut self.journal
+        {
+            journal.push((source, computation, true));
+        }
+    }
+
+    /// Takes `computation` off the readers of `source`.
+    fn remove(&mut self, source: Source, computation: Computation) {
+        if self.take_off(source, computation)
+            && let Some(journal) = &mut self.journal
+        {
+            journal.push((source, computation, false));
+        }
+    }
+
+    /// Takes `computation` off the readers of `source`, and says whether
+    /// it was one.
+    fn take_off(&mut self, source: Source, computation: Computation) -> bool {
+        let Some(readers) = self.sources.get_mut(&source) else {
+            return false;
+        };
+        let removed = readers.remove(&computation);
+        if readers.is_empty() {
+            self.sources.remove(&source);
+        }
+        removed
+    }
+
     /// The readers of `source`.
     fn of(&self, source: Source) -> impl Iterator<Item = Computation> + '_ {
-        self.0.get(&source).into_iter().flatten().copied()
+        self.sources.get(&source).into_iter().flatten().copied()
     }
+}
+
+/// One change of the runtime's scopes, root and kept effects a round's
+/// views made, with what undoes it.
+enum Undo<S: 'static> {
+    /// The root showed this before the round showed a new one.
+    Root(Option<Mounted>),
+    /// A scope was given the place `index`: a vacant one, where `vacated`
+    /// is the removed scope it held, or a new one.
+    Allocated {
+        index: usize,
+        vacated: Option<Box<Instance<S>>>,
+    },
+    /// A removed scope's place was made vacant.
+    Vacated,
+    /// A field of the scope at this place held this before the round.
+    Held(usize, Field<S>),
+    /// A kept effect was given `entry`: a dropped one's, where `dropped`
+    /// is what it held, or a new one.
+    Entered {
+        entry: usize,
+        dropped: Option<Entry<S>>,
+    },
+    /// The kept effect of `entry`, which read `reads`, was dropped.
+    Dropped { entry: usize, reads: Vec<Source> },
+}
+
+/// A field of a scope as it was before a round changed it.
+enum Field<S: 'static> {
+    View(Box<dyn Run<S>>),
+    Live(bool),
+    Output(Option<Mounted>),
+    Node(ViewNodeId),
+    Tracked(Box<Tracked<S>>),
+    Effects(Vec<usize>),
+    Times { ran: u64, judged: u64 },
 }
 
 /// A window's view runtime over its state `S`.
@@ -249,7 +360,7 @@ impl Readers {
 /// })?;
 /// assert_eq!(shown.counts.structure, 2);
 ///
-/// runtime.handle(|calculator| calculator.expression.push('7'))?;
+/// runtime.handle(|calculator| calculator.expression.push('7'));
 /// let flushed = runtime.flush()?;
 /// assert!(matches!(flushed.changes.as_slice(), [Change::Set { .. }]));
 /// assert_eq!(flushed.counts.layout, 1);
@@ -262,6 +373,10 @@ pub struct Runtime<S: 'static> {
     vacant: Vec<usize>,
     nodes: Nodes<S>,
     root: Option<Mounted>,
+    /// A root mounted and not yet shown by a round that stands: the next
+    /// flush's first round shows it, and where that round is refused it
+    /// waits here for the flush after.
+    mounting: Option<Mounting<S>>,
     readers: Readers,
     written: Written,
     /// What the handlers, or the effects of the round before, changed.
@@ -285,7 +400,16 @@ pub struct Runtime<S: 'static> {
     /// What the handlers asked of time, until the window's loop takes it.
     schedule: Schedule<S>,
     checking: Checking,
-    refused: Option<Error>,
+    /// What the round's views under way changed of the scopes, the root
+    /// and the kept effects; empty outside a round's views.
+    undo: Vec<Undo<S>>,
+    /// Whether the last flush was refused and no handler ran since: the
+    /// window's loop does not flush again until one does.
+    stalled: bool,
+    /// Whether the flush under way was refused by a one-off effect, which
+    /// its refusal spent: the next flush does not meet it again, so the
+    /// runtime is not stalled by it.
+    spent: bool,
 }
 
 impl<S: 'static> Runtime<S> {
@@ -314,6 +438,7 @@ impl<S: 'static> Runtime<S> {
             vacant: Vec::new(),
             nodes,
             root: None,
+            mounting: None,
             readers: Readers::default(),
             written: Written::default(),
             sources: Vec::new(),
@@ -326,7 +451,9 @@ impl<S: 'static> Runtime<S> {
             held: None,
             schedule: Schedule::default(),
             checking: Checking::default(),
-            refused: None,
+            undo: Vec::new(),
+            stalled: false,
+            spent: false,
         }
     }
 
@@ -363,7 +490,7 @@ impl<S: 'static> Runtime<S> {
     /// use atomos_view::Runtime;
     ///
     /// let mut runtime = Runtime::new(|_| 7_u32);
-    /// runtime.handle(|number| **number += 1)?;
+    /// runtime.handle(|number| **number += 1);
     /// assert_eq!(*runtime.state(), 8);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -488,11 +615,7 @@ impl<S: 'static> Runtime<S> {
 
     /// Runs `handler`, which changes state from outside any element: work
     /// that came back, a test's step. What it changes is marked for the
-    /// next flush.
-    ///
-    /// # Errors
-    ///
-    /// The runtime's refusal, where an earlier flush refused.
+    /// next flush. A handler runs after a refused flush as after any other.
     ///
     /// ```
     /// use atomos_view::Runtime;
@@ -501,15 +624,11 @@ impl<S: 'static> Runtime<S> {
     /// let length = runtime.handle(|text| {
     ///     text.push_str("seven");
     ///     text.len()
-    /// })?;
+    /// });
     /// assert_eq!(length, 5);
-    /// # Ok::<(), atomos_view::Error>(())
     /// ```
-    pub fn handle<R>(
-        &mut self,
-        handler: impl FnOnce(&mut WriteContext<'_, S>) -> R,
-    ) -> Result<R, Error> {
-        self.refusal()?;
+    pub fn handle<R>(&mut self, handler: impl FnOnce(&mut WriteContext<'_, S>) -> R) -> R {
+        self.stalled = false;
         let Self {
             state,
             signals,
@@ -518,9 +637,9 @@ impl<S: 'static> Runtime<S> {
             schedule,
             ..
         } = self;
-        Ok(handler(&mut WriteContext::new(
+        handler(&mut WriteContext::new(
             state, signals, written, effects, schedule,
-        )))
+        ))
     }
 
     /// Runs the handler of `event` the element shown as `node` holds, the
@@ -528,11 +647,8 @@ impl<S: 'static> Runtime<S> {
     /// one. A node removed since, one of another runtime, or one without
     /// such a handler, runs nothing. Every handler a node holds was taken in
     /// as one of this runtime's state where the node was shown
-    /// ([`crate::Error::ForeignHandler`]), so running it cannot fail.
-    ///
-    /// # Errors
-    ///
-    /// The runtime's refusal, where an earlier flush refused.
+    /// ([`crate::Error::ForeignHandler`]), so running it cannot fail; a
+    /// handler runs after a refused flush as after any other.
     ///
     /// ```
     /// use atomos_view::{Change, Event, Kind, NodeElement, Runtime, StateContext};
@@ -556,7 +672,7 @@ impl<S: 'static> Runtime<S> {
     /// let Some(Change::Root { node }) = shown.changes.last() else {
     ///     panic!("the first flush shows the root last");
     /// };
-    /// assert!(runtime.dispatch(node, Typed, &String::from("seven"))?);
+    /// assert!(runtime.dispatch(node, Typed, &String::from("seven")));
     /// assert_eq!(runtime.state(), "seven");
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
@@ -565,8 +681,7 @@ impl<S: 'static> Runtime<S> {
         node: &ViewNodeId,
         _event: E,
         payload: &E::Payload,
-    ) -> Result<bool, Error> {
-        self.refusal()?;
+    ) -> bool {
         let Self {
             state,
             signals,
@@ -576,14 +691,16 @@ impl<S: 'static> Runtime<S> {
             nodes,
             ..
         } = self;
-        Ok(nodes
+        let ran = nodes
             .handler(node, EventId::of::<E>())
             .is_some_and(|handler| {
                 handler.call(
                     &mut WriteContext::new(state, signals, written, effects, schedule),
                     payload,
                 )
-            }))
+            });
+        self.stalled &= !ran;
+        ran
     }
 
     /// Shows `view`, a view of the window's state, run with `props`, as
@@ -593,7 +710,11 @@ impl<S: 'static> Runtime<S> {
     ///
     /// # Errors
     ///
-    /// A refusal, as [`Runtime::flush`].
+    /// A refusal, as [`Runtime::flush`]. A root refused in the flush's
+    /// first round is not shown, and the one shown before stays; the
+    /// refused root waits, and every flush after tries it again first --
+    /// refused again while what it shows stays at fault, shown once a
+    /// handler mends it. A root mounted meanwhile takes its place.
     ///
     /// ```
     /// use atomos_view::{Change, Kind, NodeElement, Runtime, StateContext};
@@ -658,7 +779,8 @@ impl<S: 'static> Runtime<S> {
         F: Fn(&mut StateContext<'_, S, P>) -> R + 'static,
         R: Output + 'static,
     {
-        self.turn(Some(of_state(props, view)))
+        self.mounting = Some(Mounting::of(props, view));
+        self.turn()
     }
 
     /// Ends the turn: works out the derived values, runs the scopes whose
@@ -674,29 +796,41 @@ impl<S: 'static> Runtime<S> {
     /// computations after [`ROUNDS`] rounds; and under [`Checking::Twice`]
     /// [`Error::Unequal`], [`Error::Written`], [`Error::Irreflexive`],
     /// [`Error::Unkept`] and [`Error::Untracked`] where a view function is
-    /// no function of its props and its reads. A runtime that refused gives
-    /// the same refusal from then on -- but after [`Error::Cycle`], which
-    /// leaves it in use and gives the changes of the rounds it ran with
-    /// the next flush.
+    /// no function of its props and its reads. A refused round's views
+    /// change nothing, and the whole rounds before it are held for the next
+    /// flush, which gives their changes first (the module's *A refused
+    /// flush*): until then a node they removed is still shown to the
+    /// caller, and a dispatch to it runs nothing. The runtime stays in
+    /// use, and the next flush tries again what was refused. A kept effect
+    /// refused runs again at the next flush, with those after it; a one-off
+    /// effect refused is spent, and those after it run at the next flush.
     ///
     /// ```
     /// use atomos_view::Runtime;
     ///
     /// let mut runtime = Runtime::new(|_| 0_u32);
-    /// runtime.handle(|number| **number += 1)?;
+    /// runtime.handle(|number| **number += 1);
     /// // Nothing is shown, so nothing runs.
     /// assert_eq!(runtime.flush()?.counts.ran, 0);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     pub fn flush(&mut self) -> Result<Flushed, Error> {
-        self.turn(None)
+        self.turn()
     }
 
     /// Whether a handler changed what a flush has yet to show, left an
-    /// effect for it, or a flush refused as a cycle holds its changes: the
-    /// next turn of the window's loop flushes.
+    /// effect for it, a refused flush holds the changes of its whole
+    /// rounds, or a root mounted waits to be shown: the next turn of the
+    /// window's loop flushes. After a refused flush it waits for a
+    /// handler first, so that a refusal is not met again turn after turn
+    /// with nothing changed -- but after a one-off effect's, spent by it,
+    /// which the next flush does not meet.
     pub(crate) fn is_pending(&self) -> bool {
-        self.held.is_some() || !self.written.is_empty() || !self.effects.is_empty()
+        !self.stalled
+            && (self.held.is_some()
+                || self.mounting.is_some()
+                || !self.written.is_empty()
+                || !self.effects.is_empty())
     }
 
     /// What the handlers asked of time, for the window's loop to take in.
@@ -704,77 +838,41 @@ impl<S: 'static> Runtime<S> {
         &mut self.schedule
     }
 
-    /// The refusal the runtime gave, if it gave one.
-    fn refusal(&self) -> Result<(), Error> {
-        self.refused.clone().map_or(Ok(()), Err)
-    }
-
-    /// One flush, with a new root where one is given.
-    fn turn(&mut self, root: Option<Element>) -> Result<Flushed, Error> {
-        self.refusal()?;
+    /// One flush, with the root mounted where one waits.
+    fn turn(&mut self) -> Result<Flushed, Error> {
         let (mut flushed, first) = self
             .held
             .take()
             .unwrap_or_else(|| (Flushed::default(), self.turn + 1));
-        match self.rounds(root, &mut flushed, first) {
-            Ok(None) => Ok(flushed),
-            Ok(Some(cycle)) => {
-                self.held = Some((flushed, first));
-                Err(cycle)
-            }
+        self.spent = false;
+        let rounds = self.rounds(&mut flushed, first);
+        self.stalled = rounds.is_err() && !self.spent;
+        // Refused, the whole rounds before the refusal stand: their changes
+        // are held for the next flush, which gives them first.
+        match rounds {
+            Ok(()) => Ok(flushed),
             Err(error) => {
-                self.refused = Some(error.clone());
+                if self.turn >= first {
+                    self.held = Some((flushed, first));
+                }
                 Err(error)
             }
         }
     }
 
-    /// The rounds of a flush whose first round was `first`, then the debug
-    /// check; gives the cycle's refusal where effects still woke
-    /// computations after [`ROUNDS`] rounds, which leaves the runtime in
-    /// use, apart from every other refusal.
-    fn rounds(
-        &mut self,
-        mut root: Option<Element>,
-        flushed: &mut Flushed,
-        first: u64,
-    ) -> Result<Option<Error>, Error> {
+    /// The rounds of a flush whose first round was `first`, the root that
+    /// waits shown by this flush's first, then the debug check.
+    fn rounds(&mut self, flushed: &mut Flushed, first: u64) -> Result<(), Error> {
+        let mut root = self.mounting.as_ref().map(Mounting::element);
         let mut writer = Location::caller();
         for round in 0..=ROUNDS {
             if round == ROUNDS {
-                return Ok(Some(Error::Cycle {
+                return Err(Error::Cycle {
                     at: writer,
                     rounds: ROUNDS,
-                }));
+                });
             }
-            self.turn += 1;
-            self.sources = mem::take(&mut self.written).sources().to_vec();
-            let mut woken = BTreeSet::new();
-            for source in &self.sources {
-                woken.extend(self.readers.of(*source));
-            }
-            // A woken effect runs after this round's views, where they keep
-            // it; a woken scope is judged, parents first.
-            let mut scopes = Vec::new();
-            for computation in woken {
-                match computation {
-                    Computation::Scope(index) => scopes.push(index),
-                    Computation::Effect(entry) => {
-                        self.pending.insert(entry);
-                    }
-                }
-            }
-            scopes.sort_by_key(|index| self.scopes[*index].depth);
-            if let Some(root) = root.take() {
-                let shown = self.root.take();
-                let mounted = self.replace(shown, root, &tree::Place::root(), flushed)?;
-                self.root = Some(mounted);
-            }
-            for index in scopes {
-                if let Some(cause) = self.judge(index, flushed) {
-                    self.rerun(index, cause, flushed)?;
-                }
-            }
+            self.views(root.take(), flushed)?;
             if let Some(at) = self.effects_run(flushed)? {
                 writer = at;
             }
@@ -783,9 +881,155 @@ impl<S: 'static> Runtime<S> {
             }
         }
         if self.checking == Checking::Twice {
-            self.check(first)?;
+            // A view's check run may keep a value its run did not: made
+            // for the run alone, and undone with the refusal.
+            self.signals.begin();
+            let checked = self.check(first);
+            if checked.is_ok() {
+                self.signals.commit();
+            } else {
+                self.signals.roll_back();
+            }
+            checked?;
         }
-        Ok(None)
+        Ok(())
+    }
+
+    /// A round's views, as one whole: refused, the round changes nothing
+    /// -- its changes of the scopes, the root, the kept effects, the nodes,
+    /// the readers and the signals undone, the last first, and what woke it
+    /// marked again; a root it was to show still waits. Standing, the root
+    /// it showed waits no more.
+    fn views(&mut self, root: Option<Element>, flushed: &mut Flushed) -> Result<(), Error> {
+        let rooted = root.is_some();
+        let turn = self.turn;
+        let written = mem::take(&mut self.written);
+        let pending = self.pending.clone();
+        let declared = self.declared;
+        let (changes, reruns, counts) =
+            (flushed.changes.len(), flushed.reruns.len(), flushed.counts);
+        self.signals.begin();
+        self.nodes.begin();
+        self.readers.begin();
+        let shown = self.show(root, &written, flushed);
+        let undo = mem::take(&mut self.undo);
+        if shown.is_ok() {
+            if rooted {
+                self.mounting = None;
+            }
+            self.signals.commit();
+            self.nodes.commit();
+            self.readers.commit();
+            return shown;
+        }
+        for undo in undo.into_iter().rev() {
+            self.put_back(undo);
+        }
+        self.readers.roll_back();
+        self.nodes.roll_back();
+        self.signals.roll_back();
+        self.turn = turn;
+        self.written = written;
+        self.pending = pending;
+        self.declared = declared;
+        flushed.changes.truncate(changes);
+        flushed.reruns.truncate(reruns);
+        flushed.counts = counts;
+        shown
+    }
+
+    /// The views of a round: `root` shown where one is given, then the
+    /// scopes that read or selected from what `written` marks judged,
+    /// parents first, and run where their reads changed.
+    fn show(
+        &mut self,
+        root: Option<Element>,
+        written: &Written,
+        flushed: &mut Flushed,
+    ) -> Result<(), Error> {
+        self.turn += 1;
+        self.sources = written.sources().to_vec();
+        let mut woken = BTreeSet::new();
+        for source in &self.sources {
+            woken.extend(self.readers.of(*source));
+        }
+        // A woken effect runs after this round's views, where they keep
+        // it; a woken scope is judged, parents first.
+        let mut scopes = Vec::new();
+        for computation in woken {
+            match computation {
+                Computation::Scope(index) => scopes.push(index),
+                Computation::Effect(entry) => {
+                    self.pending.insert(entry);
+                }
+            }
+        }
+        scopes.sort_by_key(|index| self.scopes[*index].depth);
+        if let Some(root) = root {
+            let shown = self.root.take();
+            self.note(Undo::Root(shown.clone()));
+            let mounted = self.replace(shown, root, &tree::Place::root(), flushed)?;
+            self.root = Some(mounted);
+        }
+        for index in scopes {
+            if let Some(cause) = self.judge(index, flushed) {
+                self.rerun(index, cause, flushed)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Keeps `undo`, a change of a round's views: only they change what
+    /// it undoes.
+    fn note(&mut self, undo: Undo<S>) {
+        self.undo.push(undo);
+    }
+
+    /// Undoes `undo`, the last change of a refused round not yet undone.
+    fn put_back(&mut self, undo: Undo<S>) {
+        match undo {
+            Undo::Root(root) => self.root = root,
+            Undo::Allocated { index, vacated } => {
+                if let Some(vacated) = vacated {
+                    self.scopes[index] = *vacated;
+                    self.vacant.push(index);
+                } else {
+                    self.scopes.pop();
+                }
+            }
+            Undo::Vacated => {
+                self.vacant.pop();
+            }
+            Undo::Held(index, field) => {
+                let scope = &mut self.scopes[index];
+                match field {
+                    Field::View(view) => scope.view = view,
+                    Field::Live(live) => scope.live = live,
+                    Field::Output(output) => scope.output = output,
+                    Field::Node(node) => scope.node = node,
+                    Field::Tracked(tracked) => scope.tracked = *tracked,
+                    Field::Effects(effects) => scope.effects = effects,
+                    Field::Times { ran, judged } => {
+                        scope.ran = ran;
+                        scope.judged = judged;
+                    }
+                }
+            }
+            Undo::Entered { entry, dropped } => {
+                if let Some(dropped) = dropped {
+                    self.entries[entry] = dropped;
+                    self.dropped.push(entry);
+                } else {
+                    self.entries.pop();
+                }
+            }
+            Undo::Dropped { entry, reads } => {
+                let kept = &mut self.entries[entry];
+                kept.live = true;
+                kept.reads = reads;
+                self.dropped.pop();
+            }
+        }
     }
 
     /// Runs the kept effects pending, in the order they were declared, then
@@ -798,7 +1042,7 @@ impl<S: 'static> Runtime<S> {
         let mut pending: Vec<usize> = mem::take(&mut self.pending).into_iter().collect();
         pending.sort_by_key(|entry| self.entries[*entry].declared);
         let mut writer = None;
-        for entry in pending {
+        for (at, &entry) in pending.iter().enumerate() {
             let before = self.written.marks();
             for source in mem::take(&mut self.entries[entry].reads) {
                 self.readers.remove(source, Computation::Effect(entry));
@@ -816,20 +1060,35 @@ impl<S: 'static> Runtime<S> {
             }
             self.entries[entry].reads = reads;
             flushed.counts.effects += 1;
-            ran?;
+            if let Err(error) = ran {
+                // Refused, it runs again at the next flush, and those
+                // after it with it.
+                self.pending.extend(&pending[at..]);
+                return Err(error);
+            }
             if self.written.marks() > before {
                 writer = Some(slot.at);
             }
         }
-        for Left { closure, at } in mem::take(&mut self.effects) {
+        let mut left = mem::take(&mut self.effects).into_iter();
+        while let Some(Left { closure, at }) = left.next() {
             let before = self.written.marks();
-            closure(&mut EffectContext::new(
+            let ran = closure(&mut EffectContext::new(
                 &self.state,
                 &mut self.signals,
                 &mut self.written,
                 None,
-            ))?;
+            ));
             flushed.counts.effects += 1;
+            if let Err(error) = ran {
+                // Refused, it is spent; those after it run at the next
+                // flush, before any a handler leaves until then.
+                let mut later: Vec<Left<S>> = left.collect();
+                later.append(&mut self.effects);
+                self.effects = later;
+                self.spent = true;
+                return Err(error);
+            }
             if self.written.marks() > before {
                 writer = Some(at);
             }
@@ -840,54 +1099,73 @@ impl<S: 'static> Runtime<S> {
     /// Takes in the kept effects the scope `index`'s last run declared, to
     /// run after this round's views, and drops those it no longer declares.
     fn keep_effects(&mut self, index: usize) {
-        let mut kept = Vec::with_capacity(self.scopes[index].tracked.effects.len());
-        for slot in &self.scopes[index].tracked.effects {
-            if let Some(entry) = slot.entry.get() {
+        let slots = self.scopes[index].tracked.effects.clone();
+        let mut kept = Vec::with_capacity(slots.len());
+        for slot in slots {
+            if let Some(entry) = slot.entry() {
                 kept.push(entry);
                 continue;
             }
             let entry = Entry {
-                slot: Rc::clone(slot),
+                slot: Rc::clone(&slot),
                 live: true,
                 reads: Vec::new(),
                 declared: self.declared,
             };
             self.declared += 1;
             let made = if let Some(made) = self.dropped.pop() {
-                self.entries[made] = entry;
+                let dropped = mem::replace(&mut self.entries[made], entry);
+                self.note(Undo::Entered {
+                    entry: made,
+                    dropped: Some(dropped),
+                });
                 made
             } else {
                 self.entries.push(entry);
-                self.entries.len() - 1
+                let made = self.entries.len() - 1;
+                self.note(Undo::Entered {
+                    entry: made,
+                    dropped: None,
+                });
+                made
             };
-            slot.entry.set(Some(made));
+            slot.enter(Some(made), &self.signals);
             self.pending.insert(made);
             kept.push(made);
         }
         let before = mem::replace(&mut self.scopes[index].effects, kept);
-        for entry in before {
+        for &entry in &before {
             if !self.scopes[index].effects.contains(&entry) {
                 self.drop_effect(entry);
             }
         }
+        self.note(Undo::Held(index, Field::Effects(before)));
     }
 
     /// Drops the kept effect of `entry`: it reads nothing and runs no more.
     fn drop_effect(&mut self, entry: usize) {
         let dropped = &mut self.entries[entry];
         dropped.live = false;
-        dropped.slot.entry.set(None);
-        for source in mem::take(&mut dropped.reads) {
-            self.readers.remove(source, Computation::Effect(entry));
+        dropped.slot.enter(None, &self.signals);
+        let reads = mem::take(&mut dropped.reads);
+        for source in &reads {
+            self.readers.remove(*source, Computation::Effect(entry));
         }
         self.pending.remove(&entry);
         self.dropped.push(entry);
+        self.note(Undo::Dropped { entry, reads });
     }
 
     /// Judges the scope `index` once a round, if it is still shown: why it
     /// is to run again -- a source it read whole was written, or a value it
     /// selected from a written source differs -- or nothing.
     fn judge(&mut self, index: usize, flushed: &mut Flushed) -> Option<Cause> {
+        let instance = &self.scopes[index];
+        if !instance.live || instance.judged == self.turn {
+            return None;
+        }
+        let (ran, judged) = (instance.ran, instance.judged);
+        self.note(Undo::Held(index, Field::Times { ran, judged }));
         let Self {
             state,
             signals,
@@ -897,11 +1175,8 @@ impl<S: 'static> Runtime<S> {
             ..
         } = self;
         let instance = &mut scopes[index];
-        if !instance.live || instance.judged == *turn {
-            return None;
-        }
         instance.judged = *turn;
-        let tracked = &mut instance.tracked;
+        let tracked = &instance.tracked;
         for source in sources.iter() {
             if let Some(read) = tracked
                 .record
@@ -917,7 +1192,7 @@ impl<S: 'static> Runtime<S> {
             // Each value selected from the source computed again, in the
             // order the view selected them, up to the first that differs.
             let found = if *source == Source::State {
-                tracked.selections.iter_mut().find_map(|selection| {
+                tracked.selections.iter().find_map(|selection| {
                     flushed.counts.evaluated += 1;
                     selection.changed(state).then_some(selection.at())
                 })
@@ -925,7 +1200,7 @@ impl<S: 'static> Runtime<S> {
                 tracked
                     .record
                     .selections
-                    .iter_mut()
+                    .iter()
                     .filter(|selection| selection.source() == *source)
                     .find_map(|selection| {
                         flushed.counts.evaluated += 1;
@@ -1006,7 +1281,7 @@ impl<S: 'static> std::fmt::Debug for Runtime<S> {
             .field("scopes", &(self.scopes.len() - self.vacant.len()))
             .field("nodes", &self.nodes.live())
             .field("checking", &self.checking)
-            .field("refused", &self.refused)
+            .field("stalled", &self.stalled)
             .finish_non_exhaustive()
     }
 }
@@ -1032,7 +1307,7 @@ mod tests {
         );
         readers.remove(signal, Computation::Scope(7));
         readers.remove(signal, Computation::Scope(7));
-        assert!(!readers.0.contains_key(&signal));
+        assert!(!readers.sources.contains_key(&signal));
         assert_eq!(readers.of(signal).count(), 0);
         readers.add(Source::State, Computation::Scope(1));
         readers.remove(Source::State, Computation::Scope(1));
@@ -1061,6 +1336,51 @@ mod tests {
         );
     }
 
+    /// A kind of node for the tests' views.
+    struct Label;
+
+    impl crate::Kind for Label {
+        const WORD: &'static str = "label";
+    }
+
+    /// Two labels keyed alike once the number is two.
+    fn doubled_at_two(view: &mut crate::StateContext<'_, u8>) -> crate::NodeElement {
+        let number = view.select(|number: &u8| *number);
+        let keys: &[u8] = if number == 2 { &[1, 1] } else { &[1] };
+        crate::NodeElement::new(Label).keyed(
+            keys.iter()
+                .map(|key| (u64::from(*key), crate::NodeElement::new(Label))),
+        )
+    }
+
+    /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
+    ///
+    /// A refused flush waits for a handler before the window's loop flushes
+    /// again, but for a one-off effect's refusal, which spent it: what it
+    /// left then flushes at the next turn.
+    #[test]
+    fn a_refused_flush_waits_for_a_handler_but_after_a_spent_one_off_effect() {
+        let mut runtime = Runtime::new(|_| 0_u8).checking(Checking::Once);
+        runtime.mount((), doubled_at_two).expect("one label");
+        runtime.handle(|number| {
+            **number = 1;
+            number.effect(|_| Err(crate::Error::Unequal { view: "once" }));
+            number.effect(|_| Ok(()));
+        });
+        assert!(runtime.is_pending());
+        assert!(runtime.flush().is_err());
+        assert!(runtime.is_pending());
+        // The refused flush's round is held, its spent effect counted.
+        assert_eq!(runtime.flush().map(|flushed| flushed.counts.effects), Ok(2));
+        assert!(!runtime.is_pending());
+        // A view's refusal, which the next flush meets again, waits.
+        runtime.handle(|number| **number = 2);
+        assert!(runtime.flush().is_err());
+        assert!(!runtime.is_pending());
+        runtime.handle(|_| ());
+        assert!(runtime.is_pending());
+    }
+
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn a_runtime_is_told_how_to_check_and_starts_with_nothing_shown() {
@@ -1077,7 +1397,7 @@ mod tests {
         assert!(runtime.root.is_none());
         assert_eq!(
             format!("{runtime:?}"),
-            "Runtime { signals: [], scopes: 0, nodes: 0, checking: Once, refused: None, .. }"
+            "Runtime { signals: [], scopes: 0, nodes: 0, checking: Once, stalled: false, .. }"
         );
     }
 }

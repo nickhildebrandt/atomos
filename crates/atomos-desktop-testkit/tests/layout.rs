@@ -101,7 +101,7 @@ fn laid_out_as_gtk(file: &str) {
     let node = mirrored(&mut tree, &root, &mut pairs);
     let (minimum, natural, _, _) = root.measure(gtk::Orientation::Horizontal, -1);
     assert_eq!(
-        tree.width(node),
+        standing(tree.width(node)),
         Extent::new(minimum, natural),
         "{file}: the widths"
     );
@@ -115,7 +115,7 @@ fn laid_out_as_gtk(file: &str) {
     for width in widths {
         let (low, high, _, _) = root.measure(gtk::Orientation::Vertical, width);
         assert_eq!(
-            tree.height(node, width).extent,
+            standing(tree.height(node, width)).extent,
             Extent::new(low, high),
             "{file}: the heights at the width {width}"
         );
@@ -126,10 +126,10 @@ fn laid_out_as_gtk(file: &str) {
             high - root.margin_top() - root.margin_bottom(),
         );
         let left = allocations(&pairs, &root, gtk::TextDirection::Ltr, width, high);
-        tree.layout(node, Constraints::exactly(own), Direction::LeftToRight);
+        standing(tree.layout(node, Constraints::exactly(own), Direction::LeftToRight));
         for ((widget, node), expected) in pairs.iter().zip(&left) {
             assert_eq!(
-                tree.bounds(*node),
+                standing(tree.bounds(*node)),
                 *expected,
                 "{file}: {widget:?} at the width {width}, left to right"
             );
@@ -141,11 +141,11 @@ fn laid_out_as_gtk(file: &str) {
         // pixel off the mirror, and one more for each centred widget it is
         // in -- which atomos-layout does not copy: it mirrors exactly.
         let right = allocations(&pairs, &root, gtk::TextDirection::Rtl, width, high);
-        tree.layout(node, Constraints::exactly(own), Direction::RightToLeft);
+        standing(tree.layout(node, Constraints::exactly(own), Direction::RightToLeft));
         for (((widget, node), gtk_left), gtk_right) in pairs.iter().zip(&left).zip(&right) {
             let place = format!("{file}: {widget:?} at the width {width}, right to left");
             let mirror = gtk_left.map(|rectangle| rectangle.mirrored(own.width));
-            assert_eq!(tree.bounds(*node), mirror, "{place}");
+            assert_eq!(standing(tree.bounds(*node)), mirror, "{place}");
             match (mirror, gtk_right) {
                 (Some(mirror), Some(gtk_right)) => assert!(
                     (mirror.x - gtk_right.x).abs() <= centrings(widget, &root)
@@ -250,12 +250,18 @@ fn mirrored(
                 .iter()
                 .map(|child| mirrored(tree, child, pairs))
                 .collect();
-            tree.container(container, item(widget, false), &children)
+            standing(tree.container(container, item(widget, false), &children))
         }
         None => tree.leaf(Measured(widget.clone()), item(widget, true)),
     };
     pairs.push((widget.clone(), node));
     node
+}
+
+/// What `result` holds: every node the test names stands in its tree, so
+/// that a refusal is a fault of the test, said whole.
+fn standing<T>(result: Result<T, atomos_layout::Error>) -> T {
+    result.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The widget's children, first to last.

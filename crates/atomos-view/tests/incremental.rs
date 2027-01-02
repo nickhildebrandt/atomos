@@ -162,7 +162,7 @@ proptest! {
         mirror.apply(&runtime.mount((), board).expect("nothing is refused").changes);
         for turn in turns {
             for edit in &turn {
-                runtime.handle(|board| edit.apply(board)).expect("nothing is refused");
+                runtime.handle(|board| edit.apply(board));
             }
             mirror.apply(&runtime.flush().expect("nothing is refused").changes);
             let (picture, nodes) = from_nothing(runtime.state());

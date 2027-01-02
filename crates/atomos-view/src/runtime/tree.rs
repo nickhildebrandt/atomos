@@ -16,7 +16,9 @@ use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::nodes::Bound;
-use super::{Checking, Computation, Instance, Mounted, MountedBody, MountedNode, Runtime};
+use super::{
+    Checking, Computation, Field, Instance, Mounted, MountedBody, MountedNode, Runtime, Undo,
+};
 use crate::change::{Change, ViewNodeId};
 use crate::element::{Body, Element, Held, Key, NodeBody};
 use crate::error::Error;
@@ -417,7 +419,9 @@ impl<S: 'static> Runtime<S> {
                         flushed.counts.skipped += 1;
                     }
                 } else {
-                    self.scopes[instance].view = Self::run_as(view, place.view)?;
+                    let view = Self::run_as(view, place.view)?;
+                    let before = std::mem::replace(&mut self.scopes[instance].view, view);
+                    self.note(Undo::Held(instance, Field::View(before)));
                     self.rerun(instance, Cause::Props, flushed)?;
                 }
                 Ok(Mounted {
@@ -514,7 +518,8 @@ impl<S: 'static> Runtime<S> {
     /// ended -- their reads dropped, their handlers taken down, their kept
     /// effects dropped and the values they keep freed, a restorable one kept
     /// by its scope's path. What outside the removed part read a freed value
-    /// runs again, and finds it freed.
+    /// runs again, and finds it freed. Each removed scope's fields are kept
+    /// in the round's journal, to be put back where the round is refused.
     fn dispose(&mut self, mounted: Mounted) {
         let mut going = vec![mounted];
         let mut freed = Vec::new();
@@ -526,28 +531,34 @@ impl<S: 'static> Runtime<S> {
                 }
                 MountedBody::Scope { instance, .. } => {
                     self.unsubscribe(instance);
-                    for entry in std::mem::take(&mut self.scopes[instance].effects) {
+                    let effects = std::mem::take(&mut self.scopes[instance].effects);
+                    for &entry in &effects {
                         self.drop_effect(entry);
                     }
+                    self.note(Undo::Held(instance, Field::Effects(effects)));
                     let scope = &mut self.scopes[instance];
                     scope.live = false;
                     let tracked = std::mem::replace(&mut scope.tracked, Tracked::new());
-                    tracked.retire();
-                    going.extend(scope.output.take());
+                    let output = scope.output.take();
                     let path = scope.path.clone();
-                    let record = tracked.record;
-                    for place in record.kept.into_iter().chain(record.dropped) {
+                    tracked.retire(&self.signals);
+                    self.note(Undo::Held(instance, Field::Live(true)));
+                    self.note(Undo::Held(instance, Field::Output(output.clone())));
+                    going.extend(output);
+                    let record = &tracked.record;
+                    for place in record.kept.iter().chain(&record.dropped) {
+                        let restorable = place.restorable.map(|word| (path.clone(), word));
                         if let Some(signal) = place.index
-                            && let Some((value, generation)) =
-                                self.signals.free(signal, Owner::Scope(instance))
+                            && let Some(generation) =
+                                self.signals
+                                    .free(signal, Owner::Scope(instance), restorable)
                         {
-                            if let Some(word) = place.restorable {
-                                self.signals.save(path.clone(), word, value);
-                            }
                             freed.push((signal, generation));
                         }
                     }
+                    self.note(Undo::Held(instance, Field::Tracked(Box::new(tracked))));
                     self.vacant.push(instance);
+                    self.note(Undo::Vacated);
                 }
             }
         }
@@ -572,12 +583,12 @@ impl<S: 'static> Runtime<S> {
             };
             let read = self
                 .readers
-                .0
+                .sources
                 .get_key_value(&whole)
                 .map(|(source, _)| source);
             for source in read
                 .into_iter()
-                .chain(self.readers.0.range(items).map(|(source, _)| source))
+                .chain(self.readers.sources.range(items).map(|(source, _)| source))
             {
                 self.written.mark(*source);
             }
@@ -602,11 +613,20 @@ impl<S: 'static> Runtime<S> {
             judged: 0,
         };
         if let Some(index) = self.vacant.pop() {
-            self.scopes[index] = instance;
+            let vacated = std::mem::replace(&mut self.scopes[index], instance);
+            self.note(Undo::Allocated {
+                index,
+                vacated: Some(Box::new(vacated)),
+            });
             index
         } else {
             self.scopes.push(instance);
-            self.scopes.len() - 1
+            let index = self.scopes.len() - 1;
+            self.note(Undo::Allocated {
+                index,
+                vacated: None,
+            });
+            index
         }
     }
 
@@ -628,12 +648,14 @@ impl<S: 'static> Runtime<S> {
             path: scope.path.clone(),
         };
         let old = scope.output.take();
+        self.note(Undo::Held(index, Field::Output(old.clone())));
         let output = self.replace(old, element, &place, flushed)?;
         let node = self.root_node(&output);
         self.scopes[index].output = Some(output);
         let mut above = Some(index);
         while let Some(scope) = above {
-            self.scopes[scope].node = node.clone();
+            let before = std::mem::replace(&mut self.scopes[scope].node, node.clone());
+            self.note(Undo::Held(scope, Field::Node(before)));
             above = self.scopes[scope].above;
         }
         Ok(())
@@ -642,9 +664,16 @@ impl<S: 'static> Runtime<S> {
     /// Runs the view function of the scope `index`, recording what it
     /// reads, and under [`Checking::Twice`] a second time to compare; frees
     /// the values its run no longer keeps, and takes in the effects it
-    /// declares.
+    /// declares. The run records into a copy of the scope's record: the
+    /// record before it is kept in the round's journal.
     fn run(&mut self, index: usize, cause: Cause, flushed: &mut Flushed) -> Result<Element, Error> {
         self.unsubscribe(index);
+        let scope = &mut self.scopes[index];
+        let fork = scope.tracked.fork();
+        let before = std::mem::replace(&mut scope.tracked, fork);
+        let (ran, judged) = (scope.ran, scope.judged);
+        self.note(Undo::Held(index, Field::Tracked(Box::new(before))));
+        self.note(Undo::Held(index, Field::Times { ran, judged }));
         let Self {
             state,
             signals,
@@ -687,7 +716,7 @@ impl<S: 'static> Runtime<S> {
         let mut freed = Vec::new();
         for place in std::mem::take(&mut tracked.record.dropped) {
             if let Some(signal) = place.index
-                && let Some((_, generation)) = signals.free(signal, Owner::Scope(index))
+                && let Some(generation) = signals.free(signal, Owner::Scope(index), None)
             {
                 freed.push((signal, generation));
             }

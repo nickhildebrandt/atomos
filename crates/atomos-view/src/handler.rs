@@ -39,7 +39,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 use crate::element::Key;
-use crate::signal::Identity;
+use crate::signal::{Identity, Signals};
 use crate::write::{SignalContext, WriteContext};
 
 /// A handler's closure over the state `S`, answering a payload of `Q`:
@@ -97,9 +97,21 @@ impl<F: ?Sized + 'static> Place<F> {
         self.function == function
     }
 
-    /// Takes the place down: it runs nothing from now on.
-    pub(crate) fn retire(&self) {
-        self.standing.set(false);
+    /// Takes the place down: it runs nothing from now on, or, in a round
+    /// of a flush that is refused, again as before (`signals`' journal).
+    pub(crate) fn retire(self: &Rc<Self>, signals: &Signals) {
+        if self.standing.replace(false) {
+            let place = Rc::clone(self);
+            signals.on_roll_back(move || place.standing.set(true));
+        }
+    }
+
+    /// Holds `call` from now on, in place of the closure before it, which
+    /// it holds again where the round of the flush is refused.
+    fn hold(self: &Rc<Self>, call: Box<F>, signals: &Signals) {
+        let before = self.call.replace(call);
+        let place = Rc::clone(self);
+        signals.on_roll_back(move || drop(place.call.replace(before)));
     }
 }
 
@@ -114,9 +126,10 @@ impl<S: 'static> Place<Call<S>> {
         Self::holding(brand, function, erase(closure))
     }
 
-    /// Holds `closure` from now on, in place of the closure before it.
-    pub(crate) fn renew<Q: 'static>(&self, closure: Closure<S, Q>) {
-        *self.call.borrow_mut() = erase(closure);
+    /// Holds `closure` from now on, in place of the closure before it, as
+    /// [`Place::hold`] says.
+    pub(crate) fn renew<Q: 'static>(self: &Rc<Self>, closure: Closure<S, Q>, signals: &Signals) {
+        self.hold(erase(closure), signals);
     }
 
     /// Runs the newest closure with `payload` where the place stands and
@@ -137,9 +150,14 @@ impl Place<SignalCall> {
         Self::holding(brand, function, erase_signals(closure))
     }
 
-    /// Holds `closure` from now on, in place of the closure before it.
-    pub(crate) fn renew_signals<Q: 'static>(&self, closure: SignalClosure<Q>) {
-        *self.call.borrow_mut() = erase_signals(closure);
+    /// Holds `closure` from now on, in place of the closure before it, as
+    /// [`Place::hold`] says.
+    pub(crate) fn renew_signals<Q: 'static>(
+        self: &Rc<Self>,
+        closure: SignalClosure<Q>,
+        signals: &Signals,
+    ) {
+        self.hold(erase_signals(closure), signals);
     }
 
     /// Runs the newest closure with `payload` where the place stands and
@@ -202,6 +220,17 @@ pub(crate) struct Places<F: ?Sized + 'static> {
     rows: BTreeMap<RowPlace, Rc<Place<F>>>,
 }
 
+// A copy names the same places: a run that is refused goes back to the
+// places before it, the copy it ran on dropped.
+impl<F: ?Sized + 'static> Clone for Places<F> {
+    fn clone(&self) -> Self {
+        Self {
+            order: self.order.clone(),
+            rows: self.rows.clone(),
+        }
+    }
+}
+
 impl<F: ?Sized + 'static> Default for Places<F> {
     fn default() -> Self {
         Self {
@@ -248,13 +277,15 @@ impl<F: ?Sized + 'static> Places<F> {
     /// The place at the next place of the order of a tracking run: the one
     /// the run before made there, renewed with `closure` by `renew`, where
     /// it holds closures of the type `function`; else one `made` makes of
-    /// `closure`, and every place from there on taken down.
+    /// `closure`, and every place from there on taken down, in `signals`'
+    /// journal.
     pub(crate) fn in_order<C>(
         &mut self,
         making: &mut Making,
+        signals: &Signals,
         function: TypeId,
         closure: C,
-        renew: impl FnOnce(&Place<F>, C),
+        renew: impl FnOnce(&Rc<Place<F>>, C),
         made: impl FnOnce(C) -> Place<F>,
     ) -> Rc<Place<F>> {
         let at = making.made;
@@ -264,7 +295,7 @@ impl<F: ?Sized + 'static> Places<F> {
             return Rc::clone(place);
         }
         for place in self.order.drain(at.min(self.order.len())..) {
-            place.retire();
+            place.retire(signals);
         }
         let place = Rc::new(made(closure));
         self.order.push(Rc::clone(&place));
@@ -297,7 +328,7 @@ impl<F: ?Sized + 'static> Places<F> {
         making: &mut Making,
         (key, function): (Key, TypeId),
         closure: C,
-        renew: impl FnOnce(&Place<F>, C),
+        renew: impl FnOnce(&Rc<Place<F>>, C),
         made: impl FnOnce(C) -> Place<F>,
     ) -> Rc<Place<F>> {
         let row = making.row(key, function);
@@ -330,24 +361,26 @@ impl<F: ?Sized + 'static> Places<F> {
     }
 
     /// Ends a tracking run that made `making`: the places past the last it
-    /// made in the order, and those of rows it made none for, taken down.
-    pub(crate) fn conclude(&mut self, making: &Making) {
+    /// made in the order, and those of rows it made none for, taken down,
+    /// in `signals`' journal.
+    pub(crate) fn conclude(&mut self, making: &Making, signals: &Signals) {
         for place in self.order.drain(making.made.min(self.order.len())..) {
-            place.retire();
+            place.retire(signals);
         }
         self.rows.retain(|row, place| {
             let standing = making.stood.contains(row);
             if !standing {
-                place.retire();
+                place.retire(signals);
             }
             standing
         });
     }
 
-    /// Takes every place down: the view's scope is removed.
-    pub(crate) fn retire(&self) {
+    /// Takes every place down, in `signals`' journal: the view's scope is
+    /// removed.
+    pub(crate) fn retire(&self, signals: &Signals) {
         for place in self.order.iter().chain(self.rows.values()) {
-            place.retire();
+            place.retire(signals);
         }
     }
 }
@@ -428,13 +461,13 @@ impl PartialEq for Erased {
 /// let Some(Change::Root { node }) = counting.mount((), counter)?.changes.pop() else {
 ///     panic!("the first flush shows the root last");
 /// };
-/// assert!(counting.dispatch(&node, Activate, &())?);
+/// assert!(counting.dispatch(&node, Activate, &()));
 ///
 /// let mut shouting = Runtime::new(|_| String::from("hey"));
 /// let Some(Change::Root { node }) = shouting.mount((), shouter)?.changes.pop() else {
 ///     panic!("the first flush shows the root last");
 /// };
-/// assert!(shouting.dispatch(&node, Activate, &())?);
+/// assert!(shouting.dispatch(&node, Activate, &()));
 /// assert_eq!((*counting.state(), shouting.state().as_str()), (1, "hey!"));
 /// # Ok::<(), atomos_view::Error>(())
 /// ```
@@ -589,19 +622,44 @@ mod tests {
     /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_retired_place_runs_nothing() {
-        let slot = counter(Identity::new());
-        slot.retire();
+        let slot = Rc::new(counter(Identity::new()));
+        slot.retire(&Signals::new());
         assert_eq!(run(&slot, 0, &String::from("seven")), (false, 0));
+    }
+
+    /// Verifies: R4.3. Technique: state-transition. Oracle: the place
+    /// before the round.
+    #[test]
+    fn a_round_rolled_back_holds_the_closure_before_and_stands_again() {
+        let slot = Rc::new(counter(Identity::new()));
+        let mut signals = Signals::new();
+        signals.begin();
+        slot.renew::<String>(Box::new(|count, _| **count = 99), &signals);
+        slot.retire(&signals);
+        // Taken down twice, it stands again once rolled back.
+        slot.retire(&signals);
+        assert_eq!(run(&slot, 0, &String::from("seven")), (false, 0));
+        signals.roll_back();
+        assert_eq!(run(&slot, 0, &String::from("seven")), (true, 1));
+        // Committed, the change stands.
+        signals.begin();
+        slot.renew::<String>(Box::new(|count, _| **count = 99), &signals);
+        signals.commit();
+        signals.roll_back();
+        assert_eq!(run(&slot, 0, &String::from("seven")), (true, 99));
     }
 
     /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
     #[test]
     fn a_renewed_place_runs_its_newest_closure_and_holds_the_type_it_was_made_with() {
-        let slot = counter(Identity::new());
+        let slot = Rc::new(counter(Identity::new()));
         assert!(slot.holds(TypeId::of::<u32>()) && !slot.holds(TypeId::of::<()>()));
-        slot.renew::<String>(Box::new(|count, typed| {
-            **count += u32::try_from(typed.len()).unwrap_or(u32::MAX);
-        }));
+        slot.renew::<String>(
+            Box::new(|count, typed| {
+                **count += u32::try_from(typed.len()).unwrap_or(u32::MAX);
+            }),
+            &Signals::new(),
+        );
         assert_eq!(run(&slot, 0, &String::from("seven")), (true, 5));
         assert!(slot.holds(TypeId::of::<u32>()));
     }
@@ -671,12 +729,15 @@ mod tests {
         assert!(dispatched(&target, &mut signals, &String::from("seven")));
         assert!(!dispatched(&target, &mut signals, &"another payload"));
         assert_eq!(signals.get(count), Ok(&5));
-        slot.renew_signals::<String>(Box::new(move |signals, _| {
-            *signals.write(count).expect("the signal is the runtime's") = 0;
-        }));
+        slot.renew_signals::<String>(
+            Box::new(move |signals, _| {
+                *signals.write(count).expect("the signal is the runtime's") = 0;
+            }),
+            &Signals::new(),
+        );
         assert!(dispatched(&target, &mut signals, &String::from("seven")));
         assert_eq!(signals.get(count), Ok(&0));
-        slot.retire();
+        slot.retire(&Signals::new());
         assert!(!dispatched(&target, &mut signals, &String::from("seven")));
     }
 
@@ -695,24 +756,32 @@ mod tests {
         let mut signals = Signals::new();
         let count = signals.add(0_u32);
         let (one, two) = (TypeId::of::<u8>(), TypeId::of::<u16>());
-        let renew = |place: &SignalSlot, closure| place.renew_signals::<String>(closure);
+        let journal = Signals::new();
+        let renew = |place: &Rc<SignalSlot>, closure| {
+            place.renew_signals::<String>(closure, &journal);
+        };
         let made_one = move |_: SignalClosure<String>| made(one, count);
         let made_two = move |_: SignalClosure<String>| made(two, count);
         let mut places: Places<SignalCall> = Places::default();
         let mut making = Making::default();
-        let first = places.in_order(&mut making, one, adding(count), renew, |closure| {
-            SignalSlot::of_signals(Identity::new(), one, closure)
-        });
+        let first = places.in_order(
+            &mut making,
+            &journal,
+            one,
+            adding(count),
+            renew,
+            |closure| SignalSlot::of_signals(Identity::new(), one, closure),
+        );
         let key = (Key::from(1_u64), one);
         let row = places.for_row(&mut making, key.clone(), adding(count), renew, made_one);
         assert_eq!(making.count(), 2);
-        places.conclude(&making);
+        places.conclude(&making, &journal);
         assert_eq!(places.len(), (1, 1));
         // The next run of the same closures: the same places, renewed.
         let mut making = Making::default();
-        let kept = places.in_order(&mut making, one, adding(count), renew, made_one);
+        let kept = places.in_order(&mut making, &journal, one, adding(count), renew, made_one);
         let kept_row = places.for_row(&mut making, key.clone(), adding(count), renew, made_one);
-        places.conclude(&making);
+        places.conclude(&making, &journal);
         assert!(Rc::ptr_eq(&kept, &first) && Rc::ptr_eq(&kept_row, &row));
         // A checking run finds both, and makes others of another type.
         let mut checking = Making::default();
@@ -727,8 +796,8 @@ mod tests {
         // A run of another type at the first place, and no row: the
         // places before taken down.
         let mut making = Making::default();
-        let again = places.in_order(&mut making, two, adding(count), renew, made_two);
-        places.conclude(&making);
+        let again = places.in_order(&mut making, &journal, two, adding(count), renew, made_two);
+        places.conclude(&making, &journal);
         assert!(!Rc::ptr_eq(&again, &first));
         assert_eq!(places.len(), (1, 0));
         let mut state = ();
@@ -746,7 +815,7 @@ mod tests {
         assert!(!first.call_signals(&mut context.signal_context(), &payload));
         assert!(!row.call_signals(&mut context.signal_context(), &payload));
         assert!(again.call_signals(&mut context.signal_context(), &payload));
-        places.retire();
+        places.clone().retire(&journal);
         assert!(!again.call_signals(&mut context.signal_context(), &payload));
     }
 }
