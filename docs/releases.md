@@ -1,5 +1,8 @@
 # Releases
 
+No release is published yet; this page says how one is made, and how to check
+and install it.
+
 A release of atomos is made by stage 3 on the release VM, `atomos-build4`, a
 build VM reserved for the release lane, on a day on which every stage of the
 release tier passed there (no stage failed, and no known defect was met; a

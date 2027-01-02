@@ -1,11 +1,11 @@
 # Building atomos from source
 
-A release is a Debian package for Debian 13 (trixie) on amd64, the one
-system atomos supports until 1.0
-([decision 0069](decisions/0069-a-debian-package-for-debian-13.md)), and
-[releases](releases.md) says how to check and install one. This page is
-the other way to have atomos: built from its source, on the machine that
-builds and tests it -- the build machine of
+No release of atomos is published yet: building it from its source, as this
+page does, is the one way to have it. The package built here is Debian's, for
+Debian 13 (trixie) on amd64, the one system atomos supports until 1.0
+([decision 0069](decisions/0069-a-debian-package-for-debian-13.md));
+[releases](releases.md) says what a release will hold. The machine is the
+build machine of
 [CONTRIBUTING §2](../CONTRIBUTING.md#the-build-machine). On another system
 atomos may be built the same way, and is not supported or tested there.
 

@@ -19,7 +19,7 @@ clearer before 1.0, and the page changes with it.
 ## Before you begin
 
 - A Debian 13 machine that builds atomos from source, as the README's
-  *Build from source* says, with Git, rustup and `cargo xtask setup`.
+  *Build and install atomos* says, with Git, rustup and `cargo xtask setup`.
 - The rules every change follows, in `CONTRIBUTING.md`: they bind your
   module as they bind atomos's own, and the checks that hold them run on
   your copy too.
@@ -82,7 +82,7 @@ count.
 
 ## Build and sign your own atomos
 
-Build the Debian package as the README's *Build the Debian package* says.
+Build the Debian package as the README's *Build and install atomos* says.
 Your atomos states the commit it was built from, the commit of your branch,
 when you ask it `atomos --version`, so it never passes for a release of
 atomos's own. atomos's release key never signs your build: whether and
