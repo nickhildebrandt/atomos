@@ -4271,7 +4271,10 @@ the block changed since its base -- the affected stage's base,
 judged is a commit (the coordinator's ruling of 2026-12-24). Each commit of
 `git log --reverse <base>..HEAD`, and the change not yet committed made
 into a commit of its own on `HEAD` ("the change not yet committed"), is a
-unit whose change is `git diff` against its parent alone, mutated with
+unit whose change is `git diff` against its parent alone -- a file that
+moved within the core read against the file it was, so that the repository's
+move (roadmap M3.82) is judged by the lines it wrote, while a file that is
+of the core only since it moved is all its change --, mutated with
 cargo-mutants' `--in-diff` over its lines of the core, at its own tree,
 and bounded by itself; a merge among them fails the stage, as its change
 has no one parent. A unit that changed no line of the core passes at once,
