@@ -207,6 +207,51 @@ pub fn read(
     Ok(read)
 }
 
+/// Why an organisation's authority is not trusted yet, in one sentence: what
+/// `validate` and a build say where a project names one
+/// ([`held_back`]).
+pub const NOT_YET: &str = "a program that checks a certificate by OpenSSL, curl among them, would \
+                           accept a name outside the project's domain below this authority, so it \
+                           is not trusted until that is closed";
+
+/// Every organisation's authority of `config`, the file at `path`'s,
+/// refused as `validate` and a build read it, at the first one's line
+/// ([`NOT_YET`]; the coordinator's ruling of 2027-01-02 07:51, decision
+/// 0391): OpenSSL takes a certificate below a constrained authority whose
+/// common name, where no DNS name stands beside it, lies outside the
+/// constraint, and curl with it (272a52b452d3). Until atomos holds every
+/// verifier to the domain, no image carries one. Reading the project still
+/// reads each, as [`read`] does: the refusal is the commands'.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the first authority's line, where the project
+/// names one.
+pub fn held_back(config: &crate::schema::Config, path: &str) -> Result<(), Error> {
+    let Some(first) = config.authorities.first() else {
+        return Ok(());
+    };
+    let named = config.authorities.len();
+    Err(Invalid {
+        path: path.to_owned(),
+        location: first.entered,
+        field: FIELD.to_owned(),
+        problem: format!("the organisation's authority {}: {NOT_YET}", first.name),
+        expected: "no organisation's authority, until atomos holds every program's check to the \
+                   project's domain"
+            .to_owned(),
+        found: if named == 1 {
+            "one authority".to_owned()
+        } else {
+            format!("{named} authorities")
+        },
+        remedy: "take `authorities` out of the project's file: the project's own names are \
+                 trusted by the instance's root meanwhile"
+            .to_owned(),
+    }
+    .at())
+}
+
 /// Where the browser's managed policy of the authorities it trusts beyond
 /// its own root store lies: Chromium reads every file of the directory, and
 /// no bundle of the machine's.

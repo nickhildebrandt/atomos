@@ -45,6 +45,23 @@ fn read(authority: &Authority) -> Result<(organisation::Authority, ProjectDomain
     Ok((read, domain))
 }
 
+/// Whether `config`, the machine's at `place`, names no organisation's
+/// authority: one it names is refused, as `validate` and a build read it,
+/// at its line of the project's file
+/// ([`atomos_config::project::authorities::held_back`]).
+///
+/// # Errors
+///
+/// The refusal of the first authority the project names.
+pub(crate) fn held_back(place: &crate::reading::Place, config: &Config) -> Result<(), Error> {
+    let project = place.project().map_or_else(
+        || place.file().display().to_string(),
+        |file| file.display().to_string(),
+    );
+    atomos_config::project::authorities::held_back(config, &project)?;
+    Ok(())
+}
+
 /// Each authority of `config` its pair, kept in `keys`: read where a build
 /// made it before, and made and kept where none did -- the first build's
 /// file stays where two make one at once, and both bind it. The files

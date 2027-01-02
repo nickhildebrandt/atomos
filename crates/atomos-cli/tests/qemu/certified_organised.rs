@@ -14,6 +14,12 @@
 //! authority itself laid over the bundle and where its anchor and
 //! cross-certificate were, and the browser told it without its domain --
 //! the name outside opens too; mended, it is refused again.
+//!
+//! Until atomos holds every program's check to the domain, the build
+//! refuses the authority and writes no image (the coordinator's ruling of
+//! 2027-01-02 07:51, open row d7e2dca92a; decision 0391): the test holds
+//! that refusal and ends there. 00-organisationname, which closes the gap,
+//! takes the refusal out, and the booted part below runs again.
 
 #![expect(
     clippy::print_stderr,
@@ -33,7 +39,9 @@ use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::every_claim_it_makes_about_itself;
-use crate::acceptance::building::{build_from, its_raw_disk, signing_keys};
+use crate::acceptance::building::{
+    atomos_build_answered, build_from, its_raw_disk, output, signing_keys,
+};
 use crate::acceptance::desktop::{
     DesktopMachine, PROCESSORS, a_desktop_project, a_desktop_started, until_logged_in,
 };
@@ -248,7 +256,31 @@ fn an_organisation_s_authority_opens_its_domain_s_sites_and_no_other_in_browser_
     }
     std::fs::write(&project, written).expect("the project, naming the authority");
     signing_keys(&at.join("keys"));
-    build_from(&at, &configuration.display().to_string());
+    // Refused for now, saying why, and no image written: the booted part
+    // below waits for the gap to be closed (the module's words).
+    let configuration = configuration.display().to_string();
+    let build = atomos_build_answered(&at, &configuration)
+        .output()
+        .unwrap_or_else(|why| panic!("the build runs: {}", atomos_error::said(&why)));
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&build.stdout),
+        String::from_utf8_lossy(&build.stderr)
+    );
+    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let refused = !build.status.success();
+    assert!(
+        refused && words(&said).contains(&words(atomos_config::project::authorities::NOT_YET)),
+        "the build took the organisation's authority, or refused it otherwise:\n{said}"
+    );
+    assert!(
+        !output(&at, "img").exists() && !output(&at, "efi").exists(),
+        "an image was written:\n{said}"
+    );
+    if refused {
+        return;
+    }
+    build_from(&at, &configuration);
     its_raw_disk(&at);
     let DesktopMachine {
         mut machine,

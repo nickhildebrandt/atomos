@@ -2957,6 +2957,13 @@ authorities:
   - ${office-root}
 ```
 
+**Refused for now.** `atomos validate` and `atomos build` refuse a project
+that names `authorities`, at the first one's line: a program that checks a
+certificate by OpenSSL, curl among them, would accept a name outside the
+project's domain below this authority, so it is not trusted until that is
+closed ([decision 0391](../decisions/0391-an-organisation-s-authority-held-to-the-project-s-domain-by-a-cross-certified-anchor.md)'s
+amendment of 2027-01-02). What follows is what it does once it is.
+
 Each entry is the authority's certificate in PEM, written in the file or
 read from the project's PEM file by a variable's `file`, as every value
 given from a file is. `atomos validate` refuses, at its line and saying

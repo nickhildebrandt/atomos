@@ -558,6 +558,8 @@ pub(crate) fn read_and_planned(
         .map(|run| run.program)
         .collect();
     atomos_config::commands::held(config, &display, &runs)?;
+    // An organisation's authority, refused as the build refuses it.
+    crate::authorities::held_back(place, config)?;
     let sources = crate::program::sources_beside(place.file());
     // Against no material: validating makes no key, because a command that
     // reads a configuration should not leave a private key on the disk. A

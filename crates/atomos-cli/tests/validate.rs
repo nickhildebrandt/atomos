@@ -915,6 +915,81 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
     }
 }
 
+/// Verifies: decision 0391, held back by the coordinator's ruling of
+/// 2027-01-02 07:51 (open row d7e2dca92a). Technique: differential.
+/// Oracle: the ruling's sentence.
+fn an_organisation_s_authority_is_refused_by_validate_and_the_build_and_no_image_carries_it() {
+    // Requirement: a project that names an organisation's authority is
+    // refused by `validate` and by `atomos build` alike, at the authority's
+    // line, saying in one sentence why -- OpenSSL, curl among its programs,
+    // would take a name outside the project's domain below it -- and the
+    // build stops there: nothing fetched, no anchor kept for it, no image.
+    let temporary = directory("authorities-held-back");
+    let at = temporary.path();
+    one(at, "gw", "");
+    let project = at.join("atomos.project.yaml");
+    let mut written = std::fs::read_to_string(&project).expect("the project");
+    written.push_str("domain: test.example.com\nauthorities:\n  - |\n");
+    for line in include_str!("fixtures/authorities/office-root.pem").lines() {
+        written.push_str("    ");
+        written.push_str(line);
+        written.push('\n');
+    }
+    std::fs::write(&project, written).expect("the project, naming an authority");
+    let said = |arguments: &[&str]| {
+        let out = atomos()
+            .args(arguments.iter().map(|argument| (*argument).to_owned()))
+            .current_dir(at)
+            .output()
+            .expect("run");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        (out.status.success(), said)
+    };
+    // The sentence as a reader takes it, however a terminal wraps it.
+    let words = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let sentence = words(atomos_config::project::authorities::NOT_YET);
+    let (valid, by_validate) = said(&["validate", "gw.atomos.yaml"]);
+    assert!(!valid, "validate took the authority: {by_validate}");
+    assert!(
+        words(&by_validate).contains(&sentence) && by_validate.contains("Example Office Root"),
+        "{by_validate}"
+    );
+    let stopping = common::stopping(at, "gw.atomos.yaml");
+    let mut building = vec!["--yes", "build", "gw.atomos.yaml"];
+    building.extend(stopping.iter().map(String::as_str));
+    let (built, by_the_build) = said(&building);
+    assert!(!built, "the build took the authority: {by_the_build}");
+    assert!(
+        words(&by_the_build).contains(&sentence),
+        "the build refused otherwise: {by_the_build}"
+    );
+    assert!(
+        !by_the_build.contains(common::STOPPED),
+        "the build went past the authority: {by_the_build}"
+    );
+    assert!(!at.join("cache").exists(), "fetched: {by_the_build}");
+    assert!(
+        !at.join("atomos.project.keys").join("authorities").exists(),
+        "an anchor was kept for it: {by_the_build}"
+    );
+    let images: Vec<String> = std::fs::read_dir(at)
+        .expect("the project's directory")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| name.starts_with("image."))
+        .collect();
+    assert!(images.is_empty(), "an image was written: {images:?}");
+}
+
 /// Verifies: REQ-VAULT-244. Technique: fault-injection. Oracle: specification.
 fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_file() {
     // Requirement: the project's CA root a machine trusts is bound before its
@@ -2702,6 +2777,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words",
         body: what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words,
+    },
+    Test {
+        name: "an_organisation_s_authority_is_refused_by_validate_and_the_build_and_no_image_carries_it",
+        body: an_organisation_s_authority_is_refused_by_validate_and_the_build_and_no_image_carries_it,
     },
     Test {
         name: "a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_file",

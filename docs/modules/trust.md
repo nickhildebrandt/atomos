@@ -93,6 +93,13 @@ a machine of a project does not choose to trust the project. What decides it:
 | The root's certificate | `atomos.project.keys/ca-root.crt` beside the project file, or the directory `--keys` names — where the build that makes the root writes it ([the CLI](../../manual/src/concepts/what-a-build-delivers.md)) | Read by `validate` and `build`; not there, the image trusts nothing of the instance's and [`instance-root-not-made`](../warnings/instance-root-not-made.md) says so |
 | The organisation's own authorities | the project's `authorities`, each a certificate in PEM, under its `domain` ([the schema](../schema/README.md#the-organisations-own-authorities-for-its-domain-alone)) | Every machine of the project trusts each for the domain alone -- narrower where its own name constraints are -- by the anchor the build made for it: its people's programs and its browser by its policy; never atomos's own fetches, nor Java's keystore; containers not yet (roadmap M18.53) |
 
+An organisation's own authority is refused for now: `validate` and `build`
+refuse a project that names `authorities`, because a program that checks a
+certificate by OpenSSL, curl among them, would accept a name outside the
+project's domain below it, so it is not trusted until that is closed
+([decision 0391](../decisions/0391-an-organisation-s-authority-held-to-the-project-s-domain-by-a-cross-certified-anchor.md)'s
+amendment of 2027-01-02); no image carries one meanwhile.
+
 `validate` and `build` say it under `trust`: the instance's root, or nothing
 of the instance's yet, with the clocks it is for.
 

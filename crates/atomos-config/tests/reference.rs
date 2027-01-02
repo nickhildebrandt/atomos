@@ -409,9 +409,19 @@ const UNWRITTEN: &[Unwritten] = &[
 /// over the example that writes it: `diagnostics`, debug detail, which is
 /// no setting of an ordinary machine (decision 0352, CONTRIBUTING §12d),
 /// and whose day, written as it is and at most 90 days after a build's, a
-/// file kept for good cannot hold.
-const SHOWN_APART: &[(File, &str, &str)] =
-    &[(File::Image, "diagnostics", "### Detail for a search")];
+/// file kept for good cannot hold; and `authorities`, an organisation's
+/// own authority, which `validate` and a build refuse until atomos holds
+/// every program's check to the project's domain (decision 0391, the
+/// coordinator's ruling of 2027-01-02 07:51), so that the reference, which
+/// validates, cannot name one.
+const SHOWN_APART: &[(File, &str, &str)] = &[
+    (File::Image, "diagnostics", "### Detail for a search"),
+    (
+        File::Project,
+        "authorities",
+        "## The organisation's own authorities, for its domain alone",
+    ),
+];
 
 /// Whether a file of `kind` is shown `field` on its schema page alone.
 fn shown_apart(kind: File, field: &[String]) -> bool {

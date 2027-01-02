@@ -171,3 +171,13 @@ tables are `atomos-pki`'s tests of the pair, `tests/organisation.rs`):
 The plan and the trust module's page say each. What a constraint cannot
 hold is no refusal: a name without a dot is no name of the project's
 domain, and the authority's certificates are the organisation's.
+
+## Amendment (2027-01-02, the coordinator's ruling of 07:51): refused until the gap is closed
+
+`atomos validate` and `atomos build` refuse a project that names
+`authorities`, at the first one's line, with one sentence: a program that
+checks a certificate by OpenSSL, curl among them, would accept a name
+outside the project's domain below this authority, so it is not trusted
+until that is closed (272a52b452d3; open row d7e2dca92a). No image carries
+an organisation's authority meanwhile; reading the project still reads and
+judges each as above, and 00-organisationname takes the refusal out.

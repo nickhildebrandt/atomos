@@ -86,6 +86,48 @@ fn an_authority_is_carried_into_the_machine_with_its_name_fingerprint_end_and_do
     );
 }
 
+/// Verifies: decision 0391's amendment of 2027-01-02 -- an organisation's
+/// authority, read as ever, is refused as
+/// `validate` and a build judge the project, at the first one's line, with
+/// the one sentence that says why -- OpenSSL, curl among its programs,
+/// would take a name outside the domain below it -- and a project that
+/// names none passes (the coordinator's ruling of 2027-01-02 07:51, open
+/// row d7e2dca92a). Technique: equivalence classes -- none, one, two.
+/// Oracle: the ruling's sentence.
+#[test]
+fn an_authority_is_refused_as_the_commands_judge_it_until_its_domain_holds_every_check() {
+    let none = on("domain: office.example.com\n", "")
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+    assert!(
+        atomos_config::project::authorities::held_back(&none, "atomos.project.yaml").is_ok(),
+        "a project that names no authority is judged as before"
+    );
+    let one = root_of(Kind::EcdsaP384, "Example Office Root", now() + 365 * DAY);
+    let two = root_of(Kind::EcdsaP384, "Example Lab Root", now() + 365 * DAY);
+    for (named, found) in [
+        (vec![one.as_str()], "one authority"),
+        (vec![one.as_str(), two.as_str()], "2 authorities"),
+    ] {
+        let config = trusting(&named, "");
+        assert_eq!(config.authorities.len(), named.len(), "each is read");
+        let refused =
+            atomos_config::project::authorities::held_back(&config, "atomos.project.yaml")
+                .expect_err("an organisation's authority is refused");
+        let atomos_config::error::Error::Invalid(invalid) = &refused else {
+            panic!("refused otherwise: {}", atomos_error::said(&refused));
+        };
+        assert_eq!(invalid.field, "authorities");
+        assert_eq!(invalid.location, Location { line: 3, column: 5 });
+        assert_eq!(invalid.found, found);
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains("Example Office Root")
+                && said.contains(atomos_config::project::authorities::NOT_YET),
+            "{said}"
+        );
+    }
+}
+
 /// An organisation's root named `name` whose own name constraints permit
 /// `subtree` alone: its certificate in PEM.
 #[expect(

@@ -513,6 +513,9 @@ fn ready(
     read.config.subsystem = wanted.subsystem();
     let registry = atomos_modules::registry().context("building the module registry")?;
     commands_held((&read.config, display.as_str()), &registry)?;
+    // An organisation's authority is trusted by no image yet, refused as
+    // `validate` refuses it, before any key is made or kept for it.
+    crate::authorities::held_back(place, &read.config)?;
     // What the machine reads that this computer provides, every input not
     // there said at once with what provides it, before anybody is asked
     // for a passphrase and anything is written; then the programs of
