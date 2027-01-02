@@ -5,10 +5,9 @@
 //! D-20261230-0330): what the engine hands every module it asks within the
 //! command ([`crate::module::Asking`]), so that a machine asked as its
 //! project assembles it and again as a command binds it is proved once
-//! wherever its ruleset, what it includes, its intent and its questions
-//! are the same.
+//! wherever its ruleset, its intent and its questions are the same.
 //!
-//! [`atomos_ruleset::proof::prove`] is a pure function of the four -- the
+//! [`atomos_ruleset::proof::prove`] is a pure function of the three -- the
 //! crate reads no file, clock or environment -- so that a kept answer is
 //! the answer, its refusal as much as its proof, word for word, and the
 //! firewall's own checks around it are made at every asking all the same.
@@ -16,52 +15,15 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use atomos_ruleset::evaluation::Included;
 use atomos_ruleset::proof::{Error, Intent, Proven, prove};
 use atomos_ruleset::reach::Question;
 use atomos_ruleset::rules::Ruleset;
 
-/// What a file the ruleset includes holds ([`Included`]), kept beyond the
-/// text it was read from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Held {
-    /// Declarations of the table that includes it, its text.
-    Declarations(String),
-    /// Limits, and redefinitions of the table's variables to them, its
-    /// text: the file a program writes at start.
-    Redefinitions(String),
-    /// Elements of the named sets of the table, which it fills at run time.
-    Elements(Vec<String>),
-}
-
-impl Held {
-    /// `included`, kept.
-    fn of(included: &Included<'_>) -> Self {
-        match included {
-            Included::Declarations(text) => Self::Declarations((*text).to_owned()),
-            Included::Redefinitions(text) => Self::Redefinitions((*text).to_owned()),
-            Included::Elements(elements) => Self::Elements(elements.clone()),
-        }
-    }
-
-    /// Whether this holds what `included` holds.
-    fn holds(&self, included: &Included<'_>) -> bool {
-        match (self, included) {
-            (Self::Declarations(kept), Included::Declarations(text))
-            | (Self::Redefinitions(kept), Included::Redefinitions(text)) => kept == text,
-            (Self::Elements(kept), Included::Elements(elements)) => kept == elements,
-            (Self::Declarations(_) | Self::Redefinitions(_) | Self::Elements(_), _) => false,
-        }
-    }
-}
-
-/// What one proof was made of, whole: the four arguments of [`prove`].
+/// What one proof was made of, whole: the three arguments of [`prove`].
 #[derive(Debug)]
 struct Key {
     /// The ruleset.
     ruleset: Ruleset,
-    /// What it includes, each file by its path.
-    included: Vec<(String, Held)>,
     /// The intent.
     intent: Intent,
     /// The questions of who reaches what.
@@ -69,47 +31,24 @@ struct Key {
 }
 
 impl Key {
-    /// The four arguments, kept.
-    fn of(
-        ruleset: &Ruleset,
-        included: &[(&str, Included<'_>)],
-        intent: &Intent,
-        questions: &[Question],
-    ) -> Self {
+    /// The three arguments, kept.
+    fn of(ruleset: &Ruleset, intent: &Intent, questions: &[Question]) -> Self {
         Self {
             ruleset: ruleset.clone(),
-            included: included
-                .iter()
-                .map(|(path, held)| ((*path).to_owned(), Held::of(held)))
-                .collect(),
             intent: intent.clone(),
             questions: questions.to_vec(),
         }
     }
 
-    /// Whether this is the key of a proof of `ruleset`, with `included`,
-    /// against `intent`, answering `questions`: every one of the four
-    /// equal.
-    fn same(&self, (ruleset, included, intent, questions): Asked<'_, '_>) -> bool {
-        self.intent == *intent
-            && self.questions == questions
-            && self.included.len() == included.len()
-            && self
-                .included
-                .iter()
-                .zip(included)
-                .all(|((kept, held), (path, included))| kept == path && held.holds(included))
-            && self.ruleset == *ruleset
+    /// Whether this is the key of a proof of `ruleset` against `intent`,
+    /// answering `questions`: every one of the three equal.
+    fn same(&self, (ruleset, intent, questions): Asked<'_>) -> bool {
+        self.intent == *intent && self.questions == questions && self.ruleset == *ruleset
     }
 }
 
-/// The four arguments of one asking of a proof, as [`prove`] takes them.
-type Asked<'a, 't> = (
-    &'a Ruleset,
-    &'a [(&'a str, Included<'t>)],
-    &'a Intent,
-    &'a [Question],
-);
+/// The three arguments of one asking of a proof, as [`prove`] takes them.
+type Asked<'a> = (&'a Ruleset, &'a Intent, &'a [Question]);
 
 /// A proof, made once: kept beside its key before it is made, so that
 /// another thread asking of the same key waits for it instead of making it
@@ -117,8 +56,8 @@ type Asked<'a, 't> = (
 type Proof = Arc<OnceLock<Result<Proven, Error>>>;
 
 /// Every proof one command makes, each kept with the whole of what it was
-/// made of -- the ruleset, what it includes, the intent and the questions
-/// -- and made again only where one of the four differs (the
+/// made of -- the ruleset, the intent and the questions -- and made again
+/// only where one of the three differs (the
 /// coordinator's ruling D-20261230-0330): [`prove`] is a pure function of
 /// them, reading no file, clock or environment, so that a kept answer is
 /// the answer, its refusal as much as its proof, word for word.
@@ -144,7 +83,7 @@ impl Kept {
         }
     }
 
-    /// [`prove`] of the four, as this command proved them before, or
+    /// [`prove`] of the three, as this command proved them before, or
     /// proved now and kept where it has not.
     ///
     /// # Errors
@@ -153,42 +92,38 @@ impl Kept {
     pub fn prove(
         &self,
         ruleset: &Ruleset,
-        included: &[(&str, Included<'_>)],
         intent: &Intent,
         questions: &[Question],
     ) -> Result<Proven, Error> {
-        self.kept_or_proved((ruleset, included, intent, questions), Key::same)
+        self.kept_or_proved((ruleset, intent, questions), Key::same)
     }
 
     /// The proof of `asked`, kept under the first key `same` finds it
     /// under, or proved now and kept under its own.
     fn kept_or_proved(
         &self,
-        asked: Asked<'_, '_>,
-        same: impl Fn(&Key, Asked<'_, '_>) -> bool,
+        asked: Asked<'_>,
+        same: impl Fn(&Key, Asked<'_>) -> bool,
     ) -> Result<Proven, Error> {
         let proof = {
             let mut proofs = self.proofs.lock().unwrap_or_else(PoisonError::into_inner);
             if let Some((_, proof)) = proofs.iter().find(|(key, _)| same(key, asked)) {
                 Arc::clone(proof)
             } else {
-                let (ruleset, included, intent, questions) = asked;
+                let (ruleset, intent, questions) = asked;
                 let proof = Proof::default();
-                proofs.push((
-                    Key::of(ruleset, included, intent, questions),
-                    Arc::clone(&proof),
-                ));
+                proofs.push((Key::of(ruleset, intent, questions), Arc::clone(&proof)));
                 proof
             }
         };
-        let (ruleset, included, intent, questions) = asked;
+        let (ruleset, intent, questions) = asked;
         proof
             .get_or_init(|| {
                 // Ordering: Relaxed -- a count that is a statistic: the read-modify-write loses
                 // none, only its value is read, and the proof is published by the `OnceLock`,
                 // never through it.
                 self.made.fetch_add(1, Ordering::Relaxed);
-                prove(ruleset, included, intent, questions)
+                prove(ruleset, intent, questions)
             })
             .clone()
     }
@@ -221,15 +156,14 @@ impl Kept {
 
 #[cfg(test)]
 mod tests {
-    use atomos_ruleset::evaluation::Included;
     use atomos_ruleset::proof::{Carried, Crossing, Error, Intent, Ipv6, Proven, WayIn, prove};
     use atomos_ruleset::reach::{Carrying, Question, Toward};
     use atomos_ruleset::rules::{self, Interval, Ruleset, protocols};
 
-    use super::{Asked, Held, Kept, Key};
+    use super::{Asked, Kept, Key};
 
-    /// A router's table: the feeds' set declared where `blocked` says --
-    /// in its text, or in the file it includes -- the administrators' way
+    /// A router's table: the feeds' set declared as `blocked` says, the
+    /// administrators' way
     /// in exempt from it where `exempt`, private's crossing to uplink, and
     /// IPv6 dropped at every link, as the plan lets it on nowhere.
     fn router(blocked: &str, exempt: bool) -> Ruleset {
@@ -239,7 +173,7 @@ mod tests {
             ""
         };
         let text = format!(
-            "flush ruleset\ntable inet atomos {{\n\t{blocked}\n\
+            "table inet atomos {{\n\t{blocked}\n\
              \tchain input {{\n\
              \t\ttype filter hook input priority filter; policy drop;\n\
              \t\tiif \"lo\" accept\n\
@@ -269,9 +203,6 @@ mod tests {
 
     /// The set of the feeds, declared.
     const BLOCKED: &str = "set blocked { type ipv4_addr; flags interval; }";
-
-    /// Where the feeds' set is declared, included.
-    const DECLARATIONS: &str = "/declarations";
 
     /// The plan: private, uplink and guests, private's crossing to uplink
     /// where `crossing`, and ssh on private.
@@ -330,10 +261,9 @@ mod tests {
         }
     }
 
-    /// The four arguments of a proof, owned.
+    /// The three arguments of a proof, owned.
     struct Arguments {
         ruleset: Ruleset,
-        included: Vec<(&'static str, Included<'static>)>,
         intent: Intent,
         questions: Vec<Question>,
     }
@@ -344,31 +274,25 @@ mod tests {
         fn written() -> Self {
             Self {
                 ruleset: router(BLOCKED, true),
-                included: Vec::new(),
                 intent: intent(true),
                 questions: Vec::new(),
             }
         }
 
         /// As a proof takes them.
-        fn asked(&self) -> Asked<'_, 'static> {
-            (&self.ruleset, &self.included, &self.intent, &self.questions)
+        fn asked(&self) -> Asked<'_> {
+            (&self.ruleset, &self.intent, &self.questions)
         }
 
         /// What [`prove`] says of them, made anew: the oracle.
         fn proved(&self) -> Result<Proven, Error> {
-            prove(&self.ruleset, &self.included, &self.intent, &self.questions)
+            prove(&self.ruleset, &self.intent, &self.questions)
         }
     }
 
-    /// For each of the four arguments, two askings that differ in it alone
+    /// For each of the three arguments, two askings that differ in it alone
     /// and whose proofs differ: its name, the first, the second.
     fn pairs() -> Vec<(&'static str, Arguments, Arguments)> {
-        let included = |declared: &'static str| Arguments {
-            ruleset: router(&format!("include \"{DECLARATIONS}\""), true),
-            included: vec![(DECLARATIONS, Included::Declarations(declared))],
-            ..Arguments::written()
-        };
         vec![
             (
                 "the ruleset",
@@ -378,7 +302,6 @@ mod tests {
                     ..Arguments::written()
                 },
             ),
-            ("the includes", included(BLOCKED), included("")),
             (
                 "the intent",
                 Arguments::written(),
@@ -399,23 +322,22 @@ mod tests {
     }
 
     /// A key that leaves the argument `left` out, and compares the rest.
-    fn leaving_out(left: &'static str) -> impl Fn(&Key, Asked<'_, '_>) -> bool {
-        move |key, (ruleset, included, intent, questions)| {
-            let whole = Key::of(ruleset, included, intent, questions);
+    fn leaving_out(left: &'static str) -> impl Fn(&Key, Asked<'_>) -> bool {
+        move |key, (ruleset, intent, questions)| {
+            let whole = Key::of(ruleset, intent, questions);
             (left == "the ruleset" || key.ruleset == whole.ruleset)
-                && (left == "the includes" || key.included == whole.included)
                 && (left == "the intent" || key.intent == whole.intent)
                 && (left == "the questions" || key.questions == whole.questions)
         }
     }
 
     /// Verifies: REQ-BUILD-774. Technique: partition, differential -- the
-    /// same four arguments asked again, and each pair differing in one
+    /// same three arguments asked again, and each pair differing in one
     /// argument alone. Oracle: reference -- [`prove`] made anew, and the
     /// proofs this thread counted; the coordinator's ruling
     /// D-20261230-0330.
     ///
-    /// Within one command a proof is made once for each key of its four
+    /// Within one command a proof is made once for each key of its three
     /// arguments and kept, its refusal as its proof.
     #[test]
     fn a_proof_is_kept_for_its_whole_key_and_made_again_where_one_argument_differs() {
@@ -428,12 +350,7 @@ mod tests {
             let kept = Kept::new();
             for _ in 0..2 {
                 assert_eq!(
-                    kept.prove(
-                        &first.ruleset,
-                        &first.included,
-                        &first.intent,
-                        &first.questions
-                    ),
+                    kept.prove(&first.ruleset, &first.intent, &first.questions),
                     first.proved()
                 );
             }
@@ -441,12 +358,7 @@ mod tests {
             // Made again, and kept: a refusal as much as a proof.
             for _ in 0..2 {
                 assert_eq!(
-                    kept.prove(
-                        &second.ruleset,
-                        &second.included,
-                        &second.intent,
-                        &second.questions
-                    ),
+                    kept.prove(&second.ruleset, &second.intent, &second.questions),
                     second.proved(),
                     "{argument}: made again"
                 );
@@ -458,14 +370,7 @@ mod tests {
             let shared = Kept::new();
             std::thread::scope(|scope| {
                 for _ in 0..4 {
-                    scope.spawn(|| {
-                        shared.prove(
-                            &first.ruleset,
-                            &first.included,
-                            &first.intent,
-                            &first.questions,
-                        )
-                    });
+                    scope.spawn(|| shared.prove(&first.ruleset, &first.intent, &first.questions));
                 }
             });
             assert_eq!(shared.made(), 1, "{argument}: once for every thread");
@@ -479,7 +384,7 @@ mod tests {
     /// anew: the breaker's answer to the second is the first's, wrong, and
     /// the key's is its own; the coordinator's ruling D-20261230-0330.
     ///
-    /// The key is the four arguments whole: one left out hands a proof of
+    /// The key is the three arguments whole: one left out hands a proof of
     /// other arguments.
     #[test]
     fn a_key_that_leaves_an_argument_out_hands_a_wrong_proof() {
@@ -504,31 +409,5 @@ mod tests {
                 "{argument}"
             );
         }
-    }
-
-    /// Verifies: REQ-BUILD-774. Technique: partition -- a file the ruleset
-    /// includes of each kind, kept, and asked again of the same, of another
-    /// content and of another kind. Oracle: specification -- a key holds
-    /// what it was made of and nothing else.
-    #[test]
-    fn an_included_file_is_held_by_its_kind_and_its_content() {
-        let elements = Included::Elements(vec!["192.0.2.1".to_owned()]);
-        let others = Included::Elements(vec!["192.0.2.2".to_owned()]);
-        let declarations = Included::Declarations("set blocked { type ipv4_addr; }");
-        // The start's file, and a declaration of the same text: one text,
-        // two kinds the evaluation reads apart.
-        let limit = "define SYN_RATE = limit rate over 100/second";
-        let redefinitions = Included::Redefinitions(limit);
-        let held = Held::of(&elements);
-        assert!(held.holds(&elements));
-        assert!(!held.holds(&others));
-        assert!(!held.holds(&declarations));
-        assert!(!Held::of(&declarations).holds(&elements));
-        assert!(Held::of(&declarations).holds(&declarations));
-        let started = Held::of(&redefinitions);
-        assert!(started.holds(&redefinitions));
-        assert!(!started.holds(&Included::Redefinitions("define SYN_RATE = 1")));
-        assert!(!started.holds(&Included::Declarations(limit)));
-        assert!(!Held::of(&Included::Declarations(limit)).holds(&redefinitions));
     }
 }

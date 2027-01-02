@@ -489,7 +489,7 @@ fn the_preview_s_image_carries_the_atomos_network_manager_s_account_unit_and_res
     for directive in ["Requires", "After"] {
         assert_eq!(
             held.get(directive).map(String::as_str),
-            Some("nftables.service"),
+            Some("atomos-firewall.service"),
             "{directive}"
         );
     }
@@ -525,7 +525,7 @@ fn the_preview_s_atomos_network_manager_runs_under_its_profile_enforced_loaded_b
         // callers' scopes are by, and what the kernel says of the cards --
         // under the device tree, whatever slots a machine's cards are in.
         "  /etc/passwd r,",
-        "  /etc/nftables.conf r,",
+        "  /etc/atomos-firewall/declaration.json r,",
         "  /etc/ssl/openssl.cnf r,",
         "  /sys/class/net/** r,",
         "  /sys/bus/pci/devices/ r,",
@@ -601,9 +601,7 @@ fn the_places_its_unit_lets_it_read_are_the_ones_the_program_reads() {
             subsystem::DEVICE_TREE.to_owned(),
             format!("-{}", subsystem::PCI_DEVICES),
             format!("-{}", subsystem::OPENSSL_CONFIGURATION),
-            format!("-{}", atomos_ruleset::FILE),
-            format!("-{}", atomos_connection_table::HANDSHAKES),
-            format!("-{}", atomos_feeds::floor::SETS),
+            format!("-{}", atomos_firewall_interface::file::PLACE),
             // The pods' own addresses `ExplainPacket` reads on a member.
             format!("-{}", atomos_node::pods::DIRECTORY),
         ]
@@ -798,9 +796,7 @@ fn the_atomos_network_manager_reads_its_plan_its_traced_paths_and_a_member_s_pod
             subsystem::DEVICE_TREE.to_owned(),
             format!("-{}", subsystem::PCI_DEVICES),
             format!("-{}", subsystem::OPENSSL_CONFIGURATION),
-            format!("-{}", atomos_ruleset::FILE),
-            format!("-{}", atomos_connection_table::HANDSHAKES),
-            format!("-{}", atomos_feeds::floor::SETS),
+            format!("-{}", atomos_firewall_interface::file::PLACE),
             format!("-{}", atomos_node::pods::DIRECTORY),
         ],
         "{unit}"

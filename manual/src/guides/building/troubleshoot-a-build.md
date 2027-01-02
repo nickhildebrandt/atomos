@@ -53,7 +53,7 @@ $ atomos build --programs elsewhere
 ? failed
 note: an atomos image carries the proprietary parts its hardware needs -- processor microcode, firmware, codecs under patent pools -- and building one agrees to their terms: manual/src/concepts/what-is-not-free.md
 error: what the build needs is not all there, and nothing is built, brought up to date or collected until it is:
-    first-image: atomos-init, atomos-node-health, atomos-setup, atomos-power, atomos-node, atomos-time, atomos-update, atomos-trial-generator are not in elsewhere, where this atomos takes its programs from (--programs, or beside it): a working copy builds them with `cargo xtask build programs`, and target/release/atomos-init, target/release/atomos-node-health, target/release/atomos-setup, target/release/atomos-power, target/release/atomos-node, target/release/atomos-time, target/release/atomos-update, target/release/atomos-trial-generator belong into elsewhere
+    first-image: atomos-init, atomos-firewall, atomos-node-health, atomos-setup, atomos-power, atomos-node, atomos-time, atomos-update, atomos-trial-generator are not in elsewhere, where this atomos takes its programs from (--programs, or beside it): a working copy builds them with `cargo xtask build programs`, and target/release/atomos-init, target/release/atomos-firewall, target/release/atomos-node-health, target/release/atomos-setup, target/release/atomos-power, target/release/atomos-node, target/release/atomos-time, target/release/atomos-update, target/release/atomos-trial-generator belong into elsewhere
 ```
 
 The advice after the colon is for a working copy of atomos's source. For

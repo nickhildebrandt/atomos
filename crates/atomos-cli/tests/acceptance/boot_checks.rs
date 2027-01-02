@@ -32,12 +32,11 @@ pub(crate) const TPM_LATE: (&str, &str) = (
 /// How long [`TPM_LATE`] holds the device back at least.
 const TPM_HELD: Duration = Duration::from_secs(30);
 
-/// A ruleset nftables does not load, laid over the version on trial's: a
-/// rule that jumps to a chain nothing declares.
-pub(crate) const RULESET_UNLOADABLE: (&str, &str) = (
-    "/etc/nftables.conf",
-    "flush ruleset\ntable inet atomos_test {\n\tchain held {\n\t\tjump nowhere\n\t}\n}\n",
-);
+/// A declaration the firewall's owner does not load, laid over the version
+/// on trial's: a file of no ruleset, which its one reader refuses before
+/// anything reaches the kernel (roadmap M21.57).
+pub(crate) const RULESET_UNLOADABLE: (&str, &str) =
+    ("/etc/atomos-firewall/declaration.json", "{}\n");
 
 /// What systemd says, in the journal the console carries, as it does
 /// `what` with `unit`: `Starting`, `Found device`.
@@ -126,12 +125,14 @@ pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> Said {
 }
 
 /// A version pushed whose ruleset does not load ([`RULESET_UNLOADABLE`]),
-/// onto a machine of `at`: on each of its tries, `nftables.service` -- a
-/// check of the boot's assessment -- fails at its first start, never
-/// started again, and the fallback starts the machine again at once, a try
-/// counted off; once the tries are spent, the version before starts,
-/// marked good as it was, and the publication says it fell back (decision
-/// 0078, amended 2026-12-23). What the fallback's boot said.
+/// onto a machine of `at`: on each of its tries, `atomos-firewall.service`
+/// -- a check of the boot's assessment -- fails at its first start, which
+/// starts the fallback before anything starts it again (the owner's own
+/// `Restart=` may, as a daemon's stays its own), and the fallback starts
+/// the machine again at once, a try counted off; once the tries are spent,
+/// the version before starts, marked good as it was, and the publication
+/// says it fell back (decision 0078, amended 2026-12-23). What the
+/// fallback's boot said.
 #[expect(
     clippy::disallowed_macros,
     clippy::print_stderr,
@@ -172,11 +173,17 @@ pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> Said {
         "the version before did not start again:\n{}",
         tail(&said)
     );
-    // Each try: one start of the check, failed, and the machine started
-    // again at once -- no restart in between.
-    let failed = systemd_of("nftables.service", "Failed with result");
-    let starts = systemd_did("Starting", "nftables.service");
-    let fallen = systemd_of("nftables.service", "Triggering OnFailure= dependencies.");
+    // Each try: the check's first start failed and started the fallback
+    // before any later start -- its first verdict stands (decision 0078,
+    // amended 2026-12-23: a daemon's own `Restart=` stays its own and
+    // turns no failure into a pass) -- and the machine started again at
+    // once.
+    let failed = systemd_of("atomos-firewall.service", "Failed with result");
+    let starts = systemd_did("Starting", "atomos-firewall.service");
+    let fallen = systemd_of(
+        "atomos-firewall.service",
+        "Triggering OnFailure= dependencies.",
+    );
     let tries: Vec<&str> = said
         .split(&started)
         .skip(1)
@@ -186,14 +193,10 @@ pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> Said {
     assert_eq!(tries.len(), 3, "{}", tail(&said));
     for (number, boot) in tries.iter().enumerate() {
         eprintln!("try {}:\n{boot}", number + 1);
-        assert_eq!(
-            (
-                boot.matches(&starts).count(),
-                boot.matches(&failed).count(),
-                boot.matches(&fallen).count()
-            ),
-            (1, 1, 1),
-            "try {}: the check did not fail once, at its one start, and start the fallback:\n{}",
+        assert!(
+            judged_at_its_first_start(boot, &starts, &failed, &fallen),
+            "try {}: the check did not fail at its first start and start the fallback before \
+             another start:\n{}",
             number + 1,
             tail(boot)
         );
@@ -222,4 +225,17 @@ pub(crate) fn with_its_ruleset_unloadable_fell_back(at: &Path) -> Said {
         "{publication}"
     );
     booted
+}
+
+/// Whether `boot`'s journal has the check started (`starts`), failed
+/// (`failed`) and the fallback triggered (`fallen`), in that order, each
+/// before the check's second start, if there is one.
+fn judged_at_its_first_start(boot: &str, starts: &str, failed: &str, fallen: &str) -> bool {
+    // What the journal says from the first start to the second, or to its
+    // end: the second part split at each start, the one before the first
+    // start aside.
+    boot.split(starts)
+        .nth(1)
+        .and_then(|first| first.split_once(failed))
+        .is_some_and(|(_, after)| after.contains(fallen))
 }

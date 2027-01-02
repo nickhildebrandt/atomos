@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use atomos_config::expectations::traffic;
 use atomos_config::requirements::{
-    FEEDS, INGRESS, INGRESS_ATTACHED, JOURNAL, KEYRING, Measured, NFTABLES, THE_REST, UNBOUND,
+    FEEDS, FIREWALL, INGRESS, INGRESS_ATTACHED, JOURNAL, KEYRING, Measured, THE_REST, UNBOUND,
     UPDATER,
 };
 use atomos_config::schema::update::RAISE;
@@ -61,7 +61,7 @@ use crate::common::fixtures::edited;
 const VAULTED: &[Measured] = &[
     THE_REST,
     UNBOUND,
-    NFTABLES,
+    FIREWALL,
     INGRESS,
     INGRESS_ATTACHED,
     FEEDS,
@@ -1084,7 +1084,7 @@ fn without_its_vault(at: &Path, opened: &[String]) {
         "vault:network_never_waits/hypervisor",
         "vault:opened_by/hypervisor",
         "vault:serves_without/NetworkManager.service",
-        "vault:serves_without/nftables.service",
+        "vault:serves_without/atomos-firewall.service",
         "vault:serves_without/unbound.service",
         // DHCP served on the office's network, its resolver answering, the
         // firewall's ruleset loaded, the clock kept and served without its

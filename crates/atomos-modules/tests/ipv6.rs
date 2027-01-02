@@ -105,7 +105,7 @@ fn ipv6_is_taken_on_the_joined_network_alone_and_dropped_elsewhere_before_the_tr
         boundary.contains("\t\ttype filter hook prerouting priority -500; policy accept;\n"),
         "{boundary}"
     );
-    assert!(at("iif lo accept") < at("meta nfproto ipv6 iifname"));
+    assert!(at("iifname \"lo\" accept") < at("meta nfproto ipv6 iifname"));
     // A router joins nothing: its uplink is a network a route leads to,
     // "outside" (F06), and the set is written empty and constant -- the
     // boundary drops all of IPv6 but the loopback's, and nothing of IPv6's
@@ -166,7 +166,7 @@ fn a_host_takes_rfc_4890_s_essentials_from_the_link_alone_and_counts_the_rest() 
     // After the state check, which accepts the errors of a conversation as
     // related, and before every opening.
     let at = |needle: &str| input.find(needle).unwrap_or_else(|| panic!("{needle}"));
-    assert!(at("ct state established,related accept") < at("icmpv6 type nd-router-advert"));
+    assert!(at("ct state { established, related } accept") < at("icmpv6 type nd-router-advert"));
     assert!(at("meta l4proto icmpv6 counter drop") < at("tcp dport 80 update @"));
 }
 
@@ -247,19 +247,24 @@ fn guarded(written: &str, ipv6: bool) -> Vec<(String, String, String, String)> {
     out
 }
 
-/// The input chain's part `slot` the firewall's step carries for `config`:
-/// its openings and its ceilings per sender, what [`opened`] and
-/// [`guarded`] read, without building the rest of the image.
-fn slot_of(config: &atomos_config::schema::Config, slot: &str) -> String {
+/// The ruleset the firewall's ruleset step carries for `config`, as a
+/// person is shown it: its openings and its ceilings per sender, what
+/// [`opened`] and [`guarded`] read, without building the rest of the
+/// image.
+fn shown_of(config: &atomos_config::schema::Config) -> String {
     use atomos_modulekit::module::Legacy as _;
     let steps = atomos_modules::firewall::Firewall
         .steps(config, &atomos_modulekit::material::Generated::default())
-        .expect("the firewall's step");
-    steps
+        .expect("the firewall's steps");
+    let declaration = steps
         .iter()
-        .filter_map(|step| step.inputs.get(slot))
-        .cloned()
-        .collect()
+        .find_map(|step| step.inputs.get("declaration"))
+        .expect("the ruleset step carries its declaration");
+    let mut ruleset = atomos_firewall_interface::file::read(declaration.as_bytes())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .ruleset;
+    ruleset.lay_out();
+    ruleset.to_string()
 }
 
 #[test]
@@ -422,7 +427,7 @@ fn every_opening_where_ipv6_is_on_is_the_same_opening_over_ipv6_and_none_elsewhe
     let (mut compared, mut counted) = (0, 0);
     for (case, config) in cases {
         let on = atomos_config::ipv6::networks(&config);
-        let written = slot_of(&config, "openings");
+        let written = shown_of(&config);
         let over_ipv4: Vec<_> = opened(&written, false)
             .into_iter()
             .filter(|(interface, ..)| on.contains(&interface.as_str()))
@@ -430,7 +435,7 @@ fn every_opening_where_ipv6_is_on_is_the_same_opening_over_ipv6_and_none_elsewhe
         compared += over_ipv4.len();
         assert_eq!(opened(&written, true), over_ipv4, "{case}\n{written}");
         // And each sender counted over IPv6 as over IPv4, at the same rate.
-        let written = slot_of(&config, "guards");
+        let written = shown_of(&config);
         let over_ipv4: Vec<_> = guarded(&written, false)
             .into_iter()
             .filter(|(interface, ..)| on.contains(&interface.as_str()))
@@ -2059,7 +2064,6 @@ fn ipv6_on_a_served_network_s_interface_is_dropped_whatever_its_switch_says() {
 /// `permitted` alone, and on the links joined at run time where `joined`:
 /// those a finding of V6's, the IPv6 boundary, names.
 fn proved_open(ruleset: &str, permitted: &[&str], joined: bool) -> Vec<&'static str> {
-    use atomos_ruleset::evaluation::Included;
     use atomos_ruleset::proof::{Error, Essential, Intent, Ipv6, Property, prove};
     let read = atomos_ruleset::rules::read(ruleset).expect("the ruleset reads");
     let intent = Intent {
@@ -2075,7 +2079,7 @@ fn proved_open(ruleset: &str, permitted: &[&str], joined: bool) -> Vec<&'static 
                         .types
                         .iter()
                         .map(|name| {
-                            atomos_ruleset::rules::icmpv6_type(name).expect("a type nft names")
+                            atomos_ruleset::rules::icmp::v6(name).expect("a type nft names")
                         })
                         .collect(),
                     hop_limit: essential.hop_limit,
@@ -2085,11 +2089,7 @@ fn proved_open(ruleset: &str, permitted: &[&str], joined: bool) -> Vec<&'static 
         },
         ..Intent::default()
     };
-    let included = [(
-        atomos_connection_table::HANDSHAKES,
-        Included::Declarations(""),
-    )];
-    let findings = match prove(&read, &included, &intent, &[]) {
+    let findings = match prove(&read, &intent, &[]) {
         Ok(_) => Vec::new(),
         Err(Error::Refuted(findings)) => findings,
         Err(error) => panic!("{}", atomos_error::said(&error)),
@@ -2392,7 +2392,7 @@ fn packet_too_big_reaches_an_established_connection() {
     let broken = asked_in_a_namespace(
         TEST,
         &written.replace(
-            "ct state established,related accept",
+            "ct state { established, related } accept",
             "ct state established accept",
         ),
         "path",

@@ -389,8 +389,8 @@ fn atomos_s_locked_core_holds_each_object_the_decision_names_in_its_one_spelling
         "control:clock",
         "kmod:zfs",
         "path:/efi/",
+        "path:/etc/atomos-firewall/declaration.json",
         "path:/etc/atomos/time.yaml",
-        "path:/etc/nftables.conf",
     ];
     let core = Core::atomos();
     let spelled: BTreeSet<String> = core.objects().iter().map(ToString::to_string).collect();

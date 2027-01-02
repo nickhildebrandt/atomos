@@ -26,6 +26,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use atomos_firewall_interface::file::{PLACE, Written};
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_CALL_REFUSED, NETWORK_MANAGER_CONNECTION_ENDED,
@@ -48,6 +49,7 @@ use atomos_network_manager::scope::{
 };
 use atomos_network_manager::server::{Asked, Asking, CALLS, Server, wire};
 use atomos_network_plan::Plan;
+use atomos_ruleset::rules;
 use atomos_serving::accepting::FIRST_PAUSE;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
@@ -688,8 +690,8 @@ fn an_object_is_explained_with_what_it_is_made_from() {
     );
 }
 
-/// The ruleset the tests' socket explains packets by: the lan's SSH
-/// accepted, the rest dropped.
+/// The ruleset the tests' socket explains packets by, in the form a person
+/// is shown it: the lan's SSH accepted, the rest dropped.
 const RULESET: &str = "table inet atomos {
 \tchain input {
 \t\ttype filter hook input priority filter; policy drop;
@@ -769,12 +771,15 @@ fn a_packet_is_explained_by_the_image_s_ruleset() {
             Some(REFUSED),
             json!({ "reason": format!(
                 "the image carries no ruleset at {}",
-                root.path().join("etc/nftables.conf").display()
+                root.path().join(PLACE.trim_start_matches('/')).display()
             ) })
         )
     );
-    std::fs::create_dir_all(root.path().join("etc")).expect("made");
-    std::fs::write(root.path().join("etc/nftables.conf"), RULESET).expect("written");
+    let declaration = root.path().join(PLACE.trim_start_matches('/'));
+    std::fs::create_dir_all(declaration.parent().expect("a directory")).expect("made");
+    let ruleset =
+        rules::read(RULESET).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    std::fs::write(declaration, Written::of(ruleset).json()).expect("written");
     let reply = socket.ask(&mut client, &ours("ExplainPacket", packet.clone()));
     assert_eq!(
         said(&reply),

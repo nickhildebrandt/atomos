@@ -114,6 +114,7 @@ pub fn scan_service() -> Service {
         path: SCAND_SOCKET.to_owned(),
         mode: 0o666,
         owner: None,
+        name: None,
         framing: Framing::Stream,
     });
     service

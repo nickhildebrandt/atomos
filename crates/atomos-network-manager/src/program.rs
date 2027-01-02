@@ -1502,9 +1502,9 @@ pub struct Places<'a> {
     pub keyring: &'a Path,
     /// The kernel's radio switches.
     pub rfkill: &'a Path,
-    /// The machine's root, under which the image's ruleset
-    /// ([`atomos_ruleset::FILE`]) and the files it includes are read for
-    /// `ExplainPacket`.
+    /// The machine's root, under which the firewall's declaration, the
+    /// image's ruleset ([`atomos_firewall_interface::file::PLACE`]), is
+    /// read for `ExplainPacket`.
     pub root: &'a Path,
     /// What the hardware enumerated, in sysfs.
     pub sys: &'a Path,

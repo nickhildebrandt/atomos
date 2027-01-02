@@ -190,6 +190,7 @@ pub fn power() -> Service {
         framing: Framing::Stream,
         mode: 0o666,
         owner: None,
+        name: None,
     });
     service
 }

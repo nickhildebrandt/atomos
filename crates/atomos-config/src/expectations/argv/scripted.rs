@@ -194,7 +194,7 @@ pub(crate) enum Scripted {
     /// `firewall:countries/{}`: a service's country set is loaded and narrower than the internet.
     /// 03-claimsrunner3 types it.
     FirewallCountries,
-    /// `firewall:countries/{}/floor`: the ruleset loaded alone fills the set from its floor.
+    /// `firewall:countries/{}/floor`: the owner's table declares the set, never the whole internet.
     /// 03-claimsrunner3 types it.
     FirewallCountriesFloor,
     /// `firewall:countries/{}/narrowed`: the early chain drops what comes from outside the country

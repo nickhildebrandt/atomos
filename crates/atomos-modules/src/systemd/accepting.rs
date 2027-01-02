@@ -704,7 +704,7 @@ mod tests {
                 format!(
                     "[Unit]\nDescription=The socket of: A thing at 100%%, on {interface}\n\
                      DefaultDependencies=no\nRequires=sysinit.target\n\
-                     After=sysinit.target nftables.service\nConflicts=shutdown.target\n\
+                     After=sysinit.target atomos-firewall.service\nConflicts=shutdown.target\n\
                      Before=shutdown.target\n\n\
                      [Socket]\nListenStream=9999\nBindToDevice={interface}\nAccept=yes\n\
                      MaxConnections=4\nMaxConnectionsPerSource=2\nNoDelay=yes\nKeepAlive=yes\n"
@@ -949,6 +949,7 @@ mod tests {
                 path: "/run/thing/records".to_owned(),
                 mode: 0o600,
                 owner: None,
+                name: None,
                 framing: Framing::Records,
             }),
             ..Service::declared(console())
@@ -986,6 +987,7 @@ mod tests {
                 path: "/run/thing/records".to_owned(),
                 mode: 0o600,
                 owner: None,
+                name: None,
                 framing: Framing::Records,
             }),
             ..accepting(at_a_path())

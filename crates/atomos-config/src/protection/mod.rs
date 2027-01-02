@@ -80,9 +80,9 @@ impl Held {
 /// What the stop of a [`Held`] unit takes away from the running machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Taken {
-    /// The kernel's ruleset, which the unit's stop empties
-    /// (`nft flush ruleset`) -- and with it what was loaded into its sets
-    /// since it was read.
+    /// The kernel's ruleset, whose owner's stop leaves its table served by
+    /// nobody -- no set written, no drift said -- until a start takes it
+    /// again on the socket systemd kept (roadmap M21.57).
     Ruleset,
     /// The XDP ingress program on the ports it runs on: the program and
     /// its links unpinned, or the file system they are pinned in unmounted.

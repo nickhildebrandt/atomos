@@ -40,6 +40,7 @@ fn declaration() -> Declaration {
             },
             timeout: None,
             size: Some(64),
+            gc_interval: None,
         },
         writers: BTreeSet::from([WRITER]),
     };

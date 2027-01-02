@@ -26,6 +26,7 @@ fn listening_with(program: ProgramManifest, path: &str, mode: u32, framing: Fram
             path: path.to_owned(),
             mode,
             owner: None,
+            name: None,
             framing,
         }),
         ..Service::declared(program)

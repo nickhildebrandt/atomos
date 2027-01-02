@@ -608,8 +608,9 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   components, but never silently. On the locked core nothing is displaced: there a \
                   claim is a [contradiction](contradiction.md), refused. The objects atomos marks \
                   so today are the time service's configuration (`path:/etc/atomos/time.yaml`) and \
-                  the clock's discipline (`control:clock`), the firewall's ruleset \
-                  (`path:/etc/nftables.conf`) and its aggregate (`aggregate:firewall`), the EFI \
+                  the clock's discipline (`control:clock`), the firewall's declaration \
+                  (`path:/etc/atomos-firewall/declaration.json`) and its aggregate \
+                  (`aggregate:firewall`), the EFI \
                   system partition (`path:/efi/`) and the ZFS module's presence (`kmod:zfs`) -- \
                   decision 0276, point 9. The firewall's base replaced whole, the one displacement \
                   the core is to allow, waits for its declaration.",

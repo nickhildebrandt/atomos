@@ -648,11 +648,12 @@ impl Core {
     ///   service's configuration and the clock's discipline: the machine's
     ///   own authenticated time, on which update trust and certificate
     ///   checks rest (item 1);
-    /// - `path:/etc/nftables.conf` and `aggregate:firewall`, the firewall's
-    ///   ruleset and its aggregate: a part of the base replaced would leave
-    ///   rules atomos composes beside rules it does not know (item 4; the
-    ///   base replaced whole is the one displacement the core allows, by a
-    ///   declaration of its own, which waits -- roadmap M3.169 built the
+    /// - `path:/etc/atomos-firewall/declaration.json` and
+    ///   `aggregate:firewall`, the firewall's declaration -- the ruleset its
+    ///   owner loads -- and its aggregate: a part of the base replaced would
+    ///   leave rules atomos composes beside rules it does not know (item 4;
+    ///   the base replaced whole is the one displacement the core allows, by
+    ///   a declaration of its own, which waits -- roadmap M3.169 built the
     ///   stand-down of atomos's files alone);
     /// - `path:/efi/`, the EFI system partition: the boot chain and Secure
     ///   Boot, the host's sealed keys and the pools' record beside them (the
@@ -668,7 +669,7 @@ impl Core {
         Self::new([
             Object::Path(path("/etc/atomos/time.yaml")),
             Object::Control(Name::built("clock")),
-            Object::Path(path("/etc/nftables.conf")),
+            Object::Path(path("/etc/atomos-firewall/declaration.json")),
             Object::Aggregate(Aggregate::Firewall),
             Object::Subtree(path("/efi")),
             Object::KernelModule {

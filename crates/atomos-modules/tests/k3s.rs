@@ -305,7 +305,7 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
         (
             "After",
             "basic.target atomos-k3s-authorities.service atomos-cluster-founding.socket \
-             network-online.target nftables.service",
+             network-online.target atomos-firewall.service",
         ),
         // Started again after a crash or a start no member answered yet.
         ("Restart", "on-failure"),
@@ -457,7 +457,7 @@ fn a_machine_of_no_cluster_carries_nothing_of_k3s() {
             .any(|step| step.module == atomos_modules::k3s::ID)
     );
     assert_eq!(built.image.read(atomos_modules::k3s::PATH), None);
-    let rules = built.text("/etc/nftables.conf");
+    let rules = common::files::rules(&built.image);
     assert!(!rules.contains(atomos_node::pods::SET), "{rules}");
     assert!(!rules.contains(atomos_node::pods::DIRECTORY), "{rules}");
 }
@@ -474,7 +474,7 @@ fn on_a_member_no_interface_but_a_pod_s_begins_as_a_pod_s_does() {
     use atomos_config::project::POD_INTERFACE_PREFIX;
     for config in common::cluster() {
         let member = common::built_assembled(config);
-        let rules = member.text("/etc/nftables.conf");
+        let rules = common::files::rules(&member.image);
         let named: Vec<&str> = rules
             .lines()
             .filter(|line| !line.trim_start().starts_with('#') && !line.contains("include "))
@@ -501,10 +501,11 @@ fn on_a_member_no_interface_but_a_pod_s_begins_as_a_pod_s_does() {
 fn a_members_pods_are_held_to_its_own_subnet_which_k3s_lays_at_its_start() {
     use atomos_node::pods::{DIRECTORY, FILE, SET, WAIT_SECONDS};
     let member = common::built_assembled(common::cluster().swap_remove(0));
-    let rules = member.text("/etc/nftables.conf");
+    let rules = common::files::rules(&member.image);
     // The set, the check of a pod's own interface against it -- never the
-    // whole pods' range, which another member's pods are in -- and what
-    // fills it at every load of the ruleset.
+    // whole pods' range, which another member's pods are in. Declared
+    // empty: the ruleset includes no file, and what fills it is the set's
+    // writer's (roadmap M21.58).
     assert!(
         rules.contains(&format!(
             "\tset {SET} {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}}\n"
@@ -524,15 +525,8 @@ fn a_members_pods_are_held_to_its_own_subnet_which_k3s_lays_at_its_start() {
         )),
         "{rules}"
     );
-    assert!(
-        rules.ends_with(&format!("include \"{DIRECTORY}/*.nft\"\n")),
-        "{rules}"
-    );
-    assert_eq!(
-        FILE,
-        format!("{DIRECTORY}/own.nft"),
-        "what the include finds"
-    );
+    assert!(!rules.contains("include"), "{rules}");
+    assert_eq!(FILE, format!("{DIRECTORY}/own.nft"), "what k3s's unit lays");
     // k3s's unit lays it once flannel says the subnet, and loads it.
     let written = member.text(&service_unit(atomos_modules::k3s::UNIT));
     let posts: Vec<&str> = written
@@ -564,15 +558,14 @@ fn a_members_pods_are_held_to_its_own_subnet_which_k3s_lays_at_its_start() {
 #[test]
 fn a_member_s_pods_range_leaves_by_their_tunnel_bridge_and_interfaces_alone() {
     let member = common::built_assembled(common::cluster().swap_remove(0));
-    let rules = member.text("/etc/nftables.conf");
+    let rules = common::files::rules(&member.image);
     let range = atomos_config::project::POD_RANGE;
     for (hook, links) in [
         ("forward", "{ \"cni0\", \"flannel-wg\" }"),
         ("output", "{ \"lo\", \"cni0\", \"flannel-wg\" }"),
     ] {
-        let rule = format!(
-            "\t\tip daddr {{ {range} }} oifname != {links} oifname != \"veth*\" counter drop"
-        );
+        let rule =
+            format!("\t\tip daddr {range} oifname != {links} oifname != \"veth*\" counter drop");
         let chain = rules
             .split(&format!("type filter hook {hook} priority filter;"))
             .nth(1)
@@ -878,7 +871,7 @@ fn a_cluster_of_one_server_lets_its_pods_reach_each_other_and_no_other_member() 
         &[files[0].as_str(), files[1].as_str(), files[2].as_str()],
     )
     .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)));
-    let rules = common::built_assembled(machines.swap_remove(0)).text("/etc/nftables.conf");
+    let rules = common::files::rules(&common::built_assembled(machines.swap_remove(0)).image);
     assert!(
         rules.contains("# The cluster lab's pods, to each other."),
         "{rules}"
@@ -1002,7 +995,7 @@ impl PodsMember {
     /// The cluster's founder, its set's file laid.
     fn new() -> Self {
         let member = common::built_assembled(common::cluster().swap_remove(0));
-        let written = member.text("/etc/nftables.conf");
+        let written = common::files::rules(&member.image);
         let own = common::oracle::scratch("atomos-k3s-pods");
         let laid = own.path().join("own.nft");
         let subnet = atomos_node::pods::Network::read("10.42.0.0/24").expect("a subnet");
@@ -1302,7 +1295,7 @@ fn fates_of_a_question(
     (interface, source): (&str, &str),
     (address, protocol, port): (&str, u128, u16),
 ) -> Vec<atomos_ruleset::evaluation::Fate> {
-    use atomos_ruleset::evaluation::{Evaluation, Included, Load};
+    use atomos_ruleset::evaluation::{Evaluation, Load};
     use atomos_ruleset::rules::{self, Interval, families, protocols, states};
     use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, destination, reverse_path};
 
@@ -1310,13 +1303,8 @@ fn fates_of_a_question(
         Interval::of(u32::from(text.parse::<std::net::Ipv4Addr>().expect("an address")).into())
     };
     let read = rules::read(ruleset).expect("the ruleset reads");
-    let pods = format!("{}/*.nft", atomos_node::pods::DIRECTORY);
     let evaluation = Evaluation::new(
         &read,
-        &[(
-            pods.as_str(),
-            Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
-        )],
         &[],
         &Boundaries {
             accounts: Vec::new(),
@@ -1441,7 +1429,7 @@ fn a_member_s_pods_ask_its_own_resolver_on_its_address_and_nothing_else() {
         ],
         "{answered}"
     );
-    let rules = built.text("/etc/nftables.conf");
+    let rules = common::files::rules(&built.image);
     let accepted = |fates: &[Fate]| fates.iter().all(|fate| *fate == Fate::Accepted);
     for protocol in [protocols::UDP, protocols::TCP] {
         let fates = fates_of_a_question(&rules, ("cni0", "10.42.0.7"), ("10.9.1.12", protocol, 53));
@@ -1506,7 +1494,7 @@ fn a_member_that_runs_no_resolver_gives_its_pods_nobody_to_ask() {
         "{told}"
     );
     assert_eq!(built.image.read(atomos_modules::unbound::PODS_FILE), None);
-    let rules = built.text("/etc/nftables.conf");
+    let rules = common::files::rules(&built.image);
     assert!(
         rules.contains("# The cluster lab's pods, to this member's API server.\n"),
         "{rules}"

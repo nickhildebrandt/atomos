@@ -7,8 +7,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_ruleset::rules::{
-    AddressKind, Base, ChainKind, Comparison, Field, Hook, Include, Interval, Key, Match, Meter,
-    Policy, Statement, Term, Values, Verdict, elements, read,
+    AddressKind, Base, ChainKind, Comparison, Field, Hook, Interval, Key, Level, Match, Meter, Per,
+    Policy, Rate, Statement, Synproxy, Term, TimedProtocol, TimedState, Unit, Values, Verdict,
+    elements, read,
 };
 
 /// The terms of `rule`, read as the one rule of a chain.
@@ -61,9 +62,9 @@ const ACCEPT: Term = Term::Verdict(Verdict::Accept);
 const DROP: Term = Term::Verdict(Verdict::Drop);
 
 /// A whole file of the subset, every production around the rules once.
-const WHOLE: &str = "#!/usr/sbin/nft -f\nflush ruleset;\ninclude \"/etc/a.nft\"\n\n\
+const WHOLE: &str = "#!/usr/sbin/nft -f\n# The whole of atomos's tables:\n# one.\n\n\
         table inet atomos {\n\
-        \tinclude \"/etc/b.nft\"\n\
+        \t# Its sets.\n\
         \tset fixed {\n\t\ttype ipv4_addr\n\t\tflags constant, interval\n\
         \t\telements = { 10.0.0.0/8, 192.0.2.1-192.0.2.3, 198.51.100.7 }\n\t}\n\
         \tset seen {\n\t\ttype ipv6_addr\n\t\tsize 65535\n\t\tflags dynamic,timeout\n\
@@ -71,7 +72,7 @@ const WHOLE: &str = "#!/usr/sbin/nft -f\nflush ruleset;\ninclude \"/etc/a.nft\"\
         \tset clients { type ether_addr; timeout 1h; }\n\
         \tset written { type ipv4_addr; flags dynamic; }\n\
         \tlimit gentle {\n\t\trate over 10/second burst 20 packets\n\t}\n\
-        \tlimit kind { rate 1 mbytes/second; }\n\
+        \tlimit kind { rate 1/minute; }\n\
         \tcounter dropped {\n\t}\n\
         \tct timeout short {\n\t\tprotocol tcp\n\t\tpolicy = { established: 120 }\n\t}\n\
         \tchain fragments {\n\t\ttype filter hook prerouting priority -450; policy accept;\n\t}\n\
@@ -86,6 +87,10 @@ const WHOLE: &str = "#!/usr/sbin/nft -f\nflush ruleset;\ninclude \"/etc/a.nft\"\
         \tchain jumped {\n\t}\n\
         }\n";
 
+/// A timeout policy as a test compares it: its name, line, protocol and
+/// states' timeouts.
+type Timed<'a> = (&'a str, usize, TimedProtocol, &'a [(TimedState, u32)]);
+
 /// What a set is read to: its name, line, key, whether it is constant
 /// and its elements.
 type Declared<'s> = (&'s str, usize, Key, bool, Option<Values>);
@@ -94,25 +99,10 @@ type Declared<'s> = (&'s str, usize, Key, bool, Option<Values>);
 /// file once. Oracle: specification (nftables' grammar and atomos's
 /// golden rulesets).
 #[test]
-fn a_whole_file_reads_to_its_includes_sets_limits_and_counters() {
+fn a_whole_file_reads_to_its_sets() {
     let ruleset = read(WHOLE).expect("the file reads");
-    assert!(ruleset.flushes);
-    assert_eq!(
-        ruleset.includes,
-        vec![Include {
-            path: "/etc/a.nft".to_owned(),
-            line: 3
-        }]
-    );
     let table = &ruleset.tables[0];
     assert_eq!((table.name.as_str(), table.line), ("atomos", 5));
-    assert_eq!(
-        table.includes,
-        vec![Include {
-            path: "/etc/b.nft".to_owned(),
-            line: 6
-        }]
-    );
     let sets: Vec<Declared<'_>> = table
         .sets
         .iter()
@@ -160,14 +150,83 @@ fn a_whole_file_reads_to_its_includes_sets_limits_and_counters() {
             ("written", 21, Key::Ipv4, false, None),
         ]
     );
-    let limits: Vec<(&str, usize, bool)> = table
+    let seen = &table.sets[1];
+    assert_eq!(
+        (seen.dynamic, seen.timeout, seen.sweep, seen.size),
+        (true, Some(600_000), Some(60_000), Some(65_535))
+    );
+    assert_eq!(
+        (table.sets[0].interval, table.sets[2].timeout),
+        (true, Some(3_600_000))
+    );
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: syntax, every declaration of a
+/// file once -- its limits, counters and timeout policies. Oracle:
+/// specification (nftables' grammar and atomos's golden rulesets).
+#[test]
+fn a_whole_file_reads_to_its_limits_counters_and_timeouts() {
+    let ruleset = read(WHOLE).expect("the file reads");
+    let table = &ruleset.tables[0];
+    let limits: Vec<(&str, usize, Rate)> = table
         .limits
         .iter()
-        .map(|limit| (limit.name.as_str(), limit.line, limit.over))
+        .map(|limit| (limit.name.as_str(), limit.line, limit.rate))
         .collect();
-    assert_eq!(limits, vec![("gentle", 22, true), ("kind", 25, false)]);
-    assert_eq!(table.counters, vec!["dropped".to_owned()]);
-    assert_eq!(table.timeouts, vec!["short".to_owned()]);
+    assert_eq!(
+        limits,
+        vec![
+            (
+                "gentle",
+                22,
+                Rate {
+                    over: true,
+                    count: 10,
+                    unit: Unit::Packets,
+                    per: Per::Second,
+                    burst: Some(20)
+                }
+            ),
+            (
+                "kind",
+                25,
+                Rate {
+                    over: false,
+                    count: 1,
+                    unit: Unit::Packets,
+                    per: Per::Minute,
+                    burst: None
+                }
+            )
+        ]
+    );
+    let counters: Vec<(&str, usize)> = table
+        .counters
+        .iter()
+        .map(|counter| (counter.name.as_str(), counter.line))
+        .collect();
+    assert_eq!(counters, vec![("dropped", 26)]);
+    let timeouts: Vec<Timed<'_>> = table
+        .timeouts
+        .iter()
+        .map(|timeout| {
+            (
+                timeout.name.as_str(),
+                timeout.line,
+                timeout.protocol,
+                timeout.policy.as_slice(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        timeouts,
+        vec![(
+            "short",
+            28,
+            TimedProtocol::Tcp,
+            &[(TimedState::Established, 120)][..]
+        )]
+    );
 }
 
 /// Verifies: REQ-FIREWALL-1, REQ-FIREWALL-159. Technique: syntax, a set
@@ -214,10 +273,11 @@ fn a_set_of_interfaces_reads_to_their_names() {
             field(Field::Family, false, numbers(&[(10, 10)])),
             Term::Match(Match::Member {
                 field: Field::InputInterface,
+                port: None,
                 negated: true,
                 set: "ipv6.links".to_owned(),
             }),
-            Term::Statement(Statement::Counter),
+            Term::Statement(Statement::Counter(None)),
             DROP,
         ]
     );
@@ -226,6 +286,7 @@ fn a_set_of_interfaces_reads_to_their_names() {
         vec![
             Term::Match(Match::Member {
                 field: Field::OutputInterface,
+                port: None,
                 negated: false,
                 set: "ipv6.links".to_owned(),
             }),
@@ -322,20 +383,16 @@ fn a_whole_file_reads_to_its_chains_and_their_rules() {
     );
     let input = &table.chains[3].rules;
     assert_eq!(
+        (input[0].line, input[0].text(), input[0].comment.as_deref()),
         (
-            input[0].line,
-            input[0].text.as_str(),
-            input[0].comment.as_deref()
-        ),
-        (39, "ct state established,related accept", Some("answers"))
+            39,
+            "ct state { established, related } accept".to_owned(),
+            Some("answers")
+        )
     );
     assert_eq!(
-        (
-            input[1].text.as_str(),
-            input[2].text.as_str(),
-            input[2].line
-        ),
-        ("drop", "accept", 40)
+        (input[1].text(), input[2].text(), input[2].line),
+        ("drop".to_owned(), "accept".to_owned(), 40)
     );
     assert_eq!(table.chains[4].rules[0].terms, vec![ACCEPT]);
 }
@@ -350,23 +407,41 @@ fn every_verdict_and_statement_reads_to_its_term() {
         ("reject with tcp reset", vec![Term::Verdict(Verdict::Reset)]),
         (
             "synproxy mss 1460 wscale 7 timestamp sack-perm",
-            vec![Term::Verdict(Verdict::Synproxy)],
+            vec![Term::Verdict(Verdict::Synproxy(Synproxy {
+                mss: 1460,
+                window_scale: 7,
+                timestamp: true,
+                selective: true,
+            }))],
         ),
-        ("synproxy", vec![Term::Verdict(Verdict::Synproxy)]),
+        (
+            "synproxy mss 536 wscale 0",
+            vec![Term::Verdict(Verdict::Synproxy(Synproxy {
+                mss: 536,
+                window_scale: 0,
+                timestamp: false,
+                selective: false,
+            }))],
+        ),
         ("redirect", vec![Term::Verdict(Verdict::Redirect)]),
         (
             "counter accept",
-            vec![Term::Statement(Statement::Counter), ACCEPT],
+            vec![Term::Statement(Statement::Counter(None)), ACCEPT],
         ),
         (
             "counter name \"dropped\" drop",
-            vec![Term::Statement(Statement::Counter), DROP],
+            vec![
+                Term::Statement(Statement::Counter(Some("dropped".to_owned()))),
+                DROP,
+            ],
         ),
         (
             "log prefix \"seen: \" level warn",
-            vec![Term::Statement(Statement::Log)],
+            vec![Term::Statement(Statement::Log {
+                prefix: "seen: ".to_owned(),
+                level: Level::Warning,
+            })],
         ),
-        ("log", vec![Term::Statement(Statement::Log)]),
         ("notrack", vec![Term::Statement(Statement::Notrack)]),
         ("masquerade", vec![Term::Statement(Statement::Masquerade)]),
         ("meta mark set 7", vec![Term::Statement(Statement::Mark(7))]),
@@ -410,7 +485,7 @@ fn every_verdict_and_statement_reads_to_its_term() {
         (
             "counter reject with tcp reset",
             vec![
-                Term::Statement(Statement::Counter),
+                Term::Statement(Statement::Counter(None)),
                 Term::Verdict(Verdict::Reset),
             ],
         ),
@@ -465,13 +540,28 @@ fn every_test_of_the_connection_s_mark_reads_to_its_mask_and_value() {
 /// established connection counted, refused with a reset past its ceiling.
 /// Oracle: specification (nftables' grammar, `nft list ruleset`'s output).
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "each rule of a way in's guard and count read once, of both families, beside its terms"
+)]
 fn the_firewall_s_guard_and_count_of_a_way_in_read_to_their_terms() {
     let marked = |mask, value| Term::Match(Match::ConnectionMark { mask, value });
-    let update = |set: &str, key| {
+    let over = |count, per, burst| Rate {
+        over: true,
+        count,
+        unit: Unit::Packets,
+        per,
+        burst: Some(burst),
+    };
+    let update = |set: &str, key: Field, rate: Rate| {
         Term::Match(Match::Update {
+            renews: true,
             set: set.to_owned(),
             key,
-            meter: Some(Meter::RateOver),
+            port: None,
+            prefix: (key == Field::Ipv6Source).then_some(64),
+            meter: Some(Meter::Rate(rate)),
+            counted: false,
         })
     };
     let guard = Term::Statement(Statement::ConnectionMark(0x2000_0000));
@@ -492,7 +582,10 @@ fn the_firewall_s_guard_and_count_of_a_way_in_read_to_their_terms() {
         assert_eq!(begun.len(), 5, "{begun:?}");
         assert_eq!(
             begun[3..],
-            [update(&format!("{set}.begun"), field), guard.clone()]
+            [
+                update(&format!("{set}.begun"), field, over(68, Per::Second, 1_024)),
+                guard.clone()
+            ]
         );
         let family = if field == Field::Ipv4Source {
             "ipv4"
@@ -515,7 +608,7 @@ fn the_firewall_s_guard_and_count_of_a_way_in_read_to_their_terms() {
                 }),
                 marked(0x4000_0000, 0),
                 Term::Statement(Statement::ConnectionMark(0x4000_0000)),
-                update(set, field),
+                update(set, field, over(30, Per::Minute, 5)),
                 Term::Statement(Statement::ConnectionMark(0x8000_0000)),
                 Term::Verdict(Verdict::Reset),
             ]
@@ -531,8 +624,17 @@ fn the_firewall_s_guard_and_count_of_a_way_in_read_to_their_terms() {
             logged[2..],
             [
                 guarded.clone(),
-                Term::Match(Match::Limit { over: false }),
-                Term::Statement(Statement::Log),
+                Term::Match(Match::Limit(Rate {
+                    over: false,
+                    count: 10,
+                    unit: Unit::Packets,
+                    per: Per::Second,
+                    burst: Some(20),
+                })),
+                Term::Statement(Statement::Log {
+                    prefix: "atomos-forged private tcp/22: ".to_owned(),
+                    level: Level::Warning,
+                }),
             ]
         );
     }
@@ -541,7 +643,11 @@ fn the_firewall_s_guard_and_count_of_a_way_in_read_to_their_terms() {
     ));
     assert_eq!(
         dropped[2..],
-        [guarded, Term::Statement(Statement::Counter), DROP]
+        [
+            guarded,
+            Term::Statement(Statement::Counter(Some("forged.ssh.private".to_owned()))),
+            DROP
+        ]
     );
     let refused = terms(&format!("{way} ct mark & 0x80000000 == 0x80000000 drop"));
     assert_eq!(refused[2..], [marked(0x8000_0000, 0x8000_0000), DROP]);
@@ -551,22 +657,43 @@ fn the_firewall_s_guard_and_count_of_a_way_in_read_to_their_terms() {
 /// update of a set once, each option of it. Oracle: specification
 /// (nftables' grammar).
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "every limit and every update of a set read once, each option of it, beside its match"
+)]
 fn every_limit_and_update_reads_to_its_match() {
-    let update = |set: &str, key, meter| {
+    let update = |renews, set: &str, key, meter| {
         Term::Match(Match::Update {
+            renews,
             set: set.to_owned(),
             key,
+            port: None,
+            prefix: None,
             meter,
+            counted: false,
         })
+    };
+    let rate = |over, packets, per, burst| Rate {
+        over,
+        count: packets,
+        unit: Unit::Packets,
+        per,
+        burst,
     };
     let cases: Vec<(&str, Vec<Term>)> = vec![
         (
             "limit rate 10/second accept",
-            vec![Term::Match(Match::Limit { over: false }), ACCEPT],
+            vec![
+                Term::Match(Match::Limit(rate(false, 10, Per::Second, None))),
+                ACCEPT,
+            ],
         ),
         (
-            "limit rate over 10 mbytes/second burst 5 packets drop",
-            vec![Term::Match(Match::Limit { over: true }), DROP],
+            "limit rate over 10/second burst 5 packets drop",
+            vec![
+                Term::Match(Match::Limit(rate(true, 10, Per::Second, Some(5)))),
+                DROP,
+            ],
         ),
         (
             "limit name \"gentle\" drop",
@@ -574,40 +701,69 @@ fn every_limit_and_update_reads_to_its_match() {
         ),
         (
             "update @s { ip saddr limit rate over 30/minute burst 5 packets } drop",
-            vec![update("s", Field::Ipv4Source, Some(Meter::RateOver)), DROP],
+            vec![
+                update(
+                    true,
+                    "s",
+                    Field::Ipv4Source,
+                    Some(Meter::Rate(rate(true, 30, Per::Minute, Some(5)))),
+                ),
+                DROP,
+            ],
         ),
         (
             "add @s { ip daddr limit rate 1/hour }",
-            vec![update("s", Field::Ipv4Destination, Some(Meter::RateWithin))],
+            vec![update(
+                false,
+                "s",
+                Field::Ipv4Destination,
+                Some(Meter::Rate(rate(false, 1, Per::Hour, None))),
+            )],
         ),
         (
             "add @s { ip saddr ct count over 8 } drop",
-            vec![update("s", Field::Ipv4Source, Some(Meter::CountOver)), DROP],
-        ),
-        (
-            "update @s { ip6 saddr and ffff:ffff:ffff:ffff:: } accept",
-            vec![update("s", Field::Ipv6Source, None), ACCEPT],
+            vec![
+                update(false, "s", Field::Ipv4Source, Some(Meter::CountOver(8))),
+                DROP,
+            ],
         ),
         (
             "update @s { ip6 saddr } accept",
-            vec![update("s", Field::Ipv6Source, None), ACCEPT],
+            vec![update(true, "s", Field::Ipv6Source, None), ACCEPT],
         ),
         // A destination's prefix, as atomos writes it and as nftables
         // prints it back; and a destination of IPv4, an answer's.
         (
             "update @s { ip6 daddr and ffff:ffff:ffff:ffff:: }",
-            vec![update("s", Field::Ipv6Destination, None)],
+            vec![Term::Match(Match::Update {
+                renews: true,
+                set: "s".to_owned(),
+                key: Field::Ipv6Destination,
+                port: None,
+                prefix: Some(64),
+                meter: None,
+                counted: false,
+            })],
         ),
         (
             "update @s { ip6 daddr & ffff:ffff:ffff:ffff:: limit rate over 1/second } drop",
             vec![
-                update("s", Field::Ipv6Destination, Some(Meter::RateOver)),
+                Term::Match(Match::Update {
+                    renews: true,
+                    set: "s".to_owned(),
+                    key: Field::Ipv6Destination,
+                    port: None,
+                    prefix: Some(64),
+                    meter: Some(Meter::Rate(rate(true, 1, Per::Second, None))),
+                    counted: false,
+                }),
                 DROP,
             ],
         ),
         (
             "update @wireguard.vpn.answered { ip daddr }",
             vec![update(
+                true,
                 "wireguard.vpn.answered",
                 Field::Ipv4Destination,
                 None,
@@ -616,14 +772,57 @@ fn every_limit_and_update_reads_to_its_match() {
         (
             "update @s { ether saddr limit rate over 60/day } drop",
             vec![
-                update("s", Field::HardwareSource, Some(Meter::RateOver)),
+                update(
+                    true,
+                    "s",
+                    Field::HardwareSource,
+                    Some(Meter::Rate(rate(true, 60, Per::Day, None))),
+                ),
                 DROP,
+            ],
+        ),
+    ];
+    for (rule, expected) in cases {
+        assert_eq!(terms(rule), expected, "{rule}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: syntax, an update of a set by a
+/// prefix and with a counter of its own, and what the transport header
+/// carries. Oracle: specification (nftables' grammar).
+#[test]
+fn an_update_s_prefix_and_counter_and_the_transport_header_read_to_their_match() {
+    let cases: Vec<(&str, Vec<Term>)> = vec![
+        (
+            "update @s { ip6 saddr and ffff:ffff:ffff:ffff:: } accept",
+            vec![
+                Term::Match(Match::Update {
+                    renews: true,
+                    set: "s".to_owned(),
+                    key: Field::Ipv6Source,
+                    port: None,
+                    prefix: Some(64),
+                    meter: None,
+                    counted: false,
+                }),
+                ACCEPT,
             ],
         ),
         // A counter of the element's own decides nothing.
         (
             "update @s { ip saddr counter } drop",
-            vec![update("s", Field::Ipv4Source, None), DROP],
+            vec![
+                Term::Match(Match::Update {
+                    renews: true,
+                    set: "s".to_owned(),
+                    key: Field::Ipv4Source,
+                    port: None,
+                    prefix: None,
+                    meter: None,
+                    counted: true,
+                }),
+                DROP,
+            ],
         ),
         // What the transport header carries: WireGuard's initiation, the
         // first word after the UDP header, in hexadecimal and in decimal.
@@ -897,6 +1096,7 @@ fn every_comparison_of_ports_types_states_and_sets_reads_to_its_values() {
             "ip saddr != @blocked",
             Term::Match(Match::Member {
                 field: Field::Ipv4Source,
+                port: None,
                 negated: true,
                 set: "blocked".to_owned(),
             }),
@@ -960,9 +1160,13 @@ fn every_field_spells_as_nftables_spells_it_and_reads_back() {
     assert_eq!(
         terms("update @s { ether saddr }"),
         vec![Term::Match(Match::Update {
+            renews: true,
             set: "s".to_owned(),
             key: Field::HardwareSource,
+            port: None,
+            prefix: None,
             meter: None,
+            counted: false,
         })]
     );
 }
@@ -978,25 +1182,11 @@ fn a_departure_around_the_tables_is_refused_at_its_line() {
             "\"x".to_owned(),
             "line 1: a quoted string the line ends inside",
         ),
-        (
-            "flush tables".to_owned(),
-            "line 1: `tables` where `ruleset` belongs",
-        ),
-        (
-            "flush ruleset x".to_owned(),
-            "line 1: `x` where the end of the statement belongs",
-        ),
+        // What atomos loads is its own tables, never the ruleset whole:
+        // nothing flushes, and nothing is included.
         (
             "table inet t {}\nflush ruleset".to_owned(),
-            "line 2: `flush` after the file's beginning, which the proof does not model",
-        ),
-        (
-            "flush ruleset\nflush ruleset".to_owned(),
-            "line 2: `flush` after the file's beginning, which the proof does not model",
-        ),
-        (
-            "include \"/a\"\nflush ruleset".to_owned(),
-            "line 2: `flush` after the file's beginning, which the proof does not model",
+            "line 2: `flush`, which the proof does not model",
         ),
         (
             "add rule inet t c accept".to_owned(),
@@ -1028,8 +1218,8 @@ fn a_departure_around_the_tables_is_refused_at_its_line() {
             "line 1: `{` where a word belongs",
         ),
         (
-            "include x".to_owned(),
-            "line 1: `x` where the path of the file included belongs",
+            "include \"/etc/a.nft\"".to_owned(),
+            "line 1: `include`, which the proof does not model",
         ),
     ];
     for (text, expected) in cases {
@@ -1091,7 +1281,7 @@ fn a_departure_in_a_table_s_sets_is_refused_at_its_line() {
         ),
         (
             "table inet t { ct timeout x { {".to_owned(),
-            "the text ends where the end of the block belongs",
+            "line 1: `{` where a word belongs",
         ),
         (
             "table inet t { set s {".to_owned(),
@@ -1168,8 +1358,8 @@ fn a_departure_in_a_table_s_limits_and_chains_is_refused_at_its_line() {
             "line 2: \"fast\" is no rate",
         ),
         (
-            table("limit l { rate 10 bytes }"),
-            "line 2: \"bytes\" is no rate",
+            table("limit l { rate 10 parsecs/second }"),
+            "line 2: \"10 parsecs/second\" is no rate",
         ),
         (
             table("limit l { rate 10/fortnight }"),
@@ -1446,64 +1636,25 @@ fn a_departure_in_a_value_is_refused_at_its_line() {
     );
 }
 
-/// Verifies: REQ-FIREWALL-1. Technique: syntax, a variable defined and
-/// redefined in a table and a limit named by one, and partition, each
-/// departure refused at its line. Oracle: specification (nftables'
-/// `define`, `redefine` and `limit name $x`, measured with Debian's nft
-/// 1.1.3, block startwritesinrun).
+/// Verifies: REQ-FIREWALL-1. Technique: partition, a variable, a
+/// redefinition and a limit named by a variable. Oracle: specification
+/// (decision 0309 as amended 2026-12-30: the value names each limit itself;
+/// a variable is text between two programs, which the value has none of).
 #[test]
-fn a_variable_names_a_limit_and_every_departure_is_refused_at_its_line() {
-    let ruleset = read(
-        "table inet t {\n\tdefine l = \"least\"\n\tredefine l = \"sized\"\n\
-         \tdefine k = \"kept\"\n\tchain c {\n\t\tlimit name $l drop\n\t}\n}\n",
-    )
-    .expect("the file reads");
-    let table = &ruleset.tables[0];
-    let variables: Vec<(&str, &str)> = table
-        .variables
-        .iter()
-        .map(|(name, value)| (name.as_str(), value.as_str()))
-        .collect();
-    assert_eq!(variables, vec![("k", "kept"), ("l", "sized")]);
-    assert_eq!(
-        table.chains[0].rules[0].terms,
-        vec![Term::Match(Match::LimitOf("l".to_owned())), DROP]
-    );
+fn a_variable_is_refused_at_its_line() {
     let table = |body: &str| format!("table inet t {{\n{body}\n}}\n");
     for (text, expected) in [
         (
-            table("define l = \"a\"\ndefine l = \"b\""),
-            "line 3: l is declared twice in its table",
+            table("define l = \"a\""),
+            "line 2: `define`, which the proof does not model",
         ),
         (
             table("redefine l = \"a\""),
-            "line 2: `redefine l`, which no `define` before it names, which the proof does not \
-             model",
+            "line 2: `redefine`, which the proof does not model",
         ),
         (
-            table("define l = 5"),
-            "line 2: `5` where the name of a limit belongs",
-        ),
-        (table("define l \"a\""), "line 2: `\"a\"` where `=` belongs"),
-        (
-            table("chain c {\n}\ndefine l = \"a\""),
-            "line 4: `define` after a chain of the table, which the proof does not model",
-        ),
-        (
-            table("chain c {\n}\nredefine l = \"a\""),
-            "line 4: `redefine` after a chain of the table, which the proof does not model",
-        ),
-        (
-            table("chain c {\n}\ninclude \"/a\""),
-            "line 4: `include` after a chain of the table, which the proof does not model",
-        ),
-        (
-            in_chain("limit name $ drop"),
-            "line 3: `$` where the limit's name belongs",
-        ),
-        (
-            in_chain("limit name l drop"),
-            "line 3: `l` where the limit's name belongs",
+            in_chain("limit name $l drop"),
+            "line 3: `$l` where the limit's name belongs",
         ),
         (
             in_chain("limit name { drop"),
@@ -1775,4 +1926,161 @@ fn a_departure_in_a_connection_s_time_left_is_refused_at_its_line() {
         unread(&in_chain("ct expiration")),
         "line 3: the end of the line where a time belongs"
     );
+}
+
+/// `body` in a table, from line 2.
+fn in_table(body: &str) -> String {
+    format!("table inet t {{\n{body}\n}}\n")
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: partition, each way a timeout
+/// policy departs from the subset, at its line, and a state written apart
+/// from its `:`. Oracle: specification (nftables' grammar, `ct timeout`).
+#[test]
+fn a_departure_in_a_timeout_policy_is_refused_at_its_line() {
+    let cases: Vec<(String, &str)> = vec![
+        (
+            "table inet t { ct timeout x {".to_owned(),
+            "the text ends where the end of the timeout policy x belongs",
+        ),
+        (
+            in_table("ct timeout x { protocol sctp; }"),
+            "line 2: `protocol sctp`, which the proof does not model",
+        ),
+        (
+            in_table("ct timeout x { protocol tcp; l3proto ip6; }"),
+            "line 2: `l3proto ip6`, which the proof does not model",
+        ),
+        (
+            in_table("ct timeout x { protocol tcp; policy = { lost: 1 } }"),
+            "line 2: `the state lost`, which the proof does not model",
+        ),
+        (
+            in_table("ct timeout x { protocol tcp; policy = { established: soon } }"),
+            "line 2: \"soon\" is no number of seconds",
+        ),
+        (
+            in_table("ct timeout x { helper y; }"),
+            "line 2: `helper`, which the proof does not model",
+        ),
+        (
+            in_table("ct timeout x { protocol udp; policy = { established: 1 } }"),
+            "line 2: `a state of another protocol`, which the proof does not model",
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(unread(&text), expected, "{text}");
+    }
+    // A state and its `:` written apart are the one state.
+    let text = in_table("ct timeout x { protocol tcp; policy = { established : 120 } }");
+    let ruleset = read(&text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        ruleset.tables[0].timeouts[0].policy,
+        vec![(TimedState::Established, 120)]
+    );
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: partition, a set's size, its
+/// timeout and its elements each departing from the subset, at its line;
+/// and a timeout of seconds without a unit. Oracle: specification
+/// (nftables' grammar: a duration's number alone is seconds).
+#[test]
+fn a_departure_in_a_set_s_size_timeout_or_elements_is_refused_at_its_line() {
+    let cases: Vec<(String, &str)> = vec![
+        (
+            in_table("set s { type ipv4_addr; size many; }"),
+            "line 2: \"many\" is no size",
+        ),
+        (
+            in_table("set s { type ipv4_addr; flags timeout; }"),
+            "line 2: the flag `timeout` without a timeout, which the proof does not model",
+        ),
+        (
+            in_table("set s { type ipv4_addr; timeout ; }"),
+            "line 2: `;` where a duration belongs",
+        ),
+        (
+            in_table("set s { type ipv4_addr; timeout 12xms; }"),
+            "line 2: \"12xms\" is no duration",
+        ),
+        (
+            in_table("set s { type ipv4_addr; timeout 10w; }"),
+            "line 2: \"10w\" is no duration",
+        ),
+        (
+            in_table("set s { type ipv4_addr . inet_service; elements = { 10.0.0.1 } }"),
+            "line 2: the elements of a set of addresses and ports, which the proof does not \
+             model",
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(unread(&text), expected, "{text}");
+    }
+    let text = in_table("set s { type ipv4_addr; flags timeout; timeout 90; }");
+    let ruleset = read(&text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(ruleset.tables[0].sets[0].timeout, Some(90_000));
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: syntax, a rate in bytes and in
+/// megabytes, and a log's level `notice`. Oracle: specification
+/// (nftables' grammar: `bytes`, `kbytes`, `mbytes`, 1,024 apart; syslog's
+/// levels).
+#[test]
+fn a_rate_of_bytes_and_a_log_s_level_read_to_their_terms() {
+    let bytes = |over, count| Rate {
+        over,
+        count,
+        unit: Unit::Bytes,
+        per: Per::Second,
+        burst: None,
+    };
+    let cases: Vec<(&str, Vec<Term>)> = vec![
+        (
+            "limit rate 10 bytes/second accept",
+            vec![Term::Match(Match::Limit(bytes(false, 10))), ACCEPT],
+        ),
+        (
+            "limit rate over 2 mbytes/second drop",
+            vec![Term::Match(Match::Limit(bytes(true, 2_097_152))), DROP],
+        ),
+        (
+            "log prefix \"x\" level notice",
+            vec![Term::Statement(Statement::Log {
+                prefix: "x".to_owned(),
+                level: Level::Notice,
+            })],
+        ),
+    ];
+    for (rule, expected) in cases {
+        assert_eq!(terms(rule), expected, "{rule}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-1. Technique: partition, a burst of bytes on a
+/// rate of packets, a level syslog has but the subset does not, a mask of
+/// no leading bits and a count that is no number, at their line. Oracle:
+/// specification.
+#[test]
+fn a_departure_in_a_burst_level_mask_or_count_is_refused_at_its_line() {
+    let cases: Vec<(&str, &str)> = vec![
+        (
+            "limit rate 10/second burst 5 bytes drop",
+            "line 3: \"5 bytes\" is no burst in the rate's unit",
+        ),
+        (
+            "log prefix \"x\" level debug",
+            "line 3: `level debug`, which the proof does not model",
+        ),
+        (
+            "update @s { ip6 saddr and ffff:0:ffff:: } drop",
+            "line 3: \"ffff:0:ffff::\" is no mask of leading bits",
+        ),
+        (
+            "add @s { ip saddr ct count over many } drop",
+            "line 3: \"many\" is no count",
+        ),
+    ];
+    for (rule, expected) in cases {
+        assert_eq!(unread(&in_chain(rule)), expected, "{rule}");
+    }
 }

@@ -6,23 +6,39 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists"
+description = "The firewall's ruleset as one value (decision 0309): built by the firewall module, shown to a person in nftables' language, loaded by atomos-firewall; its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists"
 
 [package.metadata.atomos]
 domain = "foundation"
+# The text read back (`rules::read`): the tests' form of a ruleset and
+# their oracle that what a person is shown says the value; no program
+# reads the text (decision 0309 as amended 2026-12-30).
+testing-only = ["text"]
 
 [package.metadata.atomos.origin]
 kind = "own"
 
 [dependencies]
+# The value as its file holds it between the build and the machine: the
+# owner's declaration (atomos-firewall-interface), read and written as
+# JSON by atomos-json.
+serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 atomos-error = { workspace = true }
+# The value's file form, held to travel as itself.
+atomos-json = { workspace = true }
+# Its own text reader, which the tests write rulesets in.
+atomos-ruleset = { features = ["text"], workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
+
+[features]
+# The reader of the text a person is shown: the tests' alone.
+text = []
 
 [lints]
 workspace = true

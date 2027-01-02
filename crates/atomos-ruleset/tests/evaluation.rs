@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use atomos_ruleset::evaluation::{Additions, Evaluation, Fate, Included, Load, Outcome, Place};
+use atomos_ruleset::evaluation::{Additions, Evaluation, Fate, Load, Outcome, Place};
 use atomos_ruleset::proof;
 use atomos_ruleset::rules::{
     self, AddressKind, ChainKind, Field, Hook, Interval, Match, Meter, Policy, Ruleset, Statement,
@@ -294,7 +294,7 @@ fn ruleset(early: &[usize], input: &[usize], forward: &[usize], policies: (bool,
     };
     let policy = |accept: bool| if accept { "accept" } else { "drop" };
     format!(
-        "flush ruleset\n\ntable inet atomos {{\n\tset s {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}}\n\
+        "\n\ntable inet atomos {{\n\tset s {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}}\n\
          \tset k {{\n\t\ttype ipv4_addr\n\t\tflags constant, interval\n\t\telements = {{ 10.0.0.1, 10.0.0.9 }}\n\t}}\n\
          \tset m {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic\n\t}}\n\
          \tset n {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic,timeout\n\t\ttimeout 10m\n\t}}\n\
@@ -425,10 +425,14 @@ fn holds(
             });
             any != *negated
         }
+        Match::Member { port: Some(_), .. } => {
+            panic!("the rulesets checked look up no set of addresses and ports")
+        }
         Match::Member {
             field,
             negated,
             set,
+            port: None,
         } => member(ruleset, *field, set, packet, (world, load, written))?
             .is_some_and(|held| held != *negated),
         Match::Flags {
@@ -467,26 +471,15 @@ fn holds(
         // key, which it does but when full: "over" here.
         // An IPv6 packet has no IPv4 address to key a set by: no match.
         Match::Update { key, .. } if packet.value(*key).is_none() => false,
-        Match::Update { meter, .. } => match meter {
-            Some(Meter::RateOver | Meter::CountOver) => over(true)?,
-            Some(Meter::RateWithin) | None => over(false)?,
-        },
-        Match::Limit { over: when } => over(*when)?,
+        Match::Update { meter, .. } => over(meter.is_some_and(Meter::over))?,
+        Match::Limit(rate) => over(rate.over)?,
         Match::NamedLimit(name) => over(
             ruleset.tables[0]
                 .limits
                 .iter()
                 .find(|limit| &limit.name == name)
                 .expect("declared")
-                .over,
-        )?,
-        // A limit a variable names: the one the table's variables say.
-        Match::LimitOf(variable) => over(
-            ruleset.tables[0]
-                .limits
-                .iter()
-                .find(|limit| ruleset.tables[0].variables.get(variable) == Some(&limit.name))
-                .expect("declared")
+                .rate
                 .over,
         )?,
         // The packets of the domain carry no content: what they carry is
@@ -520,14 +513,12 @@ fn left_set(ruleset: &Ruleset, load: Load) -> u32 {
     for rule in table.chains.iter().flat_map(|chain| &chain.rules) {
         for term in &rule.terms {
             let over = match term {
-                Term::Match(Match::Limit { over }) => *over,
-                Term::Match(Match::Update { meter, .. }) => {
-                    matches!(meter, Some(Meter::RateOver | Meter::CountOver))
-                }
+                Term::Match(Match::Limit(rate)) => rate.over,
+                Term::Match(Match::Update { meter, .. }) => meter.is_some_and(Meter::over),
                 Term::Match(Match::NamedLimit(name)) => table
                     .limits
                     .iter()
-                    .any(|limit| &limit.name == name && limit.over),
+                    .any(|limit| &limit.name == name && limit.rate.over),
                 Term::Statement(Statement::ConnectionMark(set)) => {
                     bits |= set;
                     false
@@ -619,7 +610,9 @@ fn interpreted(
                             // matches, and one with a meter below the meter's
                             // ceiling too: the set's being full is a state
                             // the domain leaves out.
-                            if let Match::Update { set, key, meter } = test
+                            if let Match::Update {
+                                set, key, meter, ..
+                            } = test
                                 && let Some(value) = packet.value(*key)
                                 && (held || meter.is_some())
                             {
@@ -652,7 +645,9 @@ fn interpreted(
                         }
                         Term::Statement(_) => {}
                         // What the SYN proxy does not take goes on.
-                        Term::Verdict(Verdict::Synproxy) if !proxied(&packet) => continue 'rules,
+                        Term::Verdict(Verdict::Synproxy(_)) if !proxied(&packet) => {
+                            continue 'rules;
+                        }
                         Term::Verdict(found) => {
                             verdict = Some((*found, number));
                             break 'rules;
@@ -665,7 +660,7 @@ fn interpreted(
                 Some((Verdict::Drop, number)) => {
                     return Ok((1, Some((0, *index, Some(number)))));
                 }
-                Some((Verdict::Synproxy, number)) => {
+                Some((Verdict::Synproxy(_), number)) => {
                     return Ok((2, Some((0, *index, Some(number)))));
                 }
                 Some((Verdict::Reset, number)) => {
@@ -878,13 +873,8 @@ impl Bound {
 fn differing(evaluated: &str, interpreted: &str, bound: Bound) -> Option<String> {
     let ruleset = rules::read(evaluated).expect("the family reads");
     let interpreted = rules::read(interpreted).expect("the family reads");
-    let evaluation = Evaluation::new(
-        &ruleset,
-        &[] as &[(&str, Included<'_>)],
-        &bound.additions(),
-        &domain(),
-    )
-    .expect("the family is modelled");
+    let evaluation =
+        Evaluation::new(&ruleset, &bound.additions(), &domain()).expect("the family is modelled");
     let space = evaluation.space();
     let packets = packets();
     for load in [Load::Any, Load::Within] {
@@ -1189,13 +1179,8 @@ fn a_bounded_set_s_rules_meet_the_interpreter_and_a_wider_bound_does_not() {
     let (input, forward) = at("oifname != @t accept");
     let text = ruleset(&[], &[input], &[forward], (false, false));
     let read = rules::read(&text).expect("the family reads");
-    let evaluation = Evaluation::new(
-        &read,
-        &[] as &[(&str, Included<'_>)],
-        &Bound::Unbounded.additions(),
-        &domain(),
-    )
-    .expect("the family is modelled");
+    let evaluation = Evaluation::new(&read, &Bound::Unbounded.additions(), &domain())
+        .expect("the family is modelled");
     let space = evaluation.space();
     // The outcomes of the packets of each state and window as they came,
     // evaluated once.
@@ -1285,7 +1270,7 @@ fn sending_ruleset(
     };
     let policy = |accept: bool| if accept { "accept" } else { "drop" };
     format!(
-        "flush ruleset\n\ntable inet atomos {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
+        "\n\ntable inet atomos {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
          \tset k {{\n\t\ttype ipv4_addr\n\t\tflags constant\n\t\telements = {{ 10.0.0.9 }}\n\t}}\n\
          \tchain input {{\n\t\ttype filter hook input priority filter; policy drop;\n\t\tmeta skuid \"u\" accept\n\t}}\n\
          \tchain early_output {{\n\t\ttype filter hook output priority raw; policy accept;\n{}\t}}\n\
@@ -1345,8 +1330,7 @@ fn sent_packets() -> Vec<Packet> {
 fn differing_sent(evaluated: &str, interpreted: &str) -> Option<String> {
     let ruleset = rules::read(evaluated).expect("the family reads");
     let interpreted = rules::read(interpreted).expect("the family reads");
-    let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &domain())
-        .expect("the family is modelled");
+    let evaluation = Evaluation::new(&ruleset, &[], &domain()).expect("the family is modelled");
     let space = evaluation.space();
     for load in [Load::Any, Load::Within] {
         // The outcomes of the packets of each state and window as they
@@ -1492,8 +1476,8 @@ proptest! {
         for flags in ANSWERS {
             bounds.intervals.push((Dimension::Flags, Interval::of(flags)));
         }
-        let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &bounds)
-            .expect("the family is modelled");
+        let evaluation =
+            Evaluation::new(&ruleset, &[], &bounds).expect("the family is modelled");
         let space = evaluation.space();
         let class = space
             .everything()
@@ -1576,7 +1560,7 @@ fn marking_ruleset(route: &[Marking], dropped: &[usize], leaving: &[Marking]) ->
         writeln!(dropping, "\t\toifname \"{}\" drop", MARKED_BY[*on]).expect("a string takes it");
     }
     format!(
-        "flush ruleset\n\ntable inet atomos {{\n\
+        "\n\ntable inet atomos {{\n\
          \tchain sent {{\n\t\ttype route hook output priority -150; policy accept;\n{}\t}}\n\
          \tchain filtered {{\n\t\ttype filter hook output priority 0; policy accept;\n{}\t}}\n\
          \tchain leaving {{\n\t\ttype filter hook postrouting priority 100; policy accept;\n{}\t}}\n}}\n",
@@ -1635,8 +1619,7 @@ fn differing_marks(evaluated: &str, by_hand: (&[Marking], &[usize], &[Marking]))
         names: MARKED_BY.map(str::to_owned).to_vec(),
         ..Boundaries::default()
     };
-    let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
-        .expect("the family is modelled");
+    let evaluation = Evaluation::new(&ruleset, &[], &boundaries).expect("the family is modelled");
     let space = evaluation.space();
     let atom_of = |mark: u128| {
         space

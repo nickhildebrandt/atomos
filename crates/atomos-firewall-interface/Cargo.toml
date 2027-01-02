@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What the packet filter's owner and its callers speak (roadmap M21.19): de.ts13.atomos.Firewall's description, its call of elements added to and taken from a set the build declared, read bounded, and its refusals written and read"
+description = "What the packet filter's owner and its callers speak (roadmap M21.19): de.ts13.atomos.Firewall's description, its call of elements added to and taken from a set the build declared, read bounded, its refusals written and read, and the build's declaration the owner loads, the ruleset whole (M21.57)"
 
 [package.metadata.atomos]
 domain = "network"
@@ -20,6 +20,9 @@ atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# The declaration's ruleset, atomos's value of it, which the file carries
+# whole (roadmap M21.57).
+atomos-ruleset = { workspace = true }
 # The kernel's errno of a refusal, said by its name and its meaning
 # (CONTRIBUTING §6).
 atomos-syscall-process = { workspace = true }
@@ -29,6 +32,8 @@ atomos-terminal-text = { workspace = true }
 # The protocol: the interface's description, a call and a reply (decision
 # 0136).
 atomos-varlink = { workspace = true }
+# The declaration's form, read and written as JSON.
+serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

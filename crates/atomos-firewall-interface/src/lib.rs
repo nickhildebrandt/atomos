@@ -13,7 +13,9 @@
 //! change or with one of three refusals ([`reply`]). Whether the caller
 //! may change the set, and whether each text is a value of the set's key,
 //! is the owner's to judge: the call is read here as the interface types
-//! it, and bounded.
+//! it, and bounded. And the build's declaration the owner loads, the
+//! ruleset whole and who may write which set ([`file`](mod@file)): one
+//! form, one reader, for the owner and for whoever explains what it loaded.
 //!
 //! ```
 //! use atomos_firewall_interface::call::{self, Change, Element};
@@ -35,6 +37,7 @@
 use atomos_varlink::service::Interface;
 
 pub mod call;
+pub mod file;
 pub mod reply;
 
 /// The interface: its name, atomos's own (decision 0319), and its
@@ -53,6 +56,23 @@ pub const INTERFACE: &str = DEFINITION.name().word();
 
 /// Where the owner listens: its runtime directory's socket.
 pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-firewall", "Firewall");
+
+/// The name systemd hands the owner its listening socket by
+/// (`FileDescriptorName=` of its socket unit, `LISTEN_FDNAMES`): one name
+/// for the unit the build writes and the program that takes it.
+pub const LISTENING: &str = "varlink";
+
+/// The credential the owner's unit hands it the connection table's size
+/// in (`LoadCredential=`, systemd.exec(5)): read as the owner starts, from
+/// [`TABLE_SIZE_SOURCE`], once the image's settings and the sizing unit's
+/// are applied -- what the SYN proxy's thresholds are sized by
+/// (`atomos_ruleset::rules::threshold`). Empty where the kernel says none.
+pub const TABLE_SIZE: &str = "connection-table-size";
+
+/// Where the kernel says the connection table's size, which `ProcSubset=pid`
+/// hides from the owner's processes: its unit reads it for it
+/// ([`TABLE_SIZE`]).
+pub const TABLE_SIZE_SOURCE: &str = "/proc/sys/net/netfilter/nf_conntrack_max";
 
 /// The error a call for a set the build did not declare is answered with.
 pub const NO_SUCH_SET: &str = atomos_namespace::reverse_domain!("Firewall", "NoSuchSet");

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them"
+description = "The connection table of a machine that carries other machines' connections, sized for its memory at every start (measurement 0097): the arithmetic, and the program that writes the size for systemd-sysctl before it applies it"
 
 [package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
@@ -35,8 +35,8 @@ atomos-output = { workspace = true }
 # unit no /proc/meminfo.
 atomos-syscall = { workspace = true }
 # The kernel's answer where it does not say the memory, and the one way a
-# file's content is replaced whole (CONTRIBUTING.md 5d rule 52): the size
-# and the thresholds, never a file cut short.
+# file's content is replaced whole (CONTRIBUTING.md 5d rule 52): the size,
+# never a file cut short.
 atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

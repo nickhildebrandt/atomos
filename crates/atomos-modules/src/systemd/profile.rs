@@ -400,6 +400,7 @@ mod tests {
                 path: "/run/thing/socket".to_owned(),
                 mode: 0o666,
                 owner: None,
+                name: None,
                 framing,
             }),
             ..service()

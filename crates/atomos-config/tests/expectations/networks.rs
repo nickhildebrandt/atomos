@@ -89,13 +89,21 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
     let stand_in = temporary.path();
     for (requires, after, holds) in [
         (
-            "dbus.socket nftables.service",
-            "network-pre.target nftables.service",
+            "dbus.socket atomos-firewall.service",
+            "network-pre.target atomos-firewall.service",
             true,
         ),
-        ("dbus.socket", "network-pre.target nftables.service", false),
-        ("nftables.service", "network-pre.target", false),
-        ("nftables.service.d", "nftables.service", false),
+        (
+            "dbus.socket",
+            "network-pre.target atomos-firewall.service",
+            false,
+        ),
+        ("atomos-firewall.service", "network-pre.target", false),
+        (
+            "atomos-firewall.service.d",
+            "atomos-firewall.service",
+            false,
+        ),
     ] {
         atomos_testkit::executable::write(
             stand_in.join("systemctl"),
@@ -1352,7 +1360,7 @@ fn a_network_handed_no_addresses_is_broken_by_a_server_offering_the_next_one() {
     assert!(
         mends.ends_with(
             " && { echo 'add table inet atomos'; echo 'delete table inet atomos'; cat \
-             /run/atomos-broken.nft; } | nft -f -"
+             /run/atomos-broken.nft; } | nft -f - && systemctl start atomos-firewall.service"
         ),
         "{mends}"
     );

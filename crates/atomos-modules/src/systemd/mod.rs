@@ -259,7 +259,8 @@ pub struct Service {
     /// connection starts: a `.socket` unit of the service's name written
     /// beside it and enabled for `sockets.target`, the socket handed to the
     /// one process as its standard input (`StandardInput=socket`,
-    /// `Accept=no`) -- so that no descriptor's number is taken on trust.
+    /// `Accept=no`) -- so that no descriptor's number is taken on trust --
+    /// or, named ([`Listening::name`]), by its name among `LISTEN_FDS`.
     pub listening: Option<Listening>,
     /// The connections systemd accepts for it, an instance of the service
     /// -- written as the template `<name>@.service` -- for each, beside a
@@ -1027,8 +1028,12 @@ fn streams(part: &mut Part, service: &Service) {
         part.directive("TTYPath", "/dev/console");
         part.directive("StandardInput", "tty");
     }
-    if service.listening.is_some() {
-        part.directive("StandardInput", "socket");
+    if let Some(listening) = &service.listening {
+        // A socket handed by its name is one of `LISTEN_FDS`, beside the
+        // store's descriptors, and never the standard input.
+        if listening.name.is_none() {
+            part.directive("StandardInput", "socket");
+        }
         if service.program.standard_output == Output::Journal {
             part.directive("StandardOutput", "journal");
         }
@@ -1300,6 +1305,11 @@ fn what_it_does(service: &Service) -> Part {
     }
     if let Some(kept) = service.program.kept_descriptors {
         part.directive("FileDescriptorStoreMax", kept.to_string());
+        if service.program.kept_through == atomos_program_manifest::KeptThrough::AStop {
+            // The store kept past a stop, for the next start: systemd
+            // otherwise closes what it keeps as the unit stops.
+            part.directive("FileDescriptorStorePreserve", "yes");
+        }
     }
     // Written whatever the kind where the store is kept: it is told by the
     // main process alone, said where it is kept, not left to a kind's

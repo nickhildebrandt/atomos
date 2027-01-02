@@ -1,6 +1,6 @@
 apt	Lay the root filesystem: Debian's essential and required packages
 bus	Install the system bus (dbus)
-firewall	Configure firewall (nftables): deny by default, 2 openings
+firewall	Install nftables, whose tools read the kernel's ruleset
 hardening	Harden kernel settings
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, lay its devices' firmware and the microcode
@@ -31,6 +31,8 @@ ssh	Allow SSH login: lena
 storage	Create and import the pools projects and mount /srv/projects, /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers
 keyring	Write the unit that says the keyring's end
 timezone	Set timezone: Europe/Berlin
+firewall	Lay what loads the ruleset at boot and holds it
+firewall	Configure firewall: deny by default, 2 openings
 users	Create user account: lena
 users	Authorize SSH keys for lena: 1 key
 hardening	Load the enforced AppArmor profiles at each start

@@ -1192,7 +1192,7 @@ const WORKLOAD_UNITS: &str = "workload_units() { systemctl list-units --all --ty
 
 /// Where NetworkManager, the base's one writer of its links (decision
 /// D-31), keeps the profiles a build or a person wrote: the base's own
-/// declaration of its links, as `/etc/nftables.conf` is of its table.
+/// declaration of its links, as the firewall's declaration is of its table.
 const PROFILES: &str = "/etc/NetworkManager/system-connections";
 
 /// The shell function `network`: what the base set of the network, named by

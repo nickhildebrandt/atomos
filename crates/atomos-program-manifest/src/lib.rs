@@ -110,6 +110,22 @@ impl Helpers {
     pub const SANDBOX: &str = "@sandbox";
 }
 
+/// How long systemd keeps what a program hands its file-descriptor store
+/// ([`ProgramManifest::kept_descriptors`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KeptThrough {
+    /// Through a restart -- a crash's, or one asked for -- and let go once
+    /// the unit has stopped for good: systemd's default.
+    #[default]
+    ARestart,
+    /// Through a stop as well, handed to its next start whenever that
+    /// comes (`FileDescriptorStorePreserve=yes`), and let go only as the
+    /// machine stops: for a descriptor whose close undoes what the program
+    /// holds in the kernel -- the packet filter owner's socket, whose close
+    /// leaves its table to no socket (decision 0450).
+    AStop,
+}
+
 /// One program, as the build knows it: what runs, as whom, with what it may
 /// reach, and how it starts and ends -- everything its walls are compiled
 /// from. What a unit alone says (where it stands among the other units, and
@@ -186,6 +202,9 @@ pub struct ProgramManifest {
     /// its [`Kind`]. What a restart must know of the run before it: the
     /// compositor's lock, which a crash must never undo.
     pub kept_descriptors: Option<NonZeroU8>,
+    /// How long what its store keeps ([`Self::kept_descriptors`]) is kept
+    /// ([`KeptThrough`]). Nothing without a store.
+    pub kept_through: KeptThrough,
     /// How it is told to stop.
     pub stopped: Stopped,
     /// The exit status a run ends with that is no failure of the unit, as
@@ -431,6 +450,7 @@ impl ProgramManifest {
             restart: Restart::OnFailure,
             watchdog: None,
             kept_descriptors: None,
+            kept_through: KeptThrough::ARestart,
             stopped: Stopped::AsAnything,
             declared_status: None,
             start_patience: None,

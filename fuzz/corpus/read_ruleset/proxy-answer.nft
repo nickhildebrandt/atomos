@@ -1,5 +1,3 @@
-flush ruleset
-
 table inet t {
 	chain early_output {
 		type filter hook output priority raw; policy accept;

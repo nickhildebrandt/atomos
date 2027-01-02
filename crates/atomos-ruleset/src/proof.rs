@@ -45,8 +45,8 @@
 //!
 //! V1 asks of both families: a crossing of the plan is IPv4's alone, so no
 //! new IPv6 conversation crosses the machine at all. V2 asks of IPv4, the
-//! administrators' ways in being IPv4's (decision 0309). The ruleset must
-//! be the whole of what the kernel holds, beginning with `flush ruleset`.
+//! administrators' ways in being IPv4's (decision 0309). The ruleset is
+//! the whole of atomos's tables, as its owner loads them (roadmap M21.57).
 //!
 //! Each property is refuted with one packet of the first class that breaks
 //! it, the rule that decided its fate and what its path assumed: one
@@ -58,9 +58,7 @@
 
 use std::fmt;
 
-use crate::evaluation::{
-    Additions, Evaluation, Fate, Included, Load, Outcome, REASSEMBLY, Unmodelled,
-};
+use crate::evaluation::{Additions, Evaluation, Fate, Load, Outcome, REASSEMBLY, Unmodelled};
 use crate::reach::{self, Answer, Question};
 use crate::rules::{Hook, Interval, Ruleset, families, protocols, states};
 use crate::space::{
@@ -335,22 +333,15 @@ fn said(findings: &[Finding]) -> String {
     )
 }
 
-/// Prove `ruleset`, with what it includes as `included` says, against
-/// `intent`, and answer `questions` of who reaches what by the same
-/// evaluation.
+/// Prove `ruleset` against `intent`, and answer `questions` of who
+/// reaches what by the same evaluation.
 ///
 /// # Errors
 ///
 /// [`Error::Unmodelled`] where the ruleset cannot be evaluated, or the
 /// evaluation's own sets do not hold together ([`Unmodelled::Inconsistent`]);
 /// [`Error::Refuted`] with every finding where it breaks a property.
-pub fn prove(
-    ruleset: &Ruleset,
-    included: &[(&str, Included<'_>)],
-    intent: &Intent,
-    questions: &[Question],
-) -> Result<Proven, Error> {
-    whole(ruleset).map_err(Error::Unmodelled)?;
+pub fn prove(ruleset: &Ruleset, intent: &Intent, questions: &[Question]) -> Result<Proven, Error> {
     let mut cut = boundaries(intent);
     // A link joined at run time is any but the plan's: the names asked
     // about below are no part of what it may be.
@@ -365,8 +356,7 @@ pub fn prove(
     cut.names.extend(asked.names);
     cut.intervals.extend(asked.intervals);
     cut.accounts.extend(asked.accounts);
-    let evaluation =
-        Evaluation::new(ruleset, included, &bounded, &cut).map_err(Error::Unmodelled)?;
+    let evaluation = Evaluation::new(ruleset, &bounded, &cut).map_err(Error::Unmodelled)?;
     let prover = Prover {
         evaluation: &evaluation,
         space: evaluation.space(),
@@ -393,20 +383,6 @@ pub fn prove(
     } else {
         Err(Error::Refuted(findings))
     }
-}
-
-/// That `ruleset` is the whole of what the kernel will hold: it begins
-/// with `flush ruleset`, or the kernel merges it with the one it holds.
-pub(crate) fn whole(ruleset: &Ruleset) -> Result<(), Unmodelled> {
-    if ruleset.flushes {
-        return Ok(());
-    }
-    Err(Unmodelled::Construct {
-        line: 1,
-        what: "a ruleset that does not begin with `flush ruleset`, which the kernel merges with \
-               the one it holds"
-            .to_owned(),
-    })
 }
 
 /// What the intent cuts the space at.

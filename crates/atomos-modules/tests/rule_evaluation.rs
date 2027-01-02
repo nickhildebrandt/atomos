@@ -33,7 +33,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use atomos_ruleset::evaluation::{Assumption, Evaluation, Fate, Included, Load};
+use atomos_ruleset::evaluation::{Assumption, Evaluation, Fate, Load};
 use atomos_ruleset::rules::{self, Field, Interval, families, protocols, states};
 use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, Space, destination};
 use atomos_syscall_process::random::Seeded;
@@ -228,7 +228,7 @@ fn ruleset(early: &[usize], input: &[usize], forward: &[usize], policies: (bool,
     let picked = |rules: &[usize], from: &[&'static str]| -> Vec<&'static str> {
         rules.iter().map(|rule| from[rule % from.len()]).collect()
     };
-    ruleset_of(
+    ruleset_text(
         &picked(early, EARLY),
         &picked(input, RULES),
         &picked(forward, RULES),
@@ -238,7 +238,12 @@ fn ruleset(early: &[usize], input: &[usize], forward: &[usize], policies: (bool,
 
 /// The ruleset of the chains' rules `early`, `input` and `forward`, and
 /// the input and forward chains' policies `policies`.
-fn ruleset_of(early: &[&str], input: &[&str], forward: &[&str], policies: (bool, bool)) -> String {
+fn ruleset_text(
+    early: &[&str],
+    input: &[&str],
+    forward: &[&str],
+    policies: (bool, bool),
+) -> String {
     let lines = |rules: &[&str]| -> String {
         rules
             .iter()
@@ -247,7 +252,7 @@ fn ruleset_of(early: &[&str], input: &[&str], forward: &[&str], policies: (bool,
     };
     let policy = |accept: bool| if accept { "accept" } else { "drop" };
     format!(
-        "flush ruleset\ntable inet t {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
+        "\ntable inet t {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
          \tset k {{\n\t\ttype ipv4_addr\n\t\tflags constant\n\t\telements = {{ 10.0.0.1 }}\n\t}}\n\
          \tset c {{\n\t\ttype ifname\n\t\tflags constant\n\t\telements = {{ \"a\" }}\n\t}}\n\
          \tchain early {{\n\t\ttype filter hook prerouting priority raw; policy accept;\n\
@@ -298,7 +303,7 @@ fn family() -> Vec<String> {
 fn inputs(chains: &[(&[&str], bool)]) -> Vec<String> {
     chains
         .iter()
-        .map(|(input, accept)| ruleset_of(&[], input, &[], (*accept, true)))
+        .map(|(input, accept)| ruleset_text(&[], input, &[], (*accept, true)))
         .collect()
 }
 
@@ -509,7 +514,7 @@ fn kernel(text: &str, local: bool, before: &[Vec<u64>], after: &[Vec<u64>]) -> C
             .collect();
         let mut accepted = false;
         for (position, rule) in met.iter().enumerate() {
-            let written = &rules[*rule].text;
+            let written = &rules[*rule].text();
             if written.ends_with("drop") {
                 return (1, Some((0, chain, Some(*rule))));
             }
@@ -833,8 +838,7 @@ fn the_kernel_decides_every_packet_where_the_evaluation_says() {
         .iter()
         .map(|text| {
             let ruleset = rules::read(text).expect("the family reads");
-            Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
-                .expect("the family is modelled")
+            Evaluation::new(&ruleset, &[], &boundaries).expect("the family is modelled")
         })
         .collect();
     let mut compared = 0;
@@ -1006,7 +1010,7 @@ fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
     }
     let texts: Vec<String> = PATTERNS
         .iter()
-        .map(|(early, input, accept)| ruleset_of(early, input, &[], (*accept, true)))
+        .map(|(early, input, accept)| ruleset_text(early, input, &[], (*accept, true)))
         .collect();
     let said = sent(&texts, texts.len(), patterned_script);
     let listings = listed(&said);
@@ -1025,8 +1029,7 @@ fn the_kernel_matches_an_interface_s_pattern_where_the_evaluation_says() {
         let packet = &packets[*number];
         let ruleset = rules::read(text).expect("the patterns read");
         let evaluation =
-            Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
-                .expect("the patterns are modelled");
+            Evaluation::new(&ruleset, &[], &boundaries).expect("the patterns are modelled");
         let kernel = kernel(text, true, before, after);
         let found = evaluated(&evaluation, packet, &[]);
         assert_eq!(
@@ -1081,7 +1084,7 @@ fn sending_ruleset(output: &[usize], leaving: &[usize], policies: (bool, bool)) 
     };
     let policy = |accept: bool| if accept { "accept" } else { "drop" };
     format!(
-        "flush ruleset\ntable inet t {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
+        "\ntable inet t {{\n\tset s {{\n\t\ttype ipv4_addr\n\t}}\n\
          \tchain output {{\n\t\ttype filter hook output priority filter; policy {};\n\t\tcounter\n{}\t}}\n\
          \tchain leaving {{\n\t\ttype filter hook postrouting priority srcnat; policy {};\n\t\tcounter\n{}\t}}\n}}\n",
         policy(policies.0),
@@ -1279,7 +1282,7 @@ fn kernel_sent(text: &str, before: &[Vec<u64>], after: &[Vec<u64>]) -> Concrete 
         let rules = &chains[chain].rules;
         let mut accepted = false;
         for rule in (1..rules.len()).filter(|rule| moved(chain, *rule)) {
-            let written = &rules[rule].text;
+            let written = &rules[rule].text();
             if written.ends_with("drop") {
                 return (1, Some((0, chain, Some(rule))));
             }
@@ -1413,8 +1416,7 @@ fn the_kernel_decides_what_the_machine_sends_where_the_evaluation_says() {
         let packet = &packets[*number];
         let ruleset = rules::read(text).expect("the family reads");
         let evaluation =
-            Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
-                .expect("the family is modelled");
+            Evaluation::new(&ruleset, &[], &boundaries).expect("the family is modelled");
         let outcomes = evaluation
             .sending(&evaluation.space().everything(), Load::Within)
             .expect("of its space");

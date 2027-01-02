@@ -13,6 +13,32 @@ written owned and persistent, not its tables alone read) ·
 [0309](0309-the-ruleset-proved-from-its-text.md),
 [0312](0312-one-netlink-framing-atomos-netlink.md)
 
+**Amended 2027-01-01 (block baseruleset, roadmap M21.57; the coordinator's
+ruling of 2027-01-01 on the block's review, decision 7):** point 5's "only
+the rules that differ replaced" stays the aim; until it is built, the unit
+of change of the owner's load is the **chain**. A chain whose rules differ
+in any one has every rule deleted and its rules placed again, and where a
+set, a named object or a chain is made again -- its declaration changed --
+every chain's rules are, since a rule may refer to it and the kernel takes
+nothing away under a rule. The swap stays one transaction of nf_tables,
+atomic to every packet. **What it resets:** what each remade rule held --
+its anonymous counters, its anonymous limits' buckets (the logged drops'
+limit, R25-6, among them). **What it
+keeps:** the sets' elements where their declaration is the same -- each
+client's `ct count` and rate held in its element among them --, the named
+objects and the chains whose declaration is the same, the connection
+tracker's entries. **Why:** nft itself remakes a chain whole, and a rule
+replaced in place costs the same counters; replacing single rules is work
+of its own. **What replacing single rules by handle takes:** the held
+rules of a chain compared with the value's in order (their expressions as
+the kernel reads them back, which the drift's comparison already does per
+chain); a rule that differs deleted by its handle, a new one added after a
+kept neighbour's handle (`NFTA_RULE_POSITION`) or after a rule added in the
+same transaction (`NFTA_RULE_POSITION_ID`); and for a set or an object
+made again, only the rules whose expressions name it deleted before it and
+added again after it, in the same transaction. The manual says the same
+([firewall](../modules/firewall.md#pitfalls)).
+
 ## Context
 
 The kernel's packet filter of a machine has several writers on develop

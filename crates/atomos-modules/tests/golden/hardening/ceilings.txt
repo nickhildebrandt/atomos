@@ -144,6 +144,12 @@ atomos-feeds.service 1.6
     RestrictAddressFamilies_AF_INET_INET6
     RestrictAddressFamilies_AF_UNIX
     IPAddressDeny
+atomos-firewall.service 1.4
+    PrivateNetwork
+    CapabilityBoundingSet_CAP_NET_ADMIN
+    RestrictAddressFamilies_AF_UNIX
+    RestrictAddressFamilies_AF_NETLINK
+    AmbientCapabilities
 atomos-greeter-session-console.service 0.9
     UserOrDynamicUser
 atomos-greeter-session.service 1.1

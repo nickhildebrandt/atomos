@@ -335,8 +335,8 @@ mod tests {
     use atomos_ruleset::reach::{Answer, Verdict, Way};
     use atomos_ruleset::rules;
 
-    use super::super::proof::{self, Includes};
-    use super::super::{Firewall, rendered};
+    use super::super::proof;
+    use super::super::{Firewall, ruleset_step, step_text};
     use super::{Reach, asked, held, said};
 
     /// A router's project: the internet reaching in, a network of its own
@@ -361,14 +361,21 @@ mod tests {
         atomos_config::recommended::on(blocks, source).expect("the configuration reads")
     }
 
-    /// The step `config` makes, proved and held, and the ruleset it writes.
+    /// The ruleset step `config` makes, proved and held, and the ruleset
+    /// it writes as a person is shown it.
     fn written(config: &Config) -> (Step, String) {
-        let mut steps = Firewall
-            .steps(config, &Generated::default())
-            .expect("the ruleset is proved and its claims held");
-        let step = steps.remove(0);
-        let text = rendered(&step).expect("it renders");
+        let step = ruleset_step(
+            Firewall
+                .steps(config, &Generated::default())
+                .expect("the ruleset is proved and its claims held"),
+        );
+        let text = step_text(&step);
         (step, text)
+    }
+
+    /// `text`, a ruleset shown or a mutant of one, read back.
+    fn read(text: &str) -> rules::Ruleset {
+        rules::read(text).unwrap_or_else(|error| panic!("{}\n{text}", atomos_error::said(&error)))
     }
 
     /// What `config`'s ruleset answers its claim `id`.
@@ -381,15 +388,15 @@ mod tests {
     }
 
     /// What `text`, the ruleset `step` writes for `config` or a mutant of
-    /// it, is held to as planning holds it, `config` asked as a command of
-    /// its own.
+    /// it, shown, is held to as planning holds it, `config` asked as a
+    /// command of its own.
     fn held_alone(
         config: &Config,
-        step: &Step,
+        _step: &Step,
         text: &str,
     ) -> Result<Vec<Reach>, atomos_modulekit::module::Error> {
         let claimed = Claimed::new(config.clone());
-        proof::held(&Asking::new(&claimed, &Kept::new()), step, text)
+        proof::proved(&Asking::new(&claimed, &Kept::new()), &read(text))
     }
 
     /// What `text`, the ruleset `step` writes for `config`, answers each of
@@ -405,16 +412,12 @@ mod tests {
 
     /// Why the mutant `text` of `config`'s ruleset is refused by its claims
     /// alone, the proof aside: for a mutant the proof refutes first.
-    fn refused(config: &Config, step: &Step, text: &str) -> String {
-        let ruleset = rules::read(text).expect("the mutant reads");
+    fn refused(config: &Config, _step: &Step, text: &str) -> String {
+        let ruleset = read(text);
         let claims = asked(&Claimed::new(config.clone()));
         let questions: Vec<_> = claims.iter().map(|asked| asked.question.clone()).collect();
-        let answers = atomos_ruleset::reach::answers(
-            &ruleset,
-            &Includes::of(config, step).said(),
-            &questions,
-        )
-        .expect("the mutant is asked");
+        let answers =
+            atomos_ruleset::reach::answers(&ruleset, &questions).expect("the mutant is asked");
         atomos_error::said(&held(claims, answers).expect_err("the mutant is refused"))
     }
 
@@ -658,11 +661,18 @@ mod tests {
         let said = refused_by_the_plan(
             &config,
             &step,
-            &text.replacen(head, &format!("{head}\tinclude \"/nowhere.nft\"\n"), 1),
+            &text.replacen(
+                head,
+                &format!(
+                    "{head}\tchain nowhere {{\n\t\ttype nat hook postrouting priority srcnat; \
+                     policy drop;\n\t}}\n"
+                ),
+                1,
+            ),
         );
         assert!(
             said.contains("the ruleset this configuration makes is refused")
-                && said.contains("/nowhere.nft"),
+                && said.contains("a drop policy in a chain of type nat"),
             "{said}"
         );
     }

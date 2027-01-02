@@ -1,6 +1,6 @@
 apt	Lay the root filesystem: Debian's essential and required packages
 bus	Install the system bus (dbus)
-firewall	Configure firewall (nftables): deny by default, 12 openings, 1 forwarding route
+firewall	Install nftables, whose tools read the kernel's ruleset
 hardening	Harden kernel settings, and enable IP forwarding
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, lay its devices' firmware and the microcode
@@ -34,6 +34,8 @@ networks	Configure DNS for network admin
 ssh	Allow SSH login: nick
 storage	Create and import the pools system and mount /srv, /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Berlin
+firewall	Lay what loads the ruleset at boot and holds it
+firewall	Configure firewall: deny by default, 12 openings, 1 forwarding route
 users	Create user account: nick
 files	Copy file: ./motd to /etc/motd
 users	Authorize SSH keys for nick: 2 keys

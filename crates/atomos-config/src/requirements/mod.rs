@@ -773,11 +773,14 @@ pub const LEASE_NAMES: Measured = Measured {
     peaks: Peaks::Running,
 };
 
-/// nftables, which loads the machine's ruleset and the feeds' sets, on
-/// every machine.
-pub const NFTABLES: Measured = Measured {
+/// The firewall's owner, which loads the machine's ruleset and holds its
+/// table, on every machine: held to what measurement 0240 records of
+/// `nftables.service` (its row `nftables`), which loaded the same ruleset
+/// before the owner took its place (roadmap M21.57), until a run measures
+/// the owner's own.
+pub const FIREWALL: Measured = Measured {
     name: "nftables",
-    units: &["nftables.service"],
+    units: &[crate::schema::firewall::RULESET_UNIT],
     held: 6_316_032,
     counted: Counted::Once,
     exact: 0,
@@ -1028,7 +1031,7 @@ pub static MEASURED: &[Measured] = &[
     UNBOUND,
     KEA,
     LEASE_NAMES,
-    NFTABLES,
+    FIREWALL,
     INGRESS,
     INGRESS_ATTACHED,
     INGRESS_CLIENTS,
@@ -1693,7 +1696,7 @@ fn filtered(config: &Config, _: u64) -> Contribution {
         .iter()
         .any(|attachment| attachment.protections.contains(&Protection::Dhcp));
     measured([
-        (&NFTABLES, 1),
+        (&FIREWALL, 1),
         (&INGRESS, usize::from(!attachments.is_empty())),
         (&INGRESS_ATTACHED, attachments.len()),
         (&INGRESS_CLIENTS, usize::from(limits)),

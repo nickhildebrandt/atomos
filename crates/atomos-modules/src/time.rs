@@ -641,6 +641,7 @@ fn steerer(places: &Context) -> Service {
         path: places.socket.display().to_string(),
         mode: 0o600,
         owner: Some(ACCOUNT.to_owned()),
+        name: None,
         framing: Framing::Records,
     });
     service
@@ -721,6 +722,7 @@ fn synchroniser(places: &Context, guest: bool, root: Option<&str>) -> Service {
         path: places.interface.display().to_string(),
         mode: 0o666,
         owner: None,
+        name: None,
         framing: Framing::Stream,
     });
     service.after = after;

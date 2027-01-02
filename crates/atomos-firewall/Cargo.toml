@@ -10,10 +10,9 @@ description = "The kernel owner of the packet filter (roadmap M21.19, M21.59): t
 
 [package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
-# programs (crates/atomos-programs): a service its unit starts. No image
-# carries it until the base ruleset is loaded through it (roadmap M21.57),
-# which takes the table today's nftables.service loads shared.
-carried = false
+# programs (crates/atomos-programs): a service its unit starts, which every
+# image carries -- the firewall's owner, which loads the base ruleset at
+# every start (roadmap M21.57).
 domain = "network"
 role = "service"
 serves = ["de.ts13.atomos.Firewall"]
@@ -29,6 +28,12 @@ harness = false
 name = "owner"
 
 [[test]]
+# The ruleset loaded and loaded again, in a network of the test's own, as
+# for "owner".
+harness = false
+name = "load"
+
+[[test]]
 # The program whole, in a network of the test's own, as for "owner".
 harness = false
 name = "program"
@@ -36,6 +41,9 @@ name = "program"
 [dependencies]
 # A writer's account, resolved to its number in /etc/passwd.
 atomos-accounts = { workspace = true }
+# Its command line's tree, by which it reads its words and answers `--help`
+# and `--version`.
+atomos-arguments = { workspace = true }
 atomos-error = { workspace = true }
 # The serving loop's sources: the socket's connections and the kernel's
 # announcements (decision 0149).
@@ -46,15 +54,20 @@ atomos-firewall-interface = { workspace = true }
 # What the program says, each line an instance of its catalogue's
 # messages, and what it tells systemd -- ready, and the socket it keeps.
 atomos-journal = { workspace = true }
-# The declaration's file, read and written as JSON (§7: one reader).
-atomos-json = { workspace = true }
 # nf_tables' tables, sets and elements, read and written as one
 # transaction (decisions 0312, 0360).
 atomos-netlink = { workspace = true }
+# Its command line answered on its streams: its help and its version on
+# standard output, a refusal in the journal (atomos_output::invoked_with_refusals,
+# §6b).
+atomos-output = { workspace = true }
 # Who connected, named by the kernel: the user of the process at the other
 # end as it connected (SO_PEERCRED), which is all the owner judges
 # (decision 0216).
 atomos-peer = { workspace = true }
+# The ruleset the build declares, atomos's value of it, which the owner
+# loads into its table in one transaction (roadmap M21.57).
+atomos-ruleset = { workspace = true }
 # The one serving loop of atomos's socket services: the socket systemd
 # hands, its connections held to their caps (decision 0136 point 2).
 atomos-serving = { workspace = true }
@@ -69,10 +82,14 @@ atomos-terminal-text = { workspace = true }
 atomos-varlink = { workspace = true }
 # What the program says to `--version` (decision 0068).
 atomos-version = { workspace = true }
-serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The declarations the tests write, as JSON.
+atomos-json = { workspace = true }
+# The ruleset's text read into its value, the compile's oracle: the value
+# of each construct nft compiled (`tests/compile.rs`).
+atomos-ruleset = { features = ["text"], workspace = true }
 # The harness of the program's test, which runs itself again in namespaces
 # of its own before its tests (decision 0104).
 atomos-test-harness = { workspace = true }

@@ -42,7 +42,8 @@ use std::time::Duration;
 
 use atomos_netlink::flags::DUMP;
 use atomos_netlink::nftables::batch::{Batch, Ownership, Refused, Room, Transaction, Unwritable};
-use atomos_netlink::nftables::sets::{Elements, Held, Read, SetElements, Sets};
+use atomos_netlink::nftables::rules::{Dump, Listed, Position, ReadChain, ReadObject};
+use atomos_netlink::nftables::sets::{Elements, Held, Read, Set, SetElements, Sets};
 use atomos_netlink::nftables::{NfTables, Table, TableName, Tables};
 use atomos_netlink::{Answer, Heard, Interrupted, Payload, Readable, Requests};
 use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
@@ -52,7 +53,9 @@ use atomos_syscall_process::Errno;
 use atomos_terminal_text::Foreign;
 
 use crate::admission::Admitted;
+use crate::compile::Compiled;
 use crate::declaration::Declaration;
+use crate::load::{self, Kernel, Plan};
 
 /// The most bytes one datagram of an answer holds: a dump's part, as the
 /// kernel fills one (`NLMSG_GOODSIZE` of a large page), or a refusal that
@@ -81,6 +84,16 @@ pub enum Drift {
     Otherwise(String),
     /// A set is there that the build did not declare.
     Undeclared(String),
+    /// A chain of the ruleset not there as it declares it, or one there
+    /// that it does not declare.
+    Chain(String),
+    /// A chain whose rules are not the ruleset's, in its order.
+    Rules(String),
+    /// An object of the ruleset not there as it declares it, or one there
+    /// that it does not declare.
+    Object(String),
+    /// A set that does not hold the elements the ruleset gives it.
+    Elements(String),
     /// A table of the namespace that the build did not declare: made by
     /// another program with `CAP_NET_ADMIN`, which the owner's table does
     /// not keep from making its own.
@@ -113,6 +126,26 @@ impl fmt::Display for Drift {
             Self::Undeclared(set) => write!(
                 formatter,
                 "set {} is there and the build does not declare it",
+                quoted(set)
+            ),
+            Self::Chain(chain) => write!(
+                formatter,
+                "chain {} is not there as the ruleset declares it",
+                quoted(chain)
+            ),
+            Self::Rules(chain) => write!(
+                formatter,
+                "the rules of chain {} are not the ruleset's",
+                quoted(chain)
+            ),
+            Self::Object(object) => write!(
+                formatter,
+                "object {} is not there as the ruleset declares it",
+                quoted(object)
+            ),
+            Self::Elements(set) => write!(
+                formatter,
+                "set {} does not hold the elements the ruleset gives it",
                 quoted(set)
             ),
             Self::Table { table, owner } => {
@@ -199,6 +232,9 @@ pub struct Owner {
     socket: OwnedFd,
     requests: Requests,
     declaration: Declaration,
+    /// The ruleset loaded, where the take loaded one: what the table's
+    /// chains, rules, objects and sets' elements are held to.
+    ruleset: Option<Compiled>,
     /// The port of the socket that owned the table as the take found it.
     found: Option<u32>,
 }
@@ -248,6 +284,25 @@ impl Owner {
     /// As [`Owner::take`]; [`Failed::Socket`] where `socket` is no socket
     /// of `nf_tables`, or what it holds unread cannot be taken away.
     pub fn take_on(socket: OwnedFd, declaration: Declaration) -> Result<Self, Failed> {
+        Self::take_loading(socket, declaration, None)
+    }
+
+    /// The table of `declaration` taken on `socket` as [`Owner::take_on`]
+    /// takes it, with `ruleset` loaded in the same transaction: a table of
+    /// its name no socket owns -- one nft loaded -- taken away and made
+    /// again owned; the sets there as declared kept with their elements,
+    /// and only the chains, rules, objects and sets that differ made again
+    /// ([`load::plan`]); then the whole read back against the ruleset.
+    ///
+    /// # Errors
+    ///
+    /// As [`Owner::take_on`]; [`Failed::NotHeld`] where the read-back
+    /// differs from the ruleset.
+    pub fn take_loading(
+        socket: OwnedFd,
+        declaration: Declaration,
+        ruleset: Option<Compiled>,
+    ) -> Result<Self, Failed> {
         if sockopt::socket_protocol(&socket).map_err(Failed::Socket)? != Some(NETFILTER) {
             return Err(Failed::Socket(Errno::PROTONOSUPPORT));
         }
@@ -280,9 +335,25 @@ impl Owner {
             socket,
             requests: Requests::default(),
             declaration,
+            ruleset: None,
             found: None,
         };
-        owner.found = owner.table()?.and_then(|held| held.owner);
+        let held = owner.table()?;
+        owner.found = held.as_ref().and_then(|held| held.owner);
+        // A table no socket owns that is not persistent is one another
+        // program loaded -- nft, from nftables.service --: taken away, and
+        // made again owned, in the same transaction, where a ruleset is
+        // loaded; a take of the sets alone is refused it (`EOPNOTSUPP`).
+        // An orphan, which an owner left persistent, says no owner either,
+        // and is adopted.
+        let unowned = ruleset.is_some()
+            && held
+                .as_ref()
+                .is_some_and(|held| !held.owned && !held.persist);
+        let kernel = match (&ruleset, &held) {
+            (Some(ruleset), Some(_)) if !unowned => owner.kernel(ruleset)?,
+            _ => Kernel::default(),
+        };
         let table = owner.declaration.table().clone();
         let sets = owner
             .declaration
@@ -290,9 +361,17 @@ impl Owner {
             .map(|declared| declared.set.clone())
             .collect::<Vec<_>>();
         let mut batch = Batch::new(&mut owner.requests);
+        if unowned {
+            batch.delete_table(&table)?;
+        }
         batch.table(&table, Ownership::OwnedPersistent)?;
-        for set in &sets {
-            batch.declare(&table, set)?;
+        match &ruleset {
+            Some(ruleset) => loading(&mut batch, &table, ruleset, &load::plan(ruleset, &kernel))?,
+            None => {
+                for set in &sets {
+                    batch.declare(&table, set)?;
+                }
+            }
         }
         let transaction = batch.ended();
         match owner.commit(&transaction) {
@@ -306,6 +385,7 @@ impl Owner {
             }
             answered => answered?,
         }
+        owner.ruleset = ruleset;
         let drift = owner.drift()?;
         if drift.is_empty() {
             Ok(owner)
@@ -360,7 +440,82 @@ impl Owner {
         let request = Sets::of(self.declaration.table()).map_err(Unwritable::from)?;
         let dumped = held.is_some().then(|| self.dumped(&request));
         let sets: Vec<Read> = dumped.transpose()?.unwrap_or_default();
-        Ok(drift(&self.declaration, port, held.as_ref(), sets))
+        let mut found = drift(&self.declaration, port, held.as_ref(), sets);
+        if let Some(ruleset) = self.ruleset.take() {
+            // No table (none but the owner takes it away): nothing held.
+            let kernel = held
+                .as_ref()
+                .map_or(Ok(Kernel::default()), |_| self.kernel(&ruleset));
+            let differences = kernel.map(|kernel| load::differences(&ruleset, &kernel));
+            self.ruleset = Some(ruleset);
+            found.extend(differences?);
+        }
+        Ok(found)
+    }
+
+    /// The ruleset the owner loaded, where it loaded one.
+    #[must_use]
+    pub fn ruleset(&self) -> Option<&Compiled> {
+        self.ruleset.as_ref()
+    }
+
+    /// What the kernel holds of the table, as its dumps say it, with the
+    /// elements of the sets `ruleset` gives elements or declares constant
+    /// and of the rules' own sets.
+    fn kernel(&mut self, ruleset: &Compiled) -> Result<Kernel, Failed> {
+        let table = self.declaration.table().clone();
+        let chains: Vec<ReadChain> =
+            self.dumped(&Dump::chains(&table).map_err(Unwritable::from)?)?;
+        let chains = chains
+            .into_iter()
+            .filter_map(|chain| match chain {
+                ReadChain::Chain {
+                    table: of, chain, ..
+                } => (of == table.name).then(|| (chain.name.clone(), Some(chain))),
+                ReadChain::Foreign { table: of, name } => {
+                    (of == table.name).then_some((name, None))
+                }
+            })
+            .collect();
+        let rules: Vec<Listed> = self.dumped(&Dump::rules(&table).map_err(Unwritable::from)?)?;
+        let objects: Vec<ReadObject> =
+            self.dumped(&Dump::objects(&table).map_err(Unwritable::from)?)?;
+        let objects = objects
+            .into_iter()
+            .map(|object| match object {
+                ReadObject::Object { named, .. } => (
+                    named.name.clone(),
+                    named.object.kind().number(),
+                    Some(named),
+                ),
+                ReadObject::Foreign { name, kind, .. } => (name, kind, None),
+            })
+            .collect();
+        let sets: Vec<Read> = self.dumped(&Sets::of(&table).map_err(Unwritable::from)?)?;
+        let sets: Vec<(String, Option<Set>)> = sets
+            .into_iter()
+            .filter_map(|set| match set {
+                Read::Set { set, .. } => Some((set.name.clone(), Some(set))),
+                Read::Foreign { name, .. } => Some((name, None)),
+                Read::Anonymous { .. } => None,
+            })
+            .collect();
+        let mut elements = BTreeMap::new();
+        for name in Kernel::asked(ruleset, &sets, &rules) {
+            let held = self
+                .held(&name)?
+                .into_iter()
+                .map(|held| held.element)
+                .collect();
+            elements.insert(name, held);
+        }
+        Ok(Kernel {
+            chains,
+            rules,
+            objects,
+            sets,
+            elements,
+        })
     }
 
     /// `admitted` applied as one transaction -- its elements taken away,
@@ -546,6 +701,48 @@ impl Owner {
     }
 }
 
+/// `ruleset` loaded into `table` by `batch` as `plan` says: what it takes
+/// away first -- rules, chains, objects, sets --, then every set declared
+/// and those `plan` fills given their elements, every object and chain
+/// declared, and the rules of the chains `plan` places, each in its order.
+fn loading(
+    batch: &mut Batch<'_>,
+    table: &TableName,
+    ruleset: &Compiled,
+    plan: &Plan,
+) -> Result<(), Failed> {
+    for (chain, handle) in &plan.delete_rules {
+        batch.delete_rule(table, chain, *handle)?;
+    }
+    for chain in &plan.delete_chains {
+        batch.delete_chain(table, chain)?;
+    }
+    for (kind, object) in &plan.delete_objects {
+        batch.delete_object(table, *kind, object)?;
+    }
+    for set in &plan.delete_sets {
+        batch.delete_set(table, set)?;
+    }
+    for (set, elements) in &ruleset.sets {
+        batch.declare(table, set)?;
+        if plan.fill.contains(&set.name) {
+            batch.add(table, &set.name, elements)?;
+        }
+    }
+    for object in &ruleset.objects {
+        batch.object(table, object)?;
+    }
+    for chain in &ruleset.chains {
+        batch.chain(table, chain)?;
+    }
+    for rule in &ruleset.rules {
+        if plan.place.contains(&rule.chain) {
+            batch.rule(table, rule, Position::Last)?;
+        }
+    }
+    Ok(())
+}
+
 /// The answer to a change of `set` whose read-back was `held` or not.
 ///
 /// # Errors
@@ -712,6 +909,7 @@ mod tests {
             flags: Flags::default(),
             timeout: None,
             size: Some(8),
+            gc_interval: None,
         }
     }
 
@@ -885,6 +1083,22 @@ mod tests {
                 "set \"x\\u{202e}\" is there and the build does not declare it",
             ),
             (
+                Drift::Chain("input".to_owned()),
+                "chain \"input\" is not there as the ruleset declares it",
+            ),
+            (
+                Drift::Rules("input".to_owned()),
+                "the rules of chain \"input\" are not the ruleset's",
+            ),
+            (
+                Drift::Object("sshlimit".to_owned()),
+                "object \"sshlimit\" is not there as the ruleset declares it",
+            ),
+            (
+                Drift::Elements("bogons".to_owned()),
+                "set \"bogons\" does not hold the elements the ruleset gives it",
+            ),
+            (
                 Drift::Table {
                     table: table("filter"),
                     owner: None,
@@ -967,6 +1181,7 @@ mod tests {
                     key: vec![192, 0, 2, *last],
                     ends: false,
                     timeout: seconds.map(Duration::from_secs),
+                    data: None,
                 },
                 left: None,
             })

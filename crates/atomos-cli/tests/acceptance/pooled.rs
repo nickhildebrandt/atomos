@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_config::requirements::{
-    ARC_FLOOR, JOURNAL, KEYRING, NFTABLES, POOL, THE_REST, UPDATER, ZED,
+    ARC_FLOOR, FIREWALL, JOURNAL, KEYRING, POOL, THE_REST, UPDATER, ZED,
 };
 use atomos_qemu::machine;
 use atomos_qemu::machine::{Bus, Disk};
@@ -1428,7 +1428,7 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
     let (held, _shares) = every_part_held_within_its_share(
         &mut machine,
         "pooled",
-        &[THE_REST, NFTABLES, ZED, POOL, JOURNAL, KEYRING, UPDATER],
+        &[THE_REST, FIREWALL, ZED, POOL, JOURNAL, KEYRING, UPDATER],
         its_uki(&output(at, "manifest.json")),
     );
     // The ARC's floor OpenZFS set is the one the requirements derive.

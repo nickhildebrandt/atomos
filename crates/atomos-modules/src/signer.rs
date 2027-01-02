@@ -107,6 +107,7 @@ pub fn service() -> Service {
         mode: 0o666,
         // Root's, as the socket of every caller is.
         owner: None,
+        name: None,
         // A request and its answer each one record.
         framing: Framing::Records,
     });

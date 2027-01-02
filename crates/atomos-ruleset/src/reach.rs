@@ -33,10 +33,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::evaluation::{
-    Assumption, Decision, Evaluation, Fate, Included, Load, Outcome, Unmodelled,
-};
-use crate::proof::{ECHO_REQUEST, MARTIANS, SYN, ordinary, whole};
+use crate::evaluation::{Assumption, Decision, Evaluation, Fate, Load, Outcome, Unmodelled};
+use crate::proof::{ECHO_REQUEST, MARTIANS, SYN, ordinary};
 use crate::rules::{Interval, Ruleset, families, protocols, states};
 use crate::space::{
     Boundaries, Class, DIMENSIONS, Dimension, Inconsistent, NO_INTERFACE, Space, destination,
@@ -151,20 +149,13 @@ pub struct Answer {
     pub refused: Option<Way>,
 }
 
-/// Every one of `questions` asked of `ruleset`, with each file it includes
-/// as `included` says: an answer each, in order.
+/// Every one of `questions` asked of `ruleset`: an answer each, in order.
 ///
 /// # Errors
 ///
-/// [`Unmodelled`] where the ruleset cannot be evaluated, or is not the
-/// whole of what the kernel will hold.
-pub fn answers(
-    ruleset: &Ruleset,
-    included: &[(&str, Included<'_>)],
-    questions: &[Question],
-) -> Result<Vec<Answer>, Unmodelled> {
-    whole(ruleset)?;
-    let evaluation = Evaluation::new(ruleset, included, &[], &boundaries(questions))?;
+/// [`Unmodelled`] where the ruleset cannot be evaluated.
+pub fn answers(ruleset: &Ruleset, questions: &[Question]) -> Result<Vec<Answer>, Unmodelled> {
+    let evaluation = Evaluation::new(ruleset, &[], &boundaries(questions))?;
     Ok(answered(&evaluation, questions)?)
 }
 
@@ -552,7 +543,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{Answer, Carrying, Question, Toward, Verdict, answered, boundaries, in_one_class};
-    use crate::evaluation::{Evaluation, Included};
+    use crate::evaluation::Evaluation;
     use crate::rules::{self, Interval};
 
     /// A machine's ruleset: what its own loopback sends, the connections it
@@ -566,7 +557,7 @@ mod tests {
                 .collect()
         };
         format!(
-            "flush ruleset\ntable inet atomos {{\n\
+            "table inet atomos {{\n\
              \tset blocked {{ type ipv4_addr; flags interval; }}\n\
              \tchain input {{\n\
              \t\ttype filter hook input priority filter; policy drop;\n\
@@ -619,13 +610,8 @@ mod tests {
     fn evaluated(text: &str, questions: &[Question]) -> Evaluation {
         let read = rules::read(text)
             .unwrap_or_else(|error| panic!("{}\n{text}", atomos_error::said(&error)));
-        Evaluation::new(
-            &read,
-            &[] as &[(&str, Included<'_>)],
-            &[],
-            &boundaries(questions),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        Evaluation::new(&read, &[], &boundaries(questions))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// What an answer says of its question: how much of it is accepted,
