@@ -479,7 +479,7 @@ pub static OVERVIEW_SHADERS: Command = claimed(
 );
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 49] = [
+pub static CLAIMS: [&Command; 50] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -698,7 +698,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 55] = [
+static COMMANDS: [&Command; 56] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
