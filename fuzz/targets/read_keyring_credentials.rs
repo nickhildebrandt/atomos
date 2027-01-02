@@ -217,11 +217,18 @@ fn exercise(data: &[u8]) {
                 said.is_empty(),
                 "empty, or not, otherwise"
             );
-            // Nothing given but what the lines give.
+            // Nothing given but what the lines give: the units given an
+            // entry are those a line gives one to, each of whose entries
+            // `held_to` holds.
+            let givers: BTreeSet<&str> = lines
+                .iter()
+                .filter(|line| matches!(line.split('\t').next(), Some("give" | "issue" | "peer")))
+                .filter_map(|line| line.split('\t').nth(1))
+                .collect();
             assert_eq!(
-                table.entries_given().count(),
-                said.iter().sum::<usize>(),
-                "entries given that no line gives"
+                table.units_given(|_| true),
+                givers,
+                "a unit given an entry no line gives it"
             );
             let kinds = |kind: &str| {
                 lines
@@ -232,7 +239,7 @@ fn exercise(data: &[u8]) {
             assert_eq!(read.servers.len(), kinds("issue"), "servers no line issues");
             assert_eq!(read.peers.len(), kinds("peer"), "members no line issues");
             assert!(
-                table.entries_given().all(|entry| !entry.starts_with(CA)),
+                table.units_given(|entry| entry.starts_with(CA)).is_empty(),
                 "an entry of the CA's given to a unit"
             );
             // The same lines as two files, read one after the other.
