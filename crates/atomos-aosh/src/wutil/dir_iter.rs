@@ -3,18 +3,31 @@
 //! Follows `fish-shell`: `src/wutil/dir_iter.rs`; every other platform's code
 //! cut, the standard `matches!` in place of the `assert_matches` crate, an
 //! entry's name and inode read through its methods, and an entry's status
-//! asked by atomos-syscall's `statat`; its names, errors, documentation and
-//! tests by atomos's rules.
+//! asked by atomos-syscall's `statat`; a directory opened by atomos-syscall's
+//! `open`, and one below another held by its descriptor and opened in it
+//! (`HeldDirectory`, security review S2's S2-05); its names, errors,
+//! documentation and tests by atomos's rules.
 
-use std::{cell::Cell, io, os::unix::prelude::BorrowedFd, ptr::NonNull};
+use std::{
+    cell::Cell,
+    io,
+    os::fd::{BorrowedFd, OwnedFd},
+    ptr::NonNull,
+};
 
 use atomos_aosh_widestring::{WString, bytes2wcstring, wcs2zstring, wstr};
-use atomos_syscall::fs::{AtFlags, statat};
+use atomos_syscall::fs::{AtFlags, Mode, OFlags, open, openat, statat};
 use atomos_syscall_process::Errno;
 use libc::{S_IFBLK, S_IFCHR, S_IFDIR, S_IFIFO, S_IFLNK, S_IFMT, S_IFREG, S_IFSOCK};
 
-use super::wopendir;
+use super::directory_stream;
 use crate::wutil::DevInode;
+
+/// How a directory is opened to be read, as glibc's `opendir` opens one: for reading, a
+/// directory or nothing, and without waiting where the name is a FIFO's.
+const READ_DIRECTORY: OFlags = OFlags::RDONLY
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::NONBLOCK);
 
 /// Types of files that may be in a directory.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -201,7 +214,7 @@ fn read_failure(error: nix::errno::Errno) -> Option<io::Error> {
     (error != nix::errno::Errno::from_raw(0)).then(|| io::Error::from(error))
 }
 
-/// A directory stream the C library opened, closed when dropped.
+/// A directory stream the C library made of a directory's descriptor, closed when dropped.
 #[derive(Debug)]
 struct DirFd(NonNull<libc::DIR>);
 
@@ -209,7 +222,7 @@ impl DirFd {
     /// Return the underlying file descriptor.
     #[inline]
     fn fd(&self) -> Option<BorrowedFd<'_>> {
-        // SAFETY: `self.dir()` is the live stream `opendir` gave, closed only by `drop`.
+        // SAFETY: `self.dir()` is the live stream `fdopendir` gave, closed only by `drop`.
         // (Waits on 00-shellcalls2's `DirEntry::inode`, M3, for atomos-syscall's reader.)
         let fd = descriptor_of_stream(unsafe { libc::dirfd(self.dir()) }, Errno::last())?;
         // SAFETY: the stream's own descriptor, open for as long as the stream, which the borrow
@@ -227,7 +240,7 @@ impl DirFd {
 /// Autoclose wrapper for DIR*.
 impl Drop for DirFd {
     fn drop(&mut self) {
-        // SAFETY: the live stream `opendir` gave, closed here once, its last use.
+        // SAFETY: the live stream `fdopendir` gave, closed here once, its last use.
         unsafe {
             _ = libc::closedir(self.dir());
         }
@@ -249,12 +262,12 @@ pub struct DirIter {
 }
 
 impl DirIter {
-    /// Open a directory at a given path.
-    /// Note opendir is guaranteed to set close-on-exec by POSIX (hooray).
+    /// Open a directory at a given path, closed when the process executes a program.
     ///
     /// # Errors
     ///
-    /// The error `opendir()` gives where the directory cannot be opened.
+    /// The error of opening the directory for reading: it is not there, is no directory, or may
+    /// not be read.
     pub fn new(path: &wstr) -> Result<Self, io::Error> {
         Self::new_impl(path, false)
     }
@@ -264,16 +277,21 @@ impl DirIter {
     ///
     /// # Errors
     ///
-    /// The error `opendir()` gives where the directory cannot be opened.
+    /// The error of opening the directory for reading, as [`DirIter::new`]'s.
     pub fn new_with_dots(path: &wstr) -> Result<Self, io::Error> {
         Self::new_impl(path, true)
     }
 
     fn new_impl(path: &wstr, withdot: bool) -> Result<Self, io::Error> {
-        let dir: *mut libc::DIR = wopendir(path);
-        let Some(dir) = NonNull::new(dir) else {
-            return Err(io::Error::last_os_error());
-        };
+        let narrow = wcs2zstring(path);
+        let directory = open(narrow.as_c_str(), READ_DIRECTORY, Mode::empty())?;
+        Self::of_descriptor(directory, withdot)
+    }
+
+    /// A reader of `directory`, a directory opened for reading, which the reader takes over: its
+    /// "." and ".." entries among those it gives where `withdot` says.
+    fn of_descriptor(directory: OwnedFd, withdot: bool) -> Result<Self, io::Error> {
+        let dir = directory_stream(directory)?;
         let entry = DirEntry {
             name: WString::new(),
             inode: 0,
@@ -359,6 +377,66 @@ impl DirIter {
     }
 }
 
+/// Whether a directory opened by its name in another is opened where that name is a symbolic
+/// link.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Links {
+    /// The link is followed, as a name written in a pattern is.
+    Followed,
+    /// The link is refused (`O_NOFOLLOW`): a walk that does not go into linked directories.
+    Refused,
+}
+
+/// A directory held by its descriptor alone (`O_PATH`), never read through it: what is opened
+/// in it later is opened in this directory, whatever its name names by then. A walk that looked
+/// at a name and went into the directory it found stays in that directory, even where the name
+/// is swapped for a link meanwhile (security review S2's S2-05).
+#[derive(Debug)]
+pub struct HeldDirectory(OwnedFd);
+
+impl HeldDirectory {
+    /// The directory `name` in the directory `parent` is open on, held: the name looked up in
+    /// `parent` itself, and, where `links` refuses them, no symbolic link followed at its end.
+    ///
+    /// # Errors
+    ///
+    /// What `openat(2)` answered: `ENOTDIR` where `name` is no directory, or a symbolic link
+    /// `links` refuses (`O_PATH | O_NOFOLLOW` opens the link itself, which is no directory);
+    /// `ENOENT` where the name is gone.
+    pub fn beneath(parent: BorrowedFd<'_>, name: &wstr, links: Links) -> Result<Self, io::Error> {
+        let mut flags = OFlags::PATH | OFlags::DIRECTORY;
+        if links == Links::Refused {
+            flags |= OFlags::NOFOLLOW;
+        }
+        let narrow = wcs2zstring(name);
+        Ok(Self(openat(
+            parent,
+            narrow.as_c_str(),
+            flags,
+            Mode::empty(),
+        )?))
+    }
+
+    /// The directory held, read as [`DirIter::new`] reads one, with its "." and ".." entries
+    /// where `withdot` says: opened again from the descriptor held, so that it is this directory
+    /// whatever its name names now.
+    ///
+    /// # Errors
+    ///
+    /// The error of opening it for reading: `EACCES` where it may not be read.
+    pub fn read(&self, withdot: bool) -> Result<DirIter, io::Error> {
+        let directory = openat(&self.0, c".", READ_DIRECTORY, Mode::empty())?;
+        DirIter::of_descriptor(directory, withdot)
+    }
+
+    /// The descriptor the directory is held by, to open a name in it.
+    #[must_use]
+    pub fn fd(&self) -> BorrowedFd<'_> {
+        use std::os::fd::AsFd as _;
+        self.0.as_fd()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs::File;
@@ -367,11 +445,14 @@ mod tests {
 
     use atomos_aosh_widestring::L;
     use atomos_syscall::fs::{CWD, FileType, Mode, mknodat};
-    use atomos_syscall_process::Errno;
+    use atomos_syscall_process::{
+        Errno,
+        replacement::{Existing, Name, moved},
+    };
 
     use super::{
-        DirEntryType, DirIter, descriptor_of_stream, dirent_type_to_entry_type, read_failure,
-        stat_mode_to_entry_type, type_of_failed_stat,
+        DirEntryType, DirIter, HeldDirectory, Links, descriptor_of_stream,
+        dirent_type_to_entry_type, read_failure, stat_mode_to_entry_type, type_of_failed_stat,
     };
     use crate::prelude::*;
 
@@ -614,5 +695,68 @@ mod tests {
         }
         seen.sort();
         assert_eq!(seen, ["dir", "dirlink", "reg", "reglink"]);
+    }
+
+    /// The names `held` reads, sorted.
+    fn names_read(held: &HeldDirectory) -> Vec<String> {
+        let mut reader = held.read(false).expect("the held directory is read");
+        let mut names = Vec::new();
+        while let Some(entry) = reader.next() {
+            names.push(entry.expect("an entry").name().to_string());
+        }
+        names.sort();
+        names
+    }
+
+    /// Verifies: REQ-SHELL-503 (S2-05). Technique: state transition (a directory read as a
+    /// directory, then swapped for a link before it is opened; a directory held, then moved and
+    /// its name given to a link). Oracle: specification (POSIX.1-2024 XSH `openat`:
+    /// `O_NOFOLLOW` and `O_DIRECTORY` refuse a link with `ENOTDIR` under Linux's `O_PATH`; a
+    /// descriptor names the directory it was opened on, whatever its name names later).
+    #[test]
+    fn a_directory_swapped_for_a_link_is_not_opened_and_one_held_stays_itself() {
+        let root = crate::tests::prelude::scratch_directory();
+        let aside = crate::tests::prelude::scratch_directory();
+        std::fs::create_dir(root.path().join("d")).unwrap();
+        File::create(root.path().join("d/inside")).unwrap();
+        std::fs::create_dir(aside.path().join("outside")).unwrap();
+        File::create(aside.path().join("outside/secret")).unwrap();
+        let swap = || {
+            let (from, to) = (root.path().join("d"), aside.path().join("moved"));
+            moved(Name::path(&from), Name::path(&to), Existing::Refused).unwrap();
+            std::os::unix::fs::symlink(aside.path().join("outside"), root.path().join("d"))
+                .unwrap();
+        };
+        let mut reader = DirIter::new(&WString::from(root.path().to_str().unwrap())).unwrap();
+        let entry = reader.next().expect("one entry").expect("read");
+        assert_eq!((entry.name(), entry.is_dir()), (L!("d"), true));
+        let parent = reader.fd().expect("the directory's descriptor");
+
+        // Held before the swap: the directory itself is read after it.
+        let held = HeldDirectory::beneath(parent, L!("d"), Links::Refused).expect("held");
+        swap();
+        assert_eq!(names_read(&held), ["inside"]);
+
+        // Looked at before the swap, opened after it: refused, where a link is followed.
+        let refused = HeldDirectory::beneath(parent, L!("d"), Links::Refused)
+            .expect_err("the link is refused");
+        assert_eq!(Errno::from_io_error(&refused), Some(Errno::NOTDIR));
+        let followed = HeldDirectory::beneath(parent, L!("d"), Links::Followed).expect("followed");
+        assert_eq!(names_read(&followed), ["secret"]);
+        let gone =
+            HeldDirectory::beneath(parent, L!("gone"), Links::Refused).expect_err("no such name");
+        assert_eq!(Errno::from_io_error(&gone), Some(Errno::NOENT));
+    }
+
+    /// Verifies: REQ-SHELL-492. Technique: error guessing (a regular file's descriptor made a
+    /// directory stream). Oracle: specification (POSIX.1-2024 XSH `fdopendir`: `ENOTDIR`).
+    #[test]
+    fn a_descriptor_of_no_directory_is_no_directory_stream() {
+        let file = crate::tests::prelude::ScratchFile::new();
+        let descriptor = std::os::fd::OwnedFd::from(
+            File::open(file.path()).expect("the file opened for reading"),
+        );
+        let refused = DirIter::of_descriptor(descriptor, false).expect_err("no directory");
+        assert_eq!(Errno::from_io_error(&refused), Some(Errno::NOTDIR));
     }
 }

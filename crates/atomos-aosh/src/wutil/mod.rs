@@ -19,6 +19,7 @@ use std::{
     fs::{self, canonicalize},
     io,
     os::unix::prelude::*,
+    ptr::NonNull,
 };
 
 use atomos_aosh_wcstringutil::join_strings;
@@ -42,15 +43,22 @@ pub(crate) use wcstoi::{
 // macro itself is exported at the crate's root.
 pub(crate) use crate::sprintf;
 
-/// Wide character version of `opendir()`: the directory stream of `name`, or null with `errno`
-/// set. Note that `opendir()` is guaranteed to set close-on-exec by POSIX (hooray).
-#[must_use]
-pub fn wopendir(name: &wstr) -> *mut libc::DIR {
-    let narrow = wcs2zstring(name);
-    // SAFETY: `narrow` is a NUL-terminated string that outlives the call, which copies it; the
-    // stream returned is owned by its one caller, `DirIter`, which closes it. (Waits on
+/// The C library's directory stream of `directory`, an open directory the stream takes over and
+/// closes with itself (`fdopendir`); the error where it makes none, `directory` then closed.
+///
+/// # Errors
+///
+/// The error `fdopendir` set: `ENOTDIR` where `directory` is no directory.
+pub fn directory_stream(directory: OwnedFd) -> Result<NonNull<libc::DIR>, io::Error> {
+    // SAFETY: `directory` is an open descriptor this function owns; the stream made of it owns it
+    // from then on, and where none is made it stays `directory`'s, which closes it. The stream
+    // returned is owned by its one caller, `DirIter`, which closes it. (Waits on
     // 00-shellcalls2's `DirEntry::inode`, M3, for atomos-syscall's directory reader.)
-    unsafe { libc::opendir(narrow.as_ptr()) }
+    let stream = unsafe { libc::fdopendir(directory.as_raw_fd()) };
+    let stream = NonNull::new(stream).ok_or_else(io::Error::last_os_error)?;
+    // The stream holds the descriptor now, and closes it with itself.
+    _ = directory.into_raw_fd();
+    Ok(stream)
 }
 
 /// Wide character version of `stat()`: the metadata of `file_name`, its symbolic links followed.
