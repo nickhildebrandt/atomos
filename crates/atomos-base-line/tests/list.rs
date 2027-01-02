@@ -304,12 +304,14 @@ fn a_replacement_settles_when_its_row_is_done_naming_its_crate_and_no_library() 
     );
 }
 
-/// Whether the workspace has the crate `name`, by its manifest in its
-/// directory under `crates/`.
+/// Whether the workspace has the crate `name`: a crate's directory of that
+/// name beneath `crates/`, however deep its place.
 fn crate_stands(name: &str) -> bool {
-    std::path::Path::new(HERE)
-        .join(format!("../{name}/Cargo.toml"))
-        .is_file()
+    let crates = std::path::Path::new(HERE).join("../../crates");
+    atomos_testkit::workspace::crate_directories(&crates)
+        .unwrap_or_else(|error| panic!("{}: {}", crates.display(), atomos_error::said(&error)))
+        .iter()
+        .any(|directory| directory.ends_with(name))
 }
 
 /// Requirement: a crate stands where its directory holds its manifest, and
