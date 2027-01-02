@@ -297,7 +297,7 @@ fn judged(name: &str, among: &str, reply: &[u8]) -> Answer {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+    use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
 
@@ -471,7 +471,7 @@ mod tests {
     /// Technique: partition of the answers -- an address among those named,
     /// only others, none within the bound, a port nobody answers on.
     /// Oracle: docs/boot/testd.md (`resolved-here`) and the outcomes of
-    /// M3.226.
+    /// M3.226. Escape: ESC-119.
     #[test]
     fn a_name_asked_in_a_datagram_holds_only_with_an_address_named() {
         let gateway = Ipv4Addr::new(192, 168, 10, 1);
@@ -489,11 +489,10 @@ mod tests {
         );
         let silent = asked(datagram_resolver(Vec::new(), true)).expect_err("no answer");
         assert_eq!(silent.outcome, super::Outcome::Silent, "{silent:?}");
-        // A port nobody listens on: the kernel's refusal comes back.
-        let closed = UdpSocket::bind("127.0.0.1:0").expect("a port");
-        let at = closed.local_addr().expect("its address");
-        drop(closed);
-        let refused = asked(at).expect_err("refused");
+        // A port nobody answers on, held for the test so that no other
+        // program takes it meanwhile: the kernel's refusal comes back.
+        let (_held, at) = atomos_testkit::listening::refusing_datagrams();
+        let refused = asked(SocketAddr::V4(at)).expect_err("refused");
         assert_eq!(refused.outcome, super::Outcome::Refused, "{refused:?}");
     }
 
@@ -501,7 +500,7 @@ mod tests {
     /// answered with another address, a certificate that proves another
     /// name, a port nobody listens on. Oracle: RFC 7858 section 4.2 (the
     /// client authenticates the server) and docs/boot/testd.md
-    /// (`resolved-over-tls`).
+    /// (`resolved-over-tls`). Escape: ESC-119.
     #[test]
     fn a_name_asked_over_tls_holds_only_of_the_name_proven_and_an_address_named() {
         let gateway = Ipv4Addr::new(192, 168, 10, 1);
@@ -523,12 +522,13 @@ mod tests {
         assert!(matches!(&other, Answer::Failed(_)), "{other:?}");
         let unproven = asked("dns.google", "192.168.10.1");
         assert!(matches!(&unproven, Answer::Refused(_)), "{unproven:?}");
-        let closed = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let nobody = closed.local_addr().expect("its address").port();
-        drop(closed);
+        // A port nobody listens on, held for the test -- bound and never
+        // listening, so that the kernel resets a connection to it and no
+        // other program takes it meanwhile.
+        let (_held, nobody) = atomos_testkit::listening::refusing();
         let refused = super::over_tls(
             &client,
-            ("127.0.0.1", nobody),
+            ("127.0.0.1", nobody.port()),
             PROVEN,
             PROVEN,
             "192.168.10.1",
