@@ -89,9 +89,6 @@ minimize	the Wayland protocols' xdg-shell.xml, whose xdg_toplevel.wm_capabilitie
 auto_capitalization	the Wayland protocols' text-input-unstable-v3.xml, whose zwp_text_input_v3.content_hint entry auto_capitalization the generated ContentHint::AUTO_CAPITALIZATION names (atomos-wayland-protocols)
 unauthorized	RFC 8555's ACME error type urn:ietf:params:acme:error:unauthorized, which atomos-acme's problem kind Kind::Unauthorized names
 crates/atomos-document-scanner-model/src/export.rs:color	png's ColorType, the kind of samples its Encoder is told it is given (ColorType::Grayscale, ColorType::Rgb)
-crates/atomos-document-scanner-model/src/pixels.rs:color	png's ColorType and Info::color_type, the kind of samples a PNG says it holds
-crates/atomos-document-scanner-model/tests/common/pages.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with
-crates/atomos-document-scanner-model/tests/pixels.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with
 crates/atomos-document-scanner/tests/drafting.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with
 crates/atomos-document-scanner/tests/window/service.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with
 crates/atomos-openraster/tests/common/mod.rs:color	the png crate's ColorType, the kind of pixels its Encoder::set_color is given (ColorType::Rgba, ColorType::Grayscale)
@@ -103,9 +100,12 @@ crates/atomos-colour/tests/profiles.rs:gray	moxcms's ColorProfile::new_gray_with
 crates/atomos-jpeg/src/decoder.rs:color	zune-core's ColorSpace and its colorspace module, the colours zune-jpeg is asked to decode into
 crates/atomos-pdf-image/src/dct.rs:color	ISO 32000-2's /ColorTransform, the key atomos-pdf-syntax's COLOR_TRANSFORM names
 crates/atomos-picture-loader/src/decode/png.rs:color	png's Info::color_type and the cICP chunk's color_primaries, as that crate names them
+crates/atomos-picture-loader/tests/common/images.rs:color	moxcms's ColorProfile, which writes the sRGB header of the profile naming one table for every entry
 crates/atomos-picture-loader/tests/confined.rs:color	moxcms's ColorProfile, which writes the reference work's profiles
 crates/atomos-picture-loader/tests/pictures.rs:color	moxcms's ColorProfile, which writes the profiles the tests embed
 crates/atomos-picture-loader/tests/pictures.rs:gray	moxcms's ColorProfile::new_gray_with_gamma, as that crate names it
+crates/atomos-picture-loader/tests/scanned.rs:color	moxcms's ColorProfile, which writes the grey profile a scanned page's test embeds
+crates/atomos-picture-loader/tests/scanned.rs:gray	moxcms's ColorProfile::new_gray_with_gamma, as that crate names it
 crates/atomos-paint/src/raster/draw.rs:color	vello_cpu's color crate and its AlphaColor, peniko's Mix::Color, ColorDodge and ColorBurn, DynamicColor::from_alpha_color and ColorStop's field color, as those crates name them
 crates/atomos-paint/src/raster/draw.rs:optimize	vello_cpu's RenderMode::OptimizeSpeed and OptimizeQuality, as that crate names them
 crates/atomos-paint/src/raster/draw.rs:rasterizer	vello_cpu's RasterizerSettings, as that crate names it

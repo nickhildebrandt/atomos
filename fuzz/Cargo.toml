@@ -322,12 +322,6 @@ atomos-cargo-workspace = { path = "../crates/atomos-cargo-workspace" }
 # (`read_rust_reach`).
 atomos-epoch = { path = "../crates/atomos-epoch" }
 atomos-files-model = { path = "../crates/atomos-files-model" }
-# An image Files must not trust, decoded by the thumbnailer's Rust decoders
-# (`decode_thumbnail`).
-atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
-# The thumbnailer's answer, read as Files's model reads it
-# (`read_thumbnail`).
-atomos-files-thumbnailer-interface = { path = "../crates/atomos-files-thumbnailer-interface" }
 # A host's answer to Git's protocol version 2 and a pack of one object,
 # as the build reads the one object it fetches of a repository
 # (`read_git_answer`, `read_git_pack`; D-20261230-2239).
@@ -1126,8 +1120,7 @@ atomos-scand = { path = "../crates/atomos-scand" }
 # interfaces of IPP over USB chosen of them (`read_usb_descriptors`,
 # decision 0305).
 atomos-usb = { path = "../crates/atomos-usb" }
-# The Document Scanner's draft record (`read_document_scanner_draft`) and a
-# page a scanner sent, decoded (`decode_scanned_page`).
+# The Document Scanner's draft record (`read_document_scanner_draft`).
 atomos-document-scanner-model = { path = "../crates/atomos-document-scanner-model" }
 # A draft's index in the one store of unsaved work (`read_draft_index`).
 atomos-drafts = { path = "../crates/atomos-drafts" }
@@ -2924,10 +2917,6 @@ name = "read_draft_index"
 path = "targets/read_draft_index.rs"
 
 [[bin]]
-name = "decode_scanned_page"
-path = "targets/decode_scanned_page.rs"
-
-[[bin]]
 name = "read_location"
 path = "targets/read_location.rs"
 
@@ -2940,16 +2929,8 @@ name = "scan_hidden_names"
 path = "targets/scan_hidden_names.rs"
 
 [[bin]]
-name = "read_thumbnail"
-path = "targets/read_thumbnail.rs"
-
-[[bin]]
 name = "read_trash_info"
 path = "targets/read_trash_info.rs"
-
-[[bin]]
-name = "decode_thumbnail"
-path = "targets/decode_thumbnail.rs"
 
 [[bin]]
 name = "judge_ci_times"

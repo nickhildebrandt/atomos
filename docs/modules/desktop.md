@@ -19,8 +19,8 @@ opens, and **the browser** it opens in, offline.
   own programs -- the compositor and the grant of realtime scheduling it
   needs, the Secret Service, the Settings -- and each application chosen,
   with the programs it needs (the Clocks their alarm service and the
-  broker that wakes the machine, Files its thumbnailer, the Archive
-  Manager its archive reader) and the Debian packages of the libraries it
+  broker that wakes the machine, Files and the Document Scanner the
+  decode helper, the Archive Manager its archive reader) and the Debian packages of the libraries it
   links beyond the toolkit, as its crate's manifest names them once --
   the image installs them, and its about dialog reads them from the table
   of programs to credit them (`packages`: GtkSourceView for the Text Editor and the
@@ -55,8 +55,8 @@ opens, and **the browser** it opens in, offline.
   power service the Settings and the settings daemon ask, `atomos-power`,
   is every machine's, the [`sleep`](sleep.md) module's),
   under `/usr/libexec/atomos`
-  the helpers apps start (Files's thumbnailer, `atomos-files-thumbnailer`,
-  and the Archive Manager's archive reader, `atomos-archive-reader`), each
+  the helpers apps start (the decode helper, `atomos-picture-loader`, and
+  the Archive Manager's archive reader, `atomos-archive-reader`), each
   app at
   `/usr/bin/<app>`, the apps' desktop entries with every language's
   translations, their icons in the hicolor theme, their message

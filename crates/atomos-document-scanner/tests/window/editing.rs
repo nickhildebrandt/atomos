@@ -21,7 +21,7 @@ use atomos_document_scanner_model::pixels::Rotation;
 use atomos_quantity_notation::paper::PAPERS;
 
 use super::service::{
-    PAPER_DPI, PAPER_HEIGHT, PAPER_WIDTH, PHOTO_JPEG, ScanService, Script, Shade, Step, paper,
+    PAPER_DPI, PAPER_HEIGHT, PAPER_WIDTH, ScanService, Script, Shade, Step, paper, photo_jpeg,
     png_of,
 };
 use super::{
@@ -75,7 +75,7 @@ pub(crate) fn with_pages(service: &ScanService, shades: &[Shade], photo: bool) -
             .map(|shade| Step::Page("image/png", paper(*shade)))
             .collect();
         if photo {
-            steps.push(Step::Page("image/jpeg", PHOTO_JPEG.to_vec()));
+            steps.push(Step::Page("image/jpeg", photo_jpeg()));
         }
         steps.push(Step::Finished(false));
         script.scans.push_back(steps);
@@ -144,12 +144,19 @@ fn landscape(window: &Window) -> Vec<bool> {
         .collect()
 }
 
-/// A page item tells each property that changes as a page is shown on
-/// it, once, and none that stays: its view measures and draws again on
-/// what it is told.
+/// Verifies: a page item tells each property that changes as a page is
+/// shown on it, once each, so that its view measures and draws again on
+/// what it is told. Technique: a scenario, a page decoded by the decode
+/// helper shown turned and cropped in turn. Oracle: the names of the
+/// properties notified.
 fn told() {
-    let scan = page::Scan::new("image/png", paper(Shade::Blue), PAPER_DPI)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (scan, _) = page::Scan::taken(
+        &crate::decode_helper(),
+        "image/png",
+        paper(Shade::Blue),
+        PAPER_DPI,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut page = Page::new(scan);
     let item = PageItem::new(page.clone());
     let names = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
@@ -709,11 +716,14 @@ fn sample(texture: &gtk::gdk::Texture, x: i32, y: i32) -> [u8; 4] {
     found
 }
 
-/// A page view alone, in a window of its own: without a page it draws
-/// nothing; a page without its picture is white, of A4's shape; its
-/// picture is drawn turned, what its crop cuts away dimmed, and a border
-/// while it is selected. It asks a fifth of a screen's height, and the
-/// width of the page at a height.
+/// Verifies: REQ-SEC-183: a page view alone draws an empty view before it
+/// holds a page, white of A4's shape for a page whose picture is still to
+/// come, and its picture -- the page decoded in a process of its own
+/// through the decode helper's protocol, by the helper's stand-in --
+/// turned, what its crop cuts away dimmed, with a border while selected;
+/// it asks a fifth of a screen's height, and the page's width at a
+/// height. Technique: a scenario on the headless display. Oracle: the
+/// drawn pixels sampled and the sizes from A4's proportions.
 fn view_alone() {
     let view = PageView::default();
     let holder = gtk::Window::new();
@@ -726,7 +736,8 @@ fn view_alone() {
     );
     assert_eq!(view.grip_at(10.0, 10.0), None);
     let white = vec![255; usize::try_from(PAPER_WIDTH * PAPER_HEIGHT * 3).unwrap_or_default()];
-    let scan = page::Scan::new(
+    let (scan, pixels) = page::Scan::taken(
+        &crate::decode_helper(),
         "image/png",
         png_of(PAPER_WIDTH, PAPER_HEIGHT, &white),
         PAPER_DPI,
@@ -746,9 +757,6 @@ fn view_alone() {
     assert_eq!(natural, 141);
     let (_, natural, _, _) = view.measure(gtk::Orientation::Vertical, 210);
     assert_eq!(natural, 297);
-    let pixels = scan
-        .decoded()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     cropped.rotate_right();
     cropped.set_crop(CropChoice::Paper(catalogued("iso_a6_105x148mm")));
     let turned = PageItem::new(cropped);

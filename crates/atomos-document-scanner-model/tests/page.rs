@@ -5,21 +5,20 @@
 //! the person's own crop at four fifths -- and the crop held within the
 //! page whatever is done to it, and the page saved as it is shown.
 
-#[expect(
-    dead_code,
-    reason = "the pages the other test targets make, which this one does not need"
-)]
 mod common {
     pub(crate) mod pages;
     pub(crate) mod papers;
 }
 
 use atomos_document_scanner_model::page::{Crop, CropChoice, Page, Scan};
-use atomos_document_scanner_model::pixels::{Colour, Format, Rectangle, Rotation, Undecodable};
+use atomos_document_scanner_model::pixels::{
+    Colour, Colours, Decoded, Decoder, Format, Rectangle, Rotation, Undecodable,
+};
+use atomos_picture::protocol::Refusal;
 use atomos_quantity_notation::paper::PAPERS;
 use proptest::prelude::{Just, Strategy, prop, prop_assert, prop_assert_eq, prop_oneof, proptest};
 
-use common::pages::{GREY_JPEG, jpeg_page, page_of, pattern, png};
+use common::pages::{GREY_JPEG, StandIn, encoded, jpeg_page, page_of, pattern};
 use common::papers::catalogued;
 
 /// A rectangle.
@@ -37,14 +36,22 @@ fn page(width: u32, height: u32, resolution: u32) -> Page {
     page_of(&pattern(width, height, Colour::Grey), resolution)
 }
 
+/// Verifies: a scan keeps the scanner's bytes, media type and resolution
+/// (one where it says nought), its header and its colours as stored from
+/// the one decode it is taken in by, and a page its decoder refuses or a format outside PNG and JPEG
+/// is said so (decision 0246). Technique: equivalence classes, a PNG and
+/// a JPEG page, a refused page and a PDF. Oracle: the pixels the stand-in
+/// page was made of, and the bytes handed in.
 #[test]
-fn a_scan_keeps_what_the_scanner_sent_and_reads_its_header() {
+fn a_scan_keeps_what_the_scanner_sent_and_takes_its_header_from_its_one_decode() {
     let pixels = pattern(5, 3, Colour::Rgb);
-    let bytes = png(&pixels);
-    let scan = Scan::new("image/png", bytes.clone(), 0)
+    let bytes = encoded(&pixels);
+    let (scan, decoded) = Scan::taken(&StandIn, "image/png", bytes.clone(), 0)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(decoded, pixels);
     assert_eq!(scan.media(), "image/png");
     assert_eq!(scan.bytes(), bytes.as_slice());
+    assert_eq!(scan.header(), pixels.header());
     assert_eq!(
         (
             scan.header().width,
@@ -54,20 +61,22 @@ fn a_scan_keeps_what_the_scanner_sent_and_reads_its_header() {
         (5, 3, Colour::Rgb)
     );
     assert_eq!(scan.resolution(), 1, "no resolution is taken as one");
-    assert_eq!(scan.decoded(), Ok(pixels));
-    let scan = Scan::new("image/jpeg", GREY_JPEG.to_vec(), 300)
+    assert_eq!(scan.colours(), Colours::Stored);
+    assert_eq!(scan.decoded(&StandIn).ok(), Some(pixels));
+    let (scan, _) = Scan::taken(&StandIn, "image/jpeg", GREY_JPEG.to_vec(), 300)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(scan.resolution(), 300);
-    assert_eq!(
-        Scan::new("image/png", b"no png".to_vec(), 300),
-        Err(Undecodable::Corrupt(Format::Png))
-    );
-    assert_eq!(
-        Scan::new("application/pdf", b"%PDF".to_vec(), 300),
-        Err(Undecodable::Format {
-            media: "application/pdf".to_owned()
+    assert!(matches!(
+        Scan::taken(&StandIn, "image/png", b"no png".to_vec(), 300),
+        Err(Undecodable::Refused {
+            format: Format::Png,
+            refusal: Refusal::Corrupt
         })
-    );
+    ));
+    assert!(matches!(
+        Scan::taken(&StandIn, "application/pdf", b"%PDF".to_vec(), 300),
+        Err(Undecodable::Format { media }) if media == "application/pdf"
+    ));
 }
 
 #[test]
@@ -258,11 +267,17 @@ fn cropped_page(choice: CropChoice) -> Page {
     page
 }
 
+/// Verifies: a page is composed as it is shown -- its pixels, then
+/// turned, then cropped -- and a page its decoder refuses when it is
+/// saved is said with the decoder's reason (decision 0246). Technique:
+/// equivalence classes, a page untouched, a page turned and cropped, and
+/// a page its decoder refuses. Oracle: the page's pixels turned and
+/// cropped by the model's own transforms, which `pixels.rs` holds.
 #[test]
 fn a_page_is_composed_as_it_is_shown_turned_and_cropped() {
     let pixels = pattern(6, 4, Colour::Rgb);
     let mut page = page_of(&pixels, 300);
-    assert_eq!(page.composed(), Ok(pixels.clone()));
+    assert_eq!(page.composed(&StandIn).ok(), Some(pixels.clone()));
     page.rotate_right();
     page.set_crop(CropChoice::Custom);
     let rectangle = page.crop().expect("a crop").rectangle;
@@ -270,14 +285,29 @@ fn a_page_is_composed_as_it_is_shown_turned_and_cropped() {
         .rotated(Rotation::Right)
         .cropped(rectangle)
         .expect("within");
-    assert_eq!(page.composed(), Ok(expected));
-    // Its header whole, its pixels cut short.
-    let scan = GREY_JPEG
-        .windows(2)
-        .position(|marker| marker == [0xff, 0xda])
-        .expect("a start of scan");
-    let broken = jpeg_page(&GREY_JPEG[..scan + 12], 300);
-    assert_eq!(broken.composed(), Err(Undecodable::Corrupt(Format::Jpeg)));
+    assert_eq!(page.composed(&StandIn).ok(), Some(expected));
+    // A page its decoder refuses when it is saved is said so.
+    let page = jpeg_page(GREY_JPEG, 300);
+    assert!(matches!(
+        page.composed(&Refusing),
+        Err(Undecodable::Refused {
+            format: Format::Jpeg,
+            refusal: Refusal::Corrupt
+        })
+    ));
+}
+
+/// A decoder that refuses every page as corrupt: a page taken in whole
+/// whose decode fails when it is saved.
+struct Refusing;
+
+impl Decoder for Refusing {
+    fn decoded(&self, media: &str, _bytes: &[u8]) -> Result<Decoded, Undecodable> {
+        Err(Undecodable::Refused {
+            format: Format::of(media).unwrap_or(Format::Png),
+            refusal: Refusal::Corrupt,
+        })
+    }
 }
 
 /// What can be done to a page's crop and turn.
@@ -379,11 +409,15 @@ proptest! {
         prop_assert_eq!(&turned, &page);
     }
 
+    /// Verifies: a page turned a quarter with its crop composes to the page
+    /// composed before, turned a quarter (upstream's `rotate_crop`).
+    /// Technique: property-based, any page with any crop and turn. Oracle:
+    /// the composed page before the turn, turned by `Pixels::rotated`.
     #[test]
     fn a_page_turned_with_its_crop_composes_to_its_pixels_turned(page in any_page()) {
-        let before = page.composed().expect("composed");
+        let before = page.composed(&StandIn).expect("composed");
         let mut turned = page;
         turned.rotate_right();
-        prop_assert_eq!(turned.composed().expect("composed"), before.rotated(Rotation::Right));
+        prop_assert_eq!(turned.composed(&StandIn).expect("composed"), before.rotated(Rotation::Right));
     }
 }

@@ -3,25 +3,125 @@
 //! A scanned page's pixels: decoded from the format the scanner handed it
 //! over in, turned, cropped, and reduced for the screen.
 //!
-//! A page comes from a device on the network, so it is decoded by the
-//! memory-safe decoders glycin's loaders use -- `png` and `zune-jpeg`, as
-//! Files decodes its thumbnails (decision 0235) -- never by a C loader,
-//! and its size is read from its header and held to [`MAXIMUM_PIXELS`]
-//! before anything is allocated for its pixels. A page in a format of
-//! neither -- TIFF, or a scanner's own PDF -- is refused by name: the app
-//! cannot show it yet. Pixels are eight bits a sample, grey or RGB: a PNG's
-//! alpha is dropped (a scanner sends none), its sixteen-bit samples cut to
-//! eight and its palette and bits expanded.
+//! A page comes from a device on the network, so no decoder of the app's
+//! reads it: it is decoded by the decode helper of decision 0247, through
+//! its client (`atomos_picture::client`), in the confinement the helper
+//! lays on itself, and the app's process sees a frame the client checked,
+//! a refusal, or a helper that ended -- never a decoder's crash of its own
+//! (decision 0246, as amended 2026-12-30). The helper holds a page to its
+//! bounds -- a side of at most `LONGEST_SIDE`, at most `MOST_PIXELS` in
+//! all (`atomos_picture::protocol`) -- and each request of the app's to
+//! what its decode holds, at most [`MOST_MEBIBYTES`] ([`request`]), before
+//! anything is allocated for its pixels, and says which bound a page met.
+//! That bound counts the helper's bytes, not the page the app keeps, so it
+//! refuses pages the app took when it decoded them itself: which, and the
+//! rule it counts by, [`MOST_MEBIBYTES`] says. A page refused for its size
+//! is said with a resolution it is taken at ([`fitting`]). A page in a
+//! format the app does not take -- TIFF, or a scanner's own PDF -- is refused by its media
+//! type before a helper is started: the app cannot show it yet.
+//!
+//! The helper answers the page whole ([`Helper`]): in its own colours
+//! where they are sRGB's -- the colours as the scanner stored them -- and
+//! otherwise converted into sRGB, a page of another profile or a Display
+//! P3 one colour-managed ([`Colours`]). The app keeps eight bits a sample,
+//! grey or RGB ([`Pixels::of_frame`]): an alpha is dropped (a scanner
+//! sends none), and a sixteen-bit sample keeps its most significant byte,
+//! as the page was kept when the app decoded it itself.
 
-use std::io::Cursor;
+use std::num::NonZeroU16;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
-use zune_jpeg::JpegDecoder;
-use zune_jpeg::zune_core::bytestream::ZCursor;
-use zune_jpeg::zune_core::options::DecoderOptions;
+use atomos_picture::client::{self, Loader};
+use atomos_picture::protocol::{self, Request, Space};
 
-/// The most pixels a page may have: an A4 page at 1200 dpi is about 140
-/// million; its RGB is 420 MiB.
-pub const MAXIMUM_PIXELS: u64 = 1 << 28;
+/// The most a page's decode may hold, in mebibytes (attack-r30-1): 768
+/// MiB, the size of the largest page the app kept when it decoded pages
+/// itself -- `MOST_PIXELS` at eight bits RGB -- so that a frame the helper
+/// hands over, which lands in the app's own memory, is no larger than that
+/// page. A page past it is refused by its count before its pixels are
+/// allocated (`Refusal::TooManyPixels`).
+///
+/// Each request is counted by itself, as what the helper holds at once
+/// for it (`Holding::held` of `atomos-picture-loader`): the decoded pixels'
+/// bytes, and beside them the bytes of their colours converted, where the
+/// request asks them converted. The app's first request asks a page in its
+/// own colours (`Colour::Native`): a page that names no profile, or sRGB's
+/// or Display P3's, is held as it is; a page of any other profile is
+/// converted into BT.2020 at sixteen bits, six bytes a pixel. Its second,
+/// for a page not in sRGB, asks it in sRGB (`Colour::Into(Space::Srgb)`):
+/// eight bits RGB, three bytes a pixel, from a page of eight bits, and six
+/// from one of sixteen. A page is refused where either request is past
+/// 805,306,368 bytes. So, of the pages a scanner sends -- grey or RGB, at
+/// eight bits or sixteen --, these are refused that the app took before:
+///
+/// - RGB at sixteen bits, naming no profile or sRGB's (its own colours,
+///   six bytes a pixel): past 2^27 pixels, 134,217,728 -- A4 at 1200 dpi in
+///   48-bit RGB, 9,921 by 14,031, holds 835,209,306 bytes;
+/// - RGB at eight bits in Display P3 or another profile (into sRGB, three
+///   and three): past 2^27 pixels -- A4 at 1200 dpi in 24-bit RGB tagged
+///   Display P3 among them;
+/// - grey at eight bits of a profile not sRGB's (its own colours
+///   converted, one and six): past 115,043,766 pixels;
+/// - grey at sixteen bits of such a profile (two and six): past
+///   100,663,296 pixels;
+/// - RGB at eight bits of a profile neither sRGB's nor Display P3's (its
+///   own colours converted, three and six): past 89,478,485 pixels;
+/// - RGB at sixteen bits in Display P3 or another profile (six and six,
+///   on the sRGB request for Display P3, whose own colours are held as
+///   they are, six bytes a pixel; on either for another profile): past
+///   2^26 pixels, 67,108,864 -- A4 at 900 dpi in 48-bit Adobe RGB, 78.3
+///   million, among them.
+///
+/// Grey at eight or sixteen bits naming no profile or sRGB's, and RGB at
+/// eight bits naming none or sRGB's, are never refused by it before
+/// `MOST_PIXELS`.
+pub const MOST_MEBIBYTES: NonZeroU16 = NonZeroU16::MIN.saturating_add(767);
+
+/// The most bytes a pixel of a page holds in the helper on any request of
+/// the app's: sixteen, RGBA at sixteen bits whose colours are converted
+/// beside it, at sixteen bits too.
+const MOST_BYTES_A_PIXEL: u128 = 16;
+
+/// The resolution, in dots per inch, at which a page of `sides` scanned at
+/// `resolution` fits every bound a page is held to, whatever its colour
+/// depth and profile: the highest below `resolution` at which its pixels,
+/// at sixteen bytes each (`MOST_BYTES_A_PIXEL`), are within [`MOST_MEBIBYTES`] and its longer
+/// side within `LONGEST_SIDE` (and so within `MOST_PIXELS`); at least one.
+/// What a page refused for its size is said with, so that the resolution
+/// the person is told works at any colour depth.
+#[must_use]
+pub fn fitting(sides: protocol::Sides, resolution: u32) -> u32 {
+    let most = u128::from(MOST_MEBIBYTES.get()) << 20;
+    let pixels = u128::from(sides.width) * u128::from(sides.height);
+    let longer = u128::from(sides.width.max(sides.height));
+    let scanned = u128::from(resolution);
+    let fits = |at: u32| {
+        let at = u128::from(at);
+        pixels
+            .checked_mul(at * at * MOST_BYTES_A_PIXEL)
+            .is_some_and(|held| held <= most * scanned * scanned)
+            && longer * at <= u128::from(protocol::LONGEST_SIDE) * scanned
+    };
+    let (mut low, mut high) = (1, resolution.saturating_sub(1).max(1));
+    while low < high {
+        let middle = high - (high - low) / 2;
+        if fits(middle) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    low
+}
+
+/// The request the app asks the decode helper for a page: the page whole,
+/// in `colour`, its decode held to [`MOST_MEBIBYTES`].
+#[must_use]
+pub fn request(colour: protocol::Colour) -> Request {
+    Request::whole(colour).holding_at_most(MOST_MEBIBYTES)
+}
 
 /// The formats a page is decoded from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -52,6 +152,15 @@ impl Format {
             Self::Jpeg => "JPEG",
         }
     }
+
+    /// The decode helper's name of the same format.
+    #[must_use]
+    pub fn picture(self) -> protocol::Format {
+        match self {
+            Self::Png => protocol::Format::Png,
+            Self::Jpeg => protocol::Format::Jpeg,
+        }
+    }
 }
 
 /// How a pixel's samples are kept.
@@ -73,7 +182,6 @@ impl Colour {
         }
     }
 }
-
 /// A quarter turn's multiple, clockwise.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Rotation {
@@ -151,28 +259,99 @@ pub struct Pixels {
 }
 
 /// What a page's bytes could not be decoded for.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum Undecodable {
-    /// It is in a format the app does not decode.
+    /// It is in a format the app does not decode: no helper was asked.
     #[error("a page in {media} cannot be shown")]
     Format {
         /// Its media type.
         media: String,
     },
-    /// It declares more pixels than [`MAXIMUM_PIXELS`].
-    #[error("a page of {width} by {height} pixels is larger than the app takes")]
-    TooLarge {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
+    /// The decode helper refused it, and said why: past one of its bounds
+    /// -- a side, or the pixels in all --, cut short, or breaking its
+    /// format.
+    #[error("a page's {} could not be decoded: {refusal}", .format.word())]
+    Refused {
+        /// The format its media type names.
+        format: Format,
+        /// The helper's reason.
+        refusal: protocol::Refusal,
     },
-    /// The decoder refused it: cut short, or breaking its format.
-    #[error("a page's {} could not be decoded", .0.word())]
-    Corrupt(Format),
+    /// The helper decoded a picture of another format than the page's
+    /// media type names: a page that is not what it says it is.
+    #[error("a page named {} holds a picture of another format", .format.word())]
+    Mislabelled {
+        /// The format its media type names.
+        format: Format,
+    },
+    /// The helper failed: it could not be started, did not answer in
+    /// time, ended before it answered, or broke its protocol. It was
+    /// ended.
+    #[error("a page's {} could not be decoded", .format.word())]
+    Helper {
+        /// The format its media type names.
+        format: Format,
+        /// How the helper failed.
+        #[source]
+        source: Arc<client::Error>,
+    },
 }
 
-/// The header of a page: its size and samples, read without its pixels.
+impl Undecodable {
+    /// Whether the helper failed -- it could not be started, ran past its
+    /// time, ended, or broke its protocol -- rather than judged the page:
+    /// the page itself may be whole, and is decoded again later.
+    #[must_use]
+    pub fn helper_failed(&self) -> bool {
+        matches!(self, Self::Helper { .. })
+    }
+
+    /// The undecodable page of `format` the client's `error` says.
+    #[must_use]
+    pub fn of_client(format: Format, error: client::Error) -> Self {
+        match error {
+            client::Error::Refused { refusal } => Self::Refused { format, refusal },
+            error => Self::Helper {
+                format,
+                source: Arc::new(error),
+            },
+        }
+    }
+}
+
+/// Whether a page's colours are as the scanner stored them, or were
+/// converted into sRGB by the decode helper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Colours {
+    /// As stored: the page is sRGB's, or names no profile, and its samples
+    /// are the file's own -- the scanner's JPEG stands for the page.
+    Stored,
+    /// Converted into sRGB from the page's own profile: its samples are
+    /// the helper's, and the page is written from them.
+    Converted,
+}
+
+/// A page decoded: its pixels, and whether their colours are as stored.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decoded {
+    /// The pixels.
+    pub pixels: Pixels,
+    /// Whether their colours are the file's own.
+    pub colours: Colours,
+}
+
+impl Decoded {
+    /// `pixels`, their colours as stored.
+    #[must_use]
+    pub fn stored(pixels: Pixels) -> Self {
+        Self {
+            pixels,
+            colours: Colours::Stored,
+        }
+    }
+}
+
+/// The header of a page: its size and samples, as its frame says them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Header {
     /// Its width.
@@ -183,189 +362,151 @@ pub struct Header {
     pub colour: Colour,
 }
 
-/// The header of `bytes` in the media type `media`.
-///
-/// # Errors
-///
-/// [`Undecodable`] as [`decode`] says.
-pub fn header(media: &str, bytes: &[u8]) -> Result<Header, Undecodable> {
-    match Format::of(media) {
-        Some(Format::Png) => {
-            let reader = png_reader(bytes)?;
-            let info = reader.info();
-            bounded(
-                Format::Png,
-                Header {
-                    width: info.width,
-                    height: info.height,
-                    colour: png_colour(info.color_type),
-                },
-            )
+/// What a page's bytes are decoded by: the decode helper ([`Helper`]) in
+/// the program, a test's own stand-in in the model's tests.
+pub trait Decoder {
+    /// The pixels of `bytes`, a page in the media type `media`, and
+    /// whether their colours are as stored.
+    ///
+    /// # Errors
+    ///
+    /// [`Undecodable`] as it names.
+    fn decoded(&self, media: &str, bytes: &[u8]) -> Result<Decoded, Undecodable>;
+}
+
+/// The decode helper a page is decoded by (decision 0247): its program and
+/// how long it is given for a page. One helper is started for each page
+/// and ended with its answer -- a page is a picture of its own origin
+/// (decision 0350, "Lifetime") -- and handed a sealed copy of the page's
+/// bytes (`Loader::start_copied`), so that it holds no file of the app's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Helper {
+    /// The helper's program.
+    program: PathBuf,
+    /// How long it is given for a page.
+    within: Duration,
+}
+
+impl Helper {
+    /// The time a frame of a page is given: the processor time the
+    /// helper allows itself (`protocol::PROCESSOR_SECONDS`, decision 0247,
+    /// section 9). A page at the helper's bounds takes about that much of
+    /// it, so the deadline is the helper's own limit, and the helper ends
+    /// a decode by it.
+    pub const ANSWER: Duration = Duration::from_secs(protocol::PROCESSOR_SECONDS);
+
+    /// The helper at `program` -- `atomos_picture::client::PROGRAM` in an
+    /// image -- given `within` for each page.
+    #[must_use]
+    pub fn new(program: &Path, within: Duration) -> Self {
+        Self {
+            program: program.to_path_buf(),
+            within,
         }
-        Some(Format::Jpeg) => {
-            let mut decoder = jpeg_decoder(bytes);
-            decoder
-                .decode_headers()
-                .map_err(|_| Undecodable::Corrupt(Format::Jpeg))?;
-            let info = decoder.info().ok_or(Undecodable::Corrupt(Format::Jpeg))?;
-            bounded(
-                Format::Jpeg,
-                Header {
-                    width: u32::from(info.width),
-                    height: u32::from(info.height),
-                    colour: if info.components == 1 {
-                        Colour::Grey
-                    } else {
-                        Colour::Rgb
-                    },
-                },
-            )
-        }
-        None => Err(Undecodable::Format {
+    }
+
+    /// The helper as an image installs it, given [`Helper::ANSWER`].
+    #[must_use]
+    pub fn installed() -> Self {
+        Self::new(Path::new(client::PROGRAM), Self::ANSWER)
+    }
+}
+
+impl Decoder for Helper {
+    /// The page whole, decoded by the helper and kept as
+    /// [`Pixels::of_frame`] keeps a frame: asked in its own colours first,
+    /// which are kept where the helper names them sRGB's
+    /// ([`Colours::Stored`]), and otherwise let go and asked again of the
+    /// same helper, converted into sRGB ([`Colours::Converted`]), so that
+    /// the app never holds the two frames at once. Each frame is asked by
+    /// [`request`] and given the helper's time.
+    fn decoded(&self, media: &str, bytes: &[u8]) -> Result<Decoded, Undecodable> {
+        let format = Format::of(media).ok_or_else(|| Undecodable::Format {
             media: media.to_owned(),
-        }),
-    }
-}
-
-/// `header` of a page in `format`, where it has pixels and they are
-/// within [`MAXIMUM_PIXELS`].
-fn bounded(format: Format, header: Header) -> Result<Header, Undecodable> {
-    if header.width == 0 || header.height == 0 {
-        return Err(Undecodable::Corrupt(format));
-    }
-    if u64::from(header.width) * u64::from(header.height) > MAXIMUM_PIXELS {
-        return Err(Undecodable::TooLarge {
-            width: header.width,
-            height: header.height,
-        });
-    }
-    Ok(header)
-}
-
-/// The pixels of `bytes` in the media type `media`.
-///
-/// # Errors
-///
-/// [`Undecodable::Format`] for a format the app does not decode,
-/// [`Undecodable::TooLarge`] for a page beyond [`MAXIMUM_PIXELS`] -- told
-/// by its header, before its pixels are decoded -- and
-/// [`Undecodable::Corrupt`] for one its decoder refuses.
-pub fn decode(media: &str, bytes: &[u8]) -> Result<Pixels, Undecodable> {
-    let header = header(media, bytes)?;
-    match Format::of(media) {
-        Some(Format::Png) => png(bytes, header),
-        _ => jpeg(bytes, header),
-    }
-}
-
-/// A PNG's reader, past its header: its palette and bits expanded and its
-/// samples cut to eight bits. A palette of other than whole entries is
-/// corrupt: `png` 0.18.1 panics on the one to two bytes left over as it
-/// expands the first row (the decode helper's fuzz target
-/// `decode_picture_png` found it, decision 0247), and a panic ends the app.
-/// A palette of more than 256 entries `png` refuses itself, by its chunk's
-/// length.
-fn png_reader(bytes: &[u8]) -> Result<png::Reader<Cursor<&[u8]>>, Undecodable> {
-    let mut decoder = png::Decoder::new(Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    decoder.set_ignore_text_chunk(true);
-    decoder.set_ignore_iccp_chunk(true);
-    let reader = decoder
-        .read_info()
-        .map_err(|_| Undecodable::Corrupt(Format::Png))?;
-    if reader
-        .info()
-        .palette
-        .as_deref()
-        .is_some_and(|palette| palette.len() % 3 != 0)
-    {
-        return Err(Undecodable::Corrupt(Format::Png));
-    }
-    Ok(reader)
-}
-
-/// The samples a PNG of `colour` is kept in: grey for grey, with or
-/// without alpha, RGB for the rest.
-fn png_colour(colour: png::ColorType) -> Colour {
-    match colour {
-        png::ColorType::Grayscale | png::ColorType::GrayscaleAlpha => Colour::Grey,
-        png::ColorType::Rgb | png::ColorType::Rgba | png::ColorType::Indexed => Colour::Rgb,
-    }
-}
-
-/// A PNG decoded, its alpha dropped.
-fn png(bytes: &[u8], header: Header) -> Result<Pixels, Undecodable> {
-    let mut reader = png_reader(bytes)?;
-    let length = reader
-        .output_buffer_size()
-        .ok_or(Undecodable::Corrupt(Format::Png))?;
-    let mut decoded = vec![0; length];
-    let output = reader
-        .next_frame(&mut decoded)
-        .map_err(|_| Undecodable::Corrupt(Format::Png))?;
-    // Eight bits a sample once cut: a row's bytes are its samples.
-    let channels = output.line_size / usize::try_from(header.width).unwrap_or(usize::MAX).max(1);
-    let kept = header.colour.samples();
-    let mut samples = Vec::with_capacity(pixel_count(header) * kept);
-    for row in decoded
-        .chunks_exact(output.line_size)
-        .take(row_count(header))
-    {
-        for pixel in row.chunks_exact(channels) {
-            samples.extend_from_slice(&pixel[..kept]);
+        })?;
+        let failed = |error| Undecodable::of_client(format, error);
+        let mut loader = Loader::start_copied(&self.program, bytes).map_err(failed)?;
+        let native = loader
+            .frame(request(protocol::Colour::Native), self.within)
+            .map_err(failed)?;
+        // The helper names a picture's own colours sRGB's where its profile
+        // is sRGB by the helper's probe or it names none (decision 0247,
+        // section 7): its pixels are then as stored, and the same as a
+        // conversion into sRGB gives, at eight bits and at sixteen.
+        let (frame, colours) = if native.header().space == Space::Srgb {
+            (native, Colours::Stored)
+        } else {
+            drop(native);
+            let converted = loader
+                .frame(request(protocol::Colour::Into(Space::Srgb)), self.within)
+                .map_err(failed)?;
+            (converted, Colours::Converted)
+        };
+        if frame.header().format != format.picture() {
+            return Err(Undecodable::Mislabelled { format });
         }
+        let samples = frame
+            .pixels()
+            .map_err(client::Error::Memory)
+            .map_err(failed)?;
+        Ok(Decoded {
+            pixels: Pixels::of_frame(frame.header(), &samples),
+            colours,
+        })
     }
-    Ok(Pixels {
-        width: header.width,
-        height: header.height,
-        colour: header.colour,
-        samples,
-    })
-}
-
-/// A JPEG's decoder, strict: a JPEG cut short or breaking the standard is
-/// refused rather than shown in part.
-fn jpeg_decoder(bytes: &[u8]) -> JpegDecoder<ZCursor<&[u8]>> {
-    let options = DecoderOptions::default()
-        .set_strict_mode(true)
-        .set_max_width(usize::from(u16::MAX))
-        .set_max_height(usize::from(u16::MAX));
-    JpegDecoder::new_with_options(ZCursor::new(bytes), options)
-}
-
-/// A JPEG decoded: as RGB, and a grey one's samples taken from it.
-fn jpeg(bytes: &[u8], header: Header) -> Result<Pixels, Undecodable> {
-    let rgb = jpeg_decoder(bytes)
-        .decode()
-        .map_err(|_| Undecodable::Corrupt(Format::Jpeg))?;
-    let samples = match header.colour {
-        Colour::Grey => rgb
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|pixel| pixel[0])
-            .collect(),
-        Colour::Rgb => rgb,
-    };
-    Ok(Pixels {
-        width: header.width,
-        height: header.height,
-        colour: header.colour,
-        samples,
-    })
-}
-
-/// The pixels of `header`.
-fn pixel_count(header: Header) -> usize {
-    usize::try_from(u64::from(header.width) * u64::from(header.height)).unwrap_or(usize::MAX)
-}
-
-/// The rows of `header`.
-fn row_count(header: Header) -> usize {
-    usize::try_from(header.height).unwrap_or(usize::MAX)
 }
 
 impl Pixels {
+    /// The frame of `header` whose pixels are `samples`, as the app keeps
+    /// a page: grey stays grey, colour is RGB, an alpha is dropped, and a
+    /// sixteen-bit sample -- little-endian in a frame -- keeps its most
+    /// significant byte. Rows past `samples`' end are left out, as are
+    /// samples past the frame's rows: a frame the client checked has
+    /// exactly its rows.
+    #[must_use]
+    pub fn of_frame(header: &protocol::Header, samples: &[u8]) -> Self {
+        let memory = header.memory;
+        let colour = if memory.grey() {
+            Colour::Grey
+        } else {
+            Colour::Rgb
+        };
+        let wide = usize::from(memory.sixteen_bits()) + 1;
+        let kept = colour.samples();
+        let pixel = memory.pixel_bytes();
+        let width = usize::try_from(header.width).unwrap_or(usize::MAX);
+        let row = width.saturating_mul(pixel);
+        let rows = usize::try_from(header.height).unwrap_or(usize::MAX);
+        let mut pixels = Vec::with_capacity(width.saturating_mul(rows).saturating_mul(kept));
+        for line in samples.chunks_exact(row.max(1)).take(rows) {
+            for each in line.chunks_exact(pixel.max(1)) {
+                // The most significant byte of each sample kept: the last
+                // of a little-endian pair, the one byte of eight bits.
+                pixels.extend(
+                    each.chunks_exact(wide)
+                        .take(kept)
+                        .filter_map(|sample| sample.last().copied()),
+                );
+            }
+        }
+        Self {
+            width: header.width,
+            height: header.height,
+            colour,
+            samples: pixels,
+        }
+    }
+
+    /// Its header: its size and samples.
+    #[must_use]
+    pub fn header(&self) -> Header {
+        Header {
+            width: self.width,
+            height: self.height,
+            colour: self.colour,
+        }
+    }
+
     /// The bytes of a row.
     fn stride(&self) -> usize {
         usize::try_from(self.width).unwrap_or(usize::MAX) * self.colour.samples()

@@ -1609,6 +1609,7 @@ dependencies = [
  "atomos-activation",
  "atomos-arguments",
  "atomos-catalogue",
+ "atomos-confinement",
  "atomos-cryptography",
  "atomos-debian",
  "atomos-desktop-entry",
@@ -1622,6 +1623,7 @@ dependencies = [
  "atomos-layout",
  "atomos-namespace",
  "atomos-palette",
+ "atomos-picture",
  "atomos-png",
  "atomos-portal-interface",
  "atomos-quantity-notation",
@@ -1823,22 +1825,19 @@ dependencies = [
 name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
- "atomos-archive-encoder",
- "atomos-archive-methods",
  "atomos-arguments",
  "atomos-budget",
  "atomos-error",
  "atomos-gettext",
  "atomos-pdf-syntax",
  "atomos-pdf-write",
- "atomos-png",
+ "atomos-picture",
  "atomos-quantity-notation",
  "atomos-syscall-process",
  "atomos-testkit",
  "png",
  "proptest",
  "thiserror",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -2272,8 +2271,6 @@ dependencies = [
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-files-model",
- "atomos-files-thumbnailer",
- "atomos-files-thumbnailer-interface",
  "atomos-gettext",
  "atomos-journal",
  "atomos-layout",
@@ -2308,11 +2305,12 @@ dependencies = [
  "atomos-confinement",
  "atomos-dbus",
  "atomos-error",
- "atomos-files-thumbnailer-interface",
  "atomos-gettext",
  "atomos-journal",
  "atomos-matching",
+ "atomos-metadata",
  "atomos-mounts",
+ "atomos-picture",
  "atomos-search-interface",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2323,38 +2321,6 @@ dependencies = [
  "jiff",
  "proptest",
  "tempfile",
- "thiserror",
-]
-
-[[package]]
-name = "atomos-files-thumbnailer"
-version = "0.1.0"
-dependencies = [
- "atomos-arguments",
- "atomos-confinement",
- "atomos-error",
- "atomos-files-thumbnailer-interface",
- "atomos-metadata",
- "atomos-output",
- "atomos-picture",
- "atomos-picture-loader",
- "atomos-png",
- "atomos-syscall",
- "atomos-syscall-process",
- "atomos-test-harness",
- "atomos-testkit",
- "atomos-version",
- "png",
- "tempfile",
- "zune-jpeg",
-]
-
-[[package]]
-name = "atomos-files-thumbnailer-interface"
-version = "0.1.0"
-dependencies = [
- "atomos-testkit",
- "proptest",
  "thiserror",
 ]
 
@@ -4552,7 +4518,9 @@ dependencies = [
  "atomos-budget",
  "atomos-colour",
  "atomos-confinement",
+ "atomos-document-scanner-model",
  "atomos-error",
+ "atomos-files-model",
  "atomos-jpeg",
  "atomos-metadata",
  "atomos-output",

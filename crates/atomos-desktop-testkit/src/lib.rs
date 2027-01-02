@@ -27,6 +27,8 @@
 //! shell, started as its unit starts it, is served by a test [`world`]: a
 //! compositor of the server library alone, listening under a name in the
 //! test's directory.
+//! A picture an app decodes is decoded by the [`decode_helper`]'s
+//! stand-in, which speaks the decode helper's protocol on its channel.
 //!
 //! An app is held to the rulebook's interaction patterns (§23) by checks
 //! that each say what breaks a rule, one sentence each, so that a test
@@ -65,6 +67,7 @@ pub mod colour;
 pub mod command_line;
 pub mod compiled;
 pub mod conformance;
+pub mod decode_helper;
 pub mod display;
 pub mod emitted;
 pub mod harness;

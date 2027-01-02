@@ -339,11 +339,16 @@ pub struct Reaped {
     pub status: i32,
     /// What it spent of the processor.
     pub processor: ProcessorTime,
+    /// The most memory it, or a descendant it waited for, held resident at
+    /// once, in bytes (`ru_maxrss`, which the kernel counts in KiB): the
+    /// larger of its own and its reaped descendants' (getrusage(2)).
+    pub peak: u64,
 }
 
 /// `wait4(2)`: the child `pid` waited for to its end and reaped -- at once
-/// where it has ended already -- how it ended, and what it and every
-/// descendant it waited for spent of the processor.
+/// where it has ended already -- how it ended, what it and every
+/// descendant it waited for spent of the processor, and the most memory
+/// one of them held at once.
 ///
 /// # Errors
 ///
@@ -362,6 +367,9 @@ pub fn wait4(pid: Pid) -> Result<Reaped, Errno> {
             user: duration(usage.ru_utime),
             system: duration(usage.ru_stime),
         },
+        peak: u64::try_from(usage.ru_maxrss)
+            .unwrap_or(0)
+            .saturating_mul(1024),
     })
 }
 
@@ -697,6 +705,26 @@ mod tests {
             Err(Errno::CHILD)
         );
         assert_eq!(super::ProcessorTime::default().total(), Duration::ZERO);
+    }
+
+    /// Verifies: a reaped child's peak is the most memory it, or a
+    /// descendant it waited for, held resident at once, in bytes -- what
+    /// the decode helper's peak under a thumbnail's bound is read by
+    /// (attack-r30-1). Technique: partition -- a program that fills 64 MiB,
+    /// a shell whose child fills them, a shell that holds little.
+    /// Oracle: getrusage(2)'s `ru_maxrss` (the larger of a process's own
+    /// and its reaped descendants', in KiB) and dd's one buffer of `bs`
+    /// bytes, which a read of `/dev/zero` fills page by page.
+    #[test]
+    fn a_reaped_child_s_peak_is_the_most_it_or_a_waited_descendant_held() {
+        const HOLDS: u64 = 64 << 20;
+        const FILLS: &str = "dd if=/dev/zero of=/dev/null bs=64M count=1 2>/dev/null";
+        let filling = reaped(FILLS);
+        assert!(filling.peak >= HOLDS, "{filling:?}");
+        let delegated = reaped(&format!("/bin/sh -c '{FILLS}'; exit 0"));
+        assert!(delegated.peak >= HOLDS, "{delegated:?}");
+        let little = reaped("exit 0");
+        assert!(little.peak > 0 && little.peak < HOLDS, "{little:?}");
     }
 
     /// A number no signal has is answered `EINVAL`, by the kernel where it

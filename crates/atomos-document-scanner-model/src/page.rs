@@ -5,8 +5,10 @@
 //!
 //! The scanned bytes are kept as they came -- a PNG or JPEG is a tenth of
 //! its pixels or less -- and decoded where the page is shown or saved, so
-//! that a document of many pages does not hold them all decoded. Its size
-//! is read from its header when it is taken in.
+//! that a document of many pages does not hold them all decoded. A page is
+//! decoded once when it is taken in ([`Scan::taken`]), by the decode
+//! helper in the program: its size and samples are the frame's, and the
+//! pixels of that decode are the caller's to show.
 //!
 //! The crop is a rectangle of the page as it is shown, turned: it turns
 //! with the page, as upstream's does. A crop is a paper size of the one
@@ -20,7 +22,7 @@ use std::sync::Arc;
 
 use atomos_quantity_notation::paper::Paper;
 
-use crate::pixels::{self, Header, Pixels, Rectangle, Rotation, Undecodable};
+use crate::pixels::{Colours, Decoder, Header, Pixels, Rectangle, Rotation, Undecodable};
 
 /// A page as the scanner handed it over.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,25 +30,35 @@ pub struct Scan {
     media: String,
     bytes: Arc<[u8]>,
     header: Header,
+    colours: Colours,
     resolution: u32,
 }
 
 impl Scan {
     /// The page of `bytes` in the media type `media`, scanned at
-    /// `resolution` dots per inch, its header read.
+    /// `resolution` dots per inch, decoded once by `decoder`: the scan,
+    /// its size and samples its frame's and its colours as that decode
+    /// found them, and the pixels of that decode.
     ///
     /// # Errors
     ///
-    /// [`Undecodable`] where its format is not one the app decodes, or its
-    /// header is broken or declares too many pixels.
-    pub fn new(media: &str, bytes: Vec<u8>, resolution: u32) -> Result<Self, Undecodable> {
-        let header = pixels::header(media, &bytes)?;
-        Ok(Self {
+    /// [`Undecodable`] where its format is not one the app decodes, or the
+    /// decoder refuses it.
+    pub fn taken(
+        decoder: &dyn Decoder,
+        media: &str,
+        bytes: Vec<u8>,
+        resolution: u32,
+    ) -> Result<(Self, Pixels), Undecodable> {
+        let page = decoder.decoded(media, &bytes)?;
+        let scan = Self {
             media: media.to_owned(),
             bytes: bytes.into(),
-            header,
+            header: page.pixels.header(),
+            colours: page.colours,
             resolution: resolution.max(1),
-        })
+        };
+        Ok((scan, page.pixels))
     }
 
     /// Its media type.
@@ -67,19 +79,28 @@ impl Scan {
         self.header
     }
 
+    /// Whether its colours are as the scanner stored them, or were
+    /// converted into sRGB as it was decoded.
+    #[must_use]
+    pub fn colours(&self) -> Colours {
+        self.colours
+    }
+
     /// Its resolution in dots per inch.
     #[must_use]
     pub fn resolution(&self) -> u32 {
         self.resolution
     }
 
-    /// Its pixels.
+    /// Its pixels, decoded again by `decoder`.
     ///
     /// # Errors
     ///
-    /// [`Undecodable`] where its decoder refuses it.
-    pub fn decoded(&self) -> Result<Pixels, Undecodable> {
-        pixels::decode(&self.media, &self.bytes)
+    /// [`Undecodable`] where the decoder refuses it.
+    pub fn decoded(&self, decoder: &dyn Decoder) -> Result<Pixels, Undecodable> {
+        decoder
+            .decoded(&self.media, &self.bytes)
+            .map(|decoded| decoded.pixels)
     }
 }
 
@@ -306,13 +327,13 @@ impl Page {
         });
     }
 
-    /// The page as it is saved: decoded, turned and cropped.
+    /// The page as it is saved: decoded by `decoder`, turned and cropped.
     ///
     /// # Errors
     ///
-    /// [`Undecodable`] where its decoder refuses it.
-    pub fn composed(&self) -> Result<Pixels, Undecodable> {
-        let turned = self.scan.decoded()?.rotated(self.rotation);
+    /// [`Undecodable`] where the decoder refuses it.
+    pub fn composed(&self, decoder: &dyn Decoder) -> Result<Pixels, Undecodable> {
+        let turned = self.scan.decoded(decoder)?.rotated(self.rotation);
         Ok(match self.crop {
             Some(crop) => turned.cropped(crop.rectangle).unwrap_or(turned),
             None => turned,

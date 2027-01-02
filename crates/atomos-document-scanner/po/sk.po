@@ -298,6 +298,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Strana je príliš veľká na uchovanie. Naskenujte ju znova s nižším rozlíšením, ktoré zvolíte v nastaveniach."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Strana je príliš veľká na uchovanie. Naskenujte ju znova s rozlíšením %i dpi alebo nižším, ktoré zvolíte v nastaveniach."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Súbor sa nepodarilo zapísať. Zvoľte iný priečinok alebo uvoľnite miesto a uložte ho znova."
 
@@ -308,6 +313,22 @@ msgstr "Stranu sa nepodarilo zakódovať do zvoleného formátu. Zvoľte iný fo
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Pred uložením dokumentu naskenujte stranu."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Predchádzajúce strany sa zatiaľ nezobrazujú"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Strany naskenované minule zatiaľ nebolo možné zobraziť. Zostávajú uchované a zobrazia sa, len čo ich bude možné načítať; dovtedy uložte dokument, aby sa uchovali strany naskenované teraz."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Predchádzajúce strany nebolo možné načítať"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Strany naskenované minule už nie sú uchované. Namiesto nich sú uchované strany naskenované odvtedy."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

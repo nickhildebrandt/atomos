@@ -7,7 +7,8 @@
 //! said by nothing; closing the last window asked about what writes and
 //! not about a search; files opened in their apps by D-Bus activation, an
 //! app of the test's own on its private bus asked to `Open` them; and the
-//! thumbnails the thumbnailer makes, a few at a time; and the pictures of
+//! thumbnails the decode helper's stand-in makes, a few at a time, a picture it
+//! refuses left with its icon and Files going on; and the pictures of
 //! what a person meets on the way: a file without an app, the rename
 //! dialog, the question before a copy is undone, and work running.
 
@@ -28,11 +29,9 @@ use atomos_files::item::Item;
 use atomos_files::messages;
 use atomos_files::name_dialog::NameDialog;
 use atomos_files::settings::keys as setting;
-use atomos_files::thumbnails;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 use atomos_files_model::starred::Starred;
-use atomos_files_model::thumbnail;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
@@ -1356,8 +1355,8 @@ fn shown_items(window: &Window) -> Vec<Item> {
         .collect()
 }
 
-/// How many thumbnailers run: the children of this process, every
-/// thumbnailer started by one of its threads.
+/// How many decode helpers run: the children of this process, every
+/// helper started by one of its threads.
 fn helpers_running() -> usize {
     std::fs::read_dir("/proc/self/task")
         .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -1367,9 +1366,10 @@ fn helpers_running() -> usize {
         .sum()
 }
 
-/// Thumbnails of many pictures, two made at a time; a picture that does
-/// not decode keeps its icon; a thumbnail made is not asked again; items
-/// left before their turn are skipped.
+/// Thumbnails of many pictures, two made at a time; a picture the decode
+/// helper refuses -- one that does not decode, one wider than it decodes
+/// -- keeps its icon and Files goes on; a thumbnail made is not asked
+/// again; items left before their turn are skipped.
 fn thumbnails() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
@@ -1380,6 +1380,9 @@ fn thumbnails() {
         b"\x89PNG\r\n\x1a\nnot a picture",
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // A side past the 65,535 pixels the helper decodes, in a picture of
+    // 700,000 pixels: refused for its side.
+    image(&pictures.join("a-wide.png"), 70_000, 10);
     for index in 0..6 {
         image(&pictures.join(format!("b-{index}.png")), 40 + index, 30);
     }
@@ -1401,19 +1404,14 @@ fn thumbnails() {
         .iter()
         .find(|item| item.name() == "a-broken.png")
         .unwrap_or_else(|| panic!("no broken picture"));
-    // Its thumbnailer has ended, refusing it: it keeps its icon.
-    until("no thumbnailer runs", || helpers_running() == 0);
+    let wide = shown
+        .iter()
+        .find(|item| item.name() == "a-wide.png")
+        .unwrap_or_else(|| panic!("no wide picture"));
+    // Their helpers have ended, refusing them: they keep their icons.
+    until("no decode helper runs", || helpers_running() == 0);
     assert!(broken.thumbnail().is_none());
-    assert!(
-        thumbnail::make(
-            &super::thumbnailer_path(),
-            &pictures.join("a-broken.png"),
-            thumbnail::size_for_scale(1),
-            thumbnails::WITHIN,
-            &thumbnail::Stop::default(),
-        )
-        .is_err()
-    );
+    assert!(wide.thumbnail().is_none());
     // Sorted again: the items come back with their thumbnails, not asked
     // again.
     act(&window, "win.sort", Some(&("name", true).to_variant()));
@@ -1421,6 +1419,7 @@ fn thumbnails() {
         names(&window).last().map(String::as_str),
         Some("a-broken.png")
     );
+    assert!(names(&window).iter().any(|name| name == "a-wide.png"));
     assert!(all_thumbnailed(&window, "b-"));
     // Many pictures, left at once: those waiting are skipped.
     let more = folder.join("more");
@@ -1430,7 +1429,7 @@ fn thumbnails() {
     }
     went(&window, Location::Folder(more));
     went(&window, Location::Folder(folder.clone()));
-    until("no thumbnailer runs", || helpers_running() == 0);
+    until("no decode helper runs", || helpers_running() == 0);
     assert_eq!(
         browser_of(&window).place(),
         Location::Folder(folder.clone())
@@ -1452,7 +1451,7 @@ fn no_thumbnails() {
             let _ = settings.set_value(key, &value);
         });
         listing(&window, "picture.png", true);
-        // An item is asked for as it is listed, and a thumbnailer started
+        // An item is asked for as it is listed, and a decode helper started
         // then: none was.
         drained();
         assert_eq!(helpers_running(), 0, "{key}");
