@@ -1668,7 +1668,16 @@ mod tests {
         ] {
             assert_eq!(flat(path).as_deref(), lay, "{path}");
         }
-        // A crate's manifest is the one directly in its directory.
+    }
+
+    /// Verifies: roadmap M3.82 (a crate found by its manifest, however deep
+    /// its place). Technique: partition (a flat crate's manifest, a placed
+    /// one's, a nested one's; the workspace's, a place's, a fixture's, one
+    /// below a crate's sources, the fuzz project's). Oracle: specification
+    /// (repo-structure §3.2).
+    /// A crate's manifest is the one directly in its directory.
+    #[test]
+    fn a_crate_s_manifest_is_the_one_directly_in_its_directory() {
         for manifest in [
             "crates/a/Cargo.toml",
             "crates/foundation/atomos-x/Cargo.toml",

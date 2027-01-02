@@ -2577,13 +2577,15 @@ mod tests {
                 let places = Places::of(compared.places);
                 let tree = crate::repository::commit(&root, revision, &places.asked())
                     .expect("Git read the history")
-                    .map(|tree| places.laid(tree))
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "{}: {revision} is no commit of the repository's history",
-                            rule.id
-                        )
-                    });
+                    .map_or_else(
+                        || {
+                            panic!(
+                                "{}: {revision} is no commit of the repository's history",
+                                rule.id
+                            )
+                        },
+                        |tree| places.laid(tree),
+                    );
                 (compared.present)(&tree)
             };
             assert_eq!(
