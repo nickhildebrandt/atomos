@@ -41,7 +41,7 @@ What is built and what still waits is said at the end, plainly.
   0270), counts every failed attempt against its account's run, and
   asks systemd to start the session of the person it authenticated. It
   starts no process of its own as anybody. Its unit starts it as
-  `atomos-login serve --socket=PATH --attempts=PATH`, and PAM runs
+  `atomos-login serve --socket=PATH --attempts=FILE`, and PAM runs
   `atomos-login verify --socket=PATH` (below); it answers `--help` and
   `--version` as every program does.
 - **The greeter**, the login screen: GNOME's login screen in look and

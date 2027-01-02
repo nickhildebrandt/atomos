@@ -875,8 +875,8 @@ pub struct JournalVerifyArguments {
     pub config: Option<PathBuf>,
 }
 
-/// A shell that can complete atomos's commands: every one `clap_complete`
-/// writes for. Nushell's generator was a crate of its own, dropped (Q-205).
+/// A shell that can complete atomos's commands: decision 0023's three, as
+/// amended 2026-12-29 (D-20261229-2137-3), each run in its shell by a test.
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 pub enum ShellName {
     /// GNU Bash.
@@ -885,10 +885,6 @@ pub enum ShellName {
     Zsh,
     /// The friendly interactive shell.
     Fish,
-    /// Elvish.
-    Elvish,
-    /// PowerShell.
-    Powershell,
 }
 
 /// The acts the admission register takes of a project's machines (decision

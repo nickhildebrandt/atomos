@@ -306,10 +306,7 @@ fn the_task_refuses_what_is_no_suite_and_a_tree_with_a_test_in_none() {
     let planted = Planted::new();
     for (arguments, said) in [
         (&[][..], "cargo xtask: missing suite operand"),
-        (
-            &["ordinary"][..],
-            "cargo xtask: invalid argument 'ordinary' for 'SUITE'",
-        ),
+        (&["ordinary"][..], "cargo xtask: invalid suite 'ordinary'"),
     ] {
         let refused = planted.suites(arguments);
         assert_eq!(refused.code, Some(3), "{}", refused.all());

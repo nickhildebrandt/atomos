@@ -91,6 +91,10 @@ const TOP_LEVEL: &[Verb] = &[
         changes: false,
     },
     Verb {
+        word: "diff",
+        changes: false,
+    },
+    Verb {
         word: "completion",
         changes: false,
     },
@@ -115,6 +119,11 @@ const ATOMOS: Standard = Standard {
         "backup",
         "coverage",
         "module",
+        "device",
+        "doc",
+        "protection",
+        "ledger",
+        "ssh",
     ],
     verbs: &[VERBS],
     objects: &[
@@ -130,6 +139,7 @@ const ATOMOS: Standard = Standard {
         "DEVICE",
         "MANIFEST",
         "SHELL",
+        "KEY",
     ],
     pairs: &[["FROM", "TO"]],
     words: &[WORDS],
@@ -165,7 +175,7 @@ pub(super) mod fixtures {
     /// `-y/--yes[=NAME]`, as the table has it: its name only after `=`.
     static YES: Flag = Flag::long("yes", "Nobody is there")
         .short(b'y')
-        .may_take(Argument::new("NAME", Kind::Text))
+        .may_take(Argument::of(Kind::Name("device")))
         .global()
         .whole();
 
@@ -179,14 +189,14 @@ pub(super) mod fixtures {
     /// The project, as every command that reads one takes it.
     static PROJECT: Flag = Flag::long("project", "The project")
         .short(b'p')
-        .takes(Argument::new("PATH", Kind::Path));
+        .takes(Argument::of(Kind::Path));
 
     /// A secret's file, which keeps CLI-030.
-    static RECOVERY_KEY_FILE: Flag = Flag::long("recovery-key-file", "The recovery key's file")
-        .takes(Argument::new("FILE", Kind::Path));
+    static RECOVERY_KEY_FILE: Flag =
+        Flag::long("recovery-key-file", "The recovery key's file").takes(Argument::of(Kind::File));
 
     /// A flag of a command for nobody, without help: no departure there.
-    static IMAGE: Flag = Flag::long("image", "").takes(Argument::new("IMAGE", Kind::Path));
+    static IMAGE: Flag = Flag::long("image", "").takes(Argument::of(Kind::File));
 
     /// The global flags, as the table has them.
     static TOP_FLAGS: [&Flag; 3] = [&VERBOSE, &YES, &JSON];
@@ -320,10 +330,10 @@ pub(super) mod fixtures {
 
     /// A long name in capitals.
     static CACHE_CAPITAL: Flag =
-        Flag::long("Cache", "The cache").takes(Argument::new("DIRECTORY", Kind::Path));
+        Flag::long("Cache", "The cache").takes(Argument::of(Kind::Directory));
     /// A long name of a word the vocabulary lacks.
     static ABBREVIATED_DIRECTORY: Flag =
-        Flag::long("cfg-dir", "Its directory").takes(Argument::new("DIRECTORY", Kind::Path));
+        Flag::long("cfg-dir", "Its directory").takes(Argument::of(Kind::Directory));
     /// A long name with an empty word.
     static DRY_TWICE: Flag = Flag::long("dry--run", "Twice");
     /// `build` with three misnamed flags.
@@ -437,17 +447,9 @@ pub(super) mod fixtures {
         )],
         ..Command::named("validate", "Validate the project")
     };
-    /// The project as another flag's argument.
-    static CONFIG: Flag =
-        Flag::long("config", "The project").takes(Argument::new("CONFIG", Kind::Path));
-    /// `publish --config CONFIG`.
-    static PUBLISH_CONFIG: Command = Command {
-        flags: &[&DRY_RUN, &CONFIG],
-        ..Command::named("publish", "Publish it")
-    };
     /// An operand named for no object, three, two that are no ordered
     /// pair, an optional and a repeated one before another, the project as
-    /// an operand and as another flag's argument.
+    /// an operand.
     pub(in super::super) static OPERANDS_OFF_THEIR_OBJECT: Program = atomos!(
         &TOP_FLAGS,
         [
@@ -460,16 +462,15 @@ pub(super) mod fixtures {
             &INSTALL_OPTIONAL_FIRST,
             &INIT_REPEATED_FIRST,
             &VALIDATE_CONFIG,
-            &PUBLISH_CONFIG,
         ]
     );
 
     /// A secret as a flag's argument.
     static PASSPHRASE: Flag =
-        Flag::long("passphrase", "A passphrase").takes(Argument::new("TEXT", Kind::Text));
+        Flag::long("passphrase", "A passphrase").takes(Argument::of(Kind::Text));
     /// A secret's file.
     static TOKEN_FILE: Flag =
-        Flag::long("token-file", "A token's file").takes(Argument::new("FILE", Kind::Path));
+        Flag::long("token-file", "A token's file").takes(Argument::of(Kind::File));
     /// A switch named for a secret.
     static SECRET: Flag = Flag::long("secret", "Ask for the secret");
     /// `build` with the three.
@@ -483,22 +484,20 @@ pub(super) mod fixtures {
         atomos!(&TOP_FLAGS, [&BUILD_SECRETS, &VAULT, &SANDBOX]);
 
     /// `--keys`, once.
-    static KEYS: Flag =
-        Flag::long("keys", "The keys").takes(Argument::new("DIRECTORY", Kind::Path));
+    static KEYS: Flag = Flag::long("keys", "The keys").takes(Argument::of(Kind::Directory));
     /// `--keys` again, another flag of the same name.
-    static KEYS_AGAIN: Flag =
-        Flag::long("keys", "Other keys").takes(Argument::new("DIRECTORY", Kind::Path));
+    static KEYS_AGAIN: Flag = Flag::long("keys", "Other keys").takes(Argument::of(Kind::Directory));
     /// `--machine` without its letter.
     static MACHINE_LETTERLESS: Flag =
-        Flag::long("machine", "A machine").takes(Argument::new("NAME", Kind::Text));
+        Flag::long("machine", "A machine").takes(Argument::of(Kind::Name("machine")));
     /// `--output` whose argument is named otherwise than the table's.
     static OUTPUT_FILE: Flag = Flag::long("output", "Where it goes")
         .short(b'o')
-        .takes(Argument::new("FILE", Kind::Path));
+        .takes(Argument::of(Kind::File));
     /// A letter for a flag of no row.
     static CACHE_LETTER: Flag = Flag::long("cache", "The cache")
         .short(b'c')
-        .takes(Argument::new("DIRECTORY", Kind::Path));
+        .takes(Argument::of(Kind::Directory));
     /// A letter alone.
     static FAST: Flag = Flag::letter(b'f', "Fast");
     /// `build` with the four.
@@ -533,7 +532,7 @@ pub(super) mod fixtures {
     /// `--output` of another scope than its row's.
     static OUTPUT_GLOBAL: Flag = Flag::long("output", "Where it goes")
         .short(b'o')
-        .takes(Argument::new("PATH", Kind::Path))
+        .takes(Argument::of(Kind::Path))
         .global();
     /// `build` with it.
     static BUILD_OUTPUT_GLOBAL: Command = Command {
@@ -559,7 +558,7 @@ pub(super) mod fixtures {
 
     /// A global flag the table does not have.
     static CACHE_GLOBAL: Flag = Flag::long("cache", "The cache")
-        .takes(Argument::new("DIRECTORY", Kind::Path))
+        .takes(Argument::of(Kind::Directory))
         .global();
     /// `--json` missing at the top, and a global flag the table does not
     /// have.
@@ -569,7 +568,7 @@ pub(super) mod fixtures {
     /// `--yes` whose name is the next word, `--yes sdc`.
     static YES_BARE: Flag = Flag::long("yes", "Nobody is there")
         .short(b'y')
-        .takes(Argument::new("NAME", Kind::Text))
+        .takes(Argument::of(Kind::Name("device")))
         .global()
         .whole();
     /// `--yes` whose name is a bare value.
@@ -1115,6 +1114,39 @@ fn the_book_s_shared_tables_are_the_ones_the_checks_hold_to() {
         })
         .collect();
     assert_eq!(flags, held, "the common flags");
+}
+
+/// Verifies: CLI-002, CLI-003, CLI-020. Technique: model equality (the
+/// top-level verbs, the nouns, the objects). Oracle: specification (the
+/// book's tables of `atomos`, which the standard the checks are proved
+/// under is, so that it cannot hold other lists than the book's).
+#[test]
+fn the_standard_the_checks_are_proved_under_is_atomos_s_as_the_book_has_it() {
+    let book = book();
+    let first = |header: &str| -> Vec<String> {
+        table(&book, header)
+            .unwrap_or_else(|| panic!("the book has a table `{header}`"))
+            .into_iter()
+            .map(|row| row[0].clone())
+            .collect()
+    };
+    let top: Vec<(String, bool)> = table(&book, "| Top-level verb |")
+        .expect("the book has a table `| Top-level verb |`")
+        .iter()
+        .map(|row| (row[0].clone(), yes(&row[1])))
+        .collect();
+    let held: Vec<(String, bool)> = ATOMOS
+        .top_level
+        .iter()
+        .map(|verb| (verb.word.to_owned(), verb.changes))
+        .collect();
+    assert_eq!(top, held, "the top-level verbs");
+    assert_eq!(first("| Noun |"), ATOMOS.nouns, "the nouns");
+    let objects: Vec<String> = first("| Object |")
+        .iter()
+        .map(|object| object.trim_matches(['<', '>']).to_owned())
+        .collect();
+    assert_eq!(objects, ATOMOS.objects, "the objects");
 }
 
 /// Verifies: STD-UNI-09. Technique: partition (both ways). Oracle:

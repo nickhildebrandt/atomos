@@ -72,7 +72,7 @@ static ROOT: Command = Command {
              connection alone is sent a byte",
         ),
         Operand::new(
-            Argument::new("CONNECTIONS", Kind::Number).read_as::<usize>(),
+            Argument::new("CONNECTIONS", Kind::Count).read_as::<usize>(),
             Arity::One,
             "how many connections it hands Unbound at once, as many as Unbound takes there, \
              shared among the networks",
@@ -94,6 +94,8 @@ static ROOT: Command = Command {
 pub struct Unbound(pub SocketAddr);
 
 impl FromArgument for Unbound {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         String::from_argument(word)?
             .parse()
@@ -109,6 +111,8 @@ impl FromArgument for Unbound {
 pub struct Network(pub Prefix);
 
 impl FromArgument for Network {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         String::from_argument(word)?
             .parse::<Prefix>()
@@ -269,35 +273,36 @@ mod tests {
             (&[unbound, "256", network], "missing network operand"),
             (
                 &["no address", "unbound", "256", network],
-                "invalid argument 'no address' for 'UNBOUND': not an address and its port, \
+                "invalid unbound 'no address': not an address and its port, \
                  ADDRESS:PORT",
             ),
             (
                 &["127.0.0.1", "unbound", "256", network],
-                "invalid argument '127.0.0.1' for 'UNBOUND': not an address and its port, \
+                "invalid unbound '127.0.0.1': not an address and its port, \
                  ADDRESS:PORT",
             ),
             (
                 &[unbound, "unbound", "no number", network],
-                "invalid argument 'no number' for 'CONNECTIONS': not a decimal number",
+                "invalid connections 'no number': write a whole number",
             ),
             (
                 &[unbound, "unbound", "+256", network],
-                "invalid argument '+256' for 'CONNECTIONS': not a decimal number",
+                "invalid connections '+256': write a whole number",
             ),
             (
                 &[unbound, "unbound", "99999999999999999999999", network],
-                "invalid argument '99999999999999999999999' for 'CONNECTIONS': out of range",
+                "invalid connections '99999999999999999999999': write a whole number from 0 \
+                 to 18446744073709551615",
             ),
             (
                 &[unbound, "unbound", "256", "no network"],
-                "invalid argument 'no network' for 'NETWORK': \"no network\" is no address \
+                "invalid network 'no network': \"no network\" is no address \
                  with its prefix length: write `192.0.2.1/24` or `2001:db8::1/64`, the length \
                  at most 32 for IPv4 and 128 for IPv6",
             ),
             (
                 &[unbound, "unbound", "256", network, "192.168.11.0/33"],
-                "invalid argument '192.168.11.0/33' for 'NETWORK': \"192.168.11.0/33\" is no \
+                "invalid network '192.168.11.0/33': \"192.168.11.0/33\" is no \
                  address with its prefix length: write `192.0.2.1/24` or `2001:db8::1/64`, \
                  the length at most 32 for IPv4 and 128 for IPv6",
             ),

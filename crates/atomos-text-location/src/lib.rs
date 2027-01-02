@@ -6,7 +6,8 @@
 //! "A refusal names its place", rule C-REFUSALS-1) -- and the kind of what a
 //! reader found where a type took something else, [`ValueKind`], which a
 //! refusal names in place of the value, which may be a secret (rule
-//! C-SECRET-1).
+//! C-SECRET-1) -- and what a name that is none was probably meant to be,
+//! [`near`], the one suggestion every refusal of atomos makes.
 //!
 //! ```
 //! use atomos_text_location::{Lines, Location};
@@ -37,10 +38,24 @@
 //! serde's data model without its derive and without std -- whose
 //! `Unexpected` it reads, and on nothing of this project (decision 0248, as
 //! amended 2026-12-28).
+//!
+//! [`near`] is here for the same reason again: a refusal of the
+//! configuration's readers and of the command line's reader, atomos-arguments,
+//! says what was probably meant by one function with one threshold
+//! (D-20261223-0309, one way; archreview-r117), and none of those readers
+//! depends on another.
+//!
+//! [`duration`] is here for that reason too: the configuration's values
+//! and the command line's arguments read a duration by one grammar
+//! (D-20261223-0309; the coordinator's ruling on climovefields' review,
+//! decision 2 (b)), and atomos-arguments, a leaf offered under MIT as well,
+//! links no reader of the configuration's.
 
 #![forbid(unsafe_code)]
 
+pub mod duration;
 mod kind;
+pub mod near;
 
 use std::cell::Cell;
 use std::fmt;

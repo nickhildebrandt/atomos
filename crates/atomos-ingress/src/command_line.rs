@@ -63,9 +63,10 @@ pub const CARD_ATTACHMENTS: usize = 1;
 pub const CARDED_PLACE: usize = 1;
 
 /// The help of an attachment's syntax, which every command that takes one
-/// says.
-const SYNTAX: &str = "a network the program protects, as its unit writes it: \
-                      NUMBER:INTERFACE[/VLAN][+SOCKET]...=PROTECTION,...[@SUBNET]";
+/// says: in two pieces a help's line holds beside its column, one word as
+/// written.
+const SYNTAX: &str = "a network the program protects, as its unit writes it, one word: \
+                      NUMBER:INTERFACE[/VLAN][+SOCKET]... followed by =PROTECTION,...[@SUBNET]";
 
 /// The word that tells a network's run that its bond's cards have units of
 /// their own ([`CARDED`]): what they judge is theirs to keep.
@@ -235,6 +236,8 @@ static ROOT: Command = Command {
 pub struct Written(pub Attachment);
 
 impl FromArgument for Written {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let text = word
             .to_str()
@@ -251,6 +254,8 @@ impl FromArgument for Written {
 struct LimitingDhcp;
 
 impl FromArgument for LimitingDhcp {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let Written(attachment) = Written::from_argument(word)?;
         if attachment.protections.contains(&Protection::Dhcp) {
@@ -367,13 +372,13 @@ mod tests {
             ),
             (
                 &["attach", "lan=early"][..],
-                "invalid argument 'lan=early' for 'ATTACHMENT': `lan=early` is no attachment: \
+                "invalid attachment 'lan=early': `lan=early` is no attachment: \
                  it is written <number>:<interface>=<protection>,..."
                     .to_owned(),
             ),
             (
                 &["clients", "2:uplink=early"][..],
-                "invalid argument '2:uplink=early' for 'ATTACHMENT': it limits no DHCP, and so \
+                "invalid attachment '2:uplink=early': it limits no DHCP, and so \
                  knows no clients"
                     .to_owned(),
             ),
@@ -392,11 +397,11 @@ mod tests {
         for (words, refusal) in [
             (
                 vec!["attach", bonded, "nonsense"],
-                "invalid argument 'nonsense' for 'CARDED'",
+                "invalid carded 'nonsense'",
             ),
             (
                 vec!["detach", bonded, "52:54:00:00:00:02"],
-                "invalid argument '52:54:00:00:00:02' for 'CARDED'",
+                "invalid carded '52:54:00:00:00:02'",
             ),
             (
                 vec!["detach", bonded, "carded", "nonsense"],
@@ -404,11 +409,11 @@ mod tests {
             ),
             (
                 vec!["attach", "bond=early", "carded"],
-                "invalid argument 'bond=early' for 'ATTACHMENT'",
+                "invalid attachment 'bond=early'",
             ),
             (
                 vec!["attach-card", "bond-2", "bond=early"],
-                "invalid argument 'bond=early' for 'ATTACHMENT'",
+                "invalid attachment 'bond=early'",
             ),
         ] {
             let refused = started(&COMMAND_LINE, &words)

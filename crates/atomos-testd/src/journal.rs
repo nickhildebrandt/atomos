@@ -26,7 +26,7 @@
 //!
 //! - `journal-cursor`: where the journal ends now, for a read after what a
 //!   script then does (`--after-cursor=`).
-//! - `journal-says [--within=SECONDS] (--contains=TEXT... | --line=TEXT) --
+//! - `journal-says [--within=DURATION] (--contains=TEXT... | --line=TEXT) --
 //!   ARGUMENT...`: whether `journalctl ARGUMENT...` prints a line that holds
 //!   every `TEXT` -- or is `TEXT` -- read again until it does, `SECONDS` at
 //!   most, and saying what it read where it never did.
@@ -440,7 +440,7 @@ impl SaysAsked {
         Ok(Self {
             within: invocation
                 .value::<Within>(&WITHIN)?
-                .map_or(Duration::ZERO, |Within(within)| within),
+                .map_or(Duration::ZERO, |within| within.0),
             line,
             arguments: invocation.operand(0)?,
         })

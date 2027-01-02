@@ -161,7 +161,7 @@ impl serde::de::Error for Error {
     fn unknown_variant(variant: &str, expected: &'static [&'static str]) -> Self {
         Self::unplaced(Kind::UnknownVariant {
             expected,
-            nearest: crate::near::nearest(variant, expected.iter().copied()),
+            nearest: atomos_text_location::near::nearest(variant, expected.iter().copied()),
         })
     }
 
@@ -379,8 +379,9 @@ pub enum Kind {
     UnknownVariant {
         /// The choice's words.
         expected: &'static [&'static str],
-        /// Those of them nearest the word written ([`crate::near`]): what
-        /// it was probably meant to be, which names nothing of the word.
+        /// Those of them nearest the word written
+        /// ([`atomos_text_location::near`]): what it was probably meant to
+        /// be, which names nothing of the word.
         nearest: Vec<&'static str>,
     },
     /// A field the table needs, not written.
@@ -402,9 +403,10 @@ impl Kind {
     #[must_use]
     pub fn help(&self) -> Option<String> {
         match self {
-            Self::UnknownVariant { nearest, .. } if !nearest.is_empty() => {
-                Some(format!("did you mean {}?", crate::near::either(nearest)))
-            }
+            Self::UnknownVariant { nearest, .. } if !nearest.is_empty() => Some(format!(
+                "did you mean {}?",
+                atomos_text_location::near::either(nearest)
+            )),
             Self::Mismatch {
                 expected: Expected::Boolean,
                 found: Found::Shaped(_),

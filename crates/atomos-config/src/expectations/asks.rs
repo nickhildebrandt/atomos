@@ -435,7 +435,7 @@ mod tests {
     /// Verifies: REQ-ARG-17. Technique: equivalence class -- a certificate
     /// trusted and held to its horizon, and one turned round, each asked of
     /// the daemon by its words alone, no shell. Oracle: specification (the
-    /// daemon's usage, `ask-certificate [--valid-for=SECONDS] [--untrusted]
+    /// daemon's usage, `ask-certificate [--valid-for=DURATION] [--untrusted]
     /// HOST PORT SECONDS ROOTS`; atomos-testd's own tests read the golden by
     /// its tree).
     #[test]

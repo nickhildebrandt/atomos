@@ -4,30 +4,34 @@ atomos  exits 0 1 2
     --json  global
 
 atomos install  exits 0 1 2
+    group Machines
+    confirmed by the name given to --yes (machine)
     [CONFIG] (path)
     MACHINE (machine)
-    -s, --settings=FILE (path)
+    -s, --settings=FILE (file)
     --format=FORMAT (text|json,javascript)
-    --cache-size=SIZE  variable ATOMOS_CACHE_SIZE  default 80GiB
-    --programs=DIRECTORY (path)  development
+    --cache-size=SIZE (size)  variable ATOMOS_CACHE_SIZE  default 80GiB
+    --programs=DIRECTORY (directory)  development
     --beside
-    --disk=DISK (path)
-    -c[LEVEL] (number)
+    --disk=PATH (path)
+    -c[NUMBER] (number)
     --beside conflicts with --disk
 
 atomos admin
+    group People and commands
 
 atomos admin add  exits 0 2
     NAME...
     --right=RIGHT (build|publish|approve)...
-    --mail=MAIL
-    --key=KEY (path)
+    --mail=TEXT
+    --key=FILE (file)
     one of --mail --key
     --right requires --mail
 
 atomos admin list  exits 0 2
 
 atomos run  posix-order  exits 0 1 2
+    group People and commands
     [WORD]...
 
 atomos __complete  hidden

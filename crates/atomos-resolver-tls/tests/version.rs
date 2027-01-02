@@ -56,7 +56,7 @@ fn a_call_without_its_four_operands_is_refused_with_the_usage_status() {
         (&[], "missing unbound operand"),
         (
             &["no address", "unbound", "256", "192.168.10.0/24"],
-            "invalid argument 'no address' for 'UNBOUND': not an address and its port, \
+            "invalid unbound 'no address': not an address and its port, \
              ADDRESS:PORT",
         ),
         (&["127.0.0.1:8853"], "missing account operand"),
@@ -70,7 +70,7 @@ fn a_call_without_its_four_operands_is_refused_with_the_usage_status() {
         ),
         (
             &["127.0.0.1:8853", "unbound", "no number", "192.168.10.0/24"],
-            "invalid argument 'no number' for 'CONNECTIONS': not a decimal number",
+            "invalid connections 'no number': write a whole number",
         ),
         (
             &["127.0.0.1:8853", "unbound", "256"],
@@ -78,7 +78,7 @@ fn a_call_without_its_four_operands_is_refused_with_the_usage_status() {
         ),
         (
             &["127.0.0.1:8853", "unbound", "256", "no network"],
-            "invalid argument 'no network' for 'NETWORK': \"no network\" is no address with \
+            "invalid network 'no network': \"no network\" is no address with \
              its prefix length: write `192.0.2.1/24` or `2001:db8::1/64`, the length at most \
              32 for IPv4 and 128 for IPv6",
         ),

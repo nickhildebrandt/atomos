@@ -38,11 +38,11 @@ pub static TARGET: Flag = Flag::long(
     "target",
     "build in the target directory DIRECTORY, where not cargo's own choice",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `--messages`: where cargo's JSON messages are added.
-pub static MESSAGES: Flag = Flag::long("messages", "add cargo's JSON messages to FILE")
-    .takes(Argument::new("FILE", Kind::Path));
+pub static MESSAGES: Flag =
+    Flag::long("messages", "add cargo's JSON messages to FILE").takes(Argument::of(Kind::File));
 
 /// Every flag the command takes, in the order its help says them: the
 /// driver's command of its tree names these, and [`read`] reads by them.

@@ -73,12 +73,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use atomos_arguments::{Flag, Invocation};
+use atomos_arguments::{Flag, FromArgument, Invocation, Seconds, Unreadable};
 use atomos_output::Output;
 use atomos_syscall_process::supervision::{self, Said};
 use atomos_task_grammar::hardware::{
     APP, ARCHIVE, App, CYCLES, Claim, Destination, HARNESS, HOST, KNOWN_HOSTS, MACHINE_RESTART,
-    MACHINE_SHOW, REASON, RESTORE, ROLLBACK_FLAG, Restorable, SAMPLES, SECONDS, TREND, Topic,
+    MACHINE_SHOW, MOST_SECONDS, REASON, RESTORE, ROLLBACK_FLAG, Restorable, SAMPLES, SECONDS,
+    TREND, Topic,
 };
 
 use self::record::{Measure, Record, Row, Unit, Verdict};
@@ -311,17 +312,6 @@ pub const IDLE_SETTLING: u32 = 10;
 /// How long a look for a rebooting machine may take to connect.
 const LOOK: Duration = Duration::from_secs(5);
 
-/// The most sleep cycles a run takes: the harness program's own bound, as
-/// its `data/bounds` says (a test holds both to it), refused here before
-/// anything is asked of a machine.
-pub const MOST_CYCLES: u32 = 10_000;
-
-/// The longest a claim measures, in seconds: the harness's `MOST_SECONDS`.
-pub const MOST_SECONDS: u32 = 86_400;
-
-/// The most inputs a run injects: the harness's `MOST_SAMPLES`.
-pub const MOST_SAMPLES: u32 = 100_000;
-
 /// The shortest sleep `suspend` takes, in seconds: the harness's
 /// `LEAST_SLEEP` -- an alarm that fires before the sleep is entered leaves
 /// the machine asleep with nothing to wake it.
@@ -329,7 +319,7 @@ pub const LEAST_SLEEP: u32 = 10;
 
 /// The longest `--within` a run or a reboot is given, in seconds: a week,
 /// past a day's measure and its cycles.
-const MOST_WITHIN: u32 = 604_800;
+const MOST_WITHIN: u64 = 604_800;
 
 /// The requirements the rollback traces to: the harness's own.
 const ROLLBACK_REQUIREMENTS: [&str; 5] = ["Q-320", "M9.19", "0102", "M22.33", "0263"];
@@ -480,15 +470,18 @@ pub enum Task {
 /// cannot.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A number above the most the harness takes.
-    #[error("{option} takes a whole number from 1 to {most}, not {value}")]
-    Number {
+    /// A value the tree took and a bound of the harness's refuses, said
+    /// as the reader says every refused argument, in the words of every
+    /// bounded refusal: `--within`'s week, where the one `--within` of
+    /// every command takes any duration.
+    #[error("invalid argument '{value}' for '{option}': {why}")]
+    Bound {
         /// The option.
         option: String,
-        /// The most it takes.
-        most: u32,
         /// What it was given.
         value: String,
+        /// What to write instead.
+        why: Unreadable,
     },
     /// A sleep shorter than its alarm can be trusted to wake.
     #[error(
@@ -517,32 +510,39 @@ pub enum Error {
     Misread(#[from] Misread),
 }
 
-/// The number `flag` was given, held to `most`.
+/// The word `flag` was given, which the tree took, read again as `T`,
+/// whose bound the harness holds it to as well.
 ///
 /// # Errors
 ///
-/// [`Error::Number`] above it; [`Error::Misread`], a fault of the tree.
-fn bounded(invocation: &Invocation, flag: &'static Flag, most: u32) -> Result<Option<u32>, Error> {
-    match task::optional::<NonZeroU32>(invocation, flag)? {
-        Some(number) if number.get() > most => Err(Error::Number {
+/// [`Error::Bound`] where `T` refuses it, in its words; [`Error::Misread`],
+/// a fault of the tree.
+fn held<T: FromArgument>(invocation: &Invocation, flag: &'static Flag) -> Result<Option<T>, Error> {
+    let Some(word) = task::optional::<std::ffi::OsString>(invocation, flag)? else {
+        return Ok(None);
+    };
+    T::from_argument(&word)
+        .map(Some)
+        .map_err(|why| Error::Bound {
             option: flag.spelled(),
-            most,
-            value: number.to_string(),
-        }),
-        given => Ok(given.map(NonZeroU32::get)),
-    }
+            value: word.to_string_lossy().into_owned(),
+            why,
+        })
 }
 
-/// The numbers of a claim or a topic, each held to the harness's bound.
+/// The numbers of a claim or a topic, each held to the harness's bound by
+/// the tree's reading of it.
 ///
 /// # Errors
 ///
-/// [`Error::Number`], [`Error::Misread`].
+/// [`Error::Misread`], a fault of the tree.
 fn numbers_of(invocation: &Invocation) -> Result<Numbers, Error> {
     Ok(Numbers {
-        cycles: bounded(invocation, &CYCLES, MOST_CYCLES)?,
-        seconds: bounded(invocation, &SECONDS, MOST_SECONDS)?,
-        samples: bounded(invocation, &SAMPLES, MOST_SAMPLES)?,
+        cycles: task::optional::<NonZeroU32>(invocation, &CYCLES)?.map(NonZeroU32::get),
+        seconds: task::optional::<Seconds<1, MOST_SECONDS>>(invocation, &SECONDS)?
+            // Held to a day, which 32 bits hold.
+            .and_then(|Seconds(seconds)| u32::try_from(seconds).ok()),
+        samples: task::optional::<NonZeroU32>(invocation, &SAMPLES)?.map(NonZeroU32::get),
         app: None,
     })
 }
@@ -565,8 +565,9 @@ fn slept(asked: &str, numbers: &Numbers) -> Result<(), Error> {
 ///
 /// # Errors
 ///
-/// [`Error`]: a number above the harness's bound, a sleep too short, a
-/// number the topic does not take, a blank reason, or a fault of the tree.
+/// [`Error`]: a number or a duration beyond the harness's bound, a sleep
+/// too short, a number the topic does not take, a blank reason, or a fault
+/// of the tree.
 pub fn task_of(invocation: &Invocation) -> Result<Task, Error> {
     let command = invocation.command();
     if std::ptr::eq(
@@ -586,8 +587,8 @@ pub fn task_of(invocation: &Invocation) -> Result<Task, Error> {
     ) {
         return Ok(Task::Headless(headless::Headless { remote, trend }));
     }
-    let within = bounded(invocation, &WITHIN, MOST_WITHIN)?
-        .map(|seconds| Duration::from_secs(seconds.into()));
+    let within = held::<Seconds<1, MOST_WITHIN>>(invocation, &WITHIN)?
+        .map(|Seconds(seconds)| Duration::from_secs(seconds));
     if std::ptr::eq(command, &raw const MACHINE_RESTART) {
         let reason: String = task::required(invocation, &REASON)?;
         if reason.trim().is_empty() {

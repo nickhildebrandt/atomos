@@ -726,7 +726,7 @@ impl Catalogue {
             .entries
             .chunk_by(|one, other| one.name() == other.name())
             .filter_map(|named| named.first().map(Entry::name));
-        atomos_yaml::near::nearest(name, names)
+        atomos_text_location::near::nearest(name, names)
             .into_iter()
             .map(str::to_owned)
             .collect()
@@ -753,7 +753,7 @@ impl std::fmt::Display for Unknown {
             several => write!(
                 formatter,
                 " ({} are packages)",
-                atomos_yaml::near::listed(several)
+                atomos_text_location::near::listed(several)
             ),
         }
     }

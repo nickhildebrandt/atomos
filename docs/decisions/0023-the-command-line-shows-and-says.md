@@ -1,15 +1,27 @@
 # 0023 — What the command line shows, and how much it says
 
 **Date:** 2026-10-06 · **Status:** superseded in part; progress and verbosity
-superseded by [0028](0028-one-way-of-speaking.md) (2026-10-10); the
-completion scripts stand, but for Nushell's, dropped with
-`clap_complete_nushell` (Q-205, 2026-10-19); its `tracing` replaced by
-atomos's own events on 2026-12-28 · **Paragraphs:** §4, §6 ·
-**Superseded in part by:** [0028](0028-one-way-of-speaking.md) ·
-**Amended by:** the owner's decision of 2026-12-27 (D-20261227-1953-2),
-roadmap M0.553 · **Amends:** [0112](0112-atomos-s-own-smithay-fork.md) and
-[0149](0149-the-event-loop-adopted-from-calloop.md) (2026-12-28: the
-refusal of tracing's `log` feature ends with tracing in the members)
+superseded by [0028](0028-one-way-of-speaking.md) (2026-10-10); the completion
+scripts stand, but for Nushell's, dropped with `clap_complete_nushell` (Q-205,
+2026-10-19), and elvish's and PowerShell's, dropped by the coordinator's
+ruling of 2026-12-29 (D-20261229-2137-3); its `tracing` replaced by atomos's
+own events on 2026-12-28 · **Paragraphs:** §4, §6 · **Superseded in part by:**
+[0028](0028-one-way-of-speaking.md) · **Amended by:** the owner's decision of
+2026-12-27 (D-20261227-1953-2), roadmap M0.553; the coordinator's ruling of
+2026-12-29 (D-20261229-2137-3), roadmap M3.220 · **Amends:**
+[0112](0112-atomos-s-own-smithay-fork.md) and
+[0149](0149-the-event-loop-adopted-from-calloop.md) (2026-12-28: the refusal
+of tracing's `log` feature ends with tracing in the members)
+
+**Amended 2026-12-29 (the coordinator's ruling of 2026-12-29 21:37,
+D-20261229-2137-3; written 2027-01-01 by climovefields, roadmap M3.220):**
+atomos writes its command-line completion for bash, zsh and fish, each run
+in its shell by a test; the Elvish and PowerShell scripts are no longer
+written. No test ran them and no package laid them, while the manual told
+people to install them. `completion elvish` and `completion powershell` are
+refused as any word that names no shell, with no former name kept
+([0082](0082-no-compatibility-before-1-0.md)). The list of shells below
+stays as the record of 2026-10-06.
 
 **Amended 2026-12-28 (the owner's decision of 2026-12-27,
 D-20261227-1953-2; roadmap M0.553, the block ownevents):** `tracing` and

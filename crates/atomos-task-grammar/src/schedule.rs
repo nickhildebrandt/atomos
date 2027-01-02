@@ -16,7 +16,7 @@ pub static CHECKOUT: Flag = Flag::long(
     "checkout",
     "the checkout whose adopted code the advisory snapshot keeps, or whose schedule code this program is held to",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// The CI's scheduled jobs, by their names, in the order of the driver's
 /// `JOBS`, each its `Job::name`, which a test of its holds.
@@ -145,7 +145,7 @@ pub static HOME: Flag = Flag::long(
     "home",
     "the home of the account the laid copy is moved into and run from, which its units name",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `--drop-ins`: the drop-ins alone that record each judged job's runs,
 /// beside services another wrote.
@@ -311,4 +311,4 @@ pub static DIRECTORY: Flag = Flag::long(
     "directory",
     "the crate's directory, or the lock, whose upstream the item is of, as the watch says it",
 )
-.takes(Argument::new("PATH", atomos_arguments::Kind::Text).read_as::<String>());
+.takes(Argument::of(atomos_arguments::Kind::Path).read_as::<String>());

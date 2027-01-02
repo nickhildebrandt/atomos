@@ -35,13 +35,13 @@ pub static COMMAND_LINE: Program = Program {
 /// its settings not installed, or its command line refused.
 static EXITS: [&atomos_arguments::Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 
-/// `-a, --add-to=ARCHIVE`.
+/// `-a, --add-to=FILE`.
 static ADD_TO: Flag = Flag::long(
     "add-to",
-    "add the files to ARCHIVE, made where it is missing, and quit",
+    "add the files to the archive FILE, made where it is missing, and quit",
 )
 .short(b'a')
-.takes(Argument::new("ARCHIVE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `-d, --add`.
 static ADD: Flag = Flag::long(
@@ -50,10 +50,10 @@ static ADD: Flag = Flag::long(
 )
 .short(b'd');
 
-/// `-e, --extract-to=FOLDER`.
-static EXTRACT_TO: Flag = Flag::long("extract-to", "extract the archives into FOLDER and quit")
+/// `-e, --extract-to=DIRECTORY`.
+static EXTRACT_TO: Flag = Flag::long("extract-to", "extract the archives into DIRECTORY and quit")
     .short(b'e')
-    .takes(Argument::new("FOLDER", Kind::Path));
+    .takes(Argument::of(Kind::Directory));
 
 /// `-f, --extract`.
 static EXTRACT: Flag = Flag::long(
@@ -70,9 +70,9 @@ static EXTRACT_HERE: Flag = Flag::long(
 )
 .short(b'h');
 
-/// `--default-dir=FOLDER`.
+/// `--default-dir=DIRECTORY`.
 static DEFAULT_DIR: Flag = Flag::long("default-dir", "the folder --add and --extract start in")
-    .takes(Argument::new("FOLDER", Kind::Path));
+    .takes(Argument::of(Kind::Directory));
 
 /// `--force`.
 static FORCE: Flag = Flag::long("force", "make the destination folder without asking");

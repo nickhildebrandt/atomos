@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `ask-scanner [--more] [--close-after=BYTES] SOCKET METHOD [PARAMETERS]`:
+//! `ask-scanner [--more] [--close-after=COUNT] SOCKET METHOD [PARAMETERS]`:
 //! one call of `de.ts13.atomos.Scanner` made at the scan
 //! service's socket, as an app of the person's makes it, and every reply
 //! said as it comes, one JSON object a line, `at` the microseconds of the

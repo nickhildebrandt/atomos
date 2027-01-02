@@ -24,7 +24,7 @@ fn what_cannot_be_named_found_or_read_is_said_and_fails() {
     assert_eq!(said.code, Some(3), "{said:?}");
     assert!(
         said.all().contains(
-            "invalid argument 'atomos-nothing' for 'CRATE'\nValid arguments are:\n  - \
+            "invalid crate 'atomos-nothing'\nValid arguments are:\n  - \
              'atomos-openssl'\n  - 'atomos-pam'"
         ),
         "{said:?}"

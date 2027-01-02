@@ -126,7 +126,7 @@ pub static MUTATION_RUN: Command = Command {
             "the mutation job's results directory",
         ),
         Operand::new(
-            Argument::new("SHARE", Kind::Text).read_as::<Share>(),
+            Argument::new("SHARE", Kind::Pair(&crate::partition::PART_OF_COUNT)).read_as::<Share>(),
             Arity::Optional,
             "this machine's share of the plan, I/N, I below N",
         ),
@@ -167,6 +167,8 @@ pub const ENDED: [&[&str]; 2] = [&["completed"], &["failed"]];
 pub struct Share(pub usize, pub usize);
 
 impl FromArgument for Share {
+    const KIND: Kind = Kind::Pair(&crate::partition::PART_OF_COUNT);
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         String::from_argument(word)?
             .split_once('/')

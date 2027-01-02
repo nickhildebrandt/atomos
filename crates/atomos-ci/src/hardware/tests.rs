@@ -9,8 +9,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use atomos_arguments::{Asked, Environment, Refusal, Why};
-use atomos_task_grammar::hardware::CLAIMS;
+use atomos_arguments::{Asked, Environment, Refusal, Unreadable, Why};
+use atomos_task_grammar::hardware::{self, CLAIMS};
 use proptest::prelude::*;
 
 use super::remote::Remote;
@@ -345,9 +345,9 @@ fn a_run_that_does_not_read_is_said_why() {
     ));
     assert!(matches!(
         verify("--host laptop --harness /p camera --reason x"),
-        Read::Refused(Refusal::Scan(_))
+        Read::Refused(Refusal::Scan(..))
     ));
-    assert!(matches!(verify("--host"), Read::Refused(Refusal::Scan(_))));
+    assert!(matches!(verify("--host"), Read::Refused(Refusal::Scan(..))));
     assert!(invalid(
         &verify("--host laptop --harness /p camera --cycles 0"),
         "--cycles"
@@ -380,26 +380,25 @@ fn a_run_that_does_not_read_is_said_why() {
 /// is a usage error here, not a run that fails on the machine.
 ///
 /// Verifies: decision 0263 (the harness's bounds). Technique: boundary
-/// values (each most and one above it, the least sleep and one below).
-/// Oracle: specification (the harness's `data/bounds`).
+/// values (each most and one above it, the least sleep and one below; a
+/// duration's part of a second and its units). Oracle: specification
+/// (the harness's `data/bounds`).
 #[test]
 fn a_run_is_held_to_the_harness_s_bounds_before_a_machine_is_asked() {
     for (option, most) in [
         ("--cycles", 10_000),
         ("--seconds", 86_400),
         ("--samples", 100_000),
-        ("--within", 604_800),
     ] {
         let over = most + 1;
-        assert_eq!(
-            verify(&format!(
-                "--host laptop --harness /p camera {option} {over}"
-            )),
-            Read::Usage(Error::Number {
-                option: option.to_owned(),
-                most,
-                value: over.to_string()
-            })
+        assert!(
+            matches!(
+                verify(&format!(
+                    "--host laptop --harness /p camera {option} {over}"
+                )),
+                Read::Refused(Refusal::InvalidArgument { ref of, .. }) if of == option
+            ),
+            "{option} above its most is refused by the reader, in its words"
         );
         assert!(matches!(
             verify(&format!(
@@ -416,17 +415,45 @@ fn a_run_is_held_to_the_harness_s_bounds_before_a_machine_is_asked() {
         Error::Short(2).to_string(),
         "suspend takes --seconds of at least 10, not 2: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
     );
-    assert_eq!(
-        Error::Number {
-            option: "--samples".to_owned(),
-            most: 100_000,
-            value: "100001".to_owned()
-        }
-        .to_string(),
-        "--samples takes a whole number from 1 to 100000, not 100001"
-    );
     assert!(matches!(
         verify("--host laptop --harness /p suspend --seconds 10"),
+        Read::Task(_)
+    ));
+    assert!(matches!(
+        verify("--host laptop --harness /p suspend --seconds 1min"),
+        Read::Task(_)
+    ));
+    assert!(matches!(
+        verify("--host laptop --harness /p camera --seconds 1500ms"),
+        Read::Refused(Refusal::InvalidArgument { ref of, .. }) if of == "--seconds"
+    ));
+    assert!(
+        matches!(
+            verify("--host laptop --harness /p camera --within 0"),
+            Read::Refused(Refusal::InvalidArgument { of, .. }) if of == "--within"
+        ),
+        "no time at all is refused by the reader, as every --within is"
+    );
+    let week = Error::Bound {
+        option: "--within".to_owned(),
+        value: "604801".to_owned(),
+        why: Unreadable::because("write whole seconds from 1 to 604800, such as 61 or 61s"),
+    };
+    assert_eq!(
+        verify("--host laptop --harness /p camera --within 604801"),
+        Read::Usage(week.clone())
+    );
+    assert_eq!(
+        week.to_string(),
+        "invalid argument '604801' for '--within': write whole seconds from 1 to 604800, such \
+         as 61 or 61s"
+    );
+    assert!(matches!(
+        verify("--host laptop --harness /p camera --within 500ms"),
+        Read::Usage(Error::Bound { ref value, .. }) if value == "500ms"
+    ));
+    assert!(matches!(
+        verify("--host laptop --harness /p camera --within 604800"),
         Read::Task(_)
     ));
     assert!(matches!(
@@ -572,7 +599,7 @@ fn a_reboot_that_does_not_read_is_said_why() {
     ));
     assert!(matches!(
         restart("--host laptop --reason a --cycles 3"),
-        Read::Refused(Refusal::Scan(_))
+        Read::Refused(Refusal::Scan(..))
     ));
     // The last one given counts, as in every GNU program.
     assert!(matches!(
@@ -594,9 +621,10 @@ fn the_bounds_are_the_harness_program_s() {
             .find_map(|line| line.strip_prefix(name)?.strip_prefix('\t'))
             .and_then(|value| value.parse::<u32>().ok())
     };
-    assert_eq!(bound("most-cycles"), Some(super::MOST_CYCLES));
-    assert_eq!(bound("most-seconds"), Some(super::MOST_SECONDS));
-    assert_eq!(bound("most-samples"), Some(super::MOST_SAMPLES));
+    let wide = |name: &str| bound(name).map(u64::from);
+    assert_eq!(wide("most-cycles"), Some(hardware::MOST_CYCLES));
+    assert_eq!(wide("most-seconds"), Some(hardware::MOST_SECONDS));
+    assert_eq!(wide("most-samples"), Some(hardware::MOST_SAMPLES));
     assert_eq!(bound("least-sleep"), Some(super::LEAST_SLEEP));
     assert_eq!(bound("idle-seconds"), Some(super::IDLE_SECONDS));
     assert_eq!(bound("idle-blanking"), Some(super::IDLE_BLANKING));

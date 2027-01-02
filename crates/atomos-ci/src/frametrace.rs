@@ -483,7 +483,7 @@ mod tests {
         ));
         assert!(matches!(
             refused(&["trace", "create", "-o", "x"]),
-            Refusal::Scan(_)
+            Refusal::Scan(..)
         ));
         for out_of_range in [
             "-1KiB",

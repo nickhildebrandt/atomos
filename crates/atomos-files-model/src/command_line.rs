@@ -120,7 +120,7 @@ mod tests {
         assert_eq!(asked(&["--vers"]), Err("version".to_owned()));
         assert_eq!(
             asked(&[""]),
-            Err("invalid argument '' for 'LOCATION': an empty path".to_owned())
+            Err("invalid location '': an empty path".to_owned())
         );
     }
 }

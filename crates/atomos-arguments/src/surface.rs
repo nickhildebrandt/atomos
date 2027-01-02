@@ -12,7 +12,8 @@
 //! `posix-order` where its options end at its first operand,
 //! `permutes-always` where they mix with its operands whatever
 //! `POSIXLY_CORRECT` says, then the exit
-//! statuses it gives. Beneath it, indented, its operands --
+//! statuses it gives. Beneath it, indented, the group it is listed in and
+//! the tier it is confirmed by, where it has them, its operands --
 //! `NAME`, `[NAME]`, `[NAME]...`, `NAME...` and the kind -- and its flags:
 //! `-s, --long=NAME`, `[=NAME]` for an argument in its word only, the kind,
 //! `...` where each one given adds to a list, then the words that say the
@@ -23,9 +24,10 @@
 use std::fmt::Write as _;
 
 use crate::grammar::{
-    Abbreviation, Arity, Command, Flag, Heading, Kind, Program, Reach, Relation, Repeat, Scope,
+    Abbreviation, Command, Flag, Heading, Kind, Program, Reach, Relation, Repeat, Scope, Tier,
     Value,
 };
+use crate::help::operand_form;
 use crate::scan::Order;
 
 /// The surface of `program`'s tree.
@@ -66,14 +68,19 @@ fn write_command(text: &mut String, command: &Command, path: &mut Vec<&'static s
         let _infallible = write!(text, "  exits {}", statuses.join(" "));
     }
     text.push('\n');
+    if let Some(group) = command.group {
+        let _infallible = writeln!(text, "    group {}", group.name);
+    }
+    if let Some(Tier::Named { by, kind: named }) = command.tier {
+        let _infallible = writeln!(
+            text,
+            "    confirmed by the name given to {}{}",
+            by.spelled(),
+            kind(named)
+        );
+    }
     for operand in command.operands {
-        let name = operand.argument.name;
-        let form = match operand.arity {
-            Arity::One => name.to_owned(),
-            Arity::Optional => format!("[{name}]"),
-            Arity::Any => format!("[{name}]..."),
-            Arity::Some => format!("{name}..."),
-        };
+        let form = operand_form(operand.argument.name, operand.arity);
         let _infallible = writeln!(text, "    {form}{}", kind(operand.argument.kind));
     }
     for flag in command.flags {
@@ -154,17 +161,18 @@ fn line(flag: &Flag) -> String {
     form
 }
 
-/// What an argument is, as the surface says it after its name.
+/// What an argument is, as the surface says it after its name: nothing for
+/// text, what a name names, a choice's words, and every other kind by its
+/// own name in lower case -- a pair's as its two kinds'.
 fn kind(kind: Kind) -> String {
     match kind {
         Kind::Text => String::new(),
-        Kind::Path => " (path)".to_owned(),
-        Kind::Number => " (number)".to_owned(),
         Kind::Name(what) => format!(" ({what})"),
         Kind::Choice(words) => {
             let values: Vec<String> = words.iter().map(|group| group.join(",")).collect();
             format!(" ({})", values.join("|"))
         }
+        other => format!(" ({})", other.placeholder().to_ascii_lowercase()),
     }
 }
 

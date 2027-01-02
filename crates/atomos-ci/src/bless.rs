@@ -564,7 +564,7 @@ mod tests {
         );
         assert!(matches!(
             refused("build golden --package atomos-ci --test lib --features qemu"),
-            Refusal::Scan(_)
+            Refusal::Scan(..)
         ));
         assert!(matches!(
             refused("validate golden --list a b"),

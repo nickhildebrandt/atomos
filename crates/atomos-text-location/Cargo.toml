@@ -6,7 +6,7 @@ license = "MIT OR Apache-2.0"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value"
+description = "Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value; and the one suggestion of what a name that is none was probably meant to be; and the one grammar of a duration, a whole number from 1 and one unit, that the configuration's values and the command line's arguments are both read by"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -20,6 +20,13 @@ kind = "own"
 # serde_core alone -- no derive, no std (decision 0248 as amended
 # 2026-12-28).
 serde_core = { workspace = true }
+
+[dev-dependencies]
+# The seeded configuration and the kept failing cases every property test of
+# the workspace runs with (§5d rule 28): the nearest name's distance held to
+# the textbook's whole table.
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

@@ -7,7 +7,8 @@
 use std::ffi::OsStr;
 
 use atomos_arguments::{
-    Argument, Arity, Command, Exit, Flag, FromArgument, Kind, Operand, Order, Relation, Unreadable,
+    Argument, Arity, Command, Exit, Flag, FromArgument, Kind, Operand, Order, Pair, Relation,
+    Unreadable,
 };
 
 use crate::grammar::{
@@ -20,16 +21,15 @@ use crate::grammar::{
 pub static RUN_EXITS: &[&Exit] = &[&DONE, &FAILED, &USAGE, &HANGUP, &INTERRUPTED, &TERMINATED];
 
 /// `--jobs`: how many programs run at once, at most.
-pub static JOBS: Flag = Flag::long("jobs", "run COUNT programs at once at the most")
-    .takes(Argument::new("COUNT", Kind::Number));
+pub static JOBS: Flag =
+    Flag::long("jobs", "run COUNT programs at once at the most").takes(Argument::of(Kind::Count));
 
 /// `--ceiling`: the most a hang raises a deadline to.
 pub static CEILING: Flag = Flag::long(
     "ceiling",
-    "the most a hang raises a deadline to, and the bound of a program never measured, in whole \
-     seconds",
+    "the most a hang raises a deadline to, and the bound of a program never measured",
 )
-.takes(Argument::new("SECONDS", Kind::Number));
+.takes(Argument::of(Kind::Duration));
 
 /// `--timings`: the tree's history of the programs' times, which gives the
 /// deadlines.
@@ -37,18 +37,18 @@ pub static TIMINGS: Flag = Flag::long(
     "timings",
     "the tree's history of the programs' times, which gives their deadlines",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--results`: where the steps' files are written.
 pub static RESULTS: Flag = Flag::long("results", "write each step's files in DIRECTORY")
-    .takes(Argument::new("DIRECTORY", Kind::Path));
+    .takes(Argument::of(Kind::Directory));
 
 /// `--machine-bound`: the list of the tests that need the machine.
 pub static MACHINE_BOUND: Flag = Flag::long(
     "machine-bound",
     "the list of the tests that need the machine's network",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--jobserver`: the jobserver each program is admitted from.
 pub static JOBSERVER: Flag = Flag::long(
@@ -279,9 +279,10 @@ pub static NETWORK: Flag = Flag::long(
 /// `--ports`: the ephemeral ports of a network of its own.
 pub static PORTS: Flag = Flag::long(
     "ports",
-    "the ephemeral ports of a network of its own, LOW to HIGH; the kernel's where none are named",
+    "the ephemeral ports of a network of its own, the first to the last; the kernel's where none \
+     are named",
 )
-.takes(Argument::new("LOW-HIGH", Kind::Text).read_as::<Ports>());
+.takes(Argument::read::<Ports>());
 
 /// `--runner`: the runner the stage binds itself to.
 pub static RUNNER: Flag = Flag::long(
@@ -289,7 +290,7 @@ pub static RUNNER: Flag = Flag::long(
     "the process ID of the runner the stage binds itself to, whose end ends it; bound to none \
      where none is named",
 )
-.takes(Argument::new("ID", Kind::Number).read_as::<u32>());
+.takes(Argument::of(Kind::Number).read_as::<u32>());
 
 /// The words `--jobserver` takes, in the order of the driver's
 /// `Jobserver`, which a test of its holds: the run's jobserver its
@@ -304,6 +305,10 @@ pub const NETWORK_WORDS: [&str; 2] = ["own", "machine"];
 /// The networks as `--network`'s choice.
 pub const NETWORKS: [&[&str]; NETWORK_WORDS.len()] = crate::grammar::choices(&NETWORK_WORDS);
 
+/// How a range of ports is shown: the first, a hyphen, the last
+/// (`32768-60999`).
+pub static PORT_RANGE: Pair = Pair::new(Kind::Number, b'-', Kind::Number, "NUMBER-NUMBER");
+
 /// The ephemeral ports a program's network is kept to: `low` to `high`,
 /// the one range of ports of the driver's commands -- the stage's and the
 /// flakes stage's (`--ports`).
@@ -316,6 +321,8 @@ pub struct Ports {
 }
 
 impl FromArgument for Ports {
+    const KIND: Kind = Kind::Pair(&PORT_RANGE);
+
     /// `LOW-HIGH`, its low end not above its high: an inverted range is
     /// refused here, by name, before the kernel is handed it.
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
@@ -324,6 +331,10 @@ impl FromArgument for Ports {
             .and_then(|(low, high)| Some((low.parse().ok()?, high.parse().ok()?)))
             .filter(|(low, high): &(u16, u16)| low <= high)
             .map(|(low, high)| Self { low, high })
-            .ok_or_else(|| Unreadable::because("no range of ports, LOW-HIGH, LOW not above HIGH"))
+            .ok_or_else(|| {
+                Unreadable::because(
+                    "no range of ports, such as 32768-60999, its first not above its last",
+                )
+            })
     }
 }

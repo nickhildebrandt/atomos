@@ -33,7 +33,7 @@ pub(crate) const NAME: &str = "atomos-test-harness";
 /// `--exact`: a filter matches a name whole.
 pub(crate) static EXACT: Flag = Flag::long(
     "exact",
-    "match each FILTER and each --skip's FILTER against a test's whole name, not a part of it",
+    "match each FILTER and each --skip's TEXT against a test's whole name, not a part of it",
 );
 
 /// `--ignored`: the ignored tests alone.
@@ -64,7 +64,7 @@ pub(crate) static SHOW_OUTPUT: Flag = Flag::long(
     "show each passing test's output; this harness always does",
 );
 
-/// `--color=WHEN`: libtest's own colour policy, which atomos does not take:
+/// `--color=TEXT`: libtest's own colour policy, which atomos does not take:
 /// its colours are atomos-output's one policy's (decision 0156), whose
 /// word is `NO_COLOR`. Every value is refused, naming it.
 pub(crate) static COLOUR: Flag = Flag::long(
@@ -72,13 +72,15 @@ pub(crate) static COLOUR: Flag = Flag::long(
     "refused: the colours follow NO_COLOR, set and not empty for none, as every atomos \
      program's do (decision 0156)",
 )
-.takes(Argument::new("WHEN", Kind::Text).read_as::<Uncoloured>());
+.takes(Argument::read::<Uncoloured>());
 
 /// The colour a run is asked for by `--color`: never one, the one policy
 /// deciding (decision 0156).
 pub(crate) struct Uncoloured;
 
 impl FromArgument for Uncoloured {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(_word: &OsStr) -> Result<Self, Unreadable> {
         Err(Unreadable::because(
             "the colours follow NO_COLOR, set and not empty for none, as every atomos \
@@ -98,21 +100,21 @@ pub(crate) static FORMAT: Flag = Flag::long(
 )
 .takes(Argument::choice::<Format>("FORMAT"));
 
-/// `--test-threads=N`: how many tests run at once.
+/// `--test-threads=COUNT`: how many tests run at once.
 pub(crate) static TEST_THREADS: Flag = Flag::long(
     "test-threads",
-    "run at most N tests at once, 1 on the program's main thread; by default as many as the \
+    "run at most COUNT tests at once, 1 on the program's main thread; by default as many as the \
      machine has processors",
 )
-.takes(Argument::new("N", Kind::Number).read_as::<NonZeroUsize>())
+.takes(Argument::of(Kind::Count).read_as::<NonZeroUsize>())
 .variable("RUST_TEST_THREADS");
 
-/// `--skip=FILTER`: a test left out, given again for each.
+/// `--skip=TEXT`: a test left out, given again for each.
 pub(crate) static SKIP: Flag = Flag::long(
     "skip",
-    "leave out each test whose name holds FILTER; given again for each",
+    "leave out each test whose name holds TEXT; given again for each",
 )
-.takes(Argument::new("FILTER", Kind::Text))
+.takes(Argument::of(Kind::Text))
 .repeated();
 
 /// Every exit status a test program gives.
@@ -664,7 +666,7 @@ mod tests {
     #[should_panic(expected = "the reader took --test-threads as its type")]
     fn a_value_that_does_not_read_again_is_said_never_defaulted() {
         let _never: Option<NonZeroUsize> = read_again(
-            Err(Unreadable::because("not a decimal number")),
+            Err(Unreadable::because("write a whole number, at least 1")),
             &TEST_THREADS,
         );
     }
@@ -688,12 +690,12 @@ mod tests {
             "--list",
             "--nocapture",
             "--show-output",
-            "--color=WHEN",
+            "--color=TEXT",
             "NO_COLOR",
             "-q, --quiet",
             "--format=FORMAT",
-            "--test-threads=N",
-            "--skip=FILTER",
+            "--test-threads=COUNT",
+            "--skip=TEXT",
             "RUST_TEST_THREADS",
         ] {
             assert!(text.contains(option), "{option} in {text}");

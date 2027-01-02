@@ -119,7 +119,7 @@ fn not_started(why: &str) -> String {
 /// What the program says to a word that names no role:
 /// GNU's refusal of an operand, the roles listed, and its pointer to the
 /// help.
-const UNKNOWN: &str = "invalid argument 'dock' for 'ROLE'\nValid arguments are:\n  - 'panel'\n  \
+const UNKNOWN: &str = "invalid role 'dock'\nValid arguments are:\n  - 'panel'\n  \
                        - 'overview'\n  - 'switcher'\n  - 'close-dialog'\n";
 
 /// Verifies: REQ-ARG-16. Technique: partition -- a word of no role, no

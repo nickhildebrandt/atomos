@@ -25,7 +25,7 @@ pub static JUDGES_EXITS: &[&Exit] = &[&DONE, &FAILED, &PARTLY, &USAGE, &AGAIN];
 /// `--tracefs`: where tracefs is mounted, by default where the harness
 /// mounts it.
 pub static TRACEFS: Flag = Flag::long("tracefs", "where tracefs is mounted")
-    .takes(Argument::new("DIRECTORY", Kind::Path))
+    .takes(Argument::of(Kind::Directory))
     .default(tracefs::ROOT);
 
 /// `--buffer`: the trace's buffer per CPU (the harness's
@@ -34,7 +34,7 @@ pub static BUFFER: Flag = Flag::long(
     "buffer",
     "the trace's buffer per CPU, a whole number of KiB, MiB or GiB",
 )
-.takes(Argument::new("SIZE", Kind::Text).read_as::<Kibibytes>())
+.takes(Argument::read::<Kibibytes>())
 .default("64MiB");
 
 /// `--trigger`: a reference animation asked for, by its name.
@@ -43,7 +43,7 @@ pub static TRIGGER: Flag = Flag::long(
     "mark a reference animation asked for, by its name: 1 to 64 lower-case letters, digits and \
      hyphens",
 )
-.takes(Argument::new("NAME", Kind::Text).read_as::<Trigger>());
+.takes(Argument::read::<Trigger>());
 
 /// `--input`: the kind of input marked, or measured.
 pub static INPUT: Flag =
@@ -55,7 +55,7 @@ pub static DURATION: Flag = Flag::long(
     "how long the animation takes from its trigger, a whole number of ms or s: every blank in \
      that time without a new frame is dropped",
 )
-.takes(Argument::new("DURATION", Kind::Text).read_as::<Milliseconds>());
+.takes(Argument::read::<Milliseconds>());
 
 /// `--refresh`: the mode's refresh rate.
 pub static REFRESH: Flag = Flag::long(
@@ -63,7 +63,7 @@ pub static REFRESH: Flag = Flag::long(
     "the mode's refresh rate, a whole number of mHz or Hz, which the blanks keep to a \
      microsecond",
 )
-.takes(Argument::new("RATE", Kind::Text).read_as::<Millihertz>());
+.takes(Argument::read::<Millihertz>());
 
 /// `--slack-baseline`: the last release's median slack.
 pub static SLACK_BASELINE: Flag = Flag::long(
@@ -71,7 +71,7 @@ pub static SLACK_BASELINE: Flag = Flag::long(
     "the last release's median slack, a whole number of us, ms or s, which the batch's may \
      pass by a millisecond at the most",
 )
-.takes(Argument::new("DURATION", Kind::Text).read_as::<Microseconds>());
+.takes(Argument::read::<Microseconds>());
 
 /// `--recorded`: dropped frames said, not failed.
 pub static RECORDED: Flag = Flag::long(
@@ -234,6 +234,8 @@ atomos_arguments::choice!(InputKind { ["key"] => Key, ["motion"] => Motion });
 pub struct Trigger(pub Marker);
 
 impl FromArgument for Trigger {
+    const KIND: Kind = Kind::Name("trigger");
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let name = word
             .to_str()
@@ -276,6 +278,8 @@ fn quantity(word: &OsStr, units: &[(&str, u64)], expected: &str) -> Result<u32, 
 pub struct Kibibytes(pub u32);
 
 impl FromArgument for Kibibytes {
+    const KIND: Kind = Kind::Size;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         quantity(
             word,
@@ -291,6 +295,8 @@ impl FromArgument for Kibibytes {
 pub struct Milliseconds(pub u32);
 
 impl FromArgument for Milliseconds {
+    const KIND: Kind = Kind::Duration;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         quantity(
             word,
@@ -306,6 +312,8 @@ impl FromArgument for Milliseconds {
 pub struct Millihertz(pub u32);
 
 impl FromArgument for Millihertz {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         quantity(
             word,
@@ -321,6 +329,8 @@ impl FromArgument for Millihertz {
 pub struct Microseconds(pub u32);
 
 impl FromArgument for Microseconds {
+    const KIND: Kind = Kind::Duration;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         quantity(
             word,

@@ -10,18 +10,18 @@ use crate::grammar::{IGNORED, ONLY, TASK_EXITS};
 
 /// `--package`: the package whose test writes the golden files.
 pub static PACKAGE: Flag = Flag::long("package", "the package of the test program")
-    .takes(Argument::new("CRATE", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Name("crate")).read_as::<String>());
 
 /// `--test`: the package's test target that writes them.
 pub static TEST: Flag = Flag::long("test", "the package's test target, lib for its unit tests")
-    .takes(Argument::new("TEST", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Name("test")).read_as::<String>());
 
 /// `--list`: a list of the files a run wrote.
 pub static LIST_FLAG: Flag = Flag::long(
     "list",
     "the list of the files a run wrote, as build golden writes it",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `build golden`: a test run with its golden files written, attached
 /// beneath `build`.

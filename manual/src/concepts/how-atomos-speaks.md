@@ -323,9 +323,9 @@ of every image names the commit of the atomos that built it as well.
 ## Shell completion
 
 `atomos completion <shell>` prints the script a shell needs to complete
-every command, option and value, for bash, zsh, fish, Elvish and
-PowerShell. It is made from the same grammar the program parses with, so
-it never offers what the program would refuse.
+every command, option and value, for bash, zsh and fish. It is made from
+the same grammar the program parses with, so it never offers what the
+program would refuse.
 
 The release's package installs the scripts for bash, zsh and fish where
 those shells look for them. atomos has no manual pages: `--help` is its
@@ -337,8 +337,6 @@ installed otherwise, put the script where your shell looks:
 | bash | `atomos completion bash > ~/.local/share/bash-completion/completions/atomos` |
 | zsh | `atomos completion zsh > ~/.zfunc/_atomos`, with `fpath+=~/.zfunc` before `compinit` in your `.zshrc` |
 | fish | `atomos completion fish > ~/.config/fish/completions/atomos.fish` |
-| Elvish | `atomos completion elvish >> ~/.config/elvish/rc.elv` |
-| PowerShell | `atomos completion powershell >> $PROFILE` |
 
 ## Related
 

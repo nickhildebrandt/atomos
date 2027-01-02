@@ -21,7 +21,7 @@
 //! CI's machines start -- begin with `__` and are hidden (CLI-006).
 
 use atomos_arguments::{
-    Argument, Arity, Command, Exit, Flag, Kind, Operand, Order, Program, Relation,
+    Argument, Arity, Command, Exit, Flag, Kind, Operand, Order, Pair, Program, Relation,
 };
 
 use crate::model::{Kept, STAGE_CHOICES};
@@ -175,11 +175,11 @@ pub static INTO: Flag = Flag::long(
     "into",
     "make what it makes in DIRECTORY (each command's help says where it is not named)",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `--before`: a checkout as it was, which another is compared with.
 pub static BEFORE: Flag = Flag::long("before", "the checkout compared with, as it was before")
-    .takes(Argument::new("DIRECTORY", Kind::Path));
+    .takes(Argument::of(Kind::Directory));
 
 /// `--candidate`: what is held against the version before, or against a
 /// reference -- the one meaning of the flag wherever it is (CLI-035).
@@ -201,7 +201,7 @@ pub static RELEASE: Flag = Flag::long(
      build offered for download -- its files, SHA256SUMS and both signatures; component \
      confirm's, the upstream's version the watch's item is of",
 )
-.takes(Argument::new("RELEASE", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--commit`: the commit a command means, its full name -- the BSI's
 /// repository's a catalogue is pinned at (`compliance update`), the one a
@@ -212,7 +212,7 @@ pub static COMMIT: Flag = Flag::long(
     "the commit meant, its full name: compliance update's of the BSI's repository, forty \
      hexadecimal digits; __programs's, the one the times are kept with",
 )
-.takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--repository`: the repository a command acts on, where it is not the
 /// one the working directory is in (CLI-035).
@@ -220,11 +220,11 @@ pub static REPOSITORY: Flag = Flag::long(
     "repository",
     "the repository at DIRECTORY, not the one the working directory is in",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `--onto`: the commit a stack or a branch is laid onto.
 pub static ONTO: Flag = Flag::long("onto", "the commit laid onto, as Git names it")
-    .takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--tree`: a tree, as Git names it -- the one a run was on
 /// (`validate times`, `history add`), or the one a landing lands
@@ -234,7 +234,7 @@ pub static TREE: Flag = Flag::long(
     "the tree, as Git names it: a run's commit, - where none is known, or the tree a landing \
      lands, in full",
 )
-.takes(Argument::new("TREE", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--records`: records read -- the compositor's frame records (`frame
 /// verify`), or the directory of a run's QEMU tests' records (`validate
@@ -262,21 +262,27 @@ pub static TIER: Flag = Flag::long(
 /// definition (CLI-035).
 pub static WITHIN: Flag = Flag::long(
     "within",
-    "how long it is given to end, in whole seconds: at most a week where a machine is asked; \
-     setup corpus's, where that is shorter than the bound of the bytes it fetches",
+    "how long it is given to end: whole seconds up to a week where a machine is asked; setup \
+     corpus's, where that is shorter than the bound of the bytes it fetches",
 )
-.takes(Argument::new("SECONDS", Kind::Number).read_as::<std::num::NonZeroU32>());
+.takes(Argument::read::<Lasting>());
+
+/// How long a command is given, as `--within` reads it: a duration as
+/// every duration of a command line is read, and never none -- a command
+/// given no time at all ends before it begins, which is no bound a person
+/// means -- read and refused by the one reader of a bounded duration.
+pub type Lasting = atomos_arguments::Lasting<1, { u64::MAX }>;
 
 /// `--history`: a machine's history of the stages' times.
 pub static HISTORY: Flag = Flag::long(
     "history",
     "the machine's history of times, a file of the CI's",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--floor`: the least deadline a job is given.
-pub static FLOOR: Flag = Flag::long("floor", "the least deadline given, in whole seconds")
-    .takes(Argument::new("SECONDS", Kind::Number));
+pub static FLOOR: Flag =
+    Flag::long("floor", "the least deadline given").takes(Argument::of(Kind::Duration));
 
 /// `--ignored`: a test program's ignored tests alone.
 pub static IGNORED: Flag = Flag::long("ignored", "the tests the program ignores, alone");
@@ -296,30 +302,30 @@ pub static KEEP_GOING: Flag = Flag::long(
 /// `--part`: one part of the effect stage, on one machine.
 pub static PART: Flag = Flag::long(
     "part",
-    "run part INDEX of COUNT of the effect stage, named alone",
+    "run part NUMBER of COUNT of the effect stage, named alone",
 )
-.takes(Argument::new("INDEX/COUNT", Kind::Text).read_as::<crate::partition::Part>());
+.takes(Argument::read::<crate::partition::Part>());
 
 /// `--message`: the commit message the commit stage holds to its rules.
 pub static MESSAGE: Flag = Flag::long(
     "message",
     "the commit message the commit stage checks, as the commit hook hands it",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--commits`: the commits whose messages the commit stage holds.
 pub static COMMITS: Flag = Flag::long(
     "commits",
     "the commits whose messages the commit stage checks, as Git names a range",
 )
-.takes(Argument::new("RANGE", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--record`: the run whose record a test is run again from (CLI-024).
 pub static RECORD: Flag = Flag::long(
     "record",
     "run a test of this run again, as its stage ran it (with --only)",
 )
-.takes(Argument::new("RUN", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Name("run")).read_as::<String>());
 
 /// `--after-landing`: the tier after landing, run on `develop` after each
 /// move by its runner (`atomos_ci::after_landing`): a tier of `test`'s, as the
@@ -343,18 +349,23 @@ pub static FIRST: Flag = Flag::long(
 /// again (`test --record`), or the test whose golden files are written
 /// (`build golden`).
 pub static ONLY: Flag = Flag::long("only", "run the one test named alone")
-    .takes(Argument::new("TEST", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Name("test")).read_as::<String>());
+
+/// How `--program` is shown: the kind of cargo's target, a slash, its
+/// name (`test/golden`).
+pub static PROGRAM_NAME: Pair = Pair::new(Kind::Text, b'/', Kind::Name("program"), "TEXT/NAME");
 
 /// `--program`: the test program of a run the test is in.
 pub static PROGRAM_FLAG: Flag = Flag::long(
     "program",
-    "the test's program, where its name is in several",
+    "the test's program, where its name is in several: its target's kind and name as cargo \
+     says them",
 )
-.takes(Argument::new("KIND/NAME", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Pair(&PROGRAM_NAME)).read_as::<String>());
 
 /// `--times`: how often a test is run again.
 pub static TIMES: Flag = Flag::long("times", "run it again COUNT times, one after the other")
-    .takes(Argument::new("COUNT", Kind::Number).read_as::<std::num::NonZeroU32>())
+    .takes(Argument::of(Kind::Count).read_as::<std::num::NonZeroU32>())
     .default("1");
 
 /// `--condition`: the row of the flakes stage's conditions a test is run
@@ -363,18 +374,18 @@ pub static CONDITION: Flag = Flag::long(
     "condition",
     "run it under the flakes stage's condition of this row, counted from 1",
 )
-.takes(Argument::new("ROW", Kind::Number).read_as::<std::num::NonZeroUsize>());
+.takes(Argument::of(Kind::Number).read_as::<std::num::NonZeroUsize>());
 
 /// `--seed`: the seed of a condition's draw, as the flakes stage said it.
 pub static SEED: Flag = Flag::long("seed", "the seed the failure said its row drew from")
-    .takes(Argument::new("SEED", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--for`: the stages, or groups of them, whose tools are meant.
 pub static FOR: Flag = Flag::long(
     "for",
     "the stages, or the groups all, compile, workspace and tests, comma-separated",
 )
-.takes(Argument::new("STAGE[,STAGE]...", Kind::Text).read_as::<crate::tools::Stages>());
+.takes(Argument::read::<crate::tools::Stages>());
 
 /// The words of a list as a choice's list (`Kind::Choice`), each the one
 /// word of its value: a kind's words declared once, beside the commands
@@ -968,6 +979,28 @@ mod tests {
         assert_eq!(choices(&NONE), [] as [&[&str]; 0]);
         assert_eq!(choices(&ONE), [&["office-cold"][..]]);
         assert_eq!(choices(&SEVERAL), [&["V5"][..], &["V6"][..], &["V11"][..]]);
+    }
+
+    /// Verifies: M3.221, `--within` (clarity round 83: a duration read as
+    /// every duration of a command line is). Technique: boundary (none, a
+    /// part of a second, a bare number, a unit). Oracle: specification
+    /// (any duration but none; refused, what to write).
+    #[test]
+    fn a_bound_is_any_duration_but_none() {
+        use atomos_arguments::{FromArgument as _, Unreadable};
+
+        use super::Lasting;
+
+        let read = |word: &str| Lasting::from_argument(std::ffi::OsStr::new(word));
+        let refused = Err(Unreadable::because(
+            "write a duration, at least 1ms, such as 61 or 61s",
+        ));
+        assert_eq!(read("0"), refused);
+        assert_eq!(read("0s"), refused);
+        assert_eq!(read("soon"), refused);
+        assert_eq!(read("1ms").map(|lasting| lasting.0.as_millis()), Ok(1));
+        assert_eq!(read("61").map(|lasting| lasting.0.as_secs()), Ok(61));
+        assert_eq!(read("1d").map(|lasting| lasting.0.as_secs()), Ok(86_400));
     }
 
     /// Verifies: M3.221, the tree is whole. Technique: the reader's own

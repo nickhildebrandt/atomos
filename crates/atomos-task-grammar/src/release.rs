@@ -24,21 +24,21 @@ pub static TESTED_BY: Flag = Flag::long(
     "tested-by",
     "the stage-3 run that tested what the release VM packages, named as a file is (reference alone)",
 )
-.takes(Argument::new("RUN", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Name("run")).read_as::<String>());
 
 /// `--evidence`: where `diffoscope`'s report on two builds is kept.
 pub static EVIDENCE: Flag = Flag::long(
     "evidence",
     "keep diffoscope's report on the first artefact that differs in DIRECTORY",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `--keys`: the directory of the release key's public halves.
 pub static KEYS: Flag = Flag::long(
     "keys",
     "the directory of the release key's public halves (the repository's docs/ where not named)",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// What a build exits with: a signal to it ends it with `128 + n`.
 pub static BUILD_EXITS: &[&Exit] = &[&DONE, &FAILED, &USAGE, &HANGUP, &INTERRUPTED, &TERMINATED];

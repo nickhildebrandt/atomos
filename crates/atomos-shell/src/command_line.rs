@@ -89,7 +89,7 @@ mod tests {
         assert_eq!(
             asked(&["dock"]).err().as_deref(),
             Some(
-                "invalid argument 'dock' for 'ROLE'\nValid arguments are:\n  - 'panel'\n  - \
+                "invalid role 'dock'\nValid arguments are:\n  - 'panel'\n  - \
                  'overview'\n  - 'switcher'\n  - 'close-dialog'"
             )
         );

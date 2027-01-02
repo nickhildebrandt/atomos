@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The hotplug service's command line: `atomos-hotplug serve
-//! [--seat=SEAT]` or `atomos-hotplug open`, read by its tree in
+//! [--seat=NAME]` or `atomos-hotplug open`, read by its tree in
 //! `atomos-arguments`' model before anything starts (the owner,
 //! 2026-12-23, D-20261223-0659-4), so that `--help` and `--version` are
 //! answered as every program of atomos answers them and any other command
@@ -22,13 +22,13 @@ pub static COMMAND_LINE: Program = Program {
 /// the service unable to go on; or its command line refused.
 static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 
-/// `--seat=SEAT`: the seat a person sits at, whose presence logind says.
+/// `--seat=NAME`: the seat a person sits at, whose presence logind says.
 pub static SEAT: Flag = Flag::long(
     "seat",
     "the seat a person sits at, whose presence logind says (seat0); without it nobody is \
      ever present",
 )
-.takes(Argument::new("SEAT", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Name("seat")).read_as::<String>());
 
 /// `serve`: the service.
 pub static SERVE: Command = Command {

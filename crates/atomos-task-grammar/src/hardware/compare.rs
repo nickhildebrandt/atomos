@@ -13,14 +13,14 @@ pub static REFERENCE: Flag = Flag::long(
     "reference",
     "the reference's trend: the desktop held against, GNOME's frozen records",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--again`: a second trend of the candidate's image.
 pub static AGAIN: Flag = Flag::long(
     "again",
     "a second trend of the candidate's image, whose distance from the first is the day's noise",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// A trend that mixes images, or a second trend of another image.
 pub static MIXED_EXIT: Exit = Exit {

@@ -13,6 +13,7 @@ use atomos_arguments::{FromArgument, Invocation, USAGE, Unreadable};
 use atomos_monotonic::Monotonic;
 use atomos_test_world::answer::THE_ATTACK_ROUND;
 use atomos_testd::command_line::{self, Hexadecimal, Parsed};
+use atomos_testd::values::{Lasting, Seconds};
 
 use crate::answer::Asking;
 use crate::{
@@ -729,7 +730,7 @@ fn asked_of_the_machine(
         // over asks it -- a step ahead, the mark, the keeping at once -- its
         // answers on the standard output.
         [usurped::VERB] => usurped::steer_ahead(
-            &[one::<String>(invocation, 0)?],
+            &[one::<Seconds>(invocation, 0)?.0.to_string()],
             &mut std::io::stdout().lock(),
         ),
         _ => return Ok(None),
@@ -772,7 +773,7 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
                 &one::<String>(invocation, 2)?,
                 &one::<PathBuf>(invocation, 3)?,
             ),
-            one::<std::num::NonZeroU64>(invocation, 4)?,
+            one::<Lasting>(invocation, 4)?.0,
             invocation
                 .value::<Parsed<i64>>(&command_line::AT)?
                 .map(|Parsed(at)| at),
@@ -893,9 +894,11 @@ fn certificate_asked(invocation: &Invocation) -> Result<ExitCode, Unreadable> {
         (&one::<String>(invocation, 0)?, one(invocation, 1)?),
         (
             &one::<String>(invocation, 3)?,
-            one::<std::num::NonZeroU64>(invocation, 2)?,
+            one::<Lasting>(invocation, 2)?.0,
         ),
-        invocation.value::<std::num::NonZeroU64>(&command_line::VALID_FOR)?,
+        invocation
+            .value::<Lasting>(&command_line::VALID_FOR)?
+            .map(|lasting| lasting.0),
         invocation.flag(&command_line::UNTRUSTED),
     ))
 }

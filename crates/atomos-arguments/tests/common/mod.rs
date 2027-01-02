@@ -14,22 +14,27 @@
 use std::ffi::OsString;
 
 use atomos_arguments::{
-    Argument, Arity, Command, Example, Exit, Flag, Kind, Operand, Order, Program, Relation,
+    Argument, Arity, Command, Example, Exit, Flag, Group, Kind, Operand, Order, Program, Relation,
+    Tier,
 };
+use atomos_error::{Page, Reference};
 
-/// `-v, --verbose`: a global switch.
+/// `-v, --verbose`: a global switch, what it rests on beside it.
 pub(crate) static VERBOSE: Flag = Flag::long("verbose", "say everything, between the steps")
     .short(b'v')
-    .global();
+    .global()
+    .sourced(&[Reference::decision(28)]);
 
-/// `--yes[=NAME]`: global, an argument in its word only, taken only whole.
-pub(crate) static YES: Flag = Flag::long(
-    "yes",
-    "nobody is there: every confirmation given; with NAME, writing over the device of that name",
-)
-.may_take(Argument::new("NAME", Kind::Name("device")))
-.global()
-.whole();
+/// `--yes[=NAME]`: global, an argument in its word only, taken only whole,
+/// its whole text on the root's page alone.
+pub(crate) static YES: Flag = Flag::long("yes", "nobody is there: every confirmation given")
+    .may_take(Argument::of(Kind::Name("device")))
+    .global()
+    .whole()
+    .described(
+        "Every question a command would ask a person is answered as its default answers it; \
+         where none can be, the command ends and says why.",
+    );
 
 /// `--json`: a global switch with a long name alone.
 pub(crate) static JSON: Flag = Flag::long("json", "the answer as one JSON document").global();
@@ -37,7 +42,7 @@ pub(crate) static JSON: Flag = Flag::long("json", "the answer as one JSON docume
 /// `-s, --settings=FILE`: a path.
 pub(crate) static SETTINGS: Flag = Flag::long("settings", "the machine's settings file")
     .short(b's')
-    .takes(Argument::new("FILE", Kind::Path));
+    .takes(Argument::of(Kind::File));
 
 /// `--format=FORMAT`: a choice with a synonym.
 pub(crate) static FORMAT: Flag =
@@ -52,13 +57,13 @@ pub(crate) static CACHE_SIZE: Flag = Flag::long(
     "cache-size",
     "how much the cache may hold, a size such as 80GiB",
 )
-.takes(Argument::new("SIZE", Kind::Text))
+.takes(Argument::of(Kind::Size))
 .variable("ATOMOS_CACHE_SIZE")
 .default("80GiB");
 
 /// `--programs=DIRECTORY`: a development option.
 pub(crate) static PROGRAMS: Flag = Flag::long("programs", "where the image programs are")
-    .takes(Argument::new("DIRECTORY", Kind::Path))
+    .takes(Argument::of(Kind::Directory))
     .development();
 
 /// `--right=RIGHT`: repeated, each adding to a list.
@@ -72,21 +77,26 @@ pub(crate) static RIGHT: Flag = Flag::long("right", "a right the administrator i
 /// `--beside`: a switch that conflicts with `--disk`.
 pub(crate) static BESIDE: Flag = Flag::long("beside", "install beside another system");
 
-/// `--disk=DISK`: conflicts with `--beside`.
+/// `--disk=PATH`: conflicts with `--beside`.
 pub(crate) static DISK: Flag =
-    Flag::long("disk", "the disk to write").takes(Argument::new("DISK", Kind::Path));
+    Flag::long("disk", "the disk to write").takes(Argument::of(Kind::Path));
 
-/// `-c[LEVEL]`: a letter alone, an argument in its word only.
+/// `-c[NUMBER]`: a letter alone, an argument in its word only.
 pub(crate) static LEVEL: Flag =
-    Flag::letter(b'c', "compress, at LEVEL").may_take(Argument::new("LEVEL", Kind::Number));
+    Flag::letter(b'c', "compress, at the level NUMBER").may_take(Argument::of(Kind::Number));
 
-/// `--mail=MAIL`: one of two of which one must be given.
+/// `--mail=TEXT`: one of two of which one must be given.
 pub(crate) static MAIL: Flag =
-    Flag::long("mail", "the administrator's mail address").takes(Argument::new("MAIL", Kind::Text));
+    Flag::long("mail", "the administrator's mail address").takes(Argument::of(Kind::Text));
 
-/// `--key=KEY`: the other.
+/// `--key=FILE`: the other.
 pub(crate) static KEY: Flag =
-    Flag::long("key", "the administrator's public key").takes(Argument::new("KEY", Kind::Path));
+    Flag::long("key", "the administrator's public key").takes(Argument::of(Kind::File));
+
+/// The groups of the root's commands.
+pub(crate) static MACHINES: Group = Group::new("Machines");
+/// The second group.
+pub(crate) static PEOPLE: Group = Group::new("People and commands");
 
 /// Exit 0.
 pub(crate) static DONE: Exit = Exit {
@@ -136,6 +146,14 @@ pub(crate) static INSTALL: Command = Command {
         says: "Install the machine router with the settings the installer wrote",
     }],
     exits: &[&DONE, &FAILED, &USAGE],
+    group: Some(&MACHINES),
+    source: &[Reference::decision(133), Reference::question(422)],
+    tier: Some(Tier::Named {
+        by: &YES,
+        kind: Kind::Name("machine"),
+    }),
+    see: &[Page::new("concepts/installing.md", "Installing a machine")],
+    address: Some("https://atomos.example/reference/commands/atomos-install.html"),
     ..Command::named("install", "Install a machine onto its disks")
 };
 
@@ -168,6 +186,7 @@ pub(crate) static LIST: Command = Command {
 /// `admin`: a noun with commands beneath.
 pub(crate) static ADMIN: Command = Command {
     commands: &[&ADD, &LIST],
+    group: Some(&PEOPLE),
     ..Command::named("admin", "The project's administrators")
 };
 
@@ -180,6 +199,7 @@ pub(crate) static RUN: Command = Command {
         "the command and its words",
     )],
     exits: &[&DONE, &FAILED, &USAGE],
+    group: Some(&PEOPLE),
     ..Command::named("run", "Run a command in the sandbox")
 };
 

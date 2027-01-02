@@ -272,7 +272,9 @@ impl<'n, 'a> Reader<'n, 'a> {
             .filter(|(key, _)| self.passes(key))
             .filter_map(|(key, _)| key.scalar().map(|(text, _)| text.as_ref()));
         match kind {
-            Kind::MissingField(field) => !crate::near::nearest(field, passed).is_empty(),
+            Kind::MissingField(field) => {
+                !atomos_text_location::near::nearest(field, passed).is_empty()
+            }
             _ => passed.next().is_some(),
         }
     }

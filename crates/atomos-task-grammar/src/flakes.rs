@@ -25,26 +25,26 @@ pub static GROUP: Flag = Flag::long(
     "group",
     "the control group it is moved into first, its directory in the unified hierarchy",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `--umask`: the mask of permissions.
 pub static UMASK: Flag = Flag::long("umask", "the mask of permissions, in octal, at most 777")
-    .takes(Argument::new("MASK", Kind::Text).read_as::<Mask>());
+    .takes(Argument::read::<Mask>());
 
 /// `--zone`: the zone, `TZ`.
 pub static ZONE: Flag = Flag::long("zone", "the zone it runs in, as TZ names it")
-    .takes(Argument::new("ZONE", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--temporary`: the temporary directory, `TMPDIR`.
 pub static TEMPORARY: Flag = Flag::long("temporary", "the temporary directory it is given, TMPDIR")
-    .takes(Argument::new("DIRECTORY", Kind::Path));
+    .takes(Argument::of(Kind::Directory));
 
 /// `--descriptors`: the soft limit of open files.
 pub static DESCRIPTORS: Flag = Flag::long(
     "descriptors",
     "the soft limit of open files it runs under, above 0",
 )
-.takes(Argument::new("COUNT", Kind::Number).read_as::<Descriptors>());
+.takes(Argument::read::<Descriptors>());
 
 /// `--bus-delays`: the seed the program's buses of its own draw their
 /// delays from.
@@ -52,7 +52,7 @@ pub static BUS_DELAYS: Flag = Flag::long(
     "bus-delays",
     "the seed its buses of its own draw their delays from",
 )
-.takes(Argument::new("SEED", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `__flakes enter`: a test program started under a round's conditions.
 pub static ENTER: Command = Command {
@@ -95,6 +95,8 @@ pub static ENTER: Command = Command {
 pub struct Mask(pub u32);
 
 impl FromArgument for Mask {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         word.to_str()
             .and_then(|said| u32::from_str_radix(said, 8).ok())
@@ -109,6 +111,8 @@ impl FromArgument for Mask {
 pub struct Descriptors(pub u64);
 
 impl FromArgument for Descriptors {
+    const KIND: Kind = Kind::Count;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         word.to_str()
             .and_then(|said| said.parse::<u64>().ok())

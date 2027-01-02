@@ -104,7 +104,7 @@ pub static ANCESTOR: Flag = Flag::long(
     "ancestor",
     "the common ancestor's version of the path, a file Git hands its merge driver (%O)",
 )
-.takes(Argument::new("FILE", Kind::Path).read_as::<String>());
+.takes(Argument::of(Kind::File).read_as::<String>());
 
 /// `--ours`: ours's version of the path, where a merge driver writes its
 /// result (`%A`).
@@ -112,7 +112,7 @@ pub static OURS: Flag = Flag::long(
     "ours",
     "ours's version of the path, a file Git hands its merge driver and takes the result from (%A)",
 )
-.takes(Argument::new("FILE", Kind::Path).read_as::<String>());
+.takes(Argument::of(Kind::File).read_as::<String>());
 
 /// `--theirs`: theirs' version of the path, as Git hands its merge driver
 /// (`%B`).
@@ -120,7 +120,7 @@ pub static THEIRS: Flag = Flag::long(
     "theirs",
     "theirs' version of the path, a file Git hands its merge driver (%B)",
 )
-.takes(Argument::new("FILE", Kind::Path).read_as::<String>());
+.takes(Argument::of(Kind::File).read_as::<String>());
 
 /// The kinds `fold merge` merges a file as, by their words, in the order
 /// of the driver's `Merge`, each its `Merge::word`, which a test of its

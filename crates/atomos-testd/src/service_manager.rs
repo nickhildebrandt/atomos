@@ -140,8 +140,8 @@ impl Question {
             }
             "start" => Self::Start(one(invocation, 0)?),
             "run" => {
-                let Within(within) = one(invocation, 1)?;
-                Self::Run(one(invocation, 0)?, within)
+                let within: Within = one(invocation, 1)?;
+                Self::Run(one(invocation, 0)?, within.0)
             }
             "freeze" => Self::Freeze(one(invocation, 0)?),
             "thaw" => Self::Thaw(one(invocation, 0)?),

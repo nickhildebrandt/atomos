@@ -348,7 +348,7 @@ fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), Err
 
 /// The mend of a network named that `config` does not declare, `wanted`:
 /// the declared network nearest the name first, where one is
-/// ([`atomos_yaml::near`]), then every network declared -- or that none is.
+/// ([`atomos_text_location::near`]), then every network declared -- or that none is.
 pub(super) fn declared_networks(config: &Config, wanted: &str) -> String {
     let known: Vec<&str> = config
         .networks
@@ -358,14 +358,14 @@ pub(super) fn declared_networks(config: &Config, wanted: &str) -> String {
     if known.is_empty() {
         return "no networks are declared at all; add one under `networks`".to_owned();
     }
-    let nearest = atomos_yaml::near::nearest(wanted, known.iter().copied());
+    let nearest = atomos_text_location::near::nearest(wanted, known.iter().copied());
     let declared = format!("the declared networks are: {}", known.join(", "));
     if nearest.is_empty() {
         declared
     } else {
         format!(
             "did you mean {}? {declared}",
-            atomos_yaml::near::either(&nearest)
+            atomos_text_location::near::either(&nearest)
         )
     }
 }

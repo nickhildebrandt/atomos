@@ -187,10 +187,6 @@ pub const VERBS: &[Verb] = &[
         changes: true,
     },
     Verb {
-        word: "unset",
-        changes: true,
-    },
-    Verb {
         word: "rename",
         changes: true,
     },
@@ -219,6 +215,10 @@ pub const VERBS: &[Verb] = &[
         changes: true,
     },
     Verb {
+        word: "trust",
+        changes: true,
+    },
+    Verb {
         word: "update",
         changes: true,
     },
@@ -231,8 +231,8 @@ pub const VERBS: &[Verb] = &[
         changes: false,
     },
     Verb {
-        word: "render",
-        changes: false,
+        word: "convert",
+        changes: true,
     },
     Verb {
         word: "extract",
@@ -259,7 +259,7 @@ pub const VERBS: &[Verb] = &[
         changes: true,
     },
     Verb {
-        word: "measure",
+        word: "benchmark",
         changes: false,
     },
     Verb {
@@ -342,7 +342,6 @@ pub const WORDS: &[&str] = &[
     "disk",
     "doctor",
     "dry",
-    "escrow",
     "expectations",
     "external",
     "feeds",
@@ -404,7 +403,6 @@ pub const WORDS: &[&str] = &[
     "recovery",
     "remove",
     "rename",
-    "render",
     "report",
     "restore",
     "retire",
@@ -657,7 +655,6 @@ pub const CHECKS: &[Check] = &[
                 "CLI-021 atomos init",
                 "CLI-021 atomos install",
                 "CLI-021 atomos scan",
-                "CLI-022 atomos publish",
                 "CLI-022 atomos validate",
             ],
         )],
@@ -1139,8 +1136,11 @@ fn unpaired(program: &Program, standard: &Standard) -> Vec<Departure> {
 
 /// CLI-020, CLI-021, CLI-022: an operand that is not the verb's object; two
 /// that are no ordered pair, more than two, or an optional or repeated one
-/// before another; the project as an operand or the argument of a flag.
-/// A command not for people is held to none of them.
+/// before another; the project as an operand. The project as the argument
+/// of a flag needs no check: a flag's value is shown by its kind's name,
+/// which the project's placeholder is none of, or the tree has a fault
+/// ([`atomos_arguments::faults`]). A command not for people is held to none
+/// of them.
 fn operands_off_their_object(program: &Program, standard: &Standard) -> Vec<Departure> {
     let mut found = BTreeSet::new();
     for node in nodes(program).iter().filter(|node| !node.internal()) {
@@ -1163,18 +1163,10 @@ fn operands_off_their_object(program: &Program, standard: &Standard) -> Vec<Depa
                 subject: node.path(standard),
             });
         }
-        let project = operands
+        if operands
             .iter()
-            .map(|operand| operand.argument.name)
-            .chain(
-                node.command
-                    .flags
-                    .iter()
-                    .filter_map(|flag| flag.argument())
-                    .map(|argument| argument.name),
-            )
-            .any(|name| name == standard.project);
-        if project {
+            .any(|operand| operand.argument.name == standard.project)
+        {
             found.insert(Departure {
                 rule: "CLI-022",
                 subject: node.path(standard),

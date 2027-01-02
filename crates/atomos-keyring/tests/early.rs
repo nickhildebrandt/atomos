@@ -39,7 +39,7 @@ fn the_early_unit_refuses_a_way_it_does_not_know_before_it_reads_anything() {
     assert!(said.lines().all(|line| line.starts_with(&entry)), "{said}");
     assert!(
         said.contains(
-            "invalid argument 'sideways' for 'WAY': a way is taken by its whole word alone: \
+            "invalid way 'sideways': a way is taken by its whole word alone: \
              'tpm', 'passphrase' or 'hypervisor'"
         ),
         "{said}"
@@ -54,10 +54,7 @@ fn the_early_unit_refuses_a_way_it_does_not_know_before_it_reads_anything() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(2), "{said}");
     assert!(said.lines().all(|line| line.starts_with(&entry)), "{said}");
-    assert!(
-        said.contains("invalid argument 'with-it' for 'EARLY-KEY'"),
-        "{said}"
-    );
+    assert!(said.contains("invalid early key 'with-it'"), "{said}");
     assert!(said.contains("  - 'without-early-key'"), "{said}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
 }

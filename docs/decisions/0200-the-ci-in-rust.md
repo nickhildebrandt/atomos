@@ -76,7 +76,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-arguments`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-task-grammar`, `atomos-terminal-text`, `atomos-test-world`, `atomos-text-location`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-task-grammar` | the command line of `cargo xtask` and of `atomos-manual-build`, declared once as data in the one reader's model: the tree both programs read their words by, the words its choices take and the types its arguments are read as, none of the work its commands name (amendment of 2026-12-31) | `atomos-arguments`, `atomos-error`, `atomos-frametrace`, `atomos-output`, `atomos-programs`, `atomos-version`; `thiserror` |
 | `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
-| `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long beneath a command tree declared as data, from which the help, the completion and the surface are written; `cargo xtask`'s tree and the conformance checks over it (decision 0285; amendment of 2026-12-29) | `thiserror` |
+| `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long beneath a command tree declared as data, from which the help, the completion and the surface are written; `cargo xtask`'s tree and the conformance checks over it (decision 0285; amendment of 2026-12-29); its help written by the one wrap, its sources typed, its suggestions the one nearest name (amendment of 2027-01-01) | `atomos-error`, `atomos-terminal-text`, `atomos-text-location`; `thiserror` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest moved to `atomos-cargo-workspace` (amendment of 2026-12-28); the lock read strictly, line by line as cargo writes it, its one reader, which a shipped program's build of a project reads too (amended the same day) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-fnmatch`, `atomos-uri`; `thiserror`, `toml` |
 | `atomos-cddl` | CDDL (RFC 8610) read once, and the codecs its rules describe generated from it, which `atomos-conformance`'s C-GENERATED-3 generates again and compares with the tree's (amendment of 2026-12-28; roadmap M22.701) | `atomos-checksum`, `atomos-secret-patterns`, `atomos-text-location`; `thiserror` |
@@ -120,7 +120,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-concordance` | what an image carries and the one concordance of images ([decision 0318](0318-one-build-for-every-image.md)): a run's images entered into its directory, read back, by which the verdict over a stage's parts holds every part's images to one build of what they share (amendment of 2026-12-29) | `atomos-error`, `atomos-gettext`, `atomos-json`; `serde`, `thiserror` |
 | `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads, and its observation's events and Varlink names (amendment of 2026-12-28, block sessionroad) | `atomos-json`, `atomos-namespace`; `serde`, `thiserror` |
 | `atomos-text-location` | where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1) | `serde_core` |
-| `atomos-arguments` | the one reader of a command line, GNU's grammar over a command tree declared as data, by which `atomos-output` answers a tool's help and version before it starts (`atomos_output::invoked`; amendment of 2026-12-30, block desktopgrammar) | `thiserror` |
+| `atomos-arguments` | the one reader of a command line, GNU's grammar over a command tree declared as data, by which `atomos-output` answers a tool's help and version before it starts (`atomos_output::invoked`; amendment of 2026-12-30, block desktopgrammar); its help written by the one wrap, its sources typed, its suggestions the one nearest name (amendment of 2027-01-01) | `atomos-error`, `atomos-terminal-text`, `atomos-text-location`; `thiserror` |
 | `atomos-catalogue` | the shape of the catalogue of findings and the one severity ([decision 0154](0154-one-taxonomy-of-findings.md)), which `atomos-output` says every finding as an entry of | `atomos-gettext` |
 | `atomos-terminal-text` | text as a terminal shows it, escaped so that what others wrote cannot drive it, by which `atomos-output` writes, and in whose one quoted form the watch's files carry another's text | nothing |
 | `atomos-image-names` | the names one side writes into an image and the other reads, and the root hash's word on the kernel's command line with its one reading, PID 1's, by which the hardware's runs read a machine's root hash (amendment of 2026-12-28, M0.516) | nothing |
@@ -1628,6 +1628,21 @@ above names it in `atomos-syscall-process`'s links. `atomos-checksum` is
 offered under MIT beside Apache-2.0 for this (the coordinator,
 2026-12-31, D-20261230-0011-4), so that `atomos-syscall-process` stays
 permissive in its whole graph.
+
+## Amendment of 2027-01-01: the one reader of command lines links three leaves (M3.220, block climovefields)
+
+`atomos-arguments` writes every program's help by the one wrap of text
+for a terminal, `atomos-terminal-text`; names what a command's help rests
+on by the one typed reference, `atomos-error`'s `Reference`; and suggests
+the nearest of a level's names by the one suggestion of atomos,
+`atomos_text_location::near`, the configuration's (archreview-r117, one
+threshold), and reads a duration by the configuration's one grammar,
+`atomos_text_location::duration` (climovefields' review, decision 2 (b)).
+Each of the three is a leaf of the driver already, offered
+under MIT beside Apache-2.0 and depending on nothing of the product, so
+what the leaves are for still holds: an edit of the product leaves the
+driver compiled. The table above names them in `atomos-arguments`'
+links.
 
 ## Amendment of 2027-01-01: the run's jobserver a named pipe of the driver's own (roadmap M15.122, block driverfifo)
 

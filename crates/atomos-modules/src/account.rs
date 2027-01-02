@@ -848,7 +848,7 @@ pub(crate) fn made_by(kind: atomos_config::accounts::Kind, name: &str) -> String
     match atomos_config::accounts::maker(kind, name) {
         Some(atomos_config::accounts::Maker::Packages(packages)) => format!(
             "{} creates it when it is installed, and nothing installed it",
-            atomos_yaml::near::either(&packages)
+            atomos_text_location::near::either(&packages)
         ),
         _ => {
             "An account is created by the package that owns it or declared under `users`".to_owned()

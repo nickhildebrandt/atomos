@@ -43,7 +43,7 @@ const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 /// The error number a full file system answers a write with (`ENOSPC`).
 const NO_SPACE: i32 = 28;
 
-/// `fill-memory [--held=MEBIBYTES | FILE]`: with no file, the attacker's
+/// `fill-memory [--held=COUNT | FILE]`: with no file, the attacker's
 /// own memory filled a chunk at a time and held until the attacker is
 /// killed -- by the bound it meets -- or stopped, a chunk its memory refused
 /// asked for again at once, as [`crate::threads::held_until_stopped`] holds

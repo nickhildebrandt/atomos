@@ -17,7 +17,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use atomos_arguments::{Flag, Invocation};
+use atomos_arguments::{Flag, Invocation, Seconds};
 
 use crate::capture::{self, Topic};
 use crate::claims::at_once::App;
@@ -31,10 +31,10 @@ use crate::record::{self, Record};
 
 /// The most sleep cycles a run takes: fifty times the roadmap's 200, so
 /// that a soak fits and a typing error does not hold a machine for weeks.
-pub const MOST_CYCLES: u32 = 10_000;
+pub const MOST_CYCLES: u64 = 10_000;
 
 /// The longest a claim measures, in seconds: a day.
-pub const MOST_SECONDS: u32 = 86_400;
+pub const MOST_SECONDS: u64 = 86_400;
 
 /// The shortest sleep `suspend` takes, in seconds. Its alarm is armed a
 /// second after the RTC's tick, and the machine enters the sleep after it:
@@ -42,11 +42,11 @@ pub const MOST_SECONDS: u32 = 86_400;
 /// (measurement 0184). An alarm that fires before the sleep is entered is
 /// cleared by the suspend and leaves the machine asleep with nothing to
 /// wake it, so the sleep is five times the longest entry measured.
-pub const LEAST_SLEEP: u32 = 10;
+pub const LEAST_SLEEP: u64 = 10;
 
 /// The most inputs a run injects: each a recorded phase of eight bytes, so
 /// that a run's memory stays under a mebibyte.
-pub const MOST_SAMPLES: u32 = 100_000;
+pub const MOST_SAMPLES: u64 = 100_000;
 
 /// A claim the program asks the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -467,9 +467,23 @@ pub fn asked(invocation: &Invocation) -> Option<Asked> {
         });
     }
     let number = |flag: &Flag| invocation.value::<u32>(flag).ok().flatten();
+    let seconds = invocation
+        .value::<Seconds<1, MOST_SECONDS>>(&SECONDS)
+        .ok()
+        .flatten()
+        .map(|Seconds(seconds)| seconds)
+        .or_else(|| {
+            invocation
+                .value::<Seconds<LEAST_SLEEP, MOST_SECONDS>>(&SLEEP_SECONDS)
+                .ok()
+                .flatten()
+                .map(|Seconds(seconds)| seconds)
+        })
+        // Held to a day, which 32 bits hold.
+        .and_then(|seconds| u32::try_from(seconds).ok());
     let settings = Settings {
         cycles: number(&CYCLES),
-        seconds: number(&SECONDS).or_else(|| number(&SLEEP_SECONDS)),
+        seconds,
         samples: number(&SAMPLES),
         app: invocation.value::<App>(&APP).ok().flatten(),
     };
@@ -827,8 +841,9 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition, boundary -- the sleeps'
-    /// capture at its least sleep, the gestures' with its seconds. Oracle:
-    /// specification (decision 0263; [`super::LEAST_SLEEP`]).
+    /// capture at its least sleep, the gestures' with its seconds, bare and
+    /// in minutes. Oracle: specification (decision 0263;
+    /// [`super::LEAST_SLEEP`]; a duration as `atomos-arguments` reads it).
     #[test]
     fn a_capture_of_the_sleeps_and_of_the_gestures_takes_their_numbers() {
         for (line, topic, cycles, seconds) in [
@@ -840,6 +855,12 @@ mod tests {
             ),
             (
                 "capture gestures --seconds 120",
+                crate::capture::Topic::Gestures,
+                None,
+                Some(120),
+            ),
+            (
+                "capture gestures --seconds=2min",
                 crate::capture::Topic::Gestures,
                 None,
                 Some(120),
@@ -956,10 +977,11 @@ mod tests {
                 .find_map(|line| line.strip_prefix(name)?.strip_prefix('\t'))
                 .and_then(|value| value.parse::<u32>().ok())
         };
-        assert_eq!(bound("most-cycles"), Some(super::MOST_CYCLES));
-        assert_eq!(bound("most-seconds"), Some(super::MOST_SECONDS));
-        assert_eq!(bound("most-samples"), Some(super::MOST_SAMPLES));
-        assert_eq!(bound("least-sleep"), Some(super::LEAST_SLEEP));
+        let wide = |name: &str| bound(name).map(u64::from);
+        assert_eq!(wide("most-cycles"), Some(super::MOST_CYCLES));
+        assert_eq!(wide("most-seconds"), Some(super::MOST_SECONDS));
+        assert_eq!(wide("most-samples"), Some(super::MOST_SAMPLES));
+        assert_eq!(wide("least-sleep"), Some(super::LEAST_SLEEP));
         assert_eq!(bound("idle-seconds"), Some(crate::claims::idle::SECONDS));
         assert_eq!(
             bound("workload-seconds"),

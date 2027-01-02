@@ -23,8 +23,20 @@
 //! `atomos_journal::per_connection`'s). It is here, beside [`said`], so
 //! that every crate whose error a connection's end is -- a protocol's
 //! reader beneath the journal's crate too -- says it of its own type.
+//!
+//! ## What a text rests on
+//!
+//! A message a person reads says its rule in words; the decision, question
+//! or page it rests on travels beside it as a [`Reference`], built from the
+//! identifier's own form so that a malformed one cannot be built. It is
+//! here because every writer of a person's text -- the command line's help
+//! first -- already depends on this leaf (05-messagereferences, item 1).
 
 #![forbid(unsafe_code)]
+
+mod reference;
+
+pub use reference::{Page, Reference};
 
 /// On whose side the fault behind an error of a connection lies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

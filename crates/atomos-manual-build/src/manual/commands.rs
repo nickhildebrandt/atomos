@@ -246,8 +246,16 @@ fn entry(argument: &Arg) -> String {
         },
     );
     let takes_value = argument.get_action().takes_values();
+    // A value taken in the option's own word alone (`--yes[=NAME]`) is
+    // written as the help writes it, never as one required.
+    let in_its_word = argument.is_require_equals_set()
+        && argument
+            .get_num_args()
+            .is_some_and(|taken| taken.min_values() == 0);
     let shown = if argument.is_positional() {
         format!("`{value}`")
+    } else if takes_value && in_its_word {
+        format!("{} `[={value}]`", written.join(", "))
     } else if takes_value {
         format!("{} `{value}`", written.join(", "))
     } else {
@@ -407,6 +415,38 @@ mod tests {
                 ),
             )
             .subcommand(Command::new("__sandbox").hide(true).about("Not for people"))
+    }
+
+    /// Verifies: REQ-DOCS-17. Technique: partition (a value always taken,
+    /// one taken in the option's word alone). Oracle: specification (the
+    /// page writes a value as the help does, `--yes[=NAME]`; clarity round
+    /// 8, X7 (3)).
+    #[test]
+    fn a_value_taken_in_the_option_s_word_alone_is_written_as_optional() {
+        let confirming = Command::new("confirming")
+            .arg(
+                Arg::new("yes")
+                    .short('y')
+                    .long("yes")
+                    .num_args(0..=1)
+                    .require_equals(true)
+                    .value_name("NAME")
+                    .help("Confirm"),
+            )
+            .arg(
+                Arg::new("length")
+                    .long("length")
+                    .value_name("COUNT")
+                    .help("How many"),
+            );
+        let written = pages(&confirming);
+        let page = &written["reference/commands/confirming.md"].content;
+        assert!(
+            page.contains("`-y`, `--yes` `[=<NAME>]`\n: Confirm"),
+            "{page}"
+        );
+        assert!(page.contains("`--length` `<COUNT>`\n: How many"), "{page}");
+        assert_eq!(missing(&confirming, &written), Vec::<String>::new());
     }
 
     #[test]

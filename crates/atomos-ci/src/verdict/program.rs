@@ -1157,7 +1157,7 @@ exit 101
                 &["__verdict", "affected/legacy", "/r", "/r/target/ci/1", "-1"],
                 None
             ),
-            Err(Refusal::Scan(_))
+            Err(Refusal::Scan(..))
         ));
         for share in ["soon", "", "1e999", "NaN"] {
             assert!(

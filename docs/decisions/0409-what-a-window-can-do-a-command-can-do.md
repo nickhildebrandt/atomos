@@ -186,6 +186,18 @@ construction.
     family; a status tool's "not found" exits 1; names are whole words with
     no length rule; an option's help is a capitalised phrase with no full
     stop.
+
+    **Amended 2027-01-01** (the coordinator's ruling of 2026-12-31 05:43
+    on simpler-r48 V2 (a); written by climovefields, roadmap M3.220): the
+    standard's table B1, the one verb vocabulary, follows the ruled tree's
+    verbs (D-20261229-2331): `convert` in place of `render`, `benchmark`
+    in place of `measure`, and a file's fields by `metadata show`, `set`
+    and `delete` in place of `unset`; no Not cell forbids a verb the
+    ruled tree has; the Disks function's commands are the ruled noun
+    `disk`'s, `drive` the drive service's (D-20261229-2306-2); and a ruled
+    verb enters the rows `atomos` is held to with the block that builds its
+    command. The precedence sentence of the standard covers verbs as it
+    covers programs' names.
 11. **Language.** Every command's text for people is English, whatever
     the person's language, with no message catalogue (the owner,
     D-20261227-1936-3; the record 0413 of 00-languagerecord); a command

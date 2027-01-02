@@ -104,7 +104,7 @@ atomos cache show
     --cache <CACHE>
 
 atomos completion
-    <SHELL>  one of bash|zsh|fish|elvish|powershell
+    <SHELL>  one of bash|zsh|fish
 
 atomos coverage
 

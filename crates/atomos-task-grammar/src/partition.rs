@@ -7,7 +7,7 @@
 use std::ffi::OsStr;
 
 use atomos_arguments::{
-    Argument, Arity, Command, FromArgument, Kind, Operand, Relation, Unreadable,
+    Argument, Arity, Command, FromArgument, Kind, Operand, Pair, Relation, Unreadable,
 };
 
 use crate::grammar::{DONE, FAILED, FOUND, HISTORY, PARTLY, TASK_EXITS, TIER, USAGE};
@@ -87,7 +87,7 @@ pub static PARTS_SELECT: Command = Command {
                   as a line of JSON to the file ATOMOS_CI_DIVISION names.",
     operands: &[
         Operand::new(
-            Argument::new("INDEX/COUNT", Kind::Text).read_as::<Part>(),
+            Argument::new("INDEX/COUNT", Kind::Pair(&PART_OF_COUNT)).read_as::<Part>(),
             Arity::One,
             "the part, of how many",
         ),
@@ -131,6 +131,10 @@ pub static PARTS: Command = Command {
 /// The most parts a stage is divided into: more than the build VMs a
 /// landing could ask at once is no plan.
 pub const MOST_PARTS: usize = 16;
+
+/// How a part is shown: its number, a slash, and the count of parts
+/// (`2/4`).
+pub static PART_OF_COUNT: Pair = Pair::new(Kind::Number, b'/', Kind::Count, "NUMBER/COUNT");
 
 /// One part of `count`, numbered from one: `<index>/<count>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -193,6 +197,8 @@ impl std::str::FromStr for Part {
 /// A part as a command line names it (`--part`, `__parts select`): read
 /// as [`FromStr`](std::str::FromStr) reads it.
 impl FromArgument for Part {
+    const KIND: Kind = Kind::Pair(&PART_OF_COUNT);
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         word.to_str()
             .and_then(|text| text.parse().ok())

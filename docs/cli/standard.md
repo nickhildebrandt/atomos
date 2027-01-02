@@ -3,24 +3,28 @@
 One written standard for every program atomos makes that a person or a
 script runs by its name: the `atomos` tool, the commands that do what an
 app's window does (`archive`, `transcode`, `metadata`, `pdf` and the rest
-of [decision 0409](../decisions/0409-what-a-window-can-do-a-command-can-do.md)),
-the status tools (`lsnetwork`, `resmon`, atomos's `status`), and the commands
-compatible with GNU's and other established tools. Where a program's
-name below is one of atomos's own commands outside `atomos`, the later
-ruled tree holds (D-20261229-2331, [CLI-174](#c4-the-tree-as-ruled)):
-the command is `atomos ...`, by the row of its old name in that part's
+of [decision
+0409](../decisions/0409-what-a-window-can-do-a-command-can-do.md)), the
+status tools (`lsnetwork`, `resmon`, atomos's `status`), and the commands
+compatible with GNU's and other established tools. Where a program's name
+below is one of atomos's own commands outside `atomos`, the later ruled
+tree holds (D-20261229-2331, [CLI-174](#c4-the-tree-as-ruled)): the
+command is `atomos ...`, by the row of its old name in that part's
 synonyms answered (`transcode` is `media convert`, `lsnetwork` is
-`network`); the names of decision 0409, recorded 2026-12-28,
-stand as its functions, not as programs' names. It is modelled on the
-command lines of renowned projects (cargo, git, gh, kubectl, systemctl,
-GNU coreutils) and on the written guidelines behind them: the Command
-Line Interface Guidelines (clig.dev), POSIX.1-2024's Utility Syntax
-Guidelines (XBD 12.2) and Utility Description Defaults (XCU 1.4), the GNU
-Coding Standards on command-line interfaces, `--help` and `--version`,
-no-color.org and force-color.org, JSON Lines and the XDG Base Directory
-Specification. Part A is written so that another project's program can
-follow it as it follows clig.dev; atomos's own means of following it are
-the [annex](#annex-atomoss-bindings).
+`network`); the names of decision 0409, recorded 2026-12-28, stand as its
+functions, not as programs' names. So do the verbs: where B1's vocabulary
+and the ruled tree's verbs said one act by two words, the ruled tree's
+word holds (the coordinator's ruling of 2026-12-31 05:43, simpler-r48 V2
+(a)). It is modelled on the command lines of renowned projects (cargo,
+git, gh, kubectl, systemctl, GNU coreutils) and on the written guidelines
+behind them: the Command Line Interface Guidelines (clig.dev),
+POSIX.1-2024's Utility Syntax Guidelines (XBD 12.2) and Utility
+Description Defaults (XCU 1.4), the GNU Coding Standards on command-line
+interfaces, `--help` and `--version`, no-color.org and force-color.org,
+JSON Lines and the XDG Base Directory Specification. Part A is written so
+that another project's program can follow it as it follows clig.dev;
+atomos's own means of following it are the
+[annex](#annex-atomoss-bindings).
 
 The owner asked for it on 2026-12-13 ([Q-422](../QUESTIONS.md): one
 uniform command line, a written standard and a check in CI, `admin` the
@@ -225,6 +229,8 @@ atomos's; the annex says how atomos's own programs meet it.
 | CLI-122 | MUST | A | `--version` names the program by a constant, never by the name it was started with, then its version, then what identifies its build. An own program answers decision 0068's one line (`NAME VERSION (COMMIT DAY)`); a compatible program's first line is CLI-165's. | GNU Coding Standards 4.8.1; decision 0068 | construction (C): the one version helper (annex) |
 | CLI-070 | MUST | A | Every command says what it does in one line of at most 72 columns, beginning with a capital and with no full stop -- an imperative for a command, a noun phrase for a noun -- and every argument has help. No internal identifier (a question's, a decision's, a roadmap row's) stands in help. | cargo; gh; GNU | tree (P); the identifiers by review until M14.15 rewrites the help |
 | CLI-132 | MUST | A | An option's and an operand's help is written as a command's line is (CLI-070): a phrase that begins with a capital and ends with no full stop -- "Open a tab in the view VIEW", never "open a tab in the view VIEW." -- its parts, where it has several, joined by a semicolon, never a second sentence; its constant default, its choices and its variable are the model's (CLI-072), which the help writes after it, never words in the phrase. A compatible program keeps its reference's words, GNU's lower-case phrases among them (B4). | cargo; gh; systemctl's `--help`; GNU (for B4); the clarity round's finding of three help grammars (A17-10) | review; 25-climove for `atomos`, 05-uiapplication1 for the apps |
+| CLI-<assigned at intake: groups> | MUST | A | Where a program declares groups for the commands of a level, `--help` lists them under the groups' headings -- each named for the job -- in the project's order: the groups in the order their first command is declared, each command in its group, and every command people see at that level in one group. The groups and their order are declared in the program's model, never written into its help text; a command suite (B1) declares groups for its top level (`atomos`'s: C.1's Group column). | gh's and cargo's help; git's "These are common Git commands used in various situations"; the clarity round of 2026-12-27 (H2: `init`, the first command a new person runs, fourth of 24 unordered) | construction (C): the model's `group` (annex), whose faults name a command without a group beside grouped ones and a group whose commands are split; for `atomos` 25-climove (M3.220) |
+| CLI-<assigned at intake: value kinds> | MUST | A | An option's value is named -- in the usage, the help, the surface and the manual -- by its kind, from one closed list: `FILE`, `DIRECTORY`, `PATH` (either), `NAME`, `SIZE`, `DURATION`, `MOMENT`, `TEXT`, `HOST`, `COUNT`, `NUMBER` (a number that counts nothing: a port, a process's identifier), `SHA256`, a choice by its own word (`WHEN`), and a typed pair of two of them (`NAME=DURATION`); never the option's own name in capitals (`--cache <CACHE>`). The kind is the value's type's, declared with its reading in the model, so that the name cannot say another thing than what is read. An operand keeps its object's name (CLI-020); B4 keeps the reference's names. | GNU's `--block-size=SIZE` and `--color[=WHEN]`; the common long options of A.9; the clarity round of 2026-12-27 (H6: 68 of 97 values named for their option) | construction (C): the model's kinds (annex), each value's placeholder written from its kind; for `atomos` 25-climove (M3.220) |
 | CLI-071 | MUST | A | A program's long help ends with `Examples:` and at least one example line, and every command line of the program that its help, the README, `docs/` and the manual show is one its grammar takes. | clig "Lead with examples"; gh | documented (P) for `atomos`'s lines (`$ atomos ...`); the examples' presence 01-standardsdocs (T) with M14.15 |
 | CLI-072 | MUST | A | A constant default is declared in the model, so that help, completion and the manual show it; a default worked out at run time is said in the help. | GNU Coding Standards | review |
 | CLI-075 | MUST | A | Options for developing the program -- where its own parts are, any test hook -- stand under the heading "Development options", declared in the model, and are shown by `--help` and completion. ~~The short help `-h`, which hides them today, leaves with 25-climove, since GNU's programs have `--help` alone.~~ Withdrawn 2026-12-28 (decision 0409): `-h` is the whole `--help` (CLI-121), which shows the heading; the sentence read D-20261223-0659-4, "one way to read options, GNU's", as a ban on `-h`, which GNU's way of reading does not say and GNU's standards do not ask. | §5b; GNU Coding Standards | construction (C): `--programs` is one definition, `arguments::Programs`, under `arguments::DEVELOPMENT`; every option under that heading hidden from `-h`, its test over every command (P) |
@@ -286,71 +292,98 @@ its meaning (a synonym is never a second verb), and the suites whose
 commands use it; the API method column is `atomos`'s (CLI-011). The tree
 test holds `atomos`'s verbs to the rows that name `atomos`.
 
-| Verb | Changes state | Meaning | Inverse | Not | Suites | API method |
-| --- | --- | --- | --- | --- | --- | --- |
-| `list` | no | The members of a collection, one row each | -- | `ls`, `get`, `enumerate` | `atomos`, `archive`, `scanner`, `drive` | `list_<kind>s` |
-| `show` | no | One thing in full; a secret only with `--reveal` | -- | `get`, `describe`, `info`, `cat`, `display` | `atomos`, `metadata`, `pdf`, `weather` | `get_<kind>` |
-| `verify` | no | Hold an existing thing to what it must be: it decrypts, its signature and digests hold, a drive passes its own self-test | -- | `check`, `test`, `validate` | `atomos`, `archive`, `pdf`, `drive` | `:verify` |
-| `why` | no | Explain a decision atomos made, from its inputs | -- | `explain` | `atomos` | -- |
-| `create` | yes | Make a thing that does not exist; refused where it does | `delete` | `new`, `make`, `generate` | `atomos`, `archive`, `qr` | `create_<kind>` |
-| `delete` | yes | Destroy a thing and what belongs to it | `create` | `rm`, `destroy`, `erase`, `purge` | `atomos` | `delete_<kind>` |
-| `set` | yes | Give named fields of a thing their value, the rest left; a keyed value made or replaced | `unset` | `edit`, `modify`, `put`, `change` | `atomos`, `metadata` | `update_<kind>` |
-| `unset` | yes | Take named fields of a thing their value, the rest left | `set` | `strip`, `clear`, `scrub`, `erase` | `metadata` | -- |
-| `rename` | yes | Give a thing whose name is local data another name | -- | `mv`, `move` | `atomos` | -- |
-| `add` | yes | Put an existing thing into a collection it does not own | `remove` | `attach`, `insert`, `append`, `join` | `atomos`, `archive` | `create` of the membership |
-| `remove` | yes | Take a thing out of a collection it does not own | `add` | `detach`, `drop` | `atomos`, `archive` | `delete` of the membership |
-| `init` | yes | Make the first, only thing of its kind in this scope | -- | `setup`, `bootstrap` | `atomos` | -- |
-| `rotate` | yes | Replace key material by new, the identity kept, the old one recorded as replaced | `retire` | `renew`, `regenerate`, `roll` | `atomos` | `:rotate` |
-| `retire` | yes | Remove a replaced key once nothing needs it | `rotate` | `expire`, `discard` | `atomos` | `:retire` |
-| `confirm` | yes | Record a person's signed confirmation that something that happened was right | -- | `acknowledge`, `ack` | `atomos` | `:confirm` |
-| `update` | yes | Move what is pinned to the newest that upstream allows | -- | `upgrade`, `bump`, `refresh` | `atomos` | -- |
-| `write` | yes | Put an artefact onto a device | `read` | `flash`, `burn`, `dd` | `atomos`, `drive` | -- |
-| `read` | no | Take what a source holds out of it, as data, into a named file or standard output, the source unchanged: a drive's bytes, a picture's codes, a document's text, a scanner's pages | `write` | `scan`, `decode`, `dump`, `text`, `acquire` | `qr`, `pdf`, `scanner`, `drive` | -- |
-| `render` | no | Draw the pages or frames of a thing as pictures into named files, the thing unchanged | -- | `rasterise`, `export`, `draw` | `pdf` | -- |
-| `extract` | yes | Take members out of an archive into files, placed as Files places them, the archive unchanged | -- | `unpack`, `unzip`, `expand`, `decompress` | `archive` | -- |
-| `solve` | no | Work out the value of an expression, or the solutions of an equation, in the Calculator's language | -- | `eval`, `evaluate`, `calc`, `compute` | `calculator` | -- |
-| `sign` | yes | Put a signature by a key of the person's into a document | -- | `seal`, `certify` | `pdf` | -- |
-| `mount` | yes | Attach a medium's file system to the person's tree of files | `unmount` | `attach`, `open` | `drive` | -- |
-| `unmount` | yes | End a `mount` | `mount` | `umount`, `detach` | `drive` | -- |
-| `eject` | yes | End every `mount` of a medium and let it go from its drive | -- | `safely-remove`, `release` | `drive` | -- |
-| `measure` | no | Measure how fast a thing reads and writes by using it, what it holds kept | -- | `benchmark`, `bench`, `profile` | `drive` | -- |
-| `clean` | yes | Empty what can be made again | -- | `clear`, `purge` | `atomos` | -- |
-| `prune` | yes | Collect what nothing reaches any longer | -- | `gc`, `collect` | `atomos` | -- |
-| `keep` | yes | Register a root that keeps what it reaches | -- | `pin`, `hold` | `atomos` | -- |
-| `restore` | yes | Put what was kept back in place of what holds it now: a backup's data in a machine's, the vault this computer wrote last in a project's | -- | `recover`, `rollback`, `revert` | `atomos` | -- |
-| `accept` | yes | Make what stands now final: a restore, destroying what it replaced; a project's vault as it is, as the one this computer wrote last | -- | `commit`, `finalise` | `atomos` | -- |
-| `admit` | yes | Record a thing as admitted, by its public identity, in a signed act | `revoke` | `enrol`, `register` | `atomos` | -- |
-| `lock` | yes | Hold a thing back from everything it is given, until `unlock` | `unlock` | `freeze`, `suspend` | `atomos` | -- |
-| `unlock` | yes | End a `lock` | `lock` | `thaw`, `resume` | `atomos` | -- |
-| `revoke` | yes | Withdraw a thing's admission: refused everywhere until `lift` | `lift` | `ban`, `block` | `atomos` | -- |
-| `lift` | yes | End a `revoke`, the admission standing again | `revoke` | `unban`, `reinstate` | `atomos` | -- |
-| `wipe` | yes | Log the order to wipe a locked machine, which the register then holds as to be wiped | -- | `erase`, `shred` | `atomos` | -- |
+| Verb | Changes state | Meaning | Inverse | Not | Suites | API method | Summary begins |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `list` | no | The members of a collection, one row each | -- | `ls`, `get`, `enumerate` | `atomos`, `archive`, `scanner`, `disk` | `list_<kind>s` | List |
+| `show` | no | One thing in full; a secret only with `--reveal` | -- | `get`, `describe`, `info`, `cat`, `display` | `atomos`, `metadata`, `pdf`, `weather` | `get_<kind>` | Show |
+| `verify` | no | Hold an existing thing to what it must be: it decrypts, its signature and digests hold, a disk passes its own self-test | -- | `check`, `test`, `validate` | `atomos`, `archive`, `pdf`, `disk` | `:verify` | Verify |
+| `why` | no | Explain a decision atomos made, from its inputs | -- | `explain` | `atomos` | -- | Say why |
+| `create` | yes | Make a thing that does not exist; refused where it does | `delete` | `new`, `make`, `generate` | `atomos`, `archive`, `qr` | `create_<kind>` | Create |
+| `delete` | yes | Destroy a thing and what belongs to it; of a file, named fields of what it says of itself, the rest left | `create` | `rm`, `destroy`, `purge`, `strip`, `scrub` | `atomos`, `metadata` | `delete_<kind>` | Delete |
+| `set` | yes | Give named fields of a thing their value, the rest left; a keyed value made or replaced | -- | `edit`, `modify`, `put`, `change` | `atomos`, `metadata` | `update_<kind>` | Set |
+| `rename` | yes | Give a thing whose name is local data another name | -- | `mv` | `atomos` | -- | Rename |
+| `add` | yes | Put an existing thing into a collection it does not own | `remove` | `attach`, `insert`, `append` | `atomos`, `archive` | `create` of the membership | Add |
+| `remove` | yes | Take a thing out of a collection it does not own | `add` | `detach`, `drop` | `atomos`, `archive` | `delete` of the membership | Remove |
+| `init` | yes | Make the first, only thing of its kind in this scope | -- | `setup`, `bootstrap` | `atomos` | -- | Make |
+| `rotate` | yes | Replace key material by new, the identity kept, the old one recorded as replaced | `retire` | `renew`, `regenerate`, `roll` | `atomos` | `:rotate` | Rotate |
+| `retire` | yes | Remove a replaced key once nothing needs it | `rotate` | `expire`, `discard` | `atomos` | `:retire` | Retire |
+| `confirm` | yes | Record a person's signed confirmation that something that happened was right | -- | `acknowledge`, `ack` | `atomos` | `:confirm` | Confirm |
+| `trust` | yes | Make this computer accept what the project's authority certifies, and nothing else of the project's: its SSH client the machines' host certificates | -- | -- | `atomos` | -- | Trust |
+| `update` | yes | Move what is pinned to the newest that upstream allows | -- | `upgrade`, `bump`, `refresh` | `atomos` | -- | Update |
+| `write` | yes | Put an artefact onto a device | `read` | `flash`, `burn`, `dd` | `atomos`, `disk` | -- | Write |
+| `read` | no | Take what a source holds out of it, as data, into a named file or standard output, the source unchanged: a disk's blocks, a picture's codes, a document's text, a scanner's pages | `write` | `scan`, `decode`, `dump`, `text`, `acquire` | `qr`, `pdf`, `scanner`, `disk` | -- | Read |
+| `convert` | yes | Write a thing in another format, the original kept: a medium, a document | -- | `transcode`, `render`, `encode`, `rasterise`, `draw` | `media`, `pdf` | -- | Convert |
+| `extract` | yes | Take members out of an archive into files, placed as Files places them, the archive unchanged | -- | `unpack`, `unzip`, `expand`, `decompress` | `archive` | -- | Extract |
+| `solve` | no | Work out the value of an expression, or the solutions of an equation, in the Calculator's language | -- | `eval`, `evaluate`, `calc`, `compute` | `calculator` | -- | Solve |
+| `sign` | yes | Put a signature by a key of the person's into a document | -- | `seal`, `certify` | `pdf` | -- | Sign |
+| `mount` | yes | Attach a medium's file system to the person's tree of files | `unmount` | `attach` | `disk` | -- | Mount |
+| `unmount` | yes | End a `mount` | `mount` | `umount`, `detach` | `disk` | -- | Unmount |
+| `eject` | yes | End every `mount` of a medium and let it go from its drive | -- | `safely-remove`, `release` | `disk` | -- | Eject |
+| `benchmark` | no | Measure how fast a thing serves, without changing what it holds | -- | `bench`, `measure`, `profile` | `disk` | -- | Benchmark |
+| `clean` | yes | Empty what can be made again | -- | `purge` | `atomos` | -- | Clean |
+| `prune` | yes | Collect what nothing reaches any longer | -- | `gc`, `collect` | `atomos` | -- | Prune |
+| `keep` | yes | Register a root that keeps what it reaches | -- | `pin`, `hold` | `atomos` | -- | Keep |
+| `restore` | yes | Put what was kept back in place of what holds it now: a backup's data in a machine's, the vault this computer wrote last in a project's | -- | `recover`, `rollback`, `revert` | `atomos` | -- | Restore |
+| `accept` | yes | Make what stands now final: a restore, destroying what it replaced; a project's vault as it is, as the one this computer wrote last | -- | `commit`, `finalise` | `atomos` | -- | Accept |
+| `admit` | yes | Record a thing as admitted, by its public identity, in a signed act | `revoke` | `enrol`, `register` | `atomos` | -- | Admit |
+| `lock` | yes | Hold a thing back from everything it is given, until `unlock` | `unlock` | `freeze`, `suspend` | `atomos` | -- | Lock |
+| `unlock` | yes | End a `lock` | `lock` | `thaw` | `atomos` | -- | Unlock |
+| `revoke` | yes | Withdraw a thing's admission: refused everywhere until `lift` | `lift` | `ban`, `block` | `atomos` | -- | Revoke |
+| `lift` | yes | End a `revoke`, the admission standing again | `revoke` | `unban`, `reinstate` | `atomos` | -- | Lift |
+| `wipe` | yes | Log the order to wipe a locked machine, which the register then holds as to be wiped | -- | `shred` | `atomos` | -- | Wipe |
 
 The verbs the app commands brought (decision 0409, 2026-12-28), each
 argued against the rows above: `read` is the one verb for taking data out
-of a source, whatever the source -- a drive's bytes into an image, the
+of a source, whatever the source -- a disk's blocks into an image, the
 codes a picture holds, a document's text, the pages on a scanner -- since
 the four are one act with one inverse, `write`; `scan` is `atomos`'s
 top-level verb (holding a bill of materials to the advisories) and cannot
-mean a scanner's pages too. `render` makes pictures of pages and is not
-`read` (its result is a drawing, not what the source holds). `extract` is
-an archive's own act, in every archiver's word (`tar -x`, `7z x`, "Extract
-All"), and writes files where Files would place them, so it changes
-state. `unset` is `set`'s inverse for fields a file holds, such as a
-picture's place and camera; a field is no member of a collection, so it is
-not `remove`. An archive's members are copies of files the archive does
-not own, so `add` and `remove` keep their meaning there. An archive's
-integrity is `verify`, never `test` (`atomos test` tests images); so is a
-drive's own self-test. `measure` is a drive's speed, never `benchmark`. A
-picture of a code is `create`d, refused where its file exists (CLI-013).
-`solve` is the Calculator's own word for what its window does. `sign`
-puts a person's signature into a document; `atomos approve` signs a
-statement for a second administrator and is a top-level verb. `mount`,
-`unmount` and `eject` are the words every system uses for a person's
-media; `umount` is no word. The session's commands (alarms, timers,
-the weather, the operations of a person's long work) and the Settings'
-commands bring their verbs with their blocks (08-sessioncommands,
-07-settingscommand), each argued here.
+mean a scanner's pages too. `extract` is an archive's own act, in every
+archiver's word (`tar -x`, `7z x`, "Extract All"), and writes files where
+Files would place them, so it changes state. An archive's members are
+copies of files the archive does not own, so `add` and `remove` keep their
+meaning there. An archive's integrity is `verify`, never `test` (`atomos
+test` tests images); so is a disk's own self-test. A picture of a code is
+`create`d, refused where its file exists (CLI-013). `solve` is the
+Calculator's own word for what its window does. `sign` puts a person's
+signature into a document; `atomos approve` signs a statement for a second
+administrator and is a top-level verb. `mount`, `unmount` and `eject` are
+the words every system uses for a person's media; `umount` is no word. The
+session's commands (alarms, timers, the weather, the operations of a
+person's long work) and the Settings' commands bring their verbs with
+their blocks (08-sessioncommands, 07-settingscommand), each argued here.
+
+**The ruled tree's verbs hold** (the coordinator's ruling of 2026-12-31
+05:43 on simpler-r48 V2 (a); D-20261229-2331). Where this table and the
+ruled tree's verbs ([The verbs](#the-verbs)) said one act by two words, the
+ruled tree's word is the row: a thing written in another format, a
+document's pages drawn as pictures among them, is `convert`, which forbids
+`render`; how fast a disk serves is `benchmark`, which forbids `measure`;
+the fields a file says of itself are `metadata show`, `set` and `delete`,
+and the ruled `reset` forbids `unset`, so `delete` takes named fields of a
+file, the rest left, as `set` gives them. The Disks function of decision
+0409 is the ruled noun `disk`'s, a person's verbs, and `drive` is the drive
+service's (D-20261229-2306-2). No Not cell forbids a verb the ruled tree
+has: `clear`, `erase`, `export`, `join`, `move`, `open`, `resume` and
+`benchmark` each say an act of their own there. A ruled verb enters the
+rows that name `atomos` with the block that builds its command, as [The
+tree, as ruled](#c4-the-tree-as-ruled) says; the tree test holds that no
+ruled verb still to enter is such a row, that a ruled verb another suite
+uses already says the same of change, and that no Not cell names a verb of
+either list.
+
+**A leaf's summary begins with its verb's word**, the last column: the
+verb as an imperative, `Make` for `init` and `Say why` for `why` (CLI-070).
+The tree test holds every leaf of `atomos` to its row with 25-climove
+(M3.220), which writes `atomos`'s summaries anew in the model; until then
+review holds it.
+
+`trust` is the one act of an SSH host authority's on this computer: its
+client made to accept the certificates the project's authority issues,
+and to refuse any other key of the project's names rather than ask --
+what `atomos ssh trust` writes, in place of what was written before. It is
+no `write`, whose object is an artefact put onto a device, and no `admit`,
+which records a key in a signed act of the project's (`ssh admit`).
 
 `restore` is one act wherever what was kept goes back: a backup's data in
 place of a machine's (`backup restore`), and the vault this computer wrote
@@ -433,38 +466,39 @@ verb has to mean something for every noun. Noun before verb is also the
 API's order, `/<collection>/<name>:<verb>`, which makes the commands
 generated from the API (M6.19) one mechanical step.
 
-| Top-level verb | Changes state | Meaning |
-| --- | --- | --- |
-| `init` | yes | Make a project, its keys and its first administrator |
-| `validate` | no | Check a project without building anything |
-| `build` | yes | Build machines' images, recording their inputs |
-| `test` | no | Test images in virtual machines against their claims |
-| `install` | yes | Install a machine onto its disks |
-| `publish` | yes | Hand a version of the project to its machines, through the plane where there is one; where there is none, the way is the owner's open question sshc-1 (05-updatehandin) |
-| `approve` | yes | Sign a statement a second administrator must consent to |
-| `scan` | no | Hold a bill of materials to the advisories |
-| `doctor` | no | Say every requirement of this host and its state (Q-318) |
-| `diff` | no | Show what a change of the project changes in each image, against its baseline |
-| `completion` | no | Write a shell's completion script |
+| Top-level verb | Changes state | Meaning | Group |
+| --- | --- | --- | --- |
+| `init` | yes | Make a project, its keys and its first administrator | Start |
+| `validate` | no | Check a project without building anything | Start |
+| `build` | yes | Build machines' images, recording their inputs | Build and test |
+| `test` | no | Test images in virtual machines against their claims | Build and test |
+| `install` | yes | Install a machine onto its disks | Put on machines |
+| `publish` | yes | Hand a version of the project to its machines, through the plane where there is one; where there is none, the way is the owner's open question sshc-1 (05-updatehandin) | Put on machines |
+| `approve` | yes | Sign a statement a second administrator must consent to | -- |
+| `scan` | no | Hold a bill of materials to the advisories | Build and test |
+| `doctor` | no | Say every requirement of this host and its state (Q-318) | -- |
+| `diff` | no | Show what a change of the project changes in each image, against its baseline | Build and test |
+| `completion` | no | Write a shell's completion script | Shell |
 
-| Noun | What it names | Decided by |
-| --- | --- | --- |
-| `admin` | The project's administrators | Q-422 (an abbreviation) |
-| `vault` | The project's secrets | Q-422 |
-| `key` | Key material of the project and its machines | Q-501 |
-| `lock` | The project's lock list of pinned versions | Q-422 |
-| `cache` | What atomos keeps between builds | Q-422 |
-| `installer` | The medium that installs a machine | decision 0133 |
-| `journal` | A machine's journal shipped off it | Q-501 |
-| `dns` | The resolver's decisions | Q-501 |
-| `brake` | The velocity brake's ledger | Q-501 |
-| `backup` | A machine's backups on its hub | Q-501 |
-| `coverage` | How much of the surface a project declares its own tests reach (`reach` in its place in the ruled tree) | decision 0277 §9 |
-| `module` | The modules atomos builds images from, and what each needs | Q-464 (roadmap M3.60) |
-| `device` | A machine's standing in the admission register: admitted, locked, revoked, to be wiped | decision 0379 item 15 (roadmap M18.8) |
-| `doc` | The project's release document | Q-318, R-69 (the owner kept `atomos doc`); decision 0314 |
-| `protection` | Each machine's protection matrix: which layer holds each flow | Q-494 (roadmap M5.69); the coordinator's ruling of 2026-12-27 on train O's move onto R |
-| `ledger` | The project ledger: the project's acts, each verified where it stands | Q-491, decision 0349 (research `project-store.md` §6.14) |
+| Noun | What it names | Decided by | Group |
+| --- | --- | --- | --- |
+| `admin` | The project's administrators | Q-422 (an abbreviation) | Keys and secrets |
+| `vault` | The project's secrets | Q-422 | Keys and secrets |
+| `key` | Key material of the project and its machines | Q-501 | Keys and secrets |
+| `lock` | The project's lock list of pinned versions | Q-422 | Build and test |
+| `cache` | What atomos keeps between builds | Q-422 | Look up |
+| `installer` | The medium that installs a machine | decision 0133 | Put on machines |
+| `journal` | A machine's journal shipped off it | Q-501 | -- |
+| `dns` | The resolver's decisions | Q-501 | Look up |
+| `brake` | The velocity brake's ledger | Q-501 | Look up |
+| `backup` | A machine's backups on its hub | Q-501 | -- |
+| `coverage` | How much of the surface a project declares its own tests reach (`reach` in its place in the ruled tree) | decision 0277 §9 | Look up |
+| `module` | The modules atomos builds images from, and what each needs | Q-464 (roadmap M3.60) | Look up |
+| `device` | A machine's standing in the admission register: admitted, locked, revoked, to be wiped | decision 0379 item 15 (roadmap M18.8) | Keys and secrets |
+| `doc` | The project's release document | Q-318, R-69 (the owner kept `atomos doc`); decision 0314 | Look up |
+| `protection` | Each machine's protection matrix: which layer holds each flow | Q-494 (roadmap M5.69); the coordinator's ruling of 2026-12-27 on train O's move onto R | Look up |
+| `ledger` | The project ledger: the project's acts, each verified where it stands | Q-491, decision 0349 (research `project-store.md` §6.14) | Look up |
+| `ssh` | The project's SSH host authority: the host keys of its machines it certifies, and this computer's trust in them | [decision 0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md); the ruled tree, D-20261229-2331 (roadmap M3.44) | Keys and secrets |
 
 `diff` (the owner, 2026-12-24 14:34 and 14:40: what a change does to each
 image is shown before the build, in one tool with who reaches what) acts
@@ -481,6 +515,15 @@ Git repository (CONTRIBUTING §5).
 0133 named the medium's noun `installer`, as what is written is no image as
 the build left it.
 
+**Groups.** The last column of both tables is the group `atomos --help`
+lists each word under (CLI-<assigned at intake: groups>, of A.8), the
+groups in this order: Start, Build and test, Put on machines, Keys and
+secrets, Look up, Shell -- each named for the job, `init`, the first
+command a new person runs, first. A word that leaves (`approve`, `doctor`,
+`journal`) has none, and neither has a noun with no command yet
+(`backup`). 25-climove declares the groups in the model as it moves
+`atomos` onto it (M3.220); until then review holds them.
+
 The words every name is made of are a closed vocabulary too: a name's word
 the vocabulary lacks is a word entering the command line, argued as such in
 review against the glossary, CLI-028 and CLI-029 -- never a negation, never
@@ -490,7 +533,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin`, `doc` |
 | acronym | `dns`, `json`, `sha256`, `ssh` |
-| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `following`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
+| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `following`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
 
 ### C.2 Verbs
 
@@ -595,10 +638,20 @@ for a new thing.
 lists the tree test holds the grammar to (decision 0285, point 2): what is
 built. The tables of this part are what is ruled. A ruled word enters the
 lists above -- its row, the tree test's constant in
-`atomos_cli::command_line::standard` and the end of the gap rows it mends --
-in the commit of the block that builds its command, and not before; each
-ruled row names that block in its last column. A word the lists above
-hold and this part does not leaves with the block named for it here.
+`atomos_cli::command_line::standard` and the end of the gap rows it mends
+-- in the commit of the block that builds its command, and not before; each
+ruled row names that block in its last column. A word the lists above hold
+and this part does not leaves with the block named for it here. The tree
+test reads this part's tables beside those above, each kind of row once:
+the top-level verbs ruled are the list above with the words that enter and
+without those that leave, as many as the sentence naming them says; the
+nouns the list above holds are the ruled nouns whose state is `built`,
+`held` or `leaves`, a `built` or leaving one a noun of the grammar and a
+`held` one none; every verb a ruled noun names, but an *italic* one, is a
+row of the vocabulary (B1) or a ruled verb; the verbs of one act are rows
+of `atomos`'s; a ruled verb that enters is no row of `atomos`'s yet, and
+where another suite's row has its word already, says the same of change;
+and no Not cell of the vocabulary forbids a verb of either list.
 
 #### Its rules
 
@@ -609,7 +662,7 @@ other seven are these:
 | Id | Level | Scope | Rule | Source | Check |
 | --- | --- | --- | --- | --- | --- |
 | CLI-174 | MUST | C | **One name** (R1). Every command of atomos's own is `atomos ...`. An image carries another name only for (a) a program whose interface a standard or the platform's reference tool defines -- GNU's core commands, `tar`, `zip`, `unzip`, `gzip`, POSIX `lp`, `lpstat` and `cancel`, freedesktop's `xdg-open`, OpenSSH's, OpenZFS's `zfs` and `zpool` (D-20261223-0422); (b) an app, as its window or, for a full-screen terminal app, by its name (`resmon`, D-20261223-0415); (c) a name a foreign program calls by name or path: a credential helper, an askpass, a desktop entry's `Exec=`. A tool that is neither a standard nor the platform's reference is not shipped under names of its own (trash-cli's five: GNOME's own is `gio trash`). | GNOME's `gio`, which replaced 17 `gvfs-*` tools (GLib 2.50); Fuchsia's command-line guidelines ("a single point of discovery"); git, cargo, kubectl | review; the names an image lays with 02-commandrole's program table |
-| CLI-175 | MUST | C | **A noun names a thing** (R3): a kind the configuration or the management API names (CLI-090), or a thing an app's window shows -- a file, an archive, a document, an alarm, a forecast; where an app's function has no thing of its own, the app's word (`calculator`). A state (`out-of-service`), an activity (`release`, `export`, `debug`), or a service's or a product's name (`identity`, `plane`) is no noun: it is a verb, a flag, a category of `status`, or its thing's noun. The project is no noun either: it is the top-level verbs' object (CLI-002). No noun is a verb of the table but `lock`, argued below; a new function is a verb or a flag of a noun that exists. | API-103; the study clistructure, R3 | review; that no noun but `lock` is a verb of the table, tree (P) with 25-climove (M3.220) |
+| CLI-175 | MUST | C | **A noun names a thing** (R3): a kind the configuration or the management API names (Q-331), or a thing an app's window shows -- a file, an archive, a document, an alarm, a forecast; where an app's function has no thing of its own, the app's word (`calculator`). A state (`out-of-service`), an activity (`release`, `export`, `debug`), or a service's or a product's name (`identity`, `plane`) is no noun: it is a verb, a flag, a category of `status`, or its thing's noun. The project is no noun either: it is the top-level verbs' object (CLI-002). No noun is a verb of the table but `lock`, argued below; a new function is a verb or a flag of a noun that exists. | API-103; the study clistructure, R3 | review; that no noun but `lock` is a verb of the table, tree (P) with 25-climove (M3.220) |
 | CLI-176 | MUST | C | **Values are preferences** (R4): every value a person or the machine chooses at run time -- a declared preference at its level, a program's own, and the machine's two selections: its keyboard and its time zone -- is a name of `preference`, shown with its level and its source (atomos's default, the project's, locked by it, the person's own). A noun of the area *This machine* exists only for acts on things (`wifi join`, `bluetooth pair`), and a value that belongs to a thing attached and comes and goes with it -- a display's mode, a sound device's level -- is set on its noun (`display set`, `sound set`); no command is made per page of the Settings. | gsettings; macOS `defaults`; nmcli's `setting.property`; Windows' Policy CSP | review |
 | CLI-177 | MUST | C | **One live view** (R5): how a machine stands -- its health, what is wrong and what is to be done -- is `status [CATEGORY]`, of this computer, of a machine with `-m/--machine <NAME>`, of the project's machines or a site's from the source Grafana reads, without an evaluation of its own (D-20261229-2312-7); what happened on it is `logs` at the same targets. A noun's `list` and `show` read its things -- a register's entries, the configuration, or a thing of this machine as it is now (`network`, `wifi`, `disk`) -- and judge nothing. | D-20261223-0322, -0343, -0423 (the owner); talosctl's `-n`, systemd's `-H` | review |
 | CLI-178 | MUST | C | **Areas, listed as usable and as carried** (R6): every command people see belongs to one of the eight areas of the table below; `--help` lists in full the areas usable where it runs, and every other area in one line of its words and what it needs; a command whose program the image does not carry does not exist there, and its word answers with that line, naming where it is carried; `atomos --help --json` writes the whole model -- commands, areas, operands, flags, types, choices, examples -- as one document. The model is the one source of `--help`, completion and the manual's command reference. | gh's and cargo's groups in help; Fuchsia's guidelines; D-20261227-1912-7 (`--help` alone) | review, until 01-commandareas builds the areas into `atomos-arguments`' model |
@@ -698,64 +751,69 @@ waits for it.
 #### The nouns
 
 The verbs after each noun are its ruled verbs; *italic* ones are argued by
-the block that builds them, by CLI-180, before they are built. A noun the
-lists above hold is marked built, and what it names is said there.
+the block that builds them, by CLI-180, before they are built. A noun's
+state says where it stands against the list above, which says what a noun
+it holds names: `built`, held there, its command in the grammar; `held`,
+held there, its command still to be built; `leaves`, held there until the
+block named takes it out; `ruled`, a word that enters the list with the
+block that builds its command.
 
-| Ruled noun | Area | Its verbs | What it names | Decided by | Built by |
-| --- | --- | --- | --- | --- | --- |
-| `admin` | Project | `add init list remove set confirm lock unlock` | built | Q-422 | built; `confirm` as 01-onepermbrake leaves it; `lock`, `unlock` 47-lostdevice |
-| `key` | Project | `create rotate retire export` | built | Q-501 | built; `export` 05-keyescrow |
-| `vault` | Project | `init list show set rename delete verify restore accept` | built: the project's secrets alone -- a machine's is `machine recover`, a person's has no command (D-20261225-0846) | Q-422 | built |
-| `lock` | Project | `update` | built | Q-422 | built |
-| `cache` | Project | `show clean prune keep` | built | Q-422 | built |
-| `module` | Project | `list show add remove` | built | Q-464 | built; `add`, `remove` 47-assistantcommands |
-| `doc` | Project | `show verify create diff export` | built | Q-318, R-69 | built `show`; 09-docsjson, 46-auditevidence, 10-docdiff, 02-fleettransparency |
-| `ledger` | Project | `list show verify` | The project's signed records of acts, the brake's and the journal's seals among them | D-20261229-2331 | 03-sealer |
-| `reach` | Project | `show` | How much of the surface the project's own tests reach, the word of [decision 0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) as amended 2026-12-26 ("flows" for the protection matrix); `coverage` leaves for it | decision 0277 | train P |
-| `protection` | Project | `show` | built | Q-494 | built |
-| `installer` | Project | `write` | built | [decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | built |
-| `machine` | Fleet | `list show drain evacuate resume stop replace forfeit create set delete` *`recover setup`* | A machine of the project | M5.30; D-20261229-2331 | 47-plannedmove2 to 4, 47-sitestart, 47-machinereplace, 01-vaultgivenup, 47-assistantcommands, 05-recovervault, 07-setupoverself; `list`, `show` no brief yet |
-| `site` | Fleet | `list show drain evacuate resume restore choose create set delete` | A site of the project | M5.30; D-20261229-2331 | 47-sitestart, 47-plannedmove2 to 4, 47-clusterrestore, 47-assistantcommands; `list`, `show` no brief yet |
-| `device` | Fleet | `list show admit lock unlock revoke lift wipe` | built | [decision 0379](../decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md) item 15 | built but `list`, `show`: 06-assignedperson, 00-devicerightsrecord; `lock --lost` 47-lostdevice; the plane's admission 09-planekeys |
-| `disk` | Fleet; Files | the machine's `add replace repair clear remove` *`wipe`*; a person's `list mount unmount eject benchmark verify read write` | Storage attached to a machine, sticks included | D-20261229-2331 (the rulings of 2026-12-29 23:31 and 23:52) | 05-diskacts; 07-diskcommand |
-| `pool` | Fleet | `move admit` | A machine's ZFS pool | D-20261229-2331 | 05-poolmove |
-| `database-cluster` | Fleet | `repair` | A database cluster of a site, its instance named: the configuration's `database_clusters` (CLI-003) | D-20261229-2331 | 48-platformdatabaserows |
-| `service` | Fleet | `debug` | A service of a machine's configuration | D-20261229-2331 | 07-interactivedebug |
-| `workload` | Fleet | `move` | A workload of a site's cluster | D-20261229-2331 | 47-plannedmove1 |
-| `backup` | Fleet | `list restore accept` | built | Q-501 | built; `restore`, `accept` M3.41 (26-clicontract), the project's store 06-storeoffsite; `list` no brief yet |
-| `ssh` | Fleet | `admit revoke trust add` | built, though no noun of the list above yet (cli-gap-005, M3.44) | [decision 0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | built; `trust` as cli-gap-016 mends it (M3.44); `add` 47-adminseed |
-| `printer` | Fleet | `list show admit` | A printer the project admits | D-20261229-2331 | 05-printkey, 05-printadministration |
-| `incident` | Fleet | `open record close list show verify` | An incident and its signed timeline | [decision 0083](../decisions/0083-the-incident-assistant.md) | 05-incidentverbs |
-| `privacy` | This machine; Fleet | a person's `show export erase`; the officer's `list answer` | What atomos holds of a person, and the requests about it | D-20261229-2353 | 03-personaldatamachine, 04-personaldataplane |
-| `person`, `group`, ... | Fleet | the API's, by CLI-011; `person invite` | The management API's kinds | Q-354, Q-356 | M6.19; `invite` 08-identityinvite |
-| `trace` | State | `create show` | A recording of what programs did, for diagnosis | D-20261229-2331 | 04-debugtrace |
-| `preference` | This machine | `list show set reset restore` | A value a person or the machine chooses at run time (CLI-176) | D-20261229-2331 | 05-preferencenoun; the kept value 04-prefsimage |
-| `network` | This machine | `list show` | A network of this machine, read only: addresses, routes, connections, the firewall's counts, WireGuard | D-20261229-2312-8 | 46-lsnetwork |
-| `wifi` | This machine | `list join forget` | A wireless network | [decision 0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md) | 07-settingscommand |
-| `bluetooth` | This machine | `list pair forget` | A Bluetooth device near or paired | decision 0340 | 07-settingscommand |
-| `display` | This machine | `list set` | A display attached | decision 0340 | 07-settingscommand |
-| `sound` | This machine | `list set` | A sound device | decision 0340 | 07-settingscommand |
-| `grant` | This machine | `list revoke lift` | A permission given to an app; given only in a window, and `lift` asks for it there, through the protected dialog | [decision 0274](../decisions/0274-one-permission-model-one-store-two-ways-to-grant.md); decision 0340 | 07-settingscommand |
-| `credential` | This machine | *its verbs* | A person's stored credential | D-20261229-2331 | 31-credentialcli |
-| `file` | Files | `find` | A file, found by the names index | D-20261229-2331 | 05-searchcommand |
-| `archive` | Files | `list extract create verify add remove` | An archive file | D-20261229-2331 | 49-archivecommand |
-| `media` | Files | `convert` | A sound or video file | D-20261229-2331 | 07-transcodecommand |
-| `metadata` | Files | `show set delete` | What a file says of itself | D-20261229-2331 | 05-metadatacommand |
-| `pdf` | Files | `convert verify sign` | A PDF document | D-20261229-2331 | 07-pdfcommand |
-| `qr` | Files | `read create` | A QR code | D-20261229-2331 | 05-qrcommand |
-| `trash` | Files | `add list restore delete` | The person's trash | D-20261229-2331 | 04-trashcommand |
-| `drive` | Files | *the drive service's* | The project's own drive: a person's folders kept in step and shared | D-20261229-2306-2, D-20261229-2242-7 | 40-drivemodel and the blocks after it |
-| `scanner` | Files | `list read` | A scanner | D-20261229-2331 | 06-scannercommand |
-| `operation` | Files | `list cancel resume` | A long file operation of the person's | D-20261229-2331 | no brief yet |
-| `calculator` | Everyday | `solve` | The calculator | D-20261229-2331 | 03-calculatorcommand |
-| `weather` | Everyday | `show` | A place's forecast | D-20261229-2331 | 08-sessioncommands |
-| `alarm` | Everyday | `list add remove` | An alarm of the clock | D-20261229-2331 | 08-sessioncommands |
-| `timer` | Everyday | `list start cancel` | A timer of the clock | D-20261229-2331 | 08-sessioncommands |
-| `environment` | Development | `create list enter delete run stop` | A development environment | decision 0298 | 22-envrunner |
-| `self` | This tool | `install list delete verify export import` | This installation of atomos on a foreign system | D-20261225-0919 | 05-hoststore, 06-hostmachine, 06-hostoffline |
-| `brake` leaves | -- | -- | `ledger list` for its records, `status security` for what it holds now | D-20261229-2331 | 03-treemerges |
-| `journal` leaves | -- | -- | `ledger verify` | D-20261229-2331 | 03-sealer |
-| `dns` leaves | -- | -- | No command explains (D-20261227-2120-2); `dns why` goes | D-20261227-0747 | 03-treemerges |
+| Ruled noun | State | Area | Its verbs | What it names | Decided by | Built by |
+| --- | --- | --- | --- | --- | --- | --- |
+| `admin` | built | Project | `add init list remove set confirm lock unlock` | as above | Q-422 | built; `confirm` as 01-onepermbrake leaves it; `lock`, `unlock` 47-lostdevice |
+| `key` | built | Project | `create rotate retire export` | as above | Q-501 | built; `export` 05-keyescrow |
+| `vault` | built | Project | `init list show set rename delete verify restore accept` | as above: the project's secrets alone -- a machine's is `machine recover`, a person's has no command (D-20261225-0846) | Q-422 | built |
+| `lock` | built | Project | `update` | as above | Q-422 | built |
+| `cache` | built | Project | `show clean prune keep` | as above | Q-422 | built |
+| `module` | built | Project | `list show add remove` | as above | Q-464 | built; `add`, `remove` 47-assistantcommands |
+| `doc` | built | Project | `show verify create diff export` | as above | Q-318, R-69 | built `show`; 09-docsjson, 46-auditevidence, 10-docdiff, 02-fleettransparency |
+| `ledger` | built | Project | `list show verify` | The project's signed records of acts, the brake's and the journal's seals among them | D-20261229-2331 | built `list`; `show`, `verify` 03-sealer |
+| `reach` | ruled | Project | `show` | How much of the surface the project's own tests reach, the word of [decision 0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) as amended 2026-12-26 ("flows" for the protection matrix); `coverage` leaves for it | decision 0277 | train P |
+| `protection` | built | Project | `show` | as above | Q-494 | built |
+| `installer` | built | Project | `write` | as above | [decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | built |
+| `machine` | ruled | Fleet | `list show drain evacuate resume stop replace forfeit create set delete` *`recover setup`* | A machine of the project | M5.30; D-20261229-2331 | 47-plannedmove2 to 4, 47-sitestart, 47-machinereplace, 01-vaultgivenup, 47-assistantcommands, 05-recovervault, 07-setupoverself; `list`, `show` no brief yet |
+| `site` | ruled | Fleet | `list show drain evacuate resume restore choose create set delete` | A site of the project | M5.30; D-20261229-2331 | 47-sitestart, 47-plannedmove2 to 4, 47-clusterrestore, 47-assistantcommands; `list`, `show` no brief yet |
+| `device` | built | Fleet | `list show admit lock unlock revoke lift wipe` | as above | [decision 0379](../decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md) item 15 | built but `list`, `show`: 06-assignedperson, 00-devicerightsrecord; `lock --lost` 47-lostdevice; the plane's admission 09-planekeys |
+| `disk` | ruled | Fleet; Files | the machine's `add replace repair clear remove` *`wipe`*; a person's `list mount unmount eject benchmark verify read write` | Storage attached to a machine, sticks included | D-20261229-2331 (the rulings of 2026-12-29 23:31 and 23:52) | 05-diskacts; 07-diskcommand |
+| `pool` | ruled | Fleet | `move admit` | A machine's ZFS pool | D-20261229-2331 | 05-poolmove |
+| `database-cluster` | ruled | Fleet | `repair` | A database cluster of a site, its instance named: the configuration's `database_clusters` (CLI-003) | D-20261229-2331 | 48-platformdatabaserows |
+| `service` | ruled | Fleet | `debug` | A service of a machine's configuration | D-20261229-2331 | 07-interactivedebug |
+| `workload` | ruled | Fleet | `move` | A workload of a site's cluster | D-20261229-2331 | 47-plannedmove1 |
+| `backup` | held | Fleet | `list restore accept` | A machine's backups on its hub | Q-501 | `restore`, `accept` M3.41 (26-clicontract), the project's store 06-storeoffsite; `list` no brief yet |
+| `ssh` | built | Fleet | `admit revoke trust add` | as above | [decision 0268](../decisions/0268-ssh-host-certificates-from-the-project-s-vault.md) | built; `add` 47-adminseed |
+| `printer` | ruled | Fleet | `list show admit` | A printer the project admits | D-20261229-2331 | 05-printkey, 05-printadministration |
+| `incident` | ruled | Fleet | `open record close list show verify` | An incident and its signed timeline | [decision 0083](../decisions/0083-the-incident-assistant.md) | 05-incidentverbs |
+| `privacy` | ruled | This machine; Fleet | a person's `show export erase`; the officer's `list answer` | What atomos holds of a person, and the requests about it | D-20261229-2353 | 03-personaldatamachine, 04-personaldataplane |
+| `person`, `group`, ... | ruled | Fleet | the API's, by CLI-011, and a person's `invite` | The management API's kinds | Q-354, Q-356 | M6.19; `invite` 08-identityinvite |
+| `trace` | ruled | State | `create show` | A recording of what programs did, for diagnosis | D-20261229-2331 | 04-debugtrace |
+| `preference` | ruled | This machine | `list show set reset restore` | A value a person or the machine chooses at run time (CLI-176) | D-20261229-2331 | 05-preferencenoun; the kept value 04-prefsimage |
+| `network` | ruled | This machine | `list show` | A network of this machine, read only: addresses, routes, connections, the firewall's counts, WireGuard | D-20261229-2312-8 | 46-lsnetwork |
+| `wifi` | ruled | This machine | `list join forget` | A wireless network | [decision 0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md) | 07-settingscommand |
+| `bluetooth` | ruled | This machine | `list pair forget` | A Bluetooth device near or paired | decision 0340 | 07-settingscommand |
+| `display` | ruled | This machine | `list set` | A display attached | decision 0340 | 07-settingscommand |
+| `sound` | ruled | This machine | `list set` | A sound device | decision 0340 | 07-settingscommand |
+| `grant` | ruled | This machine | `list revoke lift` | A permission given to an app; given only in a window, and `lift` asks for it there, through the protected dialog | [decision 0274](../decisions/0274-one-permission-model-one-store-two-ways-to-grant.md); decision 0340 | 07-settingscommand |
+| `credential` | ruled | This machine | *its verbs* | A person's stored credential | D-20261229-2331 | 31-credentialcli |
+| `file` | ruled | Files | `find` | A file, found by the names index | D-20261229-2331 | 05-searchcommand |
+| `archive` | ruled | Files | `list extract create verify add remove` | An archive file | D-20261229-2331 | 49-archivecommand |
+| `media` | ruled | Files | `convert` | A sound or video file | D-20261229-2331 | 07-transcodecommand |
+| `metadata` | ruled | Files | `show set delete` | What a file says of itself | D-20261229-2331 | 05-metadatacommand |
+| `pdf` | ruled | Files | `convert verify sign` | A PDF document | D-20261229-2331 | 07-pdfcommand |
+| `qr` | ruled | Files | `read create` | A QR code | D-20261229-2331 | 05-qrcommand |
+| `trash` | ruled | Files | `add list restore delete` | The person's trash | D-20261229-2331 | 04-trashcommand |
+| `drive` | ruled | Files | *the drive service's* | The project's own drive: a person's folders kept in step and shared | D-20261229-2306-2, D-20261229-2242-7 | 40-drivemodel and the blocks after it |
+| `scanner` | ruled | Files | `list read` | A scanner | D-20261229-2331 | 06-scannercommand |
+| `operation` | ruled | Files | `list cancel resume` | A long file operation of the person's | D-20261229-2331 | no brief yet |
+| `calculator` | ruled | Everyday | `solve` | The calculator | D-20261229-2331 | 03-calculatorcommand |
+| `weather` | ruled | Everyday | `show` | A place's forecast | D-20261229-2331 | 08-sessioncommands |
+| `alarm` | ruled | Everyday | `list add remove` | An alarm of the clock | D-20261229-2331 | 08-sessioncommands |
+| `timer` | ruled | Everyday | `list start cancel` | A timer of the clock | D-20261229-2331 | 08-sessioncommands |
+| `environment` | ruled | Development | `create list enter delete run stop` | A development environment | decision 0298 | 22-envrunner |
+| `self` | ruled | This tool | `install list delete verify export import` | This installation of atomos on a foreign system | D-20261225-0919 | 05-hoststore, 06-hostmachine, 06-hostoffline |
+| `brake` | leaves | -- | -- | `ledger list` for its records, `status security` for what it holds now | D-20261229-2331 | 03-treemerges |
+| `journal` | leaves | -- | -- | `ledger verify` | D-20261229-2331 | 03-sealer |
+| `dns` | leaves | -- | -- | No command explains (D-20261227-2120-2); `dns why` goes | D-20261227-0747 | 03-treemerges |
+| `coverage` | leaves | -- | -- | `reach show` | decision 0277 | train P |
 
 No noun `folder`: the drive service's command is `drive`
 (D-20261229-2306-2), and every disk is `disk`. No noun `plane` and no
@@ -884,7 +942,7 @@ not, argued against its synonyms.
 | the plane's admission | 09-planekeys, 47-planesigner, 47-cahost | `device admit` of the plane's machine, its `--role` naming the plane | The act admits a machine's TPM-born key in the register: a device's admission; `plane` is no noun (CLI-175); `enrol` forbidden |
 | `environment run`, `stop` | 22-envrunner, 26-envexports | `environment run`, `environment stop` | `run` sets a command going inside the environment, `stop` ends its init: the words of Fedora's toolbox beside `create list enter delete`; `exec` and `shutdown` forbidden |
 | `device lost` | 47-lostdevice | `device lock --lost` | Its act is the register's `lock`, with a reported time and the wipe that follows after the project's days: a flag adding a dependent act (CLI-005), its right in its help -- the device's holder may lock it so; `lost` is no verb, and `--because` stays free text |
-| the debugger's attach | 07-interactivedebug | `service debug`, its machine by `-m` | The thing is a service of the machine's configuration (CLI-090), and `debug` is the activity, a verb (CLI-175): stop, step and read a running program; `attach` forbidden (`mount`'s and `enter`'s) |
+| the debugger's attach | 07-interactivedebug | `service debug`, its machine by `-m` | The thing is a service of the machine's configuration (CLI-175), and `debug` is the activity, a verb (CLI-175): stop, step and read a running program; `attach` forbidden (`mount`'s and `enter`'s) |
 | a preference's previous value | 04-prefsimage | `preference restore <NAME>` | Puts back the value kept before the person's last change: `restore`'s act (CLI-180); `undo` and `revert` forbidden; `reset` keeps its own, the default |
 | a signed export of the bill of materials | 02-fleettransparency | `doc export` | Writes an image's bill of materials and VEX documents with a signed manifest, every read recorded: `export`'s act; `show` writes nothing |
 | the purge of a removed disk | 05-diskacts | `disk wipe` | Destroys what a removed disk holds beyond recovery: `wipe`'s act on a disk as on a device (CLI-180), `full`'s, braked; `clear` erases nothing, and the 23:52 ruling's "`wipe` stays a device's" parts it from `privacy erase`, while a disk is a device's storage. The 23:52 ruling's "removed, then cleared" is read "removed, then wiped", confirmed by the coordinator on 2026-12-30 |
@@ -1042,7 +1100,7 @@ name is "a word atomos does not know", never guessed.
 
 | Id | Level | Scope | Rule | Source | Check |
 | --- | --- | --- | --- | --- | --- |
-| CLI-090 | MUST | C | A noun is the configuration's block or the API's kind; a flag that sets a field the YAML has carries the field's name kebab-cased; a value is in the rulebook's form. | Q-331; API-200..209 | review |
+| CLI-090 | MUST | C | ~~A noun is the configuration's block or the API's kind;~~ a flag that sets a field the YAML has carries the field's name kebab-cased; a value is in the rulebook's form. **Amended 2027-01-01** (climovefields, M3.220; simpler-r35): what a noun is, is CLI-175's alone, which took this rule's first clause in and widened it to a thing an app's window shows; one rule says it. | Q-331; API-200..209 | review |
 | CLI-091 | MUST | C | An error is §6's, with its catalogue code once errors have codes, the same code the API's problem carries. | §6; API-502 | review |
 | CLI-092 | MUST | C | The command line on a device (M9.14) is the one tree; what a place carries and shows of it is its image's (CLI-178). A verb that would make persistent local state outside configuration and runtime data is refused there; a person's own preferences and the machine's selections, which the window writes at the device too, are no such state. **Amended 2026-12-30** (D-20261229-2331): "the same tree" read as one tree, listed by what each place carries. | Q-354; D-20261229-2331 | run (P): with M9.14 |
 
@@ -1272,9 +1330,11 @@ that another project can follow it with its own.
   `sort` or `ls` that ignored `LC_COLLATE` or `LC_TIME` would differ from
   GNU's; the oracle compares under `LC_ALL=C` and under `de_DE.UTF-8`.
 - **The study's verbs renamed** to keep one word one meaning (B1): `archive
-  test` and a drive's `test` are `verify`, `metadata remove --personal`
-  is `unset`, `pdf text` is `read`, `qr write` is `create`, `scanner scan`
-  is `read`, a drive's `benchmark` is `measure`.
+  test` and a disk's `test` are `verify`, `metadata remove --personal` is
+  `metadata delete`, `pdf text` is `read`, `qr write` is `create`,
+  `scanner scan` is `read`, and a disk's speed is `benchmark` -- the ruled
+  tree's words where the vocabulary of 2026-12-28 had `unset` and
+  `measure` (the coordinator's ruling of 2026-12-31 05:43).
 - **Withdrawn:** the exit statuses 130 and 141 (A.5, CLI-118), which a
   program must not fake -- a departure from the table of the review the
   owner adopted (Q-501), in the mechanism alone: a shell still says 130

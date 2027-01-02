@@ -340,12 +340,12 @@ kept:
 
 | Option | Meaning |
 |---|---|
-| `-a`, `--add-to=ARCHIVE` | add the files to ARCHIVE, made where missing, and quit |
+| `-a`, `--add-to=FILE` | add the files to the archive FILE, made where missing, and quit |
 | `-d`, `--add` | add the files, asking for the archive's name -- the one file's, or the folder's of many, in that folder or at home where it cannot be written, as upstream's `dlg-batch-add.c` -- and quit |
-| `-e`, `--extract-to=FOLDER` | extract the archives into FOLDER and quit |
+| `-e`, `--extract-to=DIRECTORY` | extract the archives into DIRECTORY and quit |
 | `-f`, `--extract` | extract the archives, asking for the destination, and quit |
 | `-h`, `--extract-here` | extract each archive beside it, into a new folder named after it where it holds more than one item at its top, and quit |
-| `--default-dir=FOLDER` | the folder `--add` and `--extract` start in |
+| `--default-dir=DIRECTORY` | the folder `--add` and `--extract` start in |
 | `--force` | make the destination folder without asking |
 | `--notify` | a notification when the work is done |
 | `-v`, `--version` | the version, printed |

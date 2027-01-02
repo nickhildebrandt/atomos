@@ -8,6 +8,8 @@
 
 use std::ffi::OsStr;
 
+use atomos_error::{Page, Reference};
+
 use crate::scan::{Letter, Order};
 use crate::value::{Choice, FromArgument, Unreadable};
 
@@ -60,6 +62,51 @@ pub struct Command {
     /// rehearsal stands in for where a program's standard asks one only of
     /// a command that reaches beyond (CLI-060 as `cargo xtask` holds it).
     pub reach: Reach,
+    /// The heading it is listed under among the commands of the level
+    /// above, named for the job: where one command of a level has a group,
+    /// every command people see there has one, and the help lists the groups
+    /// in the order their first command is declared.
+    pub group: Option<&'static Group>,
+    /// What its help rests on -- the decisions, questions and rows behind
+    /// it -- which its help sentence says in words and never names: a
+    /// developer's reference may show it, `--help` never does.
+    pub source: &'static [Reference],
+    /// How what it does is confirmed, where the model says it
+    /// (CLI-056): today the tier of a command that reads the name of what
+    /// it destroys; a command with none says nothing of its tier.
+    pub tier: Option<Tier>,
+    /// The manual's pages its help sends a person to, which the help names
+    /// by their titles, never by a description of them.
+    pub see: &'static [Page],
+    /// The web address of its own page, which its help ends with, after its
+    /// examples: the address the program gives it.
+    pub address: Option<&'static str>,
+}
+
+/// A heading of a level's list of commands, named for the job its
+/// commands do together (`Start`, `Build and test`): one `static` item
+/// every command of the group names.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Group {
+    /// The heading, a phrase beginning with a capital and with no full
+    /// stop.
+    pub name: &'static str,
+}
+
+/// How a command's act is confirmed (CLI-056): the tiers the model
+/// declares. 26-clicontract adds the two tiers before it, T0 and T1, to
+/// this same type.
+#[derive(Debug, Clone, Copy)]
+pub enum Tier {
+    /// T2: what cannot be undone, confirmed by the name of what is lost --
+    /// typed at the question, or given to the flag `by` in its word where
+    /// nobody is there (`--yes=sdc`) -- a name of `kind`.
+    Named {
+        /// The flag that takes the name in its word.
+        by: &'static Flag,
+        /// What the name names.
+        kind: Kind,
+    },
 }
 
 /// Where a command acts.
@@ -98,6 +145,13 @@ pub struct Flag {
     pub variable: Option<&'static str>,
     /// Its argument where neither it nor its variable is given.
     pub default: Option<&'static str>,
+    /// What it does in full, where its one line of [`Flag::help`] does not
+    /// say it all: the help writes it beneath that line on the page of the
+    /// command that declares the flag, and the commands beneath a global
+    /// flag show its one line alone.
+    pub description: &'static str,
+    /// What its help rests on, as [`Command::source`].
+    pub source: &'static [Reference],
 }
 
 /// What a flag takes.
@@ -115,32 +169,148 @@ pub enum Value {
 /// and the reading of its type that checks it where it stands.
 #[derive(Debug)]
 pub struct Argument {
-    /// The name the help and the usage line show, in capitals.
+    /// The name the help and the usage line show, in capitals: a flag's
+    /// value is named by its kind ([`Kind::placeholder`], [`Argument::of`]),
+    /// or a choice by its own name; an operand by the object it is.
     pub name: &'static str,
-    /// What it is, for the completion and the surface.
+    /// What it is, for the help, the completion and the surface.
     pub kind: Kind,
     /// Whether a word is one: the reading of the type the program takes it
     /// as ([`FromArgument`]), its value left.
     pub check: fn(&OsStr) -> Result<(), Unreadable>,
 }
 
-/// What an argument is.
+/// What an argument is: a closed list, each kind with the one name a
+/// flag's value is shown by (`CLI-<assigned at intake: value kinds>`;
+/// clarity round 6, H6), so that `--cache <DIRECTORY>` says what is given
+/// where `--cache <CACHE>` said nothing. A value's type declares its kind
+/// with its reading ([`FromArgument::KIND`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// Any text.
-    Text,
-    /// A path of the file system.
+    /// A file, which is read or written whole: `FILE`.
+    File,
+    /// A directory: `DIRECTORY`.
+    Directory,
+    /// A path that may name a file or a directory: `PATH`.
     Path,
-    /// A whole number.
+    /// A name of the program's own objects, which the program completes
+    /// from its own state (a machine, an administrator): `NAME`.
+    Name(&'static str),
+    /// A size, its unit written after the number (`4GiB`): `SIZE`.
+    Size,
+    /// How long, its unit written after the number (`30s`, `5min`):
+    /// `DURATION`.
+    Duration,
+    /// A moment in time: `MOMENT`.
+    Moment,
+    /// Any text: `TEXT`.
+    Text,
+    /// A host, by its name or its address: `HOST`.
+    Host,
+    /// How many, a bare whole number: `COUNT`.
+    Count,
+    /// A whole number that counts nothing -- an identifier, a level, a
+    /// port: `NUMBER`.
     Number,
+    /// A SHA-256 digest, in hexadecimal: `SHA256`.
+    Sha256,
     /// One of a closed list of values, each named by one word or by several
     /// that mean the same (`always`, `yes`, `force`), the first its whole
     /// form; a word is taken by any prefix that names one value alone
-    /// (gnulib's `argmatch`).
+    /// (gnulib's `argmatch`). It is shown by its argument's own name.
     Choice(&'static [&'static [&'static str]]),
-    /// A name of the program's own objects, which the program completes
-    /// from its own state (a machine, an administrator).
-    Name(&'static str),
+    /// Two values of their kinds joined by a separator: `NAME=DURATION`.
+    Pair(&'static Pair),
+}
+
+/// Two values of their own kinds joined by a separator, as one argument
+/// (`NAME=DURATION`, `STAGE/NAME`): a typed pair of the closed list.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Pair {
+    /// The kind of the value before the separator.
+    pub first: Kind,
+    /// The separator, a byte of visible ASCII.
+    pub separator: u8,
+    /// The kind of the value after it.
+    pub second: Kind,
+    /// How the pair is shown: the kinds' names and the separator.
+    pub name: &'static str,
+}
+
+impl Kind {
+    /// The name a value of this kind is shown by, in capitals; a choice's
+    /// is its argument's own name, and has none here.
+    #[must_use]
+    pub const fn placeholder(&self) -> &'static str {
+        match self {
+            Self::File => "FILE",
+            Self::Directory => "DIRECTORY",
+            Self::Path => "PATH",
+            Self::Name(_) => "NAME",
+            Self::Size => "SIZE",
+            Self::Duration => "DURATION",
+            Self::Moment => "MOMENT",
+            Self::Text => "TEXT",
+            Self::Host => "HOST",
+            Self::Count => "COUNT",
+            Self::Number => "NUMBER",
+            Self::Sha256 => "SHA256",
+            Self::Choice(_) => "",
+            Self::Pair(pair) => pair.name,
+        }
+    }
+}
+
+impl Pair {
+    /// The pair of a value of `first` and one of `second`, `separator`
+    /// between them: shown by the kinds' names and the separator.
+    ///
+    /// # Panics
+    ///
+    /// Where either kind is a choice or a pair, or the separator is no
+    /// visible ASCII: when the item is built, for a `static`.
+    #[must_use]
+    pub const fn new(first: Kind, separator: u8, second: Kind, name: &'static str) -> Self {
+        assert!(
+            !matches!(first, Kind::Choice(_) | Kind::Pair(_))
+                && !matches!(second, Kind::Choice(_) | Kind::Pair(_)),
+            "a pair joins two kinds of single values"
+        );
+        assert!(
+            separator.is_ascii_graphic(),
+            "a pair's separator is visible ASCII"
+        );
+        let (one, other) = (
+            first.placeholder().as_bytes(),
+            second.placeholder().as_bytes(),
+        );
+        let shown = name.as_bytes();
+        assert!(
+            shown.len() == one.len() + 1 + other.len(),
+            "a pair is shown by its kinds' names and its separator"
+        );
+        let mut at = 0;
+        while at < shown.len() {
+            let wanted = if at < one.len() {
+                one[at]
+            } else if at == one.len() {
+                separator
+            } else {
+                other[at - one.len() - 1]
+            };
+            assert!(
+                shown[at] == wanted,
+                "a pair is shown by its kinds' names and its separator"
+            );
+            at += 1;
+        }
+        Self {
+            first,
+            separator,
+            second,
+            name,
+        }
+    }
 }
 
 /// Whether a flag reaches the commands beneath.
@@ -255,7 +425,20 @@ impl Command {
             shown: true,
             alone: false,
             reach: Reach::Project,
+            group: None,
+            source: &[],
+            tier: None,
+            see: &[],
+            address: None,
         }
+    }
+}
+
+impl Group {
+    /// A heading of commands.
+    #[must_use]
+    pub const fn new(name: &'static str) -> Self {
+        Self { name }
     }
 }
 
@@ -274,6 +457,8 @@ impl Flag {
             heading: Heading::Options,
             variable: None,
             default: None,
+            description: "",
+            source: &[],
         }
     }
 
@@ -368,6 +553,21 @@ impl Flag {
         }
     }
 
+    /// The same flag with what it does in full beneath its one line.
+    #[must_use]
+    pub const fn described(self, description: &'static str) -> Self {
+        Self {
+            description,
+            ..self
+        }
+    }
+
+    /// The same flag with what its help rests on.
+    #[must_use]
+    pub const fn sourced(self, source: &'static [Reference]) -> Self {
+        Self { source, ..self }
+    }
+
     /// Its name as a message writes it: `--name`, or `-x` where it has no
     /// long name.
     #[must_use]
@@ -390,19 +590,46 @@ impl Flag {
 }
 
 impl Argument {
-    /// An argument of `kind`, checked as the kind says: a number as a
-    /// decimal `u64`, a choice by its words, a path not empty, any other
-    /// word taken.
+    /// An operand of `kind` named `name`, the object it is (CLI-020),
+    /// checked as the kind says: a count or a number as a decimal `u64`, a
+    /// duration as [`std::time::Duration`] reads it, a path not empty, a
+    /// choice by its words, any other word taken.
     #[must_use]
     pub const fn new(name: &'static str, kind: Kind) -> Self {
         Self {
             name,
             kind,
             check: match kind {
-                Kind::Number => checked::<u64>,
-                Kind::Path => checked::<std::path::PathBuf>,
-                Kind::Text | Kind::Choice(_) | Kind::Name(_) => checked::<std::ffi::OsString>,
+                Kind::Count | Kind::Number => checked::<u64>,
+                Kind::Duration => checked::<std::time::Duration>,
+                Kind::File | Kind::Directory | Kind::Path => checked::<std::path::PathBuf>,
+                Kind::Name(_)
+                | Kind::Size
+                | Kind::Moment
+                | Kind::Text
+                | Kind::Host
+                | Kind::Sha256
+                | Kind::Choice(_)
+                | Kind::Pair(_) => checked::<std::ffi::OsString>,
             },
+        }
+    }
+
+    /// A flag's value of `kind`, shown by the kind's name
+    /// ([`Kind::placeholder`]) and checked as [`Argument::new`] checks it.
+    #[must_use]
+    pub const fn of(kind: Kind) -> Self {
+        Self::new(kind.placeholder(), kind)
+    }
+
+    /// A value of `T`: its kind the type's own ([`FromArgument::KIND`]),
+    /// shown by the kind's name, checked as `T` reads it.
+    #[must_use]
+    pub const fn read<T: FromArgument>() -> Self {
+        Self {
+            name: T::KIND.placeholder(),
+            kind: T::KIND,
+            check: checked::<T>,
         }
     }
 
@@ -456,7 +683,13 @@ fn checked<T: FromArgument>(word: &OsStr) -> Result<(), Unreadable> {
 /// runs alone with no command beneath it; two commands of one name; a
 /// relation naming a flag its command does not take; an exit status a
 /// command gives that its program's table lacks, a status twice in the
-/// table, and a usage status not in it. Every program holds its tree to
+/// table, and a usage status not in it; a command beside grouped ones with
+/// no group, a group split or no heading; a tier whose name is given to a
+/// flag the command does not take or that takes none in its word; a global
+/// flag whose help is more than a short line; a flag's value shown by
+/// another name than its kind's, a choice without a name; a line of a
+/// command's help past eighty columns, and a text of its help the manual's
+/// rendering does not carry in its order. Every program holds its tree to
 /// this in a test, so that no tree the reader reads has one.
 #[must_use]
 pub fn faults(program: &Program) -> Vec<String> {
@@ -470,6 +703,7 @@ pub fn faults(program: &Program) -> Vec<String> {
         &mut variables,
         &mut found,
     );
+    pages(program, &mut vec![program.root], &mut found);
     for (index, exit) in program.exits.iter().enumerate() {
         if program.exits[index + 1..]
             .iter()
@@ -489,6 +723,34 @@ pub fn faults(program: &Program) -> Vec<String> {
         ));
     }
     found
+}
+
+/// The faults of the help of `path` and of every command beneath: a line
+/// wider than a terminal of eighty columns (clarity-r83) -- a word the one
+/// wrap cannot break, a term too long for its column -- and a text of the
+/// command's one document that the terminal's rendering or the manual's
+/// does not carry in its order (A17-7).
+fn pages(program: &Program, path: &mut Vec<&'static Command>, found: &mut Vec<String>) {
+    let at = path
+        .iter()
+        .map(|command| command.name)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let document = crate::help::document(program, path);
+    for line in crate::help::terminal(&document).lines() {
+        if atomos_terminal_text::width(line) > 80 {
+            found.push(format!("{at}: a help line past eighty columns: {line:?}"));
+        }
+    }
+    if let Some(why) = crate::help::disagreement(&document) {
+        found.push(format!("{at}: {why}"));
+    }
+    let beneath = path.last().map_or(&[][..], |command| command.commands);
+    for command in beneath {
+        path.push(command);
+        pages(program, path, found);
+        path.pop();
+    }
 }
 
 /// The faults of the flags `command` reads -- each of its own, a global
@@ -580,6 +842,20 @@ fn level(
     if command.alone && command.commands.is_empty() {
         found.push(format!("{at}: runs alone, and has no command beneath"));
     }
+    group_faults(&at, command, found);
+    if let Some(Tier::Named { by, .. }) = command.tier {
+        if !table.iter().any(|taken| std::ptr::eq(*taken, by)) {
+            found.push(format!(
+                "{at}: its tier's name is given to {}, which it does not take",
+                by.spelled()
+            ));
+        } else if !matches!(by.value, Value::Optional(_)) || by.long.is_none() {
+            found.push(format!(
+                "{at}: its tier's name is given to {}, which takes none in its word",
+                by.spelled()
+            ));
+        }
+    }
     for (index, beneath) in command.commands.iter().enumerate() {
         if !is_word(beneath.name) {
             found.push(format!("{at}: a command named {:?}", beneath.name));
@@ -633,9 +909,59 @@ fn level(
     }
 }
 
+/// The faults of the groups of the commands beneath `command`: a command
+/// people see without a group beside one with a group, a group whose
+/// commands do not stand together, a group named otherwise than a heading.
+fn group_faults(at: &str, command: &Command, found: &mut Vec<String>) {
+    let shown: Vec<&&Command> = command
+        .commands
+        .iter()
+        .filter(|beneath| beneath.shown)
+        .collect();
+    if !shown.iter().any(|beneath| beneath.group.is_some()) {
+        return;
+    }
+    let mut ended: Vec<&Group> = Vec::new();
+    let mut current: Option<&Group> = None;
+    for beneath in shown {
+        let Some(group) = beneath.group else {
+            found.push(format!(
+                "{at}: {} has no group beside grouped commands",
+                beneath.name
+            ));
+            continue;
+        };
+        if current.is_some_and(|open| std::ptr::eq(open, group)) {
+            continue;
+        }
+        if ended.iter().any(|done| std::ptr::eq(*done, group)) {
+            found.push(format!("{at}: the group {:?} is split", group.name));
+        } else if !says_a_heading(group.name) {
+            found.push(format!(
+                "{at}: the group {:?} is no heading: a capital first, no full stop",
+                group.name
+            ));
+        }
+        ended.extend(current.replace(group));
+    }
+}
+
+/// Whether `name` reads as a heading: not empty, a capital first, no full
+/// stop last, one line.
+fn says_a_heading(name: &str) -> bool {
+    name.starts_with(|letter: char| letter.is_ascii_uppercase())
+        && !name.ends_with('.')
+        && !name.contains('\n')
+}
+
 /// The faults of one flag, alone.
 fn flag_faults(at: &str, flag: &Flag, found: &mut Vec<String>) {
     let spelled = flag.spelled();
+    if flag.scope == Scope::Global && !crate::help::one_line(flag) {
+        found.push(format!(
+            "{at}: {spelled} is global, and its help is more than one line"
+        ));
+    }
     if flag.long.is_none() && flag.short.is_none() {
         found.push(format!("{at}: a flag with no name"));
     }
@@ -657,6 +983,18 @@ fn flag_faults(at: &str, flag: &Flag, found: &mut Vec<String>) {
         }
         Some(argument) => {
             argument_faults(at, &spelled, argument, found);
+            match argument.kind {
+                Kind::Choice(_) if argument.name.is_empty() => {
+                    found.push(format!("{at}: {spelled}'s choice has no name"));
+                }
+                Kind::Choice(_) => {}
+                kind if argument.name != kind.placeholder() => found.push(format!(
+                    "{at}: {spelled}'s value is shown as {}, where its kind's name is {}",
+                    argument.name,
+                    kind.placeholder()
+                )),
+                _ => {}
+            }
             if let Some(default) = flag.default
                 && (argument.check)(OsStr::new(default)).is_err()
             {
@@ -700,8 +1038,8 @@ mod tests {
     use std::ffi::OsStr;
 
     use crate::grammar::{
-        Abbreviation, Argument, Arity, Command, Exit, Flag, Heading, Kind, Operand, Program,
-        Relation, Repeat, Scope, Value, faults,
+        Abbreviation, Argument, Arity, Command, Exit, Flag, Group, Heading, Kind, Operand, Pair,
+        Program, Relation, Repeat, Scope, Tier, Value, faults,
     };
     use crate::scan::{Letter, Order};
     use crate::value::Choice;
@@ -748,8 +1086,15 @@ mod tests {
         .default("many")
         .variable("SIZE");
     static SIZE_AGAIN: Flag = Flag::long("count", "the same variable")
-        .takes(Argument::new("COUNT", Kind::Number))
+        .takes(Argument::of(Kind::Count))
         .variable("SIZE");
+    static LOUD: Flag = Flag::long(
+        "loud",
+        "a global flag whose help runs past the one line every command beneath shows",
+    )
+    .global();
+    static NAMELESS_CHOICE: Flag =
+        Flag::long("pick", "a choice of no name").takes(Argument::new("", Kind::Choice(&[&["a"]])));
     static COLOUR: Flag = Flag::long("colour", "a choice")
         .takes(Argument::new(
             "WHEN",
@@ -787,6 +1132,8 @@ mod tests {
             &SIZE,
             &COLOUR,
             &VERBOSE,
+            &LOUD,
+            &NAMELESS_CHOICE,
         ],
         operands: &[Operand::new(
             Argument::new("WHEN", Kind::Choice(&[&[]])),
@@ -807,7 +1154,7 @@ mod tests {
     };
 
     static SHARED: Flag = Flag::long("cache-size", "one flag of two commands")
-        .takes(Argument::new("SIZE", Kind::Number))
+        .takes(Argument::of(Kind::Count))
         .variable("ATOMOS_CACHE_SIZE");
     static FIRST: Command = Command {
         flags: &[&SHARED],
@@ -846,9 +1193,12 @@ mod tests {
                 "faulty: a flag named \"-x\"",
                 "faulty: a flag named \"a=b\"",
                 "faulty: --quiet takes nothing, and has a variable or a default",
+                "faulty: --size's value is shown as SIZE, where its kind's name is NUMBER",
                 "faulty: --size's default \"many\" is none",
                 "faulty: --colour has a value with no word",
                 "faulty: --colour's default \"yes\" is no value's whole word",
+                "faulty: --loud is global, and its help is more than one line",
+                "faulty: --pick's choice has no name",
                 "faulty: WHEN has a value with no word",
                 "faulty: operands beside commands",
                 "faulty: two commands named run",
@@ -870,11 +1220,227 @@ mod tests {
         assert_eq!(faults(&SOUND_PROGRAM), Vec::<String>::new());
     }
 
+    /// Verifies: REQ-ARG-8 (clarity-r83: no help line past eighty
+    /// columns), REQ-ARG-9 (A17-7: both renderings carry the document).
+    /// Technique: boundary (a word of 51 columns after the help's column
+    /// ends a line at 81; one of 50 at 80) and error guessing (a summary
+    /// ending as a continued example does). Oracle: specification (a
+    /// terminal of eighty columns; the wrap breaks between words alone; a
+    /// text a rendering does not carry is named with its command).
+    #[test]
+    fn a_help_line_past_eighty_columns_is_a_fault_and_one_of_eighty_none() {
+        static WIDE: Flag = Flag::long(
+            "wide",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        );
+        static EIGHTY: Flag = Flag::long(
+            "eighty",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        );
+        static NARROW: Command = Command {
+            flags: &[&EIGHTY],
+            exits: &[&OK],
+            ..Command::named("narrow", "A help of eighty columns at the most")
+        };
+        static CONTINUED: Command = Command {
+            exits: &[&OK],
+            ..Command::named("continued", r"Ends as a shell's line goes on \")
+        };
+        static BROAD: Command = Command {
+            flags: &[&WIDE],
+            commands: &[&NARROW, &CONTINUED],
+            exits: &[&OK, &USAGE],
+            ..Command::named("broad", "A help a line of which is wider")
+        };
+        static BROAD_PROGRAM: Program = Program {
+            root: &BROAD,
+            usage: 2,
+            exits: &[&OK, &USAGE],
+        };
+        let found = faults(&BROAD_PROGRAM);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(
+            found[0].starts_with("broad: a help line past eighty columns: \"      --wide"),
+            "{found:?}"
+        );
+        // On the page that lists the command and on its own.
+        assert_eq!(
+            found[1..],
+            [
+                r#"broad: the terminal's rendering lacks "Ends as a shell's line goes on \\""#,
+                r#"broad continued: the terminal's rendering lacks "Ends as a shell's line goes on \\""#,
+            ],
+            "a summary the terminal's reading takes for a continued example is no text it carries"
+        );
+    }
+
+    /// Verifies: REQ-ARG-8, REQ-ARG-9. Technique: partition (one breaker
+    /// per fault of the groups and the tiers, a hidden command among
+    /// grouped ones). Oracle: specification (every command people see at a
+    /// grouped level has a group, each group's commands stand together,
+    /// a group is named as a heading; a T2 tier's name is given to a flag
+    /// the command takes, in its word).
+    #[test]
+    fn a_group_and_a_tier_are_held_to_their_form() {
+        static ONE: Group = Group::new("One");
+        static TWO: Group = Group::new("Two");
+        static LOWER: Group = Group::new("lower.");
+        static NAMED: Flag = Flag::long("yes", "nobody is there")
+            .may_take(Argument::of(Kind::Name("device")))
+            .global();
+        static SWITCH: Flag = Flag::long("sure", "nobody is there");
+        static ELSEWHERE_NAMED: Flag =
+            Flag::long("name", "a name").may_take(Argument::of(Kind::Name("disk")));
+        static FIRST: Command = Command {
+            group: Some(&ONE),
+            ..Command::named("a", "The first")
+        };
+        static SECOND: Command = Command {
+            group: Some(&TWO),
+            ..Command::named("b", "The second")
+        };
+        static THIRD: Command = Command {
+            group: Some(&ONE),
+            ..Command::named("c", "The third, of the first's group")
+        };
+        static HIDDEN: Command = Command {
+            shown: false,
+            ..Command::named("__d", "Not for people, and in no group")
+        };
+        static UNGROUPED: Command = Command::named("e", "In no group");
+        static LOWERED: Command = Command {
+            group: Some(&LOWER),
+            tier: Some(Tier::Named {
+                by: &ELSEWHERE_NAMED,
+                kind: Kind::Name("disk"),
+            }),
+            ..Command::named("f", "Confirmed by a flag it does not take")
+        };
+        static SWITCHED: Command = Command {
+            group: Some(&LOWER),
+            flags: &[&SWITCH],
+            tier: Some(Tier::Named {
+                by: &SWITCH,
+                kind: Kind::Name("disk"),
+            }),
+            ..Command::named("g", "Confirmed by a switch")
+        };
+        static CONFIRMED: Command = Command {
+            group: Some(&LOWER),
+            tier: Some(Tier::Named {
+                by: &NAMED,
+                kind: Kind::Name("device"),
+            }),
+            ..Command::named("h", "Confirmed by the global flag's name")
+        };
+        static TOP: Command = Command {
+            flags: &[&NAMED],
+            commands: &[
+                &FIRST, &SECOND, &THIRD, &HIDDEN, &UNGROUPED, &LOWERED, &SWITCHED, &CONFIRMED,
+            ],
+            ..Command::named("grouping", "Groups and tiers")
+        };
+        static GROUPING: Program = Program {
+            root: &TOP,
+            usage: 2,
+            exits: &[&USAGE],
+        };
+        assert_eq!(
+            faults(&GROUPING),
+            vec![
+                "grouping: the group \"One\" is split",
+                "grouping: e has no group beside grouped commands",
+                "grouping: the group \"lower.\" is no heading: a capital first, no full stop",
+                "grouping f: its tier's name is given to --name, which it does not take",
+                "grouping g: its tier's name is given to --sure, which takes none in its word",
+            ]
+        );
+        assert_eq!(Group::new("Start"), Group { name: "Start" });
+    }
+
+    /// Verifies: REQ-ARG-8. Technique: boundary (each kind, a pair shown
+    /// by its kinds' names, and a pair shown otherwise, of a choice or with
+    /// a separator no one can see). Oracle: specification (the closed list
+    /// of value kinds and the name each is shown by, clarity round 6, H6).
+    #[test]
+    fn every_kind_is_shown_by_its_one_name() {
+        static DAYS: Pair = Pair::new(Kind::Name("key"), b'=', Kind::Duration, "NAME=DURATION");
+        assert_eq!(
+            [
+                Kind::File,
+                Kind::Directory,
+                Kind::Path,
+                Kind::Name("machine"),
+                Kind::Size,
+                Kind::Duration,
+                Kind::Moment,
+                Kind::Text,
+                Kind::Host,
+                Kind::Count,
+                Kind::Number,
+                Kind::Sha256,
+                Kind::Choice(&[&["a"]]),
+                Kind::Pair(&DAYS),
+            ]
+            .map(|kind| kind.placeholder()),
+            [
+                "FILE",
+                "DIRECTORY",
+                "PATH",
+                "NAME",
+                "SIZE",
+                "DURATION",
+                "MOMENT",
+                "TEXT",
+                "HOST",
+                "COUNT",
+                "NUMBER",
+                "SHA256",
+                "",
+                "NAME=DURATION"
+            ]
+        );
+        assert_eq!(
+            (DAYS.first, DAYS.separator, DAYS.second),
+            (Kind::Name("key"), b'=', Kind::Duration)
+        );
+        let refused = |build: fn()| std::panic::catch_unwind(build).is_err();
+        assert!(refused(|| {
+            let _built = Pair::new(Kind::Text, b'=', Kind::Count, "TEXT=NUMBER");
+        }));
+        assert!(refused(|| {
+            let _built = Pair::new(Kind::Text, b'=', Kind::Count, "TEXT=COUNTS");
+        }));
+        assert!(refused(|| {
+            let _built = Pair::new(Kind::Text, b' ', Kind::Count, "TEXT COUNT");
+        }));
+        assert!(refused(|| {
+            let _built = Pair::new(Kind::Choice(&[&["a"]]), b'=', Kind::Count, "=COUNT");
+        }));
+        assert!(refused(|| {
+            let _built = Pair::new(Kind::Text, b'=', Kind::Count, "TEXT:COUNT");
+        }));
+        let built = Pair::new(Kind::Host, b':', Kind::Count, "HOST:COUNT");
+        assert_eq!(
+            (built.first, built.separator, built.second, built.name),
+            (Kind::Host, b':', Kind::Count, "HOST:COUNT")
+        );
+        assert_eq!(Argument::of(Kind::File).name, "FILE");
+        assert_eq!(
+            (
+                Argument::read::<std::time::Duration>().name,
+                Argument::read::<u8>().kind
+            ),
+            ("DURATION", Kind::Count)
+        );
+    }
+
     /// Verifies: REQ-ARG-8. Technique: partition (each builder of a flag,
     /// an argument of each kind, an operand and a command). Oracle:
     /// specification (a builder sets the field it names, and only it).
     #[test]
     fn every_builder_sets_the_field_it_names() {
+        static SOURCE: [atomos_error::Reference; 1] = [atomos_error::Reference::decision(57)];
         let flag = Flag::long("log", "where the log goes")
             .short(b'l')
             .takes(Argument::new("FILE", Kind::Path))
@@ -883,10 +1449,19 @@ mod tests {
             .repeated()
             .development()
             .variable("ATOMOS_LOG")
-            .default("-");
+            .default("-")
+            .described("Where the log goes, or - for the standard error.")
+            .sourced(&SOURCE);
         assert_eq!(
             (flag.long, flag.short, flag.help),
             (Some("log"), Some(Letter::new(b'l')), "where the log goes")
+        );
+        assert_eq!(
+            (flag.description, flag.source),
+            (
+                "Where the log goes, or - for the standard error.",
+                &SOURCE[..]
+            )
         );
         assert!(matches!(
             flag.value,
@@ -934,6 +1509,10 @@ mod tests {
             [true, false, false]
         );
         assert_eq!(checks(&Argument::new("P", Kind::Path)), [true, false, true]);
+        assert_eq!(
+            checks(&Argument::new("D", Kind::Duration)),
+            [true, false, false]
+        );
         assert_eq!(checks(&Argument::new("T", Kind::Text)), [true, true, true]);
         assert_eq!(
             checks(&Argument::new("M", Kind::Name("machine"))),

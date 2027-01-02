@@ -119,10 +119,7 @@ mod tests {
     fn a_command_line_of_no_directory_or_too_many_is_refused_in_gnu_s_words() {
         for (words, refusal) in [
             (&[][..], "missing normal-dir operand"),
-            (
-                &["", "b", "c"][..],
-                "invalid argument '' for 'NORMAL-DIR': an empty path",
-            ),
+            (&["", "b", "c"][..], "invalid normal dir '': an empty path"),
             (&["a"][..], "missing early-dir operand"),
             (&["a", "b"][..], "missing late-dir operand"),
             (&["a", "b", "c", "d"][..], "extra operand 'd'"),

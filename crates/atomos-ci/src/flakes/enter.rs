@@ -550,8 +550,8 @@ mod tests {
         .map(OsString::from)
         .to_vec();
         assert_eq!(read(&unpaired), Ok(None));
-        assert!(matches!(refused(&["--zone"]), Refusal::Scan(_)));
-        assert!(matches!(refused(&["--temporary"]), Refusal::Scan(_)));
+        assert!(matches!(refused(&["--zone"]), Refusal::Scan(..)));
+        assert!(matches!(refused(&["--temporary"]), Refusal::Scan(..)));
         for count in ["0", "many", "-1"] {
             assert!(
                 matches!(
@@ -563,7 +563,7 @@ mod tests {
         }
         assert!(matches!(
             refused(&["--speed", "1", "--", "/p"]),
-            Refusal::Scan(_)
+            Refusal::Scan(..)
         ));
         assert!(matches!(refused(&["--"]), Refusal::MissingOperand(_)));
         assert!(matches!(

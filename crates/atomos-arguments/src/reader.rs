@@ -136,8 +136,13 @@ pub enum Source {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{}", String::from_utf8_lossy(&self.text()))]
 pub enum Refusal {
-    /// The scanner's refusal, as glibc words it.
-    Scan(Refused),
+    /// The scanner's refusal, as glibc words it; and where it refused a
+    /// long option it has none of, or one a prefix of several begins, the
+    /// long names of the level nearest it, by the one suggestion of atomos
+    /// ([`atomos_text_location::near`]): data for a program to say as it
+    /// says its refusals, which [`Error::report`] keeps in GNU's words,
+    /// naming none (D-20261223-0818-4).
+    Scan(Refused, Vec<&'static str>),
     /// A flag taken only whole, given by a prefix (GNU's `rm`: "you may not
     /// abbreviate the --no-preserve-root option").
     Abbreviated(&'static str),
@@ -145,8 +150,10 @@ pub enum Refusal {
     UnknownCommand {
         /// The word.
         word: OsString,
-        /// The command whose name is nearest, where one is near.
-        nearest: Option<&'static str>,
+        /// The shown commands whose names are nearest it, by the one
+        /// suggestion of atomos ([`atomos_text_location::near`]); none where
+        /// none is near.
+        nearest: Vec<&'static str>,
     },
     /// No command named where one must be.
     MissingCommand,
@@ -158,6 +165,10 @@ pub enum Refusal {
     InvalidArgument {
         /// The flag (`--sort`), variable or operand (`MACHINE`).
         of: String,
+        /// Whether `of` is an operand, which the refusal names in a
+        /// person's words (`invalid seconds '1.5'`), where a flag and a
+        /// variable are named as they are written, in GNU's words.
+        operand: bool,
         /// The word.
         word: OsString,
         /// Why.
@@ -200,6 +211,20 @@ pub struct Error {
 }
 
 impl Error {
+    /// The names nearest the word refused, by the one suggestion of atomos
+    /// ([`atomos_text_location::near`]): a long option's, the level's long
+    /// names; an unknown command's, the commands shown; none for any other
+    /// refusal. Data for a program to say as it says its refusals;
+    /// [`Error::report`] keeps GNU's words and names none
+    /// (D-20261223-0818-4).
+    #[must_use]
+    pub fn nearest(&self) -> &[&'static str] {
+        match &self.refusal {
+            Refusal::Scan(_, nearest) | Refusal::UnknownCommand { nearest, .. } => nearest,
+            _ => &[],
+        }
+    }
+
     /// What the program writes to standard error: the refusal after
     /// `program: ` -- `program` as the program was called, `argv[0]`, as
     /// glibc and coreutils write it -- and GNU's pointer to the help of the
@@ -262,7 +287,7 @@ fn walk(
             } else {
                 let order = command.order.under(environment.posixly_correct);
                 for item in Scanner::new(&switches, rest, order) {
-                    match item.map_err(Refusal::Scan)? {
+                    match item.map_err(|refused| scanned(refused, &table))? {
                         Item::Operand(word) => operands.push(word),
                         Item::Option {
                             key,
@@ -303,7 +328,7 @@ fn walk(
                     key,
                     argument,
                     named,
-                } = item.map_err(Refusal::Scan)?
+                } = item.map_err(|refused| scanned(refused, &table))?
                     && let Some(asked) = take(table[key], argument, named, path, &mut given)?
                 {
                     return Ok(asked);
@@ -325,7 +350,14 @@ fn walk(
         else {
             return Err(Refusal::UnknownCommand {
                 word: word.clone(),
-                nearest: nearest(word, command.commands),
+                nearest: near(
+                    word,
+                    command
+                        .commands
+                        .iter()
+                        .filter(|beneath| beneath.shown)
+                        .map(|beneath| beneath.name),
+                ),
             });
         };
         inherited.extend(
@@ -445,7 +477,7 @@ fn take(
         }
     };
     let argument = match (argument, flag.argument()) {
-        (Some(word), Some(declared)) => Some(checked(declared, word, || flag.spelled())?),
+        (Some(word), Some(declared)) => Some(checked(declared, word, || flag.spelled(), false)?),
         (argument, _) => argument,
     };
     given.push(Given {
@@ -462,6 +494,7 @@ fn checked(
     argument: &Argument,
     word: OsString,
     of: impl Fn() -> String,
+    operand: bool,
 ) -> Result<OsString, Refusal> {
     if let Kind::Choice(words) = argument.kind {
         return match argmatch(&word, words) {
@@ -470,6 +503,7 @@ fn checked(
             )),
             found => Err(Refusal::InvalidArgument {
                 of: of(),
+                operand,
                 word,
                 why: Why::Choices {
                     words,
@@ -482,6 +516,7 @@ fn checked(
         Ok(()) => Ok(word),
         Err(unreadable) => Err(Refusal::InvalidArgument {
             of: of(),
+            operand,
             word,
             why: Why::Unreadable(unreadable),
         }),
@@ -504,7 +539,7 @@ fn variables(
             continue;
         }
         if let Some(value) = environment.variables.get(name) {
-            let value = checked(argument, value.clone(), || name.to_owned())?;
+            let value = checked(argument, value.clone(), || name.to_owned(), false)?;
             given.push(Given {
                 flag,
                 argument: Some(value),
@@ -515,45 +550,43 @@ fn variables(
     Ok(())
 }
 
-/// The command whose name is nearest `word`: at most one edit or
-/// transposition apart for each four letters, or begun by it.
-fn nearest(word: &OsStr, commands: &[&Command]) -> Option<&'static str> {
-    let word = word.as_bytes();
-    commands
-        .iter()
-        .filter(|command| command.shown)
-        .map(|command| (distance(word, command.name.as_bytes()), command.name))
-        .filter(|(distance, name)| {
-            *distance <= name.len().div_ceil(4)
-                || (!word.is_empty() && name.as_bytes().starts_with(word))
-        })
-        .min_by_key(|(distance, _)| *distance)
-        .map(|(_, name)| name)
+/// The names of `names` nearest `word`, by the one suggestion of atomos
+/// ([`atomos_text_location::near`]): a word that is no UTF-8 is near none.
+fn near(word: &OsStr, names: impl Iterator<Item = &'static str>) -> Vec<&'static str> {
+    word.to_str().map_or_else(Vec::new, |word| {
+        atomos_text_location::near::nearest(word, names)
+    })
 }
 
-/// The optimal string alignment distance of two words: insertions,
-/// deletions, substitutions and transpositions of neighbours.
-fn distance(left: &[u8], right: &[u8]) -> usize {
-    let mut rows = vec![vec![0usize; right.len() + 1]; left.len() + 1];
-    for (at, row) in rows.iter_mut().enumerate() {
-        row[0] = at;
-    }
-    for (at, cell) in rows[0].iter_mut().enumerate() {
-        *cell = at;
-    }
-    for i in 1..=left.len() {
-        for j in 1..=right.len() {
-            let cost = usize::from(left[i - 1] != right[j - 1]);
-            let mut best = (rows[i - 1][j] + 1)
-                .min(rows[i][j - 1] + 1)
-                .min(rows[i - 1][j - 1] + cost);
-            if i > 1 && j > 1 && left[i - 1] == right[j - 2] && left[i - 2] == right[j - 1] {
-                best = best.min(rows[i - 2][j - 2] + 1);
-            }
-            rows[i][j] = best;
-        }
-    }
-    rows[left.len()][right.len()]
+/// The scanner's refusal of a level reading `table`, with the long names
+/// of the level nearest the long option it refused: of every long name
+/// where it has none of the word, of those its prefix begins where it
+/// begins several.
+fn scanned(refused: Refused, table: &[&'static Flag]) -> Refusal {
+    let nearest = match &refused {
+        Refused::Unrecognised(given) => near(
+            OsStr::from_bytes(
+                given
+                    .as_bytes()
+                    .split(|byte| *byte == b'=')
+                    .next()
+                    .unwrap_or_default(),
+            ),
+            table.iter().filter_map(|flag| flag.long),
+        ),
+        Refused::Ambiguous { given, candidates } => near(
+            OsStr::from_bytes(
+                given
+                    .as_bytes()
+                    .split(|byte| *byte == b'=')
+                    .next()
+                    .unwrap_or_default(),
+            ),
+            candidates.iter().copied(),
+        ),
+        _ => Vec::new(),
+    };
+    Refusal::Scan(refused, nearest)
 }
 
 /// The operands given against those declared, by count, as GNU's `cp`
@@ -573,9 +606,12 @@ fn distributed(declared: &[Operand], given: &mut [OsString]) -> Result<Vec<usize
     }
     for (word, place) in given.iter_mut().zip(&assigned) {
         let operand = &declared[*place];
-        *word = checked(&operand.argument, std::mem::take(word), || {
-            operand.argument.name.to_owned()
-        })?;
+        *word = checked(
+            &operand.argument,
+            std::mem::take(word),
+            || operand.argument.name.to_owned(),
+            true,
+        )?;
     }
     Ok(assigned)
 }
@@ -739,7 +775,7 @@ impl Refusal {
     pub fn text(&self) -> Vec<u8> {
         let mut text = Vec::new();
         match self {
-            Self::Scan(refused) => text.extend_from_slice(&refused.text()),
+            Self::Scan(refused, _) => text.extend_from_slice(&refused.text()),
             Self::Abbreviated(name) => {
                 text.extend_from_slice(
                     format!("you may not abbreviate the --{name} option").as_bytes(),
@@ -748,11 +784,15 @@ impl Refusal {
             Self::UnknownCommand { word, nearest } => {
                 text.extend_from_slice(b"unknown command ");
                 text.extend_from_slice(&quoted(word.as_bytes()));
-                if let Some(nearest) = nearest {
-                    text.extend_from_slice(
-                        format!("\nThe nearest command is '{nearest}'.").as_bytes(),
-                    );
-                }
+                let quoted: Vec<String> = nearest.iter().map(|name| format!("'{name}'")).collect();
+                let line = match quoted.as_slice() {
+                    [] => String::new(),
+                    [one] => format!("\nThe nearest command is {one}."),
+                    [rest @ .., last] => {
+                        format!("\nThe nearest commands are {} and {last}.", rest.join(", "))
+                    }
+                };
+                text.extend_from_slice(line.as_bytes());
             }
             Self::MissingCommand => text.extend_from_slice(b"missing command"),
             Self::MissingOperand(name) => {
@@ -764,7 +804,12 @@ impl Refusal {
                 text.extend_from_slice(b"extra operand ");
                 text.extend_from_slice(&quoted(word.as_bytes()));
             }
-            Self::InvalidArgument { of, word, why } => {
+            Self::InvalidArgument {
+                of,
+                operand,
+                word,
+                why,
+            } => {
                 let ambiguous = matches!(
                     why,
                     Why::Choices {
@@ -773,13 +818,20 @@ impl Refusal {
                     }
                 );
                 text.extend_from_slice(if ambiguous {
-                    b"ambiguous argument "
+                    b"ambiguous "
                 } else {
-                    b"invalid argument "
+                    b"invalid "
                 });
-                text.extend_from_slice(&quoted(word.as_bytes()));
-                text.extend_from_slice(b" for ");
-                text.extend_from_slice(&quoted(of.as_bytes()));
+                if *operand {
+                    text.extend_from_slice(spoken(of).as_bytes());
+                    text.push(b' ');
+                    text.extend_from_slice(&quoted(word.as_bytes()));
+                } else {
+                    text.extend_from_slice(b"argument ");
+                    text.extend_from_slice(&quoted(word.as_bytes()));
+                    text.extend_from_slice(b" for ");
+                    text.extend_from_slice(&quoted(of.as_bytes()));
+                }
                 match why {
                     Why::Unreadable(unreadable) => {
                         text.extend_from_slice(format!(": {unreadable}").as_bytes());
@@ -821,6 +873,18 @@ impl Refusal {
     }
 }
 
+/// An operand's name in a person's words, as a refusal names it: its
+/// placeholder in lower case, a hyphen or an underscore a space --
+/// `EARLY-KEY` the early key, `SECONDS` the seconds.
+fn spoken(name: &str) -> String {
+    name.chars()
+        .map(|character| match character {
+            '-' | '_' => ' ',
+            other => other.to_ascii_lowercase(),
+        })
+        .collect()
+}
+
 /// `word` quoted as gnulib's `quote` quotes it in the C locale
 /// (`locale_quoting_style`): between apostrophes, an apostrophe and a
 /// backslash escaped by a backslash, the C escapes for the controls that
@@ -851,6 +915,7 @@ pub fn quoted(word: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use std::ffi::{OsStr, OsString};
+    use std::os::unix::ffi::OsStrExt;
 
     use crate::grammar::{Argument, Arity, Command, Exit, Flag, Kind, Operand, Program, Relation};
     use crate::reader::{
@@ -1044,24 +1109,153 @@ mod tests {
         let refused = read(&["stash", "--keep", "push"])
             .map(|_| ())
             .map_err(|error| error.refusal);
-        assert_eq!(
-            refused,
-            Err(Refusal::Scan(Refused::Unrecognised(OsString::from("keep"))))
+        assert!(
+            matches!(&refused, Err(Refusal::Scan(Refused::Unrecognised(word), _)) if word == "keep"),
+            "{refused:?}"
         );
         let refused = read(&["stash", "--bogus"])
             .map(|_| ())
             .map_err(|error| error.refusal);
-        assert_eq!(
-            refused,
-            Err(Refusal::Scan(Refused::Unrecognised(OsString::from(
-                "bogus"
-            ))))
+        assert!(
+            matches!(&refused, Err(Refusal::Scan(Refused::Unrecognised(word), _)) if word == "bogus"),
+            "{refused:?}"
         );
         assert!(
             matches!(read(&["stash", "--help", "push"]), Ok(Asked::Help(path)) if path.len() == 2)
         );
         let refused = read(&["admin"]).map(|_| ()).map_err(|error| error.refusal);
         assert_eq!(refused, Err(Refusal::MissingCommand));
+    }
+
+    /// Verifies: REQ-ARG-2. Technique: partition (an unknown, an ambiguous
+    /// and a misspelt long option, a letter). Oracle: specification (the
+    /// one suggestion of atomos, `atomos_text_location::near`, over the
+    /// names the level takes; the report GNU's words, naming none).
+    #[test]
+    fn a_refused_option_names_its_nearest_by_the_one_suggestion() {
+        static KEEP: Flag = Flag::long("keep", "keep it");
+        static KEEPS: Flag = Flag::long("keeps", "keep them");
+        static KEEPER: Command = Command {
+            flags: &[&KEEP, &KEEPS],
+            ..Command::named("keeper", "Keep things")
+        };
+        static KEEPING: Program = Program {
+            root: &KEEPER,
+            usage: 2,
+            exits: &[],
+        };
+        let error = |given: &[&str]| match asked(given) {
+            Err(error) => error,
+            Ok(_) => panic!("{given:?} was read"),
+        };
+        let misspelt = error(&["install", "--setings=s.yaml", "m"]);
+        assert_eq!(
+            misspelt.refusal,
+            Refusal::Scan(
+                Refused::Unrecognised(OsString::from("setings=s.yaml")),
+                vec!["settings"]
+            )
+        );
+        assert_eq!(
+            misspelt.nearest(),
+            ["settings"],
+            "the argument is no part of the name"
+        );
+        assert_eq!(
+            misspelt.report(OsStr::new("atomos")),
+            b"atomos: unrecognized option '--setings=s.yaml'\nTry 'atomos install --help' for more information.\n",
+            "the report stays GNU's, byte for byte"
+        );
+        assert_eq!(
+            error(&["--verbsoe", "install", "m"]).nearest(),
+            ["verbose"],
+            "a global flag at the root, two letters swapped"
+        );
+        assert_eq!(
+            error(&["install", "--yse", "m"]).nearest(),
+            ["yes"],
+            "a global flag of the level above, beneath"
+        );
+        assert!(
+            error(&["install", "--frobnicate", "m"])
+                .nearest()
+                .is_empty(),
+            "a name far from every one"
+        );
+        let far = error(&["install", "--s=1", "m"]);
+        assert!(matches!(
+            far.refusal,
+            Refusal::Scan(Refused::Ambiguous { .. }, _)
+        ));
+        assert!(
+            far.nearest().is_empty(),
+            "`s` is more than two letters from each"
+        );
+        let Err(ambiguous) = read(&KEEPING, &words(&["--kee=x"]), &Environment::default()) else {
+            panic!("--kee is ambiguous");
+        };
+        assert!(matches!(
+            ambiguous.refusal,
+            Refusal::Scan(Refused::Ambiguous { .. }, _)
+        ));
+        assert_eq!(
+            ambiguous.nearest(),
+            ["keep"],
+            "of the names the prefix begins, the nearest"
+        );
+        assert!(
+            error(&["install", "-z", "m"]).nearest().is_empty(),
+            "a letter has none"
+        );
+    }
+
+    /// Verifies: REQ-ARG-2. Technique: partition (a misspelt, a far and a
+    /// hidden command, a word of no UTF-8, a refusal of no word). Oracle:
+    /// specification (the one suggestion of atomos over the commands
+    /// shown).
+    #[test]
+    fn a_refused_command_names_its_nearest_by_the_one_suggestion() {
+        let error = |given: &[&str]| match asked(given) {
+            Err(error) => error,
+            Ok(_) => panic!("{given:?} was read"),
+        };
+        assert_eq!(
+            refused(&["admin", "ad"]),
+            Refusal::UnknownCommand {
+                word: OsString::from("ad"),
+                nearest: vec!["add"],
+            }
+        );
+        assert_eq!(
+            refused(&["posx"]),
+            Refusal::UnknownCommand {
+                word: OsString::from("posx"),
+                nearest: vec!["posix"],
+            }
+        );
+        assert_eq!(
+            read(
+                &PROGRAM,
+                &[OsString::from(OsStr::from_bytes(b"instal\xff"))],
+                &Environment::default()
+            )
+            .map(|_| ())
+            .map_err(|error| error.refusal),
+            Err(Refusal::UnknownCommand {
+                word: OsString::from(OsStr::from_bytes(b"instal\xff")),
+                nearest: Vec::new(),
+            }),
+            "a word of no UTF-8 is near nothing"
+        );
+        assert_eq!(
+            error(&["instal"]).nearest(),
+            ["install"],
+            "an unknown command's nearest, its refusal's"
+        );
+        assert!(
+            error(&["install"]).nearest().is_empty(),
+            "a refusal of no word has none"
+        );
     }
 
     /// Verifies: REQ-ARG-3. Technique: state-transition (each level, each
@@ -1087,21 +1281,22 @@ mod tests {
             refused(&["inst"]),
             Refusal::UnknownCommand {
                 word: OsString::from("inst"),
-                nearest: Some("install"),
-            }
+                nearest: Vec::new(),
+            },
+            "a prefix three letters short is no suggestion: one threshold, the configuration's"
         );
         assert_eq!(
             refused(&["instal"]),
             Refusal::UnknownCommand {
                 word: OsString::from("instal"),
-                nearest: Some("install"),
+                nearest: vec!["install"],
             }
         );
         assert_eq!(
             refused(&["insider2"]),
             Refusal::UnknownCommand {
                 word: OsString::from("insider2"),
-                nearest: None,
+                nearest: Vec::new(),
             },
             "a hidden command is never suggested"
         );
@@ -1109,14 +1304,16 @@ mod tests {
             refused(&["frobnicate"]),
             Refusal::UnknownCommand {
                 word: OsString::from("frobnicate"),
-                nearest: None,
+                nearest: Vec::new(),
             }
         );
         assert_eq!(refused(&["-v"]), Refusal::MissingCommand);
         assert_eq!(refused(&["admin"]), Refusal::MissingCommand);
-        assert_eq!(
-            refused(&["--settings=s", "install", "m"]),
-            Refusal::Scan(Refused::Unrecognised(OsString::from("settings=s"))),
+        assert!(
+            matches!(
+                refused(&["--settings=s", "install", "m"]),
+                Refusal::Scan(Refused::Unrecognised(word), _) if word == "settings=s"
+            ),
             "a command's flag before its word is no flag of the level above"
         );
         assert_eq!(names(&run(&["insider"]).path), ["atomos", "insider"]);
@@ -1149,22 +1346,25 @@ mod tests {
             asked(&["--version", "install"]),
             Ok(Asked::Version)
         ));
-        assert_eq!(
+        assert!(matches!(
             refused(&["--bogus", "--help"]),
-            Refusal::Scan(Refused::Unrecognised(OsString::from("bogus")))
-        );
+            Refusal::Scan(Refused::Unrecognised(word), _) if word == "bogus"
+        ));
         assert_eq!(
             refused(&["install", "--size", "x", "--help"]),
             Refusal::InvalidArgument {
                 of: "--size".to_owned(),
+                operand: false,
                 word: OsString::from("x"),
-                why: Why::Unreadable(Unreadable::because("not a decimal number")),
+                why: Why::Unreadable(Unreadable::because("write a whole number")),
             },
             "an argument is checked where it stands, before a later --help"
         );
-        assert_eq!(
-            refused(&["install", "--version"]),
-            Refusal::Scan(Refused::Unrecognised(OsString::from("version"))),
+        assert!(
+            matches!(
+                refused(&["install", "--version"]),
+                Refusal::Scan(Refused::Unrecognised(word), _) if word == "version"
+            ),
             "--version is the program's, at its root"
         );
     }
@@ -1219,6 +1419,8 @@ mod tests {
             refused(&["install", "m", "--format=t"]),
             Refusal::InvalidArgument {
                 of: "--format".to_owned(),
+
+                operand: false,
                 word: OsString::from("t"),
                 why: Why::Choices {
                     words: &[&["text"], &["json", "javascript"], &["table"]],
@@ -1238,7 +1440,7 @@ mod tests {
         assert_eq!(operand.operand::<String>(1), Ok(vec!["high".to_owned()]));
         assert_eq!(
             refused(&["admin", "add", "n", "x", "--mail", "m"]).text(),
-            b"invalid argument 'x' for 'LEVEL'\nValid arguments are:\n  - 'low'\n  - 'high'"
+            b"invalid level 'x'\nValid arguments are:\n  - 'low'\n  - 'high'"
         );
     }
 
@@ -1264,6 +1466,8 @@ mod tests {
             refused(&["install", "", "m"]),
             Refusal::InvalidArgument {
                 of: "CONFIG".to_owned(),
+
+                operand: true,
                 word: OsString::new(),
                 why: Why::Unreadable(Unreadable::because("an empty path")),
             }
@@ -1284,7 +1488,7 @@ mod tests {
         );
         assert_eq!(
             many.operand::<u8>(0),
-            Err(Unreadable::because("not a decimal number")),
+            Err(Unreadable::because("write a whole number from 0 to 255")),
             "a type the tree does not declare refuses the word"
         );
     }
@@ -1380,8 +1584,10 @@ mod tests {
             refusal.refusal,
             Refusal::InvalidArgument {
                 of: "ATOMOS_SIZE".to_owned(),
+
+                operand: false,
                 word: OsString::from("big"),
-                why: Why::Unreadable(Unreadable::because("not a decimal number")),
+                why: Why::Unreadable(Unreadable::because("write a whole number")),
             }
         );
         assert_eq!(run(&["install", "m"]).value::<u64>(&SETTINGS), Ok(None));
@@ -1496,26 +1702,36 @@ mod tests {
                 b"you may not abbreviate the --yes option",
             ),
             (
-                Refusal::UnknownCommand {
-                    word: OsString::from("instal"),
-                    nearest: Some("install"),
+                Refusal::InvalidArgument {
+                    of: "--size".to_owned(),
+                    operand: false,
+                    word: OsString::from("big"),
+                    why: Why::Unreadable(Unreadable::because("write a whole number")),
                 },
-                b"unknown command 'instal'\nThe nearest command is 'install'.",
-            ),
-            (
-                Refusal::UnknownCommand {
-                    word: OsString::from("zzz"),
-                    nearest: None,
-                },
-                b"unknown command 'zzz'",
+                b"invalid argument 'big' for '--size': write a whole number",
             ),
             (
                 Refusal::InvalidArgument {
-                    of: "--size".to_owned(),
-                    word: OsString::from("big"),
-                    why: Why::Unreadable(Unreadable::because("not a decimal number")),
+                    of: "SECONDS".to_owned(),
+                    operand: true,
+                    word: OsString::from("1.5"),
+                    why: Why::Unreadable(Unreadable::because(
+                        "write a duration, such as 61 or 61s",
+                    )),
                 },
-                b"invalid argument 'big' for '--size': not a decimal number",
+                b"invalid seconds '1.5': write a duration, such as 61 or 61s",
+            ),
+            (
+                Refusal::InvalidArgument {
+                    of: "EARLY-KEY".to_owned(),
+                    operand: true,
+                    word: OsString::from("w"),
+                    why: Why::Choices {
+                        words: &[&["with"], &["without"]],
+                        ambiguous: true,
+                    },
+                },
+                b"ambiguous early key 'w'\nValid arguments are:\n  - 'with'\n  - 'without'",
             ),
             (Refusal::MissingCommand, b"missing command"),
             (
@@ -1547,6 +1763,46 @@ mod tests {
             assert_eq!(refusal.text(), *said, "{refusal:?}");
         }
         assert_eq!(Refusal::MissingCommand.to_string(), "missing command");
+    }
+
+    /// Verifies: REQ-ARG-2. Technique: partition (none near, one, two,
+    /// three). Oracle: specification (the unknown command in GNU's words,
+    /// then the nearest, as a person lists them).
+    #[test]
+    fn an_unknown_command_is_said_with_its_nearest() {
+        let cases: &[(Refusal, &[u8])] = &[
+            (
+                Refusal::UnknownCommand {
+                    word: OsString::from("instal"),
+                    nearest: vec!["install"],
+                },
+                b"unknown command 'instal'\nThe nearest command is 'install'.",
+            ),
+            (
+                Refusal::UnknownCommand {
+                    word: OsString::from("zzz"),
+                    nearest: Vec::new(),
+                },
+                b"unknown command 'zzz'",
+            ),
+            (
+                Refusal::UnknownCommand {
+                    word: OsString::from("ad"),
+                    nearest: vec!["add", "ask"],
+                },
+                b"unknown command 'ad'\nThe nearest commands are 'add' and 'ask'.",
+            ),
+            (
+                Refusal::UnknownCommand {
+                    word: OsString::from("a"),
+                    nearest: vec!["ab", "ac", "ad"],
+                },
+                b"unknown command 'a'\nThe nearest commands are 'ab', 'ac' and 'ad'.",
+            ),
+        ];
+        for (refusal, said) in cases {
+            assert_eq!(refusal.text(), *said, "{refusal:?}");
+        }
     }
 
     /// Verifies: REQ-ARG-2. Technique: partition (every class of byte).

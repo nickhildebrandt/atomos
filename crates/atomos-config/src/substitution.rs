@@ -487,7 +487,7 @@ impl<'s> Substituting<'_, 's> {
                     .map(|theirs| theirs.value.name.value.as_str()),
             )
             .collect();
-        let near = atomos_yaml::near::nearest(name, known.iter().copied());
+        let near = atomos_text_location::near::nearest(name, known.iter().copied());
         Err(refused(
             "a variable no file declares here",
             if known.is_empty() {

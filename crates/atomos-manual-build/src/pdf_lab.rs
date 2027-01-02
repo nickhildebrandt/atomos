@@ -144,10 +144,7 @@ pub(crate) fn task(
             lab,
             &into.clone().unwrap_or_else(|| target.join(STORE)),
             Reach::of_tier(tier.map(|tier| std::ffi::OsStr::new(tier.word()))),
-            (
-                within.map_or(Duration::MAX, Duration::from_secs),
-                store::SAID_EVERY,
-            ),
+            (within.unwrap_or(Duration::MAX), store::SAID_EVERY),
             output,
         ),
         PdfLabTask::Fill { into } => filled_all(
@@ -526,7 +523,7 @@ mod tests {
             &PdfLabTask::Lay {
                 into: Some(store.clone()),
                 tier: Some(atomos_task_grammar::model::Tier::Release),
-                within: Some(0),
+                within: Some(Duration::ZERO),
             },
             &lab(format!("{gone}{one}{lost}")),
             (directory.path(), directory.path()),

@@ -21,7 +21,7 @@
 
 use std::ffi::OsStr;
 use std::net::Ipv4Addr;
-use std::num::{NonZeroU64, NonZeroUsize};
+use std::num::NonZeroUsize;
 use std::str::FromStr;
 
 use atomos_arguments::{
@@ -30,8 +30,8 @@ use atomos_arguments::{
 };
 
 use crate::values::{
-    Announcement, Exception, Flood, Layer, Listened, Method, Named, Parameters, ProcessId,
-    Protocol, Served, Started, State, Within,
+    Announcement, Exception, Flood, Lasting, Layer, Listened, Method, Named, Parameters, ProcessId,
+    Protocol, Seconds, Served, Started, State, Within,
 };
 
 /// The test daemon's command line.
@@ -133,7 +133,7 @@ static ROOT: Command = Command {
 
 /// An IPv4 address, as `ADDRESS`.
 const fn address(name: &'static str) -> Argument {
-    Argument::new(name, Kind::Text).read_as::<Parsed<Ipv4Addr>>()
+    Argument::new(name, Kind::Host).read_as::<Parsed<Ipv4Addr>>()
 }
 
 /// A port, a number up to 65535.
@@ -219,11 +219,11 @@ pub static LISTEN: Command = Command {
 /// `serve-dns --certificate`.
 pub static CERTIFICATE: Flag =
     Flag::long("certificate", "answer over TLS too, with this certificate")
-        .takes(Argument::new("FILE", Kind::Path));
+        .takes(Argument::of(Kind::File));
 
 /// `serve-dns --key`.
 pub static KEY: Flag =
-    Flag::long("key", "the certificate's private key").takes(Argument::new("FILE", Kind::Path));
+    Flag::long("key", "the certificate's private key").takes(Argument::of(Kind::File));
 
 /// `serve-dns [--certificate=FILE --key=FILE] ADDRESS ZONE`.
 pub static SERVE_DNS: Command = Command {
@@ -375,11 +375,13 @@ pub static SERVE_SCANNERS: Command = Command {
 pub static MORE: Flag = Flag::long("more", "ask for every reply, not the first alone");
 
 /// `ask-scanner --close-after`.
-pub static CLOSE_AFTER: Flag =
-    Flag::long("close-after", "close the connection after BYTES of a page")
-        .takes(Argument::new("BYTES", Kind::Number).read_as::<usize>());
+pub static CLOSE_AFTER: Flag = Flag::long(
+    "close-after",
+    "close the connection after COUNT bytes of a page",
+)
+.takes(Argument::of(Kind::Count).read_as::<usize>());
 
-/// `ask-scanner [--more] [--close-after=BYTES] SOCKET METHOD [PARAMETERS]`.
+/// `ask-scanner [--more] [--close-after=COUNT] SOCKET METHOD [PARAMETERS]`.
 pub static ASK_SCANNER: Command = Command {
     description: "Calls METHOD of the scan service at SOCKET as an app calls it, and says every \
                   reply on a line, each page read from its descriptor.",
@@ -506,23 +508,23 @@ pub static JOURNAL_CURSOR: Command = Command {
 /// `journal-says --within`.
 pub static WITHIN: Flag = Flag::long(
     "within",
-    "read again for SECONDS at most, a day at most; none where not given",
+    "read again for DURATION at most, a day at most; none where not given",
 )
-.takes(Argument::new("SECONDS", Kind::Number).read_as::<Within>());
+.takes(Argument::read::<Within>());
 
 /// `journal-says --contains`.
 pub static CONTAINS: Flag = Flag::long(
     "contains",
     "a line that holds TEXT; each given, all of them",
 )
-.takes(Argument::new("TEXT", Kind::Text))
+.takes(Argument::of(Kind::Text))
 .repeated();
 
 /// `journal-says --line`.
 pub static LINE: Flag =
-    Flag::long("line", "a line that is TEXT, whole").takes(Argument::new("TEXT", Kind::Text));
+    Flag::long("line", "a line that is TEXT, whole").takes(Argument::of(Kind::Text));
 
-/// `journal-says [--within=SECONDS] (--contains=TEXT... | --line=TEXT) [--] [ARGUMENT]...`.
+/// `journal-says [--within=DURATION] (--contains=TEXT... | --line=TEXT) [--] [ARGUMENT]...`.
 pub static JOURNAL_SAYS: Command = Command {
     description: "Holds where journalctl with the arguments prints the line, read again until \
                   it does: quiet where it does, saying what it read where it never did.",
@@ -615,7 +617,7 @@ pub static RUN: Command = Command {
     operands: &[
         NAME,
         Operand::new(
-            Argument::new("SECONDS", Kind::Number).read_as::<Within>(),
+            Argument::new("SECONDS", Kind::Duration).read_as::<Within>(),
             Arity::One,
             "the most it may take, a day at most",
         ),
@@ -761,11 +763,11 @@ pub static IDENTIFY_SSH: Command = Command {
 /// `horizon --at`.
 pub static AT: Flag = Flag::long(
     "at",
-    "from INSTANT, in seconds since the Unix epoch, not from now",
+    "from MOMENT, in seconds since the Unix epoch, not from now",
 )
-.takes(Argument::new("INSTANT", Kind::Text).read_as::<Parsed<i64>>());
+.takes(Argument::of(Kind::Moment).read_as::<Parsed<i64>>());
 
-/// `horizon [--at=INSTANT] HOST PORT NAME ROOTS SECONDS`.
+/// `horizon [--at=MOMENT] HOST PORT NAME ROOTS SECONDS`.
 pub static HORIZON: Command = Command {
     description: "Holds where the certificate the server at HOST and PORT serves for NAME, \
                   trusted by ROOTS, lasts SECONDS from now or the instant given, and prints its \
@@ -789,9 +791,9 @@ pub static HORIZON: Command = Command {
             "the roots trusted",
         ),
         Operand::new(
-            Argument::new("SECONDS", Kind::Number).read_as::<NonZeroU64>(),
+            Argument::new("SECONDS", Kind::Duration).read_as::<Lasting>(),
             Arity::One,
-            "how long the certificate is to last",
+            "how long the certificate is to last, in whole seconds",
         ),
     ],
     exits: &EXITS,
@@ -923,7 +925,7 @@ pub static FLOOD_ANNOUNCEMENTS: Command = Command {
     operands: &[
         Operand::new(address("OWN"), Arity::One, "the address it floods from"),
         Operand::new(
-            Argument::new("COUNT", Kind::Number).read_as::<u32>(),
+            Argument::new("COUNT", Kind::Count).read_as::<u32>(),
             Arity::One,
             "how many announcements",
         ),
@@ -1004,7 +1006,7 @@ pub static ATTACH_PPP: Command = Command {
 pub static HOLD_THREADS: Command = Command {
     description: "Holds threads, up to MOST, until stopped: the thread bomb's attack.",
     operands: &[Operand::new(
-        Argument::new("MOST", Kind::Number).read_as::<usize>(),
+        Argument::new("MOST", Kind::Count).read_as::<usize>(),
         Arity::One,
         "how many threads at most",
     )],
@@ -1031,12 +1033,12 @@ pub static HOLD_UNDUMPABLE: Command = Command {
 /// `fill-memory --held`.
 pub static HELD: Flag = Flag::long(
     "held",
-    "hold MEBIBYTES of its own memory and no more, until stopped: a service's working set \
-     within its own bound, beside an attack",
+    "hold COUNT mebibytes of its own memory and no more, until stopped: a service's working \
+     set within its own bound, beside an attack",
 )
-.takes(Argument::new("MEBIBYTES", Kind::Number).read_as::<NonZeroUsize>());
+.takes(Argument::of(Kind::Count).read_as::<NonZeroUsize>());
 
-/// `fill-memory [--held=MEBIBYTES | FILE]`.
+/// `fill-memory [--held=COUNT | FILE]`.
 pub static FILL_MEMORY: Command = Command {
     description: "Fills its own memory until stopped or killed -- as much as --held says and no \
                   more, where it is given -- or FILE, of a file system in memory, until the file \
@@ -1111,9 +1113,9 @@ pub static STEER_AHEAD: Command = Command {
                   time kept at once, each request and the steerer's answer said on a line of \
                   its own on standard output; a steerer it cannot reach is its failure.",
     operands: &[Operand::new(
-        Argument::new("SECONDS", Kind::Number),
+        Argument::new("SECONDS", Kind::Duration).read_as::<Seconds>(),
         Arity::One,
-        "how far ahead the clock is stepped, in seconds",
+        "how far ahead the clock is stepped, in whole seconds",
     )],
     exits: &EXITS,
     ..Command::named(
@@ -1169,9 +1171,9 @@ pub static ASK_HTTPS: Command = reading_itself(
 /// `ask-certificate --valid-for`.
 pub static VALID_FOR: Flag = Flag::long(
     "valid-for",
-    "hold the certificate to a horizon: valid SECONDS from now at least",
+    "hold the certificate to a horizon: valid for DURATION from now at least, in whole seconds",
 )
-.takes(Argument::new("SECONDS", Kind::Number).read_as::<NonZeroU64>());
+.takes(Argument::read::<Lasting>());
 
 /// `ask-certificate --untrusted`.
 pub static UNTRUSTED: Flag = Flag::long(
@@ -1179,7 +1181,7 @@ pub static UNTRUSTED: Flag = Flag::long(
     "hold where the certificate is served and not trusted",
 );
 
-/// `ask-certificate [--valid-for=SECONDS] [--untrusted] HOST PORT SECONDS
+/// `ask-certificate [--valid-for=DURATION] [--untrusted] HOST PORT SECONDS
 /// ROOTS`.
 pub static ASK_CERTIFICATE: Command = Command {
     description: "Asks the certificate a project's test has this machine ask of another (a \
@@ -1196,9 +1198,9 @@ pub static ASK_CERTIFICATE: Command = Command {
         ),
         Operand::new(port("PORT"), Arity::One, "its port"),
         Operand::new(
-            Argument::new("SECONDS", Kind::Number).read_as::<NonZeroU64>(),
+            Argument::new("SECONDS", Kind::Duration).read_as::<Lasting>(),
             Arity::One,
-            "how long each command is given",
+            "how long each command is given, in whole seconds",
         ),
         Operand::new(
             Argument::new("ROOTS", Kind::Path),
@@ -1423,6 +1425,8 @@ impl<T: FromStr> FromArgument for Parsed<T>
 where
     T::Err: std::error::Error + 'static,
 {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let text = word
             .to_str()
@@ -1438,6 +1442,8 @@ where
 pub struct Hexadecimal(pub Vec<u8>);
 
 impl FromArgument for Hexadecimal {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         atomos_hexadecimal::decode::<Vec<u8>>(word.as_encoded_bytes())
             .map(Self)
@@ -1454,6 +1460,7 @@ mod tests {
     use atomos_testkit::command_line::started;
 
     use super::{COMMAND_LINE, Hexadecimal, Parsed};
+    use crate::values::{Lasting, Seconds, Within};
 
     /// The names of the commands `invocation` reaches, the root's left out.
     fn names(invocation: &Invocation) -> Vec<&'static str> {
@@ -1879,51 +1886,52 @@ mod tests {
         (&["ask-time", "10.0.0.1", "more"], "extra operand 'more'"),
         (
             &["ask-time", "ten"],
-            "invalid argument 'ten' for 'ADDRESS': invalid IPv4 address syntax",
+            "invalid address 'ten': invalid IPv4 address syntax",
         ),
         (
             &["audit-ssh", "10.0.0.1", "65536"],
-            "invalid argument '65536' for 'PORT': out of range",
+            "invalid port '65536': write a whole number from 0 to 65535",
         ),
         (
             &["hold-threads", "many"],
-            "invalid argument 'many' for 'MOST': not a decimal number",
+            "invalid most 'many': write a whole number",
         ),
         (
             &["horizon", "gw", "443", "gw", "/r", "0"],
-            "invalid argument '0' for 'SECONDS': out of range",
+            "invalid seconds '0': write whole seconds, at least 1, such as 61 or 61s",
         ),
         (
             &["confinement", "apparmor"],
-            "invalid argument 'apparmor' for 'LAYER'\nValid arguments are:\n  - \
+            "invalid layer 'apparmor'\nValid arguments are:\n  - \
              'landlock'\n  - 'seccomp'",
         ),
         (
             &["serve-scanners", "scan0", "10.231.0.11/33"],
-            "invalid argument '10.231.0.11/33' for 'SCANNER': no ADDRESS/PREFIX, a prefix \
+            "invalid scanner '10.231.0.11/33': no ADDRESS/PREFIX, a prefix \
              of 32 at most, and :held or nothing",
         ),
         (
             &["announce", "mdns", "10.40.0.2", "seen-1"],
-            "invalid argument 'seen-1' for 'DEVICE': no LABEL,PORT,ADDRESS and ,gateway \
+            "invalid device 'seen-1': no LABEL,PORT,ADDRESS and ,gateway \
              or nothing",
         ),
         (
             &["xdp-stopped", "0g"],
-            "invalid argument '0g' for 'FRAME': the character at byte 1 is no hexadecimal digit",
+            "invalid frame '0g': the character at byte 1 is no hexadecimal digit",
         ),
         (
             &["ask-scanner", "/s", "List-Scanners"],
-            "invalid argument 'List-Scanners' for 'METHOD': no method's name, letters and \
+            "invalid method 'List-Scanners': no method's name, letters and \
              digits",
         ),
         (
             &["ask-scanner", "/s", "Scan", "[]"],
-            "invalid argument '[]' for 'PARAMETERS': no JSON object",
+            "invalid parameters '[]': no JSON object",
         ),
         (
             &["journal-says", "--within", "86401", "--line", "a"],
-            "invalid argument '86401' for '--within': more than a day",
+            "invalid argument '86401' for '--within': write a duration from 0 to 1d, such as 61 or \
+             61s",
         ),
         (
             &["journal-says", "--line", "a", "--contains", "b"],
@@ -1947,11 +1955,11 @@ mod tests {
         ),
         (
             &["service-manager", "list", "awake", "*.timer"],
-            "invalid argument 'awake' for 'STATE': no active state of systemd's",
+            "invalid state 'awake': no active state of systemd's",
         ),
         (
             &["service-manager", "unit-of", "0"],
-            "invalid argument '0' for 'PID': no process",
+            "invalid pid '0': no process",
         ),
         (
             &["service-manager", "run", "a.service"],
@@ -1959,11 +1967,11 @@ mod tests {
         ),
         (
             &["service-manager", "run", "a.service", "soon"],
-            "invalid argument 'soon' for 'SECONDS': not a decimal number",
+            "invalid seconds 'soon': write a duration from 0 to 1d, such as 61 or 61s",
         ),
         (
             &["service-manager", "run", "a.service", "86401"],
-            "invalid argument '86401' for 'SECONDS': more than a day",
+            "invalid seconds '86401': write a duration from 0 to 1d, such as 61 or 61s",
         ),
         (&["ask-signer", "early"], "missing kept operand"),
         (&["ask-signer", "exporter"], "missing directory operand"),
@@ -1971,23 +1979,27 @@ mod tests {
         (&["resident-pages"], "missing snapshot operand"),
         (&["steer-ahead"], "missing seconds operand"),
         (
+            &["steer-ahead", "1500ms"],
+            "invalid seconds '1500ms': write whole seconds, such as 61 or 61s",
+        ),
+        (
             &["audit-tls", "10.0.0.1", "443", "gw", "-", "page", "loose"],
-            "invalid argument 'loose' for 'EXCEPTION'\nValid arguments are:\n  - \
+            "invalid exception 'loose'\nValid arguments are:\n  - \
              'excepted'\n  - 'strict'",
         ),
         (
             &["read-cost", "/usr", "0", "7", "/run/r"],
-            "invalid argument '0' for 'READS': out of range",
+            "invalid reads '0': write a whole number, at least 1",
         ),
     ];
 
     /// Verifies: REQ-ARG-17. Technique: partition -- one breaker of each
     /// kind the old reader refused: no command, an unknown one, a missing
-    /// operand, an extra one, an address, a port, a number, a choice, a
-    /// scanner, a device, a frame, a method and parameters that are none, a
-    /// relation broken, and words for `journalctl` not after `--`. Oracle:
-    /// specification (coreutils' and glibc's refusals, as
-    /// `atomos-arguments` words them).
+    /// operand, an extra one, an address, a port, a number, a part of a
+    /// second, a choice, a scanner, a device, a frame, a method and
+    /// parameters that are none, a relation broken, and words for
+    /// `journalctl` not after `--`. Oracle: specification (coreutils' and
+    /// glibc's refusals, as `atomos-arguments` words them).
     #[test]
     fn each_kind_of_mistake_is_refused_in_gnu_s_words() {
         for (words, why) in MISTAKES {
@@ -2023,6 +2035,32 @@ mod tests {
             Hexadecimal::from_argument(OsStr::new("0g")),
             Err(Unreadable::because(
                 "the character at byte 1 is no hexadecimal digit"
+            ))
+        );
+    }
+
+    /// Verifies: REQ-ARG-6. Technique: boundary -- a wait of a day and a
+    /// day and a second, a step of none, a lasting of a second and of none.
+    /// Oracle: specification (the daemon's own bounds, held by
+    /// `atomos-arguments`' one reader of each: a wait of a day at most, a
+    /// certificate lasting a second at least).
+    #[test]
+    fn a_wait_a_step_and_a_lasting_are_held_to_the_daemon_s_bounds() {
+        let word = OsStr::new;
+        assert_eq!(
+            Within::from_argument(word("1d")).map(|within| within.0.as_millis()),
+            Ok(86_400_000)
+        );
+        assert!(Within::from_argument(word("86401")).is_err());
+        assert_eq!(Seconds::from_argument(word("0")).map(|step| step.0), Ok(0));
+        assert_eq!(
+            Lasting::from_argument(word("1")).map(|lasting| lasting.0),
+            Ok(1)
+        );
+        assert_eq!(
+            Lasting::from_argument(word("0")),
+            Err(Unreadable::because(
+                "write whole seconds, at least 1, such as 61 or 61s"
             ))
         );
     }

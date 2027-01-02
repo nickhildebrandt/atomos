@@ -6,7 +6,7 @@ license = "MIT OR Apache-2.0"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6): the leaf every program's last word and the CI's driver share, which each names here"
+description = "An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6), and what a message rests on, by a reference built from its identifier's own form: the leaf every program's last word and the CI's driver share, which each names here"
 
 [package.metadata.atomos]
 domain = "foundation"

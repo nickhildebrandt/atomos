@@ -784,6 +784,45 @@ fn dialling(beside: &str) -> String {
     )
 }
 
+/// Verifies: REQ-CONFIG-705. Technique: partition (a name one edit from
+/// a declared network's, and a name near none). Oracle: specification
+/// (the refusal at the machine's line offers the nearest of the project's
+/// networks, by the one nearest-name function, else says to declare it).
+#[test]
+fn a_machine_on_a_network_the_project_does_not_declare_is_refused_with_the_nearest() {
+    let on = |network: &str| {
+        let refusal = refused(assembled(
+            PROJECT,
+            &[
+                ROUTER,
+                SERVER,
+                &DESK.replace("network: lan", &format!("network: {network}")),
+            ],
+        ));
+        (
+            refusal.field,
+            refusal.location.line,
+            refusal.found,
+            refusal.remedy,
+        )
+    };
+    assert_eq!(
+        on("lann"),
+        (
+            "networks.network".to_owned(),
+            2,
+            "\"lann\"".to_owned(),
+            "did you mean `lan`? A network is declared once, in the project, and a machine says \
+             here that it is on it"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        on("warehouse").3,
+        "declare the network once, in the project, and say here that the machine is on it"
+    );
+}
+
 #[test]
 fn a_network_with_a_pppoe_block_takes_the_session_s_address() {
     let machines = assembled(PROJECT, &[&dialling(""), SERVER, DESK]).expect("assembles");

@@ -13,7 +13,7 @@ pub static FILES: Flag = Flag::long(
     "files",
     "the directory the database's files were fetched into, as sources.tsv names them",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `build unicode`: the database's files taken in, and the width table
 /// written from them; attached beneath `build`.

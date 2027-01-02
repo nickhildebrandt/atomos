@@ -2282,7 +2282,7 @@ fn the_synthetic_project_and_the_count_are_asked_by_their_row_and_their_input() 
     );
     assert!(matches!(
         read("build synthetic --scale 1 --into /s --before /b"),
-        Err(Refusal::Scan(_))
+        Err(Refusal::Scan(..))
     ));
     assert_eq!(
         read(&format!(
@@ -2490,7 +2490,7 @@ fn the_command_line_reads_as_its_help_says() {
     assert!(
         matches!(
             measured(&format!("{named} --accepted /l")),
-            Err(Refusal::Scan(_))
+            Err(Refusal::Scan(..))
         ),
         "the table of budgets is the candidate's own: no list is named"
     );
@@ -2537,8 +2537,8 @@ fn a_command_line_the_bench_does_not_take_is_refused() {
             "{line}"
         );
     }
-    assert!(matches!(measured("--before"), Err(Refusal::Scan(_))));
-    assert!(matches!(measured("--fast"), Err(Refusal::Scan(_))));
+    assert!(matches!(measured("--before"), Err(Refusal::Scan(..))));
+    assert!(matches!(measured("--fast"), Err(Refusal::Scan(..))));
     assert!(matches!(
         measured(&format!("{named} extra")),
         Err(Refusal::ExtraOperand(_))

@@ -124,7 +124,7 @@ fn held(journal: &mut dyn Journal) -> Held {
 /// The program run as `invocation` asks, its command line read by its tree
 /// ([`command_line`]), on the machine whose root is `root` (`/` on a
 /// machine): `open`, every gate opened ([`opening::open`]); or
-/// `serve [--seat=SEAT]`, the service on the kernel's announcements, which
+/// `serve [--seat=NAME]`, the service on the kernel's announcements, which
 /// `listen` opens, its modules found by the running kernel's release, as
 /// `released` answers it (`uname(2)`'s on a machine, which no confinement
 /// hides, where `ProcSubset=pid` hides `/proc/sys`), systemd told it is up

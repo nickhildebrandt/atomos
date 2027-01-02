@@ -243,6 +243,8 @@ atomos-syscall-process = { workspace = true }
 # A notice of the sandbox's to the build that started it, one value on its
 # line in the one quoted form, and read back (archreview R26-9).
 atomos-terminal-text = { workspace = true }
+# The one suggestion of a name that is none: a suite, an index's name.
+atomos-text-location = { workspace = true }
 # The target a Rust release's components are read for, as the one reader of
 # the pin names it (the toolchain's reader).
 atomos-toolchain-file = { workspace = true }

@@ -138,7 +138,7 @@ fn detail_is_a_switch_and_not_a_count() {
 }
 
 fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
-    for shell in ["bash", "zsh", "fish", "elvish", "powershell"] {
+    for shell in ["bash", "zsh", "fish"] {
         let out = ran(&["completion", shell]);
         assert!(out.status.success(), "{shell}: {}", stderr(&out));
         let script = String::from_utf8_lossy(&out.stdout);

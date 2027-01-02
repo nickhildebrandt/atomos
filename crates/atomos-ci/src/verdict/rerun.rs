@@ -1,28 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask test --record RUN --only TEST [--program KIND/NAME] [--times
-//! COUNT] [--condition ROW [--seed SEED]]`: a test of a run's record run
-//! again as its stage ran it -- its program
-//! whole, as cargo started it in that run, its arguments, its directory,
-//! its whole environment and so its thread count, zone and seed
-//! ([`super::whole`]), its sibling tests beside it, under the mask
-//! every program of a run starts with -- `COUNT` times, the named test's own
-//! result line read each time, each outcome said, and how many passed in a
-//! row at the end. Run 300 times, it is the measurement that mends a test
-//! in quarantine (decision 0259 §9: 300 passes in a row under the condition
-//! it failed under); the stage's load is no part of what it reproduces,
-//! and the summary says so.
+//! `cargo xtask test --record NAME --only NAME [--program TEXT/NAME]
+//! [--times COUNT] [--condition NUMBER [--seed TEXT]]`: a test of a run's
+//! record run again as its stage ran it -- its program whole, as cargo
+//! started it in that run, its arguments, its directory, its whole
+//! environment and so its thread count, zone and seed ([`super::whole`]),
+//! its sibling tests beside it, under the mask every program of a run starts
+//! with -- `COUNT` times, the named test's own result line read each time,
+//! each outcome said, and how many passed in a row at the end. Run 300
+//! times, it is the measurement that mends a test in quarantine (decision
+//! 0259 §9: 300 passes in a row under the condition it failed under); the
+//! stage's load is no part of what it reproduces, and the summary says so.
 //!
 //! The run is named by its directory, `target/ci/<run>`, or by a path to
 //! it; the test by its name as libtest says it, as the run's jobs' logs
 //! name it -- a coverage stage's by the run it keeps whole -- and where
 //! they name it in more than one program, by `--program`, the program's
-//! target as the runner recorded it from cargo, `KIND/NAME`
+//! target as the runner recorded it from cargo, its kind and name
 //! (`test/window`, `lib/atomos_files`; its file where the run kept no
 //! target of it). Its program's start is the one the run kept
 //! (`programs/`).
 //!
-//! `--condition ROW` runs it under a row of the flakes stage's conditions
+//! `--condition NUMBER` runs it under a row of the flakes stage's conditions
 //! ([`crate::flakes::conditions::ROWS`]) as the stage's round did -- its
 //! thread count, zone, mask, network, temporary directory's file system,
 //! soft limit of open files and its buses' delays, and what the
@@ -31,7 +30,7 @@
 //! apart from the runner's (`flakes-rerun/`) found as a job's, so
 //! a run of that stage alone is rerun as well, through the driver's
 //! own program, `cargo xtask __flakes enter` ([`crate::flakes::enter`]), and
-//! `--seed SEED` the seed a failure said its row drew from, which the
+//! `--seed TEXT` the seed a failure said its row drew from, which the
 //! buses' row needs: so the one rerun a failure of the rounds names
 //! ([`crate::flakes::again`]) meets the test where it failed. The starved
 //! row's windows need the job's delegated control group, which the stage

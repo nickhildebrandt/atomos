@@ -17,39 +17,36 @@ pub static PHASES: Flag = Flag::long(
     "phases",
     "add each QEMU test's phases to the history in FILE, naming the phase that grew",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--elapsed`: the seconds a run the shell script timed took.
 pub static ELAPSED: Flag = Flag::long(
     "elapsed",
-    "the seconds the run took, a finite number such as 12.34",
+    "how long the run took: seconds, such as 12.34, or a duration such as 2min",
 )
-.takes(Argument::new("SECONDS", Kind::Text).read_as::<Seconds>());
+.takes(Argument::read::<Seconds>());
 
 /// `--result`: how a run came out, as the history keeps it.
 pub static RESULT: Flag = Flag::long(
     "result",
     "how the run came out, the word the history keeps: ok, failed, hung...",
 )
-.takes(Argument::new("RESULT", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--name`: what a row of a history is the time of.
 pub static NAME: Flag = Flag::long(
     "name",
     "what the run was, the name the history keeps it under: a step's or a test's",
 )
-.takes(Argument::new("NAME", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Name("run")).read_as::<String>());
 
 /// `--unmeasured`: the deadline of a name no run counts for.
-pub static UNMEASURED: Flag = Flag::long(
-    "unmeasured",
-    "the deadline of a name no run counts for, in whole seconds",
-)
-.takes(Argument::new("SECONDS", Kind::Number));
+pub static UNMEASURED: Flag = Flag::long("unmeasured", "the deadline of a name no run counts for")
+    .takes(Argument::of(Kind::Duration));
 
 /// `--counted`: the results of the runs a deadline is drawn from.
 pub static COUNTED: Flag = Flag::long("counted", "the results whose runs count, a space between")
-    .takes(Argument::new("RESULTS", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// One history, the object of a command over it.
 pub const ONE_HISTORY: Operand = Operand::new(
@@ -185,16 +182,58 @@ pub static DEADLINES: Command = Command {
     )
 };
 
-/// The seconds a run took, as `--elapsed` reads them: a finite number.
+/// The seconds a run took, as `--elapsed` reads them: a finite number,
+/// or a duration by its unit as every duration of a command line is read.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Seconds(pub f64);
 
 impl FromArgument for Seconds {
+    const KIND: Kind = Kind::Duration;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         word.to_str()
             .and_then(|text| text.parse::<f64>().ok())
             .filter(|seconds| seconds.is_finite())
+            .or_else(|| {
+                std::time::Duration::from_argument(word)
+                    .ok()
+                    .map(|duration| duration.as_secs_f64())
+            })
             .map(Self)
-            .ok_or_else(|| Unreadable::because("not a finite number of seconds"))
+            .ok_or_else(|| Unreadable::because("write a duration, such as 12.34 or 61s"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsStr;
+
+    use atomos_arguments::FromArgument;
+
+    use super::Seconds;
+
+    /// Verifies: REQ-ARG-6, S-VALUE-1. Technique: partition (seconds with a
+    /// point, a whole number, a duration by its unit, a number not finite,
+    /// a word). Oracle: specification (`--elapsed`'s help: seconds, such as
+    /// 12.34, or a duration as every duration of a command line is read).
+    #[test]
+    fn a_run_s_time_is_read_as_seconds_or_as_a_duration() {
+        let read =
+            |word: &str| Seconds::from_argument(OsStr::new(word)).map(|read| read.0.to_string());
+        for (word, seconds) in [
+            ("12.34", "12.34"),
+            ("7", "7"),
+            ("2min", "120"),
+            ("1500ms", "1.5"),
+        ] {
+            assert_eq!(read(word), Ok(seconds.to_owned()), "{word}");
+        }
+        for word in ["inf", "NaN", "soon"] {
+            assert_eq!(
+                read(word).map_err(|why| why.to_string()),
+                Err("write a duration, such as 12.34 or 61s".to_owned()),
+                "{word}"
+            );
+        }
     }
 }

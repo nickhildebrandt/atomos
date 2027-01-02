@@ -57,7 +57,7 @@ fn a_misused_command_of_the_parts_ends_in_three_and_says_why() {
         ),
         (
             &["__parts", "select", "3/2", "t/q", "times"][..],
-            "invalid argument '3/2' for 'INDEX/COUNT': a part is <index>/<count>",
+            "invalid index/count '3/2': a part is <index>/<count>",
             "__parts select",
         ),
         (&["run", "verify"][..], "missing run operand", "run verify"),

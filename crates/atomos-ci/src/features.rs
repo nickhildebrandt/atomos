@@ -491,7 +491,7 @@ mod tests {
             assert!(
                 matches!(
                     error.refusal,
-                    Refusal::Scan(_) | Refusal::UnknownCommand { .. }
+                    Refusal::Scan(..) | Refusal::UnknownCommand { .. }
                 ),
                 "{line}: {:?}",
                 error.refusal

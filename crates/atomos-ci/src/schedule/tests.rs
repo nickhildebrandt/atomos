@@ -675,23 +675,23 @@ fn a_command_line_the_tree_does_not_take_is_refused() {
     );
     assert!(matches!(
         refused("validate schedule --checkout"),
-        Refusal::Scan(_)
+        Refusal::Scan(..)
     ));
     assert!(matches!(
         refused("validate schedule toolchain-snapshot --release"),
-        Refusal::Scan(_)
+        Refusal::Scan(..)
     ));
     assert!(matches!(
         refused("schedule run --release 1.101.0 toolchain-snapshot"),
-        Refusal::Scan(_)
+        Refusal::Scan(..)
     ));
     assert!(matches!(
         refused("schedule list --checkout ."),
-        Refusal::Scan(_)
+        Refusal::Scan(..)
     ));
     assert!(matches!(
         refused("schedule install --all"),
-        Refusal::Scan(_)
+        Refusal::Scan(..)
     ));
     // A job's units are written into a directory it names.
     assert_eq!(

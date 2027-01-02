@@ -28,7 +28,7 @@
 //!   cargo starts them handed those of `HANDING`; refused, writing nothing,
 //!   where one was not handed exactly those or a binary it starts was built
 //!   again since;
-//! - `run --jobs COUNT --floor SECONDS --ceiling SECONDS --history FILE
+//! - `run --jobs COUNT --floor DURATION --ceiling DURATION --history FILE
 //!   --timings FILE --tier TIER --commit COMMIT --results DIRECTORY
 //!   --machine-bound FILE --jobserver environment|none`: every program of
 //!   the steps its standard input names, side by side ([`schedule`]), each
@@ -158,10 +158,10 @@ pub enum Error {
 pub struct Asked {
     /// How many programs run at once, at most: at least one.
     pub jobs: u64,
-    /// The least deadline, in seconds.
-    pub floor: u64,
-    /// The most a hang raises a deadline to, in seconds.
-    pub ceiling: u64,
+    /// The least deadline.
+    pub floor: Duration,
+    /// The most a hang raises a deadline to.
+    pub ceiling: Duration,
     /// The machine's history.
     pub history: PathBuf,
     /// The tree's history.
@@ -392,8 +392,8 @@ fn run_steps(asked: &Asked, output: &Output) -> Result<ExitCode, Error> {
     let steps = schedule::steps(&input)?;
     let setting = schedule::Setting {
         jobs: usize::try_from(jobs).unwrap_or(usize::MAX),
-        floor: Duration::from_secs(asked.floor),
-        ceiling: Duration::from_secs(asked.ceiling),
+        floor: asked.floor,
+        ceiling: asked.ceiling,
         history: asked.history.clone(),
         times: asked.timings.clone(),
         tier: asked.tier.word().to_owned(),
@@ -544,17 +544,25 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-611. Technique: syntax, partition of each flag --
-    /// every one named, in any order, by a whole name or a prefix; one
-    /// missing, one with a value that is no number or no tier, one without
-    /// its value, a word the command does not take. Oracle: specification
-    /// (the tree: each flag required, `--floor` and `--ceiling` whole
-    /// seconds, `--tier` a kept tier's word).
+    /// every one named, in any order, by a whole name or a prefix, a
+    /// duration bare and by its unit, no jobs. Oracle: specification (the
+    /// tree: `--floor` and `--ceiling` durations, a bare number seconds,
+    /// `--tier` a kept tier's word).
     #[test]
     fn the_run_s_values_are_read_each_by_its_flag() {
+        // The deadlines as read, held in whole milliseconds: a bare number
+        // is seconds.
+        let Ok(Task::Run(deadlines)) = read(&RUN) else {
+            panic!("{:?}", read(&RUN));
+        };
+        assert_eq!(
+            (deadlines.floor.as_millis(), deadlines.ceiling.as_millis()),
+            (1000, 1_800_000)
+        );
         let whole = Asked {
             jobs: 4,
-            floor: 1,
-            ceiling: 1800,
+            floor: deadlines.floor,
+            ceiling: deadlines.ceiling,
             history: PathBuf::from("h"),
             timings: PathBuf::from("t"),
             tier: Kept::FEATURE,
@@ -588,10 +596,23 @@ mod tests {
                 ..whole.clone()
             })
         );
+        // A duration by its unit.
+        let mut minutes = RUN.to_vec();
+        minutes[7] = "30min";
+        assert_eq!(read(&minutes).expect("read"), Task::Run(whole.clone()));
         // No jobs at all reads; the module refuses it as it runs.
         let mut none = RUN.to_vec();
         none[3] = "0";
         assert!(matches!(read(&none), Ok(Task::Run(Asked { jobs: 0, .. }))));
+    }
+
+    /// Verifies: REQ-CI-611. Technique: syntax, partition of each flag --
+    /// one missing, one with a value that is no number, no duration or no
+    /// tier, one without its value, a former name, a word the command does
+    /// not take. Oracle: specification (the tree: each flag required, each
+    /// read as its kind).
+    #[test]
+    fn the_run_s_words_missing_or_wrong_are_refused() {
         // Each flag missing.
         for (at, flag) in RUN.iter().enumerate().skip(2).step_by(2) {
             let missing: Vec<&str> = RUN
@@ -643,14 +664,14 @@ mod tests {
         // The former name of --timings, and a positional word.
         let mut former = RUN.to_vec();
         former[10] = "--times";
-        assert!(matches!(refused(&former), Refusal::Scan(_)));
+        assert!(matches!(refused(&former), Refusal::Scan(..)));
         assert_eq!(
             refused(&[&RUN[..], &["more"]].concat()),
             Refusal::ExtraOperand(OsString::from("more"))
         );
         assert!(matches!(
             refused(&[&RUN[..], &["--jobs"]].concat()),
-            Refusal::Scan(_)
+            Refusal::Scan(..)
         ));
     }
 

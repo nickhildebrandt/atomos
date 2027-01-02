@@ -19,8 +19,6 @@
 //! - [`elsewhere`], what YAML 1.1 and 1.2 take a plain scalar for where
 //!   atomos reads text: where a value of any kind goes, such a word is
 //!   refused, to be written in quotes (Q-525).
-//! - [`near`], what a name that is none was probably meant to be: the
-//!   suggestion every refusal of atomos makes.
 //! - [`excerpt`], the line a refusal is about as a refusal shows it: every
 //!   value masked, the keys, the indentation and the punctuation as written.
 //!
@@ -49,7 +47,6 @@ mod elsewhere;
 mod error;
 pub mod events;
 pub mod excerpt;
-pub mod near;
 mod refused;
 mod resolution;
 mod spanned;

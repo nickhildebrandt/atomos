@@ -22,6 +22,7 @@ use std::marker::PhantomData;
 use std::num::NonZeroU64;
 use std::str::FromStr;
 
+use atomos_text_location::duration::{self, whole};
 use serde::de::{self, Deserialize, Deserializer, Visitor};
 
 use crate::schema::registry::{Shape, Shaped, Value};
@@ -42,15 +43,6 @@ const SIZES: &[(&str, u64)] = &[
     ("MiB", 1 << 20),
     ("GiB", 1 << 30),
     ("TiB", 1 << 40),
-];
-
-/// The units a duration is written in, in milliseconds.
-const DURATIONS: &[(&str, u64)] = &[
-    ("ms", 1),
-    ("s", 1_000),
-    ("min", 60_000),
-    ("h", 3_600_000),
-    ("d", DAY),
 ];
 
 /// A day, in milliseconds.
@@ -74,15 +66,6 @@ const SPEEDS: &[(&str, u64)] = &[
     ("Mbit/s", 1_000_000),
     ("Gbit/s", 1_000_000_000),
 ];
-
-/// The digits of a whole number from 1, alone: no sign, no space, no point,
-/// no leading zero.
-fn whole(digits: &str) -> Option<u64> {
-    let valid = !digits.is_empty()
-        && digits.bytes().all(|byte| byte.is_ascii_digit())
-        && !digits.starts_with('0');
-    valid.then(|| digits.parse().ok()).flatten()
-}
 
 /// A number and the unit after it, the longest unit that ends the text.
 fn counted<T: Copy>(text: &str, units: &[(&str, T)]) -> Option<(u64, T)> {
@@ -274,10 +257,9 @@ impl<'de> Deserialize<'de> for Share {
     }
 }
 
-/// How long: a whole number and one unit, `ms`, `s`, `min`, `h` or `d`.
-///
-/// One unit, so that a duration is read one way: `5m` could be minutes or
-/// months, and `1h30min` is `90min`.
+/// How long: a whole number and one unit, `ms`, `s`, `min`, `h` or `d`, as
+/// [`atomos_text_location::duration`] reads it, the command line's
+/// arguments too.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Duration {
     milliseconds: u64,
@@ -310,22 +292,9 @@ impl Duration {
     /// as itself.
     #[must_use]
     pub fn of_milliseconds(milliseconds: NonZeroU64) -> Self {
-        let milliseconds = milliseconds.get();
-        // The largest unit it is a whole number of: the units go from the
-        // smallest, a millisecond, which every duration is a whole number of.
-        let (unit, factor) = DURATIONS
-            .iter()
-            .copied()
-            .fold(("ms", 1), |chosen, (unit, factor)| {
-                if milliseconds.is_multiple_of(factor) {
-                    (unit, factor)
-                } else {
-                    chosen
-                }
-            });
         Self {
-            milliseconds,
-            written: format!("{}{unit}", milliseconds / factor),
+            milliseconds: milliseconds.get(),
+            written: duration::written(milliseconds),
         }
     }
 
@@ -365,9 +334,8 @@ impl FromStr for Duration {
         let error = Malformed {
             expected: Self::EXPECTED,
         };
-        let (count, factor) = counted(text, DURATIONS).ok_or(error)?;
         Ok(Self {
-            milliseconds: count.checked_mul(factor).ok_or(error)?,
+            milliseconds: duration::milliseconds(text).ok_or(error)?,
             written: text.to_owned(),
         })
     }

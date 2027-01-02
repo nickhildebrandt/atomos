@@ -2783,8 +2783,8 @@ can test.
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, QMP, the protocol it is asked over, and the one launch that starts a described machine and its TPM and the one wait for what its serial line says, for `atomos test` and the acceptance tests |
 | `atomos-journal` | An entry for the journal: its priority, the catalogue's entry it is an instance of, its fields and its place, said by journald's native protocol and limited by its line, or by the build side to whoever listens, with the spans of its work; the one function of each message several programs say alike (`desktop`, the apps' shared messages); the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-journal-export` | systemd's Journal Export Format, read by one reader in both its forms -- journalctl's, the address first, and journald's forwarded, the address last -- an entry a machine's stop cut short kept by its whole fields; and a datagram of journald's native protocol read back as the one entry it holds |
-| `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6): the leaf every program's last word and the CI's driver share, which each names here |
-| `atomos-text-location` | Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value |
+| `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39), and on whose side its fault lies, the peer's or the program's own (§6), and what a message rests on, by a reference built from its identifier's own form: the leaf every program's last word and the CI's driver share, which each names here |
+| `atomos-text-location` | Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value; and the one suggestion of what a name that is none was probably meant to be; and the one grammar of a duration, a whole number from 1 and one unit, that the configuration's values and the command line's arguments are both read by |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
 | `atomos-backup` | The backup's programs in Rust (Q-454), over ZFS's own libraries (`atomos-zfs`) and never `zfs`: the check of what a restore fetched back from the hub -- each dataset judged alone, sealed, a filesystem, a snapshot this machine took and of the moment its marker names, and every block that holds data read with the pool's key, which checks each block's MAC, holes never read (SEEK_DATA, SEEK_HOLE), how far each read is said as it goes -- the directory of each dataset's moment marker, made once, immutable, beyond the reach of the account whose dataset holds it, and the marker written through it, never through a link |
 | `atomos-backup-moment` | The backup's moments, said one way for both sides (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, and the second of the Unix clock it is; and which datasets the backup snapshots on the machine, how often and for how long, as its own files say -- read once for the configuration's restore orders and lists and for Files's earlier versions; and the backup's other names both sides read, which the program on the machine reads without the configuration |
@@ -10164,30 +10164,30 @@ the file, line and column, the line itself with what is refused marked beneath
 it -- for a contradiction each of its places with its own line -- what was
 expected, what was found, and `help:` with the mend where one is known: the
 nearest key of the block, the nearest name the project gives, the words a
-choice has (`atomos_yaml::near`, the one function every suggestion is made
-by). In the line every value and every comment is asterisks, the keys, the
-indentation and the punctuation as written (`atomos_yaml::excerpt`): one
-asterisk a character, and a fixed number under a field a secret is referred to
-in, under a field of text and under every key of the file its block does not
-take, so that not even a secret's length is shown; past the last thing the
-reader read in a line that stopped it, everything, as that fixed number. The
-words of a refusal quote the value of the field it is about only where the
-schema knows that field holds no secret, and name what was typed when it is a
-name -- a key, a variable, a module; never the text after `vault:` of a
-refused reference, where a person who mistypes pastes the secret itself. A
-field of text -- a description, the organisation, the title, a duty, a reason
-(`because:`) -- is read in one place (`atomos_config::schema::text`), which
-refuses a private key or a token among its words at its line by its kind
-before anything else of the field is checked, by the crate's two judgements
-(`atomos_secret_patterns::private_key` and `token`), and the SSH keys' field
-refuses one by the same refusal; a password among words has no form to be
-known by. A field that holds a URL holds it read, as
-`atomos_config::schema::address::Url` (the schema's value `url`) over
-`atomos_uri::Written`, whose `Display` and `Debug` show no user, password,
-query or fragment, no text at all of an address that holds an `@` -- a
-password holding `/`, `?` or `#` reads as a host and a port -- and a fault by
-its part and byte without the text (REQ-FORMAT-290); its text as written goes
-only to what sends to it, a refusal at the field is built by
+choice has (`atomos_text_location::near`, the one function every suggestion is
+made by, the command line's reader's included). In the line every value and
+every comment is asterisks, the keys, the indentation and the punctuation as
+written (`atomos_yaml::excerpt`): one asterisk a character, and a fixed number
+under a field a secret is referred to in, under a field of text and under
+every key of the file its block does not take, so that not even a secret's
+length is shown; past the last thing the reader read in a line that stopped
+it, everything, as that fixed number. The words of a refusal quote the value
+of the field it is about only where the schema knows that field holds no
+secret, and name what was typed when it is a name -- a key, a variable, a
+module; never the text after `vault:` of a refused reference, where a person
+who mistypes pastes the secret itself. A field of text -- a description, the
+organisation, the title, a duty, a reason (`because:`) -- is read in one place
+(`atomos_config::schema::text`), which refuses a private key or a token among
+its words at its line by its kind before anything else of the field is
+checked, by the crate's two judgements (`atomos_secret_patterns::private_key`
+and `token`), and the SSH keys' field refuses one by the same refusal; a
+password among words has no form to be known by. A field that holds a URL
+holds it read, as `atomos_config::schema::address::Url` (the schema's value
+`url`) over `atomos_uri::Written`, whose `Display` and `Debug` show no user,
+password, query or fragment, no text at all of an address that holds an `@` --
+a password holding `/`, `?` or `#` reads as a host and a port -- and a fault
+by its part and byte without the text (REQ-FORMAT-290); its text as written
+goes only to what sends to it, a refusal at the field is built by
 `Invalid::of_address` from the address read, and any other line that names it
 formats the read address (REQ-CONFIG-727), so that no `format!` of the field
 can quote it. Every refusal a reading can tell apart is said -- every file of
@@ -12749,7 +12749,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     classify it -- never retried until it passes -- and a job whose every
     failure is a test in quarantine failing sometimes comes out
     quarantined, counted apart from a skip, the run exiting 2
-    (`cargo xtask test --record RUN --only TEST` runs a test a run's logs
+    (`cargo xtask test --record NAME --only NAME` runs a test a run's logs
     name again). A test
     broken or flaky so is run five times more on the base's own build
     (`verdict::base`): where the base fails it of the same cause, and that
@@ -15473,8 +15473,8 @@ directory's (§5d rule 31). Row 10 sets the soft limit by `prlimit(1)`, as
 systemd's default for a service does (R94-5). Row 11's seed is said with
 its failure, and `atomos_testkit::bus` draws each connection's delay from
 it (`ATOMOS_TESTKIT_BUS_DELAYS`). A failure is said with the one
-`cargo xtask test --record RUN --only TEST --program KIND/NAME --condition`
-with the row's number that runs it again under its row, and `--seed SEED`
+`cargo xtask test --record NAME --only NAME --program TEXT/NAME --condition`
+with the row's number that runs it again under its row, and `--seed TEXT`
 where the row draws; the starved row's, with the stage's own variables.
 
 Row 7 makes a timing flake show on purpose: a test that holds a bound of the

@@ -657,11 +657,11 @@ mod tests {
         );
         assert!(matches!(
             refused(&["release", "verify", "--keys", "/k", "/1", "/2"]),
-            Refusal::Scan(_)
+            Refusal::Scan(..)
         ));
         assert!(matches!(
             refused(&["__release", "sign", "--evidence", "/e", "/x"]),
-            Refusal::Scan(_)
+            Refusal::Scan(..)
         ));
         assert!(matches!(
             refused(&["build", "release", "--environment", "warm", "--into", "/b", "main"]),

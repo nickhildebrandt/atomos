@@ -25,14 +25,14 @@ pub static TESTS: Flag = Flag::long(
 
 /// `--after`: the checkout after the move.
 pub static AFTER: Flag = Flag::long("after", "the checkout compared, as it is after the move")
-    .takes(Argument::new("DIRECTORY", Kind::Path));
+    .takes(Argument::of(Kind::Directory));
 
 /// `--branch`: the branch carried over the move.
 pub static BRANCH: Flag = Flag::long(
     "branch",
     "the branch carried, begun before the move and rebased onto its parent",
 )
-.takes(Argument::new("NAME", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Name("branch")).read_as::<String>());
 
 /// The checks the driver's comparison of two checkouts makes, by their
 /// names (`atomos_ci::restructure::compare::compared`).
@@ -129,6 +129,8 @@ pub static LAYOUT: atomos_arguments::Command = atomos_arguments::Command {
 pub struct Check(pub &'static str);
 
 impl FromArgument for Check {
+    const KIND: Kind = Kind::Choice(&CHECK_CHOICES);
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         CHECKS
             .into_iter()

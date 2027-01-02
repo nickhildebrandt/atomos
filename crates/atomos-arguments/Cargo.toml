@@ -15,12 +15,19 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# What a command's or a flag's help rests on, by a reference built from its
+# identifier's own form, which the help never renders (clarity round 6, H4).
+atomos-error = { workspace = true }
+# The help's lines broken by the one word wrap of every command line, and
+# measured by the one table of columns (04-outputforms; coretech-r20).
+atomos-terminal-text = { workspace = true }
+# The one suggestion of what a name that is none was meant to be, below
+# every reader's refusal (D-20261223-0309: never a second distance).
+atomos-text-location = { workspace = true }
 # A refusal, a library's error, said once (§5d rule 22).
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# A failure said whole, with its causes (§5d rule 39).
-atomos-error = { workspace = true }
 # The one definition of a median the budget's rounds are said in
 # (decision 0343).
 atomos-statistics = { workspace = true }
@@ -34,6 +41,10 @@ atomos-syscall-process = { workspace = true }
 atomos-testkit = { workspace = true }
 # The reader held to any words over any tree (§7).
 proptest = { workspace = true }
+# The Markdown a page is written in read as mdBook reads it -- the
+# CommonMark parser mdBook renders with, with its extensions and the
+# manual's smart punctuation -- the oracle of the manual's rendering.
+pulldown-cmark = { workspace = true }
 # A test's directory, where GNU's cp copies and a shell completes paths
 # (§5d rule 31).
 tempfile = { workspace = true }

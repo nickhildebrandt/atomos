@@ -212,19 +212,19 @@ fn recorded_phases(
 }
 
 /// `cargo xtask __deadlines --history <FILE> --tier <TIER> --floor
-/// <SECONDS> --unmeasured <SECONDS> --counted '<RESULT>...'`: the deadline
-/// of each name on standard input, a line each -- its whole seconds, a tab,
-/// the name -- by the CI's one rule over its runs in the history kept under
-/// the tier whose result is one of the words of `--counted`, `--floor`
-/// seconds at the least and `--unmeasured` where none counts, which is the
-/// ceiling of a run that hung too. The shell script's test steps and
-/// acceptance tests are held to it, rather than to a rule of the script's
-/// own.
+/// <DURATION> --unmeasured <DURATION> --counted '<RESULT>...'`: the
+/// deadline of each name on standard input, a line each -- its whole
+/// seconds, a tab, the name -- by the CI's one rule over its runs in the
+/// history kept under the tier whose result is one of the words of
+/// `--counted`, `--floor` at the least and `--unmeasured` where none
+/// counts, which is the ceiling of a run that hung too. The shell
+/// script's test steps and acceptance tests are held to it, rather than
+/// to a rule of the script's own.
 fn deadlines(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
     let path = required::<PathBuf>(invocation, &HISTORY)?;
     let tier = required::<Kept>(invocation, &TIER)?;
-    let floor = required::<u64>(invocation, &FLOOR)?;
-    let unmeasured = required::<u64>(invocation, &UNMEASURED)?;
+    let floor = required::<Duration>(invocation, &FLOOR)?;
+    let unmeasured = required::<Duration>(invocation, &UNMEASURED)?;
     let counted = required::<String>(invocation, &COUNTED)?;
     let history = match history::read(&path) {
         Ok(read) => {
@@ -250,7 +250,7 @@ fn deadlines(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misre
         tier.word(),
         &counted,
         &names,
-        Bounds::new(Duration::from_secs(floor), Duration::from_secs(unmeasured)),
+        Bounds::new(floor, unmeasured),
     ));
     Ok(ExitCode::SUCCESS)
 }

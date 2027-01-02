@@ -263,7 +263,7 @@ fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
 /// Requirement M3.150 (`tls` with `valid_for`, asked by a machine): the
 /// horizon in seconds is handed to the test daemon that asks the
 /// certificate, which holds one it judged trusted first to it; the oracle
-/// the daemon's words, `ask-certificate --valid-for=SECONDS`.
+/// the daemon's words, `ask-certificate --valid-for=DURATION`.
 #[test]
 fn a_certificate_a_machine_asks_is_held_to_its_horizon_by_the_test_daemon() {
     use atomos_config::expectations::Check;

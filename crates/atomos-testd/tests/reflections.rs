@@ -194,7 +194,7 @@ fn each_reflection_command_refuses_what_it_does_not_take_in_gnu_s_words() {
         (&["announce"][..], "missing protocol operand"),
         (
             &["announce", "llmnr", "10.40.0.2", "seen-1,tcp/80,10.40.0.2"],
-            "invalid argument 'llmnr' for 'PROTOCOL'\nValid arguments are:\n  - 'mdns'\n  - \
+            "invalid protocol 'llmnr'\nValid arguments are:\n  - 'mdns'\n  - \
              'ssdp'",
         ),
         (
@@ -208,7 +208,7 @@ fn each_reflection_command_refuses_what_it_does_not_take_in_gnu_s_words() {
                 "many",
                 "seen-1,tcp/80,10.40.0.2",
             ],
-            "invalid argument 'many' for 'COUNT': not a decimal number",
+            "invalid count 'many': write a whole number",
         ),
     ] {
         let out = Run::new(DAEMON)

@@ -37,7 +37,7 @@
 //!
 //! Its command line is read by its tree ([`atomos_keyring::command_line`]):
 //! it answers `--help` and `--version`, and refuses any other line with
-//! status 2. `atomos-keyring [--keyboard=LAYOUT] tpm|passphrase|hypervisor
+//! status 2. `atomos-keyring [--keyboard=NAME] tpm|passphrase|hypervisor
 //! [KEPT-IN]` is the keyring itself, the vault opened the way its command
 //! names.
 //!

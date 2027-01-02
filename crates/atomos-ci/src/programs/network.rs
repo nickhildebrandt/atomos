@@ -135,7 +135,7 @@ pub fn command(
 }
 
 /// What `__programs enter` was handed: `[--runner ID] --network
-/// own|machine [--ports LOW-HIGH] -- PROGRAM [ARGUMENT...]`, as its tree
+/// own|machine [--ports NUMBER-NUMBER] -- PROGRAM [ARGUMENT...]`, as its tree
 /// reads it ([`atomos_task_grammar::programs::ENTER`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entered {
@@ -291,7 +291,8 @@ mod tests {
 
     /// Verifies: REQ-CI-613. Technique: boundary -- a range of one port,
     /// the whole range, an inverted range and words of no range. Oracle:
-    /// specification (`LOW-HIGH`, LOW not above HIGH, each a port).
+    /// specification (`NUMBER-NUMBER`, the first not above the last, each a
+    /// port).
     #[test]
     fn a_range_of_ports_is_read_low_to_high_and_an_inverted_one_refused() {
         let read = |word: &str| Ports::from_argument(OsStr::new(word)).ok();

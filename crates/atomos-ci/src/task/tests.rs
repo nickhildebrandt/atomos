@@ -1705,10 +1705,7 @@ fn a_refused_command_line_is_said_in_gnu_s_words() {
             &["test", "--strict=yes"],
             "option '--strict' doesn't allow an argument",
         ),
-        (
-            &["test", "lint", "dcos"],
-            "invalid argument 'dcos' for 'STAGE'",
-        ),
+        (&["test", "lint", "dcos"], "invalid stage 'dcos'"),
         (&[], "missing command"),
         (&["history", "verify"], "missing history operand"),
         (&["history", "verify", "h.tsv"], "missing option '--tier'"),
@@ -2359,7 +2356,8 @@ mod documented {
                     | Refusal::Missing(_)
                     | Refusal::Scan(
                         atomos_arguments::Refused::LongArgumentMissing(_)
-                            | atomos_arguments::Refused::ShortArgumentMissing(_)
+                            | atomos_arguments::Refused::ShortArgumentMissing(_),
+                        _
                     )
             );
         (!named).then(|| {

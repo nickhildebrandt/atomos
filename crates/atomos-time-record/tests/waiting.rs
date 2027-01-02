@@ -258,6 +258,15 @@ fn how_a_wait_ended_is_said_and_at_which_weight() {
         )
     );
     assert!(Waited::Elapsed { within }.warning());
+    assert_eq!(
+        // A twentieth of the answer's thirty seconds: a part of one.
+        Waited::Elapsed {
+            within: within / 20
+        }
+        .to_string(),
+        "the clock is not synchronised after 1.5 s: no source met the quorum yet",
+        "a part of a second, as `atomos-time wait 1500ms` asks it, said"
+    );
     for (error, said) in [
         (
             Error::Unread(Errno::PERM),

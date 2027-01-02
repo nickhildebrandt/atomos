@@ -393,17 +393,20 @@ fn unknown(word: &str) -> String {
         .iter()
         .map(|application| application.word)
         .collect();
-    let near = atomos_yaml::near::nearest(word, words.iter().copied());
+    let near = atomos_text_location::near::nearest(word, words.iter().copied());
     let meant = if near.is_empty() {
         String::new()
     } else {
-        format!(", did you mean {}?", atomos_yaml::near::either(&near))
+        format!(
+            ", did you mean {}?",
+            atomos_text_location::near::either(&near)
+        )
     };
     format!(
         "`{word}` is no application of the atomos Desktop{meant} -- an application is one of \
          {}; the session's own programs, the Settings among them, come with every desktop and \
          are never named",
-        atomos_yaml::near::either(&words)
+        atomos_text_location::near::either(&words)
     )
 }
 

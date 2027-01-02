@@ -120,7 +120,7 @@ fn arguments_that_are_not_a_most_are_refused() {
         (&["hold-threads"][..], "missing most operand"),
         (
             &["hold-threads", "many"],
-            "invalid argument 'many' for 'MOST': not a decimal number",
+            "invalid most 'many': write a whole number",
         ),
         (&["hold-threads", "5", "60"], "extra operand '60'"),
     ] {
@@ -207,7 +207,7 @@ fn a_file_that_cannot_be_written_and_arguments_that_are_no_file_are_refused() {
         ),
         (
             &["fill-memory", "--held", "none"],
-            "invalid argument 'none' for '--held': not a decimal number",
+            "invalid argument 'none' for '--held': write a whole number, at least 1",
         ),
         (
             &["fill-memory", "--held"],

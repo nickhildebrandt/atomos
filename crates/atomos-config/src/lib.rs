@@ -111,7 +111,12 @@ pub(crate) fn parser_help(error: &atomos_yaml::Error) -> Option<String> {
         return error.kind().help();
     }
     let near = meant(error);
-    (!near.is_empty()).then(|| format!("did you mean {}?", atomos_yaml::near::either(&near)))
+    (!near.is_empty()).then(|| {
+        format!(
+            "did you mean {}?",
+            atomos_text_location::near::either(&near)
+        )
+    })
 }
 
 /// The keys of its block the reader takes a key nobody knows for -- those
@@ -128,7 +133,7 @@ pub(crate) fn meant(error: &atomos_yaml::Error) -> Vec<&'static str> {
     {
         return Vec::new();
     }
-    atomos_yaml::near::nearest(field, offered(expected))
+    atomos_text_location::near::nearest(field, offered(expected))
 }
 
 /// The keys a block offers: those it takes, but a removed one's.
@@ -256,4 +261,61 @@ fn nothing_written(path: &str, source: &str) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+
+    use atomos_arguments::{Command, Environment, Flag, Program};
+    use serde::Deserialize;
+
+    /// A block of two keys, as the schema's blocks refuse a key they lack.
+    #[derive(Debug, Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Block {
+        #[serde(rename = "port")]
+        _port: Option<u8>,
+        #[serde(rename = "sort")]
+        _sort: Option<u8>,
+    }
+
+    static PORT: Flag = Flag::long("port", "the port");
+    static SORT: Flag = Flag::long("sort", "the order");
+    static ROOT: Command = Command {
+        flags: &[&PORT, &SORT],
+        ..Command::named("probe", "Take the same two names")
+    };
+    static PROGRAM: Program = Program {
+        root: &ROOT,
+        usage: 2,
+        exits: &[],
+    };
+
+    /// Verifies: REQ-ARG-2. Technique: partition (a name one letter from
+    /// one, one letter from both, two letters swapped, too far from
+    /// either). Oracle: differential (the configuration's key and the
+    /// command line's long option, each refused by its own reader, are
+    /// answered by one function with one threshold, archreview-r117).
+    #[test]
+    fn a_mistyped_key_and_a_mistyped_option_of_one_distance_get_one_answer() {
+        for mistyped in ["pord", "bort", "psot", "frobnicate"] {
+            let Err(refused) = atomos_yaml::read::<Block>(&format!("{mistyped}: 1\n")) else {
+                panic!("{mistyped} is no key of the block");
+            };
+            let key = super::meant(&refused);
+            let Err(error) = atomos_arguments::read(
+                &PROGRAM,
+                &[OsString::from(format!("--{mistyped}"))],
+                &Environment::default(),
+            ) else {
+                panic!("--{mistyped} is no option");
+            };
+            assert_eq!(key, error.nearest(), "{mistyped}");
+        }
+        let Err(refused) = atomos_yaml::read::<Block>("bort: 1\n") else {
+            panic!("bort is no key");
+        };
+        assert_eq!(super::meant(&refused), ["port", "sort"]);
+    }
 }

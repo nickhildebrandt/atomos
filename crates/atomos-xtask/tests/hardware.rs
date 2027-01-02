@@ -239,7 +239,7 @@ fn help_says_every_command_and_a_wrong_command_line_says_why() {
     let (status, output, _) = case.run(&["restart", "--help"]);
     assert_eq!(status, Some(0));
     assert!(
-        output.contains("--host=DESTINATION") && output.contains("--reason=TEXT"),
+        output.contains("--host=HOST") && output.contains("--reason=TEXT"),
         "{output}"
     );
     let (status, _, errors) = case.run(&["rollback"]);
@@ -536,7 +536,7 @@ fn a_run_names_the_program_built_elsewhere_and_a_number_the_harness_refuses_asks
                 "--cycles",
                 "20000",
             ][..],
-            "--cycles takes a whole number from 1 to 10000, not 20000",
+            "invalid argument '20000' for '--cycles': write a whole number from 1 to 10000",
         ),
         (
             &[
@@ -1611,8 +1611,8 @@ fn a_capture_the_harness_refused_pulls_nothing_and_a_wrong_topic_asks_nothing() 
     assert_eq!(status, Some(3));
     assert!(
         errors.contains(
-            "invalid argument 'weather' for 'TOPIC'\nValid arguments are:\n  - 'firmware'\n  - \
-             'display'\n  - 'frames'"
+            "invalid topic 'weather'\nValid arguments are:\n  - 'firmware'\n  - 'display'\n  - \
+             'frames'"
         ),
         "{errors}"
     );

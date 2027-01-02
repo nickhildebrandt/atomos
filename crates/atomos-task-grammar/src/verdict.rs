@@ -36,7 +36,7 @@ pub static VERDICT: Command = Command {
             "the run's directory",
         ),
         Operand::new(
-            Argument::new("SHARE", Kind::Text).read_as::<Share>(),
+            Argument::new("SHARE", Kind::Duration).read_as::<Share>(),
             Arity::One,
             "the seconds of the job's deadline the repetitions may take",
         ),
@@ -49,16 +49,20 @@ pub static VERDICT: Command = Command {
 };
 
 /// The repetitions' share of a job's deadline, as the command line names
-/// it: seconds, a decimal fraction among them, as the run writes it.
+/// it: seconds, a decimal fraction among them, as the run writes it, or a
+/// duration by its unit as every duration of a command line is read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Share(pub Duration);
 
 impl FromArgument for Share {
+    const KIND: Kind = Kind::Duration;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         word.to_str()
             .and_then(|text| text.parse::<f64>().ok())
             .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
+            .or_else(|| Duration::from_argument(word).ok())
             .map(Self)
-            .ok_or_else(|| Unreadable::because("not a number of seconds"))
+            .ok_or_else(|| Unreadable::because("write a duration, such as 12.5 or 61s"))
     }
 }

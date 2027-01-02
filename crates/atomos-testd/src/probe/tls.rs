@@ -375,11 +375,11 @@ fn certificate_asked(
 /// writer of a command's failure.
 pub(crate) fn asked_here(
     (host, port): (&str, u16),
-    (roots, seconds): (&str, std::num::NonZeroU64),
-    horizon: Option<std::num::NonZeroU64>,
+    (roots, seconds): (&str, u64),
+    horizon: Option<u64>,
     untrusted: bool,
 ) -> std::process::ExitCode {
-    let patience = std::time::Duration::from_secs(seconds.get());
+    let patience = std::time::Duration::from_secs(seconds);
     let run = |argv: &[&str]| output_within(argv, patience).map(told);
     let horizon = horizon.map(|seconds| seconds.to_string());
     let answer = certificate_asked(

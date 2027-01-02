@@ -16,7 +16,7 @@
 //! else's dependency. That is the build's to find out, in the image, and its
 //! refusal names the package.
 
-use atomos_yaml::near;
+use atomos_text_location::near;
 
 use super::{Anchor, Contradiction, location};
 use crate::accounts::{self, Kind, Maker};

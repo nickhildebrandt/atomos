@@ -126,13 +126,10 @@ mod tests {
             (&["mdns"][..], "missing table operand"),
             (
                 &["dns", "/table.json"][..],
-                "invalid argument 'dns' for 'PROTOCOL'\nValid arguments are:\n  - 'mdns'\n  - \
+                "invalid protocol 'dns'\nValid arguments are:\n  - 'mdns'\n  - \
                  'ssdp'",
             ),
-            (
-                &["ssdp", ""][..],
-                "invalid argument '' for 'TABLE': an empty path",
-            ),
+            (&["ssdp", ""][..], "invalid table '': an empty path"),
             (&["ssdp", "/table.json", "more"][..], "extra operand 'more'"),
         ] {
             assert_eq!(

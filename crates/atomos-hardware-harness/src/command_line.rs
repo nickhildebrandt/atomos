@@ -19,8 +19,8 @@
 //! - `atomos-hardware-harness sweep [--root=DIRECTORY]`: what the claims'
 //!   runs that are gone left in tracefs taken away, which the unit that
 //!   runs a claim asks once it stopped ([`crate::command::swept`]);
-//! - `atomos-hardware-harness script [--seconds=N]`: the script `capture
-//!   gestures` records;
+//! - `atomos-hardware-harness script [--seconds=DURATION]`: the script
+//!   `capture gestures` records;
 //! - `atomos-hardware-harness bomb` and `bomb-fed`: the processes of the
 //!   `storm` claim's fork bomb ([`crate::claims::storm`]), which the claim
 //!   starts and no person sees.
@@ -30,11 +30,8 @@
 //! can be trusted to wake from ([`LEAST_SLEEP`]). `cargo xtask machine`
 //! (`atomos-ci`) starts it on the machine under test, one claim a run.
 
-use std::ffi::OsStr;
-
 use atomos_arguments::{
-    Argument, Choice, Command, Exit, FAILURE, Flag, FromArgument, Kind, Program, SUCCESS, USAGE,
-    Unreadable,
+    Argument, Bounded, Choice, Command, Exit, FAILURE, Flag, Kind, Program, SUCCESS, Seconds, USAGE,
 };
 
 use crate::capture::Topic;
@@ -70,62 +67,46 @@ static EXITS: [&Exit; 5] = [&SUCCESS, &FAILURE, &USAGE, &UNWRITTEN, &INVALID];
 /// What `list` and `script` end with.
 static WRITTEN: [&Exit; 3] = [&SUCCESS, &USAGE, &UNWRITTEN];
 
-/// A whole number from `LEAST` to `MOST`: the check of a number the harness
-/// is given, which it reads as `u32`.
-#[derive(Debug)]
-pub struct Bounded<const LEAST: u32, const MOST: u32>;
-
-impl<const LEAST: u32, const MOST: u32> FromArgument for Bounded<LEAST, MOST> {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        let value = u32::from_argument(word)?;
-        if (LEAST..=MOST).contains(&value) {
-            Ok(Self)
-        } else {
-            Err(Unreadable::because(format!("not from {LEAST} to {MOST}")))
-        }
-    }
-}
-
 /// `--root=DIRECTORY`: the machine whose files are under it.
 pub static ROOT_DIRECTORY: Flag = Flag::long(
     "root",
     "ask the machine whose files are under DIRECTORY -- a machine's tree mounted elsewhere, \
      or one a test lays out -- in place of the one it runs on",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
-/// `--cycles=N`: how many times what the claim does is repeated.
+/// `--cycles=COUNT`: how many times what the claim does is repeated.
 pub static CYCLES: Flag = Flag::long(
     "cycles",
     "how many times to repeat what it does: sleep cycles, an animation's runs or storms",
 )
-.takes(Argument::new("N", Kind::Number).read_as::<Bounded<1, MOST_CYCLES>>());
+.takes(Argument::read::<Bounded<1, MOST_CYCLES>>());
 
-/// `--seconds=N`: how long to measure.
+/// `--seconds=DURATION`: how long to measure.
 pub static SECONDS: Flag = Flag::long(
     "seconds",
-    "how long to measure, in seconds: an idle, a load, the lid's sleep, a storm, a recording \
-     or the writing of restore-rate",
+    "how long to measure, in whole seconds, at most a day: an idle, a load, the lid's sleep, a \
+     storm, a recording or the writing of restore-rate",
 )
-.takes(Argument::new("N", Kind::Number).read_as::<Bounded<1, MOST_SECONDS>>());
+.takes(Argument::read::<Seconds<1, MOST_SECONDS>>());
 
-/// `--seconds=N` of a sleep, at least [`LEAST_SLEEP`]: an alarm that fires
-/// before the sleep is entered leaves the machine asleep with nothing to
-/// wake it.
+/// `--seconds=DURATION` of a sleep, at least [`LEAST_SLEEP`]: an alarm
+/// that fires before the sleep is entered leaves the machine asleep with
+/// nothing to wake it.
 pub static SLEEP_SECONDS: Flag = Flag::long(
     "seconds",
-    "how long each sleep lasts, in seconds, at least 10: an alarm that fires before the \
+    "how long each sleep lasts, in whole seconds, at least 10: an alarm that fires before the \
      sleep is entered leaves the machine asleep with nothing to wake it",
 )
-.takes(Argument::new("N", Kind::Number).read_as::<Bounded<LEAST_SLEEP, MOST_SECONDS>>());
+.takes(Argument::read::<Seconds<LEAST_SLEEP, MOST_SECONDS>>());
 
-/// `--samples=N`: how many samples to take.
+/// `--samples=COUNT`: how many samples to take.
 pub static SAMPLES: Flag = Flag::long(
     "samples",
     "how many samples to take: injected inputs or motions, an animation's or a resize's runs, \
      an app's starts, or the mebibytes restore-rate writes",
 )
-.takes(Argument::new("N", Kind::Number).read_as::<Bounded<1, MOST_SAMPLES>>());
+.takes(Argument::read::<Bounded<1, MOST_SAMPLES>>());
 
 /// `--app=APP`: the app `typed-at-once` and `clicked-at-once` open.
 pub static APP: Flag = Flag::long(
@@ -816,9 +797,10 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition, boundary -- each way the
-    /// old reader refused, and the two it let through: a word after
-    /// `list`, and `--root` to `script`. Oracle: specification (GNU's
-    /// refusals; `data/bounds`; decision 0263's numbers of each topic).
+    /// old reader refused, a part of a second, and the two it let through: a
+    /// word after `list`, and `--root` to `script`. Oracle: specification
+    /// (GNU's refusals; `data/bounds`; decision 0263's numbers of each
+    /// topic).
     #[test]
     fn a_command_line_that_does_not_read_is_refused_in_gnu_s_words() {
         for (words, refusal) in [
@@ -836,23 +818,32 @@ mod tests {
             ),
             (
                 &["suspend", "--cycles", "0"][..],
-                "invalid argument '0' for '--cycles': not from 1 to 10000",
+                "invalid argument '0' for '--cycles': write a whole number from 1 to 10000",
             ),
             (
                 &["pointer-latency", "--samples", "100001"][..],
-                "invalid argument '100001' for '--samples': not from 1 to 100000",
+                "invalid argument '100001' for '--samples': write a whole number from 1 to \
+                 100000",
             ),
             (
                 &["power", "--seconds", "x"][..],
-                "invalid argument 'x' for '--seconds': not a decimal number",
+                "invalid argument 'x' for '--seconds': write whole seconds from 1 to 86400, \
+                 such as 61 or 61s",
+            ),
+            (
+                &["power", "--seconds", "1500ms"][..],
+                "invalid argument '1500ms' for '--seconds': write whole seconds from 1 to \
+                 86400, such as 61 or 61s",
             ),
             (
                 &["suspend", "--seconds", "9"][..],
-                "invalid argument '9' for '--seconds': not from 10 to 86400",
+                "invalid argument '9' for '--seconds': write whole seconds from 10 to 86400, \
+                 such as 61 or 61s",
             ),
             (
                 &["capture", "suspend", "--seconds=5"][..],
-                "invalid argument '5' for '--seconds': not from 10 to 86400",
+                "invalid argument '5' for '--seconds': write whole seconds from 10 to 86400, \
+                 such as 61 or 61s",
             ),
             (
                 &["suspend", "--root"][..],

@@ -17,7 +17,7 @@ pub static ROUNDS_FLAG: Flag = Flag::long(
      even count from 6 to 50, so that each goes first as often; a scenario takes more, up to \
      50, where its wall time's noise asks for them",
 )
-.takes(Argument::new("COUNT", Kind::Number).read_as::<usize>())
+.takes(Argument::of(Kind::Count).read_as::<usize>())
 .default("6");
 
 /// `--warm-rounds`: the runs a version of each scenario of seconds --
@@ -26,7 +26,7 @@ pub static WARM_ROUNDS: Flag = Flag::long(
     "warm-rounds",
     "runs a version of each scenario of seconds, an even count from 6 to 50",
 )
-.takes(Argument::new("COUNT", Kind::Number).read_as::<usize>())
+.takes(Argument::of(Kind::Count).read_as::<usize>())
 .default("12");
 
 /// The scenarios' names, in the order the driver's `scenario::ALL` holds
@@ -68,7 +68,7 @@ pub static BASE: Flag = Flag::long(
      candidate's ci/budgets.tsv accepts for one release names; validate fold's, the base a pin's \
      translations are held to; __machine-tests's, the base the change is read since",
 )
-.takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--seed-room`: the room one seed is counted as, a project's cache with
 /// everything fetched and its images, and so a run's copy of it: 13 GB
@@ -81,7 +81,7 @@ pub static SEED_ROOM: Flag = Flag::long(
      in GiB from 0 to 1024: the bench refuses a directory whose file system cannot hold each \
      seed and a run's copy",
 )
-.takes(Argument::new("GIB", Kind::Number))
+.takes(Argument::of(Kind::Count))
 .default("6");
 
 /// `--atomos`: the `atomos` whose plan of the synthetic project is
@@ -90,14 +90,14 @@ pub static ATOMOS: Flag = Flag::long(
     "atomos",
     "the atomos program whose validate --plan the synthetic project is measured by",
 )
-.takes(Argument::new("PROGRAM", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--scale`: the synthetic project's scale.
 pub static SCALE: Flag = Flag::long(
     "scale",
     "the synthetic project's scale, 1 to 64: sixteen machines a scale",
 )
-.takes(Argument::new("SCALE", Kind::Number).read_as::<usize>());
+.takes(Argument::of(Kind::Number).read_as::<usize>());
 
 /// `scenario verify`: two versions' builds and tests measured in turn, and
 /// judged by the candidate's table of budgets.

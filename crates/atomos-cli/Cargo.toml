@@ -382,8 +382,8 @@ atomos-version = { workspace = true }
 # the file's own style and put in place whole (decision 0101).
 atomos-yaml-edit = { workspace = true }
 clap = { features = ["derive"], workspace = true }
-# Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
-# parser itself: decision 0023.
+# Completion scripts for bash, zsh and fish, from the parser itself:
+# decision 0023, as amended 2026-12-29.
 clap_complete = { workspace = true }
 # The moment a version is published, its deadline counted from (M9.63).
 jiff = { workspace = true }

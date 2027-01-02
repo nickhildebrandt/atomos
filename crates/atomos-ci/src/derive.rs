@@ -574,13 +574,13 @@ mod tests {
         ));
         assert!(matches!(
             refused("validate derived --ours a"),
-            Refusal::Scan(_)
+            Refusal::Scan(..)
         ));
         for former in ["derive", "derive --check", "fold derived --driver o a b x"] {
             assert!(
                 matches!(
                     refused(former),
-                    Refusal::UnknownCommand { .. } | Refusal::Scan(_)
+                    Refusal::UnknownCommand { .. } | Refusal::Scan(..)
                 ),
                 "{former}"
             );

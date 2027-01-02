@@ -774,9 +774,7 @@ mod tests {
             // which it lasts, and a second past it.
             let host = server.at().ip().to_string();
             let port = server.at().port();
-            let seconds = |seconds: i64| {
-                std::num::NonZeroU64::new(seconds.unsigned_abs()).expect("not nought")
-            };
+            let seconds = |seconds: i64| seconds.unsigned_abs();
             let asked = |valid_for: i64, at: Option<i64>| {
                 crate::horizon::asked((&host, port), ("site.test", &root), seconds(valid_for), at)
             };

@@ -37,7 +37,7 @@ pub static PAGES: Flag = Flag::long(
     "pages",
     "follow every link and anchor of the pages built in DIRECTORY, and check nothing else",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `validate manual`: the manual held as stage 2 holds it, or the pages of
 /// a manual built elsewhere followed.
@@ -99,23 +99,23 @@ pub static MANUAL_FLAG: Flag = Flag::long(
     "manual",
     "take the manual cargo xtask build manual built from DIRECTORY",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `--url`: where a website is published.
 pub static URL: Flag = Flag::long(
     "url",
-    "write every address beneath URL, where the site is published: https:// and ending in /",
+    "write every address beneath the one the site is published at: https:// and ending in /",
 )
-.takes(Argument::new("URL", Kind::Text).read_as::<String>())
+.takes(Argument::of(Kind::Text).read_as::<String>())
 .default("https://atomos.invalid/");
 
 /// `--date`: the day a website's build is dated by.
 pub static DATE: Flag = Flag::long(
     "date",
-    "date the build by DATE, YYYY-MM-DD, the revision's day; security.txt expires 364 days after \
-     it, and none is written without it",
+    "date the build by MOMENT, YYYY-MM-DD, the revision's day; security.txt expires 364 days \
+     after it, and none is written without it",
 )
-.takes(Argument::new("DATE", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Moment).read_as::<String>());
 
 /// `--impressum`: the publisher's details a website names.
 pub static IMPRESSUM: Flag = Flag::long(
@@ -123,7 +123,7 @@ pub static IMPRESSUM: Flag = Flag::long(
     "take the Impressum from FILE, the publisher's details kept outside the repository, its \
      paragraphs apart by an empty line",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--draft`: a website built to look at, its gaps shown.
 pub static DRAFT: Flag = Flag::long(
@@ -192,7 +192,7 @@ pub static ORACLE_UPDATE: Command = Command {
 
 /// `--lock`: the lock list of the oracles' packages.
 pub static LOCK: Flag = Flag::long("lock", "lay out the packages the lock list FILE pins")
-    .takes(Argument::new("FILE", Kind::Path));
+    .takes(Argument::of(Kind::File));
 
 /// `build oracles`: the oracles' packages laid out.
 pub static BUILD_ORACLES: Command = Command {
@@ -292,7 +292,7 @@ pub static CORPUS: Command = Command {
 
 /// `--store`: the store the corpus's files are fetched into.
 pub static STORE: Flag = Flag::long("store", "fetch the files into the store in DIRECTORY first")
-    .takes(Argument::new("DIRECTORY", Kind::Path));
+    .takes(Argument::of(Kind::Directory));
 
 /// `build seeds`: the fuzz target's seeds written from the corpus.
 pub static BUILD_SEEDS: Command = Command {
@@ -425,7 +425,7 @@ pub static SIGNATURE: Flag = Flag::long(
     "signature",
     "the manifest's detached signature, the .asc beside it",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `rust-release verify`: a release of Rust's believed as its project
 /// signs it.
@@ -463,7 +463,7 @@ pub static DRIVER: Flag = Flag::long(
     "driver",
     "a generator cargo xtask runs itself, whose rows of ci/generated.tsv are its own",
 )
-.takes(Argument::new("NAME", Kind::Text).read_as::<String>())
+.takes(Argument::of(Kind::Name("driver")).read_as::<String>())
 .repeated();
 
 /// The generators named, of `__generate`'s verbs.
@@ -609,11 +609,11 @@ mod tests {
         ));
         assert!(matches!(
             refused(&["build", "desktop", "--pages", "x"]),
-            Refusal::Scan(_)
+            Refusal::Scan(..)
         ));
         assert!(matches!(
             refused(&["build", "oracles", "--lock"]),
-            Refusal::Scan(_)
+            Refusal::Scan(..)
         ));
         assert!(matches!(
             refused(&["build", "seeds", "--store", ""]),

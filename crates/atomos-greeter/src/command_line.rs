@@ -45,7 +45,7 @@ pub static LOGIN_SOCKET: Flag = Flag::long(
     "login-socket",
     "the login daemon's socket, an absolute path",
 )
-.takes(Argument::new("PATH", Kind::Path));
+.takes(Argument::of(Kind::Path));
 
 /// The program.
 static ROOT: Command = Command {

@@ -35,7 +35,7 @@ use std::ops::{Range, RangeInclusive};
 use std::sync::OnceLock;
 
 use atomos_accounts::{Database, Identity, person};
-use atomos_yaml::near;
+use atomos_text_location::near;
 
 use crate::schema::{Config, User};
 

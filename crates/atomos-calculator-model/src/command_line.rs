@@ -42,18 +42,18 @@ static VIEW: Flag = Flag::long("view", "open a tab in the view VIEW")
     .short(b'm')
     .takes(Argument::choice::<View>("VIEW"));
 
-/// `-s, --solve=EQUATION`.
+/// `-s, --solve=TEXT`.
 static SOLVE: Flag = Flag::long(
     "solve",
-    "print the answer of EQUATION, or why it has none, and exit, without a window",
+    "print the answer of the equation TEXT, or why it has none, and exit, without a window",
 )
 .short(b's')
-.takes(Argument::new("EQUATION", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
-/// `-e, --equation=EQUATION`.
-static EQUATION: Flag = Flag::long("equation", "open a tab with EQUATION entered")
+/// `-e, --equation=TEXT`.
+static EQUATION: Flag = Flag::long("equation", "open a tab with the equation TEXT entered")
     .short(b'e')
-    .takes(Argument::new("EQUATION", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// The program.
 static ROOT: Command = Command {

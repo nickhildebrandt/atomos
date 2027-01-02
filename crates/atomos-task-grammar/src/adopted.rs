@@ -14,14 +14,14 @@ pub static UPSTREAM: Flag = Flag::long(
     "the upstream meant, by its name: component verify's, the crate whose kept files are held, as \
      ci/adopted/NAME.sha256 names it; component confirm's, the upstream of the watch's item",
 )
-.takes(Argument::new("NAME", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Name("upstream")).read_as::<String>());
 
 /// `--checksums`: an upstream release's files and their sums.
 pub static CHECKSUMS: Flag = Flag::long(
     "checksums",
     "the upstream release's files and their SHA-256 sums, as sha256sum writes them over its tree",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `component verify`: an upstream release's files held to those kept.
 pub static VERIFY: Command = Command {

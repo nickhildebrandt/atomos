@@ -14,14 +14,14 @@ pub static DEVELOP: Flag = Flag::long(
     "develop",
     "develop's record: the directory the runs after landing keep it in",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `--spool`: the spool the landing writes each move of `develop` into.
 pub static SPOOL: Flag = Flag::long(
     "spool",
     "the spool directory the landing writes each move of develop into",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `--attention`: the file a line for the duty is appended to, beside
 /// what is said.
@@ -29,15 +29,15 @@ pub static ATTENTION: Flag = Flag::long(
     "attention",
     "append each line for the duty to FILE too, beside saying it",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--good`: the revision a test passed on, where a bisect begins.
 pub static GOOD: Flag = Flag::long("good", "the revision the test passed on, as Git names it")
-    .takes(Argument::new("REVISION", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--bad`: the revision a test failed on, where a bisect ends.
 pub static BAD: Flag = Flag::long("bad", "the revision the test failed on, as Git names it")
-    .takes(Argument::new("REVISION", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// A run cut at its wall (the driver's `Outcome::Cut`).
 pub static CUT: Exit = Exit {

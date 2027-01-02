@@ -3560,6 +3560,7 @@ not the decision tables or the mutants.
 | crates/atomos-text-editor/src/window/ | major | M22.3 | the window |
 | crates/atomos-text-editor/src/worker.rs | major | M22.3 | work on GIO's pool |
 | crates/atomos-text-location/ | major | [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | the place every reader of a text format names, and the kind it names a refused value by; a fault says a refusal at the wrong line or column, visibly, or a value by another kind |
+| crates/atomos-text-location/src/near.rs | minor | CONTRIBUTING §6 | suggests the name a typo probably meant in a refusal of the configuration or the command line, cosmetic |
 | crates/atomos-textdomain/ | major | [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | binds the C library's message domains; an error shows untranslated text |
 | crates/atomos-quantity-notation/ | major | M22.628; CONTRIBUTING §5d rule 55 | the one writer of a size, a rate, a share, a temperature and a count for a person, and the one reader of a size a person writes, which PID 1 reads the kernel line's `atomos.upper_size=` by; a fault shows a wrong figure or a wrong unit, the 33.3 GB a person reads for a 32 GiB module, or reads a size as another, a writable layer bounded where nobody chose |
 | crates/atomos-time-interface/ | major | [0207](../decisions/0207-the-time-service.md); [0367](../decisions/0367-the-settings-a-program-is-handed.md); CONTRIBUTING §5d rule 4 | where the time service's configuration is, held once for the service and the build |
@@ -3826,7 +3827,6 @@ not the decision tables or the mutants.
 | crates/atomos-yaml/src/events/scalar.rs | critical | REQ-CONFIG-699 | it implements critical requirements |
 | crates/atomos-yaml/src/excerpt.rs | critical | REQ-CONFIG-708 | the refused line with every value masked; a fault shows a secret or its length beside a refusal |
 | crates/atomos-yaml/src/lib.rs | major | [0126](../decisions/0126-atomos-yaml.md) | the crate's surface |
-| crates/atomos-yaml/src/near.rs | minor | CONTRIBUTING §6 | suggests the name a typo probably meant in an error, cosmetic |
 | crates/atomos-yaml/src/refused.rs | major | [0126](../decisions/0126-atomos-yaml.md); [0018](../decisions/0018-what-a-template-error-says.md) | a type's refusal at reading handed whole -- what is wrong, what is taken, what was there, what to do -- to the reader that places it; a fault says it as one line of text, at its place |
 | crates/atomos-yaml/src/resolution.rs | major | [0126](../decisions/0126-atomos-yaml.md) | what a plain scalar is; a fault reads a word as another kind, refused at the build |
 | crates/atomos-yaml/src/spanned.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a value with its place; a fault names another place |

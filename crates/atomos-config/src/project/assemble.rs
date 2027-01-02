@@ -897,7 +897,8 @@ fn undeclared(project: &Project, path: &str, attachment: &Attachment) -> Error {
         .iter()
         .map(|network| network.name.value.as_str())
         .collect();
-    let near = atomos_yaml::near::nearest(&attachment.network.value, known.iter().copied());
+    let near =
+        atomos_text_location::near::nearest(&attachment.network.value, known.iter().copied());
     let remedy = if near.is_empty() {
         "declare the network once, in the project, and say here that the machine is on it"
             .to_owned()
@@ -905,7 +906,7 @@ fn undeclared(project: &Project, path: &str, attachment: &Attachment) -> Error {
         format!(
             "did you mean {}? A network is declared once, in the project, and a machine says \
              here that it is on it",
-            atomos_yaml::near::either(&near)
+            atomos_text_location::near::either(&near)
         )
     };
     crate::error::Invalid {

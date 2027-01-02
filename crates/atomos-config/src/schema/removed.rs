@@ -156,7 +156,7 @@ pub fn is_removed_at(file: &str, path: &str) -> bool {
 /// The refusal of the removed key `field` was probably meant as, where it
 /// is none and a block refused it as a key nobody knows: a removal its
 /// block still refuses (`expected`, the keys the block reads) and
-/// [`atomos_yaml::near::NEAR`] edits or fewer from it -- `client_group` for
+/// [`atomos_text_location::near::NEAR`] edits or fewer from it -- `client_group` for
 /// `client_groups`. So that a near miss hears why the key went, not only
 /// that the word is unknown.
 #[must_use]
@@ -164,7 +164,8 @@ pub fn meant(field: &str, expected: &[&str]) -> Option<&'static str> {
     let refused = REMOVALS
         .iter()
         .filter(|removal| removal.refused_among(expected));
-    let near = atomos_yaml::near::nearest(field, refused.clone().map(|removal| removal.key));
+    let near =
+        atomos_text_location::near::nearest(field, refused.clone().map(|removal| removal.key));
     refused
         .filter(|removal| near.contains(&removal.key))
         .map(|removal| removal.why)

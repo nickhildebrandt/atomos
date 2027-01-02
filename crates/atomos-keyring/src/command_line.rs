@@ -7,12 +7,12 @@
 //! GNU's words with the usage status -- where a wrong word once ended as a
 //! vault that does not open:
 //!
-//! - `atomos-keyring [--keyboard=LAYOUT] tpm|passphrase|hypervisor
+//! - `atomos-keyring [--keyboard=NAME] tpm|passphrase|hypervisor
 //!   [KEPT-IN]`: the keyring itself, the vault opened the way its command
 //!   names, and the device vault in `KEPT-IN` where the machine keeps one
 //!   -- as its unit starts it, the layout a person types the passphrase in
 //!   before the command where it asks one;
-//! - `atomos-keyring [--keyboard=LAYOUT] early WAY [without-early-key]`:
+//! - `atomos-keyring [--keyboard=NAME] early WAY [without-early-key]`:
 //!   the early unit (Q-399; roadmap M4.60), without the early key where
 //!   no dataset is its, the way named by its whole word alone ([`Way`]);
 //! - `atomos-keyring shut`: whether the vault's seal is shut, what the
@@ -58,14 +58,15 @@ const _: () = assert!(MEASURED_STATE_CHANGED == REFUSED);
 /// Every status the program ends with.
 static EXITS: [&Exit; 4] = [&SUCCESS, &FAILURE, &USAGE, &DECLARED];
 
-/// `--keyboard=LAYOUT`: the layout a person types the passphrase in, where
+/// `--keyboard=NAME`: the layout a person types the passphrase in, where
 /// the keyring asks one (`atomos_config::schema::vault::KEYBOARD_OPTION`).
-pub static KEYBOARD: Flag = Flag::long(
-    "keyboard",
-    "the keyboard layout a person types the vault's passphrase in",
-)
-.takes(Argument::new("LAYOUT", Kind::Text))
-.global();
+pub static KEYBOARD: Flag = Flag::long("keyboard", "the passphrase's keyboard layout")
+    .described(
+        "The keyboard layout a person types the vault's passphrase in, where the keyring \
+         asks for one.",
+    )
+    .takes(Argument::of(Kind::Name("layout")))
+    .global();
 
 /// The program.
 static ROOT: Command = Command {
@@ -254,6 +255,8 @@ impl Way {
 /// `early t` is refused, never the TPM's way (the coordinator, 2027-01-01
 /// 13:55, on archreview-r185 R185-5 (b); REQ-VAULT-357).
 impl FromArgument for Way {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &std::ffi::OsStr) -> Result<Self, Unreadable> {
         Self::ALL
             .into_iter()
@@ -486,12 +489,12 @@ mod tests {
             (&["early"], "missing way operand"),
             (
                 &["early", "pin"],
-                "invalid argument 'pin' for 'WAY': a way is taken by its whole word alone: \
+                "invalid way 'pin': a way is taken by its whole word alone: \
                  'tpm', 'passphrase' or 'hypervisor'",
             ),
             (
                 &["early", "tpm", "with-it"],
-                "invalid argument 'with-it' for 'EARLY-KEY'\nValid arguments are:\n  - \
+                "invalid early key 'with-it'\nValid arguments are:\n  - \
                  'without-early-key'",
             ),
             (

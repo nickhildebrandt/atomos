@@ -1502,7 +1502,7 @@ fn the_runner_refuses_what_it_cannot_read_saying_why() {
     assert_eq!(many.code, Some(3));
     assert!(
         many.errors
-            .contains("invalid argument 'many' for '--jobs': not a decimal number"),
+            .contains("invalid argument 'many' for '--jobs': write a whole number"),
         "{}",
         many.all()
     );
@@ -1561,7 +1561,9 @@ fn the_runner_refuses_what_it_cannot_read_saying_why() {
         );
         assert_eq!(refused.code, Some(3), "{}", refused.all());
         assert!(
-            refused.errors.contains("not a decimal number"),
+            refused
+                .errors
+                .contains("write a duration, such as 61 or 61s"),
             "{}",
             refused.all()
         );
@@ -2605,7 +2607,7 @@ fn the_bond_s_stage_turns_into_its_program_only_bound_to_its_parent() {
     for (words, said) in [
         (
             &["seven", "--", "/bin/true"][..],
-            "invalid argument 'seven' for 'STAGE': not a decimal number",
+            "invalid stage 'seven': write a whole number",
         ),
         (&[parent.as_str()][..], "missing command operand"),
         (

@@ -2,7 +2,7 @@
 
 //! The program run as its command line asks ([`crate::command_line`]):
 //!
-//! - `serve --socket=PATH --attempts=PATH --offline=PATH`: the daemon,
+//! - `serve --socket=PATH --attempts=FILE --offline=FILE`: the daemon,
 //!   serving `de.ts13.atomos.Login` on the Unix socket `PATH`, which it
 //!   binds, readable and writable by every account -- whom it answers is
 //!   decided per connection, by the kernel's word on the process at the

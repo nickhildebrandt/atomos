@@ -116,6 +116,7 @@ pub const NOUNS: &[&str] = &[
     "doc",
     "protection",
     "ledger",
+    "ssh",
 ];
 
 /// The verbs below a noun (CLI-010): the closed vocabulary.
@@ -174,6 +175,10 @@ pub const VERBS: &[Verb] = &[
     },
     Verb {
         word: "confirm",
+        changes: true,
+    },
+    Verb {
+        word: "trust",
         changes: true,
     },
     Verb {
@@ -284,7 +289,6 @@ pub const WORDS: &[&str] = &[
     "disk",
     "doctor",
     "dry",
-    "escrow",
     "expectations",
     "external",
     "feeds",
@@ -346,7 +350,6 @@ pub const WORDS: &[&str] = &[
     "recovery",
     "remove",
     "rename",
-    "render",
     "report",
     "restore",
     "retire",
@@ -1883,6 +1886,249 @@ mod tests {
             })
             .collect();
         assert_eq!(flags, held, "the common flags");
+    }
+
+    /// The rows of the book's table whose header begins with `header`, each
+    /// cell as written, its backquotes kept.
+    fn written(book: &str, header: &str) -> Vec<Vec<String>> {
+        let mut lines = book.lines().skip_while(|line| !line.starts_with(header));
+        assert!(lines.next().is_some(), "the book has a table `{header}`");
+        lines
+            .skip(1)
+            .take_while(|line| line.starts_with('|'))
+            .map(|line| {
+                line.trim_matches('|')
+                    .split(" | ")
+                    .map(|cell| cell.trim().to_owned())
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// The words a cell names in backquotes, each backquoted span's words,
+    /// but those of an *italic* span: a verb the block that builds it argues
+    /// first (CLI-180).
+    fn named(cell: &str) -> Vec<String> {
+        let mut upright = String::new();
+        for (at, part) in cell.split('*').enumerate() {
+            if at % 2 == 0 {
+                upright.push_str(part);
+            }
+        }
+        upright
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .flat_map(str::split_whitespace)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The words of a number up to twenty, as the book writes a count.
+    const COUNTS: [&str; 20] = [
+        "one",
+        "two",
+        "three",
+        "four",
+        "five",
+        "six",
+        "seven",
+        "eight",
+        "nine",
+        "ten",
+        "eleven",
+        "twelve",
+        "thirteen",
+        "fourteen",
+        "fifteen",
+        "sixteen",
+        "seventeen",
+        "eighteen",
+        "nineteen",
+        "twenty",
+    ];
+
+    /// The names of `atomos`'s commands people see, one word below it:
+    /// those that run, and those that group verbs.
+    fn top_words() -> (BTreeSet<String>, BTreeSet<String>) {
+        let grammar = crate::command_line::command();
+        let mut leaves = BTreeSet::new();
+        let mut nouns = BTreeSet::new();
+        for command in grammar
+            .get_subcommands()
+            .filter(|command| !command.is_hide_set())
+        {
+            let name = command.get_name().to_owned();
+            if command.has_subcommands() {
+                nouns.insert(name);
+            } else {
+                leaves.insert(name);
+            }
+        }
+        (leaves, nouns)
+    }
+
+    /// The verbs the book knows: its vocabulary's rows, every suite's, and
+    /// the ruled verbs that enter.
+    fn known_verbs(book: &str) -> BTreeSet<String> {
+        rows(book, "| Verb |")
+            .into_iter()
+            .map(|row| row[0].clone())
+            .chain(
+                written(book, "| Ruled verb |")
+                    .iter()
+                    .flat_map(|row| named(&row[0])),
+            )
+            .collect()
+    }
+
+    /// Verifies: CLI-002.
+    #[test]
+    fn the_ruled_top_level_verbs_are_the_held_ones_changed_as_the_book_says() {
+        // Technique: model equality and partition (a word that enters, one
+        // that leaves the list, one that leaves the grammar). Oracle: the
+        // book, its ruled part read beside the list above it (simpler-r35),
+        // and the grammar, `atomos`'s commands as they are.
+        let book = book();
+        let (leaves, _) = top_words();
+        let held: BTreeSet<String> = TOP_LEVEL.iter().map(|verb| verb.word.to_owned()).collect();
+        let mut ruled = held.clone();
+        for row in written(&book, "| Ruled top-level change |") {
+            let words = named(&row[0]);
+            let [word] = words.as_slice() else {
+                panic!("`{}` names one word", row[0]);
+            };
+            if row[0].ends_with(" enters") {
+                assert!(!held.contains(word), "`{word}` enters, and is held");
+                ruled.insert(word.clone());
+            } else {
+                assert!(
+                    row[0].contains(" leaves"),
+                    "`{}` says neither enters nor leaves",
+                    row[0]
+                );
+                assert!(
+                    held.contains(word) || leaves.contains(word),
+                    "`{word}` leaves, and is neither held nor a command of the grammar"
+                );
+                ruled.remove(word);
+            }
+        }
+        let sentence: String = book
+            .lines()
+            .skip_while(|line| *line != "#### The top-level verbs")
+            .skip(2)
+            .take_while(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let (count, list) = sentence
+            .split_once(": ")
+            .expect("the top-level verbs are counted, then named");
+        let list = list.split_once(". ").map_or(list, |(words, _)| words);
+        let said: BTreeSet<String> = named(list).into_iter().collect();
+        assert_eq!(said, ruled, "the ruled top-level verbs");
+        assert_eq!(
+            COUNTS
+                .iter()
+                .position(|word| word.eq_ignore_ascii_case(count))
+                .map(|at| at + 1),
+            Some(ruled.len()),
+            "`{count}` counts the ruled top-level verbs"
+        );
+    }
+
+    /// Verifies: CLI-003, CLI-010, CLI-180.
+    #[test]
+    fn the_nouns_held_are_the_ruled_ones_built_held_or_leaving() {
+        // Technique: partition (a noun built, held, leaving, ruled; a verb
+        // upright and one in italics). Oracle: the book's ruled nouns, each
+        // state against the list above and the grammar: a built or leaving
+        // noun is one of the grammar, a held one none; every upright verb
+        // of a ruled noun is a verb the book knows.
+        let book = book();
+        let (_, nouns) = top_words();
+        let known = known_verbs(&book);
+        let state = column(&book, "| Ruled noun |", "State");
+        let verbs = column(&book, "| Ruled noun |", "Its verbs");
+        let mut holds = BTreeSet::new();
+        for row in written(&book, "| Ruled noun |") {
+            for noun in named(&row[0]) {
+                match row[state].as_str() {
+                    "built" | "leaves" => {
+                        assert!(nouns.contains(&noun), "`{noun}` is no noun of the grammar");
+                        holds.insert(noun);
+                    }
+                    "held" => {
+                        assert!(!nouns.contains(&noun), "`{noun}` is a noun of the grammar");
+                        holds.insert(noun);
+                    }
+                    "ruled" => {}
+                    other => panic!("`{noun}`'s state `{other}` is none of the four"),
+                }
+            }
+            for verb in named(&row[verbs]) {
+                assert!(
+                    known.contains(&verb),
+                    "`{verb}` of {} is no verb of the vocabulary and no ruled verb",
+                    row[0]
+                );
+            }
+        }
+        let listed: BTreeSet<String> = NOUNS.iter().map(|noun| (*noun).to_owned()).collect();
+        assert_eq!(holds, listed, "the nouns held");
+    }
+
+    /// Verifies: CLI-010, CLI-180.
+    #[test]
+    fn the_ruled_verbs_enter_the_vocabulary_as_the_ruling_of_its_verbs_says() {
+        // Technique: partition (a verb of one act, a verb that enters that
+        // another suite has, one no suite has, a Not cell). Oracle: the
+        // book under the coordinator's ruling of 2026-12-31 05:43
+        // (simpler-r48 V2 (a)): the ruled tree's verbs hold, one enters
+        // `atomos`'s rows with the block that builds its command, and no Not
+        // cell forbids a verb.
+        let book = book();
+        let known = known_verbs(&book);
+        let atomos: BTreeMap<&str, bool> =
+            VERBS.iter().map(|verb| (verb.word, verb.changes)).collect();
+        for row in written(&book, "| Verb of one act |") {
+            for verb in named(&row[0]) {
+                assert!(
+                    atomos.contains_key(verb.as_str()),
+                    "`{verb}` is no row of `atomos`"
+                );
+            }
+        }
+        let changing = |cell: &str| cell == "yes";
+        let suites: BTreeMap<String, bool> = rows(&book, "| Verb |")
+            .into_iter()
+            .map(|row| (row[0].clone(), changing(&row[1])))
+            .collect();
+        for row in written(&book, "| Ruled verb |") {
+            for verb in named(&row[0]) {
+                assert!(
+                    !atomos.contains_key(verb.as_str()),
+                    "`{verb}` enters, and is a row of `atomos` already"
+                );
+                if let Some(changes) = suites.get(&verb) {
+                    assert_eq!(
+                        *changes,
+                        changing(&row[1]),
+                        "`{verb}` says two things of change"
+                    );
+                }
+            }
+        }
+        let not = column(&book, "| Verb |", "Not");
+        for row in written(&book, "| Verb |") {
+            for forbidden in named(&row[not]) {
+                assert!(
+                    !known.contains(&forbidden),
+                    "{} forbids `{forbidden}`, a verb",
+                    row[0]
+                );
+            }
+        }
     }
 
     /// Verifies: STD-UNI-09.

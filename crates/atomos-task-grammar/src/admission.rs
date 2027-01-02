@@ -67,7 +67,7 @@ pub static MEMORY: Flag = Flag::long(
     "memory",
     "a memory history the tests' runs were measured in; given once for each",
 )
-.takes(Argument::new("FILE", Kind::Path))
+.takes(Argument::of(Kind::File))
 .repeated();
 
 /// `validate declaration`: what each test of an acceptance test program

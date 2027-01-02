@@ -12,9 +12,8 @@
 use std::ffi::OsStr;
 use std::net::Ipv4Addr;
 use std::str::FromStr;
-use std::time::Duration;
 
-use atomos_arguments::{Choice, FromArgument, Unreadable};
+use atomos_arguments::{Choice, FromArgument, Kind, Unreadable};
 use atomos_json::{Map, Value};
 use atomos_syscall_process::process::Pid;
 use atomos_systemd_client::unit::ActiveState;
@@ -34,24 +33,24 @@ impl Choice for Layer {
     const VALUES: &'static [Self] = &[Self::Landlock, Self::Seccomp];
 }
 
-/// The longest a verb of `read-journal` waits, in seconds: a day, beyond
-/// any claim's or test's own time -- and a wait that ends on the clock,
-/// never past it.
-const LONGEST: u64 = 86_400;
+/// The longest a verb of `read-journal` waits, in milliseconds: a day,
+/// beyond any claim's or test's own time -- and a wait that ends on the
+/// clock, never past it.
+const LONGEST: u64 = 86_400_000;
 
-/// `--within`'s value: a number of seconds, a day at most.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Within(pub Duration);
+/// `--within`'s value, and a run's wait: a duration, a bare number of
+/// seconds or a number and its unit (`90s`, `5min`), a day at most, read
+/// and refused by the one reader of a bounded duration.
+pub type Within = atomos_arguments::Lasting<0, LONGEST>;
 
-impl FromArgument for Within {
-    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
-        let seconds = u64::from_argument(word)?;
-        if seconds > LONGEST {
-            return Err(Unreadable::because("more than a day"));
-        }
-        Ok(Self(Duration::from_secs(seconds)))
-    }
-}
+/// Whole seconds, none among them: how far the clock is stepped, read and
+/// refused by the one reader of bounded whole seconds.
+pub type Seconds = atomos_arguments::Seconds<0, { u64::MAX }>;
+
+/// Whole seconds, one at least: how long a command is given, how long a
+/// certificate lasts, read and refused by the one reader of bounded whole
+/// seconds.
+pub type Lasting = atomos_arguments::Seconds<1, { u64::MAX }>;
 
 /// What a reflection is of: the reflector's two protocols.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,6 +137,8 @@ impl Announcement {
 
 /// A device as `announce` and `flood-announcements` name it.
 impl FromArgument for Announcement {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         word.to_str()
             .and_then(Self::read)
@@ -296,6 +297,8 @@ impl Started {
 
 /// A start as `read-cost` is told it.
 impl FromArgument for Started {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let written = String::from_argument(word)?;
         Self::read(&written).map_err(|why| Unreadable::because(why.to_string()))
@@ -342,6 +345,8 @@ impl Named {
 
 /// A scanner as `serve-scanners` names it.
 impl FromArgument for Named {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         word.to_str().and_then(Self::read).ok_or_else(|| {
             Unreadable::because("no ADDRESS/PREFIX, a prefix of 32 at most, and :held or nothing")
@@ -355,6 +360,8 @@ impl FromArgument for Named {
 pub struct Method(pub String);
 
 impl FromArgument for Method {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         word.to_str()
             .filter(|method| {
@@ -370,6 +377,8 @@ impl FromArgument for Method {
 pub struct Parameters(pub Map<String, Value>);
 
 impl FromArgument for Parameters {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         match word.to_str().map(atomos_json::from_str) {
             Some(Ok(Value::Object(parameters))) => Ok(Self(parameters)),
@@ -383,6 +392,8 @@ impl FromArgument for Parameters {
 pub struct State(pub ActiveState);
 
 impl FromArgument for State {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         word.to_str()
             .and_then(ActiveState::read)
@@ -396,6 +407,8 @@ impl FromArgument for State {
 pub struct ProcessId(pub Pid);
 
 impl FromArgument for ProcessId {
+    const KIND: Kind = Kind::Number;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let number = u32::from_argument(word)?;
         i32::try_from(number)
@@ -471,6 +484,8 @@ pub enum Listened {
 pub const AGENT: &str = "lldp/";
 
 impl FromArgument for Listened {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let unread = || Unreadable::because("no tcp/NUMBER, udp/NUMBER or lldp/NETWORK");
         let written = word.to_str().ok_or_else(unread)?;

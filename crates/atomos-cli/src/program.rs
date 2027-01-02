@@ -852,8 +852,6 @@ fn completion(shell: ShellName) {
         ShellName::Bash => generate(Shell::Bash, &mut command, name, &mut script),
         ShellName::Zsh => generate(Shell::Zsh, &mut command, name, &mut script),
         ShellName::Fish => generate(Shell::Fish, &mut command, name, &mut script),
-        ShellName::Elvish => generate(Shell::Elvish, &mut command, name, &mut script),
-        ShellName::Powershell => generate(Shell::PowerShell, &mut command, name, &mut script),
     }
     say!("{}", String::from_utf8_lossy(&script).trim_end());
 }

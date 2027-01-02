@@ -13,7 +13,7 @@ pub static WORKSPACE: Flag = Flag::long(
     "workspace",
     "the workspace at DIRECTORY, not the repository the working directory is in",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// `build features`: both files written, attached beneath `build`.
 pub static BUILD_FEATURES: Command = Command {

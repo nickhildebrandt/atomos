@@ -952,7 +952,7 @@ mod tests {
         }
         assert!(matches!(
             read(&["--reference"]),
-            Read::Refused(Refusal::Scan(_))
+            Read::Refused(Refusal::Scan(..))
         ));
         assert!(matches!(
             read(&["--reference", "g", "--candidate", "a", "idle-lit"]),

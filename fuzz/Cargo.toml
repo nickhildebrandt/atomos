@@ -358,7 +358,8 @@ atomos-elf = { path = "../crates/atomos-elf" }
 # An error the journal's reader refuses with, said whole as the shipper
 # says it (`read_journal_entries`, §5d rule 39), and a refusal of JSON and
 # of YAML said whole to hold what it withholds (`read_canonical_json`,
-# `read_yaml`), and a refusal of XML said whole (`read_xml`).
+# `read_yaml`), a refusal of XML said whole (`read_xml`), and the
+# references a command's help rests on (`read_command_line`).
 atomos-error = { path = "../crates/atomos-error" }
 # A machine's hardware as its kernel says it and the record of it
 # (`read_hardware`), what an image needs of it (`read_requirements`), the

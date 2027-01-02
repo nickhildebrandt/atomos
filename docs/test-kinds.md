@@ -95,7 +95,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-compositor | yes | yes | yes | yes |
 | atomos-text-editor | yes | yes | no -- what a person or a file hands it is the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-text-editor-model |
 | atomos-text-editor-model | yes | yes | yes | yes |
-| atomos-text-location | yes | no -- a type and the index of a text's lines, held by its unit tests and by every reader's refusal tests that assert the place | no -- it reads nothing of its own: its places are counted over texts its unit tests write by hand, and over every input of the readers' property tests | yes |
+| atomos-text-location | yes | no -- a type, the index of a text's lines, the nearest names and a duration's grammar, held by its unit tests and by every reader's refusal tests that assert the place, a suggestion or a duration read | yes | yes |
 | atomos-system-monitor | yes | yes | no -- what the kernel hands it is the model's to read, held by the model's property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-system-monitor-model |
 | atomos-system-monitor-model | yes | yes | yes | yes |
 | atomos-system-settings | yes | yes | no -- what the services and the machine's files hand it is the model's to read, held by the model's property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-system-settings-model |

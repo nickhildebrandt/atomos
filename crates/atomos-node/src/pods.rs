@@ -68,13 +68,14 @@ const SAID: &str = "FLANNEL_SUBNET=";
 pub enum Error {
     /// Flannel wrote no subnet in the time it was given.
     #[error(
-        "{path} was not written within {seconds} s: k3s's flannel gives it once the member's node has a subnet"
+        "{path} was not written within {} s: k3s's flannel gives it once the member's node has a subnet",
+        .waited.as_secs_f64()
     )]
     Unwritten {
         /// Where it is looked for.
         path: String,
-        /// How long it was waited for.
-        seconds: u64,
+        /// How long it was waited for, a part of a second said as given.
+        waited: Duration,
     },
     /// The file says no subnet of the kind flannel writes.
     #[error("{path} says no subnet as `{SAID}<address>/<length>`: {said:?}")]
@@ -221,7 +222,7 @@ pub fn lay(
                 if left.is_zero() {
                     return Err(Error::Unwritten {
                         path: subnet.display().to_string(),
-                        seconds: wait.as_secs(),
+                        waited: wait,
                     });
                 }
                 watch.wait(left)?;
@@ -525,8 +526,18 @@ mod tests {
         let started = Instant::now();
         assert!(matches!(
             lay(range(), (&subnet, &directory.path().join("own.nft")), wait),
-            Err(Error::Unwritten { seconds: 0, .. })
+            Err(Error::Unwritten { waited, .. }) if waited == wait
         ));
+        assert_eq!(
+            Error::Unwritten {
+                path: "subnet.env".to_owned(),
+                // Thirty waits of 50 ms: a part of a second.
+                waited: wait * 30,
+            }
+            .to_string(),
+            "subnet.env was not written within 1.5 s: k3s's flannel gives it once the member's \
+             node has a subnet"
+        );
         assert!(started.elapsed() >= wait);
         // A file there that never says its subnet: waited for as one being
         // written, the whole time, then said to say none.

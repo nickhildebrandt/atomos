@@ -28,14 +28,13 @@
 //! its port closed, as its `tls` is broken.
 
 use std::net::SocketAddrV4;
-use std::num::NonZeroU64;
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 
-/// `horizon [--at=INSTANT] HOST PORT NAME ROOTS SECONDS`: whether the
+/// `horizon [--at=MOMENT] HOST PORT NAME ROOTS SECONDS`: whether the
 /// certificate the server at the host serves for the name, trusted by the
 /// roots, lasts that many seconds from now -- or from the instant, in
 /// seconds since the Unix epoch, where one is given: the breaking run's,
@@ -51,7 +50,7 @@ use atomos_error::said;
 pub(crate) fn verb(
     server: (&str, u16),
     trusted: (&str, &Path),
-    seconds: NonZeroU64,
+    seconds: u64,
     at: Option<i64>,
 ) -> ExitCode {
     match asked(server, trusted, seconds, at) {
@@ -71,11 +70,11 @@ pub(crate) fn verb(
 pub(crate) fn asked(
     (host, port): (&str, u16),
     (name, roots): (&str, &Path),
-    seconds: NonZeroU64,
+    seconds: u64,
     at: Option<i64>,
 ) -> Result<i64, String> {
     // Past `i64`'s seconds no certificate lasts: as long as a horizon gets.
-    let valid_for = i64::try_from(seconds.get()).unwrap_or(i64::MAX);
+    let valid_for = i64::try_from(seconds).unwrap_or(i64::MAX);
     let at = match at {
         Some(at) => at,
         None => SystemTime::now()
@@ -157,7 +156,6 @@ fn spoken(seconds: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::num::NonZeroU64;
     use std::path::Path;
     use std::process::ExitCode;
 
@@ -223,7 +221,7 @@ mod tests {
     /// asks an IPv4 address alone, as every client of the machine asks).
     #[test]
     fn the_verb_refuses_a_host_that_is_no_ipv4_address_or_name() {
-        let sixty = NonZeroU64::new(60).expect("not nought");
+        let sixty = 60;
         let roots = Path::new("/r");
         // An address of IPv6 alone: none a client of the machine's asks by.
         assert_eq!(

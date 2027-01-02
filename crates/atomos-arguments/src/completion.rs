@@ -302,9 +302,17 @@ fn of_argument(argument: Option<&Argument>, typed: &[u8], prefix: &str) -> Answe
                 .collect(),
             Deferred::Nothing,
         ),
-        Kind::Path => (Vec::new(), Deferred::Path),
+        Kind::File | Kind::Directory | Kind::Path => (Vec::new(), Deferred::Path),
         Kind::Name(what) => (Vec::new(), Deferred::Name(what)),
-        Kind::Text | Kind::Number => (Vec::new(), Deferred::Nothing),
+        Kind::Size
+        | Kind::Duration
+        | Kind::Moment
+        | Kind::Text
+        | Kind::Host
+        | Kind::Count
+        | Kind::Number
+        | Kind::Sha256
+        | Kind::Pair(_) => (Vec::new(), Deferred::Nothing),
     };
     Answer {
         candidates,
@@ -312,7 +320,8 @@ fn of_argument(argument: Option<&Argument>, typed: &[u8], prefix: &str) -> Answe
     }
 }
 
-/// A shell a completion script is written for: decision 0023's five.
+/// A shell a completion script is written for: decision 0023's three, as
+/// amended 2026-12-29 (D-20261229-2137-3), each run in its shell by a test.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shell {
     /// GNU Bash.
@@ -321,21 +330,11 @@ pub enum Shell {
     Zsh,
     /// fish, the shell the atomos Shell adopts.
     Fish,
-    /// Elvish.
-    Elvish,
-    /// PowerShell.
-    PowerShell,
 }
 
 impl Shell {
     /// Every shell, in decision 0023's order.
-    pub const ALL: [Self; 5] = [
-        Self::Bash,
-        Self::Zsh,
-        Self::Fish,
-        Self::Elvish,
-        Self::PowerShell,
-    ];
+    pub const ALL: [Self; 3] = [Self::Bash, Self::Zsh, Self::Fish];
 
     /// The shell's name, as `completion <SHELL>` takes it.
     #[must_use]
@@ -344,8 +343,6 @@ impl Shell {
             Self::Bash => "bash",
             Self::Zsh => "zsh",
             Self::Fish => "fish",
-            Self::Elvish => "elvish",
-            Self::PowerShell => "powershell",
         }
     }
 }
@@ -363,8 +360,6 @@ pub fn script(shell: Shell, program: &str, answerer: &str) -> String {
         Shell::Bash => bash(program, &format!("_{name}_complete"), answerer),
         Shell::Zsh => zsh(program, &format!("_{name}"), answerer),
         Shell::Fish => fish(program, &format!("_{name}_complete"), answerer),
-        Shell::Elvish => elvish(program, answerer),
-        Shell::PowerShell => powershell(program, answerer),
     }
 }
 
@@ -477,77 +472,6 @@ function {function}
     printf '%s\n' $answer[2..-1]
 end
 complete -c {program} -f -a '({function})'
-"#
-    )
-}
-
-/// Elvish's script.
-fn elvish(program: &str, answerer: &str) -> String {
-    format!(
-        r#"# The completion of {program} in Elvish: the words up to the cursor handed
-# to `{answerer}`.
-use str
-set edit:completion:arg-completer[{program}] = {{|@words|
-    var answer = [({answerer} -- $@words[1..] 2>/dev/null)]
-    if (== (count $answer) 0) {{
-        return
-    }}
-    if (eq $answer[0] paths) {{
-        var word = $words[-1]
-        if (and (str:has-prefix $word --) (str:contains $word =)) {{
-            var at = (+ (str:index $word =) 1)
-            var prefix = $word[..$at]
-            edit:complete-filename $word[$at..] | each {{|candidate|
-                edit:complex-candidate $prefix$candidate[stem]
-            }}
-            return
-        }}
-        edit:complete-filename $word
-        return
-    }}
-    for line $answer[1..] {{
-        var parts = [(str:split "\t" $line)]
-        edit:complex-candidate $parts[0] &display=(str:join ' ' $parts)
-    }}
-}}
-"#
-    )
-}
-
-/// PowerShell's script.
-fn powershell(program: &str, answerer: &str) -> String {
-    format!(
-        r#"# The completion of {program} in PowerShell: the words up to the cursor
-# handed to `{answerer}`.
-Register-ArgumentCompleter -Native -CommandName '{program}' -ScriptBlock {{
-    param($wordToComplete, $commandAst, $cursorPosition)
-    $words = @($commandAst.CommandElements |
-        Where-Object {{ $_.Extent.StartOffset -lt $cursorPosition }} |
-        Select-Object -Skip 1 |
-        ForEach-Object {{ $_.ToString() }})
-    if ($wordToComplete -eq '') {{ $words += '' }}
-    $answer = @(& {answerer} -- @words 2>$null)
-    if ($answer.Count -eq 0) {{ return }}
-    if ($answer[0] -eq 'paths') {{
-        $prefix = ''
-        $value = $wordToComplete
-        if ($value -match '^(--[^=]+=)(.*)$') {{
-            $prefix = $Matches[1]
-            $value = $Matches[2]
-        }}
-        [System.Management.Automation.CompletionCompleters]::CompleteFilename($value) |
-            ForEach-Object {{
-                [System.Management.Automation.CompletionResult]::new(
-                    $prefix + $_.CompletionText, $_.ListItemText, $_.ResultType, $_.ToolTip)
-            }}
-        return
-    }}
-    $answer | Select-Object -Skip 1 | ForEach-Object {{
-        $word, $help = $_ -split "`t", 2
-        if (-not $help) {{ $help = $word }}
-        [System.Management.Automation.CompletionResult]::new($word, $word, 'ParameterValue', $help)
-    }}
-}}
 "#
     )
 }
@@ -839,10 +763,7 @@ mod tests {
     /// `--` to the answerer and registers the program).
     #[test]
     fn every_shell_s_script_names_its_program_and_its_answerer() {
-        assert_eq!(
-            Shell::ALL.map(Shell::word),
-            ["bash", "zsh", "fish", "elvish", "powershell"]
-        );
+        assert_eq!(Shell::ALL.map(Shell::word), ["bash", "zsh", "fish"]);
         for shell in Shell::ALL {
             let written = script(shell, "atomos-commands", "atomos-commands __complete cp");
             assert!(

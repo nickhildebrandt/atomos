@@ -121,6 +121,8 @@ pub static SETTLE: Command = Command {
 pub struct Zone(pub Name);
 
 impl FromArgument for Zone {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         String::from_argument(word)?
             .parse()
@@ -295,17 +297,14 @@ mod tests {
             (&["fetch", "now"], "extra operand 'now'"),
             (
                 &["take", "resolved"],
-                "invalid argument 'resolved' for 'REQUEST'\nValid arguments are:\n  - \
+                "invalid request 'resolved'\nValid arguments are:\n  - \
                  'changed'\n  - 'listed'",
             ),
             (&["reload"], "missing zone operand"),
-            (
-                &["reload", "a..b"],
-                "invalid argument 'a..b' for 'ZONE': not a DNS name",
-            ),
+            (&["reload", "a..b"], "invalid zone 'a..b': not a DNS name"),
             (
                 &["reload", "feodo.threats.atomos.ts13.de", "a\\"],
-                "invalid argument 'a\\\\' for 'ZONE': not a DNS name",
+                "invalid zone 'a\\\\': not a DNS name",
             ),
         ];
         for (words, why) in cases {
@@ -327,8 +326,8 @@ mod tests {
                 .map(|why| why.to_string())
                 .as_deref(),
             Some(
-                "atomos-feeds [\"reload\", \"\\xFF\"] is refused by its tree: invalid argument \
-                 '\\377' for 'ZONE': not UTF-8"
+                "atomos-feeds [\"reload\", \"\\xFF\"] is refused by its tree: invalid zone \
+                 '\\377': not UTF-8"
             )
         );
     }

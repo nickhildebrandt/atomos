@@ -16,7 +16,7 @@
 //! - `vouched [forget]`: the latest time the machine vouches for, as the
 //!   TPM's record holds it, printed -- or forgotten ([`crate::vouched`]);
 //! - `retain-journal DAYS KEEPER DIRECTORY... [--optional=DIRECTORY]...
-//!   [--namespace=NAME=DAYS]...`: the journal kept for its days by the
+//!   [--namespace=NAME=COUNT]...`: the journal kept for its days by the
 //!   clock as the service set it (decision 0295) -- a directory that may be
 //!   missing named by the option, GNU's way, where systemd writes a `-`
 //!   before its path -- and each namespace of journald's named beside it
@@ -31,7 +31,7 @@ use std::time::Duration;
 
 use atomos_arguments::{
     Argument, Arity, Choice, Command, Exit, FAILURE, Flag, FromArgument, Invocation, Kind, Operand,
-    Program, SUCCESS, USAGE, Unreadable,
+    Pair, Program, SUCCESS, USAGE, Unreadable,
 };
 
 use crate::program::{
@@ -133,9 +133,9 @@ pub static WAIT: Command = Command {
     description: "Ends once the kernel says the clock is synchronised, or with status 3 once \
                   the seconds are up; at once, asking once, where they are 0.",
     operands: &[Operand::new(
-        Argument::new("SECONDS", Kind::Number),
+        Argument::new("SECONDS", Kind::Duration),
         Arity::One,
-        "how long to wait for the clock, in seconds",
+        "how long to wait for the clock: seconds, or a number and its unit (5min)",
     )],
     exits: &[&SUCCESS, &FAILURE, &USAGE, &NOT_SYNCHRONISED],
     ..Command::named("wait", "Wait for the clock to be synchronised")
@@ -219,20 +219,27 @@ pub static OPTIONAL: Flag = Flag::long(
     "optional",
     "a directory of journald's that may be missing, said nothing of where it is",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path))
+.takes(Argument::of(Kind::Directory))
 .repeated();
 
-/// `--namespace=NAME=DAYS`: a namespace of journald's kept beside the
+/// `--namespace=NAME=COUNT`: a namespace of journald's kept beside the
 /// journal for days of its own -- the diagnostic record's (decision 0352).
 pub static NAMESPACE: Flag = Flag::long(
     "namespace",
-    "a namespace of journald's kept beside the journal for its own days, 1 at least",
+    "a namespace NAME of journald's kept beside the journal for COUNT days of its own, 1 at \
+     least",
 )
-.takes(Argument::new("NAME=DAYS", Kind::Text).read_as::<Namespace>())
+.takes(Argument::read::<Namespace>())
 .repeated();
 
-/// A namespace by its word, `NAME=DAYS` ([`Namespace::named`]).
+/// A namespace and its days, `NAME=COUNT`: a name of journald's and the
+/// days it is kept for.
+static NAMESPACE_DAYS: Pair = Pair::new(Kind::Name("namespace"), b'=', Kind::Count, "NAME=COUNT");
+
+/// A namespace by its word, `NAME=COUNT` ([`Namespace::named`]).
 impl FromArgument for Namespace {
+    const KIND: Kind = Kind::Pair(&NAMESPACE_DAYS);
+
     fn from_argument(word: &std::ffi::OsStr) -> Result<Self, Unreadable> {
         Self::named(&String::from_argument(word)?).ok_or_else(|| {
             Unreadable::because("not a name of letters, digits and dashes, '=' and 1 day at least")
@@ -241,7 +248,7 @@ impl FromArgument for Namespace {
 }
 
 /// `retain-journal DAYS KEEPER DIRECTORY... [--optional=DIRECTORY]...
-/// [--namespace=NAME=DAYS]...`.
+/// [--namespace=NAME=COUNT]...`.
 pub static RETAIN_JOURNAL: Command = Command {
     description: "Removes the journal's archived files older than the days by the clock as the \
                   time service set it, in this machine's journal in each directory, and ends \
@@ -253,7 +260,7 @@ pub static RETAIN_JOURNAL: Command = Command {
     flags: &[&OPTIONAL, &NAMESPACE],
     operands: &[
         Operand::new(
-            Argument::new("DAYS", Kind::Number).read_as::<NonZeroU32>(),
+            Argument::new("DAYS", Kind::Count).read_as::<NonZeroU32>(),
             Arity::One,
             "how many days an entry is kept, 1 at least",
         ),
@@ -264,7 +271,7 @@ pub static RETAIN_JOURNAL: Command = Command {
              unsettable (nothing)",
         ),
         Operand::new(
-            Argument::new("DIRECTORY", Kind::Path),
+            Argument::new("DIRECTORY", Kind::Directory),
             Arity::Some,
             "a directory of journald's that must hold this machine's journal",
         ),
@@ -325,8 +332,8 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
     } else if std::ptr::eq(command, &raw const STEER) {
         Some(Role::Steer)
     } else if std::ptr::eq(command, &raw const WAIT) {
-        let seconds = invocation.operand::<u64>(0).ok()?.into_iter().next()?;
-        Some(Role::Wait(Duration::from_secs(seconds)))
+        let within = invocation.operand::<Duration>(0).ok()?.into_iter().next()?;
+        Some(Role::Wait(within))
     } else if std::ptr::eq(command, &raw const STATUS) {
         Some(Role::Status)
     } else if std::ptr::eq(command, &raw const TRUSTED) {
@@ -400,22 +407,25 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- each command, with and
-    /// without its optional operand, the retention over a required
-    /// directory alone, over one of each, and with a namespace beside the
-    /// journal. Oracle: specification (decision 0207's roles; decision
-    /// 0295's retention, a directory that may be missing named by
-    /// `--optional`; decision 0352's record, named by `--namespace`).
+    /// without its optional operand, a wait in bare seconds and in a unit,
+    /// the retention over a required directory alone, over one of each, and
+    /// with a namespace beside the journal. Oracle: specification (decision
+    /// 0207's roles; decision 0295's retention, a directory that may be
+    /// missing named by `--optional`; decision 0352's record, named by
+    /// `--namespace`).
     #[test]
     fn every_command_is_reached_with_its_operands() {
         let directory = |path: &str, required| Directory {
             path: PathBuf::from(path),
             required,
         };
-        let cases: [(&[&str], Role); 15] = [
+        let cases: [(&[&str], Role); 17] = [
             (&["synchronise"], Role::Synchronise),
             (&["steer"], Role::Steer),
             (&["wait", "180"], Role::Wait(Duration::from_secs(180))),
             (&["wait", "0"], Role::Wait(Duration::ZERO)),
+            (&["wait", "3min"], Role::Wait(Duration::from_secs(180))),
+            (&["wait", "180000ms"], Role::Wait(Duration::from_secs(180))),
             (&["status"], Role::Status),
             (&["trusted"], Role::Trusted),
             (&["vouched"], Role::Vouched { forget: false }),
@@ -486,11 +496,11 @@ mod tests {
 
     /// Verifies: REQ-ARG-17. Technique: partition, boundary -- no command,
     /// an unknown one, a missing and an extra operand, a number that is
-    /// none, 0 days, a sign, a keeper of no word, and systemd's `-` before
-    /// a directory, which getopt reads as options, and a namespace without
-    /// its days or its name. Oracle: specification (GNU's refusals, as
-    /// `atomos-arguments` words them; days 1 at least, decision 0295 and
-    /// decision 0352).
+    /// none, a part of a second, 0 days, a sign, a keeper of no word, and
+    /// systemd's `-` before a directory, which getopt reads as options, and
+    /// a namespace without its days or its name. Oracle: specification
+    /// (GNU's refusals, as `atomos-arguments` words them; days 1 at least,
+    /// decision 0295 and decision 0352).
     #[test]
     fn every_wrong_command_line_is_refused_in_gnu_s_words() {
         let refused = |words: &[&str]| {
@@ -498,12 +508,12 @@ mod tests {
                 .err()
                 .map(|why| why.split_once(": ").map(|(_, why)| why.to_owned()))
         };
-        let cases: [(&[&str], &str); 16] = [
+        let cases: [(&[&str], &str); 17] = [
             (&[], "missing command"),
             (&["trusted", "now"], "extra operand 'now'"),
             (
                 &["vouched", "forgot"],
-                "invalid argument 'forgot' for 'FORGET'\nValid arguments are:\n  - 'forget'",
+                "invalid forget 'forgot'\nValid arguments are:\n  - 'forget'",
             ),
             (&["vouched", "forget", "now"], "extra operand 'now'"),
             (
@@ -514,11 +524,15 @@ mod tests {
             (&["serve", "a", "b"], "extra operand 'b'"),
             (
                 &["wait", "soon"],
-                "invalid argument 'soon' for 'SECONDS': not a decimal number",
+                "invalid seconds 'soon': write a duration, such as 61 or 61s",
             ),
             (
                 &["wait", "+5"],
-                "invalid argument '+5' for 'SECONDS': not a decimal number",
+                "invalid seconds '+5': write a duration, such as 61 or 61s",
+            ),
+            (
+                &["wait", "1.5"],
+                "invalid seconds '1.5': write a duration, such as 61 or 61s",
             ),
             (
                 &["retain-journal", "90", "steered"],
@@ -526,15 +540,15 @@ mod tests {
             ),
             (
                 &["retain-journal", "0", "unsettable", "/var/log/journal"],
-                "invalid argument '0' for 'DAYS': out of range",
+                "invalid days '0': write a whole number, at least 1",
             ),
             (
                 &["retain-journal", "ninety", "steered", "/var/log/journal"],
-                "invalid argument 'ninety' for 'DAYS': not a decimal number",
+                "invalid days 'ninety': write a whole number, at least 1",
             ),
             (
                 &["retain-journal", "90", "sometimes", "/var/log/journal"],
-                "invalid argument 'sometimes' for 'KEEPER'\nValid arguments are:\n  - \
+                "invalid keeper 'sometimes'\nValid arguments are:\n  - \
                  'steered'\n  - 'unsettable'",
             ),
             (

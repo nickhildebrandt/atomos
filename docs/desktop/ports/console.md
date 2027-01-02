@@ -1194,7 +1194,7 @@ Its usage line is `atomos-console [OPTION]... [COMMAND] [ARGUMENT]...`:
   says so.
 - **The command.** The operands are a program and its words, run as they
   stand, as `env` runs them; never through the shell. A command line for
-  the shell is `--command=LINE`, run as `/bin/sh -c LINE` (upstream's
+  the shell is `--command=TEXT`, run as `/bin/sh -c TEXT` (upstream's
   `SHELL`), the last one counting; its value is in its word or the next,
   as getopt reads a required argument (item 16 fixed). `--command` with a
   command's words is refused, upstream's "Cannot use both --command and
@@ -1589,7 +1589,7 @@ running count; gaps are intentional.
     a command line for `/bin/sh -c`; getopt has no such reading, and the
     port's tree refuses `-e` (section 6.1). The GNU way to give a command
     is `--` or the first operand (`atomos-console -- vim FILE`,
-    `atomos-console vim FILE`), and a command line is `--command=LINE`.
+    `atomos-console vim FILE`), and a command line is `--command=TEXT`.
     Keeping `-e` as upstream reads it would mean a word the reader does
     not read as getopt does. A third way getopt does read: `-e` as
     `--command`'s letter, which the port's help shows today -- `-e LINE`,

@@ -1,14 +1,15 @@
 # Attribution
 
-This crate, the one way an error is said whole (§5d rule 39), is atomos's
-own: both its files were written for atomos
+This crate, the one way an error is said whole (§5d rule 39), is atomos's own:
+all three of its files were written for atomos
 (`[package.metadata.atomos.origin]` says `own`; it came in with commit
-84cff5f49db of 2026-12-21, beside the CI's driver, its `said` moved there
-from atomos-journal, atomos's own, and took the side of a connection's
-fault with 7587a13e427 of 2026-12-27), and no code of any other project is
-in it: what it names of others -- systemd's `Accept=yes`, the kernel's
-error numbers -- is behaviour. It links nothing but the Rust standard
-library; its tests use `thiserror`, `MIT OR Apache-2.0`, as a test's alone.
+84cff5f49db of 2026-12-21, beside the CI's driver, its `said` moved there from
+atomos-journal, atomos's own, took the side of a connection's fault with
+7587a13e427 of 2026-12-27, and what a message rests on, `src/reference.rs`, in
+2027-01 with climovefields), and no code of any other project is in it: what
+it names of others -- systemd's `Accept=yes`, the kernel's error numbers -- is
+behaviour. It links nothing but the Rust standard library; its tests use
+`thiserror`, `MIT OR Apache-2.0`, as a test's alone.
 
 ## Licence
 

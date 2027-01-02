@@ -7,7 +7,7 @@
 
 use std::ffi::OsStr;
 
-use atomos_arguments::{FromArgument, Unreadable};
+use atomos_arguments::{FromArgument, Kind, Unreadable};
 
 use crate::model::STAGES;
 
@@ -23,6 +23,8 @@ pub const GROUPS: [&str; 5] = ["all", "compile", "workspace", "by-hand", "tests"
 pub struct Stages(pub Vec<String>);
 
 impl FromArgument for Stages {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let words = word
             .to_str()

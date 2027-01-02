@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The login daemon's command line: `atomos-login serve --socket=PATH
-//! --attempts=PATH --offline=PATH`, the daemon, or `atomos-login verify --socket=PATH`,
+//! --attempts=FILE --offline=FILE`, the daemon, or `atomos-login verify --socket=PATH`,
 //! the program `pam_exec` runs (decision 0270), read by its tree in
 //! `atomos-arguments`' model before anything starts (the owner,
 //! 2026-12-23, D-20261223-0659-4), so that `--help` and `--version` are
@@ -59,22 +59,22 @@ pub static SOCKET: Flag = Flag::long(
     "socket",
     "the daemon's socket: the one it binds, or the one verify asks on",
 )
-.takes(Argument::new("PATH", Kind::Path));
+.takes(Argument::of(Kind::Path));
 
-/// `--attempts=PATH`: the file every account's failed attempts are kept in.
+/// `--attempts=FILE`: the file every account's failed attempts are kept in.
 pub static ATTEMPTS: Flag = Flag::long(
     "attempts",
     "the file every account's failed attempts are kept in",
 )
-.takes(Argument::new("PATH", Kind::Path));
+.takes(Argument::of(Kind::File));
 
-/// `--offline=PATH`: the file every account's line of tries at the TPM is
+/// `--offline=FILE`: the file every account's line of tries at the TPM is
 /// kept in (`crate::offline`).
 pub static OFFLINE: Flag = Flag::long(
     "offline",
     "the file every account's line of tries at the TPM is kept in",
 )
-.takes(Argument::new("PATH", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `serve`: the daemon.
 pub static SERVE: Command = Command {

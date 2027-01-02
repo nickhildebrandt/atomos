@@ -169,6 +169,8 @@ impl Choice for Standing {
 pub struct Address(pub Ipv4Addr);
 
 impl FromArgument for Address {
+    const KIND: Kind = Kind::Host;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         String::from_argument(word)?
             .parse()
@@ -189,7 +191,7 @@ pub static CLUSTER_JOIN: Command = Command {
             "founder: founds the cluster where nobody answers; member: joins one that does",
         ),
         Operand::new(
-            Argument::new("ADDRESS", Kind::Text).read_as::<Address>(),
+            Argument::new("ADDRESS", Kind::Host).read_as::<Address>(),
             Arity::Any,
             "another member's IPv4 address, in the project's order",
         ),
@@ -208,6 +210,8 @@ pub static CLUSTER_FOUNDED: Command = Command {
 };
 
 impl FromArgument for Network {
+    const KIND: Kind = Kind::Text;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         Self::read(&String::from_argument(word)?)
             .ok_or_else(|| Unreadable::because("not an IPv4 network, ADDRESS/LENGTH"))
@@ -226,9 +230,10 @@ pub static CLUSTER_PODS: Command = Command {
             "the cluster's pods' range, ADDRESS/LENGTH",
         ),
         Operand::new(
-            Argument::new("SECONDS", Kind::Number),
+            Argument::new("SECONDS", Kind::Duration),
             Arity::One,
-            "how long flannel is waited for to say the member's subnet",
+            "how long flannel is waited for to say the member's subnet: seconds, or a \
+             number and its unit (2min)",
         ),
     ],
     exits: &EXITS,
@@ -245,12 +250,12 @@ pub static CLUSTER_TASKS: Command = Command {
                   directory of logs names it, for as long as the machine runs.",
     operands: &[
         Operand::new(
-            Argument::new("GROUP", Kind::Text),
+            Argument::new("GROUP", Kind::Directory),
             Arity::One,
             "the pods' control group, as a path under /sys/fs/cgroup",
         ),
         Operand::new(
-            Argument::new("LOGS", Kind::Text),
+            Argument::new("LOGS", Kind::Directory),
             Arity::One,
             "the kubelet's directory of the pods' logs",
         ),
@@ -417,8 +422,8 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
         Some(Role::ClusterFounded)
     } else if std::ptr::eq(command, &raw const CLUSTER_PODS) {
         let range = invocation.operand::<Network>(0).ok()?.into_iter().next()?;
-        let seconds = invocation.operand::<u64>(1).ok()?.into_iter().next()?;
-        Some(Role::ClusterPods(range, Duration::from_secs(seconds)))
+        let within = invocation.operand::<Duration>(1).ok()?.into_iter().next()?;
+        Some(Role::ClusterPods(range, within))
     } else if std::ptr::eq(command, &raw const CLUSTER_TASKS) {
         let group = invocation.operand::<String>(0).ok()?.into_iter().next()?;
         let logs = invocation.operand::<String>(1).ok()?.into_iter().next()?;
@@ -484,10 +489,11 @@ mod tests {
 
     /// Verifies: REQ-ARG-17. Technique: partition, boundary -- each
     /// command; a founder with two others and a member with none; a range
-    /// given as a network and as an address in it, and 0 seconds; each step
-    /// of a seat, a founding with two voters and a takeover unplanned.
-    /// Oracle: specification (decision 0148's join; a range is the network
-    /// its address is in; the words `sites::step` reads).
+    /// given as a network and as an address in it, a wait in minutes and 0
+    /// seconds; each step of a seat, a founding with two voters and a
+    /// takeover unplanned. Oracle: specification (decision 0148's join; a
+    /// range is the network its address is in; the words `sites::step`
+    /// reads).
     #[test]
     fn every_command_is_reached_with_its_operands() {
         let others = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
@@ -517,6 +523,10 @@ mod tests {
             (&["cluster-founded"], Role::ClusterFounded),
             (
                 &["cluster-pods", "10.42.0.0/16", "120"],
+                Role::ClusterPods(range("10.42.0.0/16"), Duration::from_secs(120)),
+            ),
+            (
+                &["cluster-pods", "10.42.0.0/16", "2min"],
                 Role::ClusterPods(range("10.42.0.0/16"), Duration::from_secs(120)),
             ),
             (
@@ -566,20 +576,21 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- no command, an unknown
-    /// one, a word more, an operand missing, a standing of no word, an
-    /// address that is none, a range without its length, seconds that are
-    /// none and seconds with a sign, a loss of no word. Oracle:
-    /// specification (GNU's refusals,
-    /// as `atomos-arguments` words them).
+    /// one near none and one near another, a word more, an operand missing,
+    /// a standing of no word, an address that is none, a range without its
+    /// length, seconds that are none and seconds with a sign, a loss of no
+    /// word. Oracle: specification (GNU's refusals, as `atomos-arguments`
+    /// words them).
     #[test]
     fn every_wrong_command_line_is_refused_in_gnu_s_words() {
-        let cases: [(&[&str], &str); 20] = [
+        let cases: [(&[&str], &str); 21] = [
             (&[], "missing command"),
             (&["upload"], "unknown command 'upload'"),
             (
-                &["ship"],
-                "unknown command 'ship'\nThe nearest command is 'ship-journal'.",
+                &["ship-jounral"],
+                "unknown command 'ship-jounral'\nThe nearest command is 'ship-journal'.",
             ),
+            (&["ship"], "unknown command 'ship'"),
             (&["ship-journal", "now"], "extra operand 'now'"),
             (&["ship-security", "now"], "extra operand 'now'"),
             (&["observe-isolation", "now"], "extra operand 'now'"),
@@ -589,25 +600,25 @@ mod tests {
             (&["cluster-join"], "missing standing operand"),
             (
                 &["cluster-join", "leader"],
-                "invalid argument 'leader' for 'STANDING'\nValid arguments are:\n  - \
+                "invalid standing 'leader'\nValid arguments are:\n  - \
                  'founder'\n  - 'member'",
             ),
             (
                 &["cluster-join", "member", "nowhere"],
-                "invalid argument 'nowhere' for 'ADDRESS': not an IPv4 address",
+                "invalid address 'nowhere': not an IPv4 address",
             ),
             (&["cluster-pods", "10.42.0.0/16"], "missing seconds operand"),
             (
                 &["cluster-pods", "10.42.0.0", "0"],
-                "invalid argument '10.42.0.0' for 'RANGE': not an IPv4 network, ADDRESS/LENGTH",
+                "invalid range '10.42.0.0': not an IPv4 network, ADDRESS/LENGTH",
             ),
             (
                 &["cluster-pods", "10.42.0.0/16", "soon"],
-                "invalid argument 'soon' for 'SECONDS': not a decimal number",
+                "invalid seconds 'soon': write a duration, such as 61 or 61s",
             ),
             (
                 &["cluster-pods", "10.42.0.0/16", "+5"],
-                "invalid argument '+5' for 'SECONDS': not a decimal number",
+                "invalid seconds '+5': write a duration, such as 61 or 61s",
             ),
             (&["cluster-tasks", "kubepods.slice"], "missing logs operand"),
             (
@@ -623,7 +634,7 @@ mod tests {
                     "srv-berlin",
                     "sideways",
                 ],
-                "invalid argument 'sideways' for 'LOSS'\nValid arguments are:\n  - \
+                "invalid loss 'sideways'\nValid arguments are:\n  - \
                  'planned'\n  - 'unplanned'",
             ),
         ];

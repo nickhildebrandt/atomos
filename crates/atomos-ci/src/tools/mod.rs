@@ -325,6 +325,8 @@ fn stages(word: &str) -> Result<Vec<Stage>, crate::model::Unstaged> {
 pub struct Scope(pub Vec<Stage>);
 
 impl atomos_arguments::FromArgument for Scope {
+    const KIND: atomos_arguments::Kind = atomos_arguments::Kind::Text;
+
     fn from_argument(word: &std::ffi::OsStr) -> Result<Self, atomos_arguments::Unreadable> {
         let words = word
             .to_str()

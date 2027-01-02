@@ -278,7 +278,7 @@ impl std::fmt::Display for Waited {
             Self::Elapsed { within } => write!(
                 f,
                 "the clock is not synchronised after {} s: no source met the quorum yet",
-                within.as_secs()
+                within.as_secs_f64()
             ),
         }
     }

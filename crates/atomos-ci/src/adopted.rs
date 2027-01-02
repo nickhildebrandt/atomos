@@ -2478,7 +2478,7 @@ mod tests {
             );
             assert!(matches!(
                 refused("component verify --upstream rustix --checksums /r --all"),
-                Refusal::Scan(_)
+                Refusal::Scan(..)
             ));
             for (line, word) in [
                 ("adopted register /t", "adopted"),

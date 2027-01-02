@@ -979,11 +979,11 @@ pub(crate) mod tests {
         ));
         assert!(matches!(
             read(&["layout", "show", "--into", "x"]),
-            Err(Refusal::Scan(_))
+            Err(Refusal::Scan(..))
         ));
         assert!(matches!(
             read(&["build", "layout", "--into"]),
-            Err(Refusal::Scan(_))
+            Err(Refusal::Scan(..))
         ));
         assert_eq!(
             read(&["validate", "layout", "--before", "a"]),
@@ -1067,7 +1067,7 @@ pub(crate) mod tests {
             ],
         ] {
             assert!(
-                matches!(read(refused), Err(Refusal::Scan(_))),
+                matches!(read(refused), Err(Refusal::Scan(..))),
                 "{refused:?}"
             );
         }

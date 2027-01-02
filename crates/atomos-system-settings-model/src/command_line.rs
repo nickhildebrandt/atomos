@@ -40,10 +40,10 @@ static EXITS: [&atomos_arguments::Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 /// `-l, --list`.
 static LIST: Flag = Flag::long("list", "list every panel's word, one a line, and exit").short(b'l');
 
-/// `-s, --search=SEARCH`.
-static SEARCH_FLAG: Flag = Flag::long("search", "search the panels for SEARCH")
+/// `-s, --search=TEXT`.
+static SEARCH_FLAG: Flag = Flag::long("search", "search the panels for TEXT")
     .short(b's')
-    .takes(Argument::new("SEARCH", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// The program.
 static ROOT: Command = Command {
@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(
             asked(&["nightlight"]).err().as_deref(),
             Some(
-                "invalid argument 'nightlight' for 'PANEL'\nValid arguments are:\n  - 'wifi'\n  \
+                "invalid panel 'nightlight'\nValid arguments are:\n  - 'wifi'\n  \
                  - 'network'\n  - 'bluetooth'\n  - 'display'\n  - 'sound'\n  - 'power'\n  - \
                  'keyboard'\n  - 'system'\n  - 'datetime'\n  - 'users'\n  - 'about'"
             )
@@ -184,7 +184,7 @@ mod tests {
         assert!(
             asked(&["d"])
                 .err()
-                .is_some_and(|why| why.starts_with("ambiguous argument 'd' for 'PANEL'")),
+                .is_some_and(|why| why.starts_with("ambiguous panel 'd'")),
             "a prefix of display and datetime names neither"
         );
         assert_eq!(

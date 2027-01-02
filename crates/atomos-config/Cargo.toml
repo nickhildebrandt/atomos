@@ -249,7 +249,8 @@ atomos-syscall-process = { workspace = true }
 # definition with the prober that reads them (§5d rule 28).
 atomos-test-world = { workspace = true }
 # The place a refusal names, its line and column, in the one place type of
-# every text format atomos reads (C-REFUSALS-1).
+# every text format atomos reads (C-REFUSALS-1), and the one suggestion of
+# what a name that is none was meant to be, beside it.
 atomos-text-location = { workspace = true }
 # Where the time service reads its file, which the time block's claims and
 # the project's coherence name: the program's own place, one name, from the
@@ -292,6 +293,9 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The command line's reader, whose refusal of a long option names what was
+# meant by the same one function as the configuration's refusal of a key.
+atomos-arguments = { workspace = true }
 # The tests' projects, every choice they leave out written as recommended.
 atomos-config = { features = ["recommended"], workspace = true }
 # The language a test's project recovery key is written in, as the vault

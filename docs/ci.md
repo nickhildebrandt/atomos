@@ -700,8 +700,8 @@ passed; a job that failed with nothing found stays failed; a job that
 passed but for an allowed skip comes out quarantined, each skip kept a
 skip beside its test -- the job's events name its classified tests
 (`classified`) and its skips (`skips`) apart, and the run exits 4.
-`cargo xtask test --record RUN --only TEST` (with `--program KIND/NAME`,
-`--times COUNT`, and `--condition ROW` with `--seed SEED`) runs a test
+`cargo xtask test --record NAME --only NAME` (with `--program TEXT/NAME`,
+`--times COUNT`, and `--condition NUMBER` with `--seed TEXT`) runs a test
 of a run's record again as its stage ran it -- its program
 whole, its sibling tests beside it, as cargo started it in that run, under
 the run's mask -- and reads the test's own result line; 300 passes in a

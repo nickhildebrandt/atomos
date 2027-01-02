@@ -13,8 +13,8 @@
 //! reads by once uiapplication1 hands its launch over; until then GLib
 //! reads the command line, after [`filter`]. GNOME Console's options keep
 //! their names, letters and meaning -- `--tab`,
-//! `--working-directory=DIRECTORY`, `-T`/`--title=TITLE` and
-//! `--command=LINE`, the line run through `/bin/sh -c` as upstream's
+//! `--working-directory=DIRECTORY`, `-T`/`--title=TEXT` and
+//! `--command=TEXT`, the line run through `/bin/sh -c` as upstream's
 //! `SHELL` runs it -- and the command to run is the operands,
 //! `[COMMAND [ARGUMENT]...]`, read in POSIX's order as GNU's programs that
 //! run a command read theirs (`env`, `nice`, `timeout`, `nohup`: getopt's
@@ -22,7 +22,7 @@
 //! `atomos-console vim -R /etc/hosts` runs `vim -R /etc/hosts`, and `--`
 //! ends them as well. An operand is a program and its words, run as they
 //! stand, as `env` runs them; a command line for the shell is
-//! `--command=LINE`.
+//! `--command=TEXT`.
 //!
 //! Upstream's `-e` ("every word after it is the command", and a single
 //! word with the shell's syntax run through the shell) is a reading getopt
@@ -51,7 +51,7 @@
 //! - after `--`, every word is the command's, run as it is; a word without
 //!   a slash is found by the host's shell's `exec`, which searches `PATH`
 //!   in the session the shell runs in;
-//! - `--command=LINE` is a command line, run through `/bin/sh -c`; the last
+//! - `--command=TEXT` is a command line, run through `/bin/sh -c`; the last
 //!   one counts.
 //!
 //! Upstream's `-e` is no longer taken off: it stays among the words GLib
@@ -90,19 +90,19 @@ static WORKING_DIRECTORY: Flag = Flag::long(
     "working-directory",
     "start in DIRECTORY, a relative one taken from the current directory",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
-/// `-T`, `--title=TITLE`.
-static TITLE: Flag = Flag::long("title", "give the terminal the initial title TITLE")
+/// `-T`, `--title=TEXT`.
+static TITLE: Flag = Flag::long("title", "give the terminal the initial title TEXT")
     .short(b'T')
-    .takes(Argument::new("TITLE", Kind::Text).read_as::<String>());
+    .takes(Argument::of(Kind::Text).read_as::<String>());
 
-/// `--command=LINE`.
+/// `--command=TEXT`.
 static LINE: Flag = Flag::long(
     "command",
-    "run the command line LINE through /bin/sh rather than the shell",
+    "run the command line TEXT through /bin/sh rather than the shell",
 )
-.takes(Argument::new("LINE", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// The program.
 static ROOT: Command = Command {
@@ -490,7 +490,7 @@ mod tests {
         );
         assert_eq!(
             ask(vec![b"cat".to_vec(), b"\xff".to_vec()]),
-            Err(b"invalid argument '\\377' for 'ARGUMENT': not UTF-8".to_vec())
+            Err(b"invalid argument '\\377': not UTF-8".to_vec())
         );
         assert_eq!(
             ask(vec![b"--working-directory=/srv/\xff".to_vec()]),

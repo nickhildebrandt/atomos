@@ -187,6 +187,9 @@ dependencies = [
 name = "atomos-arguments"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
+ "atomos-terminal-text",
+ "atomos-text-location",
  "thiserror",
 ]
 
@@ -1116,6 +1119,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-text-location",
  "atomos-toolchain-file",
  "atomos-tree-digest",
  "atomos-tsv",

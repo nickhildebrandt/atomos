@@ -1139,7 +1139,7 @@ mod tests {
         let error = command("validate generated --all").expect_err("refused");
         assert_eq!(error.status, crate::task::USAGE);
         assert!(
-            matches!(error.refusal, Refusal::Scan(_)),
+            matches!(error.refusal, Refusal::Scan(..)),
             "{:?}",
             error.refusal
         );
@@ -1153,7 +1153,7 @@ mod tests {
             assert!(
                 matches!(
                     error.refusal,
-                    Refusal::UnknownCommand { .. } | Refusal::Scan(_)
+                    Refusal::UnknownCommand { .. } | Refusal::Scan(..)
                 ),
                 "{former}: {:?}",
                 error.refusal

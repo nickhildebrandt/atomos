@@ -1,17 +1,17 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What a name that is not one was probably meant to be: the one function
 //! every suggestion of atomos is made by (D-20261223-0309, one way) -- a key
 //! of a block, a name the project gives, a package, a protocol, a word of a
-//! choice.
+//! choice, a command or a long option of a command line.
 //!
 //! A refusal that says what does exist near the name is one a person acts on
 //! at once (§6): `vimm` is not a package, and `vim` is. The measure is the
 //! optimal string alignment distance -- the restricted Damerau-Levenshtein
 //! distance: the fewest characters substituted, inserted or deleted, or two
 //! neighbours swapped, no character edited twice -- counted in characters,
-//! never in bytes, so that an accented letter is one letter as `e` is. Two edits at
-//! most, because further than that a suggestion is a guess.
+//! never in bytes, so that an accented letter is one letter as `e` is. Two
+//! edits at most, because further than that a suggestion is a guess.
 
 /// How many of the nearest names are said.
 pub const SUGGESTED: usize = 3;
@@ -104,6 +104,9 @@ fn joined<Name: AsRef<str>>(names: &[Name], word: &str) -> String {
 mod tests {
     use super::{edits, either, listed, nearest};
 
+    /// Verifies: REQ-CONFIG-705, REQ-ARG-2. Technique: boundary (none,
+    /// one, two and three edits; each kind of edit). Oracle: reference (the
+    /// optimal string alignment distance as the textbook counts it).
     #[test]
     fn a_name_two_edits_away_is_near_and_three_is_not() {
         let near = |wanted: &str, candidate| edits(&wanted.chars().collect::<Vec<_>>(), candidate);
@@ -154,6 +157,8 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-CONFIG-705, REQ-ARG-2. Technique: property.
+        /// Oracle: reference (the textbook's whole table, `by_the_book`).
         #[test]
         fn the_distance_is_the_textbooks_wherever_it_is_near(
             wanted in "[abc]{0,7}",
@@ -170,7 +175,8 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: REQ-CONFIG-708. Technique: property. Oracle: reference.
+        /// Verifies: REQ-CONFIG-705, REQ-ARG-2. Technique: property.
+        /// Oracle: reference.
         ///
         /// Names of one-byte, two-byte and four-byte characters mixed,
         /// held to the textbook's whole table over characters. The filter
@@ -194,6 +200,9 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CONFIG-705, REQ-ARG-2. Technique: boundary (two
+    /// characters of two bytes each away, and three). Oracle: specification
+    /// (counted in characters, never in bytes).
     #[test]
     fn a_name_two_characters_away_is_near_whatever_their_bytes() {
         assert_eq!(nearest("a", ["a\u{e9}\u{e9}"]), ["a\u{e9}\u{e9}"]);
@@ -201,6 +210,11 @@ mod tests {
         assert_eq!(nearest("a", ["a\u{e9}\u{e9}\u{e9}"]), Vec::<&str>::new());
     }
 
+    /// Verifies: REQ-CONFIG-705, REQ-ARG-2. Technique: partition (several
+    /// equally near, past three; one; none) and syntax (the lists of one,
+    /// two and three names, and of none). Oracle: specification
+    /// ([`SUGGESTED`](super::SUGGESTED) names at the most, the nearest
+    /// first, in the order of their characters among equals).
     #[test]
     fn the_nearest_are_all_those_equally_near_and_no_more_than_three() {
         let names = ["vim", "vifm", "vimb", "vimc", "nvi", "emacs"];

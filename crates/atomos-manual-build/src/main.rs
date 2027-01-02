@@ -202,11 +202,11 @@ enum PdfLabTask {
         /// `ATOMOS_CI_TIER`, which the gate reads: none, a run by hand,
         /// lays the sample.
         tier: Option<Tier>,
-        /// The most seconds the lay may take: the deadline of the job that
-        /// lays it (`cargo xtask __corpus lay`), so that the lay says
-        /// where it stood before its job is ended. None: the bound of the
-        /// bytes it fetches alone.
-        within: Option<u64>,
+        /// The most the lay may take: the deadline of the job that lays
+        /// it (`cargo xtask __corpus lay`), so that the lay says where it
+        /// stood before its job is ended. None: the bound of the bytes it
+        /// fetches alone.
+        within: Option<std::time::Duration>,
     },
     /// Fetch every file the corpus table pins into a store, each kept only
     /// where it is that file.
@@ -635,8 +635,7 @@ fn pinned_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
             what: PdfLabTask::Lay {
                 into: optional(invocation, &INTO)?,
                 tier: optional::<Kept>(invocation, &grammar::TIER)?.and_then(|kept| kept.0),
-                within: optional::<std::num::NonZeroU32>(invocation, &grammar::WITHIN)?
-                    .map(|seconds| u64::from(seconds.get())),
+                within: optional(invocation, &grammar::WITHIN)?,
             },
         });
     }
@@ -1271,6 +1270,23 @@ mod tests {
             workspace(WorkspaceTask::PdfLab {
                 what: super::PdfLabTask::Survey {
                     into: path("c.tsv")
+                },
+            })
+        );
+        assert_eq!(
+            task_named(&[
+                "setup", "corpus", "--into", "s", "--tier", "release", "--within", "90s"
+            ]),
+            workspace(WorkspaceTask::PdfLab {
+                what: super::PdfLabTask::Lay {
+                    into: path("s"),
+                    tier: Some(atomos_task_grammar::model::Tier::Release),
+                    // What was given, as every duration of a command line
+                    // is read.
+                    within: atomos_arguments::FromArgument::from_argument(std::ffi::OsStr::new(
+                        "90s"
+                    ))
+                    .ok(),
                 },
             })
         );

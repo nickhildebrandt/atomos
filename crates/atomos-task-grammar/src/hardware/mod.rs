@@ -8,11 +8,11 @@ pub mod compare;
 pub mod headless;
 
 use std::ffi::OsStr;
-use std::num::NonZeroU32;
 use std::os::unix::ffi::OsStrExt as _;
 
 use atomos_arguments::{
-    Argument, Arity, Command, Exit, Flag, FromArgument, Kind, Operand, Relation, Unreadable,
+    Argument, Arity, Bounded, Command, Exit, Flag, FromArgument, Kind, Operand, Relation, Seconds,
+    Unreadable,
 };
 
 use crate::grammar::{AGAIN, DONE, DRY_RUN, FAILED, PARTLY, USAGE, WITHIN, choices};
@@ -25,43 +25,55 @@ pub static EXITS: &[&Exit] = &[&DONE, &FAILED, &PARTLY, &USAGE, &AGAIN];
 /// `--host`: the machine under test, as SSH reaches it -- no machine of a
 /// project, which the common table's `-m/--machine` names (CLI-036).
 pub static HOST: Flag = Flag::long("host", "the machine under test, as SSH names it: USER@HOST")
-    .takes(Argument::new("DESTINATION", Kind::Text).read_as::<Destination>());
+    .takes(Argument::read::<Destination>());
 
 /// `--harness`: the harness's program, built on a build machine.
 pub static HARNESS: Flag = Flag::long(
     "harness",
     "the harness's program, built on a build machine, copied to the machine",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--known-hosts`: the file SSH holds the machine's host key to.
 pub static KNOWN_HOSTS: Flag = Flag::long(
     "known-hosts",
     "the known hosts file SSH holds the machine's host key to",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
 
 /// `--trend`: the file the record is kept in.
 pub static TREND: Flag = Flag::long(
     "trend",
-    "the trend the record is kept in, where not $XDG_STATE_HOME/atomos-ci/hardware/HOST/trend.jsonl",
+    "the trend the record is kept in, where not trend.jsonl in \
+     $XDG_STATE_HOME/atomos-ci/hardware/HOST",
 )
-.takes(Argument::new("FILE", Kind::Path));
+.takes(Argument::of(Kind::File));
+
+/// The most sleep cycles a run takes: the harness program's own bound, as
+/// its `data/bounds` says (atomos-ci's test holds both to it), refused by
+/// the reader before anything is asked of a machine.
+pub const MOST_CYCLES: u64 = 10_000;
+
+/// The longest a claim measures, in seconds: the harness's `MOST_SECONDS`.
+pub const MOST_SECONDS: u64 = 86_400;
+
+/// The most inputs a run injects: the harness's `MOST_SAMPLES`.
+pub const MOST_SAMPLES: u64 = 100_000;
 
 /// `--cycles`: the cycles a claim runs.
 pub static CYCLES: Flag = Flag::long("cycles", "the cycles a claim runs, at most 10000")
-    .takes(Argument::new("COUNT", Kind::Number).read_as::<NonZeroU32>());
+    .takes(Argument::read::<Bounded<1, MOST_CYCLES>>());
 
 /// `--seconds`: how long each cycle or recording measures.
 pub static SECONDS: Flag = Flag::long(
     "seconds",
-    "how long each cycle or recording measures, in seconds, at most 86400",
+    "how long each cycle or recording measures, whole seconds up to a day (86400)",
 )
-.takes(Argument::new("COUNT", Kind::Number).read_as::<NonZeroU32>());
+.takes(Argument::read::<Seconds<1, MOST_SECONDS>>());
 
 /// `--samples`: the inputs a claim injects.
 pub static SAMPLES: Flag = Flag::long("samples", "the inputs a claim injects, at most 100000")
-    .takes(Argument::new("COUNT", Kind::Number).read_as::<NonZeroU32>());
+    .takes(Argument::read::<Bounded<1, MOST_SAMPLES>>());
 
 /// `--app`: the app the at-once claims open.
 pub static APP: Flag = Flag::long(
@@ -75,7 +87,7 @@ pub static REASON: Flag = Flag::long(
     "reason",
     "why the machine restarts, written to its journal first",
 )
-.takes(Argument::new("TEXT", Kind::Text).read_as::<String>());
+.takes(Argument::of(Kind::Text).read_as::<String>());
 
 /// `--restore`: a runtime file written back after the restart.
 pub static RESTORE: Flag = Flag::long(
@@ -83,7 +95,7 @@ pub static RESTORE: Flag = Flag::long(
     "a runtime file under /run/ written back after the restart, the unit a drop-in belongs to \
      restarted",
 )
-.takes(Argument::new("PATH", Kind::Path).read_as::<Restorable>())
+.takes(Argument::read::<Restorable>())
 .repeated();
 
 /// `--rollback`: the restart a rollback through the machine's own boot
@@ -100,7 +112,7 @@ pub static ARCHIVE: Flag = Flag::long(
     "the private archive, a directory of yours alone outside every Git repository, where not \
      $XDG_STATE_HOME/atomos-ci/hardware/HOST/captures/",
 )
-.takes(Argument::new("DIRECTORY", Kind::Path));
+.takes(Argument::of(Kind::Directory));
 
 /// The claims as the command line chooses among them: the words of
 /// [`CLAIMS`], the one list of the claims the controller asks, so that a
@@ -348,6 +360,8 @@ pub const GESTURES: &str = "gestures";
 pub struct Topic(pub &'static str);
 
 impl FromArgument for Topic {
+    const KIND: Kind = Kind::Choice(&TOPIC_CHOICES);
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         whole(word, &TOPICS).map(Self)
     }
@@ -360,6 +374,8 @@ impl FromArgument for Topic {
 pub struct Destination(pub String);
 
 impl FromArgument for Destination {
+    const KIND: Kind = Kind::Host;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let destination = String::from_argument(word)?;
         let host = destination
@@ -389,6 +405,8 @@ impl FromArgument for Destination {
 pub struct Restorable(pub String);
 
 impl FromArgument for Restorable {
+    const KIND: Kind = Kind::Path;
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         let path = String::from_argument(word)?;
         let restorable = path.strip_prefix("/run/").is_some_and(|rest| {
@@ -408,6 +426,8 @@ impl FromArgument for Restorable {
 pub struct Claim(pub &'static str);
 
 impl FromArgument for Claim {
+    const KIND: Kind = Kind::Choice(&CLAIM_CHOICES);
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         whole(word, &CLAIMS).map(Self)
     }
@@ -418,6 +438,8 @@ impl FromArgument for Claim {
 pub struct App(pub &'static str);
 
 impl FromArgument for App {
+    const KIND: Kind = Kind::Choice(&APP_CHOICES);
+
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         whole(word, &APPS).map(Self)
     }
