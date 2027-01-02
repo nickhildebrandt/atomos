@@ -57,6 +57,16 @@ pub struct Overview {
     /// The dock's list.
     #[template_child]
     pub(super) dock: gtk::TemplateChild<gtk::ListView>,
+    /// The dock's own state while the apps installed are awaited: shown
+    /// and spinning then, and hidden once they are in.
+    #[template_child]
+    pub(super) dock_awaiting: gtk::TemplateChild<gtk::Spinner>,
+    /// Whether the apps installed are still awaited
+    /// ([`super::Overview::await_apps`]).
+    pub(super) apps_awaited: Cell<bool>,
+    /// The point in the window of a press on the dash made while the apps
+    /// were awaited, kept for them ([`super::Overview::keep_press`]).
+    pub(super) kept: Cell<Option<(f64, f64)>>,
     /// The last launch that failed, and why; hidden until one fails.
     #[template_child]
     pub(super) launch_failure: gtk::TemplateChild<gtk::Label>,
@@ -247,6 +257,25 @@ impl ObjectImpl for Overview {
             None,
             move |_, part| overview.place(part)
         ));
+        // A press on the dash while the apps are awaited is kept for them,
+        // taken before the dock's own list sees it: it goes to the app
+        // under it once they are in (`Overview::keep_press`).
+        let press = gtk::GestureClick::new();
+        press.set_propagation_phase(gtk::PropagationPhase::Capture);
+        press.connect_pressed(glib::clone!(
+            #[weak]
+            overview,
+            move |gesture, _, x, y| {
+                let Some(dash) = overview.dash().compute_bounds(&overview) else {
+                    return;
+                };
+                let point = (f64::from(dash.x()) + x, f64::from(dash.y()) + y);
+                if overview.keep_press(point) {
+                    gesture.set_state(gtk::EventSequenceState::Claimed);
+                }
+            }
+        ));
+        self.dash.add_controller(press);
         let provided = overview.state().provided();
         provided.connect_answering_notify(glib::clone!(
             #[weak]
