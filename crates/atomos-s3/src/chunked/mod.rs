@@ -25,9 +25,10 @@
 //! - **No byte of a signed chunk before its signature held.** A signed
 //!   chunk is held in one buffer until its CRLF has come and its signature,
 //!   made over the one before it from the request's own
-//!   ([`Seed`]), is the one it carries; a chain
-//!   broken at any chunk is refused before that chunk's bytes are handed
-//!   on. The trailer's headers are given out only after its signature held.
+//!   ([`crate::signature::Seed`]), is judged the one it carries by the
+//!   chain's [`Signer`], which alone holds a key; a chain broken at any
+//!   chunk is refused before that chunk's bytes are handed on. The
+//!   trailer's headers are given out only after its signature held.
 //! - **Memory bounded by the limit, not by the stream** (s3s pull request
 //!   895). A signed
 //!   chunk's declared size is held to [`Limits`] when its size line is
@@ -61,7 +62,7 @@ use atomos_http::Fields;
 
 use crate::chunked::chain::Links;
 use crate::chunked::line::SizeLine;
-use crate::signature::{Seed, Streaming};
+use crate::signature::{Chain, Signer, Streaming, Unjudged};
 
 /// The bytes of a signed chunk held by default: 8 MiB. Every SDK the
 /// survey of Part I §2 read signs chunks of 64 KiB to 1 MiB; eight times
@@ -192,12 +193,13 @@ pub enum Error {
         /// The chunk's place in the body, the first at 0.
         chunk: u64,
     },
-    /// The key would not sign.
-    #[error("the key would not sign a chunk")]
-    Signing {
+    /// The signer gave no verdict on a chunk's or the trailer's
+    /// signature.
+    #[error("no verdict could be had on the body's signature")]
+    Unjudged {
         /// Why.
         #[from]
-        why: crate::signature::Unkeyed,
+        why: Unjudged,
     },
     /// A trailer line that is no header.
     #[error("a trailer line is no header of a name and a value of visible ASCII, ended by CRLF")]
@@ -287,11 +289,12 @@ enum Phase {
     Refused,
 }
 
-/// A decoder of one `aws-chunked` body.
+/// A decoder of one `aws-chunked` body, its chain's links judged by a
+/// signer of `S`.
 #[derive(Debug)]
-pub struct Decoder {
+pub struct Decoder<S> {
     /// The chain, in a signed body.
-    links: Option<Links>,
+    links: Option<Links<S>>,
     /// The trailer's headers the request declares, in `x-amz-trailer`:
     /// exactly these, none where it declares none.
     declared: Vec<String>,
@@ -309,16 +312,18 @@ pub struct Decoder {
     section: Vec<u8>,
 }
 
-impl Decoder {
+impl<S: Signer> Decoder<S> {
     /// A decoder of a body of `form`, whose `x-amz-decoded-content-length`
-    /// is `decoded_length`, along the chain from `seed` where the form is
-    /// signed, ending in a trailer of exactly the headers `trailers` names
-    /// -- `x-amz-trailer`'s names, in lower case -- where it names any, and
-    /// at its completion chunk where it names none.
+    /// is `decoded_length`, along `chain` where the form is signed -- the
+    /// request's [`crate::signature::Seed`] walked by a signer
+    /// ([`crate::signature::Seed::chain`]) --, ending in a trailer of
+    /// exactly the headers `trailers` names -- `x-amz-trailer`'s names, in
+    /// lower case -- where it names any, and at its completion chunk where
+    /// it names none.
     ///
     /// # Errors
     ///
-    /// [`Error::Chain`] where `seed` is given for an unsigned form, or not
+    /// [`Error::Chain`] where `chain` is given for an unsigned form, or not
     /// for a signed one; [`Error::DeclaredTrailer`] where `trailers` names
     /// a header for a form without a trailer; [`Error::Declaration`] for a
     /// name that is no lower-case header name, is named twice or is
@@ -326,12 +331,12 @@ impl Decoder {
     /// names than `limits` allow.
     pub fn new(
         form: Streaming,
-        seed: Option<Seed>,
+        chain: Option<Chain<S>>,
         decoded_length: u64,
         trailers: Vec<String>,
         limits: Limits,
     ) -> Result<Self, Error> {
-        if seed.is_some() != form.signed() {
+        if chain.is_some() != form.signed() {
             return Err(Error::Chain { form });
         }
         if !form.trailed() && !trailers.is_empty() {
@@ -348,7 +353,7 @@ impl Decoder {
             }
         }
         Ok(Self {
-            links: seed.map(Links::new),
+            links: chain.map(Links::new),
             declared: trailers,
             limits,
             remaining: decoded_length,
@@ -394,12 +399,12 @@ impl Decoder {
     /// [`Error::Incomplete`] where the body has not ended, the trailer's
     /// refusal where it ends with the input, and [`Error::Stopped`] where
     /// the body was refused.
-    pub fn finish(self) -> Result<Fields, Error> {
+    pub fn finish(mut self) -> Result<Fields, Error> {
         match self.phase {
             Phase::Ended(trailer) => Ok(trailer),
             Phase::Refused => Err(Error::Stopped),
             Phase::Trailer if self.section.is_empty() || self.section.ends_with(b"\r\n") => {
-                self.judged(&self.section)
+                judged(self.links.as_mut(), &self.declared, &self.section)
             }
             _ => Err(Error::Incomplete),
         }
@@ -546,7 +551,7 @@ impl Decoder {
             return Err(Error::Trailer);
         };
         if lines.is_empty() || lines.ends_with(b"\r\n") {
-            let trailer = self.judged(lines)?;
+            let trailer = judged(self.links.as_mut(), &self.declared, lines)?;
             self.section = Vec::new();
             self.phase = Phase::Ended(trailer);
         } else if self.declared.is_empty() {
@@ -554,24 +559,29 @@ impl Decoder {
         }
         Ok(())
     }
+}
 
-    /// The trailer section whose header lines are `lines`, judged by the
-    /// form and the declaration: its headers where it holds.
-    fn judged(&self, lines: &[u8]) -> Result<Fields, Error> {
-        let section = trailer::read(lines, &self.declared)?;
-        if self.declared.is_empty() {
-            // Any header line was refused as it ended: none is here, and
-            // no signature is asked for a trailer that is not.
-            return Ok(section.headers);
-        }
-        match (&self.links, section.signature) {
-            (Some(chain), Some(signature)) => chain.trailer(&section.canonical, &signature)?,
-            (Some(_), None) => return Err(Error::UnsignedTrailer),
-            (None, Some(_)) => return Err(Error::SignedTrailer),
-            (None, None) => {}
-        }
-        Ok(section.headers)
+/// The trailer section whose header lines are `section`, judged by the
+/// form -- signed where `links` walks its chain -- and the names
+/// `declared`: its headers where it holds.
+fn judged<S: Signer>(
+    links: Option<&mut Links<S>>,
+    declared: &[String],
+    section: &[u8],
+) -> Result<Fields, Error> {
+    let section = trailer::read(section, declared)?;
+    if declared.is_empty() {
+        // Any header line was refused as it ended: none is here, and no
+        // signature is asked for a trailer that is not.
+        return Ok(section.headers);
     }
+    match (links, section.signature) {
+        (Some(chain), Some(signature)) => chain.trailer(&section.canonical, &signature)?,
+        (Some(_), None) => return Err(Error::UnsignedTrailer),
+        (None, Some(_)) => return Err(Error::SignedTrailer),
+        (None, None) => {}
+    }
+    Ok(section.headers)
 }
 
 #[cfg(test)]

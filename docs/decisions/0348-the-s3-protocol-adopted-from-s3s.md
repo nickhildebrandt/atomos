@@ -190,9 +190,11 @@ outside `atomos-oci`; and SigV2 and POST policy are served.
   parser's writing read back as itself.
 - Its fuzz targets: `read_s3_signature`, `verify_s3_request`,
   `decode_s3_chunked`, `read_s3_range`, `read_s3_etag`,
-  `read_s3_address`, `read_s3_encoded_words`, `read_s3_bodies`. The
-  differential target of SigV4's canonicalisation against an independent
-  signer is part 2's, which has the whole request.
+  `read_s3_address`, `read_s3_encoded_words`, `read_s3_bodies`, and
+  `read_s3_claim`, the records of the key holder's seam (*amended*
+  2027-01-02, block s3keyapart). The differential target of SigV4's
+  canonicalisation against an independent signer is part 2's, which has
+  the whole request.
 - Not here: the service layer and the HTTP binding (M23.1 part 2), the
   checksum algorithms beyond the digests above and their streaming
   verification (M23.2), limits, timeouts, connection classes and TLS

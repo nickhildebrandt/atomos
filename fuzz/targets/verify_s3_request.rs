@@ -19,19 +19,21 @@
 //! keys the target knows: each head is verified as it came, and
 //! again with its signature -- in its `Authorization`, or its query's
 //! `X-Amz-Signature` -- written as a client holding the key writes it.
-//! The target signs through the public functions `verify` itself calls --
-//! `header_line`, `canonical_request`, `string_to_sign`, `SigningKey` --
-//! so that a head it signed and `verify` refuses as `Mismatch` is a
-//! rewrite that does not pass the layer: what it holds is that the rewrite
-//! matches `verify`'s reading of the head, not that `verify` reads it as
-//! SigV4 says. A fault of those functions is in both and found by their
-//! own tests against AWS's examples, not here. The body's SHA-256 is not
+//! The target signs through the public functions `verify` and its signer
+//! call -- `header_line`, `canonical_request`, and the one signer that
+//! holds keys, `AccessKeys`, whose `sign` builds the string to sign and
+//! derives the key behind the seam `verify` asks through -- so that a
+//! head it signed and `verify` refuses as `Mismatch` is a rewrite that
+//! does not pass the layer: what it holds is that the rewrite matches
+//! `verify`'s reading of the head, not that `verify` reads it as SigV4
+//! says. A fault of those functions is in both and found by their own
+//! tests against AWS's examples, not here. The body's SHA-256 is not
 //! compared here: `verify` hands its check on.
 
 use atomos_http::{Field, Request, RequestLine};
 use atomos_s3::signature::{
-    AmzDate, Authorization, CanonicalRequest, Credential, Error, Keys, Presigned, SignedHeaders,
-    SigningKey, UNSIGNED, Verified, canonical_request, header_line, string_to_sign, verify,
+    AccessKeys, AmzDate, Authorization, CanonicalRequest, Credential, Error, Presigned, Signed,
+    SignedHeaders, UNSIGNED, Verified, canonical_request, header_line, verify,
 };
 use atomos_secret::SecretString;
 use atomos_uri::Query;
@@ -54,19 +56,19 @@ const AUTHORIZATION_SIGNATURE: &str = "Signature=";
 const QUERY_SIGNATURE: &str = "X-Amz-Signature=";
 
 /// The keys it knows: AWS's examples' one, and the target's own, which
-/// its seeds signed anew name.
-struct Example;
-
-impl Keys for Example {
-    fn secret(&self, access_key: &str) -> Option<SecretString> {
-        match access_key {
-            "AKIAIOSFODNN7EXAMPLE" => Some(SecretString::new(
-                "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into(),
-            )),
-            "ATOMOSFUZZTARGET" => Some(SecretString::new("the fuzz target's own".into())),
-            _ => None,
-        }
-    }
+/// its seeds signed anew name -- held by the one signer that holds keys.
+fn keys() -> AccessKeys {
+    AccessKeys::new([
+        (
+            "AKIAIOSFODNN7EXAMPLE".to_owned(),
+            SecretString::new("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into()),
+        ),
+        (
+            "ATOMOSFUZZTARGET".to_owned(),
+            SecretString::new("the fuzz target's own".into()),
+        ),
+    ])
+    .expect("the target's keys")
 }
 
 /// The head `text` writes: its first line a method and a target, each
@@ -131,10 +133,10 @@ fn signature_of(
         payload,
     })
     .ok()?;
-    let secret = Example.secret(credential.access_key())?;
-    let key = SigningKey::derive(&secret, credential.scope()).ok()?;
-    key.sign(string_to_sign(date, credential.scope(), &canonical).as_bytes())
+    keys()
+        .sign(credential, date, &Signed::request(&canonical))
         .ok()
+        .flatten()
         .map(|signature| signature.to_string())
 }
 
@@ -237,7 +239,7 @@ fn verified(text: &str) -> Option<Result<Verified, Error>> {
     let presigning = query(&head)
         .and_then(|query| Query::read(query).ok())
         .is_some_and(|query| PRESIGNING.iter().any(|name| query.has(name)));
-    let answer = verify(&head, &Example, now);
+    let answer = verify(&head, &keys(), now);
     match &answer {
         Ok(Verified::Signed { .. }) => {
             assert!(!unsigned, "a request signed in no way is never signed");

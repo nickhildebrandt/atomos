@@ -1190,7 +1190,8 @@ atomos-keyring = { path = "../crates/atomos-keyring" }
 # an aws-chunked body (`decode_s3_chunked`), the Range header, entity
 # tags, a request's address, RFC 2047's words and the XML bodies a client
 # sends (`read_s3_range`, `read_s3_etag`, `read_s3_address`,
-# `read_s3_encoded_words`, `read_s3_bodies`).
+# `read_s3_encoded_words`, `read_s3_bodies`); and the records the reader
+# of requests and the key's holder send each other (`read_s3_claim`).
 atomos-s3 = { path = "../crates/atomos-s3" }
 # What Kubernetes' API server answers, read by the one client of it: its
 # objects and lists, its Secrets and its refusals (`read_kubernetes_object`,
@@ -3806,6 +3807,10 @@ path = "targets/verify_s3_request.rs"
 [[bin]]
 name = "decode_s3_chunked"
 path = "targets/decode_s3_chunked.rs"
+
+[[bin]]
+name = "read_s3_claim"
+path = "targets/read_s3_claim.rs"
 
 [[bin]]
 name = "read_s3_range"

@@ -11,20 +11,22 @@
 //! declared header alone.
 //!
 //! Checksums: the signature of each signed chunk and of a signed trailer,
-//! HMAC-SHA256 along the chain from the request's own, which the decoder
-//! holds before it hands a chunk's bytes on, applied by `signed` under the
-//! target's own key, AWS's example's: each body is decoded as it came, and
-//! a signed one again with every signature its size lines and its trailer
-//! carry written as a client holding the key writes it. A body so signed
-//! through every signature its form checks is never refused for a
-//! signature: were the chain's string to sign or the trailer's canonical
-//! form to part from the decoder's, the seeds signed anew would fail, not
-//! pass the layer by no more. The CRC-32 a trailer declares is given out,
-//! never checked.
+//! HMAC-SHA256 along the chain from the request's own, which the decoder's
+//! signer -- the one that holds keys, `AccessKeys`, asked through the seam
+//! -- judges before the decoder hands a chunk's bytes on, applied by
+//! `signed` under the target's own key, AWS's example's, derived here as
+//! AWS's page derives it: each body is decoded as it came, and a signed
+//! one again with every signature its size lines and its trailer carry
+//! written as a client holding the key writes it. A body so signed through
+//! every signature its form checks is never refused for a signature: were
+//! the chain's string to sign or the trailer's canonical form to part from
+//! the decoder's, the seeds signed anew would fail, not pass the layer by
+//! no more. The CRC-32 a trailer declares is given out, never checked.
 
-use atomos_cryptography::digest;
+use atomos_cryptography::digest::{self, Sha2};
+use atomos_cryptography::mac;
 use atomos_s3::chunked::{Decoder, Error, Limits};
-use atomos_s3::signature::{AmzDate, Scope, Seed, Signature, SigningKey, Streaming};
+use atomos_s3::signature::{AccessKeys, AmzDate, Credential, Seed, Signature, Streaming};
 use atomos_secret::SecretString;
 
 /// The most a signed chunk may hold here: small enough for an input to
@@ -53,22 +55,39 @@ enum Reach {
 /// it where a header's hash would be.
 const NOTHING: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-/// The chain of AWS's streaming example.
-fn chain() -> Seed {
-    let scope = Scope::new("20130524", "us-east-1", "s3").expect("a scope");
+/// The secret of AWS's streaming example.
+const SECRET: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
+
+/// The seed of AWS's streaming example: its request's time and signature,
+/// and a credential of its scope under an access key ID of no account,
+/// which no chunk's string to sign names.
+fn seed() -> Seed {
     Seed {
-        key: SigningKey::derive(
-            &SecretString::new("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into()),
-            &scope,
-        )
-        .expect("a key"),
+        credential: Credential::read("AKIDEXAMPLE/20130524/us-east-1/s3/aws4_request")
+            .expect("a credential"),
         date: AmzDate::read(b"20130524T000000Z").expect("a date"),
-        scope,
         signature: Signature::read(
             b"4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9",
         )
         .expect("a seed"),
     }
+}
+
+/// The example's key as the decoder's signer holds it.
+fn keys() -> AccessKeys {
+    AccessKeys::new([("AKIDEXAMPLE".to_owned(), SecretString::new(SECRET.into()))])
+        .expect("the example's key")
+}
+
+/// The example's signing key, derived as AWS's "derive a signing key"
+/// page writes it: the client's, apart from the signer the decoder asks.
+fn key() -> Option<mac::Key> {
+    mac::Key::over(Sha2::Sha256, format!("AWS4{SECRET}").as_bytes())
+        .and_then(|key| key.chained(b"20130524"))
+        .and_then(|key| key.chained(b"us-east-1"))
+        .and_then(|key| key.chained(b"s3"))
+        .and_then(|key| key.chained(b"aws4_request"))
+        .ok()
 }
 
 /// The place of the first CRLF in `bytes` from `at`.
@@ -84,12 +103,13 @@ fn line_end(bytes: &[u8], at: usize) -> Option<usize> {
 fn sign(seed: &Seed, previous: &str, algorithm: &str, hashes: &str) -> Option<String> {
     let text = format!(
         "{algorithm}\n{}\n{}\n{previous}\n{hashes}",
-        seed.date, seed.scope
+        seed.date,
+        seed.credential.scope()
     );
-    seed.key
-        .sign(text.as_bytes())
+    key()?
+        .sign::<32>(text.as_bytes())
         .ok()
-        .map(|signature| signature.to_string())
+        .map(atomos_hexadecimal::encode)
 }
 
 /// `body` with every chunk's signature written along the chain of AWS's
@@ -102,7 +122,7 @@ fn sign(seed: &Seed, previous: &str, algorithm: &str, hashes: &str) -> Option<St
 /// The walk stops where the body leaves that form, its rest as it came;
 /// how far it came is said beside the body.
 fn signed(body: &[u8]) -> (Vec<u8>, Reach) {
-    let seed = chain();
+    let seed = seed();
     let mut written = body.to_vec();
     let mut previous = seed.signature.to_string();
     let mut at = 0;
@@ -218,7 +238,7 @@ fn trailer_signed(
 /// first, where it was.
 fn decode(choice: usize, piece: u8, length: u64, body: &[u8]) -> Option<Error> {
     let form = Streaming::ALL[choice % Streaming::ALL.len()];
-    let chain = form.signed().then(chain);
+    let chain = form.signed().then(|| seed().chain(keys()));
     // A trailer form declares the CRC-32 its seeds carry, or, every other
     // choice, nothing: a body that ends at its completion chunk.
     let declared = if form.trailed() && (choice / Streaming::ALL.len()) % 2 == 0 {

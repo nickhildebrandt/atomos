@@ -8,17 +8,21 @@
 
 #![cfg(test)]
 
-use atomos_cryptography::digest;
+use atomos_cryptography::digest::{self, Sha2};
+use atomos_cryptography::mac;
 use atomos_http::Fields;
 use atomos_secret::SecretString;
 use proptest::prelude::*;
 
 use super::{Decoder, Error, Limits, MOST_SIGNED_CHUNK, SIGNED_CHUNK};
-use crate::signature::{AmzDate, Scope, Seed, Signature, SigningKey, Streaming, Unkeyed};
+use crate::signature::{
+    AccessKeys, AmzDate, Chain, Claim, Credential, Seed, Signature, Signer, Streaming, Unjudged,
+    Verdict,
+};
 
-/// A form, the seed of its chain where it is signed, and the trailer's
-/// headers its request declares.
-type Form = (Streaming, Option<Seed>, Vec<String>);
+/// A form, its chain where it is signed, and the trailer's headers its
+/// request declares.
+type Form = (Streaming, Option<Chain<AccessKeys>>, Vec<String>);
 
 /// The trailer every test declares that names no other: a CRC-32.
 const CRC32: &str = "x-amz-checksum-crc32";
@@ -47,7 +51,7 @@ fn unsigned_trailer(names: &[&str]) -> Form {
 }
 
 /// A decoder of `form`.
-fn decoder(form: Form, length: u64, limits: Limits) -> Decoder {
+fn decoder(form: Form, length: u64, limits: Limits) -> Decoder<AccessKeys> {
     Decoder::new(form.0, form.1, length, form.2, limits).expect("a decoder")
 }
 
@@ -69,20 +73,46 @@ const TRAILER_SEED: &str = "106e2a8a18243abcf37539882f36619c00e2dfc72633413f02d3
 /// The SHA-256 of nothing.
 const NOTHING: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-/// The key of AWS's examples.
-fn key() -> SigningKey {
-    let scope = Scope::new("20130524", "us-east-1", "s3").expect("a scope");
-    SigningKey::derive(&SecretString::new(SECRET.into()), &scope).expect("a key")
+/// An access key ID of no account: what is signed here never names it --
+/// a chunk's and a trailer's strings to sign carry the scope alone, and a
+/// request's claim its canonical digest -- so AWS's examples hold under it.
+const ACCESS_KEY: &str = "AKIDEXAMPLE";
+
+/// The key AWS's examples sign their chunks with, derived as AWS's
+/// "derive a signing key" page writes it -- here, from the page, not by
+/// the signer the decoder asks.
+fn key() -> mac::Key {
+    mac::Key::over(Sha2::Sha256, format!("AWS4{SECRET}").as_bytes())
+        .and_then(|key| key.chained(b"20130524"))
+        .and_then(|key| key.chained(b"us-east-1"))
+        .and_then(|key| key.chained(b"s3"))
+        .and_then(|key| key.chained(b"aws4_request"))
+        .expect("a key")
 }
 
-/// The chain of AWS's examples from `seed`.
-fn chain(seed: &str) -> Seed {
+/// The signature `key` makes of `text`, in its 64 digits.
+fn signed_by_key(text: &str) -> String {
+    atomos_hexadecimal::encode(key().sign::<32>(text.as_bytes()).expect("signed"))
+}
+
+/// The one key of AWS's examples, as the signer holds it.
+fn keys() -> AccessKeys {
+    AccessKeys::new([(ACCESS_KEY.to_owned(), SecretString::new(SECRET.into()))]).expect("keys")
+}
+
+/// The seed of AWS's examples' chain, its request's signature `seed`.
+fn seed(seed: &str) -> Seed {
     Seed {
-        key: key(),
+        credential: Credential::read(&format!("{ACCESS_KEY}/{SCOPE}")).expect("a credential"),
         date: AmzDate::read(DATE.as_bytes()).expect("a date"),
-        scope: Scope::new("20130524", "us-east-1", "s3").expect("a scope"),
         signature: Signature::read(seed.as_bytes()).expect("a seed"),
     }
+}
+
+/// The chain of AWS's examples from `seed`, walked by the signer that
+/// holds their key.
+fn chain(from: &str) -> Chain<AccessKeys> {
+    seed(from).chain(keys())
 }
 
 /// A chunk's signature over `previous`, as AWS's streaming page writes
@@ -90,8 +120,9 @@ fn chain(seed: &str) -> Seed {
 /// decoder's chain.
 fn chunk_signature(previous: &str, data: &[u8]) -> String {
     let hash = atomos_hexadecimal::encode(digest::standard(digest::Standard::AwsSignatureV4, data));
-    let text = format!("AWS4-HMAC-SHA256-PAYLOAD\n{DATE}\n{SCOPE}\n{previous}\n{NOTHING}\n{hash}");
-    key().sign(text.as_bytes()).expect("signed").to_string()
+    signed_by_key(&format!(
+        "AWS4-HMAC-SHA256-PAYLOAD\n{DATE}\n{SCOPE}\n{previous}\n{NOTHING}\n{hash}"
+    ))
 }
 
 /// A trailer's signature over `previous`, as AWS's trailer page writes its
@@ -101,8 +132,9 @@ fn trailer_signature(previous: &str, canonical: &str) -> String {
         digest::Standard::AwsSignatureV4,
         canonical.as_bytes(),
     ));
-    let text = format!("AWS4-HMAC-SHA256-TRAILER\n{DATE}\n{SCOPE}\n{previous}\n{hash}");
-    key().sign(text.as_bytes()).expect("signed").to_string()
+    signed_by_key(&format!(
+        "AWS4-HMAC-SHA256-TRAILER\n{DATE}\n{SCOPE}\n{previous}\n{hash}"
+    ))
 }
 
 /// A body of `chunks` -- signed from `seed` where there is one -- and a
@@ -366,6 +398,153 @@ fn a_chunk_signed_from_another_seed_is_refused() {
     assert!(matches!(finished, Err(Error::ChunkSignature { chunk: 0 })));
 }
 
+// State transition, the breaker of the chain: two chunks of a body signed
+// whole, swapped -- each carrying its own signature, a link of the chain
+// but not at its place -- fail at the first swapped, its bytes and every
+// byte after it held back.
+#[test]
+fn a_chain_with_two_chunks_swapped_fails_at_the_first_of_them() {
+    let chunks: [&[u8]; 3] = [b"first", b"second", b"third"];
+    let line = |data: &[u8], previous: &str| {
+        let signature = chunk_signature(previous, data);
+        (
+            format!("{:x};chunk-signature={signature}\r\n", data.len()),
+            signature,
+        )
+    };
+    let (first, after_first) = line(chunks[0], SEED);
+    let (second, after_second) = line(chunks[1], &after_first);
+    let (third, after_third) = line(chunks[2], &after_second);
+    let (completion, _) = line(b"", &after_third);
+    let mut swapped = Vec::new();
+    for (size_line, data) in [
+        (&first, chunks[0]),
+        (&third, chunks[2]),
+        (&second, chunks[1]),
+    ] {
+        swapped.extend_from_slice(size_line.as_bytes());
+        swapped.extend_from_slice(data);
+        swapped.extend_from_slice(b"\r\n");
+    }
+    swapped.extend_from_slice(completion.as_bytes());
+    swapped.extend_from_slice(b"\r\n");
+    let length = u64::try_from(chunks.concat().len()).expect("a length");
+    let (delivered, finished) = decoded(signed(SEED), length, Limits::DEFAULT, &swapped, 7);
+    assert!(
+        matches!(finished, Err(Error::ChunkSignature { chunk: 1 })),
+        "{finished:?}"
+    );
+    assert_eq!(delivered, b"first");
+}
+
+/// A signer that answers every claim as `answer` says, and counts what it
+/// was asked.
+#[derive(Debug)]
+struct Answering {
+    /// What it answers.
+    answer: fn() -> Result<Verdict, Unjudged>,
+    /// How many claims it was asked.
+    asked: std::cell::Cell<usize>,
+}
+
+impl Signer for Answering {
+    fn matches(&self, _: &Claim) -> Result<Verdict, Unjudged> {
+        self.asked.set(self.asked.get() + 1);
+        (self.answer)()
+    }
+}
+
+// Partition: what a signer answers of a chunk's or the trailer's claim --
+// no such access key any more, or no verdict at all -- refuses the body at
+// that link, its bytes held back, and says why.
+#[test]
+fn a_link_the_signer_holds_no_key_for_or_gives_no_verdict_on_is_refused_there() {
+    let decoded_by = |answer: fn() -> Result<Verdict, Unjudged>, form: Streaming, input: &[u8]| {
+        let signer = Answering {
+            answer,
+            asked: std::cell::Cell::new(0),
+        };
+        let declared = if form.trailed() {
+            vec![CRC32.to_owned()]
+        } else {
+            Vec::new()
+        };
+        let mut decoder = Decoder::new(
+            form,
+            Some(seed(SEED).chain(&signer)),
+            4,
+            declared,
+            Limits::DEFAULT,
+        )
+        .expect("a decoder");
+        let mut delivered = Vec::new();
+        let pushed = decoder.push(input, &mut |bytes| delivered.extend_from_slice(bytes));
+        let finished = pushed.and_then(|()| decoder.finish().map(|_| ()));
+        (delivered, finished, signer.asked.get())
+    };
+    let input = body(&[b"data"], Some(SEED), None);
+    let (delivered, finished, asked) = decoded_by(
+        || Ok(Verdict::UnknownAccessKey),
+        Streaming::SignedChunks,
+        &input,
+    );
+    assert!(matches!(finished, Err(Error::ChunkSignature { chunk: 0 })));
+    assert_eq!((delivered.as_slice(), asked), (&b""[..], 1));
+    let gone: fn() -> Result<Verdict, Unjudged> =
+        || Err(Unjudged::Refused("the holder is gone".to_owned()));
+    let (delivered, finished, asked) = decoded_by(gone, Streaming::SignedChunks, &input);
+    assert!(
+        matches!(&finished, Err(Error::Unjudged { why: Unjudged::Refused(why) }) if why == "the holder is gone"),
+        "{finished:?}"
+    );
+    assert_eq!((delivered.as_slice(), asked), (&b""[..], 1));
+    // The trailer's link: every chunk holds, the trailer's claim is
+    // answered as the signer says.
+    let trailed = body(&[b"data"], Some(SEED), Some(&[(CRC32, "sOO8/Q==")]));
+    let unknown: fn() -> Result<Verdict, Unjudged> = || Ok(Verdict::UnknownAccessKey);
+    let by_signature: fn(&Error) -> bool = |error| matches!(error, Error::TrailerSignature);
+    let unjudged: fn(&Error) -> bool = |error| matches!(error, Error::Unjudged { .. });
+    for (answer, refused) in [(unknown, by_signature), (gone, unjudged)] {
+        let holds_until_the_trailer = Answering {
+            answer,
+            asked: std::cell::Cell::new(0),
+        };
+        let signer = ChunksHold {
+            trailer: &holds_until_the_trailer,
+        };
+        let mut decoder = Decoder::new(
+            Streaming::SignedChunksAndTrailer,
+            Some(seed(SEED).chain(signer)),
+            4,
+            vec![CRC32.to_owned()],
+            Limits::DEFAULT,
+        )
+        .expect("a decoder");
+        let finished = decoder
+            .push(&trailed, &mut |_| {})
+            .and_then(|()| decoder.finish().map(|_| ()));
+        assert!(finished.as_ref().is_err_and(refused), "{finished:?}");
+        assert_eq!(holds_until_the_trailer.asked.get(), 1);
+    }
+}
+
+/// A signer that holds every chunk's claim and hands the trailer's to
+/// `trailer`.
+#[derive(Debug)]
+struct ChunksHold<'a> {
+    /// Who judges the trailer.
+    trailer: &'a Answering,
+}
+
+impl Signer for ChunksHold<'_> {
+    fn matches(&self, claim: &Claim) -> Result<Verdict, Unjudged> {
+        match claim.over {
+            crate::signature::Signed::Trailer { .. } => self.trailer.matches(claim),
+            _ => Ok(Verdict::Holds),
+        }
+    }
+}
+
 /// Whether `input`, pushed whole to a decoder of `form` for `length`
 /// bytes, is refused as `refusal` says.
 fn refused(form: Form, length: u64, input: &[u8], refusal: impl Fn(&Error) -> bool) -> bool {
@@ -621,7 +800,7 @@ fn the_last_empty_line_may_be_left_out_at_the_input_s_end() {
 fn a_form_is_decoded_along_a_chain_exactly_where_it_is_signed() {
     for form in Streaming::ALL {
         let with = Decoder::new(form, Some(chain(SEED)), 0, Vec::new(), Limits::DEFAULT);
-        let without = Decoder::new(form, None, 0, Vec::new(), Limits::DEFAULT);
+        let without = Decoder::<AccessKeys>::new(form, None, 0, Vec::new(), Limits::DEFAULT);
         assert_eq!(with.is_ok(), form.signed());
         assert_eq!(without.is_ok(), !form.signed());
         let refusal = if form.signed() {
@@ -671,7 +850,7 @@ fn a_declaration_outside_the_form_or_the_names_is_refused_before_a_byte_is_read(
         (&[""], ""),
         (&["x-amz-trailer-signature"], "x-amz-trailer-signature"),
     ] {
-        let refused = Decoder::new(
+        let refused = Decoder::<AccessKeys>::new(
             Streaming::UnsignedChunksAndTrailer,
             None,
             0,
@@ -684,7 +863,7 @@ fn a_declaration_outside_the_form_or_the_names_is_refused_before_a_byte_is_read(
         );
     }
     let nine = (0..9).map(|at| format!("x-amz-meta-{at}")).collect();
-    let refused = Decoder::new(
+    let refused = Decoder::<AccessKeys>::new(
         Streaming::UnsignedChunksAndTrailer,
         None,
         0,
@@ -694,7 +873,7 @@ fn a_declaration_outside_the_form_or_the_names_is_refused_before_a_byte_is_read(
     assert!(matches!(refused, Err(Error::TrailerHeaders { most: 8 })));
     let eight = (0..8).map(|at| format!("x-amz-meta-{at}")).collect();
     assert!(
-        Decoder::new(
+        Decoder::<AccessKeys>::new(
             Streaming::UnsignedChunksAndTrailer,
             None,
             0,
@@ -745,16 +924,10 @@ fn every_refusal_of_a_chunk_says_what_it_refused() {
             "chunk 2's signature does not hold",
         ),
         (
-            Error::Signing {
-                why: Unkeyed::Refused(
-                    atomos_cryptography::mac::Key::over(
-                        atomos_cryptography::digest::Sha2::Sha256,
-                        &[],
-                    )
-                    .expect_err("no key of no bytes"),
-                ),
+            Error::Unjudged {
+                why: Unjudged::Refused("the holder is gone".to_owned()),
             },
-            "the key would not sign a chunk",
+            "no verdict could be had on the body's signature",
         ),
         (Error::AfterEnd, "bytes follow the body's end"),
         (Error::Incomplete, "the input ends before the body does"),
@@ -762,14 +935,10 @@ fn every_refusal_of_a_chunk_says_what_it_refused() {
     ] {
         assert_eq!(error.to_string(), said);
     }
-    let signing = Error::Signing {
-        why: Unkeyed::Refused(
-            atomos_cryptography::mac::Key::over(atomos_cryptography::digest::Sha2::Sha256, &[1])
-                .and_then(|key| key.sign::<64>(b"a chunk"))
-                .expect_err("no tag longer than the MAC"),
-        ),
+    let unjudged = Error::Unjudged {
+        why: Unjudged::Refused("the holder is gone".to_owned()),
     };
-    assert!(std::error::Error::source(&signing).is_some());
+    assert!(std::error::Error::source(&unjudged).is_some());
 }
 
 // Every refusal of a trailer says what was refused, as a sentence.

@@ -74,6 +74,7 @@ atomos_pooler::engine::Engine::client_bytes	drive_pooler_engine	-	a database cli
 atomos_pooler::engine::Engine::server_bytes	drive_pooler_engine	-	a database server's bytes to the pooler; the driver hands them on as they came
 atomos_testd::kexinit::read	read_ssh_offer	-	an SSH server's offer of algorithms, which the test daemon's auditor reads
 atomos_s3::signature::Authorization::read	verify_s3_request	-	an S3 request's signature, read before it is verified
+atomos_s3::signature::Claim::read	read_s3_claim	-	a claim the reader of S3's requests asks the holder of the access keys to judge: the reader reads what any client sends, and the holder takes what it asks as anybody's (CONTRIBUTING §11d)
 atomos_node::otlp::request::read	read_otlp_request	-	a member's OTLP metrics to the node's receiver
 atomos_instance_listener::relay::request	receive_instance_stream	-	a guest's requests on the instance channel, off the node's listener's vsock connection: any virtual machine instance on the node, before the issuer sees them
 atomos_bus::broker::Broker::receive	drive_dbus_broker	-	a connection's bytes to the bus: any program of the machine; the driver hands each connection's bytes on as they came

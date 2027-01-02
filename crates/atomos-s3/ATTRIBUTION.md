@@ -133,6 +133,14 @@ What the crate guarantees beyond s3s, each where it is made:
   RustCrypto's `hmac`, `sha2` and `subtle`; the secret access key held in
   `atomos-secret`'s wiped box (decision 0156), and the chain's intermediate
   keys never outside a wiped buffer.
+- **No key where a request is read.** The reader of a request works out
+  what was signed and asks a `Signer` whether the claimed signature holds;
+  only the signer derives and holds a key -- the crate's one signer over
+  the access keys (`signature/signer.rs`), or the holder's behind a socket
+  pair, `atomos-s3-keys`, by the seam's records (`signature/seam.rs`) --
+  and an aws-chunked body's chain is handed the signer, never a key: the
+  process that reads what a client sends holds no secret (CONTRIBUTING
+  §11d). s3s derives the key where it reads the request.
 - **The operations generated from AWS's model, pinned**: `model/` holds the
   files the `operation` module is generated from by `atomos-s3-generator`
   (`cargo xtask build generated s3`), each byte for byte as it was published and
@@ -159,7 +167,8 @@ The Smithy reader `atomos-s3-generator` follows is `codegen/src/v2/smithy.rs`
 at the commit (its record).
 
 It is adopted ahead of the code that will call it: no product crate
-depends on it, its fuzz targets alone link it. ci/dependency-direction.tsv's
+depends on it but `atomos-s3-keys`, which nothing calls yet, and its fuzz
+targets link it. ci/dependency-direction.tsv's
 row of `atomos-s3` admits it ("The S3 protocol, adopted from s3s (decision
 0348): SigV4 through the one cryptography crate and the secret key in its
 wiped box, the XML bodies through the one XML reader; no input or output,
@@ -808,16 +817,16 @@ answers, a partition of every refusal, properties over any input).
 - `s3s-sigv4:crates/s3s-sigv4/src/authorization.rs` `special_20230204` -> `src/signature/credential.rs` `each_part_that_is_not_sigv4_s_is_named` -- an empty access key is refused, where upstream reads it
 - `s3s-sigv4:crates/s3s-sigv4/src/crypto.rs` `accepts_lowercase_hex` -> `src/signature/key.rs` `a_signature_is_read_from_its_64_lower_case_digits_alone`, `src/signature/payload.rs` `every_value_sigv4_names_is_read_to_what_it_says`
 - `s3s-sigv4:crates/s3s-sigv4/src/crypto.rs` `rejects_non_canonical_input` -> `src/signature/key.rs` `a_signature_is_read_from_its_64_lower_case_digits_alone`, `src/signature/payload.rs` `a_value_of_no_form_is_refused`
-- `s3s-sigv4:crates/s3s-sigv4/src/crypto.rs` `sha256_helpers_produce_canonical_hashes` -> `src/signature/payload.rs` `every_value_sigv4_names_is_read_to_what_it_says`, `src/signature/tests.rs` `aws_s_put_object_example_is_signed_and_its_body_checked`, `src/signature/key.rs` `aws_s_signing_key_example_signs_as_aws_documents` -- atomos-cryptography's SHA-256 and HMAC held to AWS's documented values
-- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `write_helpers_match_the_allocating_variants` -- not ported: atomos's chain (src/chunked/chain.rs) formats each string to sign once; there is no allocating twin of a writer to compare
+- `s3s-sigv4:crates/s3s-sigv4/src/crypto.rs` `sha256_helpers_produce_canonical_hashes` -> `src/signature/payload.rs` `every_value_sigv4_names_is_read_to_what_it_says`, `src/signature/tests.rs` `aws_s_put_object_example_is_signed_and_its_body_checked`, `src/signature/signer.rs` `aws_s_signing_key_example_signs_as_aws_documents` -- atomos-cryptography's SHA-256 and HMAC held to AWS's documented values
+- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `write_helpers_match_the_allocating_variants` -- not ported: atomos formats each string to sign once (src/signature/canonical.rs `string_to_sign`); there is no allocating twin of a writer to compare
 - `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `write_chunk_string_to_sign_matches_the_documented_layout` -> `src/chunked/tests.rs` `aws_s_streaming_example_is_decoded_whole_and_a_byte_at_a_time` -- the layout is held by the chunk signatures AWS documents
 - `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `write_trailer_string_to_sign_matches_the_documented_layout` -> `src/chunked/tests.rs` `aws_s_example_with_a_trailer_is_decoded_and_its_checksum_given_out` -- the layout is held by the trailer signature AWS documents
-- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `writers_propagate_write_failures` -- not ported: atomos's chain (src/chunked/chain.rs) formats into a String, with no fmt::Write that can fail
-- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `example_get_object` -> `src/signature/canonical.rs` `aws_s_get_object_example_is_canonicalised_as_aws_documents`, `src/signature/key.rs` `aws_s_signing_key_example_signs_as_aws_documents`, `src/signature/tests.rs` `aws_s_get_object_example_is_signed_by_its_key`
+- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `writers_propagate_write_failures` -- not ported: atomos formats a string to sign into a String (src/signature/canonical.rs `string_to_sign`), with no fmt::Write that can fail
+- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `example_get_object` -> `src/signature/canonical.rs` `aws_s_get_object_example_is_canonicalised_as_aws_documents`, `src/signature/signer.rs` `aws_s_signing_key_example_signs_as_aws_documents`, `src/signature/tests.rs` `aws_s_get_object_example_is_signed_by_its_key`
 - `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `example_put_object_single_chunk` -> `src/signature/tests.rs` `aws_s_put_object_example_is_signed_and_its_body_checked` -- the whole request verified against AWS's signature
 - `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `example_put_object_multiple_chunks_seed_signature` -> `src/signature/tests.rs` `aws_s_streaming_example_is_signed_and_hands_its_chain_on`, `tests/request.rs` `aws_s_streaming_example_is_verified_and_its_body_decoded_along_its_chain`
 - `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `example_put_object_multiple_chunks_chunk_signature` -> `src/chunked/tests.rs` `aws_s_streaming_example_is_decoded_whole_and_a_byte_at_a_time`, `tests/request.rs` `aws_s_streaming_example_is_verified_and_its_body_decoded_along_its_chain`
-- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `calculate_signature_with_key_matches_calculate_signature` -- not ported: atomos signs only through a derived SigningKey (src/signature/key.rs); there is no second way of signing to compare
+- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `calculate_signature_with_key_matches_calculate_signature` -- not ported: atomos signs only through a derived SigningKey (src/signature/signer.rs); there is no second way of signing to compare
 - `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `example_put_object_multiple_chunks_with_trailer_seed_signature` -- not ported: no atomos test verifies the head of AWS's trailer example; the decoder's tests take its seed signature as the chain's start
 - `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `example_put_object_unsigned_multiple_chunks_with_trailer_seed_signature` -- not ported: no atomos test verifies a header-signed head of STREAMING-UNSIGNED-PAYLOAD-TRAILER; upstream's asserts its canonical request and no signature
 - `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `example_put_object_multiple_chunks_with_trailer_chunk_signature` -> `src/chunked/tests.rs` `aws_s_example_with_a_trailer_is_decoded_and_its_checksum_given_out`
@@ -937,8 +946,8 @@ answers, a partition of every refusal, properties over any input).
 - `s3s-chunked:crates/s3s-chunked/src/meta.rs` `parses_bare_and_signed_lines` -> `src/chunked/line.rs` `a_bare_size_and_a_signed_size_are_read_in_either_case_of_digit`
 - `s3s-chunked:crates/s3s-chunked/src/meta.rs` `parses_uppercase_hex_sizes` -> `src/chunked/line.rs` `a_bare_size_and_a_signed_size_are_read_in_either_case_of_digit`
 - `s3s-chunked:crates/s3s-chunked/src/meta.rs` `rejects_malformed_lines` -> `src/chunked/line.rs` `a_line_outside_the_grammar_is_refused`, `src/chunked/line.rs` `sixteen_digits_are_read_and_seventeen_are_refused` -- atomos reads a size of up to sixteen digits, so nine digits are a size and seventeen are refused
-- `s3s-chunked:crates/s3s-chunked/src/sign.rs` `sign_matches_a_manually_derived_key` -> `src/signature/key.rs` `aws_s_signing_key_example_signs_as_aws_documents` -- against AWS's documented signature in place of a second derivation
-- `s3s-chunked:crates/s3s-chunked/src/sign.rs` `debug_redacts_the_signing_key` -> `src/signature/key.rs` `aws_s_signing_key_example_signs_as_aws_documents` -- the chain's key is a SigningKey, whose Debug shows nothing of it
+- `s3s-chunked:crates/s3s-chunked/src/sign.rs` `sign_matches_a_manually_derived_key` -> `src/signature/signer.rs` `aws_s_signing_key_example_signs_as_aws_documents` -- against AWS's documented signature in place of a second derivation
+- `s3s-chunked:crates/s3s-chunked/src/sign.rs` `debug_redacts_the_signing_key` -> `src/signature/signer.rs` `a_table_of_keys_names_each_id_once_and_says_nothing_of_a_secret` -- the keys are held by AccessKeys alone, whose Debug names the access key IDs and nothing of a secret; the derived SigningKey has no Debug
 - `s3s-chunked:crates/s3s-chunked/src/sign.rs` `keeps_whole_fragments_as_delivered` -- not ported: upstream's zero-copy list of fragments; atomos holds a signed chunk in one buffer of its declared size and hands bytes to a callback
 - `s3s-chunked:crates/s3s-chunked/src/sign.rs` `coalesces_tiny_fragments` -> `src/chunked/tests.rs` `chunks_sent_a_byte_at_a_time_hold_no_more_than_the_declared_chunk` -- one-byte pieces held in one buffer no larger than the declared chunk
 - `s3s-chunked:crates/s3s-chunked/src/sign.rs` `coalesces_beyond_the_fragment_cap` -- not ported: the cap of 64 on upstream's fragment list; atomos keeps no fragment list, its one buffer is bounded by the declared chunk
@@ -1113,8 +1122,8 @@ item it follows.
 - `s3s-sigv4:crates/s3s-sigv4/src/amz_date.rs` `AmzDate::to_time` -> `src/signature/date.rs` `AmzDate::instant`
 - `s3s-sigv4:crates/s3s-sigv4/src/amz_date.rs` `AmzDate::fmt_date` -> `src/signature/date.rs` `AmzDate::day`
 - `s3s-sigv4:crates/s3s-sigv4/src/amz_date.rs` `ParseAmzDateError` -> `src/signature/date.rs` `Malformed`
-- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `derive_signing_key` -> `src/signature/key.rs` `SigningKey::derive`
-- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `calculate_signature` -> `src/signature/key.rs` `SigningKey::sign`
+- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `derive_signing_key` -> `src/signature/signer.rs` `SigningKey::derive`
+- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` `calculate_signature` -> `src/signature/signer.rs` `SigningKey::sign`
 - `s3s-sigv4:crates/s3s-sigv4/src/sha256_sum.rs` `Sha256Sum` -> `src/signature/key.rs` `Signature`
 - `s3s-sigv4:crates/s3s-sigv4/src/sha256_sum.rs` `Sha256Sum::from_hex` -> `src/signature/key.rs` `Signature::read` -- 64 lower-case digits alone
 - `s3s-sigv4:crates/s3s-sigv4/src/sha256_sum.rs` `Sha256Sum::ct_equal` -> `src/signature/key.rs` `Signature::eq` -- the one comparison of a signature
@@ -1208,11 +1217,12 @@ atomos's own.
 - `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` -> `src/signature/canonical.rs` -- one function for the header and the presigned form, the query sorted by name and then by value where s3s sorts by name alone, a path's `%` without two hexadecimal digits refused, and the signed headers' list held to lower case, ascending, each once: `SigV4` sorts the query so, and nothing is signed that is not read
 - `s3s-sigv4:crates/s3s-sigv4/src/authorization.rs` -> `src/signature/credential.rs` -- `CredentialV4` rewritten as `Credential`, each part read to what it is (the access key a bounded token, the day a date of the calendar, the region and the service lower-case names) where s3s-sigv4 takes any text between the slashes: nothing a client writes there reaches a string to sign unread
 - `s3s-sigv4:crates/s3s-sigv4/src/amz_date.rs` -> `src/signature/date.rs` -- the date read without its nom grammar, a date that is no instant of the calendar refused where it is read, where s3s-sigv4 leaves the calendar to a `to_time` that can fail: a value of the type always is a time
-- `s3s-sigv4:crates/s3s-sigv4/src/crypto.rs` -> `src/signature/key.rs` -- HMAC-SHA-256 OpenSSL's through `atomos-cryptography` where s3s-sigv4's is RustCrypto's: atomos has one cryptography (decision 0074)
-- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` -> `src/signature/key.rs` -- the signing key's chain (`derive_signing_key`) and the signature (`calculate_signature`) made through `atomos-cryptography`, the chain's intermediate keys in wiped buffers: a key is a secret (decision 0156)
 - `s3s-sigv4:crates/s3s-sigv4/src/sha256_sum.rs` -> `src/signature/key.rs` -- the digest's constant-time equality made through `atomos-cryptography` where s3s-sigv4's is `subtle`'s, and the type kept to a signature's reading, writing and equality: atomos has one cryptography (decision 0074), and no comparison of a signature can tell how much of it was right
 - `s3s:crates/s3s/src/ops/signature.rs` -> `src/signature/mod.rs` -- the verification of a request head rewritten without configuration, without asynchrony and without s3s's authentication provider, every refusal of the `## Changes taken` lines always on: what s3s lets a service switch off atomos never serves, so there is nothing to switch
 - `s3s-sigv4:crates/s3s-sigv4/src/amz_content_sha256.rs` -> `src/signature/payload.rs` -- the digest read as 64 lower-case hexadecimal digits alone where s3s-sigv4 also reads base64, and the two ECDSA forms one value, refused as not served: `SigV4` writes the digest in hexadecimal, and `SigV4a` is not served
 - `s3s:crates/s3s/src/stream/upload_stream.rs` -> `src/signature/payload.rs` -- the digest a body is checked against at its end, a value fed bytes and asked once, with no stream of its own: the crate does no input or output
 - `s3s-sigv4:crates/s3s-sigv4/src/presigned_url.rs` -> `src/signature/presigned.rs` -- each refusal naming its parameter where s3s-sigv4 answers one error, the other parameters refused without `X-Amz-Algorithm`, a validity of one second to a week read where s3s-sigv4 takes the service's bound and a validity of none, and the signed headers held to lower case, ascending, each once: a refusal says why, `SigV4` bounds a presigned URL to a week, and nothing is signed that is not read
+- own -> `src/signature/seam.rs` -- the records of a claim and a verdict, by which a signer in another process is asked: s3s holds its keys in the process that reads the request
+- `s3s-sigv4:crates/s3s-sigv4/src/crypto.rs` -> `src/signature/signer.rs` -- HMAC-SHA-256 OpenSSL's through `atomos-cryptography` where s3s-sigv4's is RustCrypto's: atomos has one cryptography (decision 0074)
+- `s3s-sigv4:crates/s3s-sigv4/src/methods.rs` -> `src/signature/signer.rs` -- the signing key's chain (`derive_signing_key`) and the signature (`calculate_signature`) made through `atomos-cryptography`, the chain's intermediate keys in wiped buffers, derived for each claim by the one signer that holds the secret access keys, behind a seam the reader of a request asks for a verdict alone: a key is a secret (decision 0156), held apart from the process that reads what a client sends (CONTRIBUTING §11d)
 - own -> `src/signature/tests.rs` -- the signature's tests, AWS's documented examples as known answers

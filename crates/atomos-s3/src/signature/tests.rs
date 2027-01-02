@@ -10,7 +10,7 @@ use atomos_http::{Request, RequestLine};
 use atomos_secret::SecretString;
 use jiff::Timestamp;
 
-use super::{Body, Error, Keys, Streaming, Unkeyed, Verified, verify};
+use super::{AccessKeys, Body, Error, Streaming, Unjudged, Verified, verify};
 use crate::operation::Code;
 
 /// The access key of AWS's examples.
@@ -22,13 +22,10 @@ const SECRET: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY";
 /// The SHA-256 of nothing.
 const EMPTY: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-/// The examples' one key.
-struct Example;
-
-impl Keys for Example {
-    fn secret(&self, access_key: &str) -> Option<SecretString> {
-        (access_key == ACCESS_KEY).then(|| SecretString::new(SECRET.into()))
-    }
+/// The examples' one key, held by the one signer that holds keys.
+fn example() -> AccessKeys {
+    AccessKeys::new([(ACCESS_KEY.to_owned(), SecretString::new(SECRET.into()))])
+        .expect("the examples' key")
 }
 
 /// The time AWS's examples are signed at, 2013-05-24T00:00:00Z.
@@ -105,13 +102,13 @@ fn presigned(change: impl FnOnce(String) -> String) -> Request {
 
 /// What `request` is refused for, at the examples' time.
 fn refusal(request: &Request) -> Error {
-    verify(request, &Example, signed_at()).expect_err("refused")
+    verify(request, &example(), signed_at()).expect_err("refused")
 }
 
 #[test]
 fn aws_s_get_object_example_is_signed_by_its_key() {
     // Oracle: the S3 API reference's "Example: GET Object".
-    let verified = verify(&get_object(|_| {}), &Example, signed_at()).expect("verified");
+    let verified = verify(&get_object(|_| {}), &example(), signed_at()).expect("verified");
     let Verified::Signed {
         access_key,
         body: Body::Digest(check),
@@ -149,7 +146,7 @@ fn aws_s_put_object_example_is_signed_and_its_body_checked() {
     let Verified::Signed {
         body: Body::Digest(mut check),
         ..
-    } = verify(&request, &Example, signed_at()).expect("verified")
+    } = verify(&request, &example(), signed_at()).expect("verified")
     else {
         panic!("a signed request with a digest");
     };
@@ -187,7 +184,7 @@ fn aws_s_bucket_examples_with_a_query_are_signed() {
         );
         assert!(
             matches!(
-                verify(&request, &Example, signed_at()),
+                verify(&request, &example(), signed_at()),
                 Ok(Verified::Signed { .. })
             ),
             "{uri}"
@@ -203,7 +200,7 @@ fn aws_s_presigned_url_example_is_signed_and_its_body_unsigned() {
         signed_at(),
         Timestamp::from_second(1_369_353_600 + 86_400).expect("an instant"),
     ] {
-        let verified = verify(&presigned(|query| query), &Example, now).expect("verified");
+        let verified = verify(&presigned(|query| query), &example(), now).expect("verified");
         assert!(matches!(
             verified,
             Verified::Signed {
@@ -245,7 +242,7 @@ fn aws_s_streaming_example_is_signed_and_hands_its_chain_on() {
                 trailers,
             },
         ..
-    } = verify(&request, &Example, signed_at()).expect("verified")
+    } = verify(&request, &example(), signed_at()).expect("verified")
     else {
         panic!("a signed chunked body with its seed");
     };
@@ -256,7 +253,10 @@ fn aws_s_streaming_example_is_signed_and_hands_its_chain_on() {
         seed.signature.to_string(),
         "4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9"
     );
-    assert_eq!(seed.scope.to_string(), "20130524/us-east-1/s3/aws4_request");
+    assert_eq!(
+        seed.credential.to_string(),
+        "AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request"
+    );
     assert_eq!(seed.date.to_string(), "20130524T000000Z");
 }
 
@@ -279,7 +279,7 @@ fn a_request_signed_in_no_way_is_anonymous() {
             headers.push(("x-amz-trailer", "x-amz-checksum-crc32"));
         }
         let request = request("GET", "/bucket/key", &headers);
-        let Ok(Verified::Anonymous { body }) = verify(&request, &Example, signed_at()) else {
+        let Ok(Verified::Anonymous { body }) = verify(&request, &example(), signed_at()) else {
             panic!("anonymous");
         };
         let read = match body {
@@ -339,7 +339,7 @@ fn header_names_in_any_case_are_signed_as_aws_s_canonical_request_writes_them() 
         }
     });
     assert!(matches!(
-        verify(&request, &Example, signed_at()),
+        verify(&request, &example(), signed_at()),
         Ok(Verified::Signed { access_key, .. }) if access_key == ACCESS_KEY
     ));
 }
@@ -360,7 +360,7 @@ fn a_signed_header_given_twice_is_signed_with_its_values_in_order() {
         })
     };
     assert!(matches!(
-        verify(&signed(["one", "two"]), &Example, signed_at()),
+        verify(&signed(["one", "two"]), &example(), signed_at()),
         Ok(Verified::Signed { .. })
     ));
     assert!(matches!(refusal(&signed(["two", "one"])), Error::Mismatch));
@@ -426,7 +426,7 @@ fn ways_atomos_does_not_serve_are_refused_by_name() {
         &[("content-type", "application/xml")],
     );
     assert!(matches!(
-        verify(&plain_post, &Example, signed_at()),
+        verify(&plain_post, &example(), signed_at()),
         Ok(Verified::Anonymous { .. })
     ));
     let ecdsa = get_object(|headers| {
@@ -467,7 +467,7 @@ fn a_scope_or_a_time_that_is_not_the_request_s_is_refused() {
     for offset in [-900, 900] {
         let now = Timestamp::from_second(1_369_353_600 + offset).expect("an instant");
         assert!(
-            verify(&get_object(|_| {}), &Example, now).is_ok(),
+            verify(&get_object(|_| {}), &example(), now).is_ok(),
             "{offset}"
         );
     }
@@ -475,7 +475,7 @@ fn a_scope_or_a_time_that_is_not_the_request_s_is_refused() {
         let now = Timestamp::from_second(1_369_353_600 + offset).expect("an instant");
         assert!(
             matches!(
-                verify(&get_object(|_| {}), &Example, now),
+                verify(&get_object(|_| {}), &example(), now),
                 Err(Error::Skewed)
             ),
             "{offset}"
@@ -488,12 +488,12 @@ fn a_presigned_url_past_its_validity_or_from_the_future_is_refused() {
     // Boundary: one second past the day; more than fifteen minutes early.
     let late = Timestamp::from_second(1_369_353_600 + 86_401).expect("an instant");
     assert!(matches!(
-        verify(&presigned(|query| query), &Example, late),
+        verify(&presigned(|query| query), &example(), late),
         Err(Error::Expired)
     ));
     let early = Timestamp::from_second(1_369_353_600 - 901).expect("an instant");
     assert!(matches!(
-        verify(&presigned(|query| query), &Example, early),
+        verify(&presigned(|query| query), &example(), early),
         Err(Error::Skewed)
     ));
     let week = presigned(|query| query.replace("86400", "604801"));
@@ -668,7 +668,7 @@ fn every_refusal_is_answered_with_s3_s_code_for_it() {
         (Error::Mismatch, Code::SignatureDoesNotMatch, 403),
         (Error::UnknownAccessKey, Code::InvalidAccessKeyId, 403),
         (
-            Error::Unkeyed(Unkeyed::Refused(
+            Error::Unjudged(Unjudged::Unkeyed(
                 atomos_cryptography::mac::Key::over(atomos_cryptography::digest::Sha2::Sha256, &[])
                     .expect_err("no key of no bytes"),
             )),
@@ -691,10 +691,7 @@ fn client_signature(
     payload: &str,
     unsigned_parameter: Option<&str>,
 ) -> String {
-    use super::{
-        AmzDate, CanonicalRequest, Scope, SigningKey, canonical_request, header_line,
-        string_to_sign,
-    };
+    use super::{AmzDate, CanonicalRequest, Credential, Signed, canonical_request, header_line};
     let (path, query) = request.line().origin().expect("the origin form");
     let query = atomos_uri::Query::read(query.unwrap_or("")).expect("a query");
     let lines: Vec<(&str, String)> = signed
@@ -716,11 +713,13 @@ fn client_signature(
         payload,
     })
     .expect("canonical");
-    let scope = Scope::new("20130524", "us-east-1", "s3").expect("a scope");
-    let key = SigningKey::derive(&SecretString::new(SECRET.into()), &scope).expect("a key");
+    let credential = Credential::read(&format!("{ACCESS_KEY}/20130524/us-east-1/s3/aws4_request"))
+        .expect("a credential");
     let date = AmzDate::read(b"20130524T000000Z").expect("a date");
-    key.sign(string_to_sign(date, &scope, &canonical).as_bytes())
+    example()
+        .sign(&credential, date, &Signed::request(&canonical))
         .expect("signed")
+        .expect("the examples' key")
         .to_string()
 }
 
@@ -746,7 +745,7 @@ fn a_header_signed_request_that_commits_to_no_body_reads_its_body_unsigned() {
     let request = request
         .with("Authorization", authorization)
         .expect("a field");
-    let verified = verify(&request, &Example, signed_at()).expect("verified");
+    let verified = verify(&request, &example(), signed_at()).expect("verified");
     assert!(matches!(
         verified,
         Verified::Signed {
@@ -783,7 +782,7 @@ fn a_presigned_request_with_a_digest_checks_its_body_against_it() {
     let Verified::Signed {
         body: Body::Digest(mut check),
         ..
-    } = verify(&request, &Example, signed_at()).expect("verified")
+    } = verify(&request, &example(), signed_at()).expect("verified")
     else {
         panic!("a presigned request with a digest");
     };
@@ -832,7 +831,7 @@ fn an_aws_chunked_body_is_bound_to_the_length_and_trailer_it_declares() {
     assert!(matches!(refusal(&not_text), Error::Trailers));
     let none = chunked(&[("x-amz-decoded-content-length", "0")]);
     assert!(matches!(
-        verify(&none, &Example, signed_at()),
+        verify(&none, &example(), signed_at()),
         Ok(Verified::Anonymous { body: Body::Chunked { trailers, .. } }) if trailers.is_empty()
     ));
     for content in [None, Some("UNSIGNED-PAYLOAD"), Some(EMPTY)] {
@@ -939,12 +938,15 @@ fn test_suite_signature(query: &str, headers: &[(&str, &[&str])]) -> String {
         payload: EMPTY,
     })
     .expect("a canonical request");
-    let scope = super::Scope::new("20150830", "us-east-1", "service").expect("a scope");
+    let credential = super::Credential::read("AKIDEXAMPLE/20150830/us-east-1/service/aws4_request")
+        .expect("a credential");
     let date = super::AmzDate::read(b"20150830T123600Z").expect("a date");
     let secret = SecretString::new("wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".into());
-    super::SigningKey::derive(&secret, &scope)
-        .and_then(|key| key.sign(super::string_to_sign(date, &scope, &canonical).as_bytes()))
+    AccessKeys::new([("AKIDEXAMPLE".to_owned(), secret)])
+        .expect("the suite's key")
+        .sign(&credential, date, &super::Signed::request(&canonical))
         .expect("a signature")
+        .expect("the suite's key")
         .to_string()
 }
 
@@ -1019,4 +1021,28 @@ fn aws_s_sigv4_test_suite_cases_are_signed_as_published() {
         ),
         "acc3ed3afb60bb290fc8d2dd0098b9911fcaa05412b367055dee359757a9c736"
     );
+}
+
+/// A signer that gives no verdict: a holder gone.
+struct Gone;
+
+impl super::Signer for Gone {
+    fn matches(&self, _: &super::Claim) -> Result<super::Verdict, Unjudged> {
+        Err(Unjudged::Unasked(std::io::ErrorKind::BrokenPipe.into()))
+    }
+}
+
+#[test]
+fn a_request_no_verdict_was_had_on_is_refused_as_the_service_s_fault() {
+    // Partition: a header-signed and a presigned request, each whole, whose
+    // signer answers nothing -- refused, never served, as S3's 500.
+    for request in [get_object(|_| {}), presigned(|query| query)] {
+        let refused = verify(&request, &Gone, signed_at()).expect_err("refused");
+        assert!(
+            matches!(&refused, Error::Unjudged(Unjudged::Unasked(gone)) if gone.kind() == std::io::ErrorKind::BrokenPipe),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(refused.code(), Code::InternalError);
+    }
 }

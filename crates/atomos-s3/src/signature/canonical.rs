@@ -19,14 +19,13 @@
 
 use std::fmt;
 
-use atomos_cryptography::digest;
 // A request's query, its names and values decoded: atomos-uri's, the one
 // reader of a query (RFC 3986 section 3.4), which reads a `+` as a `+`, as
 // `SigV4` encodes a space `%20`.
 use atomos_uri::Query;
 use atomos_uri::percent::{self, Bare};
 
-use crate::signature::{AmzDate, Scope};
+use crate::signature::{AmzDate, Scope, Signed};
 
 /// The algorithm a string to sign names: the one atomos verifies.
 pub const ALGORITHM: &str = "AWS4-HMAC-SHA256";
@@ -228,16 +227,41 @@ pub fn header_line<'a>(values: impl Iterator<Item = &'a str>) -> String {
     normalised.join(",")
 }
 
-/// The string to sign of a canonical request made at `date` for `scope`.
+/// What a chunk's string to sign begins with.
+const CHUNK: &str = "AWS4-HMAC-SHA256-PAYLOAD";
+
+/// What the trailer's string to sign begins with.
+const TRAILER: &str = "AWS4-HMAC-SHA256-TRAILER";
+
+/// The SHA-256 of nothing, in hexadecimal: the line a chunk's string to
+/// sign holds where a header's hash would be.
+const NOTHING: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/// The string to sign of `over` at `date` for `scope`: its algorithm's
+/// line, the time and the scope, then -- for a chunk or a trailer -- the
+/// signature before it, and the digests, each in lower-case hexadecimal
+/// (AWS's "Create a string to sign", and "Signature calculations for the
+/// Authorization header: transferring payload in multiple chunks" and
+/// "... including trailing headers"). The signer builds it ([`Signer`]),
+/// from the parts a claim names.
+///
+/// [`Signer`]: crate::signature::Signer
 #[must_use]
-pub fn string_to_sign(date: AmzDate, scope: &Scope, canonical_request: &str) -> String {
-    format!(
-        "{ALGORITHM}\n{date}\n{scope}\n{}",
-        atomos_hexadecimal::encode(digest::standard(
-            digest::Standard::AwsSignatureV4,
-            canonical_request.as_bytes()
-        ))
-    )
+pub fn string_to_sign(date: AmzDate, scope: &Scope, over: &Signed) -> String {
+    match over {
+        Signed::Request { canonical } => format!(
+            "{ALGORITHM}\n{date}\n{scope}\n{}",
+            atomos_hexadecimal::encode(canonical)
+        ),
+        Signed::Chunk { previous, chunk } => format!(
+            "{CHUNK}\n{date}\n{scope}\n{previous}\n{NOTHING}\n{}",
+            atomos_hexadecimal::encode(chunk)
+        ),
+        Signed::Trailer { previous, trailer } => format!(
+            "{TRAILER}\n{date}\n{scope}\n{previous}\n{}",
+            atomos_hexadecimal::encode(trailer)
+        ),
+    }
 }
 
 #[cfg(test)]
@@ -249,7 +273,7 @@ mod tests {
         Request, SignedHeaders, Slash, Unlisted, canonical_request, header_line, lower_case_token,
         string_to_sign, uri_encoded,
     };
-    use crate::signature::{AmzDate, Scope};
+    use crate::signature::{AmzDate, Scope, Signed};
 
     #[test]
     fn a_lower_case_token_is_rfc_9110_s_token_without_its_capitals() {
@@ -299,7 +323,7 @@ mod tests {
         let date = AmzDate::read(b"20130524T000000Z").expect("a date");
         let scope = Scope::new("20130524", "us-east-1", "s3").expect("a scope");
         assert_eq!(
-            string_to_sign(date, &scope, &canonical),
+            string_to_sign(date, &scope, &Signed::request(&canonical)),
             "AWS4-HMAC-SHA256\n20130524T000000Z\n20130524/us-east-1/s3/aws4_request\n7344ae5b7ee6c3e7e6b0fe0640412a37625d1fbfff95c48bbb2dc43964946972"
         );
     }

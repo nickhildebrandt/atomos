@@ -12,7 +12,9 @@
 //! its body is to be read: unsigned, checked against a signed digest at
 //! its end ([`DigestCheck`]), or as an `aws-chunked` body whose chain
 //! starts at the request's own signature ([`Seed`], which
-//! [`crate::chunked`] continues). It refuses, each with S3's code:
+//! [`crate::chunked`] continues). Whether a signature holds it asks a
+//! [`Signer`], which alone holds a key (CONTRIBUTING §11d): what it reads
+//! of the request it reads holding none. It refuses, each with S3's code:
 //!
 //! - an `Authorization` header given twice -- s3s 0.17.0 reads that as no
 //!   header and serves the request anonymously (s3s pull request 934);
@@ -41,9 +43,10 @@ mod date;
 mod key;
 mod payload;
 mod presigned;
+pub mod seam;
+mod signer;
 
 use atomos_http::{Fields, Request};
-use atomos_secret::SecretString;
 use atomos_uri::Query;
 use jiff::Timestamp;
 
@@ -59,13 +62,16 @@ pub use self::credential::{
     Credential, LONGEST_ACCESS_KEY, Malformed as CredentialMalformed, Scope,
 };
 pub use self::date::{AmzDate, Malformed as DateMalformed};
-pub use self::key::{SIGNATURE, Signature, SigningKey, Unkeyed, Unwritten};
+pub use self::key::{SIGNATURE, Signature, Unwritten};
 pub use self::payload::{
     ContentSha256, DigestCheck, MOST_TRAILERS, Malformed as ContentSha256Malformed, Mismatch,
     Streaming, Trailers, UNSIGNED, Undeclared,
 };
 pub(crate) use self::payload::{TRAILER_SIGNATURE, declarable};
 pub use self::presigned::{LONGEST_VALIDITY, Malformed as PresignedMalformed, Presigned};
+pub use self::signer::{
+    AccessKeys, Chain, Claim, DIGEST, Link, Signed, Signer, Unjudged, Unkept, Verdict,
+};
 
 /// The one region atomos's S3 serves: the region every SDK assumes when
 /// it is given none, so that no client needs a setting for it.
@@ -77,12 +83,6 @@ pub const SERVICE: &str = "s3";
 /// How far, in seconds, a request's time may be from the service's
 /// clock: S3's fifteen minutes.
 pub const SKEW: i64 = 900;
-
-/// The secret access keys a service holds, looked up by their IDs.
-pub trait Keys {
-    /// The secret of `access_key`, or `None` where no such key is held.
-    fn secret(&self, access_key: &str) -> Option<SecretString>;
-}
 
 /// Who a request is from, and how its body is read.
 #[derive(Debug)]
@@ -124,16 +124,17 @@ pub enum Body {
     },
 }
 
-/// Where a signed `aws-chunked` body's chain starts: the request's key,
-/// time, scope and signature, which its first chunk's signature follows.
-#[derive(Debug)]
+/// Where a signed `aws-chunked` body's chain starts: the request's
+/// credential, time and signature, which its first chunk's signature
+/// follows. It holds no key: the chain is walked by a [`Signer`]
+/// ([`Seed::chain`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Seed {
-    /// The key every chunk is signed with.
-    pub key: SigningKey,
+    /// The request's credential: whose key every chunk is signed with, and
+    /// for what scope.
+    pub credential: Credential,
     /// The request's time.
     pub date: AmzDate,
-    /// The request's scope.
-    pub scope: Scope,
     /// The request's own signature.
     pub signature: Signature,
 }
@@ -240,9 +241,9 @@ pub enum Error {
     /// The signature is not the request's.
     #[error("the signature does not match")]
     Mismatch,
-    /// The key could not be made or used.
-    #[error("the signature could not be computed")]
-    Unkeyed(#[source] Unkeyed),
+    /// The signer gave no verdict.
+    #[error("the signature could not be judged")]
+    Unjudged(#[source] Unjudged),
 }
 
 impl Error {
@@ -275,7 +276,7 @@ impl Error {
             Self::Skewed => Code::RequestTimeTooSkewed,
             Self::Day | Self::SignedHeader(_) | Self::Mismatch => Code::SignatureDoesNotMatch,
             Self::UnknownAccessKey => Code::InvalidAccessKeyId,
-            Self::Unkeyed(_) => Code::InternalError,
+            Self::Unjudged(_) => Code::InternalError,
         }
     }
 }
@@ -304,13 +305,13 @@ const TRAILER: &str = "x-amz-trailer";
 /// The header a session token comes in, and its parameter.
 const SECURITY_TOKEN: &str = "x-amz-security-token";
 
-/// Who signed `request`, at the service's clock `now`, with a key of
-/// `keys`, and how its body is read.
+/// Who signed `request`, at the service's clock `now`, with a key
+/// `signer` holds, and how its body is read.
 ///
 /// # Errors
 ///
 /// [`Error`], naming why it is refused.
-pub fn verify(request: &Request, keys: &impl Keys, now: Timestamp) -> Result<Verified, Error> {
+pub fn verify(request: &Request, signer: &impl Signer, now: Timestamp) -> Result<Verified, Error> {
     let fields = request.fields();
     let (path, query) = request.line().origin().ok_or(Error::AbsoluteTarget)?;
     let target = Target {
@@ -350,11 +351,11 @@ pub fn verify(request: &Request, keys: &impl Keys, now: Timestamp) -> Result<Ver
                 return Err(Error::Algorithm);
             }
             let read = Authorization::read(text).map_err(Error::Authorization)?;
-            by_header(request, &target, &read, keys, now)
+            by_header(request, &target, &read, signer, now)
         }
         (None, Err(PresignedMalformed::Algorithm(_))) => Err(Error::Algorithm),
         (None, Err(malformed)) => Err(Error::Presigned(malformed)),
-        (None, Ok(Some(read))) => by_query(request, &target, &read, keys, now),
+        (None, Ok(Some(read))) => by_query(request, &target, &read, signer, now),
         (None, Ok(None)) => anonymous(fields),
     }
 }
@@ -373,7 +374,7 @@ fn by_header(
     request: &Request,
     target: &Target<'_>,
     read: &Authorization,
-    keys: &impl Keys,
+    signer: &impl Signer,
     now: Timestamp,
 ) -> Result<Verified, Error> {
     let headers = request.fields();
@@ -390,19 +391,8 @@ fn by_header(
     }
     // Read as text above: a value of ContentSha256 is ASCII.
     let payload_line = String::from_utf8_lossy(payload);
-    let (key, signature) = signed(
-        request,
-        target,
-        &read.credential,
-        &read.signed_headers,
-        None,
-        &payload_line,
-        date,
-        keys,
-    )?;
-    if signature != read.signature {
-        return Err(Error::Mismatch);
-    }
+    let over = signed(request, target, &read.signed_headers, None, &payload_line)?;
+    judged(signer, &read.credential, date, over, read.signature)?;
     let body = match content {
         ContentSha256::Digest(expected) => {
             unchunked(headers)?;
@@ -412,9 +402,8 @@ fn by_header(
             headers,
             form,
             form.signed().then(|| Seed {
-                key,
+                credential: read.credential.clone(),
                 date,
-                scope: read.credential.scope().clone(),
                 signature: read.signature,
             }),
         )?,
@@ -431,7 +420,7 @@ fn by_query(
     request: &Request,
     target: &Target<'_>,
     read: &Presigned,
-    keys: &impl Keys,
+    signer: &impl Signer,
     now: Timestamp,
 ) -> Result<Verified, Error> {
     scoped(&read.credential, read.date)?;
@@ -460,19 +449,14 @@ fn by_query(
         std::borrow::Cow::Borrowed(UNSIGNED),
         String::from_utf8_lossy,
     );
-    let (_, signature) = signed(
+    let over = signed(
         request,
         target,
-        &read.credential,
         &read.signed_headers,
         Some(presigned::SIGNATURE_PARAMETER),
         &payload_line,
-        read.date,
-        keys,
     )?;
-    if signature != read.signature {
-        return Err(Error::Mismatch);
-    }
+    judged(signer, &read.credential, read.date, over, read.signature)?;
     let body = match content {
         Some(ContentSha256::Digest(expected)) => {
             unchunked(request.fields())?;
@@ -566,22 +550,15 @@ fn scoped(credential: &Credential, date: AmzDate) -> Result<(), Error> {
     Ok(())
 }
 
-/// The signing key and the signature of `request` as its client must
-/// have signed it, once every header that must be signed is.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the parts of one canonical request, each from its own place"
-)]
+/// What `request`'s client must have signed: its canonical request, once
+/// every header that must be signed is.
 fn signed(
     request: &Request,
     target: &Target<'_>,
-    credential: &Credential,
     signed_headers: &SignedHeaders,
     unsigned_parameter: Option<&str>,
     payload_line: &str,
-    date: AmzDate,
-    keys: &impl Keys,
-) -> Result<(SigningKey, Signature), Error> {
+) -> Result<Signed, Error> {
     let headers = request.fields();
     if headers.count(HOST) > 1 {
         return Err(Error::RepeatedHeader("Host"));
@@ -619,14 +596,34 @@ fn signed(
         payload: payload_line,
     })
     .map_err(Error::Path)?;
-    let secret = keys
-        .secret(credential.access_key())
-        .ok_or(Error::UnknownAccessKey)?;
-    let key = SigningKey::derive(&secret, credential.scope()).map_err(Error::Unkeyed)?;
-    let signature = key
-        .sign(string_to_sign(date, credential.scope(), &canonical).as_bytes())
-        .map_err(Error::Unkeyed)?;
-    Ok((key, signature))
+    Ok(Signed::request(&canonical))
+}
+
+/// Nothing, where `signer` judges `signature` the one the key of
+/// `credential` makes of `over` at `date`.
+///
+/// # Errors
+///
+/// [`Error::Mismatch`] where it is not, [`Error::UnknownAccessKey`] where
+/// no such key is held, and [`Error::Unjudged`] where no verdict was had.
+fn judged(
+    signer: &impl Signer,
+    credential: &Credential,
+    date: AmzDate,
+    over: Signed,
+    signature: Signature,
+) -> Result<(), Error> {
+    let claim = Claim {
+        credential: credential.clone(),
+        date,
+        over,
+        signature,
+    };
+    match signer.matches(&claim).map_err(Error::Unjudged)? {
+        Verdict::Holds => Ok(()),
+        Verdict::Differs => Err(Error::Mismatch),
+        Verdict::UnknownAccessKey => Err(Error::UnknownAccessKey),
+    }
 }
 
 /// The one value of the header `name`, if the request carries it.

@@ -9,24 +9,14 @@
 //! signature and the three chunk signatures it publishes, each also
 //! recomputed by Python's hmac and hashlib before it was written here.
 
+mod common;
+
 use atomos_http::{Head, Request};
 use atomos_s3::Timestamp;
 use atomos_s3::chunked::{Decoder, Error, Limits};
-use atomos_s3::signature::{Body, Keys, Streaming, Verified, verify};
-use atomos_secret::SecretString;
+use atomos_s3::signature::{AccessKeys, Body, Streaming, Verified, verify};
 
-/// AWS's examples' access key.
-const ACCESS_KEY: &str = "AKIAIOSFODNN7EXAMPLE";
-
-/// AWS's examples' one key.
-struct Example;
-
-impl Keys for Example {
-    fn secret(&self, access_key: &str) -> Option<SecretString> {
-        (access_key == ACCESS_KEY)
-            .then(|| SecretString::new("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY".into()))
-    }
-}
+use common::{ACCESS_KEY, example};
 
 /// The signatures AWS's example publishes for its chunks: of 64 KiB, of
 /// 1 KiB, and of the completion chunk.
@@ -71,8 +61,9 @@ fn body(signatures: [&str; 3]) -> Vec<u8> {
     out
 }
 
-/// The decoder the verified head hands on.
-fn decoder() -> Decoder {
+/// The decoder the verified head hands on, its chain walked by the
+/// examples' signer.
+fn decoder() -> Decoder<AccessKeys> {
     let now = Timestamp::from_second(1_369_353_600).expect("the example's time");
     let Verified::Signed {
         access_key,
@@ -83,13 +74,14 @@ fn decoder() -> Decoder {
                 decoded_length,
                 trailers,
             },
-    } = verify(&head(), &Example, now).expect("verified")
+    } = verify(&head(), &example(), now).expect("verified")
     else {
         panic!("a signed aws-chunked body");
     };
     assert_eq!(access_key, ACCESS_KEY);
     assert_eq!(form, Streaming::SignedChunks);
-    Decoder::new(form, seed, decoded_length, trailers, Limits::DEFAULT).expect("a decoder")
+    let chain = seed.map(|seed| seed.chain(example()));
+    Decoder::new(form, chain, decoded_length, trailers, Limits::DEFAULT).expect("a decoder")
 }
 
 #[test]

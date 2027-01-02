@@ -6,15 +6,17 @@
 //! everything of a request that is read and verified without input or
 //! output, so that the service layer above it (roadmap M23.1, part 2)
 //! chooses how bytes arrive and this crate never does. It is adopted ahead
-//! of the code that will call it: no product crate depends on it yet, its
-//! fuzz targets alone link it, ci/dependency-direction.tsv's row of
-//! `atomos-s3` ("The S3 protocol, adopted from s3s") admits it, and the
-//! service layer of roadmap row M23.1, part 2, is the code that will call
-//! it.
+//! of the code that will call it: no product crate depends on it but
+//! `atomos-s3-keys`, which nothing calls yet, its fuzz targets link it,
+//! ci/dependency-direction.tsv's row of `atomos-s3` ("The S3 protocol,
+//! adopted from s3s") admits it, and the service layer of roadmap row
+//! M23.1, part 2, is the code that will call it.
 //!
 //! - [`signature`]: `SigV4`, in an `Authorization` header or in a presigned
-//!   URL's query, verified against the one key a caller looks up, with the
-//!   refusals that make a request either fully signed or not served.
+//!   URL's query, read holding no key and judged by a signer, the one
+//!   place a key is held -- in a process of its own where the service runs
+//!   (`atomos-s3-keys`) --, with the refusals that make a request either
+//!   fully signed or not served.
 //! - [`chunked`]: an `aws-chunked` body, pushed through a decoder that
 //!   releases no byte of a signed chunk before its signature held and holds
 //!   no more of it than its bound.

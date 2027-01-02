@@ -1,49 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `s3s-chunked`: `crates/s3s-chunked/src/sign.rs`; the chain moved on
-//! only by a signature that held, compared in constant time.
+//! only by a signature its signer judged to hold.
 //!
 //! The chain of a signed `aws-chunked` body's signatures: each chunk's
 //! signature is made over the one before it, the first over the
 //! request's own, and the trailer's over the last chunk's (AWS's
 //! "Signature calculations for the Authorization header: transferring
 //! payload in multiple chunks", and "... including trailing headers").
+//! Each link is a chunk's or the trailer's digest, judged by the chain's
+//! [`Signer`]: the decoder holds no key.
 
 use atomos_cryptography::digest;
 
 use crate::chunked::Error;
-use crate::signature::{Seed, Signature, SigningKey};
-
-/// What a chunk's string to sign begins with.
-const CHUNK: &str = "AWS4-HMAC-SHA256-PAYLOAD";
-
-/// What the trailer's string to sign begins with.
-const TRAILER: &str = "AWS4-HMAC-SHA256-TRAILER";
-
-/// The SHA-256 of nothing, in hexadecimal: the line a chunk's string to
-/// sign holds where a header's hash would be.
-const NOTHING: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+use crate::signature::{Chain, Link, Signature, Signer, Verdict};
 
 /// A chain as a body is decoded along it.
 #[derive(Debug)]
-pub(crate) struct Links {
-    /// The key.
-    key: SigningKey,
-    /// The time and the scope, each followed by a line feed: what every
-    /// string to sign holds after its first line.
-    context: String,
-    /// The last signature that held.
-    previous: Signature,
+pub(crate) struct Links<S> {
+    /// The chain, and who judges its links.
+    chain: Chain<S>,
 }
 
-impl Links {
+impl<S: Signer> Links<S> {
     /// The chain's start.
-    pub(crate) fn new(seed: Seed) -> Self {
-        Self {
-            context: format!("{}\n{}\n", seed.date, seed.scope),
-            key: seed.key,
-            previous: seed.signature,
-        }
+    pub(crate) fn new(chain: Chain<S>) -> Self {
+        Self { chain }
     }
 
     /// Whether `signature` is the signature of the chunk `bytes`, the
@@ -51,22 +34,19 @@ impl Links {
     ///
     /// # Errors
     ///
-    /// [`Error::ChunkSignature`] where it is not, and [`Error::Signing`]
-    /// where the key would not sign.
+    /// [`Error::ChunkSignature`] where it is not, and [`Error::Unjudged`]
+    /// where the signer gave no verdict.
     pub(crate) fn chunk(
         &mut self,
         chunk: u64,
         bytes: &[u8],
         signature: &Signature,
     ) -> Result<(), Error> {
-        let hash =
-            atomos_hexadecimal::encode(digest::standard(digest::Standard::AwsSignatureV4, bytes));
-        let made = self.signed(CHUNK, &format!("{NOTHING}\n{hash}"))?;
-        if made != *signature {
-            return Err(Error::ChunkSignature { chunk });
+        let digest = digest::standard(digest::Standard::AwsSignatureV4, bytes);
+        match self.chain.step(Link::Chunk(digest), *signature)? {
+            Verdict::Holds => Ok(()),
+            Verdict::Differs | Verdict::UnknownAccessKey => Err(Error::ChunkSignature { chunk }),
         }
-        self.previous = made;
-        Ok(())
     }
 
     /// Whether `signature` is the signature of a trailer whose canonical
@@ -74,24 +54,13 @@ impl Links {
     ///
     /// # Errors
     ///
-    /// [`Error::TrailerSignature`] where it is not, and [`Error::Signing`]
-    /// where the key would not sign.
-    pub(crate) fn trailer(&self, canonical: &[u8], signature: &Signature) -> Result<(), Error> {
-        let hash = atomos_hexadecimal::encode(digest::standard(
-            digest::Standard::AwsSignatureV4,
-            canonical,
-        ));
-        if self.signed(TRAILER, &hash)? == *signature {
-            Ok(())
-        } else {
-            Err(Error::TrailerSignature)
+    /// [`Error::TrailerSignature`] where it is not, and
+    /// [`Error::Unjudged`] where the signer gave no verdict.
+    pub(crate) fn trailer(&mut self, canonical: &[u8], signature: &Signature) -> Result<(), Error> {
+        let digest = digest::standard(digest::Standard::AwsSignatureV4, canonical);
+        match self.chain.step(Link::Trailer(digest), *signature)? {
+            Verdict::Holds => Ok(()),
+            Verdict::Differs | Verdict::UnknownAccessKey => Err(Error::TrailerSignature),
         }
-    }
-
-    /// The signature of the string to sign that begins with `algorithm`
-    /// and ends with `hashes`, over the previous signature.
-    fn signed(&self, algorithm: &str, hashes: &str) -> Result<Signature, Error> {
-        let text = format!("{algorithm}\n{}{}\n{hashes}", self.context, self.previous);
-        Ok(self.key.sign(text.as_bytes())?)
     }
 }

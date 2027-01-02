@@ -23,7 +23,7 @@ pub const LONGEST_ACCESS_KEY: usize = 128;
 
 /// The longest region or service name read: no region AWS names is longer
 /// than 32 bytes.
-const LONGEST_NAME: usize = 32;
+pub(super) const LONGEST_NAME: usize = 32;
 
 /// The scope a signature is made for: its day, region and service.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -134,14 +134,7 @@ impl Credential {
         ) else {
             return Err(Malformed::Parts);
         };
-        if access_key.is_empty()
-            || access_key.len() > LONGEST_ACCESS_KEY
-            || !access_key
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-        {
-            return Err(Malformed::AccessKey);
-        }
+        read_access_key(access_key)?;
         let scope = Scope::new(day, region, service)?;
         if terminator != TERMINATOR {
             return Err(Malformed::Terminator);
@@ -170,6 +163,20 @@ impl fmt::Display for Credential {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{}/{}", self.access_key, self.scope)
     }
+}
+
+/// `access_key`, if it is an access key's ID: 1 to
+/// [`LONGEST_ACCESS_KEY`] letters, digits, `-` and `_`.
+pub(super) fn read_access_key(access_key: &str) -> Result<(), Malformed> {
+    if access_key.is_empty()
+        || access_key.len() > LONGEST_ACCESS_KEY
+        || !access_key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    {
+        return Err(Malformed::AccessKey);
+    }
+    Ok(())
 }
 
 /// `day`, if it is `YYYYMMDD` of the calendar.

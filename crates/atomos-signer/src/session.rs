@@ -18,22 +18,89 @@
 //! it asks to be signed, a kernel module or a UKI, sealed in memory, which
 //! the signer reads and hashes itself ([`Request::SignModule`],
 //! [`Request::SignAuthenticode`], [`Request::SignPolicy`]).
+//!
+//! Beneath a session lies [`Records`]: one record sent and the one record
+//! answered, in turn, each answer waited for within a patience, and
+//! nothing sent again once one went unanswered. A [`Session`] asks the
+//! protocol's typed requests alone on it, never bytes of its own; another
+//! protocol's records ride [`Records`] itself, each read by that protocol
+//! -- the S3 gateway's reader of requests asks its key's holder so
+//! (`atomos-s3-keys`).
 
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 
 use crate::client::{Error, PATIENCE, record_of};
 use crate::protocol::{Answer, LARGEST, Request, Unread};
 
-/// The build's end of its connection to its signer.
+/// The asking end of a `SOCK_SEQPACKET` pair, record by record: each
+/// record sent whole and the one record answered read within a patience,
+/// whichever thread asks, one at a time.
+#[derive(Debug)]
+pub struct Records {
+    /// The connection, and whether a record on it went unanswered: an
+    /// answer read after that one could be its, so none is sent again.
+    connection: Mutex<(Uninterrupted<UnixStream>, bool)>,
+}
+
+impl Records {
+    /// The asking end, `connection`, a connected `SOCK_SEQPACKET` socket,
+    /// whose answers are each waited for `patience` at most: what the peer
+    /// at the other end takes to answer, which its protocol states.
+    #[must_use]
+    pub fn within(connection: OwnedFd, patience: Duration) -> Self {
+        Self {
+            connection: Mutex::new((
+                Uninterrupted::new(UnixStream::from(connection), patience),
+                false,
+            )),
+        }
+    }
+
+    /// `record`, one record of the protocol the pair speaks, sent, and the
+    /// one record answered, which that protocol reads.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel said, or that the peer is gone or did not answer
+    /// within the patience -- or did not, once, on this pair: its answer
+    /// to that record could come in place of the next one's, so nothing is
+    /// sent again.
+    pub fn exchange(&self, record: &[u8]) -> Result<Vec<u8>, std::io::Error> {
+        self.exchanged(record, None)
+    }
+
+    /// `record` sent, `handed` beside it where there is one, and the record
+    /// answered -- nothing sent again once a record went unanswered.
+    fn exchanged(
+        &self,
+        record: &[u8],
+        handed: Option<BorrowedFd<'_>>,
+    ) -> Result<Vec<u8>, std::io::Error> {
+        let mut held = self
+            .connection
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (connection, unanswered) = &mut *held;
+        if *unanswered {
+            return Err(std::io::ErrorKind::NotConnected.into());
+        }
+        let exchanged = exchanged(connection, record, handed);
+        *unanswered = exchanged.is_err();
+        exchanged
+    }
+}
+
+/// The build's end of its connection to its signer: the protocol's typed
+/// requests alone asked on it.
 #[derive(Debug)]
 pub struct Session {
-    /// The connection, and whether a request on it went unanswered: an
-    /// answer read after that one could be its, so none is asked again.
-    connection: Mutex<(Uninterrupted<UnixStream>, bool)>,
+    /// The records beneath the requests.
+    records: Records,
 }
 
 impl Session {
@@ -42,10 +109,7 @@ impl Session {
     #[must_use]
     pub fn new(connection: OwnedFd) -> Self {
         Self {
-            connection: Mutex::new((
-                Uninterrupted::new(UnixStream::from(connection), PATIENCE),
-                false,
-            )),
+            records: Records::within(connection, PATIENCE),
         }
     }
 
@@ -76,17 +140,8 @@ impl Session {
     /// `request` asked, with `handed` beside it where there is one.
     fn asked(&self, request: &Request, handed: Option<BorrowedFd<'_>>) -> Result<Answer, Error> {
         let record = request.encoded()?;
-        let mut held = self
-            .connection
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let (connection, unanswered) = &mut *held;
-        if *unanswered {
-            return Err(Error::Unasked(std::io::ErrorKind::NotConnected.into()));
-        }
-        let exchanged = exchanged(connection, &record, handed);
-        *unanswered = exchanged.is_err();
-        Ok(Answer::read(&exchanged?, request.operation())?)
+        let answered = self.records.exchanged(&record, handed)?;
+        Ok(Answer::read(&answered, request.operation())?)
     }
 }
 
@@ -96,7 +151,7 @@ fn exchanged(
     connection: &mut Uninterrupted<UnixStream>,
     record: &[u8],
     handed: Option<BorrowedFd<'_>>,
-) -> Result<Vec<u8>, Error> {
+) -> Result<Vec<u8>, std::io::Error> {
     let handed: Vec<BorrowedFd<'_>> = handed.into_iter().collect();
     connection.sent(|socket| {
         atomos_syscall::net::sendmsg(
@@ -110,7 +165,7 @@ fn exchanged(
     let answer = record_of(connection)?;
     if answer.is_empty() {
         // A record is never empty: the signer closed its end.
-        return Err(Error::Unasked(std::io::ErrorKind::UnexpectedEof.into()));
+        return Err(std::io::ErrorKind::UnexpectedEof.into());
     }
     Ok(answer)
 }
@@ -166,7 +221,7 @@ mod tests {
 
     use atomos_syscall::net::{AddressFamily, SocketType};
 
-    use super::{Session, serve};
+    use super::{Records, Session, serve};
     use crate::client::Error;
     use crate::protocol::{Answer, Request, Unread};
 
@@ -210,7 +265,7 @@ mod tests {
             Answer::Refused("not held".to_owned())
         );
         // A record of no request: refused, and the connection kept.
-        let mut held = session.connection.lock().expect("held");
+        let mut held = session.records.connection.lock().expect("held");
         held.0.write_all(&[1, 9, 9]).expect("sent");
         let refused = super::record_of(&mut held.0).expect("read");
         drop(held);
@@ -228,7 +283,7 @@ mod tests {
             Answer::Signed(5_u64.to_be_bytes().to_vec())
         );
         // Two descriptors beside one request: refused, nothing asked.
-        let mut held = session.connection.lock().expect("held");
+        let mut held = session.records.connection.lock().expect("held");
         let record = Request::SignModule { length: 6 }
             .encoded()
             .expect("encoded");
@@ -253,6 +308,37 @@ mod tests {
                 (Request::DbCertificate, false),
                 (Request::SignModule { length: 5 }, false),
             ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: scenario. Oracle: specification
+    /// (the pair's one record and its answer, whatever protocol rides it).
+    /// A record of another protocol is sent as it is and its answer read
+    /// back as it came, the peer's waits bounded as the records were made;
+    /// once a record went unanswered nothing is sent again.
+    #[test]
+    fn another_protocol_s_record_is_exchanged_as_it_is() {
+        let (asking, peer) = pair();
+        let answering = std::thread::spawn(move || {
+            let mut connection = std::os::unix::net::UnixStream::from(peer);
+            let asked = super::record_of(&mut connection).expect("read");
+            connection.write_all(&[8, 0, 8]).expect("answered");
+            let gone = super::record_of(&mut connection).expect("read");
+            (asked, gone)
+        });
+        let records = Records::within(asking, atomos_testkit::timeout::Timeout::Answer.duration());
+        assert_eq!(records.exchange(&[7, 7]).expect("answered"), [8, 0, 8]);
+        assert!(matches!(
+            records.exchange(&[7, 9]),
+            Err(gone) if gone.kind() == std::io::ErrorKind::UnexpectedEof
+        ));
+        assert!(matches!(
+            records.exchange(&[7, 7]),
+            Err(unasked) if unasked.kind() == std::io::ErrorKind::NotConnected
+        ));
+        assert_eq!(
+            answering.join().expect("answered"),
+            (vec![7, 7], vec![7, 9])
         );
     }
 

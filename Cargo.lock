@@ -5458,6 +5458,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-s3-keys"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-hexadecimal",
+ "atomos-http",
+ "atomos-s3",
+ "atomos-secret",
+ "atomos-signer",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-uri",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-scan"
 version = "0.1.0"
 dependencies = [

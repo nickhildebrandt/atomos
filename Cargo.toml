@@ -323,6 +323,7 @@ members = [
     "crates/atomos-code-coverage",
     "crates/atomos-s3",
     "crates/atomos-s3-generator",
+    "crates/atomos-s3-keys",
     "crates/atomos-arguments",
     "crates/atomos-pipewire",
     "crates/atomos-attestation",
@@ -977,6 +978,7 @@ atomos-openssl = { path = "crates/atomos-openssl", version = "0.1.0" }
 atomos-foreign = { path = "crates/atomos-foreign", version = "0.1.0" }
 atomos-hardware-harness = { path = "crates/atomos-hardware-harness", version = "0.1.0" }
 atomos-security-documents = { path = "crates/atomos-security-documents", version = "0.1.0" }
+atomos-s3 = { path = "crates/atomos-s3", version = "0.1.0" }
 atomos-s3-generator = { path = "crates/atomos-s3-generator", version = "0.1.0" }
 atomos-pam = { path = "crates/atomos-pam", version = "0.1.0" }
 atomos-desktop-entry = { path = "crates/atomos-desktop-entry", version = "0.1.0" }
