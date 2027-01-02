@@ -59,8 +59,10 @@ use crate::{
 /// made of it, `made` what makes its main window as it first opens, and
 /// `crate_directory` its crate's (`env!("CARGO_MANIFEST_DIR")`), under
 /// which its templates are `data/ui`, its code `src` and its translations'
-/// template `po`, and two levels above which the manual's sources are
-/// `manual/src`. One sentence each; empty where nothing does.
+/// template `po`; the manual's sources are the nearest `manual/src` above
+/// it -- the repository's, however deep the app's crate lies in its place
+/// (roadmap M3.82), or a test's own beside its fixture. One sentence each;
+/// empty where nothing does.
 ///
 /// The window is made first in the [`pseudolocale`], that drawing closed
 /// before the next is made -- an app that holds a device holds it for one
@@ -92,10 +94,12 @@ pub fn violations<W: IsA<gtk::Window>>(
         &Breakpoint::ALL,
     ));
     found.extend(layout::coded(&crate_directory.join("src")));
-    found.extend(manual::missing(
-        &crate_directory.join("../../manual/src"),
-        program.manual,
-    ));
+    let manual = crate_directory
+        .ancestors()
+        .map(|directory| directory.join("manual/src"))
+        .find(|sources| sources.is_dir())
+        .unwrap_or_default();
+    found.extend(manual::missing(&manual, program.manual));
     found.extend(motion::templates(&crate_directory.join("data/ui")));
     found.extend(motion::coded(&crate_directory.join("src")));
     found.extend(motion::declared(

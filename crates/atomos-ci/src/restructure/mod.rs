@@ -19,22 +19,26 @@
 //! ([`carry`]): the move of each of its commits, less the move of its base,
 //! laid onto the move's commit.
 //!
-//! - `cargo xtask layout show [--structure] [--tests]` -- the map, the
+//! - `cargo xtask layout show <steps>` -- the map, the
 //!   modules left and the checks, on the checkout, which nothing changes;
-//! - `build layout [--structure] [--tests] [--into <directory>]` -- the
+//! - `build layout <steps> [--into <directory>]` -- the
 //!   transform written into a new directory, the checkout left as it is, or
 //!   without `--into` into the checkout, which must hold exactly its index;
 //!   nothing is written unless every check of the trees holds;
-//! - `validate layout --before <checkout> --after <checkout> [V5] [V6]
-//!   [V11]` -- V5, V6 and V11 between two checkouts, or those named;
-//! - `layout why <file>...` -- the files named, outside the repository,
-//!   rewritten by the move's maps as the move rewrites its own: the
-//!   coordination's briefs, tables and runners;
-//! - `build branch --branch <branch> --onto <move> [--structure]
-//!   [--tests]` -- a branch rebased onto the move's parent carried onto the
-//!   move's commit, written to `refs/carried/<branch>`.
+//! - `validate layout <steps> --before <checkout> --after <checkout> [V5]
+//!   [V6] [V11]` -- V5, V6 and V11 between two checkouts, the one after made
+//!   by the steps named, or those checks named;
+//! - `layout why <steps> <file>...` -- the files named, outside the
+//!   repository, rewritten by the maps of the steps named as the move
+//!   rewrites its own: the coordination's briefs, tables and runners;
+//! - `build branch --branch <branch> --onto <move> <steps>` -- a branch
+//!   rebased onto the move's parent carried onto the move's commit, written
+//!   to `refs/carried/<branch>`.
 //!
-//! Both steps are taken where neither is named. The program is temporary:
+//! `<steps>` is `--structure` (S), `--tests` (T), or both: every command
+//! names its steps, none has a default (the coordinator's ruling of
+//! 2026-12-30: the day is S alone, and a command that took both unnamed
+//! would make or read the wrong move silently). The program is temporary:
 //! it goes once no branch begun before the move is left, by the day its
 //! row of `ci/temporary-code.tsv` says, which the lists' rule C-LISTS-1
 //! holds (roadmap M3.251).
@@ -69,7 +73,7 @@ use tree::Tree;
 
 /// Whether the move's rules read the text of the file at `path`: every
 /// file but the fuzz targets' corpora, which are inputs, the locks, which
-/// are renamed package by package ([`structure::relocked`]), and this
+/// the move leaves as they are ([`structure::LOCKS`]), and this
 /// program's own files, before the move and after it, whose paths are its
 /// test data and must stay what they say for as long as it carries
 /// branches over the move.
@@ -99,8 +103,7 @@ pub struct Restructured {
     pub after: Tree,
     /// T's map: the files T moved.
     pub tests: Map,
-    /// S's map: the crates and the fuzz targets' folder, and the renamed
-    /// crates.
+    /// S's map: every crate's folder to its place.
     pub structure: Map,
     /// The test modules T left, each with why.
     pub left: Vec<Left>,
@@ -169,11 +172,12 @@ pub enum Command {
     Plan(Steps),
     /// The transform written: into the checkout, or into a new directory.
     Apply(Steps, Option<PathBuf>),
-    /// V5, V6 and V11 between two checkouts, or those named.
-    Compare(PathBuf, PathBuf, Vec<&'static str>),
-    /// Files outside the repository rewritten by the move's maps -- or,
-    /// rehearsed, each that would be said.
-    Paths(Vec<PathBuf>, bool),
+    /// V5, V6 and V11 between two checkouts, the one after made by the
+    /// steps, or those named.
+    Compare(Steps, PathBuf, PathBuf, Vec<&'static str>),
+    /// Files outside the repository rewritten by the maps of the steps --
+    /// or, rehearsed, each that would be said.
+    Paths(Steps, Vec<PathBuf>, bool),
     /// A branch carried over the move.
     Carry(carry::Request),
 }
@@ -185,22 +189,18 @@ pub enum Command {
 /// [`Misread`]: the tree and the reading disagree.
 pub fn command_of(invocation: &Invocation) -> Result<Command, Misread> {
     let named = invocation.command();
-    let mut steps = Steps {
+    // The tree refuses a command that names no step: none has a default.
+    let steps = Steps {
         structure: invocation.flag(&STRUCTURE),
         tests: invocation.flag(&TESTS),
     };
-    if !steps.structure && !steps.tests {
-        steps = Steps {
-            structure: true,
-            tests: true,
-        };
-    }
     Ok(if std::ptr::eq(named, &raw const LAYOUT_SHOW) {
         Command::Plan(steps)
     } else if std::ptr::eq(named, &raw const BUILD_LAYOUT) {
         Command::Apply(steps, task::optional(invocation, &INTO)?)
     } else if std::ptr::eq(named, &raw const VALIDATE_LAYOUT) {
         Command::Compare(
+            steps,
             task::required(invocation, &BEFORE)?,
             task::required(invocation, &AFTER)?,
             task::operands::<Check>(invocation, 0)?
@@ -209,7 +209,11 @@ pub fn command_of(invocation: &Invocation) -> Result<Command, Misread> {
                 .collect(),
         )
     } else if std::ptr::eq(named, &raw const LAYOUT_WHY) {
-        Command::Paths(task::operands(invocation, 0)?, invocation.flag(&DRY_RUN))
+        Command::Paths(
+            steps,
+            task::operands(invocation, 0)?,
+            invocation.flag(&DRY_RUN),
+        )
     } else {
         // `build branch`, the last command of the move's.
         Command::Carry(carry::Request {
@@ -315,16 +319,12 @@ pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bo
             formatted(&written)?;
             Ok(true)
         }
-        Command::Compare(before, after, only) => Ok(compare::compared(before, after, only, output)),
-        Command::Paths(files, rehearsal) => {
+        Command::Compare(steps, before, after, only) => {
+            Ok(compare::compared(*steps, (before, after), only, output))
+        }
+        Command::Paths(steps, files, rehearsal) => {
             let root = workspace(here)?;
-            let restructured = restructured(
-                Tree::read(&root)?,
-                Steps {
-                    structure: true,
-                    tests: true,
-                },
-            )?;
+            let restructured = restructured(Tree::read(&root)?, *steps)?;
             // Nothing outside is rewritten by a move that would not be made.
             if !verify::checked(&restructured)
                 .iter()
@@ -332,8 +332,8 @@ pub fn carried_out(command: &Command, here: &Path, output: &Output) -> Result<bo
             {
                 return Err(Error::Failed);
             }
-            for file in files {
-                if rewritten_outside(&restructured, file, *rehearsal)? && *rehearsal {
+            for file in rewritten_outside(&restructured, files, *rehearsal)? {
+                if *rehearsal {
                     output.answer(&format!("would rewrite {}\n", file.display()));
                 }
             }
@@ -439,26 +439,38 @@ fn clean(root: &Path, before: &Tree) -> Result<(), Error> {
     Ok(())
 }
 
-/// The file `file`, outside the repository, rewritten as the move rewrites
-/// a text that is no record: its root-relative paths and the renamed
-/// crates' names, by T's map, then by S's.
-fn rewritten_outside(
+/// The files `files`, outside the repository, rewritten as the move
+/// rewrites a text that is no record: its root-relative paths, by T's map,
+/// then by S's; which of them the move changes -- each written, or none
+/// where it is rehearsed. Every one is read before any is written, so that
+/// one that cannot be read leaves them all as they were.
+fn rewritten_outside<'f>(
     restructured: &Restructured,
-    file: &Path,
+    files: &'f [PathBuf],
     rehearsal: bool,
-) -> Result<bool, Error> {
-    let unreadable = |error| Error::File(file.to_owned(), error);
-    let text = std::fs::read_to_string(file).map_err(unreadable)?;
+) -> Result<Vec<&'f Path>, Error> {
+    let mut read = Vec::with_capacity(files.len());
+    for file in files {
+        let text =
+            std::fs::read_to_string(file).map_err(|error| Error::File(file.clone(), error))?;
+        read.push((file, text));
+    }
     let tests = text::Rewriter::new(&restructured.tests, &restructured.before);
     let structure = text::Rewriter::new(&restructured.structure, &restructured.split);
-    let written = structure.rewrite(
-        &tests.rewrite(&text, "outside", "outside"),
-        "outside",
-        "outside",
-    );
-    let changed = written != text;
-    if changed && !rehearsal {
-        std::fs::write(file, written).map_err(|error| Error::File(file.to_owned(), error))?;
+    let mut changed = Vec::new();
+    for (file, text) in read {
+        let written = structure.rewrite(
+            &tests.rewrite(&text, "outside", "outside"),
+            "outside",
+            "outside",
+        );
+        if written == text {
+            continue;
+        }
+        if !rehearsal {
+            std::fs::write(file, written).map_err(|error| Error::File(file.clone(), error))?;
+        }
+        changed.push(file.as_path());
     }
     Ok(changed)
 }
@@ -472,8 +484,7 @@ fn said(restructured: &Restructured, output: &Output) -> bool {
         .filter(|(before, _)| before.starts_with("crates/"))
         .count();
     output.note(&format!(
-        "{crates} crate(s) to their places, {} renamed; {} file(s) moved by the tests' move; {} test module(s) left in their files",
-        restructured.structure.renames().count(),
+        "{crates} crate(s) to their places; {} file(s) moved by the tests' move; {} test module(s) left in their files",
         restructured.tests.moves().count(),
         restructured.left.len()
     ));
@@ -534,8 +545,7 @@ pub(crate) mod tests {
     use crate::task::grammar::PROGRAM;
 
     /// The files of a workspace of three members, each declaring its place,
-    /// one renamed, with a lock, tests inline, a leaf folder and a dead
-    /// link.
+    /// with a lock, tests inline, a leaf folder and a dead link.
     pub(crate) const WORKSPACE: &[(&str, &str)] = &[
         (".gitignore", "/target/\n"),
         (
@@ -560,7 +570,7 @@ pub(crate) mod tests {
         ),
         (
             "crates/atomos-beta/Cargo.toml",
-            "[package]\nname = \"atomos-beta\"\nversion.workspace = true\nedition.workspace = true\n\n[package.metadata.atomos]\ndomain = \"tools\"\nrenamed = \"atomos-tools-beta\"\n",
+            "[package]\nname = \"atomos-beta\"\nversion.workspace = true\nedition.workspace = true\n\n[package.metadata.atomos]\ndomain = \"tools\"\n",
         ),
         (
             "crates/atomos-beta/src/main.rs",
@@ -708,7 +718,7 @@ pub(crate) mod tests {
         for made in [
             "crates/foundation/atomos-alpha/src/tests.rs",
             "crates/foundation/atomos-alpha/src/leaf/tests.rs",
-            "crates/tools/atomos-tools-beta/src/main.rs",
+            "crates/tools/atomos-beta/src/main.rs",
             "crates/cli/atomos-gamma/src/tests.rs",
         ] {
             assert!(into.join(made).is_file(), "{made}");
@@ -781,7 +791,7 @@ pub(crate) mod tests {
         );
         assert!(matches!(
             carried_out(
-                &Command::Paths(vec![nowhere.path().join("brief.md")], false),
+                &Command::Paths(BOTH, vec![nowhere.path().join("brief.md")], false),
                 unmapped.path(),
                 &output
             ),
@@ -821,7 +831,7 @@ pub(crate) mod tests {
         std::fs::write(&outside, "crates/atomos-alpha\n").expect("written");
         assert!(matches!(
             carried_out(
-                &Command::Paths(vec![outside.clone()], false),
+                &Command::Paths(BOTH, vec![outside.clone()], false),
                 root.path(),
                 &output
             ),
@@ -872,7 +882,7 @@ pub(crate) mod tests {
         std::fs::write(&kept, "Nothing moved here.\n").expect("written");
         // Rehearsed: the file the move would rewrite said, none written.
         let (rehearsing, kept_said) = Output::kept(false);
-        let rehearsed = Command::Paths(vec![brief.clone(), kept.clone()], true);
+        let rehearsed = Command::Paths(BOTH, vec![brief.clone(), kept.clone()], true);
         assert!(carried_out(&rehearsed, root.path(), &rehearsing).expect("rehearsed"));
         assert_eq!(
             kept_said.answered(),
@@ -882,21 +892,79 @@ pub(crate) mod tests {
             std::fs::read_to_string(&brief).expect("read"),
             "Read crates/atomos-beta/src/main.rs and atomos_beta.\n"
         );
-        let paths = Command::Paths(vec![brief.clone(), kept.clone()], false);
+        let paths = Command::Paths(BOTH, vec![brief.clone(), kept.clone()], false);
         assert!(carried_out(&paths, root.path(), &output).expect("rewritten"));
         assert_eq!(
             std::fs::read_to_string(&brief).expect("read"),
-            "Read crates/tools/atomos-tools-beta/src/main.rs and atomos_tools_beta.\n"
+            "Read crates/tools/atomos-beta/src/main.rs and atomos_beta.\n"
         );
         assert_eq!(
             std::fs::read_to_string(&kept).expect("read"),
             "Nothing moved here.\n"
         );
-        let missing = Command::Paths(vec![outside.path().join("missing")], false);
+        let missing = Command::Paths(BOTH, vec![outside.path().join("missing")], false);
         assert!(matches!(
             carried_out(&missing, root.path(), &output),
             Err(Error::File(..))
         ));
+        // One file unread leaves every other as it was: each is read before
+        // any is written.
+        std::fs::write(&brief, "Read crates/atomos-beta/src/main.rs.\n").expect("written");
+        let one_missing = Command::Paths(
+            BOTH,
+            vec![brief.clone(), outside.path().join("missing")],
+            false,
+        );
+        assert!(matches!(
+            carried_out(&one_missing, root.path(), &output),
+            Err(Error::File(..))
+        ));
+        assert_eq!(
+            std::fs::read_to_string(&brief).expect("read"),
+            "Read crates/atomos-beta/src/main.rs.\n"
+        );
+    }
+
+    /// Verifies: REQ-CI-597. Technique: partition (S alone, S and T).
+    /// Oracle: specification.
+    /// A file outside is rewritten by the maps of the steps named: a leaf
+    /// module T makes a folder stays a leaf under S alone, and becomes its
+    /// folder's `mod.rs` under both.
+    #[test]
+    fn a_file_outside_is_rewritten_by_the_maps_of_the_steps_named() {
+        let (output, _kept) = Output::kept(false);
+        let root = tempfile::tempdir().expect("a directory");
+        written(root.path(), WORKSPACE);
+        written(
+            root.path(),
+            &[
+                (
+                    "crates/atomos-alpha/src/lib.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! Alpha.\n\nmod twig;\n\n/// One.\n#[must_use]\npub fn one() -> u8 {\n    twig::one()\n}\n",
+                ),
+                (
+                    "crates/atomos-alpha/src/twig.rs",
+                    "// SPDX-License-Identifier: Apache-2.0\n\n//! A twig.\n\n/// One.\npub(crate) fn one() -> u8 {\n    1\n}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn it_is_one() {\n        assert_eq!(super::one(), 1);\n    }\n}\n",
+                ),
+            ],
+        );
+        let outside = tempfile::tempdir().expect("a directory");
+        let brief = outside.path().join("brief.md");
+        for (steps, said) in [
+            (
+                Steps {
+                    structure: true,
+                    tests: false,
+                },
+                "crates/foundation/atomos-alpha/src/twig.rs\n",
+            ),
+            (BOTH, "crates/foundation/atomos-alpha/src/twig/mod.rs\n"),
+        ] {
+            std::fs::write(&brief, "crates/atomos-alpha/src/twig.rs\n").expect("written");
+            let paths = Command::Paths(steps, vec![brief.clone()], false);
+            assert!(carried_out(&paths, root.path(), &output).expect("rewritten"));
+            assert_eq!(std::fs::read_to_string(&brief).expect("read"), said);
+        }
     }
 
     /// `words` after `cargo xtask` read by its tree, then by the move's
@@ -915,12 +983,15 @@ pub(crate) mod tests {
     }
 
     /// Verifies: REQ-CI-597, REQ-ARG-6 (the move's commands in the tree of
-    /// `cargo xtask`, decision 0285). Technique: partition (each command, each step named
-    /// and neither, --into given and not, the checks named and none, a
-    /// refusal of each kind). Oracle: specification.
+    /// `cargo xtask`, decision 0285). Technique: partition (each command, each
+    /// step named, --into given and not, the checks named and none).
+    /// Oracle: specification.
     #[test]
     fn the_command_line_is_read() {
-        assert_eq!(read(&["layout", "show"]), Ok(Command::Plan(BOTH)));
+        assert_eq!(
+            read(&["layout", "show", "--structure", "--tests"]),
+            Ok(Command::Plan(BOTH))
+        );
         assert_eq!(
             read(&["layout", "show", "--tests"]),
             Ok(Command::Plan(Steps {
@@ -943,14 +1014,34 @@ pub(crate) mod tests {
             Ok(Command::Apply(BOTH, None))
         );
         assert_eq!(
-            read(&["validate", "layout", "--before", "a", "--after", "b"]),
-            Ok(Command::Compare("a".into(), "b".into(), Vec::new()))
+            read(&[
+                "validate",
+                "layout",
+                "--tests",
+                "--structure",
+                "--before",
+                "a",
+                "--after",
+                "b"
+            ]),
+            Ok(Command::Compare(BOTH, "a".into(), "b".into(), Vec::new()))
         );
         assert_eq!(
             read(&[
-                "validate", "layout", "V6", "--after", "b", "V5", "--before", "a", "V1"
+                "validate",
+                "layout",
+                "V6",
+                "--after",
+                "b",
+                "V5",
+                "--before",
+                "a",
+                "V1",
+                "--structure",
+                "--tests"
             ]),
             Ok(Command::Compare(
+                BOTH,
                 "a".into(),
                 "b".into(),
                 vec!["V6", "V5", "V11"]
@@ -958,27 +1049,44 @@ pub(crate) mod tests {
             "V1 is a prefix of V11 alone"
         );
         assert!(matches!(
-            read(&["validate", "layout", "--before", "a", "--after", "b", "V7"]),
+            read(&[
+                "validate",
+                "layout",
+                "--structure",
+                "--before",
+                "a",
+                "--after",
+                "b",
+                "V7"
+            ]),
             Err(Refusal::InvalidArgument {
                 why: Why::Choices { .. },
                 ..
             })
         ));
         assert_eq!(
-            read(&["layout", "why", "a", "b"]),
-            Ok(Command::Paths(vec!["a".into(), "b".into()], false))
+            read(&["layout", "why", "--structure", "--tests", "a", "b"]),
+            Ok(Command::Paths(BOTH, vec!["a".into(), "b".into()], false))
         );
         assert_eq!(
-            read(&["layout", "why", "-n", "a"]),
-            Ok(Command::Paths(vec!["a".into()], true))
+            read(&["layout", "why", "-n", "--structure", "--tests", "a"]),
+            Ok(Command::Paths(BOTH, vec!["a".into()], true))
         );
+    }
+
+    /// Verifies: REQ-CI-597, REQ-ARG-6. Technique: partition (a refusal of
+    /// each kind, each end of a command). Oracle: specification. What no
+    /// command of the move takes is refused, and a command that fails, or
+    /// does not hold, ends with the failure's status.
+    #[test]
+    fn a_line_no_command_takes_is_refused_and_a_failure_ends_as_one() {
         assert_eq!(read(&["layout"]), Err(Refusal::MissingCommand));
         assert!(matches!(
             read(&["layout", "move"]),
             Err(Refusal::UnknownCommand { .. })
         ));
         assert!(matches!(
-            read(&["layout", "show", "--into", "x"]),
+            read(&["layout", "show", "--structure", "--into", "x"]),
             Err(Refusal::Scan(_))
         ));
         assert!(matches!(
@@ -986,16 +1094,17 @@ pub(crate) mod tests {
             Err(Refusal::Scan(_))
         ));
         assert_eq!(
-            read(&["validate", "layout", "--before", "a"]),
+            read(&["validate", "layout", "--structure", "--before", "a"]),
             Err(Refusal::Missing(vec!["--after".to_owned()]))
         );
         assert_eq!(
-            read(&["layout", "why"]),
+            read(&["layout", "why", "--structure"]),
             Err(Refusal::MissingOperand("FILE"))
         );
         let exit = |code: ExitCode| format!("{code:?}");
         let (output, _kept) = Output::kept(false);
         let missing = Command::Compare(
+            BOTH,
             "/nonexistent/before".into(),
             "/nonexistent/after".into(),
             Vec::new(),
@@ -1015,6 +1124,66 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-597, REQ-CI-599, REQ-ARG-6. Technique: partition (S,
+    /// T, both; the steps before the operands and after them). Oracle:
+    /// specification.
+    /// `validate layout` and `layout why` read the steps as `build layout`
+    /// reads them, wherever the command line names them.
+    #[test]
+    fn the_comparison_and_the_files_outside_read_the_steps_named() {
+        let structure = Steps {
+            structure: true,
+            tests: false,
+        };
+        let tests = Steps {
+            structure: false,
+            tests: true,
+        };
+        for (flags, steps) in [
+            (&["--structure"][..], structure),
+            (&["--tests"], tests),
+            (&["--structure", "--tests"], BOTH),
+        ] {
+            let compare = Ok(Command::Compare(steps, "a".into(), "b".into(), vec!["V5"]));
+            let between = ["--before", "a", "--after", "b", "V5"];
+            let paths = Ok(Command::Paths(steps, vec!["a".into()], false));
+            for (command, operands, read_as) in [
+                (["validate", "layout"], &between[..], compare),
+                (["layout", "why"], &["a"], paths),
+            ] {
+                assert_eq!(read(&[&command[..], flags, operands].concat()), read_as);
+                assert_eq!(read(&[&command[..], operands, flags].concat()), read_as);
+            }
+        }
+    }
+
+    /// Verifies: REQ-CI-597, REQ-CI-599, REQ-CI-624. Technique: partition
+    /// (each command without a step, its other words whole). Oracle:
+    /// specification -- every command names its steps, none has a default,
+    /// and the refusal says the steps there are.
+    #[test]
+    fn every_command_names_its_steps() {
+        for line in [
+            &["layout", "show"][..],
+            &["build", "layout"],
+            &["build", "layout", "--into", "x"],
+            &["validate", "layout", "--before", "a", "--after", "b"],
+            &["validate", "layout", "--before", "a", "--after", "b", "V5"],
+            &["layout", "why", "a"],
+            &["layout", "why", "-n", "a"],
+            &["build", "branch", "--branch", "b", "--onto", "m"],
+        ] {
+            assert_eq!(
+                read(line),
+                Err(Refusal::Missing(vec![
+                    "--structure".to_owned(),
+                    "--tests".to_owned()
+                ])),
+                "{line:?}"
+            );
+        }
+    }
+
     /// Verifies: REQ-CI-624, REQ-ARG-6. Technique: partition. Oracle:
     /// specification. The carry's command line: the branch, the move's
     /// commit after `--onto` and the steps, and each line it refuses.
@@ -1028,7 +1197,16 @@ pub(crate) mod tests {
             }))
         };
         assert_eq!(
-            read(&["build", "branch", "--branch", "b", "--onto", "m"]),
+            read(&[
+                "build",
+                "branch",
+                "--branch",
+                "b",
+                "--onto",
+                "m",
+                "--structure",
+                "--tests"
+            ]),
             carry("b", "m", BOTH)
         );
         assert_eq!(
@@ -1045,14 +1223,29 @@ pub(crate) mod tests {
         // The last one given counts, as in every GNU program.
         assert_eq!(
             read(&[
-                "build", "branch", "--branch", "b", "--onto", "m", "--onto", "n"
+                "build",
+                "branch",
+                "--structure",
+                "--tests",
+                "--branch",
+                "b",
+                "--onto",
+                "m",
+                "--onto",
+                "n"
             ]),
             carry("b", "n", BOTH)
         );
         for (line, missing) in [
             (&["build", "branch"][..], "--branch"),
-            (&["build", "branch", "--onto", "m"], "--branch"),
-            (&["build", "branch", "--branch", "b"], "--onto"),
+            (
+                &["build", "branch", "--structure", "--onto", "m"],
+                "--branch",
+            ),
+            (
+                &["build", "branch", "--structure", "--branch", "b"],
+                "--onto",
+            ),
         ] {
             assert_eq!(
                 read(line),
@@ -1072,7 +1265,16 @@ pub(crate) mod tests {
             );
         }
         assert!(matches!(
-            read(&["build", "branch", "b", "--branch", "b", "--onto", "m"]),
+            read(&[
+                "build",
+                "branch",
+                "b",
+                "--structure",
+                "--branch",
+                "b",
+                "--onto",
+                "m"
+            ]),
             Err(Refusal::ExtraOperand(_))
         ));
     }
@@ -1085,8 +1287,18 @@ pub(crate) mod tests {
     fn the_checks_named_are_the_comparisons() {
         for check in atomos_task_grammar::restructure::CHECKS {
             assert_eq!(
-                read(&["validate", "layout", "--before", "a", "--after", "b", check]),
-                Ok(Command::Compare("a".into(), "b".into(), vec![check]))
+                read(&[
+                    "validate",
+                    "layout",
+                    "--structure",
+                    "--tests",
+                    "--before",
+                    "a",
+                    "--after",
+                    "b",
+                    check
+                ]),
+                Ok(Command::Compare(BOTH, "a".into(), "b".into(), vec![check]))
             );
         }
     }
