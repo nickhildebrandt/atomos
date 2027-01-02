@@ -803,6 +803,15 @@ impl Asked<'_> {
         }
     }
 
+    /// Whether the machine is delivered: none of the test world alone, which
+    /// its file says by its `target` (decision 0277 §5).
+    fn delivered(&self) -> bool {
+        self.machine
+            .target
+            .as_ref()
+            .is_none_or(|target| target.value.delivered())
+    }
+
     /// `updates.reachable_from`: a choice on a single machine on a network,
     /// of a project that admits an administrator who pushes versions --
     /// recommended, decision 0098's rule, the networks the project runs
@@ -823,12 +832,7 @@ impl Asked<'_> {
                  which a stolen one would give away for all, and take their versions by their \
                  installer stick, or from a Management Server once there is one",
             )
-        } else if self
-            .machine
-            .target
-            .as_ref()
-            .is_some_and(|target| !target.value.delivered())
-        {
+        } else if !self.delivered() {
             Some(
                 "a machine of the test world alone is never delivered (decision 0277 §5), so no \
                  version is pushed to it",

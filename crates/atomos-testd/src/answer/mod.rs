@@ -396,9 +396,14 @@ impl Answer {
             Self::Unasked(why) => Self::Unasked(say(&why)),
             Self::Unbuilt(why) => Self::Unbuilt(say(&why)),
             Self::Unjudged(why) => Self::Unjudged(say(&why)),
+            Self::Skipped(why) => Self::Skipped(say(&why)),
             Self::Compared(mut compared) => {
                 compared.why = say(&compared.why);
                 Self::Compared(compared)
+            }
+            Self::Reported(mut suite) => {
+                suite.answer = suite.answer.reworded(say);
+                Self::Reported(suite)
             }
             unsaid @ (Self::Ok(_) | Self::Elsewhere(_)) => unsaid,
         }

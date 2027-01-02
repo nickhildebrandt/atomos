@@ -1135,7 +1135,7 @@ fn a_suite_s_report_is_read_by_the_daemon_after_its_command_under_the_test_s_tim
          report: /var/tmp/suite.xml\n    timeout: 5min\n",
         "suite",
     );
-    assert_eq!(check.origin.field, "tests.report");
+    assert_eq!(check.origin.field(), "tests.report");
     assert_eq!(check.level, Level::Three);
     assert!(matches!(check.breaker, Breaker::Unbreakable(..)));
     assert_eq!(
