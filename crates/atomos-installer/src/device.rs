@@ -2396,7 +2396,8 @@ mod tests {
     /// ([`atomos_syscall::fs::copy_whole`]'s `copy_file_range(2)`, which
     /// XFS answers by sharing blocks): the first design's step, which
     /// measurement 0370 refused and which the measurement above keeps for
-    /// its rows alone.
+    /// its rows alone. `from` stands at its end, hashed through when it was
+    /// held, and is copied from its start all the same.
     fn copied_within_the_kernel(from: &std::fs::File, into: &std::fs::File, at: u64, bytes: u64) {
         let copied = atomos_syscall::fs::copy_whole(from, (into, at), 1 << 30, |_| true);
         assert_eq!(copied.expect("copied"), bytes, "copied whole");
