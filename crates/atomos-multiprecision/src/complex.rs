@@ -17,7 +17,7 @@ use std::fmt;
 use crate::hyperbola::UnitHyperbola;
 use crate::inverse_tangent;
 use crate::logarithm::logarithm_of_modulus;
-use crate::power::power_of_the_module;
+use crate::power::{misrounded_by_mpc, power_of_the_module};
 use crate::raw::{self, ComplexFunction, ComplexMeasure, ComplexOperation, ComplexPart};
 use crate::{Complex, Float, GUARD_BITS};
 
@@ -366,17 +366,23 @@ impl Complex {
     /// each part, by the module `power`, which may leave such powers up to
     /// `|Re(w ln z)|` of `2^60 + 2^58` to MPC; and of `w` an integer `n` of
     /// `|n|` at least `2^12`, where MPC misrounds, the module's everywhere,
-    /// as [`Complex::power_by_integer`]. Its time and memory grow with the
-    /// binades of `Im(w ln z)`.
+    /// as [`Complex::power_by_integer`]. None where MPC misrounds and the
+    /// module does not take it -- of a base with both parts finite and other
+    /// than zero, by a `w` that is no integer with a part of at least `2^18`,
+    /// by up to 85 million units of the last place at 53 bits among 40,000
+    /// drawn (decision 0131's amendment of 2027-01-01) -- until the module
+    /// takes those as it takes those by an integer (roadmap M12.128). Its
+    /// time and memory grow with the binades of `Im(w ln z)`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it -- MPC's misrounds some of a base near the unit circle and
-    /// an exponent of real part `2^18` and more that is no integer by a unit
-    /// or two of the last place (decision 0131's amendment of 2026-12-29)
-    /// --, or the module `power` its parts.
+    /// rounds it where it is answered, or the module `power` its parts.
     #[must_use]
-    pub fn power(&self, exponent: &Self, precision: u32) -> Self {
-        power_of_the_module(self, exponent.real(), exponent.imaginary(), precision)
-            .unwrap_or_else(|| self.combined(ComplexOperation::Power, exponent, precision))
+    pub fn power(&self, exponent: &Self, precision: u32) -> Option<Self> {
+        let (real, imaginary) = (exponent.real(), exponent.imaginary());
+        if let Some(power) = power_of_the_module(self, real, imaginary, precision) {
+            return Some(power);
+        }
+        (!misrounded_by_mpc(self, real, imaginary))
+            .then(|| self.combined(ComplexOperation::Power, exponent, precision))
     }
 
     /// `z \u{d7} n` for an integer `n`, each part multiplied.
@@ -436,16 +442,22 @@ impl Complex {
     /// or a zero in each part, by the module `power`, which may leave such
     /// powers up to `|x ln |z||` of `2^60 + 2^58` to MPC; and of an integer
     /// `x` of `|x|` at least `2^12`, where MPC misrounds, the module's
-    /// everywhere, as [`Complex::power_by_integer`]. Its time and memory grow
-    /// with the binades of `x arg z`.
+    /// everywhere, as [`Complex::power_by_integer`]. None where MPC misrounds
+    /// and the module does not take it -- of a base with both parts finite
+    /// and other than zero, by an `x` of `2^18` and more that is no integer,
+    /// by up to 1.4 million units of the last place among 40,000 drawn
+    /// (decision 0131's amendment of 2027-01-01) -- until the module takes
+    /// those as it takes those by an integer (roadmap M12.128). Its time and
+    /// memory grow with the binades of `x arg z`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it -- MPC's misrounds some of a base near the unit circle and
-    /// an `x` of `2^18` and more that is no integer by a unit or two of the
-    /// last place (decision 0131's amendment of 2026-12-29) --, or the module
-    /// `power` its parts.
+    /// rounds it where it is answered, or the module `power` its parts.
     #[must_use]
-    pub fn power_by_real(&self, exponent: &Float, precision: u32) -> Self {
-        power_of_the_module(self, exponent, &Float::new(1), precision).unwrap_or_else(|| {
+    pub fn power_by_real(&self, exponent: &Float, precision: u32) -> Option<Self> {
+        let zero = Float::new(1);
+        if let Some(power) = power_of_the_module(self, exponent, &zero, precision) {
+            return Some(power);
+        }
+        (!misrounded_by_mpc(self, exponent, &zero)).then(|| {
             let mut result = Self::not_a_number(precision);
             raw::complex_power_of_real(&mut result, self, exponent);
             result

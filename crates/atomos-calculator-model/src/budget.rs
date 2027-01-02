@@ -20,18 +20,15 @@
 //! interactively without any limit; [`Limits::interactive`] bounds every size
 //! whose work one call into GMP, MPFR or MPC could not be cancelled in, so
 //! that no expression keeps the program busy beyond a moment the person can
-//! end -- the operands MPC's complex tangents and quotient are slow on among
-//! them ([`TANGENT_PART`], [`QUOTIENT_SPREAD`]) -- but for calls that break
-//! that aim and are open (decision 0106's amendments, measurement 0233):
-//! MPFR's `gamma` of a real number that is no integer, and its `lgamma`
-//! beyond [`EXACT_LOG_FACTORIAL`], both at high precisions, as
-//! [`EXACT_LOG_FACTORIAL`] says; and MPC's other complex functions -- the
-//! square root, the logarithm, a power, the inverse functions, and the
-//! exponential, sine and cosine of a tiny imaginary part -- of an argument
-//! whose parts lie 2^14 to 2^23 binades apart, as measurement 0233's
-//! amendment of 2026-12-25 found them, bounded by nothing yet (roadmap
-//! M12.108). What a long loop of quick steps does is left to the person's
-//! cancelling, as is the number of steps.
+//! end -- the operands MPC's complex tangents, its quotient and its
+//! functions of one complex argument and its powers of a real base are slow
+//! on among them ([`TANGENT_PART`], [`QUOTIENT_SPREAD`], [`ARGUMENT_SPREAD`],
+//! [`TURN_BITS`]), each measured against [`MOMENT`] -- but for calls that
+//! break that aim and are open (decision 0106's amendments, measurement
+//! 0233): MPFR's `gamma` of a real number that is no integer, and its
+//! `lgamma` beyond [`EXACT_LOG_FACTORIAL`], both at high precisions, as
+//! [`EXACT_LOG_FACTORIAL`] says. What a long loop of quick steps does
+//! is left to the person's cancelling, as is the number of steps.
 
 use std::num::NonZeroI32;
 use std::sync::Arc;
@@ -53,6 +50,15 @@ use crate::text::{self, Text};
 /// 2.8 / 12 KiB, both bounded far lower by `nesting`. A program evaluates
 /// on a thread it starts with a stack of this size.
 pub const STACK_BYTES: usize = 16 << 20;
+
+/// The moment no single call into GMP, MPFR or MPC of an evaluation within
+/// [`Limits::interactive`] is to outlast, on the evaluating thread's own
+/// time: a second. Every bound on an uncancellable call is measured against
+/// it -- [`TANGENT_PART`], [`QUOTIENT_SPREAD`], [`ARGUMENT_SPREAD`] and
+/// [`TURN_BITS`] each set where one call took at most about it (measurement
+/// 0233) -- and their tests hold the calls they admit within it and those
+/// they refuse beyond it.
+pub const MOMENT: Duration = Duration::from_secs(1);
 
 /// The largest part a complex tangent or hyperbolic tangent is asked of
 /// where that part cancels in MPC's loop -- the imaginary part of `tan z`,
@@ -90,6 +96,75 @@ pub const TANGENT_PART: u64 = 1 << 16;
 /// divisor is real or imaginary is divided part by part, at once, and
 /// never refused; nor is one of zero, which MPC answers at once.
 pub const QUOTIENT_SPREAD: u64 = 1 << 23;
+
+/// The largest spread of a complex argument's parts MPC is asked a
+/// function of, in binades, as [`crate::number::argument_spread`] measures
+/// it: the square and every other root, a power of the argument and by it,
+/// the exponential, a power by an integer but -1, 0, 1 and 2, the circular
+/// and hyperbolic functions and their inverses. Where both parts are
+/// numbers other than zero, a part of the exact value of such a function
+/// lies about as close to a float as the parts lie apart, or twice as
+/// close -- `Re sqrt(1 + 2^-s i) = 1 + 2^(-2s-3) - ...` -- and MPC's loop,
+/// which widens its working precision until it decides each part's
+/// rounding, works with about as many bits, in one call no cancel flag
+/// reaches. On MPC 1.3.1 one call took at most 0.92 s at this spread, in
+/// every shape of argument and quadrant and at every precision from 2 to
+/// 2^16 bits, and 1.9 s a factor of `\u{221a}2` beyond it: MPC's general
+/// power by the float two (of `1 - 2^-8192 i`, at two bits), which set the
+/// bound but which the Calculator asks now only of an exponent that is
+/// inexact and rounds to two -- `z^2` as typed is a power by an integer.
+/// Of the calls it makes of every other function and power, the slowest at
+/// this spread took 0.46 s, the inverse hyperbolic cosine (measurement
+/// 0233, its amendment of 2027-01-01). Beyond it the function is refused as
+/// an operand too large rather than kept waiting.
+/// Parts 8,192 binades apart are one `10^2466` times the other: nothing a
+/// person needs is lost. A part of zero spreads nothing, but MPC's inverse
+/// tangent of an imaginary number `2^s i` is as slow as parts `s` binades
+/// apart and is refused beyond this many binades above one. Nothing the
+/// spread does not slow is refused: the logarithm -- whose real part
+/// atomos-multiprecision takes by a loop of its own, quick at every spread
+/// measured up to 2^29 -- a product, the modulus, the argument, and a power
+/// by -1, 0, 1 or 2, however it is typed, which MPC takes at once, the
+/// reciprocal bounded as a quotient. The exponential `e^z` of a large
+/// imaginary part is slow for another cause, the size of that part at the
+/// precision, which [`TURN_BITS`] bounds. The bound is measured on MPC 1.3.1
+/// and taken again when the MPC the Calculator links changes, as the
+/// tangent's and the quotient's are.
+pub const ARGUMENT_SPREAD: u64 = 1 << 13;
+
+/// The largest product of the precision and the integer bits of the turn
+/// of `w ln z = A + Bi`, `B`, at which MPC is asked the power `z^w` whose
+/// modulus `e^A` lies within the exponent range MPC computes it in, as
+/// `number::check_turn` counts it: `e^z` -- the power of `e` rounded, as
+/// upstream takes it -- `2^z`, `10^z`, and every other base by an exponent
+/// whose real part keeps the modulus. MPC's one call grows with that turn
+/// and the precision, not with the spread of the exponent's parts. Of a
+/// positive real base -- `e`, 2, 10 and 1/2, the exponents `+-1 +- 2^s i`
+/// and `+-2^s i` -- one call first took a second where the product is twice
+/// `2^25` and more, `e^(1 + 2^1024 i)` at 2^16 bits among the first
+/// (measurement 0233, its amendment of 2027-01-01, runs 4 and 5); of a base
+/// on another axis by an exponent whose real part cancels `b arg z` --
+/// `(2i)^(2^s pi / (2 ln 2) + 2^s i)`, the review of mpcspread's second
+/// fixes, finding 1 -- from `0.67 2^25` (run 6, `2i`, `-2`, `(1 + 2^-40) i`
+/// and `-1 - 2^-40`). The bound lies a binade below that, where every call
+/// of every base took at most 0.49 s, at every precision from 2 to 2^16
+/// bits. Beyond it the power is refused as an operand too large rather than
+/// kept waiting: at 2^16 bits a turn of at most 128 integer bits is
+/// admitted, at 2^13 bits of 1,024, where `check_angle` admits exponent parts
+/// of as many bits as the precision -- archreview-r186 timed `e^(1 + 2^65535
+/// i)` at 2^16 bits at 75 s -- and at 2,896 bits and below, of a base whose
+/// logarithm and argument lie within a few binades of one, `check_angle`
+/// refuses first.
+/// A power whose modulus lies beyond the range MPC computes in, `|A|` of
+/// `2^62` and more, is an infinity or a zero at once and is not refused:
+/// `(-2)^(2^46336 i)`, `(1 + 2i)^(1 + 2^513 i)`. The crate leaves a power of
+/// a base off the axes by an exponent part of `2^18` and more unanswered
+/// for now, where MPC misrounds (roadmap M12.128); every such power it
+/// answers took at most 0.1 s (run 5). MPC's own exponential `mpc_exp` in
+/// place of the power of `e` rounded, and a deadline inside the model's own
+/// loops, are roadmap M12.127's, carried by 05-evaluationdeadline; this
+/// bound is measured again after it.
+pub const TURN_BITS: u64 = 1 << 23;
 
 /// The largest `k` whose `ln(k!)` -- which `ncr` and `npr` take on their
 /// float path -- is the logarithm of the exact factorial rather than MPFR's

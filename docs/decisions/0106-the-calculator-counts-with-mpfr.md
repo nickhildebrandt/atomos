@@ -167,3 +167,56 @@ nothing yet, and REQ-NUM-8 is not met for them. Roadmap M12.108 carries
 one bound for them all: the spread of an argument's parts, set at the
 smallest threshold measured, about 2^13 binades, and checked once before
 MPC is asked, as `check_angle` is.
+
+## Amendment of 2027-01-01: the spread of a complex argument bounded
+
+Roadmap M12.108's bound is built (measurement 0233, its amendment of the
+day). Measured again on the thread's own processor time -- the time the
+budget's own deadline counts -- every complex call of one argument the
+Calculator makes, of sixteen shapes (the spread part large or small, real
+or imaginary, in each quadrant, for MPC's loops are not symmetric where the
+functions are) and of a part alone, at every precision from 2 to 2^16
+bits: the spread slows every root, a power of the argument and by it,
+`e^z`, a power by an integer but -1, 0, 1 and 2, and the circular and
+hyperbolic functions and their inverses. Item 4's bounds gain one: the
+binades between a complex argument's parts (`number::argument_spread`) are
+bounded at 2^13 (`budget::ARGUMENT_SPREAD`), where one call took at most
+0.92 s, and 1.9 s a factor of `sqrt 2` beyond -- MPC's general power by the
+float two, which the Calculator asks now only of an exponent that is
+inexact and rounds to two; of every other call it makes the slowest at the
+bound, `acosh`, took 0.46 s; beyond it those functions
+are refused as an operand too large before MPC is asked. The logarithm is
+not: since the crate takes its real part by a loop of its own (0131's
+amendment of 2026-12-29) it is quick at every spread measured, to 2^29.
+Nor are a product, the modulus, the argument and the powers by -1, 0, 1
+and 2, which MPC's power by an integer takes at once (the reciprocal
+bounded as a quotient), however they are typed: `z^2` of a real integer
+exponent is a power by an integer as `z²` is, where MPC's general power
+by a real exponent is slow and bounded. A
+part of zero spreads nothing, but MPC's inverse tangent of an imaginary
+number `2^s i` takes as long as of parts `s` binades apart -- 7.5 s at
+`s = 131,072` -- so it is refused beyond the same 2^13 binades above one.
+
+The same measurement found a call no spread bounds: MPC's power of a
+positive real base by an exponent with a large imaginary part -- `e^z` as
+upstream takes it, the power of `e` rounded, `2^z`, `10^z` -- whose time
+grows with that part and the precision: `e^(1 + 2^8192 i)` 5.5 s at 2^16
+bits, where `number::check_angle` admits a part up to `2^precision`, and
+archreview-r186 timed `e^(1 + 2^65535 i)` there at 75 s. Item 4's bounds
+gain a second (the coordinator's ruling of 2027-01-01 17:56 on the
+mpcspread review, decision 1): the turn of `w ln z = A + Bi`, the integer
+bits of `B`, times the precision is bounded at 2^23 (`budget::TURN_BITS`,
+`number::check_turn`) wherever the modulus `e^A` lies within the exponent
+range MPC's power computes in, MPFR's greatest, `|A|` below `2^62`. Not the
+exponent's imaginary part alone: of any base but a positive real one the
+exponent's real part may cancel `b arg z` and keep the modulus near one,
+`(2i)^(2^2000 pi / (2 ln 2) + 2^2000 i)` turning by `2^2002`, and such
+powers of bases on an axis first took a second where the product is
+`0.67 2^25`, the real bases' from twice `2^25` (measurement 0233's runs 4
+to 6; the reviews of mpcspread's fixes, finding 1 each). The bound lies a
+binade below the first second, every call within it at most 0.49 s at
+every precision from 2 to 2^16 bits. Beyond the widened range the power is
+an infinity or a zero at once and is not refused. The ruling of
+14:55 on archreview-r186 R186-6 takes `e^z` by MPC's own exponential and
+checks the deadline inside the model's own loops (roadmap M12.127, block
+05-evaluationdeadline); the bound is measured again after it.

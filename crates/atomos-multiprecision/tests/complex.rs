@@ -130,13 +130,18 @@ fn the_arithmetic_of_exact_cases_is_exact() {
     );
     assert_eq!(parts(&z.quotient_by_natural(4, DOUBLE)), (0.75, 1.0));
     assert_eq!(
-        parts(&complex(-4.0, 0.0).power_by_real(&Float::from(0.5), DOUBLE)),
+        parts(
+            &complex(-4.0, 0.0)
+                .power_by_real(&Float::from(0.5), DOUBLE)
+                .expect("answered")
+        ),
         (0.0, 2.0)
     );
     let i = complex(0.0, 1.0);
-    assert_eq!(parts(&i.power(&i, DOUBLE)).1, 0.0);
+    let power = i.power(&i, DOUBLE).expect("answered");
+    assert_eq!(parts(&power).1, 0.0);
     let half_pi = Float::pi(WIDE).scaled_by_power_of_two(-1, WIDE);
-    assert_eq!(*i.power(&i, DOUBLE).real(), (-half_pi).exponential(DOUBLE));
+    assert_eq!(*power.real(), (-half_pi).exponential(DOUBLE));
 }
 
 /// Verifies: REQ-NUM-1. Technique: boundary. Oracle: reference.
@@ -269,8 +274,8 @@ proptest! {
         let natural = u32::try_from(n.unsigned_abs()).unwrap_or(1).max(1);
         let divisor = Complex::with_rounded_parts(WIDE, &Float::from(natural), &Float::new(1));
         prop_assert!(near(&z.quotient_by_natural(natural, WIDE), &z.quotient(&divisor, WIDE)));
-        prop_assert!(near(&w.power_by_integer(n, WIDE), &w.power(&integer, WIDE)));
-        prop_assert!(near(&w.power_by_real(&Float::from(0.5), WIDE).power_by_integer(2, WIDE), &w));
+        prop_assert!(w.power(&integer, WIDE).is_some_and(|power| near(&w.power_by_integer(n, WIDE), &power)));
+        prop_assert!(w.power_by_real(&Float::from(0.5), WIDE).is_some_and(|root| near(&root.power_by_integer(2, WIDE), &w)));
         let modulus = w.absolute(WIDE);
         prop_assert!(near(&Complex::with_rounded_parts(WIDE, &modulus.product(&modulus, WIDE), &Float::new(1)), &w.product(&w.conjugate(WIDE), WIDE)));
         let argument = w.argument(WIDE);
@@ -558,16 +563,21 @@ proptest! {
             Float::new(10)
         };
         let exponent = Complex::from_parts(real_exponent.clone(), imaginary_exponent.clone());
+        // Within the range a power by an exponent that is no integer is
+        // left unanswered, where MPC misrounds; beyond it the module answers.
         let power = z.power(&exponent, precision);
-        prop_assert_eq!(power.precision(), precision);
+        prop_assert!(power.as_ref().is_none_or(|power| power.precision() == precision));
         if let Some((expected_real, expected_imaginary)) = power_beyond_the_range(&z, &exponent, precision) {
+            let Some(power) = power else {
+                return Err(TestCaseError::fail(format!("{z:?}^{exponent:?} unanswered beyond the range")));
+            };
             prop_assert_eq!(shape(power.real()), shape(&expected_real), "{:?}^{:?}", z, exponent);
             prop_assert_eq!(shape(power.imaginary()), shape(&expected_imaginary), "{:?}^{:?}", z, exponent);
         }
         let by_real = z.power_by_real(&real_exponent, precision);
-        prop_assert_eq!(by_real.precision(), precision);
+        prop_assert!(by_real.as_ref().is_some_and(|power| power.precision() == precision));
         let real = Complex::from_real(real_exponent.clone());
-        if let Some((expected_real, expected_imaginary)) = power_beyond_the_range(&z, &real, precision) {
+        if let (Some(by_real), Some((expected_real, expected_imaginary))) = (by_real, power_beyond_the_range(&z, &real, precision)) {
             prop_assert_eq!(shape(by_real.real()), shape(&expected_real), "{:?}^{:?}", z, real_exponent);
             prop_assert_eq!(shape(by_real.imaginary()), shape(&expected_imaginary), "{:?}^{:?}", z, real_exponent);
         }
@@ -606,14 +616,276 @@ proptest! {
             return Err(TestCaseError::reject("a part undecided, or the modulus about an end of the range"));
         };
         let powers = [
-            z.power_by_integer(n, precision),
+            Some(z.power_by_integer(n, precision)),
             z.power_by_real(exponent.real(), precision),
             z.power(&exponent, precision),
         ];
         for power in powers {
+            let Some(power) = power else {
+                return Err(TestCaseError::fail(format!("{z:?}^{n} unanswered")));
+            };
             prop_assert_eq!(power.real().to_hexadecimal(), expected_real.to_hexadecimal(), "{:?}^{} at {} bits", z, n, precision);
             prop_assert_eq!(power.imaginary().to_hexadecimal(), expected_imaginary.to_hexadecimal(), "{:?}^{} at {} bits", z, n, precision);
             prop_assert_eq!(power.precision(), precision);
+        }
+    }
+
+    /// Verifies: REQ-NUM-1. Technique: property, boundary. Oracle: reference.
+    ///
+    /// Where the crate leaves a power by an exponent that is no integer to
+    /// MPC, `z^w` of `w = a + bi` -- `a` of 2 to 18 bits and a fraction of
+    /// `2^-1` to `2^-8`, `b` zero or of 1 to 10 bits below `2^8` -- by
+    /// `Complex::power` of `w` and `Complex::power_by_real` of `a`, at 1 to
+    /// 64 bits, is each part of the power `e^A (cos B + i sin B)` says
+    /// ([`power_within_the_range`]), correctly rounded, of a base `(1 + d) +
+    /// ei` as [`a_power_by_a_large_integer_within_the_range_is_the_one_its_modulus_and_angle_give`]
+    /// draws it, within `2^-20` of the unit circle: the operands both
+    /// functions' accuracy states MPC rounds correctly. From `a` of `2^18`
+    /// on MPC misrounds some -- one or two units of the last place
+    /// (decision 0131's amendment of 2026-12-29), up to 85 million at 53
+    /// bits among 40,000 drawn of 19 to 63 bits (roadmap M12.128) -- which
+    /// the accuracy names.
+    #[test]
+    fn a_power_by_an_exponent_that_is_no_integer_below_2_18_is_correctly_rounded(
+        precision in 1u32..=64,
+        (binades, bits, fraction, negative) in (2u32..=18, any::<u64>(), 1u32..=8, any::<bool>()),
+        (shift, shift_exponent, shift_negative) in (1u64..1024, -70i64..=-20, any::<bool>()),
+        (turn, turn_exponent, turn_negative) in (1u64..1024, -50i64..=-20, any::<bool>()),
+        (turned, imaginary, imaginary_exponent, imaginary_negative) in (any::<bool>(), 1u64..1024, -8i64..=8, any::<bool>()),
+    ) {
+        let magnitude = (bits >> (64 - binades)) | (1u64 << (binades - 1));
+        let odd = (bits & ((1u64 << fraction) - 1)) | 1;
+        let below_one = Float::with_rational(16, &Rational::fraction(odd, 1u64 << fraction));
+        let a = Float::from(magnitude).sum(&below_one, 80);
+        let a = if negative { -a } else { a };
+        let b = if turned {
+            scaled_fraction((imaginary, 1), imaginary_exponent, imaginary_negative, 10)
+        } else {
+            Float::new(10)
+        };
+        let shift = scaled_fraction((shift, 1), shift_exponent, shift_negative, 10);
+        let z = Complex::from_parts(
+            Float::from(1u32).sum(&shift, 90),
+            scaled_fraction((turn, 1), turn_exponent, turn_negative, 10),
+        );
+        let exponent = Complex::from_parts(a.clone(), b);
+        let real = Complex::from_real(a.clone());
+        let cases = [
+            (z.power(&exponent, precision), power_within_the_range(&z, &exponent, precision)),
+            (z.power_by_real(&a, precision), power_within_the_range(&z, &real, precision)),
+        ];
+        for (power, expected) in cases {
+            let Some(power) = power else {
+                return Err(TestCaseError::fail(format!("{z:?}^{exponent:?} at {precision} bits unanswered")));
+            };
+            let Some((expected_real, expected_imaginary)) = expected else {
+                return Err(TestCaseError::reject("a part undecided, or the modulus about an end of the range"));
+            };
+            prop_assert_eq!(power.precision(), precision);
+            prop_assert_eq!(power.real().to_hexadecimal(), expected_real.to_hexadecimal(), "{:?}^{:?} at {} bits", z, exponent, precision);
+            prop_assert_eq!(power.imaginary().to_hexadecimal(), expected_imaginary.to_hexadecimal(), "{:?}^{:?} at {} bits", z, exponent, precision);
+        }
+    }
+}
+
+/// `a + 1/2` of an integer `a` of up to 60 bits, exactly.
+fn and_a_half(a: i64) -> Float {
+    Float::from(a).sum(&Float::power_of_two(2, -1), 64)
+}
+
+/// Verifies: REQ-NUM-1. Technique: boundary. Oracle: reference.
+///
+/// Where MPC misrounds -- a base with both parts other than zero by an
+/// exponent that is no integer with a part of `2^18` and more -- the power
+/// is left unanswered, so that what is answered is correctly rounded
+/// (decision 0131's amendment of 2027-01-01; roadmap M12.128): the first
+/// power found misrounded, `((1 - 33 * 2^-75) + 2^-40 i)^(888,850,377,115.59375)`
+/// at 39 bits, 8.44 units of the last place off; `z^(2^18 + 1/2)`,
+/// `z^(1/2 + 2^18 i)` and `z^(-2^18 - 1/2)` of `z = 1 + 2^-40 i`. Below
+/// `2^18`, by an integer however large, of a base on an axis, and beyond the
+/// range, where the module answers, the power is answered.
+#[test]
+fn a_power_mpc_would_misround_is_left_unanswered() {
+    let near_the_circle = Complex::from_parts(
+        Float::from(1u32).difference(&Float::from(33u32).scaled_by_power_of_two(-75, 8), 90),
+        Float::power_of_two(8, -40),
+    );
+    let found = Float::read("888850377115.59375", 64).expect("a float");
+    assert!(near_the_circle.power_by_real(&found, 39).is_none());
+    assert!(
+        near_the_circle
+            .power(&Complex::from_real(found), 39)
+            .is_none()
+    );
+
+    let z = Complex::from_parts(Float::from(1u32), Float::power_of_two(8, -40));
+    let large = 1i64 << 18;
+    let real = |value: Float| Complex::from_real(value);
+    for exponent in [
+        real(and_a_half(large)),
+        real(-and_a_half(large)),
+        Complex::from_parts(Float::power_of_two(2, -1), Float::from(large)),
+    ] {
+        assert!(z.power(&exponent, DOUBLE).is_none(), "{exponent:?}");
+    }
+    assert!(z.power_by_real(&and_a_half(large), DOUBLE).is_none());
+    assert!(z.power_by_real(&-and_a_half(large), DOUBLE).is_none());
+
+    for exponent in [
+        and_a_half(large - 1),
+        Float::from(large),
+        Float::from(1i64 << 40),
+        Float::from(-(1i64 << 40)),
+    ] {
+        assert!(z.power_by_real(&exponent, DOUBLE).is_some(), "{exponent:?}");
+        assert!(
+            z.power(&real(exponent.clone()), DOUBLE).is_some(),
+            "{exponent:?}"
+        );
+    }
+    let one_and_a_little = Float::from(1u32).sum(&Float::power_of_two(8, -40), 64);
+    let on_the_axes = [
+        Complex::from_parts(Float::new(64), one_and_a_little.clone()),
+        Complex::from_real(one_and_a_little.clone()),
+        Complex::from_real(-one_and_a_little),
+    ];
+    for base in &on_the_axes {
+        assert!(
+            base.power_by_real(&and_a_half(large), DOUBLE).is_some(),
+            "{base:?}"
+        );
+        assert!(
+            base.power(&real(and_a_half(large)), DOUBLE).is_some(),
+            "{base:?}"
+        );
+    }
+    // `|Re(w ln z)|` of `2^62 ln sqrt(5)`, beyond `2^59`: an infinity in
+    // each part, the module's.
+    let beyond = and_a_half(1i64 << 62);
+    let overflowed = complex(2.0, 1.0)
+        .power_by_real(&beyond, DOUBLE)
+        .expect("the module answers beyond the range");
+    assert!(!overflowed.real().is_finite() && !overflowed.imaginary().is_finite());
+}
+
+/// `ln |z| + i arg z` of a base on an axis, at `working` bits: MPFR's
+/// logarithm of its part's magnitude and its argument, `0`, `pi` or
+/// `+-pi/2`, each correctly rounded.
+fn logarithm_on_an_axis(z: &Complex, working: u32) -> (Float, Float) {
+    let part = if z.imaginary().is_zero() {
+        z.real()
+    } else {
+        z.imaginary()
+    };
+    (
+        part.absolute(working).natural_logarithm(working),
+        z.argument(working),
+    )
+}
+
+/// The parts of the power of a base on an axis, `e^A (cos B + i sin B)` of
+/// `w ln z = A + Bi`, as [`power_within_the_range`] takes them of a base off
+/// the axes, the logarithm [`logarithm_on_an_axis`]'s; none where a part is
+/// undecided or zero, or the modulus lies beyond `2^(2^29)` or below its
+/// inverse.
+fn power_of_an_axis_base(
+    z: &Complex,
+    exponent: &Complex,
+    precision: u32,
+) -> Option<(Float, Float)> {
+    let working = precision + POWER_GUARD_BITS;
+    let (logarithm, angle) = logarithm_on_an_axis(z, working);
+    let (real, imaginary) = (exponent.real(), exponent.imaginary());
+    let scale = real
+        .product(&logarithm, working)
+        .difference(&imaginary.product(&angle, working), working);
+    let turn = real
+        .product(&angle, working)
+        .sum(&imaginary.product(&logarithm, working), working);
+    if scale.to_f64().abs() / std::f64::consts::LN_2 > 2f64.powi(29) {
+        return None;
+    }
+    let modulus = scale.exponential(working);
+    let factors = Complex::from_parts(Float::new(working), turn).exponential(working);
+    let part = |factor: &Float| {
+        let value = modulus.product(factor, working);
+        let lost = modulus.exponent()? - value.exponent()?;
+        value
+            .decides_rounding(i64::from(working) - 80 - lost, precision)
+            .then(|| value.rounded(precision))
+    };
+    Some((part(factors.real())?, part(factors.imaginary())?))
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-NUM-1. Technique: property, boundary. Oracle: reference.
+    ///
+    /// The powers MPC takes by its general way, `exp(w ln z)`, of a base on
+    /// an axis by an exponent of 19 to 63 bits that is no integer -- `a`
+    /// plus a fraction of `2^-1` to `2^-8`, beside a part of 1 to 10 bits
+    /// below 2, the modulus within `2^(2^28)` and its inverse -- at 1 to 64
+    /// bits: of an imaginary base `(1 + d) i` by `a`
+    /// and by `c + ai`, of a positive real base `1 + d` by `a + ci` and by
+    /// `c + ai`, of a negative real base `-(1 + d)` by `a`, each part the
+    /// power `e^A (cos B + i sin B)` says ([`power_of_an_axis_base`]),
+    /// correctly rounded -- none of 114,617 such powers was found misrounded
+    /// (decision 0131's amendment of 2027-01-01), so the crate answers them
+    /// -- and of a base `(1 + d) + ei` off the axes by `a`, whose powers MPC
+    /// misrounds, none ([`a_power_mpc_would_misround_is_left_unanswered`]).
+    #[test]
+    fn a_power_of_a_base_on_an_axis_by_a_large_exponent_is_correctly_rounded(
+        way in 0u8..6,
+        precision in 1u32..=64,
+        (binades, bits, fraction, negative) in (19u32..=63, any::<u64>(), 1u32..=8, any::<bool>()),
+        (small, small_negative) in (1u64..1024, any::<bool>()),
+        (shift, shift_exponent, shift_negative) in (1u64..1024, -70i64..=-20, any::<bool>()),
+        (turn, turn_exponent, turn_negative) in (1u64..1024, -50i64..=-20, any::<bool>()),
+    ) {
+        // The modulus within `2^(2^28)` and its inverse, as the oracle
+        // decides it: `|A|` below `2^28` of `a` times an imaginary base's
+        // argument, and of `a` times `ln(1 + d)`, about `d`.
+        let binades = if way == 1 { binades.min(28) } else { binades };
+        let shift_exponent = shift_exponent.min(28 - i64::from(binades));
+        let magnitude = (bits >> (64 - binades)) | (1u64 << (binades - 1));
+        let odd = (bits & ((1u64 << fraction) - 1)) | 1;
+        let below_one = Float::with_rational(16, &Rational::fraction(odd, 1u64 << fraction));
+        let large = Float::from(magnitude).sum(&below_one, 80);
+        let large = if negative { -large } else { large };
+        let small = scaled_fraction((small, 1), 0, small_negative, 10);
+        let near_one = Float::from(1u32)
+            .sum(&scaled_fraction((shift, 1), shift_exponent, shift_negative, 10), 90);
+        let zero = Float::new(90);
+        let (z, exponent) = match way {
+            0 => (Complex::from_parts(zero, near_one), Complex::from_real(large)),
+            1 => (Complex::from_parts(zero, near_one), Complex::from_parts(small, large)),
+            2 => (Complex::from_real(near_one), Complex::from_parts(large, small)),
+            3 => (Complex::from_real(near_one), Complex::from_parts(small, large)),
+            4 => (Complex::from_real(-near_one), Complex::from_real(large)),
+            _ => {
+                let z = Complex::from_parts(
+                    near_one,
+                    scaled_fraction((turn, 1), turn_exponent, turn_negative, 10),
+                );
+                prop_assert!(z.power(&Complex::from_real(large.clone()), precision).is_none());
+                prop_assert!(z.power_by_real(&large, precision).is_none());
+                return Ok(());
+            }
+        };
+        let Some((expected_real, expected_imaginary)) = power_of_an_axis_base(&z, &exponent, precision) else {
+            return Err(TestCaseError::reject("a part undecided or zero, or the modulus beyond the range"));
+        };
+        let mut powers = vec![z.power(&exponent, precision)];
+        if exponent.imaginary().is_zero() {
+            powers.push(z.power_by_real(exponent.real(), precision));
+        }
+        for power in powers {
+            let Some(power) = power else {
+                return Err(TestCaseError::fail(format!("{z:?}^{exponent:?} at {precision} bits unanswered")));
+            };
+            prop_assert_eq!(power.precision(), precision);
+            prop_assert_eq!(power.real().to_hexadecimal(), expected_real.to_hexadecimal(), "{:?}^{:?} at {} bits", z, exponent, precision);
+            prop_assert_eq!(power.imaginary().to_hexadecimal(), expected_imaginary.to_hexadecimal(), "{:?}^{:?} at {} bits", z, exponent, precision);
         }
     }
 }

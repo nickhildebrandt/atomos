@@ -728,6 +728,24 @@ fn machine_integer_powers_match_repeated_multiplication() {
     tally.conclude(441);
 }
 
+/// Zero to a zero power is the error it is however the zero exponent is
+/// reached: an exact integer, which `Number::power` takes as a power by an
+/// integer, as the grid of `test_xpowy` asks it, and `pi - pi`, a zero no
+/// fraction holds, which it takes itself.
+#[test]
+fn zero_to_a_zero_power_is_undefined_whether_the_zero_is_exact_or_not() {
+    let pi = Number::pi(NUMBER_PRECISION);
+    let inexact = pi.subtract(&pi);
+    assert!(inexact.is_zero() && inexact.exact().is_none());
+    for exponent in [integer_number(0), inexact] {
+        assert_eq!(
+            outcome_text(&integer_number(0).power(&exponent, &mut number_budget())),
+            refusal_text(text::ZERO_POWER_ZERO),
+            "0^{exponent:?}"
+        );
+    }
+}
+
 /// `test_root3` (:555): the cube root matches `cbrt`, negative radicands
 /// included.
 #[test]

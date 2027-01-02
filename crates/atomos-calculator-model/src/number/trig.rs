@@ -11,7 +11,10 @@
 //! residue; the tangent there is undefined. A complex angle whose real
 //! part -- or, for the hyperbolic functions, whose imaginary part -- is too
 //! large for the precision to say where in its turn it is, is refused
-//! rather than handed to MPC, which would take minutes over it.
+//! rather than handed to MPC, which would take minutes over it; so is a
+//! complex argument of any of them whose parts lie farther apart than
+//! [`crate::budget::ARGUMENT_SPREAD`], and the inverse tangent of an
+//! imaginary number as far above one.
 
 use std::cmp::Ordering;
 
@@ -19,7 +22,7 @@ use atomos_multiprecision::{Complex, Float};
 
 use crate::budget::{TANGENT_PART, exhausted};
 use crate::error::Error;
-use crate::number::{AngleUnit, Number, check_angle};
+use crate::number::{AngleUnit, Number, check_angle, check_imaginary_spread, check_spread};
 use crate::text;
 
 /// The factor that turns an angle of the unit into radians: \u{3c0} over
@@ -116,10 +119,12 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// A complex angle's real part is beyond the precision.
+    /// A complex angle's real part is beyond the precision, or its parts
+    /// spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     fn radians_for(&self, unit: AngleUnit) -> Result<Complex, Error> {
         if self.is_complex() {
             check_angle(self.real())?;
+            check_spread(self.value())?;
             Ok(self.value().clone())
         } else {
             Ok(to_radians(self, unit).value().clone())
@@ -133,7 +138,8 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// A complex angle's real part is beyond the precision.
+    /// A complex angle's real part is beyond the precision, or its parts
+    /// spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub fn sine(&self, unit: AngleUnit) -> Result<Self, Error> {
         if self.is_half_circle_multiple(unit) {
             return Ok(Self::integer(self.precision(), 0));
@@ -150,7 +156,8 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// A complex angle's real part is beyond the precision.
+    /// A complex angle's real part is beyond the precision, or its parts
+    /// spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub fn cosine(&self, unit: AngleUnit) -> Result<Self, Error> {
         if self.is_quarter_circle_odd_multiple(unit) {
             return Ok(Self::integer(self.precision(), 0));
@@ -168,7 +175,8 @@ impl Number {
     ///
     /// The tangent of a quarter circle beside a multiple of the half circle
     /// is undefined; a complex angle's real part is beyond the precision,
-    /// or its imaginary part beyond [`TANGENT_PART`].
+    /// its imaginary part beyond [`TANGENT_PART`], or its parts spread
+    /// beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub fn tangent(&self, unit: AngleUnit) -> Result<Self, Error> {
         if self.is_half_circle_multiple(unit) {
             return Ok(Self::integer(self.precision(), 0));
@@ -219,11 +227,13 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// A real outside `[-1, 1]` has no real inverse sine.
+    /// A real outside `[-1, 1]` has no real inverse sine; a complex
+    /// number's parts spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub fn inverse_sine(&self, unit: AngleUnit) -> Result<Self, Error> {
         if self.outside_unit_interval(false) {
             return Err(Error::mathematical(text::INVERSE_SINE_DOMAIN));
         }
+        check_spread(self.value())?;
         Ok(Self::inverse_result(
             self.value().inverse_sine(self.precision()),
             unit,
@@ -238,11 +248,13 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// A real outside `[-1, 1]` has no real inverse cosine.
+    /// A real outside `[-1, 1]` has no real inverse cosine; a complex
+    /// number's parts spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub fn inverse_cosine(&self, unit: AngleUnit) -> Result<Self, Error> {
         if self.outside_unit_interval(false) {
             return Err(Error::mathematical(text::INVERSE_COSINE_DOMAIN));
         }
+        check_spread(self.value())?;
         Ok(Self::inverse_result(
             self.value().inverse_cosine(self.precision()),
             unit,
@@ -257,7 +269,9 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// The inverse tangent of `i` and of `-i` is undefined.
+    /// The inverse tangent of `i` and of `-i` is undefined; a complex
+    /// number's parts spread beyond [`crate::budget::ARGUMENT_SPREAD`], or
+    /// an imaginary one's part as many binades above one.
     pub fn inverse_tangent(&self, unit: AngleUnit) -> Result<Self, Error> {
         let precision = self.precision();
         if self.equals(&Self::gaussian(precision, 0, 1))
@@ -265,6 +279,8 @@ impl Number {
         {
             return Err(Error::mathematical(text::INVERSE_TANGENT_DOMAIN));
         }
+        check_spread(self.value())?;
+        check_imaginary_spread(self.value())?;
         Ok(Self::inverse_result(
             self.value().inverse_tangent(precision),
             unit,
@@ -276,9 +292,11 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// The imaginary part, the angle MPC turns by, is beyond the precision.
+    /// The imaginary part, the angle MPC turns by, is beyond the precision;
+    /// the parts spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub fn hyperbolic_sine(&self) -> Result<Self, Error> {
         check_angle(self.imaginary())?;
+        check_spread(self.value())?;
         Ok(Self::of_complex(
             self.value().hyperbolic_sine(self.precision()),
         ))
@@ -289,9 +307,11 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// The imaginary part, the angle MPC turns by, is beyond the precision.
+    /// The imaginary part, the angle MPC turns by, is beyond the precision;
+    /// the parts spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub fn hyperbolic_cosine(&self) -> Result<Self, Error> {
         check_angle(self.imaginary())?;
+        check_spread(self.value())?;
         Ok(Self::of_complex(
             self.value().hyperbolic_cosine(self.precision()),
         ))
@@ -303,12 +323,14 @@ impl Number {
     /// # Errors
     ///
     /// The imaginary part, the angle MPC turns by, is beyond the precision;
-    /// the real part of a complex number beyond [`TANGENT_PART`].
+    /// the real part of a complex number beyond [`TANGENT_PART`]; the parts
+    /// spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub fn hyperbolic_tangent(&self) -> Result<Self, Error> {
         check_angle(self.imaginary())?;
         if self.is_complex() {
             check_tangent_part(self.real())?;
         }
+        check_spread(self.value())?;
         Ok(Self::of_complex(
             self.value().hyperbolic_tangent(self.precision()),
         ))
@@ -317,9 +339,15 @@ impl Number {
     /// `sinh\u{207b}\u{b9} x`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC, or on the unit
     /// hyperbola by atomos-multiprecision's closed form, where MPC's loop never ends.
-    #[must_use]
-    pub(crate) fn inverse_hyperbolic_sine(&self) -> Self {
-        Self::of_complex(self.value().inverse_hyperbolic_sine(self.precision()))
+    ///
+    /// # Errors
+    ///
+    /// The parts spread beyond [`crate::budget::ARGUMENT_SPREAD`].
+    pub(crate) fn inverse_hyperbolic_sine(&self) -> Result<Self, Error> {
+        check_spread(self.value())?;
+        Ok(Self::of_complex(
+            self.value().inverse_hyperbolic_sine(self.precision()),
+        ))
     }
 
     /// `cosh\u{207b}\u{b9} x`.
@@ -328,12 +356,14 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// A real below one has no real inverse hyperbolic cosine.
+    /// A real below one has no real inverse hyperbolic cosine; a complex
+    /// number's parts spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub(crate) fn inverse_hyperbolic_cosine(&self) -> Result<Self, Error> {
         if !self.is_complex() && self.compare(&Self::integer(self.precision(), 1)) == Ordering::Less
         {
             return Err(Error::mathematical(text::INVERSE_HYPERBOLIC_COSINE_DOMAIN));
         }
+        check_spread(self.value())?;
         Ok(Self::of_complex(
             self.value().inverse_hyperbolic_cosine(self.precision()),
         ))
@@ -345,11 +375,13 @@ impl Number {
     ///
     /// # Errors
     ///
-    /// A real outside `(-1, 1)` has no real inverse hyperbolic tangent.
+    /// A real outside `(-1, 1)` has no real inverse hyperbolic tangent; a
+    /// complex number's parts spread beyond [`crate::budget::ARGUMENT_SPREAD`].
     pub(crate) fn inverse_hyperbolic_tangent(&self) -> Result<Self, Error> {
         if self.outside_unit_interval(true) {
             return Err(Error::mathematical(text::INVERSE_HYPERBOLIC_TANGENT_DOMAIN));
         }
+        check_spread(self.value())?;
         Ok(Self::of_complex(
             self.value().inverse_hyperbolic_tangent(self.precision()),
         ))

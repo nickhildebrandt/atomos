@@ -498,7 +498,7 @@ fn call(
         Function::HyperbolicSine => x.hyperbolic_sine()?,
         Function::HyperbolicCosine => x.hyperbolic_cosine()?,
         Function::HyperbolicTangent => x.hyperbolic_tangent()?,
-        Function::InverseHyperbolicSine => x.inverse_hyperbolic_sine(),
+        Function::InverseHyperbolicSine => x.inverse_hyperbolic_sine()?,
         Function::InverseHyperbolicCosine => x.inverse_hyperbolic_cosine()?,
         Function::InverseHyperbolicTangent => x.inverse_hyperbolic_tangent()?,
         Function::SquareRoot => x.square_root(budget)?,

@@ -112,14 +112,16 @@ enum Function {
     Complex(fn(&Complex, u32) -> Complex),
     /// Of a complex number, to a float.
     Measure(fn(&Complex, u32) -> Float),
-    /// Of two complex numbers.
-    Complexes(fn(&Complex, &Complex, u32) -> Complex),
+    /// Of two complex numbers; none where it leaves the value unanswered,
+    /// as the power does where MPC misrounds.
+    Complexes(fn(&Complex, &Complex, u32) -> Option<Complex>),
     /// Of a complex number and an integer: a factor or an exponent.
     ComplexInteger(fn(&Complex, i64, u32) -> Complex),
     /// Of a complex number and a natural divisor.
     ComplexNatural(fn(&Complex, u32, u32) -> Complex),
-    /// Of a complex number and a float.
-    ComplexReal(fn(&Complex, &Float, u32) -> Complex),
+    /// Of a complex number and a float; none where it leaves the value
+    /// unanswered, as the power does where MPC misrounds.
+    ComplexReal(fn(&Complex, &Float, u32) -> Option<Complex>),
 }
 
 /// Every rounded function of the crate, by the name the table gives it.
@@ -277,13 +279,22 @@ const FUNCTIONS: &[(&str, Function)] = &[
         "Complex::reciprocal",
         Function::Complex(Complex::reciprocal),
     ),
-    ("Complex::sum", Function::Complexes(Complex::sum)),
+    (
+        "Complex::sum",
+        Function::Complexes(|z, w, precision| Some(z.sum(w, precision))),
+    ),
     (
         "Complex::difference",
-        Function::Complexes(Complex::difference),
+        Function::Complexes(|z, w, precision| Some(z.difference(w, precision))),
     ),
-    ("Complex::product", Function::Complexes(Complex::product)),
-    ("Complex::quotient", Function::Complexes(Complex::quotient)),
+    (
+        "Complex::product",
+        Function::Complexes(|z, w, precision| Some(z.product(w, precision))),
+    ),
+    (
+        "Complex::quotient",
+        Function::Complexes(|z, w, precision| Some(z.quotient(w, precision))),
+    ),
     ("Complex::power", Function::Complexes(Complex::power)),
     (
         "Complex::product_by_integer",
@@ -291,7 +302,7 @@ const FUNCTIONS: &[(&str, Function)] = &[
     ),
     (
         "Complex::product_by_real",
-        Function::ComplexReal(Complex::product_by_real),
+        Function::ComplexReal(|z, x, precision| Some(z.product_by_real(x, precision))),
     ),
     (
         "Complex::quotient_by_natural",
@@ -358,8 +369,9 @@ impl Function {
         }
     }
 
-    /// Its value of the operands at `precision`, part by part; none where
-    /// the operands are not of its kinds, or an integer is beyond its type.
+    /// Its value of the operands at `precision`, part by part -- no part
+    /// where the function leaves it unanswered; none where the operands are
+    /// not of its kinds, or an integer is beyond its type.
     fn value(self, operands: &[Operand], precision: u32) -> Option<Vec<Float>> {
         let complex = |value: Complex| {
             let (real, imaginary) = value.into_parts();
@@ -394,7 +406,7 @@ impl Function {
             (Self::Complex(function), [Operand::Complex(z)]) => complex(function(z, precision)),
             (Self::Measure(function), [Operand::Complex(z)]) => vec![function(z, precision)],
             (Self::Complexes(function), [Operand::Complex(z), Operand::Complex(w)]) => {
-                complex(function(z, w, precision))
+                function(z, w, precision).map_or_else(Vec::new, complex)
             }
             (Self::ComplexInteger(function), [Operand::Complex(z), Operand::Integer(n)]) => {
                 complex(function(z, *n, precision))
@@ -403,7 +415,7 @@ impl Function {
                 complex(function(z, u32::try_from(*n).ok()?, precision))
             }
             (Self::ComplexReal(function), [Operand::Complex(z), Operand::Real(x)]) => {
-                complex(function(z, x, precision))
+                function(z, x, precision).map_or_else(Vec::new, complex)
             }
             _ => return None,
         })
@@ -502,7 +514,12 @@ fn disagreement(line: &str) -> Option<String> {
     let Some(found) = function.value(&operands, precision) else {
         return Some(format!("operands not of {name}'s kinds"));
     };
-    let found_texts: Vec<String> = found.iter().map(Float::to_hexadecimal).collect();
+    // A value left unanswered reads as none in each column.
+    let found_texts: Vec<String> = if found.is_empty() {
+        vec![NONE.to_owned(); function.parts()]
+    } else {
+        found.iter().map(Float::to_hexadecimal).collect()
+    };
     let precisions_agree = found.iter().all(|part| part.precision() == precision);
     (found_texts != expected || !precisions_agree).then(|| {
         let shown = |texts: &[&str]| -> String {
@@ -1219,8 +1236,16 @@ fn property(cases: &Path) {
                     "{name}: the operands drawn are not of its kinds"
                 )));
             };
+            // A value left unanswered is so at every precision, and decides
+            // nothing.
+            prop_assert_eq!(
+                wider.len(),
+                found.len(),
+                "{} answered at one precision alone",
+                name
+            );
             let error = i64::from(precision + MORE_BITS) - 1;
-            let mut decided = true;
+            let mut decided = !found.is_empty();
             for (part, (y, z)) in wider.iter().zip(&found).enumerate() {
                 prop_assert_eq!(z.precision(), precision, "{} part {}", name, part);
                 if y.decides_rounding(error, precision) {

@@ -44,7 +44,7 @@ use atomos_gettext::Message;
 use atomos_multiprecision::{Complex, Float, Integer, Rational};
 use atomos_syscall_process::random::Seeded;
 
-use crate::budget::{Budget, QUOTIENT_SPREAD, exhausted};
+use crate::budget::{ARGUMENT_SPREAD, Budget, QUOTIENT_SPREAD, TURN_BITS, exhausted};
 use crate::error::Error;
 use crate::text;
 
@@ -94,6 +94,96 @@ pub(crate) fn check_angle(part: &Float) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether MPC may be asked the power `z^w` within the budget's moment: the
+/// turn of `w ln z = A + Bi`, the integer bits of `B`, times the precision
+/// within [`TURN_BITS`] wherever the modulus `e^A` lies within the range MPC
+/// computes it in. MPC takes `z^w` as `exp(w ln z)` and its time grows with `B`
+/// and the precision, whatever the spread of the exponent's parts: of `e^(1 +
+/// 2^s i)`, `B = 2^s`, at `p` bits one call first took a second where that
+/// product is twice `2^25` and more (measurement 0233, its amendment of
+/// 2027-01-01, runs 4 and 5). `A = a ln |z| - b arg z` of `w = a + bi`: of a
+/// positive real base it is `a ln z`, but of any other the real part `a` may
+/// cancel `b arg z` -- `(2i)^(2^2000 pi / (2 ln 2) + 2^2000 i)` keeps a modulus
+/// near one and turns by `2^2002` (the review of mpcspread's second fixes,
+/// finding 1) -- and such a power of `2i`, `-2`, `(1 + 2^-40) i` or `-1 -
+/// 2^-40` first took a second where the product is `0.67 2^25` (run 6). MPC's
+/// power widens MPFR's exponent range to its greatest, about `2^(+-2^62)`
+/// (mpc-1.3.1 `src/pow.c`, `mpc_pow`), so a modulus beyond the default range
+/// but within that one is as slow -- of `A = 2^32`, up to 7.5 s (run 6); where
+/// `|A|` is `2^62` and more, beyond the widened range, the power is an infinity
+/// or a zero at once: `(-2)^(2^46336 i)` and `(1 + 2i)^(1 + 2^513 i)` took
+/// milliseconds. `A` and `B` are taken only where a bound of `B` by the
+/// exponents alone -- `|arg z| < 4` and `|ln |z|| < |e| + 1` of the larger
+/// part's binary exponent `e` -- passes [`TURN_BITS`], to 64 bits beyond the
+/// binades of the larger term, so that the cancellation in `A` leaves it within
+/// `2^-60`: after [`check_angle`], which holds each part of the exponent of any
+/// power but a positive real base's by a real exponent within the precision, so
+/// those binades are too.
+///
+/// # Errors
+///
+/// "Operand is too large", a resource limit.
+pub(crate) fn check_turn(base: &Complex, exponent: &Complex, precision: u32) -> Result<(), Error> {
+    let (x, y) = (base.real(), base.imaginary());
+    let (a, b) = (exponent.real(), exponent.imaginary());
+    let finite = [x, y, a, b].iter().all(|part| part.is_finite());
+    // A positive real base by a real exponent turns by nothing: MPFR's
+    // power, whose exponent no angle bound holds.
+    let unturned = y.is_zero() && !x.is_sign_negative() && b.is_zero();
+    if !finite || unturned || (x.is_zero() && y.is_zero()) {
+        return Ok(());
+    }
+    let larger = [x, y]
+        .iter()
+        .filter_map(|part| part.exponent())
+        .map(i64::unsigned_abs)
+        .max()
+        .unwrap_or(0);
+    let logarithm_bits = u64::from(larger.saturating_add(1).bit_width());
+    let most = integer_bits(a)
+        .saturating_add(2)
+        .max(integer_bits(b).saturating_add(logarithm_bits))
+        .saturating_add(1);
+    let precision_bits = u64::from(precision);
+    if most.saturating_mul(precision_bits) <= TURN_BITS {
+        return Ok(());
+    }
+    let working = u32::try_from(most.saturating_add(64)).unwrap_or(u32::MAX);
+    let logarithm = base.absolute(working).natural_logarithm(working);
+    let angle = base.argument(working);
+    let scale = a
+        .product(&logarithm, working)
+        .difference(&b.product(&angle, working), working);
+    let turn = a
+        .product(&angle, working)
+        .sum(&b.product(&logarithm, working), working);
+    let within_the_range = scale
+        .exponent()
+        .is_none_or(|exponent| exponent < BEYOND_THE_RANGE);
+    if within_the_range && integer_bits(&turn).saturating_mul(precision_bits) > TURN_BITS {
+        return Err(exhausted(text::OPERAND_TOO_LARGE));
+    }
+    Ok(())
+}
+
+/// A power atomos-multiprecision answered, as a number, or, where it left
+/// the power unanswered -- of a base with both parts other than zero by an
+/// exponent that is no integer with a part of `2^18` or more, which MPC
+/// misrounds (roadmap M12.128) -- its refusal as an exponent too large: the
+/// one refusal of [`Number::power`] and [`Number::root`] for it.
+fn answered(power: Option<Complex>) -> Result<Number, Error> {
+    power
+        .map(Number::of_complex)
+        .ok_or_else(|| exhausted(text::EXPONENT_TOO_LARGE))
+}
+
+/// The binary exponent of `|Re(w ln z)|` from which [`check_turn`] takes
+/// the modulus `e^A` to lie beyond the exponent range MPC's power works in,
+/// MPFR's greatest, whose ends are about `2^(+-2^62)`: `|A|` of `2^62` and
+/// more, `e^A` beyond `2^(1.44 2^62)` or below its inverse. The crate's own
+/// loop takes such a power of a base off the axes from `2^59` on.
+const BEYOND_THE_RANGE: i64 = 63;
+
 /// The spread of a complex quotient's operands' parts that MPC's division
 /// works through, in binades: those between the dividend's two parts and
 /// twice those between the divisor's, a part of zero spreading nothing;
@@ -131,6 +221,72 @@ pub fn quotient_spread(dividend: &Complex, divisor: &Complex) -> Option<u64> {
 /// "Operand is too large", a resource limit.
 pub(crate) fn check_quotient(dividend: &Complex, divisor: &Complex) -> Result<(), Error> {
     if quotient_spread(dividend, divisor).is_some_and(|spread| spread > QUOTIENT_SPREAD) {
+        return Err(exhausted(text::OPERAND_TOO_LARGE));
+    }
+    Ok(())
+}
+
+/// The spread of a complex argument's parts that MPC's functions of one
+/// argument work through, in binades: the distance of the two parts'
+/// binary exponents; none where a part is zero, an infinity or NaN, where
+/// MPC takes a function of a real or an imaginary number, or answers at
+/// once. Where both parts are numbers other than zero, MPC takes each
+/// function in a loop that widens its working precision until it can
+/// round each part: the power in mpc-1.3.1 `src/pow.c`, which the powers
+/// by a float of `src/pow_fr.c` call, the power by an integer in
+/// `src/pow_ui.c`, which `src/pow_si.c` calls, the exponential in
+/// `src/exp.c`, sine and cosine in `src/sin_cos.c`, which `src/sin.c` and
+/// `src/cos.c` call, the tangent in `src/tan.c`, and the inverse sine,
+/// cosine and tangent in `src/asin.c`, `src/acos.c` and `src/atan.c`;
+/// the hyperbolic functions and their inverses in `src/sinh.c`,
+/// `src/cosh.c`, `src/tanh.c`, `src/asinh.c`, `src/acosh.c` and
+/// `src/atanh.c` turn the argument a quarter and call those. Of parts that
+/// lie `s` binades apart a part of the exact value lies about `s` or `2s`
+/// binades from a float -- the real part of `sqrt(1 + 2^-s i)` is
+/// `1 + 2^(-2s-3)` to first order -- and the loop then works with about as
+/// many bits, in one call no cancel flag reaches. It bounds the bits those
+/// loops work with ([`ARGUMENT_SPREAD`]).
+#[must_use]
+pub fn argument_spread(argument: &Complex) -> Option<u64> {
+    let (Some(real), Some(imaginary)) =
+        (argument.real().exponent(), argument.imaginary().exponent())
+    else {
+        return None;
+    };
+    Some(real.abs_diff(imaginary))
+}
+
+/// Whether MPC may be asked a function of a complex argument within the
+/// budget's moment: the spread of its parts within [`ARGUMENT_SPREAD`].
+///
+/// # Errors
+///
+/// "Operand is too large", a resource limit.
+pub(crate) fn check_spread(argument: &Complex) -> Result<(), Error> {
+    if argument_spread(argument).is_some_and(|spread| spread > ARGUMENT_SPREAD) {
+        return Err(exhausted(text::OPERAND_TOO_LARGE));
+    }
+    Ok(())
+}
+
+/// Whether MPC may be asked the inverse tangent of an imaginary number
+/// `yi` within the budget's moment: `y` at most [`ARGUMENT_SPREAD`]
+/// binades above one. Its loop (mpc-1.3.1 `src/atan.c`) takes as long of
+/// `2^s i` as others take of parts `s` binades apart -- 1.03 s at `s =
+/// 46,336`, 7.5 s at 131,072 (measurement 0233, its amendment of
+/// 2027-01-01) -- though [`argument_spread`] counts none for a part of
+/// zero.
+///
+/// # Errors
+///
+/// "Operand is too large", a resource limit.
+pub(crate) fn check_imaginary_spread(argument: &Complex) -> Result<(), Error> {
+    // One's exponent is one, as the spread counts exponents.
+    let above_one = argument
+        .imaginary()
+        .exponent()
+        .and_then(|exponent| u64::try_from(exponent.saturating_sub(1)).ok());
+    if argument.real().is_zero() && above_one.is_some_and(|binades| binades > ARGUMENT_SPREAD) {
         return Err(exhausted(text::OPERAND_TOO_LARGE));
     }
     Ok(())
@@ -756,13 +912,45 @@ impl Number {
     /// Accuracy: no bound: correctly rounded (nearest, ties to even), each part as
     /// `Complex::power` rounds it, or the exact rational rounded once and kept where both are
     /// exact and `y` an integer; a real `y` whose reciprocal rounds to an integer `n` is taken as
-    /// `1/n`, as [`Number::root`] rounds it.
+    /// `1/n`, as [`Number::root`] rounds it. A power `Complex::power` leaves unanswered, where
+    /// MPC misrounds, is refused (roadmap M12.128).
     ///
     /// # Errors
     ///
     /// Zero to a negative power or to zero; an integer exponent beyond the
-    /// budget; a result too small for the exponent range; the budget spent.
+    /// budget; a result too small for the exponent range; the budget spent;
+    /// a base or an exponent whose parts spread beyond [`ARGUMENT_SPREAD`];
+    /// a turn of `w ln z` beyond [`TURN_BITS`] at the precision where the
+    /// modulus lies within the range MPC computes it in; a
+    /// power `Complex::power` leaves unanswered -- of a base with both parts
+    /// other than zero, by an exponent that is no integer with a part of
+    /// `2^18` or more, which MPC misrounds -- as an exponent too large.
     pub fn power(&self, exponent: &Self, budget: &mut Budget) -> Result<Self, Error> {
+        // A real integer exponent that fits 64 bits, exact, is a power by
+        // an integer, as a superscript writes it: one value however it is
+        // typed, and MPC's power by an integer squares at once where its
+        // general power by the float two works through the parts' spread
+        // (measurement 0233, its amendment of 2027-01-01).
+        // Only an exact integer that its float holds too: at a low precision
+        // the float may be another integer (`20` is `16` at two bits), and
+        // the power is then of the rounded exponent, as before.
+        let integer = exponent
+            .exact
+            .as_ref()
+            .filter(|exact| *exact.denominator() == 1)
+            .and_then(|exact| exact.numerator().to_i64())
+            .filter(|&integer| {
+                exponent
+                    .real()
+                    .to_integer()
+                    .and_then(|float| float.to_i64())
+                    == Some(integer)
+            });
+        if !exponent.is_complex()
+            && let Some(integer) = integer
+        {
+            return self.power_integer(integer, budget);
+        }
         budget.charge(1)?;
         let limit = budget.limits().power_exponent;
         if limit > 0
@@ -806,7 +994,10 @@ impl Number {
             check_angle(exponent.real())?;
             check_angle(exponent.imaginary())?;
         }
-        let result = Self::of_complex(self.value.power(&exponent.value, self.precision()));
+        check_spread(&self.value)?;
+        check_spread(&exponent.value)?;
+        check_turn(&self.value, &exponent.value, self.precision())?;
+        let result = answered(self.value.power(&exponent.value, self.precision()))?;
         underflow_unless(result, self.is_zero())
     }
 
@@ -843,7 +1034,8 @@ impl Number {
         Ok(())
     }
 
-    /// `x^n` for an integer `n`, as superscripts write it.
+    /// `x^n` for an integer `n`, as superscripts write it and `^` of an
+    /// exponent that is a real integer of 64 bits.
     /// Accuracy: correctly rounded (nearest, ties to even), each part as
     /// `Complex::power_by_integer` rounds it; the exact rational rounded once
     /// and kept where `x` is exact and the power within [`EXACT_BITS`].
@@ -851,10 +1043,11 @@ impl Number {
     /// # Errors
     ///
     /// Zero to a negative power or to zero; an exponent beyond the budget; a
-    /// result too small for the exponent range; the budget spent; a
-    /// negative power of a complex number whose parts spread beyond
-    /// [`QUOTIENT_SPREAD`], which MPC takes as the reciprocal of the
-    /// positive power (mpc-1.3.1 `src/pow_si.c`).
+    /// result too small for the exponent range; the budget spent; a power
+    /// but by -1, 0, 1 and 2 of a complex number whose parts spread beyond
+    /// [`ARGUMENT_SPREAD`], or, of a negative power, which MPC takes as the
+    /// reciprocal of the positive power (mpc-1.3.1 `src/pow_si.c`), beyond
+    /// [`QUOTIENT_SPREAD`].
     pub fn power_integer(&self, exponent: i64, budget: &mut Budget) -> Result<Self, Error> {
         budget.charge(1)?;
         let limit = budget.limits().power_exponent;
@@ -871,6 +1064,15 @@ impl Number {
             && let Some(exact) = exact_power(base, &Integer::from(exponent))
         {
             return Ok(self.exact_result(exact));
+        }
+        // MPC's power by an integer takes one, the argument, its reciprocal
+        // and its square at once -- by `mpc_set`, `mpc_ui_div` and `mpc_sqr`
+        // (mpc-1.3.1 `src/pow_ui.c`), the square quick at every spread
+        // (measurement 0233, its amendment of 2027-01-01), the reciprocal a
+        // quotient bounded as one below -- and every other by its loop, which
+        // the spread slows; its general power by the float two does too.
+        if !matches!(exponent, -1..=2) {
+            check_spread(&self.value)?;
         }
         if exponent < 0 {
             check_reciprocal(&self.value)?;
@@ -890,8 +1092,9 @@ impl Number {
     /// # Errors
     ///
     /// The zeroth root is undefined; a degree beyond the budget; the budget
-    /// spent; for a negative degree, the reciprocal of a complex number
-    /// whose parts spread beyond [`QUOTIENT_SPREAD`].
+    /// spent; a complex number whose parts spread beyond
+    /// [`ARGUMENT_SPREAD`], and for a negative degree its reciprocal's
+    /// beyond [`QUOTIENT_SPREAD`].
     pub fn root(&self, degree: i64, budget: &mut Budget) -> Result<Self, Error> {
         budget.charge(1)?;
         let limit = budget.limits().power_exponent;
@@ -912,6 +1115,7 @@ impl Number {
             let root = if degree < 0 { root.reciprocal() } else { root };
             return Ok(Self::of_rational(precision, root));
         }
+        check_spread(&self.value)?;
         let radicand = if degree < 0 {
             check_reciprocal(&self.value)?;
             self.value.reciprocal(precision)
@@ -930,9 +1134,10 @@ impl Number {
             )));
         }
         let reciprocal = Float::from(order).rounded(precision).reciprocal(precision);
-        Ok(Self::of_complex(
-            radicand.power_by_real(&reciprocal, precision),
-        ))
+        // The reciprocal of a degree is at most one in magnitude, far below
+        // the exponents of 2^18 and more the crate leaves unanswered; one
+        // left unanswered would be refused as any power is.
+        answered(radicand.power_by_real(&reciprocal, precision))
     }
 
     /// `\u{221a}x`.

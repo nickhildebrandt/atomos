@@ -62,9 +62,11 @@
 //! integer scaled, by squaring and multiplying exactly once the loop's bits
 //! hold it. Of `n` below zero and a base off the diagonals no part is dyadic --
 //! `|z|^2` has an odd factor above one that no part's numerator shares -- so
-//! Ziv's test ends. Powers by other exponents of that size within the range
-//! stay MPC's, misrounded as they are (decision 0131's amendment of
-//! 2026-12-29).
+//! Ziv's test ends. Powers of such a base by an exponent that is no integer
+//! with a part of `2^18` and more, which MPC misrounds by up to 85 million
+//! units of the last place (decision 0131's amendment of 2027-01-01), the
+//! crate leaves unanswered ([`misrounded_by_mpc`]) until a loop of its own
+//! takes them (roadmap M12.128).
 //!
 //! A base with a part zero stays MPC's, which takes a base on an axis its
 //! own ways: of thirteen such powers far beyond the range and below it --
@@ -99,6 +101,13 @@ const LEAST_EXPONENT: i64 = 61;
 /// found to misround, `2^24`, and six below the least other exponent,
 /// `2^18` (the module's doc comment).
 const LEAST_INTEGER_EXPONENT: i64 = 13;
+
+/// The binary exponent of a part of an exponent that is no integer, the
+/// part in `[2^(e - 1), 2^e)`, from which MPC's power by it is left
+/// unanswered ([`misrounded_by_mpc`]): `2^18`, the least such exponent MPC
+/// was found to misround (decision 0131's amendments of 2026-12-29 and
+/// 2027-01-01).
+const MISROUNDED_EXPONENT: i64 = 19;
 
 /// The bits of the loop's first round.
 const FIRST_BITS: u32 = 64;
@@ -191,6 +200,36 @@ pub(crate) fn power_of_the_module(
         precision,
         (LEAST_EXPONENT, LEAST_INTEGER_EXPONENT),
     )
+}
+
+/// Whether MPC may misround `z^w`, which the crate then leaves unanswered
+/// until a loop of its own takes it (roadmap M12.128): of a base with both
+/// parts finite and other than zero, which `mpc_pow` takes by its general
+/// way, `exp(w ln z)`, and an exponent with both parts finite that is no
+/// integer, with a part of at least `2^18` in magnitude. Of such powers, of
+/// bases within `2^-20` of the unit circle, MPC misrounded one of about 3,500
+/// at exponents of 20 bits and up to 32 of about 3,600 from 24 to 53 bits,
+/// by up to 85 million units of the last place, and none of 100,000 below
+/// `2^18` (decision 0131's amendment of 2027-01-01). A base on an axis MPC
+/// takes by MPFR's `pow` -- a positive real one by a real exponent, and `1`
+/// -- or by the same general way, which misrounded none of 114,617 powers
+/// of such bases by exponents of 19 to 63 bits: an imaginary base, a
+/// positive real one by a complex exponent and a negative real one by a
+/// real exponent (the same amendment); a power by an integer MPC's own or
+/// the module's ([`power_of_the_module`]), and one of a special value MPC's
+/// rule for it.
+pub(crate) fn misrounded_by_mpc(base: &Complex, real: &Float, imaginary: &Float) -> bool {
+    let off_the_axes = base.real().exponent().is_some() && base.imaginary().exponent().is_some();
+    let integer = imaginary.is_zero() && real.is_integer();
+    let large = |part: &Float| {
+        part.exponent()
+            .is_some_and(|exponent| exponent >= MISROUNDED_EXPONENT)
+    };
+    off_the_axes
+        && real.is_finite()
+        && imaginary.is_finite()
+        && !integer
+        && (large(real) || large(imaginary))
 }
 
 /// [`power_of_the_module`], answering from the binary exponent `least` of

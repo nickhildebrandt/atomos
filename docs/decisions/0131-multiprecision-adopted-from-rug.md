@@ -630,3 +630,59 @@ operands of more bits than the result near the unit circle.
   other reals of `2^18` and more, of bases near the unit circle in the
   default exponent range (`(1 - 111 * 2^-75) + 13 * 2^-44 i`
   by `974,171,427,430` at 34 bits); whether it is told is the owner's.
+
+## Amendment of 2027-01-01: MPC's misrounding of powers by an exponent that is no integer, measured
+
+The amendment of 2026-12-29 left MPC the powers by an exponent that is no
+integer, whose misrounding from `2^18` on it found by one or two units of
+the last place. Block mpcspread measured it (the coordinator's ruling of
+2027-01-01 17:56 on its review, decision 2): of 40,000 operands drawn on a
+build VM -- `z^w` and `z^a` by `Complex::power` and
+`Complex::power_by_real`, `a` of 19 to 63 bits plus a fraction of `2^-1` to
+`2^-8`, `b` zero or below `2^8`, bases `(1 + d) + ei` within `2^-20` of
+the unit circle, at 1 to 64 bits -- against `e^A (cos B + i sin B)` of
+MPFR's functions at 256 bits more, and mpmath for one:
+
+- one part of about 3,500 misrounded at exponents of 20 bits, up to 32 of
+  about 3,600 from 24 to 53 bits, none from 54 bits;
+- by up to 1.4 million units of the last place of a real exponent (of 40 to
+  47 bits) and 85 million of a complex one (`a` of 53 bits, at 53 bits); the
+  first found, `((1 - 33 * 2^-75) + 2^-40 i)^(888,850,377,115.59375)` at 39
+  bits, 8.44 units off as mpmath has it;
+- of 100,000 below `2^18`, none: the property
+  `a_power_by_an_exponent_that_is_no_integer_below_2_18_is_correctly_rounded`
+  holds them.
+
+So no bound holds these powers, and CONTRIBUTING §7 lets no function that
+has had one fall back to none. Roadmap M12.128 carries the crate's own loop
+for them, as `src/power.rs` takes the powers by an integer from `2^12` on.
+Two things make it more than the ruling's two work-days: a power that is
+exact or a midpoint, which Ziv's test never decides, must be found first --
+of a real exponent `p / 2^k`, where the base's principal `2^k`-th root is a
+Gaussian dyadic, `(3 + 4i)^((2^k + 1)/2) = (2 + i)^(2^k + 1)` among them --
+and of an exponent with an imaginary part no theorem known here says a part
+of `z^w` is never dyadic (Gelfond-Schneider makes `z^w` transcendental, not
+its parts), so the loop's end there needs a ruling of its own. Until it
+stands the crate itself leaves such a power of a base with both parts
+other than zero unanswered -- `Complex::power` and `Complex::power_by_real`
+return none where MPC would be asked it and the module does not take it
+(`power::misrounded_by_mpc`; the coordinator's ruling of 2027-01-01 20:12
+on the review of mpcspread's fixes, decision 3 (b)) -- so that "correctly
+rounded" holds for every power they return, and the Calculator refuses it
+as an exponent too large on that one answer. The refusal goes when M12.128
+lands. REQ-NUM-1 is not met for them until then.
+
+A base on an axis MPC takes by MPFR's `pow` -- a positive real one by a
+real exponent -- or by the same general way, `exp(w ln z)` (mpc-1.3.1
+`src/pow.c`, `mpc_pow`: MPFR's `pow` where the base and the exponent are
+real and the exponent an integer or the base not negative, the general
+loop for every other finite operand but zero and one). Of the general
+way's such powers by exponents of 19 to 63 bits that are no integer,
+drawn as above at 1 to 64 bits, MPC misrounded none of 114,617 on a build
+VM: 37,696 of an imaginary base `(1 + d) i` by a real exponent, 19,165 and
+20,005 of a positive real base `1 + d` by `a + ci` and by `c + ai` of `c`
+below 2, 33,378 of a negative real base by a real exponent, and 4,373 of
+an imaginary base by `c + ai` -- the property
+`a_power_of_a_base_on_an_axis_by_a_large_exponent_is_correctly_rounded`
+holds them. So the crate answers them, and leaves unanswered only the
+bases off the axes, where the misrounding was found.

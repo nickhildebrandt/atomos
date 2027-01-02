@@ -182,10 +182,11 @@ logarithm 1 s at 2^16 and 5 s at 2^17, `acos` and `acosh` 1 s at 2^15
   row ends after its first call beyond four seconds. Run 1 laid the shapes
   out by the binades of their spread operand, run 2 by `s`; both print
   each call.
-- `the_other_complex_functions_time_over_the_spread_of_their_argument`:
-  each other complex function the Calculator calls, of `2^e + i` and of `1
-  + 2^-e i` for `e` from 2^4 to 2^29, at 2,000 bits, the row ending as
-  above (run 2).
+- `the_other_complex_functions_time_over_the_spread_of_their_argument`
+  (replaced by `the_complex_functions_time_over_the_spread_of_their_argument`,
+  amendment of 2027-01-01): each other complex function the Calculator
+  calls, of `2^e + i` and of `1 + 2^-e i` for `e` from 2^4 to 2^29, at
+  2,000 bits, the row ending as above (run 2).
 
 ### Results: the quotient, the slowest call over the five precisions
 
@@ -251,3 +252,275 @@ only `1 + 2^-e i` reaches MPC; every other row here does.
    for them. Roadmap M12.108 carries one bound for them all, on the spread
    of an argument's parts, set at the smallest threshold measured here:
    the square root of `1 + 2^-e i`, 0.48 s at 2^14, so about 2^13.
+
+## Amendment of 2027-01-01: the spread of a complex argument bounded
+
+**Question:** Of every function of one complex argument the Calculator
+asks MPC 1.3.1, at what spread of the argument's parts does one call first
+take the moment, about a second of its own time, in any shape of the
+argument and at any precision from 2 to 2^16 bits -- and at what spread do
+all of them stay within it?
+**Answer:** **At 2^13 binades every call took at most 0.92 s**, the
+square of `1 - 2^-8192 i` by MPC's general power by the float two at two
+bits -- which set the bound, but which the Calculator asks now only of an
+exponent that is inexact and rounds to two, `z^2` as typed being a power
+by an integer (item 6) -- and the slowest of every other call, `acosh`,
+took 0.46 s. A factor of `√2` beyond, at 11,584
+binades, that square took 1.90 s, and the first call of any other function
+past a second came at 16,384 (`∛z` 1.01 s, `z^-2` 1.52 s). The
+Calculator refuses each of these functions of an argument spread beyond
+**2^13** (`budget::ARGUMENT_SPREAD`, `number::argument_spread`). A part
+alone spreads nothing, but MPC's inverse tangent of an imaginary number
+`2^s i` is as slow as parts `s` binades apart -- past a second from 46,336
+-- and is refused beyond 2^13 binades above one
+(`number::check_imaginary_spread`). The logarithm, the product, the
+modulus, the argument and the square as a power by the integer two took no
+call past 0.01 s at any spread to 2^29 and are not refused. One slow call
+is not a spread's: **a power that turns far** -- `e^z` as the power of `e`
+rounded, `2^z`, `10^z` by an exponent with a large imaginary part --
+takes longer the larger the turn of `w ln z`, its imaginary part, and the
+precision: `e^(1 + 2^8192 i)` 5.54 s at 2^16 bits. Of a positive real base
+one call first took a second where the turn's integer bits times the
+precision are twice `2^25` (runs 4 and 5); of a base on another axis by an
+exponent whose real part keeps the modulus near one, `(2i)^(2^s pi / (2 ln
+2) + 2^s i)` and its kin, from `0.67 2^25` (run 6). The Calculator refuses
+such a power beyond **2^23** (`budget::TURN_BITS`, `number::check_turn`),
+where every call took at most 0.49 s, wherever the modulus lies within the
+exponent range MPC's power widens to; beyond that range it answers at once.
+
+### Input and hardware
+
+- **Hardware:** Azure build VM `atomos-build12`, AMD EPYC 9V45, 64 vCPUs,
+  Debian 13. Run 2 began at a load of 0.64 per core; run 3 at 0.58 per
+  core, 1.00 at its end, 41 minutes later. Run 1, on `atomos-build16` at
+  0.48 per core, took the rows of the first test without the parts alone
+  and set the bound first (`z^-2` 1.36 to 1.49 s at 2^14, 0.42 s at 2^13);
+  runs 2 and 3 agree with it, and the tables are theirs. Run 4, on
+  `atomos-build21` at 2.89 per core at its start and 1.69 at its end,
+  took the powers of a real base in 5 minutes. Run 5, on `atomos-build5`
+  at 2.39 per core at its start and 1.92 at its end, took them again beside
+  five bases off the real axis (the review of mpcspread's fixes, finding
+  1). Run 6, on `atomos-build17` at 0.82 per core at its start and 1.28 at
+  its end, took the powers of bases on an axis by exponents that keep the
+  modulus (the review of the second fixes, finding 1).
+- **Libraries:** Debian 13's `libgmp10` 2:6.3.0+dfsg-3, `libmpfr6`
+  4.2.2-1 and `libmpc3` 1.3.1-1+b3, as the Calculator links them.
+- **Build:** the test profile, `cargo test -p atomos-calculator-model
+  --test budget -- --ignored --nocapture` with the names below; the time is
+  spent in the libraries.
+- **Time:** each call's own processor time, of the thread that calls it
+  (`CLOCK_THREAD_CPUTIME_ID`), the time the budget's deadline counts; the
+  rows ran on sixteen threads, each call timed on its own.
+
+### Method
+
+- **The calls:** the 25 calls of one complex argument the Calculator asks
+  of the multiprecision crate (`CALCULATOR_COMPLEX_CALLS`): `ln`, `e^z` (the
+  power of `e` rounded), the circular and hyperbolic functions and their
+  six inverses, the square root and the cube root (powers by the float one
+  half and one third rounded), `z^i`, `(1 + i)^z`, `z^2` by MPC's general
+  power, the square, cube and inverse square as powers by an integer, the
+  product `z * z`, the modulus and the argument.
+- **The shapes:** of a spread `s`, a part `2^s` or `2^-s` beside a part
+  one, real or imaginary, in each of the four quadrants -- sixteen shapes,
+  as `asin(-1 + 2^-s i)` is slow where `asin(1 + 2^-s i)` is not -- and a
+  part `2^s` alone, real or imaginary, either sign.
+- `the_complex_functions_time_over_the_spread_of_their_argument` (run 3):
+  each call in each of the twenty shapes at 2, 53, 200, 2,000, 8,192,
+  32,768 and 65,536 bits, at `s = 2^(k/2)` for `k` from 8 to 58, a row
+  ending after its first call beyond four seconds: 142,534 calls.
+- `the_complex_functions_time_at_the_spread_s_bound_over_every_precision`
+  (run 2): each call in the sixteen shapes of a spread, at the 58
+  precisions from 2 to 2^16 bits a factor of about `2^(1/4)` apart, at
+  4,096, 8,192 and 11,584 binades.
+- `the_power_of_a_real_base_times_over_its_exponent_s_imaginary_part`
+  (run 4): `e^z` (the power of `e` rounded), `2^z`, `10^z`, `(-2)^z` and
+  `(1/2)^z`, of the exponents `+-1 +- 2^s i` and `+-2^s i`, at the 58
+  precisions, at every `s = 2^(k/2)` from 16 to 2^20 that `check_angle`
+  admits, a row ending after its first call beyond four seconds: 17,567
+  calls. Run 5 took the same beside the powers of `e + 2^-64 i` and `e +
+  2^-8000 i` just off the positive real axis, `1 + 2i` of an argument
+  above one radian, `-2 + 2^-64 i` and `2i` (`OFF_THE_AXIS_POWERS`), each
+  call saying whether it was answered: 35,568 calls. The crate leaves a
+  power of a base off the axes by an exponent part of `2^18` and more
+  unanswered, where MPC misrounds (decision 0131's amendment of
+  2027-01-01), unless its own loop answers it beyond the range.
+- `the_power_of_an_axis_base_times_over_the_turn_of_an_exponent_that_keeps_its_modulus`
+  (run 6): the powers of `2i`, `-2`, `(1 + 2^-40) i` and `-1 - 2^-40` --
+  bases MPC takes by its general way -- by `a +- 2^s i` whose real part
+  `a = (R + b arg z) / ln |z|` puts `Re(w ln z)` at `R` = 0, the modulus
+  near one, and at `R = 2^32`, beyond MPFR's default exponent range but
+  within the one MPC's power widens to (`KEPT_MODULUS_POWERS`), at the 58
+  precisions, at every `s = 2^(k/2)` from 16 to 2^20 whose `a` the
+  precision holds: 8,678 calls.
+- **The turn counted:** the integer bits of `Im(w ln z) = a arg z + b ln
+  |z|`, times the precision -- of a real base's `+-1 +- 2^s i` those of `2^s
+  ln z`, of a kept modulus those of `2^s (arg^2 z + ln^2 |z|) / ln |z|`.
+- A call the Calculator refuses anyway is left out: an angle whose part is
+  beyond the precision (`check_angle`), a tangent's part beyond
+  `TANGENT_PART`, an inverse square whose quotient spread is beyond
+  `QUOTIENT_SPREAD`, and the inverse hyperbolic tangent of a real beyond
+  one, no real number.
+
+### Results: the slowest call, over every shape of a spread and precision
+
+| Call | First spread past 1 s | At 2^13 | At 11,584 |
+| --- | --- | --- | --- |
+| `sqrt` | 23,168: 1.74 s (`-1 - 2^-s i`, 200 bits) | 0.24 s | 0.46 s |
+| `∛z` | 16,384: 1.01 s (`1 - 2^-s i`, 32,768 bits) | 0.21 s | 0.45 s |
+| `z^i` | 23,168: 1.12 s (`2^-s + i`, 2^16 bits) | 0.21 s | 0.39 s |
+| `(1 + i)^z` | 23,168: 1.14 s (`-1 - 2^-s i`, 2,000 bits) | 0.08 s | 0.22 s |
+| `z^2`, general power | 11,584: 1.90 s (`1 - 2^-s i`, 2 bits) | **0.92 s** | 1.90 s |
+| `z^3` | 23,168: 1.98 s (`-1 + 2^-s i`, 200 bits) | 0.33 s | 0.47 s |
+| `z^-2` | 16,384: 1.52 s (`-1 + 2^-s i`, 32,768 bits) | 0.42 s | 0.78 s |
+| `e^z`, but a large imaginary part | 262,144: 1.16 s (`1 - 2^-s i`, 8,192 bits) | 0.07 s | 0.06 s |
+| `sin`, `cos`, `sinh`, `cosh` | 524,288 to 741,376: 1.06 to 1.28 s | 0.03 s | 0.03 s |
+| `tan`, `tanh` | 185,344: 1.11 to 1.13 s | 0.08 s | 0.08 s |
+| `asin`, `asinh` | 92,672: 1.69 to 1.72 s | 0.13 s | 0.13 s |
+| `acos` | 32,768: 1.68 s (`2^s + i`, 2 bits) | 0.36 s | 0.50 s |
+| `acosh` | 23,168: 1.00 s (`2^s + i`, 2 bits) | 0.46 s | 0.38 s |
+| `atan` | 23,168: 1.13 s (`2^s - i`, 2^16 bits) | 0.39 s | 0.56 s |
+| `atanh` | 32,768: 1.28 s (`1 + 2^s i`, 2^16 bits) | 0.38 s | 0.55 s |
+| `ln`, `z * z`, `abs`, `arg`, the square by the integer two | none to 2^29 | 0.01 s | 0.01 s |
+
+Each cell is the slowest call over the four quadrants of the shapes and
+every precision of both runs; the shape named is the slowest one's. At
+2^13 and 11,584 the cells hold run 2's 58 precisions as well as run 3's
+seven.
+
+### Results: a part alone
+
+Of the twenty rows of a part `2^s` alone that reach MPC, one is slowed by
+`s`: **`atan(2^s i)`**, at most 0.05 s to `s = 8,192`, past a second from
+46,336 (1.03 s at 2^15 bits), 3.7 s at 92,672 and 7.5 s at 131,072 at
+2,000 bits. Every other took at most 0.12 s to 2^13, and the circular and
+hyperbolic functions of a large angle alone are `check_angle`'s.
+
+### Results: `e^z` of a large imaginary part, the slowest call
+
+| Precision | `e^(2^s i)`, `s` = 4,096 | 8,192 | `e^(1 + 2^s i)`, `s` = 4,096 | 8,192 |
+| --- | --- | --- | --- | --- |
+| 8,192 bits | 0.10 s | -- | 0.18 s | -- |
+| 16,384 bits | -- | -- | 0.30 s | 0.75 s |
+| 32,768 bits | 0.57 s | 1.67 s | 0.91 s | 2.26 s |
+| 65,536 bits | 2.50 s | 5.25 s | 2.73 s | 5.54 s |
+
+The time grows with the part and the precision, not the spread: at 2^16
+bits a part beside one takes a second from about `2^1448` on, at 2^15 bits
+from `2^5792`, and at 8,192 bits, where `check_angle` admits a part below
+`2^8192`, 0.53 s at most. MPC's sine and cosine of `2^8192 + i` at 2^16
+bits took 12 to 19 ms, so the reduction `e^z` asks is not the sine's.
+
+### Results: the power of a real base by a large imaginary part, run 4
+
+With `s` the binades of the exponent's imaginary part and `p` the
+precision, one call's time follows the product `(s + 1) p` -- the count
+the bound was first set by; "the turn, runs 4 to 6" below counts the turn
+of `w ln z` instead, as `number::check_turn` now does:
+
+| Base | First past 1 s | Slowest within `2^25` | Slowest within `2^26` |
+| --- | --- | --- | --- |
+| `e`, rounded | 1.20 s: `s` = 2,048 at 46,333 bits, 2.8 times `2^25` | 0.31 s | 0.58 s |
+| 2 | 1.17 s: `s` = 2,048 at 46,333 bits, 2.8 times | 0.39 s | 0.75 s |
+| 10 | 1.01 s: `s` = 1,448 at 55,083 bits, 2.4 times | 0.41 s | 0.73 s |
+| 1/2 | 1.02 s: `s` = 1,024 at 2^16 bits, 2.0 times | 0.37 s | 0.72 s |
+| -2 | none: at most 0.12 s | 0.12 s | 0.12 s |
+
+A negative base's power by `+-2^s i` has the modulus `e^(-+pi 2^s)`,
+which overflows or underflows at once. Run 5 found the real bases alike:
+`e` first past a second at 1.02 s, `s` = 2,048 at 46,333 bits, 2.8 times
+`2^25`, and at most 0.30, 0.39, 0.39 and 0.37 s within `2^25` of `e`, 2, 10
+and 1/2. Of the bases off the axis:
+
+| Base | Answered | Slowest answered | Slowest left unanswered |
+| --- | --- | --- | --- |
+| `e + 2^-64 i` | 2,340 of 3,600 | 0.094 s: `s` = 16 at 2^16 bits | 0.003 s |
+| `e + 2^-8000 i` | 540 of 3,600 | 0.081 s: `s` = 16 at 2^16 bits | 0.005 s |
+| `1 + 2i` | 2,808 of 3,600 | 0.098 s: `s` = 16 at 55,083 bits | 0.000 s |
+| `-2 + 2^-64 i` | 2,808 of 3,600 | 0.077 s: `s` = 16 at 2^16 bits | 0.000 s |
+| `2i` | 3,600 of 3,600 | 0.099 s: `s` = 45 at 2^16 bits | -- |
+
+A base just off the positive axis keeps a real base's modulus and its
+turn; the crate now answers its power by a part of `2^16`, and by one
+beyond `2^18` only where the modulus lies beyond the range, at once.
+
+### Results: the turn, runs 4 to 6
+
+With the turn's integer bits times the precision as the count, one call's
+time follows it, but not alike for every base:
+
+| Powers | First past 1 s | Slowest within `2^23` | Within `2^24` | Within `2^25` |
+| --- | --- | --- | --- | --- |
+| `e^z`, run 4 / run 5 | 2.8 times `2^25` | 0.13 s | 0.17 s | 0.31 s |
+| `2^z` | 2.8 times | 0.18 s | 0.30 s | 0.52 s |
+| `10^z` | 2.4 times | 0.17 s | 0.23 s | 0.41 s |
+| `(1/2)^z` | 2.0 times | 0.17 s | 0.27 s | 0.49 s |
+| `(2i)^z`, modulus kept | 0.71 times | 0.40 s | 0.54 s | 1.04 s |
+| `(-2)^z`, modulus kept | 0.71 times | 0.40 s | 0.53 s | 1.04 s |
+| `((1 + 2^-40) i)^z`, modulus kept | 0.79 times | 0.47 s | 0.77 s | 1.14 s |
+| `(-1 - 2^-40)^z`, modulus kept | 0.67 times | 0.49 s | 0.76 s | 1.12 s |
+| the four, modulus `e^(2^32)` | 2.1 to 2.9 times | 0.22 s | 0.35 s | 0.51 s |
+| `(-2)^z` and `(2i)^z` by `+-2^s i`, runs 4 and 5 | none | 0.13 s | 0.13 s | 0.13 s |
+
+A modulus beyond MPFR's default range is no escape: MPC's power widens the
+range to its greatest, about `2^(+-2^62)` (mpc-1.3.1 `src/pow.c`), and of
+`R = 2^32` the calls took up to 7.5 s at larger turns. By `+-2^s i` alone
+the modulus `e^(-+2^s arg z)` lies beyond even that range, and MPC answers
+at once.
+
+### Results: the bounds' breaker
+
+The calls `without_the_bound_a_call_beyond_it_outlasts_the_moment` holds
+past the moment, run 3: `sqrt(1 - 2^-32768 i)` at 2,000 bits 2.4 s,
+`(-1 - 2^-32768 i)^-2` at 2,000 bits 3.3 s, `acos(2^46336 + i)` at two
+bits 2.8 s, `sin(1 - 2^-2097152 i)` at 200 bits 2.7 s, and
+`atan(2^92672 i)` at 2,000 bits 3.7 s; and archreview-r186's, at 2,000
+bits but the last: `sqrt(1 + 2^-1000000 i)` no answer in 200 s,
+`(1 + 2^-1000000 i)^-2` past 120 s, `asin(-1 + 2^-1000000 i)` 10.45 s,
+`e^(1 + 2^65535 i)` at 2^16 bits 75 s; and of run 6, a power that keeps
+its modulus, `(2i)^(a + 2^2048 i)` at 2^16 bits 4.1 s. The powers that
+keep their modulus have a property of their own beside the spread's,
+`every_power_that_keeps_its_modulus_the_turn_admits_answers_within_two_moments`,
+which draws `(2i)^z` and `(-2)^z` of `b = +-2^s`, `s` from a sixteenth
+of the turn's bound at the precision to about 54 times it, below the
+precision less 48 bits: a quarter beyond the bound run 6 measured 0.4 to
+0.5 s, within twice the moment, and from eight times it about 2 s and
+more at 2^16 bits, so that a loosened count of the turn is caught.
+
+### What follows
+
+6. **`ARGUMENT_SPREAD = 2^13`.** The square and cube roots, the powers of
+   a complex argument and by it, the exponential, a power by an integer but
+   -1, 0, 1 and 2, the circular and hyperbolic functions and their
+   inverses, of an argument whose parts lie beyond 2^13 binades apart, are
+   refused as an operand too large before MPC is asked; at the bound one
+   call took at most 0.92 s, within the moment. That call, MPC's general
+   power by the float two, set the bound; the Calculator asks it now only
+   of an exponent that is inexact and rounds to two, and of every call it
+   makes of a typed function or power the slowest at the bound, `acosh`,
+   took 0.46 s. Nothing a person needs is
+   lost: parts 2^13 binades apart are one 10^2,466 times the other. A power
+   by -1, 0, 1 or 2 as a superscript writes it is not refused: MPC takes
+   it at once (mpc-1.3.1 `src/pow_ui.c`), the reciprocal bounded as a
+   quotient; `z^2` with a real integer exponent is such a power too, and
+   MPC's general power by a real exponent is bounded. The bound is
+   measured on MPC 1.3.1 and again when the linked MPC changes, as
+   `QUOTIENT_SPREAD` is.
+7. **The logarithm needs no bound.** Its real part is now the crate's own
+   (roadmap M12.113), so the 1.0 s at 2^16 of the amendment of 2026-12-25
+   is gone: no call past 0.01 s to 2^29.
+8. **The inverse tangent of an imaginary number is bounded alike**: `2^s
+   i` refused for `s` beyond 2^13 (`number::check_imaginary_spread`).
+9. **`TURN_BITS = 2^23`.** A power `z^w` whose turn, the integer bits of
+   `Im(w ln z)`, times the precision pass 2^23, of a modulus `e^Re(w ln
+   z)` within the range MPC's power works in, `|Re(w ln z)|` below `2^62`,
+   is refused as an operand too large (`number::check_turn`): a binade
+   below the first second of the slowest bases, at most 0.49 s within it.
+   It was 2^25, set on the real bases alone (run 4), until the review of
+   the second fixes found the exponents that keep the modulus of a base on
+   another axis (run 6). At 2^16 bits a turn of at most 128 integer bits
+   is admitted, at 2^13 bits of 1,024; beyond the widened range the power
+   is an infinity or a zero at once and is not refused. `e^z` by MPC's own
+   exponential, the coordinator's ruling on archreview-r186 R186-6
+   (roadmap M12.127, block 05-evaluationdeadline), is measured again after
+   it.

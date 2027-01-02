@@ -132,7 +132,11 @@ PLUS_INFINITY = "+inf"
 MINUS_INFINITY = "-inf"
 PLUS_ZERO = "+0"
 MINUS_ZERO = "-0"
-SPECIALS = (NAN, PLUS_INFINITY, MINUS_INFINITY, PLUS_ZERO, MINUS_ZERO)
+UNANSWERED = "none"
+"""A part the crate leaves unanswered: a power MPC misrounds, of which
+Complex::power and Complex::power_by_real return none (src/power.rs,
+misrounded_by_mpc)."""
+SPECIALS = (NAN, PLUS_INFINITY, MINUS_INFINITY, PLUS_ZERO, MINUS_ZERO, UNANSWERED)
 
 PI_53 = Fraction(0x1921FB54442D18, 2**51)
 """pi at 53 bits, nearest: 0x1.921fb54442d18p+1, IEEE 754's double pi, which
@@ -269,6 +273,8 @@ def hexadecimal(value, precision):
     """The text Float::to_hexadecimal writes of a float of `precision` bits."""
     if value == NAN:
         return "@NaN@"
+    if value == UNANSWERED:
+        return UNANSWERED
     if value in (PLUS_INFINITY, MINUS_INFINITY):
         return value[0].replace("+", "") + "@Inf@"
     if value in (PLUS_ZERO, MINUS_ZERO):
@@ -1065,9 +1071,31 @@ for edge_precision, z, w in [
     EDGE_POWERS.append(("Complex::power", edge_precision, 64, [z, w],
                         range_power(z, w)))
 
+def left_unanswered(z, w):
+    """Whether the crate leaves z^w unanswered where |Re(w ln z)| lies below
+    2^59, which its own loop does not take: MPC misrounds such a power of a
+    base with both parts other than zero by an exponent that is no integer
+    with a part of 2^18 or more (decision 0131's amendment of 2027-01-01),
+    and Complex::power and Complex::power_by_real return none of it until
+    the crate takes it (src/power.rs, misrounded_by_mpc; roadmap M12.128)."""
+    x, y = z
+    real, imaginary = exponent_parts(w)
+    integer = imaginary == 0 and exact_value(real).denominator == 1
+    large = any(abs(exact_value(part)) >= 2**18 for part in (real, imaginary))
+    return x != 0 and y != 0 and not integer and large
+
+
+def unless_unanswered(z, w, parts):
+    """The parts of z^w, `parts()`, or none of either part where the crate
+    leaves it unanswered (left_unanswered)."""
+    return [UNANSWERED, UNANSWERED] if left_unanswered(z, w) else parts()
+
+
 # Powers by exponents of up to 63 bits whose |Re(w ln z)| lies below 2^59,
 # of an integer from 2^12 on the crate's own loop's, where MPC misrounds
-# (decision 0131's amendment of 2026-12-29), else MPC's: a finite modulus of
+# (decision 0131's amendment of 2026-12-29), else MPC's but where it
+# misrounds an exponent that is no integer, of 2^18 and more, which the
+# crate leaves unanswered (its amendment of 2027-01-01): a finite modulus of
 # a base near the unit circle -- (1 + 2^-40 i)^(2^62), whose angle turns
 # 2^22 radians -- and moduli beyond the default exponent range or below it,
 # an infinity or a zero of each factor's sign.
@@ -1082,7 +1110,8 @@ for name, large_precision, operand_precision, z, w in [
     ("Complex::power", 53, 41, (1, Dyadic(1, -40)), (Dyadic(1, -10), Dyadic(1, 62))),
 ]:
     LARGE_POWERS.append((name, large_precision, operand_precision, [z, w],
-                         within_range_power(z, w, large_precision)))
+                         unless_unanswered(z, w, lambda z=z, w=w, p=large_precision:
+                                           within_range_power(z, w, p))))
 for name, large_precision, operand_precision, z, w in [
     ("Complex::power_by_integer", 53, 32, (1 + Fraction(1, 2**31), Dyadic(1, -31)), 2**61 + 1),
     ("Complex::power_by_integer", 53, 32, (1 + Fraction(1, 2**31), Dyadic(1, -31)), -(2**61 + 1)),
@@ -1092,7 +1121,7 @@ for name, large_precision, operand_precision, z, w in [
     ("Complex::power", 24, 2, (3, -2), (Dyadic(1, 40), Dyadic(1, 40))),
 ]:
     LARGE_POWERS.append((name, large_precision, operand_precision, [z, w],
-                         range_power(z, w, OUTSIDE)))
+                         unless_unanswered(z, w, lambda z=z, w=w: range_power(z, w, OUTSIDE))))
 
 SPECIAL_ROWS = [
     # IEEE 754-2019 5.4.2: a conversion to another format keeps a zero's sign,
@@ -2385,6 +2414,8 @@ def grammar():
     for function in FUNCTIONS:
         operands = ", ".join(function.kinds) or "none"
         result = "a float" if function.parts == 1 else "a complex number"
+        if function.name in ("Complex::power", "Complex::power_by_real"):
+            result += " or none"
         lines.append(f"#   {function.name}: {operands}; {result}")
     return lines
 
@@ -2426,7 +2457,9 @@ def main():
         "# its real and imaginary part; an integer in decimal; a fraction as",
         "# <numerator>/<denominator> in decimal. The result is one column, or two",
         "# for a complex number: exactly the text Float::to_hexadecimal writes at",
-        "# <precision>, its digits' trailing zeros and its zero's sign included.",
+        "# <precision>, its digits' trailing zeros and its zero's sign included;",
+        "# none in each column where the crate leaves a power MPC misrounds",
+        "# unanswered (src/power.rs, misrounded_by_mpc).",
         "# The operands and the result of each function:",
         *grammar(),
         "#",

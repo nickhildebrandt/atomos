@@ -1498,74 +1498,112 @@ fn real_complex(value: &Float) -> Complex {
     Complex::from_real(value.clone())
 }
 
+/// REQ-NUM-1: whether the crate may leave `z^w` unanswered, where MPC
+/// misrounds (decision 0131's amendment of 2027-01-01): a base with both
+/// parts finite and other than zero, and an exponent with both parts finite
+/// that is no integer, with a part of at least `2^18` in magnitude.
+fn may_be_unanswered(z: &Complex, real: &Float, imaginary: &Float) -> bool {
+    let regular = |part: &Float| part.is_finite() && !part.is_zero();
+    let large = |part: &Float| part.exponent().is_some_and(|exponent| exponent > 18);
+    regular(z.real())
+        && regular(z.imaginary())
+        && real.is_finite()
+        && imaginary.is_finite()
+        && !(imaginary.is_zero() && real.is_integer())
+        && (large(real) || large(imaginary))
+}
+
+/// A power by an integer, which the crate always answers.
+fn answered(value: Option<Complex>, what: &str, case: &Case) -> Complex {
+    value.unwrap_or_else(|| panic!("{case}: {what} unanswered"))
+}
+
 /// REQ-NUM-1: `z^w`, the principal value. Of a finite `z` other than zero
 /// -- `0^w` is the one point MPC's power treats by its own rule, as Annex G
 /// leaves `cpow`'s special values open -- and a finite `w`: `z^1` is `z`
 /// rounded, `z^2` is `z z`, each part correctly rounded of the same
-/// number, and `z^(c + 0i)` is `z^c` of the real power.
+/// number, and `z^(c + 0i)` is `z^c` of the real power, or both
+/// unanswered. A power is left unanswered only where MPC misrounds.
 fn check_complex_power(z: &Complex, w: &Complex, c: &Float, case: &Case) {
     let p = case.precision;
-    let value = z.power(w, p);
+    let Some(value) = z.power(w, p) else {
+        assert!(
+            may_be_unanswered(z, w.real(), w.imaginary()),
+            "{case}: {z:?}^{w:?} unanswered"
+        );
+        return;
+    };
     check_complex(&value, p, case);
     if !all_finite(&[z, w]) || !is_nonzero(z) || !c.is_finite() {
         return;
     }
     let rounded = Complex::with_rounded_parts(p, z.real(), z.imaginary());
     check_same_value(
-        &z.power(&real_complex(&Float::from(1u32)), p),
+        &answered(z.power(&real_complex(&Float::from(1u32)), p), "z^1", case),
         &rounded,
         "z^1 = z",
         case,
     );
     check_same_value(
-        &z.power(&real_complex(&Float::from(2u32)), p),
+        &answered(z.power(&real_complex(&Float::from(2u32)), p), "z^2", case),
         &z.product(z, p),
         "z^2 = z z",
         case,
     );
-    check_same_value(
-        &z.power(&real_complex(c), p),
-        &z.power_by_real(c, p),
-        "z^(c + 0i) = z^c",
-        case,
-    );
+    match (z.power(&real_complex(c), p), z.power_by_real(c, p)) {
+        (Some(complex), Some(real)) => check_same_value(&complex, &real, "z^(c + 0i) = z^c", case),
+        (None, None) => {}
+        (complex, real) => panic!("{case}: z^(c + 0i) {complex:?} against z^c {real:?}"),
+    }
 }
 
 /// REQ-NUM-1: `z^x` of a real `x`. Of a finite `z` other than zero and a
 /// finite `x`: `(conj z)^x = conj(z^x)`, the side of the negative real
 /// axis being the sign of the zero imaginary part; `z^1` is `z` rounded,
 /// `z^2` is `z z`, and `z^n` of an integer `n` up to 128 the integer
-/// power -- each part correctly rounded of the same number.
+/// power -- each part correctly rounded of the same number. A power is left
+/// unanswered only where MPC misrounds, and then of `conj z` too.
 fn check_complex_power_by_real(z: &Complex, x: &Float, integer: i64, case: &Case) {
     let p = case.precision;
-    let value = z.power_by_real(x, p);
+    let zero = Float::new(1);
+    let own = z.precision();
+    let Some(value) = z.power_by_real(x, p) else {
+        assert!(
+            may_be_unanswered(z, x, &zero),
+            "{case}: {z:?}^{x:?} unanswered"
+        );
+        assert!(
+            z.conjugate(own).power_by_real(x, p).is_none(),
+            "{case}: (conj z)^x answered where z^x is not"
+        );
+        return;
+    };
     check_complex(&value, p, case);
     if !all_finite(&[z]) || !is_nonzero(z) || !x.is_finite() {
         return;
     }
-    let own = z.precision();
     check_same_value(
-        &z.conjugate(own).power_by_real(x, p),
+        &answered(z.conjugate(own).power_by_real(x, p), "(conj z)^x", case),
         &value.conjugate(p),
         "(conj z)^x = conj z^x",
         case,
     );
     let rounded = Complex::with_rounded_parts(p, z.real(), z.imaginary());
     check_same_value(
-        &z.power_by_real(&Float::from(1u32), p),
+        &answered(z.power_by_real(&Float::from(1u32), p), "z^1", case),
         &rounded,
         "z^1 = z",
         case,
     );
     check_same_value(
-        &z.power_by_real(&Float::from(2u32), p),
+        &answered(z.power_by_real(&Float::from(2u32), p), "z^2", case),
         &z.product(z, p),
         "z^2 = z z",
         case,
     );
     let n = integer % 129;
     check_same_value(
-        &z.power_by_real(&Float::from(n), p),
+        &answered(z.power_by_real(&Float::from(n), p), "z^n", case),
         &z.power_by_integer(n, p),
         "z^n of a real n and of an integer",
         case,

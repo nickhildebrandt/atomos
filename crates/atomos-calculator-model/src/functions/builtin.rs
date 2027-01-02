@@ -241,7 +241,7 @@ pub(crate) fn evaluate(
         "sinh" => x.hyperbolic_sine()?,
         "cosh" => x.hyperbolic_cosine()?,
         "tanh" => x.hyperbolic_tangent()?,
-        "sinh\u{207b}\u{b9}" | "asinh" => x.inverse_hyperbolic_sine(),
+        "sinh\u{207b}\u{b9}" | "asinh" => x.inverse_hyperbolic_sine()?,
         "cosh\u{207b}\u{b9}" | "acosh" => x.inverse_hyperbolic_cosine()?,
         "tanh\u{207b}\u{b9}" | "atanh" => x.inverse_hyperbolic_tangent()?,
         "conj" => x.conjugate(),

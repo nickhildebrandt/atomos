@@ -22,7 +22,9 @@
 # its real and imaginary part; an integer in decimal; a fraction as
 # <numerator>/<denominator> in decimal. The result is one column, or two
 # for a complex number: exactly the text Float::to_hexadecimal writes at
-# <precision>, its digits' trailing zeros and its zero's sign included.
+# <precision>, its digits' trailing zeros and its zero's sign included;
+# none in each column where the crate leaves a power MPC misrounds
+# unanswered (src/power.rs, misrounded_by_mpc).
 # The operands and the result of each function:
 #   Float::with_rational: fraction; a float
 #   Float::with_integer: fraction; a float
@@ -76,12 +78,12 @@
 #   Complex::difference: complex, complex; a complex number
 #   Complex::product: complex, complex; a complex number
 #   Complex::quotient: complex, complex; a complex number
-#   Complex::power: complex, complex; a complex number
+#   Complex::power: complex, complex; a complex number or none
 #   Complex::product_by_integer: complex, integer; a complex number
 #   Complex::product_by_real: complex, float; a complex number
 #   Complex::quotient_by_natural: complex, integer; a complex number
 #   Complex::power_by_integer: complex, integer; a complex number
-#   Complex::power_by_real: complex, float; a complex number
+#   Complex::power_by_real: complex, float; a complex number or none
 #
 # 2355 rows: 343 special values and edges by hand,
 # 1832 random ones at 1, 2, 24, 53, 64, 113, 200, 2000 bits from seed
@@ -435,14 +437,14 @@ Complex::power_by_integer	24	51	1.0000000000004@0	4@-8	9223372036854775807	b.840
 Complex::power_by_integer	64	41	1@0	-1@-10	-9223372036854775808	-e.6d92b3a7d1691730@-1	6.ea7b5ca81b734648@-1
 Complex::power_by_real	53	41	1@0	1@-10	-4@15	3.8bd2180a71a6a@-1	-f.9a1f54863f8c0@-1
 Complex::power_by_real	24	46	1.000000000008@0	8@-7	3@15	3.352c10@36009	-5.82f3f8@36009
-Complex::power	53	41	1@0	1@-10	4@15	1@-5	3.8bd2faff1407c@-1	f.9a233b0e917e8@-1
-Complex::power	53	41	1@0	1@-10	4@-3	4@15	5.594bed9213d6c@-1512776	a.b297db399b210@-1512781
+Complex::power	53	41	1@0	1@-10	4@15	1@-5	none	none
+Complex::power	53	41	1@0	1@-10	4@-3	4@15	none	none
 Complex::power_by_integer	53	32	1.00000002@0	2@-8	2305843009213693953	@Inf@	-@Inf@
 Complex::power_by_integer	53	32	1.00000002@0	2@-8	-2305843009213693953	0	0
 Complex::power_by_integer	2	2	2@0	1@0	1099511627776	@Inf@	-@Inf@
 Complex::power_by_integer	53	2	8@-1	4@-1	1099511627776	0	-0
-Complex::power_by_real	53	49	c@-1	8@-1	2.000000000002@11	0	0
-Complex::power	24	2	3@0	-2@0	1@10	1@10	@Inf@	-@Inf@
+Complex::power_by_real	53	49	c@-1	8@-1	2.000000000002@11	none	none
+Complex::power	24	2	3@0	-2@0	1@10	1@10	none	none
 Float::with_rational	1	-	7162623893/732325066517	2@-2
 Float::with_rational	1	-	6684373259/115054990745	1@-1
 Float::with_rational	1	-	-505189489/609772235113	-4@-3
