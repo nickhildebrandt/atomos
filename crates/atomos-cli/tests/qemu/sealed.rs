@@ -799,11 +799,18 @@ fn booted_sealing(
         .plain();
     it_handed_over(&said);
     acceptance::booted::failed_as_told(&said, failing);
-    let patience = match serving {
-        Serving::Key => Timeout::Boot.duration(),
-        Serving::None => std::time::Duration::ZERO,
+    // A boot to serve none never starts sshd: nothing is scanned, and its
+    // console never says sshd started.
+    let keys = match serving {
+        Serving::Key => host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration()),
+        Serving::None => {
+            assert!(
+                !said.contains(crate::acceptance::kept::SSHD_STARTED),
+                "{name} started sshd"
+            );
+            Vec::new()
+        }
     };
-    let keys = host_keys_at(&machine, port, "ed25519", patience);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
