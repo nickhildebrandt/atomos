@@ -323,6 +323,68 @@ pub fn carried<D: PartialEq, P>(
     }
 }
 
+/// The partitions carrying the GUID the firmware names, each as `P`, where
+/// a look found two slots the root hash verifies on disks carrying it
+/// ([`Seen::Twice`]), told apart by [`two_slots`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TwoSlots<P> {
+    /// The carriers on the disks holding those slots: two copies of one
+    /// image, or one disk with the image in both its slots.
+    pub slots: Vec<P>,
+    /// Every other carrier, on a disk holding neither slot -- a stick made
+    /// to pass for the disk, the GUID being no secret: no cause of the two
+    /// slots, and never read.
+    pub others: Vec<P>,
+}
+
+/// Of `carriers` -- each partition carrying the GUID the firmware names,
+/// with its disk -- those on `slots`, the disks of the slots the root hash
+/// verifies, apart from the others, each in the order given: a carrier
+/// whose disk holds neither slot is never named as one of the slots'.
+#[must_use]
+pub fn two_slots<D: PartialEq, P>(
+    slots: &[D],
+    carriers: impl IntoIterator<Item = (D, P)>,
+) -> TwoSlots<P> {
+    let (on_the_slots, others): (Vec<_>, Vec<_>) = carriers
+        .into_iter()
+        .partition(|(disk, _)| slots.contains(disk));
+    TwoSlots {
+        slots: on_the_slots
+            .into_iter()
+            .map(|(_, carrier)| carrier)
+            .collect(),
+        others: others.into_iter().map(|(_, carrier)| carrier).collect(),
+    }
+}
+
+/// What one look of the search for the system's slot saw of `carriers` --
+/// each partition carrying the GUID the firmware names, with its disk, in
+/// the order the look read them. Where the look found two slots the root
+/// hash verifies on disks carrying the GUID (`twice`; `slots`, their
+/// disks), every disk it read showed itself and which the machine started
+/// from is not known: the carriers on the slots' disks apart from any other
+/// ([`Seen::Twice`], told apart by [`two_slots`]). Else every carrier it
+/// read, a disk still to show itself perhaps carrying the GUID too
+/// ([`Seen::Looking`]).
+#[must_use]
+pub fn looked<D: PartialEq + Clone, P: Clone>(
+    twice: bool,
+    slots: &[D],
+    carriers: &[(D, P)],
+) -> Seen<P> {
+    if twice {
+        Seen::Twice(two_slots(slots, carriers.iter().cloned()))
+    } else {
+        Seen::Looking(
+            carriers
+                .iter()
+                .map(|(_, carrier)| carrier.clone())
+                .collect(),
+        )
+    }
+}
+
 /// What the search for the system's slot saw, by the time a start stopped,
 /// of the partitions carrying the GUID the firmware names, each as `P`:
 /// what the trial of a start that failed reads the ESP's names by
@@ -339,6 +401,11 @@ pub enum Seen<P> {
     /// The patience was spent and no slot verified: the carriers every disk
     /// that showed itself by then carries.
     Spent(Vec<P>),
+    /// Two slots the root hash verifies were found on disks carrying the
+    /// GUID -- two copies of one image, or one image in both its slots --
+    /// and neither was taken for the machine's: the carriers that look
+    /// showed, those on the slots' disks apart from the others.
+    Twice(TwoSlots<P>),
     /// A slot was verified: the carriers as [`carried`] tells them apart.
     Verified(Carried<P>),
 }
@@ -360,6 +427,11 @@ pub enum Unread<'seen, P> {
     /// The disk of the verified slot carries no partition with the GUID:
     /// the carriers on other disks, none read.
     NotOnTheStartedDisk(&'seen [P]),
+    /// Two slots the root hash verifies lie on disks carrying the GUID, and
+    /// neither was taken for the machine's: the search stopped there, before
+    /// its patience was spent, so none is read -- the carriers it saw, those
+    /// on the slots' disks apart from the others.
+    Twice(&'seen TwoSlots<P>),
 }
 
 impl<P> Seen<P> {
@@ -367,8 +439,9 @@ impl<P> Seen<P> {
     /// on the disk of the slot verified at this start, or -- none verified
     /// once the patience was spent, every disk there by then -- the one
     /// carrier where a single disk carries the GUID. Never one seen before
-    /// the patience was spent, where a disk still to show itself could
-    /// carry the GUID too, nor one of two: a GUID found on a disk is no
+    /// the patience was spent -- where a disk still to show itself could
+    /// carry the GUID too, or where the search stopped at two slots the
+    /// root hash verifies -- nor one of two: a GUID found on a disk is no
     /// answer to which disk the machine started from (decision 0067,
     /// amended 2026-12-31).
     ///
@@ -379,6 +452,7 @@ impl<P> Seen<P> {
         match self {
             Self::Unlooked => Err(Unread::Unlooked),
             Self::Looking(carriers) => Err(Unread::Looking(carriers)),
+            Self::Twice(held) => Err(Unread::Twice(held)),
             Self::Spent(carriers) => match carriers.as_slice() {
                 [] => Err(Unread::NoneShown),
                 [alone] => Ok(alone),
@@ -745,10 +819,10 @@ mod tests {
     use atomos_uefi_variables::{Attributes, Value};
 
     use super::{
-        Carried, Seen, Started, Unread, a_try_left, alias_of_atomos_s, carried, forgotten,
-        fresh_machine_id, guid, holds_storage, is_version, machine_id, names_a_pool,
-        partition_guid, partition_number, staged, staged_entry, staged_in_entries, staged_version,
-        stray,
+        Carried, Seen, Started, TwoSlots, Unread, a_try_left, alias_of_atomos_s, carried,
+        forgotten, fresh_machine_id, guid, holds_storage, is_version, looked, machine_id,
+        names_a_pool, partition_guid, partition_number, staged, staged_entry, staged_in_entries,
+        staged_version, stray, two_slots,
     };
 
     /// Verifies: an entry's write cut short is known in `loader/entries/`
@@ -1526,6 +1600,98 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BOOT-268. Technique: equivalence partitioning of where
+    /// the two slots lie -- both on one disk, one on each of two -- with a
+    /// carrier on a disk holding neither, in either order. Oracle: the
+    /// rule a carrier is named as one of the slots' only where its disk
+    /// holds one (bootedesp's interdiff review 2, finding 2).
+    #[test]
+    fn a_carrier_on_a_disk_holding_neither_slot_is_named_apart_from_the_slots() {
+        // Both slots on sda, the stick sdb on the next port: the stick is
+        // no disk of the slots, whichever the kernel lists first.
+        let stick = vec![("sdb", "/dev/sdb1"), ("sda", "/dev/sda1")];
+        let held = two_slots(&["sda", "sda"], stick.clone());
+        assert_eq!(
+            held,
+            TwoSlots {
+                slots: vec!["/dev/sda1"],
+                others: vec!["/dev/sdb1"],
+            }
+        );
+        let reversed: Vec<_> = stick.into_iter().rev().collect();
+        assert_eq!(two_slots(&["sda"], reversed), held);
+        // A slot on each of two disks, the stick beside: the two disks'
+        // carriers, in the order given, and the stick apart.
+        assert_eq!(
+            two_slots(
+                &["sda", "nvme0n1"],
+                [
+                    ("nvme0n1", "/dev/nvme0n1p1"),
+                    ("sdb", "/dev/sdb1"),
+                    ("sda", "/dev/sda1"),
+                ],
+            ),
+            TwoSlots {
+                slots: vec!["/dev/nvme0n1p1", "/dev/sda1"],
+                others: vec!["/dev/sdb1"],
+            }
+        );
+        // No carrier beside the slots': none apart.
+        assert_eq!(
+            two_slots(&["sda"], [("sda", "/dev/sda1")]),
+            TwoSlots {
+                slots: vec!["/dev/sda1"],
+                others: Vec::new(),
+            }
+        );
+    }
+
+    /// Verifies: REQ-BOOT-268. Technique: equivalence partitioning of a
+    /// look's verdict -- two slots the root hash verifies on disks carrying
+    /// the GUID, or any other -- with a stick carrying the GUID listed
+    /// before the slots' disk and after it. Oracle: bootedesp's interdiff
+    /// review 2, finding 3, and review 3, finding 1: a look that found two
+    /// slots left no disk to show itself, so the trial of the start it
+    /// stops is told so (`Unread::Twice`), never sent after a disk "still
+    /// to show itself"; a look taken as `Looking` whatever it found fails
+    /// it.
+    #[test]
+    fn a_look_that_found_two_slots_is_seen_as_twice_and_any_other_as_looking() {
+        for carriers in [
+            vec![("sdb", "/dev/sdb1"), ("sda", "/dev/sda1")],
+            vec![("sda", "/dev/sda1"), ("sdb", "/dev/sdb1")],
+        ] {
+            let twice = looked(true, &["sda", "sda"], &carriers);
+            let held = TwoSlots {
+                slots: vec!["/dev/sda1"],
+                others: vec!["/dev/sdb1"],
+            };
+            assert_eq!(twice, Seen::Twice(held.clone()));
+            assert_eq!(twice.for_the_trial(), Err(Unread::Twice(&held)));
+            let every: Vec<&str> = carriers.iter().map(|(_, carrier)| *carrier).collect();
+            let looking = looked(false, &["sda"], &carriers);
+            assert_eq!(looking, Seen::Looking(every.clone()));
+            assert_eq!(looking.for_the_trial(), Err(Unread::Looking(&every[..])));
+        }
+        // A slot on each of two disks, a stick beside: both disks' carriers
+        // the slots', the stick apart.
+        assert_eq!(
+            looked(
+                true,
+                &["sda", "nvme0n1"],
+                &[
+                    ("nvme0n1", "/dev/nvme0n1p1"),
+                    ("sdb", "/dev/sdb1"),
+                    ("sda", "/dev/sda1"),
+                ],
+            ),
+            Seen::Twice(TwoSlots {
+                slots: vec!["/dev/nvme0n1p1", "/dev/sda1"],
+                others: vec!["/dev/sdb1"],
+            })
+        );
+    }
+
     /// Verifies: REQ-BOOT-268. Technique: equivalence partitioning of what
     /// the search for the slot saw when a start stopped -- no look, a look
     /// before the patience was spent, the patience spent, a slot verified --
@@ -1554,6 +1720,25 @@ mod tests {
         assert_eq!(
             Seen::Spent(vec!["/dev/sda1"]).for_the_trial(),
             Ok(&"/dev/sda1")
+        );
+        // The search stopped at two slots the root hash verifies, before
+        // its patience was spent: none read, whether two disks carry the
+        // GUID or one holds both slots.
+        let two_disks = TwoSlots {
+            slots: vec!["/dev/sdb1", "/dev/sda1"],
+            others: Vec::new(),
+        };
+        assert_eq!(
+            Seen::Twice(two_disks.clone()).for_the_trial(),
+            Err(Unread::Twice(&two_disks))
+        );
+        let one_disk = TwoSlots {
+            slots: vec!["/dev/sda1"],
+            others: vec!["/dev/sdb1"],
+        };
+        assert_eq!(
+            Seen::Twice(one_disk.clone()).for_the_trial(),
+            Err(Unread::Twice(&one_disk))
         );
         let several = Seen::Spent(vec!["/dev/sdb1", "/dev/sda1"]);
         assert_eq!(

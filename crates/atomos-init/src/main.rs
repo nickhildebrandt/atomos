@@ -51,6 +51,7 @@ mod entered;
 mod held;
 mod machine_id;
 mod sys;
+mod trial;
 
 use std::fmt::Display;
 use std::io::Write as _;

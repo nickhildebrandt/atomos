@@ -284,14 +284,17 @@ never believed in part, and the superblock on the disk is never read.
    medium it was installed from, the same build, left in, is never taken
    for it (`while: finding the system's slot`, after fifteen seconds), and
    the update a running machine writes goes beside the slot on that disk
-   (decision 0067). Two disks whose ESPs both carry the GUID the firmware
-   names -- two copies of one image, a medium and the disk it was written
-   to -- start neither (`while: finding the system's slot`), as an update
-   would write the other. Where the firmware names none, the first slot
-   that matches on any disk, in the order the kernel lists them, and that
-   said: each holds what the root hash verifies, so a machine whose disks
-   mirror each other starts -- with no ESP of its own mounted, and so not
-   updated.
+   (decision 0067). Two slots the root hash verifies on disks carrying the
+   GUID the firmware names -- two copies of one image, a medium and the
+   disk it was written to, or one image in both slots of a disk -- start
+   neither (`while: finding the system's slot`), as an update would write
+   the other; the stop names the partitions carrying the GUID on the
+   slots' disks, and any other carrier apart, as never read -- a stick
+   beside is no cause of the two slots. Where the firmware names none, the
+   first slot that matches on any disk, in the order the kernel lists them,
+   and that said: each holds what the root hash verifies, so a machine
+   whose disks mirror each other starts -- with no ESP of its own mounted,
+   and so not updated.
 3. **The device**, made through the device-mapper's control device --
    created read-only with its identifier, `ATOMOS-VERITY-` and the root
    hash, its table loaded, made live: format 1, SHA-256, 4 KiB
@@ -548,12 +551,13 @@ every disk's ESP (V4).
    verified at this start, or, where the search for the slot waited out its
    fifteen seconds and found none, the one partition carrying the GUID
    where a single disk carries it then -- every disk had the time to show
-   itself. A start that stops before that -- before any look, or while the
-   search still waited -- reads none, nor one of two carriers: a GUID found
-   on a disk is no answer to which disk the machine started from, and a
-   stick seen first could be read where the machine's own disk is still to
-   come. It is taken to have a try left, as an ESP that does not read is,
-   and says why, on the console at once, naming each carrier it did not
+   itself. A start that stops before that -- before any look, while the
+   search still waited, or at two slots the root hash verifies on disks
+   carrying the GUID (above) -- reads none, nor one of two carriers. A GUID
+   found on a disk is no answer to which disk the machine started from, and
+   a stick seen first could be read where the machine's own disk is still
+   to come. It is taken to have a try left, as an ESP that does not read
+   is, and says why, on the console at once, naming each carrier it did not
    read:
 
    ```

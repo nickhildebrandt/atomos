@@ -473,8 +473,9 @@ pub enum Holding<T> {
     Elsewhere,
     /// More than one on the disks the firmware names -- two copies of one
     /// image, whose ESPs carry one GUID, a medium and the disk it was
-    /// written to: which this machine started from is not known, and
-    /// neither is chosen, as an update would write the other.
+    /// written to, or one image in both slots of a disk: which this machine
+    /// started from is not known, and neither is chosen, as an update would
+    /// write the other.
     Twice,
     /// Where the firmware names no disk, the first of several, by the order
     /// the kernel lists them: each holds the system the root hash verifies,
