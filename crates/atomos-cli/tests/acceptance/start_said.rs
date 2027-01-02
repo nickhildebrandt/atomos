@@ -608,7 +608,7 @@ pub(crate) fn breaker() -> Credential {
 )]
 pub(crate) fn said_its_list_and_its_breaker(start: StartOf, journal: &[u8]) {
     let entries = whole_entries(journal);
-    let window = window(start, &entries).unwrap_or_else(|why| panic!("{why}"));
+    let window = start_window(start, &entries).unwrap_or_else(|why| panic!("{why}"));
     let lines: Vec<String> = warned(&window).map(line).collect();
     println!(
         "{READ} {start:?}: at warning and above\n{}",
@@ -633,7 +633,7 @@ fn broken_alone(departures: &[String]) -> bool {
 /// priority: a router's and a server's to the test daemon's first line, a
 /// desktop's to the last entry read. Or, where the daemon's first line is
 /// not there, why.
-fn window(start: StartOf, entries: &[Fields]) -> Result<Vec<&Fields>, String> {
+fn start_window(start: StartOf, entries: &[Fields]) -> Result<Vec<&Fields>, String> {
     let boot = entries
         .iter()
         .rev()
@@ -976,7 +976,7 @@ fn a_start_is_its_last_boot_up_to_the_daemon_s_first_line_at_warning_and_above()
         logged("new", 6, "atomos-testd", "TESTD early-tasks journal=1"),
         logged("new", 3, "atomos-feeds", "a claim's own line"),
     ];
-    let router = window(StartOf::Router, &entries).unwrap_or_else(|why| panic!("{why}"));
+    let router = start_window(StartOf::Router, &entries).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(router, [&entries[1], &entries[2]]);
     assert_eq!(warned(&router).collect::<Vec<_>>(), [&entries[1]]);
     assert_eq!(
@@ -984,7 +984,7 @@ fn a_start_is_its_last_boot_up_to_the_daemon_s_first_line_at_warning_and_above()
         Vec::<String>::new()
     );
     // A desktop's runs on to the last entry read.
-    let desktop = window(StartOf::Desktop, &entries).unwrap_or_else(|why| panic!("{why}"));
+    let desktop = start_window(StartOf::Desktop, &entries).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(
         warned(&desktop).collect::<Vec<_>>(),
         [&entries[1], &entries[4]]
@@ -1377,7 +1377,7 @@ const LISTED_FOR_A_STALL: &[ListedLine] = &[
 fn a_start_whose_end_is_not_in_the_journal_is_not_judged() {
     let entries = vec![logged("b", 4, "kernel", "spl: taints kernel.")];
     assert_eq!(
-        window(StartOf::PoolMade, &entries),
+        start_window(StartOf::PoolMade, &entries),
         Err(
             "the PoolMade start's journal holds no line of the test daemon's, which ends it: \
              it was not read whole"
@@ -1385,7 +1385,7 @@ fn a_start_whose_end_is_not_in_the_journal_is_not_judged() {
         )
     );
     assert_eq!(
-        window(StartOf::Router, &[]),
+        start_window(StartOf::Router, &[]),
         Err("the journal holds no entry of a boot".to_owned())
     );
 }
