@@ -55,7 +55,7 @@ fn charged_all_but(world: &World, room: usize) -> Charge {
 }
 
 /// Verifies: R22.33. Technique: boundary. Oracle: specification.
-/// Escape: ESC-117.
+/// Escape: ESC-131.
 ///
 /// The tags of a client's windows fill its bound to their byte, a tag in
 /// the place of another counting as itself alone; one byte more ends it.
@@ -83,7 +83,7 @@ fn a_window_s_tags_fill_the_bound_to_their_byte_and_one_more_ends_its_client() {
 }
 
 /// Verifies: R22.33. Technique: boundary. Oracle: specification.
-/// Escape: ESC-117.
+/// Escape: ESC-131.
 ///
 /// A window's name in a session counts with its session's id; a name in
 /// the place of another, by `rename`, counts as itself alone; one byte
