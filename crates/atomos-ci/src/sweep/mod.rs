@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The sweep of cargo's build directories (CONTRIBUTING.md §10;
-//! measurements 0035 and 0096), which every whole run starts with, and the
-//! run lock every run holds against it.
+//! measurements 0035 and 0096), which every whole run starts and ends with,
+//! and every run that builds into them ([`crate::plan::Plan::sweeps`]), and
+//! the run lock every run holds against it.
 //!
 //! Cargo removes nothing it built. A unit -- a target of a package,
 //! compiled for one profile, feature set and dependency graph -- is a
@@ -36,9 +37,12 @@
 //! - *superseded*: a unit of a workspace member (of either workspace) whose
 //!   last use was more than an hour ago, before which no unit of its slot had
 //!   been compiled, but after which one was -- the slot being the package,
-//!   the targets, their kinds and the record's features, target, profile,
-//!   path, compile kind, flags and configuration. Two units of one slot that
-//!   builds use alternately are both read between two sweeps, and both kept;
+//!   the targets, their kinds and the record's features, target, path,
+//!   compile kind, flags and configuration, not its profile's hash, which a
+//!   changed lint changes for every member ([`units::SLOT_FIELDS`]), and
+//!   whether the unit is a check or a build ([`units::metadata_only`]). Two
+//!   units of one slot that builds use alternately are both read between two
+//!   sweeps, and both kept;
 //! - *unused*: any unit whose last use is more than the days given ago;
 //! - *incomplete*: a unit with no fingerprint -- a build stopped in it --
 //!   left for an hour;
@@ -56,12 +60,17 @@
 //! its lock: `cargo test`'s and `cargo run`'s run phase, and every stage of
 //! the CI that runs or reads the programs cargo named. A run of the CI holds
 //! `target/.atomos-run-lock` shared from its start to its end ([`hold`]),
-//! and a sweep takes it alone or sweeps nothing; a sweep also sweeps nothing
-//! while a cargo command works in the repository or a program of the build
-//! directories runs. It removes nothing either when the clock went back --
-//! a sweep recorded after now -- or moved against the time since boot, and
-//! stops removing at a hard bound on its runtime. It follows no symbolic
-//! link ([`units`]).
+//! and a sweep takes it alone, before it reads or removes anything, or
+//! sweeps nothing; a sweep also sweeps nothing while a cargo command works
+//! in the repository or a program of the build directories runs -- but the
+//! sweeping run's own two processes, the driver and its reaper
+//! ([`crate::reaper`]): they run the program cargo copied up into
+//! `target/tooling` from the unit it read as the run started -- the newest
+//! of its slot then, and read within the days -- and a removed unit's link
+//! would leave that copy standing all the same. It
+//! removes nothing either when the clock went back -- a sweep recorded after
+//! now -- or moved against the time since boot, and stops removing at a hard
+//! bound on its runtime. It follows no symbolic link ([`units`]).
 
 pub mod lock;
 pub mod profile;
@@ -315,15 +324,18 @@ fn real(path: &Path) -> String {
 
 /// The processes a sweep must keep away from, said: a cargo command that
 /// works in the repository, whose programs may run after it let go of its
-/// lock, and a program of the build directories that runs. The driver's own
-/// process is none of them.
+/// lock, and a program of the build directories that runs. The run's `own`
+/// processes -- the driver and its reaper, each running the driver's
+/// program, which cargo built into `target/tooling` -- are none of them;
+/// every other process is, whatever program it runs, the driver's of
+/// another run or an orphan handed to this run's reaper among them.
 #[must_use]
-pub fn users(repository: &Path, roots: &[PathBuf], table: &[Process]) -> Vec<String> {
+pub fn users(repository: &Path, roots: &[PathBuf], table: &[Process], own: &[u32]) -> Vec<String> {
     let top = real(repository);
     let places: Vec<String> = roots.iter().map(|root| real(root)).collect();
     let mut found = Vec::new();
     for process in table {
-        if process.id == std::process::id() {
+        if own.contains(&process.id) {
             continue;
         }
         let program = process
@@ -544,32 +556,65 @@ pub fn run_lock(repository: &Path) -> Result<File, std::io::Error> {
     opened(&directory.join(RUN_LOCK), true)
 }
 
+/// Why a sweep did not take the run lock alone, and so swept nothing.
+#[derive(Debug, thiserror::Error)]
+enum Untaken {
+    /// The lock's file could not be opened.
+    #[error("not swept: target/{RUN_LOCK} could not be opened")]
+    Unopened(#[source] std::io::Error),
+    /// A run of the CI in the worktree holds it.
+    #[error("not swept: a run of the CI in this worktree holds target/{RUN_LOCK}")]
+    Held,
+    /// The kernel refused to lock it.
+    #[error("not swept: target/{RUN_LOCK} could not be locked")]
+    Refused(#[source] std::io::Error),
+}
+
+/// The run lock taken alone for a sweep.
+///
+/// # Errors
+///
+/// [`Untaken`], why it was not.
+fn alone(repository: &Path) -> Result<Locked, Untaken> {
+    let lock = run_lock(repository).map_err(Untaken::Unopened)?;
+    tried(lock, Kind::Exclusive)
+        .map_err(Untaken::Refused)?
+        .ok_or(Untaken::Held)
+}
+
 /// Each root swept within `budget`, and what it said, a line each:
 /// `members` are the workspaces' members' package names, `table` the
-/// machine's processes.
+/// machine's processes, `own` the IDs of the run's own among them
+/// ([`users`]). The run lock is taken alone first, and held to the end.
 #[must_use]
 pub fn sweep(
     repository: &Path,
+    limits: (u32, u64),
+    roots: &[PathBuf],
+    read: (&BTreeSet<String>, &[Process], &[u32]),
+    budget: Budget,
+    machine: &dyn Machine,
+) -> Vec<String> {
+    match alone(repository) {
+        Ok(held) => {
+            let lines = sweep_alone(repository, limits, roots, read, budget, machine);
+            drop(held);
+            lines
+        }
+        Err(untaken) => vec![atomos_error::said(&untaken)],
+    }
+}
+
+/// [`sweep`], the run lock held alone already.
+fn sweep_alone(
+    repository: &Path,
     (days, limit): (u32, u64),
     roots: &[PathBuf],
-    (members, table): (&BTreeSet<String>, &[Process]),
+    (members, table, own): (&BTreeSet<String>, &[Process], &[u32]),
     mut budget: Budget,
     machine: &dyn Machine,
 ) -> Vec<String> {
-    let lock = match run_lock(repository) {
-        Ok(lock) => lock,
-        Err(error) => {
-            return vec![format!(
-                "not swept: target/{RUN_LOCK} could not be opened: {}",
-                atomos_error::said(&error)
-            )];
-        }
-    };
-    let held = match tried(lock, Kind::Exclusive) {
-        Ok(Some(held)) => held,
-        untaken => return vec![not_swept(untaken.err().as_ref())],
-    };
-    let found = users(repository, roots, table);
+    let found = users(repository, roots, table, own);
     if !found.is_empty() {
         let more = found.len().saturating_sub(5);
         let shown: Vec<&str> = found.iter().take(5).map(String::as_str).collect();
@@ -583,26 +628,10 @@ pub fn sweep(
             }
         )];
     }
-    let lines = roots
+    roots
         .iter()
         .flat_map(|root| sweep_root(repository, root, days, limit, members, &mut budget, machine))
-        .collect();
-    drop(held);
-    lines
-}
-
-/// Why a sweep did not take the run lock alone: a run of the CI holds it,
-/// or the kernel `refused` it.
-fn not_swept(refused: Option<&std::io::Error>) -> String {
-    refused.map_or_else(
-        || format!("not swept: a run of the CI in this worktree holds target/{RUN_LOCK}"),
-        |error| {
-            format!(
-                "not swept: target/{RUN_LOCK} could not be locked: {}",
-                atomos_error::said(error)
-            )
-        },
-    )
+        .collect()
 }
 
 /// The packages of the repository's workspaces -- its own and `fuzz/` --
@@ -652,31 +681,44 @@ pub fn scratch_removed(repository: &Path, days: u32) {
     }
 }
 
-/// The build directories swept, as every whole run starts: the manual
-/// runs' scratch, then `target/`, `fuzz/target/` and `fuzz/target-afl/`,
-/// the machine as it is. What it says, a line each.
+/// The build directories swept, as a run that sweeps them starts and ends
+/// ([`crate::plan::Plan::sweeps`]): the workspaces' members named, from
+/// their manifests; then the run lock taken alone, and the sweep's bound
+/// counted from there, so that a run waiting for it waits no longer than
+/// [`HOLD_WAIT`]; then the manual runs' scratch, then `target/`,
+/// `fuzz/target/` and `fuzz/target-afl/`, the machine as it is, `own` the
+/// IDs of the run's own processes ([`users`]) -- a sweep another run keeps
+/// off removes nothing. What it says, a line each.
 #[must_use]
-pub fn swept(repository: &Path) -> Vec<String> {
+pub fn swept(repository: &Path, own: &[u32]) -> Vec<String> {
+    let members = members(repository);
+    let held = match alone(repository) {
+        Ok(held) => held,
+        Err(untaken) => return vec![atomos_error::said(&untaken)],
+    };
+    let budget = Budget::fresh(asked_to_end);
     scratch_removed(repository, MANUAL_DAYS);
     let roots: Vec<PathBuf> = ["target", "fuzz/target", "fuzz/target-afl"]
         .iter()
         .map(|root| repository.join(root))
         .filter(|root| status(root).is_some())
         .collect();
-    match members(repository) {
-        Ok(members) => sweep(
+    let lines = match members {
+        Ok(members) => sweep_alone(
             repository,
             (SWEEP_DAYS, SWEEP_LIMIT_GB),
             &roots,
-            (&members, &processes()),
-            Budget::fresh(asked_to_end),
+            (&members, &processes(), own),
+            budget,
             &System,
         ),
         Err(unnamed) => vec![format!(
             "the build directories are not swept: the workspace's members could not be named: {}",
             atomos_error::said(&unnamed)
         )],
-    }
+    };
+    drop(held);
+    lines
 }
 
 /// Whether the driver was asked to end: a signal it noted.
@@ -742,8 +784,8 @@ mod tests {
     use super::profile::Count;
     use super::verdicts::Reason;
     use super::{
-        Machine, Process, System, Unheld, hold, members_by, named, on_disk, processes, profiles,
-        run_lock, users, within, words,
+        Machine, Process, System, Unheld, Untaken, hold, members_by, named, on_disk, processes,
+        profiles, run_lock, users, within, words,
     };
     use crate::deps::metadata;
     use crate::process::Program;
@@ -825,16 +867,57 @@ mod tests {
             ),
             process(6, "/usr/bin/bash", &at(""), &[]),
             process(7, "/usr/bin/cargo", "/srv", &["../../x/../y"]),
-            process(std::process::id(), "/usr/bin/cargo", &at(""), &[]),
+            process(8, "/usr/bin/cargo", &at(""), &[]),
         ];
         assert_eq!(
-            users(&root, &target, &table),
+            users(&root, &target, &table, &[8]),
             [
                 format!("1 (cargo) works in {}", at("crates/x")),
                 "2 (cargo) works in /".to_owned(),
                 "3 (cargo-clippy) works in /".to_owned(),
                 format!("4 runs {}", at("target/debug/program")),
             ]
+        );
+    }
+
+    /// Verifies: REQ-CI-34. Technique: partition -- the run's own two
+    /// processes, another run's driver, and the set without the reaper.
+    /// Oracle: specification (decision 0200, the reaper: a run of the CI is
+    /// two processes, the reaper `cargo xtask test` is and the driver it
+    /// starts as its child, both the program cargo built into
+    /// `target/tooling`). A sweep keeps away from neither of the run's own,
+    /// and from every other process of that program; a set that leaves the
+    /// reaper out names it, which kept each of the 5,411 gate runs of
+    /// 2026-12-28 to 2027-01-01 that wrote a sweep line from sweeping
+    /// (buildspeed-r61).
+    #[test]
+    fn a_sweep_keeps_away_from_no_process_of_its_own_run_and_from_every_other() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().canonicalize().expect("real");
+        let program = format!("{}/target/tooling/atomos-xtask", root.display());
+        let target = [root.join("target")];
+        let (reaper, driver, other) = (40, 41, 42);
+        let run = [
+            process(
+                reaper,
+                &program,
+                &root.display().to_string(),
+                &["xtask", "ci"],
+            ),
+            process(driver, &program, &root.display().to_string(), &["ci"]),
+        ];
+        assert_eq!(
+            users(&root, &target, &run, &[driver, reaper]),
+            [] as [String; 0]
+        );
+        let beside = [run.as_slice(), &[process(other, &program, "/", &["ci"])]].concat();
+        assert_eq!(
+            users(&root, &target, &beside, &[driver, reaper]),
+            [format!("{other} runs {program}")]
+        );
+        assert_eq!(
+            users(&root, &target, &run, &[driver]),
+            [format!("{reaper} runs {program}")]
         );
     }
 
@@ -908,16 +991,14 @@ mod tests {
     #[test]
     fn a_sweep_not_taken_says_whether_a_run_holds_the_lock_or_the_kernel_refused() {
         assert_eq!(
-            super::not_swept(None),
+            atomos_error::said(&Untaken::Held),
             "not swept: a run of the CI in this worktree holds target/.atomos-run-lock"
         );
         let refused = std::io::Error::from(std::io::ErrorKind::OutOfMemory);
+        let cause = atomos_error::said(&refused);
         assert_eq!(
-            super::not_swept(Some(&refused)),
-            format!(
-                "not swept: target/.atomos-run-lock could not be locked: {}",
-                atomos_error::said(&refused)
-            )
+            atomos_error::said(&Untaken::Refused(refused)),
+            format!("not swept: target/.atomos-run-lock could not be locked: {cause}")
         );
     }
 

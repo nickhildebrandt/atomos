@@ -44,7 +44,7 @@ const RECORD: &str = r#"{"rustc":1,"features":"[]","target":2,"profile":3,"path"
 
 /// The workspace members of the planted directories.
 fn members() -> BTreeSet<String> {
-    "adfgijklmrstw"
+    "adfgijklmprstw"
         .chars()
         .map(|name| format!("atomos-{name}"))
         .chain((0..8).map(|index| format!("atomos-field{index}")))
@@ -171,7 +171,8 @@ impl Planting {
 
     /// A unit of cargo 1.100's layout, its fingerprints' times set:
     /// `changed` replaces a field of its record, `broken` makes it
-    /// unreadable, `failed` empties its fingerprints as a failed build does.
+    /// unreadable, `failed` empties its fingerprints as a failed build does,
+    /// `check` writes what a check writes in place of a program.
     fn plant(
         &self,
         at: &Path,
@@ -188,7 +189,12 @@ impl Planting {
         std::fs::create_dir_all(&fingerprint).expect("made");
         let unit = fingerprint.parent().expect("a unit").to_owned();
         std::fs::create_dir(unit.join("out")).expect("made");
-        std::fs::write(unit.join("out/program"), [0_u8; 64]).expect("written");
+        if how.check {
+            std::fs::write(unit.join("out/libprogram.rmeta"), [0_u8; 64]).expect("written");
+            std::fs::write(unit.join("out/program.d"), b"").expect("written");
+        } else {
+            std::fs::write(unit.join("out/program"), [0_u8; 64]).expect("written");
+        }
         let mut record: atomos_json::Value = atomos_json::from_str(RECORD).expect("a record");
         if let Some((field, value)) = how.changed {
             record[field] = atomos_json::Value::String(value.to_owned());
@@ -267,6 +273,8 @@ struct How {
     broken: bool,
     /// Its fingerprints emptied.
     failed: bool,
+    /// A check's: metadata alone in its `out/`.
+    check: bool,
 }
 
 /// A number as rustc writes it in a session's name.
@@ -377,18 +385,19 @@ fn planted(at: &Path, now: f64, former_age: f64) -> Planted {
             plain,
         ),
     );
-    // Each field of the slot, and the stem: a newer unit that differs in it
-    // alone supersedes nothing. Named here, not taken from the rules' list:
-    // a field dropped there must fail its case, not lose it.
+    // Each field of the slot, the stem, and a check against a build: a
+    // newer unit that differs in it alone supersedes nothing. Named here,
+    // not taken from the rules' list: a field dropped there must fail its
+    // case, not lose it.
     let fields = [
         "features",
         "target",
-        "profile",
         "path",
         "compile_kind",
         "rustflags",
         "config",
         "stem",
+        "mode",
     ];
     for (index, name) in fields.iter().enumerate() {
         let package = format!("atomos-field{index}");
@@ -405,6 +414,14 @@ fn planted(at: &Path, now: f64, former_age: f64) -> Planted {
         let how = if *name == "stem" {
             How {
                 stems: Some(&["test-lib-other"]),
+                ..plain
+            }
+        } else if *name == "mode" {
+            // A check of the same target, as clippy compiles it beside the
+            // tests' build: its profile's hash is another, as its mode is.
+            How {
+                changed: Some(("profile", "other")),
+                check: true,
                 ..plain
             }
         } else {
@@ -424,6 +441,31 @@ fn planted(at: &Path, now: f64, former_age: f64) -> Planted {
             ),
         );
     }
+    // Its profile's hash alone changed, as a landing that changes a lint
+    // changes it for every member's unit: the same slot, superseded.
+    case(
+        true,
+        p.plant(
+            &profile,
+            "atomos-p",
+            &"a".repeat(16),
+            (ago(5.0), ago(5.0)),
+            plain,
+        ),
+    );
+    case(
+        false,
+        p.plant(
+            &profile,
+            "atomos-p",
+            &"b".repeat(16),
+            (ago(3.0), ago(3.0)),
+            How {
+                changed: Some(("profile", "other")),
+                ..plain
+            },
+        ),
+    );
     // The grace from the last use: first read an hour and a half ago, but
     // the first sweep after that read was twenty minutes ago, so it may have
     // been read until then; its slot compiled anew ten minutes ago.
@@ -1058,7 +1100,7 @@ fn a_sweep_removes_exactly_what_the_rules_say_and_arms_what_it_keeps() {
         assert!(changed > was.2, "{} not armed", path.display());
     }
     let expected = BTreeMap::from([
-        (Count::Gone(Reason::Superseded, false), 7),
+        (Count::Gone(Reason::Superseded, false), 8),
         (Count::Gone(Reason::Unused, false), 1),
         (Count::Gone(Reason::Incomplete, false), 2),
         (Count::Gone(Reason::Superseded, true), 2),
@@ -1308,7 +1350,7 @@ fn a_build_directory_is_swept_by_its_limit_and_no_deeper_than_its_profiles() {
             root,
             (3, limit),
             &[root.to_owned()],
-            (&members(), &[]),
+            (&members(), &[], &[]),
             Budget::fresh(never),
             &planted.planting,
         );
@@ -1343,7 +1385,7 @@ fn a_sweep_sweeps_nothing_while_a_run_or_a_program_uses_the_directory() {
         root,
         (3, 100),
         &roots,
-        (&members(), &[]),
+        (&members(), &[], &[]),
         Budget::fresh(never),
         &planted.planting,
     );
@@ -1372,7 +1414,7 @@ fn a_sweep_sweeps_nothing_while_a_run_or_a_program_uses_the_directory() {
         root,
         (3, 100),
         &roots,
-        (&members(), &table),
+        (&members(), &table, &[]),
         Budget::fresh(never),
         &planted.planting,
     );
@@ -1424,7 +1466,7 @@ fn what_holds_a_sweep_back_is_said_of_each_profile_directory() {
             root,
             (3, 100),
             &[root.join("target")],
-            (&members(), &[]),
+            (&members(), &[], &[]),
             budget,
             &planted.planting,
         )
@@ -1478,7 +1520,7 @@ fn what_holds_a_sweep_back_is_said_of_each_profile_directory() {
         root,
         (3, 0),
         &[root.join("target")],
-        (&members(), &[]),
+        (&members(), &[], &[]),
         brief(),
         &planted.planting,
     );
@@ -1498,7 +1540,7 @@ fn what_holds_a_sweep_back_is_said_of_each_profile_directory() {
         root,
         (3, 100),
         &[linked],
-        (&members(), &[]),
+        (&members(), &[], &[]),
         Budget::fresh(never),
         &planted.planting,
     );
@@ -1509,9 +1551,10 @@ fn what_holds_a_sweep_back_is_said_of_each_profile_directory() {
 }
 
 /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.
-/// A whole run's sweep in a repository: the manual runs' scratch untouched
-/// for a week goes and newer stays, the run lock is made, and a repository
-/// cargo cannot read is said not swept, naming why.
+/// A whole run's sweep in a repository: while a run holds the run lock it
+/// removes nothing, the manual runs' scratch neither; then the scratch
+/// untouched for a week goes and newer stays, the run lock is made, and a
+/// repository cargo cannot read is said not swept, naming why.
 #[test]
 fn a_whole_run_sweeps_a_repository_and_says_what_keeps_it_from_it() {
     let directory = directory();
@@ -1538,7 +1581,14 @@ fn a_whole_run_sweeps_a_repository_and_says_what_keeps_it_from_it() {
     std::fs::create_dir_all(stopped.join("out")).expect("made");
     std::fs::write(root.join("target/debug/.cargo-lock"), "").expect("written");
     planting.aged(&stopped, now() - 2.0 * HOUR);
-    let lines = atomos_ci::sweep::swept(root);
+    let run = atomos_ci::sweep::hold(root, Duration::ZERO, || None).expect("held");
+    assert_eq!(
+        atomos_ci::sweep::swept(root, &[]),
+        ["not swept: a run of the CI in this worktree holds target/.atomos-run-lock"]
+    );
+    assert!(old.exists() && stopped.exists());
+    drop(run);
+    let lines = atomos_ci::sweep::swept(root, &[]);
     // The sizes are the file system's blocks, which differ by file system:
     // the line is held by its form, its reason exactly.
     assert!(
@@ -1558,7 +1608,7 @@ fn a_whole_run_sweeps_a_repository_and_says_what_keeps_it_from_it() {
             std::fs::write(root.join("fuzz/Cargo.toml"), "[package")
         })
         .expect("written");
-    let lines = atomos_ci::sweep::swept(root);
+    let lines = atomos_ci::sweep::swept(root, &[]);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(
         lines[0].starts_with("the build directories are not swept: the workspace's members could not be named: cargo metadata could not say what the fuzz targets resolves: "),
@@ -1643,7 +1693,7 @@ fn what_cannot_be_removed_stays_and_is_counted() {
     assert_eq!(counts.get(&Count::Former), Some(&2), "{counts:?}");
     assert_eq!(
         counts.get(&Count::Gone(Reason::Superseded, false)),
-        Some(&6),
+        Some(&7),
         "{counts:?}"
     );
     let left = BTreeSet::from([unit, part]);
@@ -1665,7 +1715,7 @@ fn a_sweep_says_what_keeps_it_from_its_run_lock_and_names_one_program() {
         root,
         (3, 100),
         &roots,
-        (&members(), &[]),
+        (&members(), &[], &[]),
         Budget::fresh(never),
         &planted.planting,
     );
@@ -1686,7 +1736,7 @@ fn a_sweep_says_what_keeps_it_from_its_run_lock_and_names_one_program() {
         root,
         (3, 100),
         &roots,
-        (&members(), &table),
+        (&members(), &table, &[]),
         Budget::fresh(never),
         &planted.planting,
     );
