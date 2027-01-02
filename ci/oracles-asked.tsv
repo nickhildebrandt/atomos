@@ -211,7 +211,7 @@ atomos-modules/lib/atomos_modules/backup::programs::delegation::tests::each_data
 atomos-modules/lib/atomos_modules/backup::programs::shared::tests::a_fetch_whose_connection_fails_destroys_nothing_and_ends_failed
 atomos-modules/lib/atomos_modules/backup::programs::shared::tests::a_pull_and_a_fetch_of_eight_datasets_make_one_connection_each
 atomos-modules/lib/atomos_modules/backup::programs::shared::tests::a_pull_whose_connection_ends_counts_nothing_cut_short_and_keeps_what_is_held
-atomos-modules/lib/atomos_modules/backup::programs::tests::client::the_image_s_openssh_reads_the_client_s_options_as_the_register_s_lists
+atomos-modules/lib/atomos_modules/backup::programs::shared::tests::the_image_s_openssh_reads_the_client_s_options_as_the_register_s_lists
 atomos-modules/lib/atomos_modules/backup::programs::tests::endpoint::a_send_cut_short_lets_its_hold_go_and_an_unknown_base_is_sent_whole
 atomos-modules/lib/atomos_modules/backup::programs::tests::endpoint::it_lists_snapshots_signed_and_bookmarks_and_sends_one_raw_held_from_a_bookmark
 atomos-modules/lib/atomos_modules/backup::programs::tests::endpoint::it_refuses_a_login_a_scope_and_a_request_it_does_not_have
