@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/history/history.rs`; the search in a module of
 //! its own; with no item found it stands on the empty item, not on none.
 //!
@@ -267,7 +267,7 @@ mod tests {
         /// newest to oldest).
         #[test]
         fn a_search_finds_newest_first_by_its_type_and_case() {
-            let directory = atomos_aosh_tempfile::new_dir().unwrap();
+            let directory = crate::tests::prelude::scratch_directory();
             let clock = TestClock::new();
             let history = history_in("search", directory.path(), &clock);
             for item in ITEMS {
@@ -308,7 +308,7 @@ mod tests {
         /// command once, at its newest place, unless it keeps duplicates.
         #[test]
         fn each_command_is_found_once_unless_the_search_keeps_duplicates() {
-            let directory = atomos_aosh_tempfile::new_dir().unwrap();
+            let directory = crate::tests::prelude::scratch_directory();
             let clock = TestClock::new();
             let writer = history_in("dedup", directory.path(), &clock);
             for item in ["make", "ls", "make"] {
@@ -353,7 +353,7 @@ mod tests {
         /// invariant: the index runs from 0 to one past the oldest.
         #[test]
         fn a_search_walks_back_past_the_oldest_and_forward_to_the_newest() {
-            let directory = atomos_aosh_tempfile::new_dir().unwrap();
+            let directory = crate::tests::prelude::scratch_directory();
             let clock = TestClock::new();
             let history = history_in("walk", directory.path(), &clock);
             for item in ["one", "two", "three"] {
@@ -403,7 +403,7 @@ mod tests {
         /// past the largest index.
         #[test]
         fn a_search_at_the_largest_index_finds_nothing_further_back() {
-            let directory = atomos_aosh_tempfile::new_dir().unwrap();
+            let directory = crate::tests::prelude::scratch_directory();
             let clock = TestClock::new();
             let history = history_in("largest", directory.path(), &clock);
             history.add_commandline(WString::from("one"));
@@ -423,7 +423,7 @@ mod tests {
         /// match is the item that took its place.
         #[test]
         fn after_a_deletion_the_search_finds_the_item_that_took_its_place() {
-            let directory = atomos_aosh_tempfile::new_dir().unwrap();
+            let directory = crate::tests::prelude::scratch_directory();
             let clock = TestClock::new();
             let history = history_in("deletion", directory.path(), &clock);
             for item in ["a1", "a2", "a3"] {
@@ -460,7 +460,7 @@ mod tests {
         /// n passes n distinct commands.
         #[test]
         fn searching_forward_by_a_count_passes_that_many_distinct_commands() {
-            let directory = atomos_aosh_tempfile::new_dir().unwrap();
+            let directory = crate::tests::prelude::scratch_directory();
             let clock = TestClock::new();
             let history = history_in("forward", directory.path(), &clock);
             for item in ["one", "two", "three", "four"] {

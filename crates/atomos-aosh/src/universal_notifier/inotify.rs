@@ -165,7 +165,7 @@ mod tests {
 
     #[test]
     fn inotify_notifiers_of_one_file_each_see_every_other_change_once() {
-        let temp_dir = atomos_aosh_tempfile::new_dir().unwrap();
+        let temp_dir = crate::tests::prelude::scratch_directory();
         let fake_uvars_path =
             WString::from(temp_dir.path().join("fish_variables").to_str().unwrap());
 

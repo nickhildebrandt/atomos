@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/autoload.rs`; the embedding of `share/` cut and
 //! the data directory's files looked up instead; its names by atomos's rules
 //! and its items documented.
@@ -406,8 +406,8 @@ mod tests {
     use std::path::Path;
     use std::time::{Duration, Instant};
 
-    use atomos_aosh_tempfile::TempDir;
     use atomos_aosh_widestring::{L, WString, wstr};
+    use atomos_syscall_process::temporary::TemporaryDirectory;
 
     use super::{AUTOLOAD_STALENESS, Autoload, AutoloadFileCache, AutoloadResult, Origin};
     use crate::tests::prelude::{DataDirectoryReached, TestEnvironment, serial};
@@ -424,8 +424,8 @@ mod tests {
     }
 
     /// A new directory, and its path as the Shell writes it.
-    fn directory() -> (TempDir, WString) {
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+    fn directory() -> (TemporaryDirectory, WString) {
+        let directory = crate::tests::prelude::scratch_directory();
         let path = WString::from(directory.path().to_str().unwrap());
         (directory, path)
     }

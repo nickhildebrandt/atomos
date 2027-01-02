@@ -2,12 +2,15 @@
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/common/src/lib.rs`; the Apple exception of the
 //! console check cut and the help sections cut (the Shell's help is its
-//! commands' pages, compiled in), its items documented and named by atomos's rules, its errors'
+//! commands' pages, compiled in), its calls of the system made through std
+//! and atomos's shared parts, the brace separators' positions counted in the
+//! result and the escape for double quotes made in one pass (faults fish has
+//! too), its items documented and named by atomos's rules, its errors'
 //! `Result`s written with both parameters, an unknown escape style a typed
-//! error, its write and read retries parted from their calls for their
-//! tests, its `unwrap`s made constructions that cannot fail, the sorted-table check's comparison a `const fn`, its
-//! scoped values given a `Debug`, and its tests named as the sentences they
-//! prove.
+//! error, its write retries parted from their call for their tests, its
+//! `unwrap`s made constructions that cannot fail, the sorted-table check's
+//! comparison a `const fn`, its scoped values given a `Debug`, and its tests
+//! named as the sentences they prove.
 //!
 //! The Shell's common ground: escaping and unescaping its text in the styles
 //! `string escape` names, the scoped restoring of a value, and the few calls
@@ -32,18 +35,17 @@ use std::{
     cell::{Cell, RefCell},
     cmp, env,
     ffi::OsStr,
-    fmt,
-    io::Read,
-    mem,
+    fmt, fs,
+    io::{self, IsTerminal, Read},
     ops::{Deref, DerefMut},
     os::{
-        fd::{AsRawFd, BorrowedFd, RawFd},
+        fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
         unix::ffi::OsStrExt as _,
     },
     rc::Rc,
     sync::{
-        Arc, LazyLock,
-        atomic::{AtomicI32, AtomicU32, Ordering},
+        Arc, LazyLock, OnceLock,
+        atomic::{AtomicU32, Ordering},
     },
     time::{self, Duration},
 };
@@ -56,15 +58,13 @@ use atomos_aosh_widestring::{
     VARIABLE_EXPAND_SINGLE, WExt as _, WString, bytes2wcstring, decode_byte_from_char,
     fish_reserved_codepoint, wcs2bytes, wstr,
 };
-use libc::{SIG_IGN, SIGTTOU, STDERR_FILENO, STDIN_FILENO, STDOUT_FILENO};
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall_process::{
+    Errno,
+    process::{Pid, Signal, SignalAction, getpgrp, set_signal_action},
+    termios::{tcgetpgrp, tcsetpgrp},
+};
 use nix::unistd;
-
-/// The process's standard input, borrowed for the calls that take a descriptor.
-pub const STDIN_FD: BorrowedFd = unsafe { BorrowedFd::borrow_raw(STDIN_FILENO) };
-/// The process's standard output, borrowed for the calls that take a descriptor.
-pub const STDOUT_FD: BorrowedFd = unsafe { BorrowedFd::borrow_raw(STDOUT_FILENO) };
-/// The process's standard error, borrowed for the calls that take a descriptor.
-pub const STDERR_FD: BorrowedFd = unsafe { BorrowedFd::borrow_raw(STDERR_FILENO) };
 
 /// The name of this package, as Cargo gives it.
 pub const PACKAGE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -466,7 +466,13 @@ fn byte_to_hex(byte: u8) -> (char, char) {
     const HEX: [u8; 16] = *b"0123456789ABCDEF";
     let high = byte >> 4;
     let low = byte & 0xF;
-    (HEX[high as usize].into(), HEX[low as usize].into())
+    (HEX[usize::from(high)].into(), HEX[usize::from(low)].into())
+}
+
+/// The byte the hexadecimal digits `d1` and `d2` (each below 16) name.
+fn byte_of_digits(d1: u32, d2: u32) -> u8 {
+    // Two hexadecimal digits are a byte: the fallback is never taken.
+    u8::try_from(16 * d1 + d2).unwrap_or(u8::MAX)
 }
 
 /// Escape a string in a fashion suitable for using as a URL.
@@ -555,18 +561,18 @@ fn escape_string_pcre2(input: &wstr) -> WString {
     out
 }
 
-/// Escape a string so that it may be inserted into a double-quoted string.
-/// This permits ownership transfer.
+/// Escape a string so that it may be inserted into a double-quoted string: a backslash before
+/// each backslash, dollar and double quote, in one pass, so that the work grows linearly with
+/// the input (fish inserts each backslash into the middle of the copy, quadratic in it).
 #[must_use]
 pub fn escape_string_for_double_quotes(input: &wstr) -> WString {
     // We need to escape backslashes, double quotes, and dollars only.
-    let mut result = input.to_owned();
-    let mut index = result.len();
-    while index > 0 {
-        index -= 1;
-        if ['\\', '$', '"'].contains(&result.char_at(index)) {
-            result.insert(index, '\\');
+    let mut result = WString::with_capacity(input.len());
+    for character in input.chars() {
+        if matches!(character, '\\' | '$' | '"') {
+            result.push('\\');
         }
+        result.push(character);
     }
     result
 }
@@ -603,9 +609,10 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
     let ignore_backslashes = flags.no_backslashes;
     let allow_percent_self = !feature_test(FeatureFlag::RemovePercentSelf);
 
-    // The positions of open braces.
+    // The positions of open braces in the result.
     let mut braces = vec![];
-    // The positions of variable expansions or brace ","s.
+    // The positions of variable expansions or brace ","s in the result, so that they compare
+    // with the braces' where an escape or a `**` makes the result shorter than the input.
     // We only read braces as expanders if there's a variable expansion or "," in them.
     let mut vars_or_seps = vec![];
     let mut brace_count = 0;
@@ -680,7 +687,7 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                         && input.char_at(input_position + 1) == '(';
                     if !is_cmdsub {
                         to_append_or_none = Some(VARIABLE_EXPAND);
-                        vars_or_seps.push(input_position);
+                        vars_or_seps.push(result.len());
                     }
                 }
                 '{' if unescape_special => {
@@ -730,7 +737,7 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                 }
                 ',' if unescape_special && brace_count > 0 => {
                     to_append_or_none = Some(BRACE_SEP);
-                    vars_or_seps.push(input_position);
+                    vars_or_seps.push(result.len());
                     potential_word_start = Some(input_position + 1);
                 }
                 ' ' if unescape_special && brace_count > 0 => {
@@ -786,7 +793,8 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                 };
                 mode = Mode::Unquoted;
             }
-        } else if mode == Mode::DoubleQuotes {
+        } else {
+            // In double quotes, the one mode left.
             match c {
                 '"' => {
                     mode = Mode::Unquoted;
@@ -822,7 +830,7 @@ fn unescape_string_internal(input: &wstr, flags: UnescapeFlags) -> Option<WStrin
                 }
                 '$' if unescape_special => {
                     to_append_or_none = Some(VARIABLE_EXPAND_SINGLE);
-                    vars_or_seps.push(input_position);
+                    vars_or_seps.push(result.len());
                 }
                 '[' if unescape_special => {
                     to_append_or_none = Some(SLICE_BEGIN);
@@ -869,8 +877,7 @@ fn unescape_string_url(input: &wstr) -> Option<WString> {
                 let d1 = c1.to_digit(16)?;
                 let c2 = input.char_at(i + 2);
                 let d2 = c2.to_digit(16)?; // also fails if '\0' i.e. premature end
-                // Two hexadecimal digits are a byte: the `?` is never taken.
-                result.push(u8::try_from(16 * d1 + d2).ok()?);
+                result.push(byte_of_digits(d1, d2));
                 i += 2;
             }
         } else {
@@ -904,11 +911,11 @@ fn unescape_string_var(input: &wstr) -> Option<WString> {
                 result.push(b'_');
                 i += 1;
             } else if is_upper_hex_digit(c1) {
-                let d1 = c1.to_digit(16)?;
+                // An uppercase hexadecimal digit: the fallback is never taken.
+                let d1 = c1.to_digit(16).unwrap_or(0);
                 let c2 = input.char_at(i + 2);
                 let d2 = c2.to_digit(16)?; // also fails if '\0' i.e. premature end
-                // Two hexadecimal digits are a byte: the `?` is never taken.
-                result.push(u8::try_from(16 * d1 + d2).ok()?);
+                result.push(byte_of_digits(d1, d2));
                 i += 2;
                 prev_was_hex_encoded = true;
             }
@@ -1133,11 +1140,23 @@ pub fn unescape_one(
 pub fn is_console_session() -> bool {
     // TODO(terminal-workaround)
     static IS_CONSOLE_SESSION: LazyLock<bool> = LazyLock::new(|| {
-        nix::unistd::ttyname(STDIN_FD).is_ok_and(|path| {
-            is_console(path.as_os_str().as_bytes(), env::var_os("TERM").as_deref())
-        })
+        // No terminal reads as the empty path, which is no console.
+        let path = terminal_path(&io::stdin()).unwrap_or_default();
+        is_console(path.as_os_str().as_bytes(), env::var_os("TERM").as_deref())
     });
     *IS_CONSOLE_SESSION
+}
+
+/// The path of the terminal `stream` is: the link proc(5) keeps for its descriptor in
+/// `/proc/self/fd`, read where `stream` is a terminal; none where it is none or the link cannot
+/// be read. `ttyname(3)` reads the same link on Linux, and where it cannot, searches `/dev`: a
+/// machine of atomos's always has `/proc`, so that search is not made (a departure from fish,
+/// which calls `ttyname`, named in the crate's ATTRIBUTION.md).
+fn terminal_path(stream: &(impl AsFd + IsTerminal)) -> Option<std::path::PathBuf> {
+    stream
+        .is_terminal()
+        .then(|| fs::read_link(format!("/proc/self/fd/{}", stream.as_fd().as_raw_fd())).ok())
+        .flatten()
 }
 
 /// Whether the terminal at `tty` with the `TERM` `term` is a console: [`is_console_session`]'s
@@ -1158,6 +1177,9 @@ fn is_console(tty: &[u8], term: Option<&OsStr>) -> bool {
 
 /// Exits without invoking destructors (via _exit), useful for code after fork.
 pub fn exit_without_destructors(code: libc::c_int) -> ! {
+    // SAFETY: `_exit` takes a status and ends the process at once: it runs no exit handler and
+    // flushes no stream, so it touches no lock another thread may have held at a fork; it
+    // reads no memory of the caller's.
     unsafe { libc::_exit(code) };
 }
 
@@ -1174,26 +1196,20 @@ pub fn get_obfuscation_read_char() -> char {
         .unwrap_or(char::REPLACEMENT_CHARACTER)
 }
 
-/// Call read, blocking and repeating on EINTR. Exits on EAGAIN.
-/// Return the number of bytes read, or 0 on EOF, or an error.
+/// Reads up to `buffer`'s length from `fd` by `read(2)`, asked again for as long as a signal
+/// interrupts it: the number of bytes read, nought at the end of the input.
 ///
 /// # Errors
 ///
-/// The error of `read(2)` but `EINTR`, such as `EAGAIN` or `EBADF`.
-pub fn read_blocked(fd: RawFd, buffer: &mut [u8]) -> Result<usize, nix::Error> {
-    read_retrying(|| nix::unistd::read(unsafe { BorrowedFd::borrow_raw(fd) }, &mut *buffer))
-}
-
-/// What `read` answers, asked again as long as it answers `EINTR`: the
-/// retry of [`read_blocked`], apart from the call so that a test can hand
-/// it the answers a signal would make.
-fn read_retrying(mut read: impl FnMut() -> Result<usize, nix::Error>) -> Result<usize, nix::Error> {
-    loop {
-        match read() {
-            Err(nix::Error::EINTR) => {}
-            result => return result,
-        }
-    }
+/// What `read(2)` answers but `EINTR`: `EAGAIN` where a descriptor that does not wait has nothing,
+/// `EBADF` where `fd` is no descriptor open for reading.
+pub fn read_blocked(fd: RawFd, buffer: &mut [u8]) -> Result<usize, Errno> {
+    // SAFETY: the descriptor is borrowed for the calls of this function alone, and every caller
+    // hands one it holds open across them: the reader's input, a builtin's redirected standard
+    // input, a crash report's terminal (`BorrowedFd::borrow_raw` asks that it stay open while
+    // borrowed, and never be -1). The borrow goes once the callers hold typed descriptors.
+    let fd = unsafe { BorrowedFd::borrow_raw(fd) };
+    retry_on_intr(|| atomos_syscall::io::read(fd, &mut *buffer))
 }
 
 /// Reading that an interruption ends: for a read a signal is meant to stop.
@@ -1226,10 +1242,12 @@ impl<T: Read + ?Sized> ReadExt for T {
 /// The error of `write(2)` but `EAGAIN` and `EINTR`, which it writes again after, such as
 /// `EBADF` or `EPIPE`.
 pub fn write_loop<Fd: AsRawFd>(fd: &Fd, bytes: &[u8]) -> Result<(), nix::Error> {
-    let fd = fd.as_raw_fd();
-    write_all_retrying(bytes, |rest| {
-        unistd::write(unsafe { BorrowedFd::borrow_raw(fd) }, rest)
-    })
+    // SAFETY: the descriptor is borrowed for the loop's calls alone, and every caller hands one
+    // it holds open across them: the terminal, a redirected output (`BorrowedFd::borrow_raw` asks
+    // that it stay open while borrowed, and never be -1). The borrow goes once the callers hold
+    // typed descriptors.
+    let fd = unsafe { BorrowedFd::borrow_raw(fd.as_raw_fd()) };
+    write_all_retrying(bytes, |rest| unistd::write(fd, rest))
 }
 
 /// Hands `write` what of `bytes` is not written yet until all is, asking
@@ -1274,14 +1292,23 @@ fn seconds_since_epoch(now: time::SystemTime) -> Timepoint {
     }
 }
 
-/// Be able to restore the term's foreground process group.
-/// This is set during startup and not modified after.
-static INITIAL_FG_PROCESS_GROUP: AtomicI32 = AtomicI32::new(-1); // HACK, should be pid_t
-const _: () = assert!(mem::size_of::<i32>() >= mem::size_of::<libc::pid_t>());
+/// The process group that held the terminal of the standard input when the Shell started, which
+/// it gives the terminal back to as it exits: set once, at the start, where the terminal has a
+/// foreground group.
+static INITIAL_FG_PROCESS_GROUP: OnceLock<Pid> = OnceLock::new();
 
-/// Save the value of tcgetpgrp so we can restore it on exit.
+/// Save the value of tcgetpgrp so we can restore it on exit: the first call alone keeps it, and a
+/// standard input that is no terminal, or one with no foreground group, keeps nothing.
 pub fn save_term_foreground_process_group() {
-    INITIAL_FG_PROCESS_GROUP.store(unsafe { libc::tcgetpgrp(STDIN_FILENO) }, Ordering::Relaxed);
+    keep_foreground_group(tcgetpgrp(io::stdin()), &INITIAL_FG_PROCESS_GROUP);
+}
+
+/// The foreground group `answer` names, kept in `kept` where it names one and nothing is kept
+/// yet: [`save_term_foreground_process_group`]'s rule, apart from the terminal for its tests.
+fn keep_foreground_group(answer: Result<Option<Pid>, Errno>, kept: &OnceLock<Pid>) {
+    if let Ok(Some(group)) = answer {
+        _ = kept.set(group);
+    }
 }
 
 /// Give the terminal back to the process group that held it when the Shell started, as the
@@ -1291,17 +1318,22 @@ pub fn restore_term_foreground_process_group_for_exit() {
     //  1. We may steal the tty from someone else (fish-shell issue 7060).
     //  2. The call to tcsetpgrp may deliver SIGSTOP to us, and we will not exit.
     // Hanging on exit seems worse, so ensure that SIGTTOU is ignored so we do not get SIGSTOP.
-    // Note initial_fg_process_group == 0 is possible with Linux pid namespaces.
-    // This is called during shutdown and from a signal handler. We don't bother to complain on
-    // failure because doing so is unlikely to be noticed.
-    // Safety: All of getpgrp, signal, and tcsetpgrp are async-signal-safe.
-    let initial_fg_process_group = INITIAL_FG_PROCESS_GROUP.load(Ordering::Relaxed);
-    if initial_fg_process_group > 0 && initial_fg_process_group != unsafe { libc::getpgrp() } {
-        unsafe {
-            libc::signal(SIGTTOU, SIG_IGN);
-            libc::tcsetpgrp(STDIN_FILENO, initial_fg_process_group);
-        }
-    }
+    // A group of nought, possible with Linux's PID namespaces, is no group and was not kept.
+    // This is called during shutdown. We don't bother to complain on failure because doing so is
+    // unlikely to be noticed.
+    _ = give_foreground_back(io::stdin(), &INITIAL_FG_PROCESS_GROUP);
+}
+
+/// The terminal `terminal` given to the group `kept` holds, `SIGTTOU` ignored first, where a
+/// group is kept and it is not the Shell's own: what `tcsetpgrp(3)` answered, none where nothing
+/// was asked. [`restore_term_foreground_process_group_for_exit`]'s rule, apart from the standard
+/// input for its tests.
+fn give_foreground_back(terminal: impl AsFd, kept: &OnceLock<Pid>) -> Option<Result<(), Errno>> {
+    let &initial_fg_process_group = kept.get()?;
+    (getpgrp() != Ok(initial_fg_process_group)).then(|| {
+        _ = set_signal_action(Signal::TTOU, SignalAction::Ignore);
+        tcsetpgrp(terminal, initial_fg_process_group)
+    })
 }
 
 /// A wrapper around `Rc<Cell>` which supports modifying the contents, scoped to a region of code.
@@ -1492,31 +1524,29 @@ impl<T, F: FnOnce(T)> Deref for ScopeGuard<T, F> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
-        let Some((value, _)) = &self.0 else {
-            unreachable!(
-                "a guard's value is taken only by its drop, after which nothing derefs it"
-            );
-        };
-        value
+        // A guard's value is taken only by its drop, after which nothing derefs it.
+        self.0
+            .as_ref()
+            .map_or_else(|| unreachable!("a dropped guard"), |(value, _)| value)
     }
 }
 
 impl<T, F: FnOnce(T)> DerefMut for ScopeGuard<T, F> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        let Some((value, _)) = &mut self.0 else {
-            unreachable!(
-                "a guard's value is taken only by its drop, after which nothing derefs it"
-            );
-        };
-        value
+        // A guard's value is taken only by its drop, after which nothing derefs it.
+        self.0
+            .as_mut()
+            .map_or_else(|| unreachable!("a dropped guard"), |(value, _)| value)
     }
 }
 
 impl<T, F: FnOnce(T)> Drop for ScopeGuard<T, F> {
     fn drop(&mut self) {
-        if let Some((value, on_drop)) = self.0.take() {
-            on_drop(value);
-        }
+        // Dropped once, so the value is there to take.
+        self.0
+            .take()
+            .into_iter()
+            .for_each(|(value, on_drop)| on_drop(value));
     }
 }
 
@@ -1644,10 +1674,18 @@ pub fn truncate_at_nul(input: &wstr) -> &wstr {
 mod tests {
     use std::{
         cell::Cell,
+        env,
         ffi::OsStr,
-        io::Read as _,
-        os::fd::AsRawFd as _,
-        sync::atomic::{AtomicUsize, Ordering},
+        fs::File,
+        io::{self, Read as _, Write as _},
+        os::{
+            fd::{AsRawFd as _, OwnedFd},
+            unix::ffi::OsStrExt as _,
+        },
+        sync::{
+            Mutex, OnceLock, PoisonError,
+            atomic::{AtomicUsize, Ordering},
+        },
         time::{Duration, SystemTime, UNIX_EPOCH},
     };
 
@@ -1655,18 +1693,52 @@ mod tests {
     use atomos_aosh_util::{RngExt as _, SmallRng, property};
     use atomos_aosh_widestring::{
         ANY_CHAR, ANY_STRING, ANY_STRING_RECURSIVE, BRACE_BEGIN, BRACE_END, BRACE_SEP,
-        INTERNAL_SEPARATOR, L, VARIABLE_EXPAND, WString, bytes2wcstring, wcs2bytes, wstr,
+        INTERNAL_SEPARATOR, L, PROCESS_EXPAND_SELF, SLICE_BEGIN, SLICE_END, VARIABLE_EXPAND,
+        VARIABLE_EXPAND_SINGLE, WExt as _, WString, bytes2wcstring, wcs2bytes, wstr,
     };
-    use nix::fcntl::{FcntlArg, OFlag, fcntl};
+    use atomos_syscall::{
+        fs::{Mode, OFlags, fcntl_setfl},
+        pseudo_terminal,
+    };
+    use atomos_syscall_process::{
+        Errno,
+        process::{
+            Disposition, Pid, Signal, SignalAction, getpgrp, set_signal_action, signal_disposition,
+        },
+        termios::tcgetpgrp,
+    };
 
     use super::{
         EscapeFlags, EscapeStringStyle, Named, OBFUSCATION_READ_CHAR, ReadExt as _, ScopeGuard,
-        ScopedCell, ScopedRefCell, UnescapeFlags, UnescapeStringStyle, UnknownStyle,
-        compare_char_slices, escape, escape_string, escape_string_for_double_quotes,
-        escape_string_with_quote, get_by_sorted_name, get_obfuscation_read_char, is_console,
-        read_blocked, read_retrying, seconds_since_epoch, timef, truncate_at_nul, unescape_string,
-        write_all_retrying, write_loop,
+        ScopedCell, ScopedRefCell, UnescapeFlags, UnescapeStringStyle, UnknownStyle, assert_send,
+        assert_sync, byte_of_digits, byte_to_hex, compare_char_slices, escape, escape_string,
+        escape_string_for_double_quotes, escape_string_with_quote, get_by_sorted_name,
+        get_obfuscation_read_char, give_foreground_back, is_console, is_console_session,
+        keep_foreground_group, read_blocked, restore_term_foreground_process_group_for_exit,
+        save_term_foreground_process_group, seconds_since_epoch, terminal_path, timef,
+        truncate_at_nul, unescape_string, write_all_retrying, write_loop,
     };
+
+    /// `text` with each stand-in written as the marker it stands for: `<`, `|` and `>` a brace
+    /// pair's begin, separator and end, `@` the recursive wildcard, `%` and `&` a variable's
+    /// expansion unquoted and in double quotes, `(` and `)` a slice's brackets, and `^` the
+    /// separator where a quote stood.
+    fn marked(text: &str) -> WString {
+        text.chars()
+            .map(|character| match character {
+                '<' => BRACE_BEGIN,
+                '|' => BRACE_SEP,
+                '>' => BRACE_END,
+                '@' => ANY_STRING_RECURSIVE,
+                '%' => VARIABLE_EXPAND,
+                '&' => VARIABLE_EXPAND_SINGLE,
+                '(' => SLICE_BEGIN,
+                ')' => SLICE_END,
+                '^' => INTERNAL_SEPARATOR,
+                other => other,
+            })
+            .collect()
+    }
 
     /// The script style with the default flags.
     fn script() -> UnescapeStringStyle {
@@ -1802,6 +1874,9 @@ mod tests {
             assert_eq!(*guard, 2);
         }
         assert_eq!(seen.get(), 2);
+        // A guard over a value and an action that may go to another thread may go itself.
+        assert_send::<ScopeGuard<i32, fn(i32)>>();
+        assert_sync::<ScopeGuard<i32, fn(i32)>>();
     }
 
     /// Verifies: REQ-SHELL-468. Technique: partition. Oracle: specification.
@@ -1870,6 +1945,46 @@ mod tests {
         bytes2wcstring(&bytes)
     }
 
+    /// fish's escape for double quotes, the oracle of the Shell's: each backslash inserted into
+    /// the copy in place, its tail shifted, which takes time quadratic in the text.
+    fn escaped_by_insertion(input: &wstr) -> WString {
+        let mut result = input.to_owned();
+        let mut index = result.len();
+        while index > 0 {
+            index -= 1;
+            if ['\\', '$', '"'].contains(&result.char_at(index)) {
+                result.insert(index, '\\');
+            }
+        }
+        result
+    }
+
+    /// Verifies: REQ-SHELL-497. Technique: property (drawn texts) and boundary (security review
+    /// S2-06's 2 MiB of `$`). Oracle: relation (fish's escape by insertion) and specification
+    /// (a backslash before each `$`, in at most twice the room: sizes, no clock; fish's form
+    /// takes minutes for it).
+    #[test]
+    fn an_escape_for_double_quotes_is_fishs_made_in_one_pass() {
+        property(
+            "an_escape_for_double_quotes_is_fishs_made_in_one_pass",
+            drawn_text,
+            |text| {
+                let escaped = escape_string_for_double_quotes(text);
+                let inserted = escaped_by_insertion(text);
+                (escaped == inserted)
+                    .then_some(())
+                    .ok_or(format!("{escaped:?}, by insertion {inserted:?}"))
+            },
+        );
+
+        let dollars = WString::from_chars(vec!['$'; 2 << 20]);
+        let escaped = escape_string_for_double_quotes(&dollars);
+        assert_eq!(escaped.len(), 2 * dollars.len());
+        assert!(escaped.capacity() <= 2 * escaped.len());
+        let mut pairs = escaped.as_char_slice().chunks(2);
+        assert!(pairs.all(|pair| pair == ['\\', '$']));
+    }
+
     /// Verifies: REQ-SHELL-329, REQ-SHELL-330. Technique: property (texts of the language's
     /// characters, controls, NUL and bytes that are no UTF-8). Oracle: relation (a text
     /// escaped in a style reads back as itself in the same style).
@@ -1894,16 +2009,17 @@ mod tests {
             "every_text_escaped_in_a_style_reads_back_as_itself",
             drawn_text,
             |text| {
-                for (escape_style, unescape_style) in styles {
-                    let escaped = escape_string(text, escape_style);
-                    let read = unescape_string(&escaped, unescape_style);
-                    if read.as_deref() != Some(&**text) {
-                        return Err(format!(
-                            "{escape_style:?} wrote {escaped:?}, read back as {read:?}"
-                        ));
-                    }
-                }
-                Ok(())
+                styles
+                    .iter()
+                    .try_for_each(|&(escape_style, unescape_style)| {
+                        let escaped = escape_string(text, escape_style);
+                        let read = unescape_string(&escaped, unescape_style);
+                        (read.as_deref() == Some(&**text))
+                            .then_some(())
+                            .ok_or(format!(
+                                "{escape_style:?} wrote {escaped:?}, read back as {read:?}"
+                            ))
+                    })
             },
         );
     }
@@ -1995,6 +2111,23 @@ mod tests {
             UnescapeStringStyle::try_from(L!("regex")),
             Err(UnknownStyle)
         );
+    }
+
+    /// Verifies: REQ-SHELL-143, REQ-SHELL-329. Technique: exhaustive (every byte). Oracle:
+    /// specification (the high digit names the byte's sixteens, the low one the rest, each an
+    /// upper-case hexadecimal digit; the two digits read back as the byte).
+    #[test]
+    fn every_byte_is_written_as_its_two_hexadecimal_digits_and_read_back() {
+        let digit = |character: char| character.to_digit(16).expect("a hexadecimal digit");
+        for byte in 0..=u8::MAX {
+            let (high, low) = byte_to_hex(byte);
+            assert!(!high.is_lowercase() && !low.is_lowercase(), "{high}{low}");
+            assert_eq!(
+                (digit(high), digit(low)),
+                (u32::from(byte / 16), u32::from(byte % 16))
+            );
+            assert_eq!(byte_of_digits(digit(high), digit(low)), byte);
+        }
     }
 
     /// Verifies: REQ-SHELL-143. Technique: boundary. Oracle: specification.
@@ -2096,11 +2229,8 @@ mod tests {
     fn unescaped_wildcards_are_wildcards_and_escaped_ones_characters() {
         let read = |text| unescape_string(text, special()).unwrap_or_default();
         assert_eq!(read(L!("*")), WString::from_chars([ANY_STRING]));
-        assert_eq!(read(L!("**")), WString::from_chars([ANY_STRING_RECURSIVE]));
-        assert_eq!(
-            read(L!("\\*")),
-            WString::from_chars([INTERNAL_SEPARATOR, '*'])
-        );
+        assert_eq!(read(L!("**")), marked("@"));
+        assert_eq!(read(L!("\\*")), marked("^*"));
         with_overridden_feature(FeatureFlag::QuestionMarkNoGlob, false, || {
             assert_eq!(read(L!("?")), WString::from_chars([ANY_CHAR]));
             assert_eq!(escape(L!("?")), "'?'");
@@ -2127,19 +2257,110 @@ mod tests {
     #[test]
     fn a_brace_pair_expands_only_with_a_comma_or_a_variable() {
         let read = |text| unescape_string(text, special()).unwrap_or_default();
-        assert_eq!(
-            read(L!("{a,b}")),
-            WString::from_chars([BRACE_BEGIN, 'a', BRACE_SEP, 'b', BRACE_END])
-        );
+        assert_eq!(read(L!("{a,b}")), marked("<a|b>"));
         assert_eq!(read(L!("{a}")), L!("{a}"));
         assert_eq!(read(L!("{a b}")), L!("{a b}"));
-        assert_eq!(
-            read(L!("{x,{a}}")),
-            WString::from_chars([BRACE_BEGIN, 'x', BRACE_SEP, '{', 'a', '}', BRACE_END])
-        );
-        assert_eq!(
-            read(L!("{$x}")),
-            WString::from_chars([BRACE_BEGIN, VARIABLE_EXPAND, 'x', BRACE_END])
+        assert_eq!(read(L!("{x,{a}}")), marked("<x|{a}>"));
+        assert_eq!(read(L!("{$x}")), marked("<%x>"));
+    }
+
+    /// Verifies: REQ-SHELL-47. Technique: fault-injection (an outer brace's comma before an
+    /// inner brace, where `**`s or byte escapes make the word read shorter than written, as the
+    /// fuzz target of brace expansion found on 2026-12-31). Oracle: specification (a brace pair
+    /// with a comma between its braces expands, nested pairs each by their own commas).
+    ///
+    /// A comma of an outer brace pair stays its separator when an inner pair closes, however
+    /// much shorter than the input the word reads before it.
+    #[test]
+    fn an_outer_comma_stays_its_braces_separator_after_an_inner_pair_closes() {
+        let read = |text| unescape_string(text, special()).unwrap_or_default();
+        assert_eq!(read(L!("{a****,{b,c}}")), marked("<a@@|<b|c>>"));
+        assert_eq!(read(L!("{\\x41\\x41,{b,c}}")), marked("<AA|<b|c>>"));
+        assert_eq!(read(L!("{\\x41\\x41\\x41,{$y}}")), marked("<AAA|<%y>>"));
+        assert_eq!(read(L!("{{\\x41\\x41,{b,c}},d}")), marked("<<AA|<b|c>>|d>"));
+        // The two words the fuzz target found, read as the language's text and as the raw
+        // characters its report shows: no separator is left outside an expanding pair.
+        for word in [
+            L!("{a*****,{b,c}d}\\x92\\nf"),
+            L!("{a*****,{b,c}d}\u{92}\nf"),
+            L!("b~\\~\\\\\\x07Cb=\\\\\\x07Cb{a@a,}x"),
+            L!("b~\\~\\\\\x07Cb=\\\\\x07Cb{a@a,}x"),
+        ] {
+            let read = unescape_string(word, special()).unwrap_or_default();
+            assert!(
+                separators_lie_inside_expanding_braces(&read),
+                "{word:?} read as {read:?}"
+            );
+        }
+    }
+
+    /// Whether every brace separator of `word` stands inside a brace pair read as an
+    /// expansion: the begin markers before it outnumber the end markers that close one.
+    fn separators_lie_inside_expanding_braces(word: &wstr) -> bool {
+        let mut depth = 0_usize;
+        word.chars().all(|character| {
+            match character {
+                BRACE_BEGIN => depth += 1,
+                BRACE_END => depth = depth.saturating_sub(1),
+                BRACE_SEP => return depth > 0,
+                _ => {}
+            }
+            true
+        })
+    }
+
+    /// A word of up to 16 pieces of the language's brace syntax: braces, commas, variables,
+    /// wildcards, byte escapes that read shorter than written, spaces and letters (no quotes,
+    /// inside which a byte escape is no escape); and the same word with each byte escape
+    /// written as the letters it stands for.
+    fn drawn_brace_word(random: &mut SmallRng) -> (WString, WString) {
+        const PIECES: &[(&str, &str)] = &[
+            ("{", "{"),
+            ("}", "}"),
+            (",", ","),
+            ("$x", "$x"),
+            ("*", "*"),
+            ("**", "**"),
+            ("\\x41", "A"),
+            ("\\x41\\x42", "AB"),
+            ("\\,", "\\,"),
+            ("\\}", "\\}"),
+            (" ", " "),
+            ("a", "a"),
+            ("~", "~"),
+        ];
+        let mut word = String::new();
+        let mut plain = String::new();
+        for _ in 0..random.random_range(0..=16) {
+            let (escaped, letters) = PIECES[random.random_range(0..PIECES.len())];
+            word.push_str(escaped);
+            plain.push_str(letters);
+        }
+        (WString::from_str(&word), WString::from_str(&plain))
+    }
+
+    /// Verifies: REQ-SHELL-47. Technique: property (words of braces, commas, variables,
+    /// wildcards and escapes that read shorter than written). Oracle: relation and invariant
+    /// (a byte escape reads as the letters it stands for, so the word reads as the same word
+    /// written with those letters, its braces and separators at their places; and a brace
+    /// separator lies inside a pair read as an expansion, so that the expansion leaves no
+    /// marker of the Shell's private range in a word).
+    #[test]
+    fn a_word_reads_its_braces_alike_with_escapes_or_their_letters() {
+        property(
+            "a_word_reads_its_braces_alike_with_escapes_or_their_letters",
+            drawn_brace_word,
+            |(word, plain)| {
+                let read = unescape_string(word, special());
+                let letters = unescape_string(plain, special());
+                let holds = read == letters
+                    && read
+                        .as_deref()
+                        .is_none_or(separators_lie_inside_expanding_braces);
+                holds.then_some(()).ok_or(format!(
+                    "{word:?} read as {read:?}, its letters as {letters:?}"
+                ))
+            },
         );
     }
 
@@ -2154,16 +2375,102 @@ mod tests {
             ..UnescapeFlags::default()
         });
         assert_eq!(unescape_string(L!("'a\\"), script()), None);
-        assert_eq!(
-            unescape_string(L!("'a\\"), incomplete).as_deref(),
-            Some(L!("a\\"))
-        );
+        assert_eq!(read(L!("'a\\"), incomplete), "a\\");
         assert_eq!(unescape_string(L!("\"a\\"), script()), None);
         assert!(unescape_string(L!("\"a\\"), incomplete).is_some());
-        assert_eq!(
-            unescape_string(L!("'it\\'s'"), script()).as_deref(),
-            Some(L!("it's"))
-        );
+        assert_eq!(read(L!("'it\\'s'"), script()), "it's");
+    }
+
+    /// Verifies: REQ-SHELL-5. Technique: boundary. Oracle: specification.
+    ///
+    /// Outside quotes too, a backslash that ends the text is an unterminated escape, read as
+    /// nothing only where incomplete escapes are allowed, and a numeric escape cut short by a
+    /// character no digit of it reads the digits before.
+    #[test]
+    fn a_backslash_at_the_end_outside_quotes_needs_incomplete_escapes() {
+        let incomplete = UnescapeStringStyle::Script(UnescapeFlags {
+            incomplete: true,
+            ..UnescapeFlags::default()
+        });
+        assert_eq!(unescape_string(L!("a\\"), script()), None);
+        assert_eq!(read(L!("a\\"), incomplete), "a");
+        assert_eq!(read(L!("\\x4g"), script()), "\x04g");
+    }
+
+    /// `text` read in `style`, the empty text where it cannot be read: for the tests whose
+    /// readings are not empty.
+    fn read(text: &wstr, style: UnescapeStringStyle) -> WString {
+        unescape_string(text, style).unwrap_or_default()
+    }
+
+    /// Verifies: REQ-SHELL-4. Technique: partition (each quote, with and without the
+    /// language's markers, and each kind of backslash inside it). Oracle: specification.
+    ///
+    /// Quotes are taken away from a word, a separator marking where each stood where the
+    /// language's markers are read; inside single quotes a backslash escapes only a backslash
+    /// and a single quote, inside double quotes also a dollar and a newline, and another
+    /// backslash is itself. A word read as begun inside double quotes ends them at its first.
+    #[test]
+    fn quotes_are_taken_away_and_a_backslash_in_them_escapes_only_what_they_name() {
+        assert_eq!(read(L!("'a\\b'\"c\\d\""), script()), "a\\bc\\d");
+        assert_eq!(read(L!("\"a\\\nb\\$\""), script()), "ab$");
+        let inside = UnescapeStringStyle::Script(UnescapeFlags {
+            initial_double_quotes: true,
+            ..UnescapeFlags::default()
+        });
+        assert_eq!(read(L!("a'b\"c"), inside), "a'bc");
+        assert_eq!(read(L!("'a'\"b\""), special()), marked("^a^^b^"));
+    }
+
+    /// Verifies: REQ-SHELL-49, REQ-SHELL-50. Technique: partition (unquoted and in double
+    /// quotes). Oracle: specification.
+    ///
+    /// A variable and its slice's brackets are marked for expansion, unquoted and in double
+    /// quotes, the quoted variable as one word; a `$` before `(` is a command substitution's
+    /// and stays as written.
+    #[test]
+    fn a_variable_and_its_slice_are_marked_and_a_substitution_left_as_written() {
+        assert_eq!(read(L!("$x[1]"), special()), marked("%x(1)"));
+        assert_eq!(read(L!("\"$x[1]\""), special()), marked("^&x(1)^"));
+        assert_eq!(read(L!("$(a)"), special()), "$(a)");
+    }
+
+    /// Verifies: REQ-SHELL-460. Technique: decision-table (the `remove-percent-self` feature
+    /// off and on, by a word `%self` alone and in a longer word). Oracle: specification (fish
+    /// 4.10.0's manual: with the feature on, `%self` is no longer expanded).
+    ///
+    /// The word `%self` alone is marked as the Shell's own process while the feature is off,
+    /// and is text while it is on and in a longer word.
+    #[test]
+    fn percent_self_alone_is_the_shells_process_while_its_feature_is_off() {
+        with_overridden_feature(FeatureFlag::RemovePercentSelf, false, || {
+            let process = WString::from_chars([PROCESS_EXPAND_SELF]);
+            assert_eq!(read(L!("%self"), special()), process);
+            assert_eq!(read(L!("%self/a"), special()), "%self/a");
+        });
+        with_overridden_feature(FeatureFlag::RemovePercentSelf, true, || {
+            assert_eq!(read(L!("%self"), special()), "%self");
+        });
+    }
+
+    /// Verifies: REQ-SHELL-134. Technique: partition (a quote, a backslash and a character
+    /// the language reads, plainly and symbolically). Oracle: specification (only a control
+    /// character is shown as other than itself).
+    ///
+    /// An escape for showing, printable characters left unescaped, writes quotes and the
+    /// language's characters as they are, with no quotes around them; a backslash is doubled
+    /// unless shown symbolically, where it is itself too.
+    #[test]
+    fn an_escape_for_showing_leaves_printable_characters_as_they_are() {
+        let shown = |symbolic| {
+            EscapeStringStyle::Script(EscapeFlags {
+                no_printables: true,
+                symbolic,
+                ..EscapeFlags::default()
+            })
+        };
+        assert_eq!(escape_string(L!("a'b c\\d"), shown(false)), "a'b c\\\\d");
+        assert_eq!(escape_string(L!("a'b c\\d"), shown(true)), "a'b c\\d");
     }
 
     /// Verifies: REQ-SHELL-332, REQ-SHELL-402. Technique: decision-table
@@ -2192,6 +2499,121 @@ mod tests {
                 assert!(!is_console(tty, term), "{tty:?} {term:?}");
             }
         }
+    }
+
+    /// Verifies: REQ-SHELL-332, REQ-SHELL-402. Technique: partition (a pipe, a
+    /// pseudo-terminal's terminal side). Oracle: specification (proc(5): a descriptor's link
+    /// in `/proc/self/fd` names the file it is open on, `/dev/pts/<number>` for a
+    /// pseudo-terminal's, pts(4)).
+    #[test]
+    fn a_terminal_is_named_by_its_path_and_a_pipe_by_none() {
+        let (reader, _writer) = io::pipe().expect("a pipe is made");
+        assert_eq!(terminal_path(&File::from(OwnedFd::from(reader))), None);
+
+        let terminal = pseudo_terminal::open().expect("a pseudo-terminal");
+        let side = File::from(
+            atomos_syscall::fs::open(
+                terminal.path(),
+                OFlags::RDWR | OFlags::NOCTTY,
+                Mode::empty(),
+            )
+            .expect("its terminal side is opened"),
+        );
+        assert_eq!(terminal_path(&side), Some(terminal.path()));
+    }
+
+    /// Verifies: REQ-SHELL-332, REQ-SHELL-402. Technique: partition (the test's own standard
+    /// input, whatever it is). Oracle: relation (the session's answer is the console rule
+    /// applied to its standard input's terminal path and `TERM`, the same when asked again;
+    /// no terminal reads as the empty path, which is no console).
+    #[test]
+    fn the_session_is_a_console_by_its_standard_input_and_term() {
+        let path = terminal_path(&io::stdin()).unwrap_or_default();
+        let expected = is_console(path.as_os_str().as_bytes(), env::var_os("TERM").as_deref());
+        assert!(!is_console(b"", None));
+        assert_eq!(is_console_session(), expected);
+        assert_eq!(is_console_session(), expected);
+    }
+
+    /// Verifies: REQ-SHELL-488. Technique: decision-table (no terminal, no foreground
+    /// group, a group, a second group). Oracle: specification (`tcgetpgrp(3)`; the group
+    /// held when the Shell started is the first one read).
+    #[test]
+    fn the_first_foreground_group_read_is_kept_and_nothing_else() {
+        let kept = OnceLock::new();
+        keep_foreground_group(Err(Errno::NOTTY), &kept);
+        keep_foreground_group(Ok(None), &kept);
+        assert_eq!(kept.get(), None);
+        let first = Pid::from_raw(4_000).expect("a process group's ID");
+        let second = Pid::from_raw(5_000).expect("a process group's ID");
+        keep_foreground_group(Ok(Some(first)), &kept);
+        keep_foreground_group(Ok(Some(second)), &kept);
+        assert_eq!(kept.get(), Some(&first));
+    }
+
+    /// Verifies: REQ-SHELL-488. Technique: decision-table (nothing kept, the Shell's own
+    /// group kept, another group kept). Oracle: specification (`tcsetpgrp(3)` answers
+    /// `ENOTTY` for a descriptor that is no terminal; `SIGTTOU` ignored before it, as
+    /// `sigaction(2)` reads it back).
+    ///
+    /// The test leaves `SIGTTOU`'s disposition as it found it.
+    #[test]
+    fn the_terminal_goes_back_only_to_another_group_with_sigttou_ignored() {
+        let before = keeping_sigttou(|| {
+            let (_reader, writer) = io::pipe().expect("a pipe is made");
+            let nothing = OnceLock::new();
+            assert_eq!(give_foreground_back(&writer, &nothing), None);
+
+            let own = OnceLock::new();
+            own.set(getpgrp().expect("this process's group"))
+                .expect("a group is kept");
+            assert_eq!(give_foreground_back(&writer, &own), None);
+
+            let other = OnceLock::new();
+            let group = Pid::from_raw(i32::MAX).expect("a process group's ID");
+            assert_ne!(getpgrp(), Ok(group));
+            other.set(group).expect("a group is kept");
+            assert_eq!(
+                give_foreground_back(&writer, &other),
+                Some(Err(Errno::NOTTY))
+            );
+            assert_eq!(signal_disposition(Signal::TTOU), Ok(Disposition::Ignored));
+        });
+        assert_eq!(signal_disposition(Signal::TTOU), Ok(before));
+    }
+
+    /// Verifies: REQ-SHELL-488. Technique: state-transition (the Shell's start, then its exit,
+    /// on the test's own standard input). Oracle: invariant (the group that held the terminal
+    /// at the start holds it after the exit; a standard input that is no terminal stays one
+    /// with no group).
+    #[test]
+    fn the_group_kept_at_the_start_holds_the_terminal_after_the_exit() {
+        let disposition = keeping_sigttou(|| {
+            let before = tcgetpgrp(io::stdin());
+            save_term_foreground_process_group();
+            restore_term_foreground_process_group_for_exit();
+            assert_eq!(tcgetpgrp(io::stdin()), before);
+        });
+        assert_eq!(signal_disposition(Signal::TTOU), Ok(disposition));
+    }
+
+    /// Runs `body` alone among the tests that change `SIGTTOU`'s disposition and gives back the
+    /// one it found (none caught here), by a guard so that a failed `body` does too: each test
+    /// leaves the process as it found it. Answers that disposition.
+    fn keeping_sigttou(body: impl FnOnce()) -> Disposition {
+        static CHANGING_SIGTTOU: Mutex<()> = Mutex::new(());
+        let _alone = CHANGING_SIGTTOU
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let before = signal_disposition(Signal::TTOU).expect("SIGTTOU's disposition is read");
+        assert_ne!(before, Disposition::Caught);
+        let ignored = before == Disposition::Ignored;
+        let action = [SignalAction::Default, SignalAction::Ignore][usize::from(ignored)];
+        let _give_back = ScopeGuard::new(action, |action| {
+            set_signal_action(Signal::TTOU, action).expect("SIGTTOU's disposition is set");
+        });
+        body();
+        before
     }
 
     /// Verifies: REQ-SHELL-461. Technique: boundary values (the epoch, a
@@ -2330,27 +2752,33 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SHELL-463. Technique: fault-injection (reads a signal interrupts,
-    /// then a read that answers; a descriptor with nothing to read). Oracle: specification
-    /// (POSIX `read`: `EINTR` read nothing and is asked again; `EAGAIN` is the caller's).
+    /// Verifies: REQ-SHELL-463 (its reading; the read asked again after `EINTR` is
+    /// atomos-syscall's `retry_on_intr`, shown by its own test). Technique: partition (a pipe
+    /// that holds bytes, one whose writer has closed, a descriptor that does not wait with
+    /// nothing to read). Oracle: specification (POSIX `read`: the bytes written, then nought
+    /// at the end of the input; `EAGAIN` from a descriptor with `O_NONBLOCK` and nothing in
+    /// it, handed back at once).
     #[test]
-    fn a_read_is_asked_again_after_eintr_alone() {
-        let mut answers = [Err(nix::Error::EINTR), Err(nix::Error::EINTR), Ok(5)].into_iter();
+    fn a_read_gives_the_bytes_then_the_end_and_hands_back_eagain() {
+        let (reader, mut writer) = io::pipe().expect("a pipe is made");
+        fcntl_setfl(&reader, OFlags::NONBLOCK).expect("the reader is made non-blocking");
+        let mut buffer = [0_u8; 8];
         assert_eq!(
-            read_retrying(|| answers
-                .next()
-                .expect("the loop asks no more than the script answers")),
-            Ok(5)
+            read_blocked(reader.as_raw_fd(), &mut buffer),
+            Err(Errno::AGAIN),
+            "an empty pipe that does not wait answers EAGAIN"
         );
-        assert_eq!(answers.next(), None);
-
-        let mut asked = 0;
-        let result = read_retrying(|| {
-            asked += 1;
-            Err(nix::Error::EAGAIN)
-        });
-        assert_eq!(result, Err(nix::Error::EAGAIN));
-        assert_eq!(asked, 1, "EAGAIN is handed back, not waited out");
+        writer
+            .write_all(b"abc")
+            .expect("the pipe takes three bytes");
+        drop(writer);
+        assert_eq!(read_blocked(reader.as_raw_fd(), &mut buffer), Ok(3));
+        assert_eq!(&buffer[..3], b"abc");
+        assert_eq!(
+            read_blocked(reader.as_raw_fd(), &mut buffer),
+            Ok(0),
+            "a pipe whose writer has closed reads as its end"
+        );
     }
 
     /// Verifies: REQ-SHELL-463. Technique: fault-injection (a non-blocking pipe written
@@ -2358,12 +2786,12 @@ mod tests {
     /// it). Oracle: specification (every byte written arrives, in order).
     #[test]
     fn a_full_non_blocking_pipe_is_written_whole_as_its_reader_drains_it() {
-        let (reader, writer) = nix::unistd::pipe().expect("a pipe is made");
-        fcntl(&writer, FcntlArg::F_SETFL(OFlag::O_NONBLOCK))
-            .expect("the writer is made non-blocking");
+        let (reader, writer) = io::pipe().expect("a pipe is made");
+        fcntl_setfl(&writer, OFlags::NONBLOCK).expect("the writer is made non-blocking");
         let drained = std::thread::spawn(move || {
             let mut read = Vec::new();
-            std::fs::File::from(reader)
+            let mut reader = reader;
+            reader
                 .read_to_end(&mut read)
                 .expect("the pipe is read to its end");
             read
@@ -2375,13 +2803,16 @@ mod tests {
         assert!(drained.join().expect("the reader ends") == bytes);
     }
 
-    /// Verifies: REQ-SHELL-463. Technique: fault-injection. Oracle: specification.
+    /// Verifies: REQ-SHELL-463. Technique: fault-injection (an end of a pipe not open for
+    /// the call, a pipe whose reader has closed). Oracle: specification (POSIX `read` and
+    /// `write`: `EBADF` for a descriptor not open for the call; `EPIPE` for a write to a pipe
+    /// with no reader, the Rust runtime having set `SIGPIPE` to be ignored).
     ///
     /// Bytes written whole to a pipe are read back as written, and a descriptor that cannot be
-    /// written or read is said as its error.
+    /// written or read, or a pipe no one reads any longer, is said as its error.
     #[test]
-    fn bytes_written_to_a_pipe_read_back_and_a_bad_descriptor_fails() {
-        let (reader, writer) = nix::unistd::pipe().expect("a pipe is made");
+    fn bytes_written_to_a_pipe_read_back_and_a_closed_end_is_said() {
+        let (reader, writer) = io::pipe().expect("a pipe is made");
         write_loop(&writer, b"hello").expect("the pipe takes five bytes");
         let mut buffer = [0_u8; 16];
         let count = read_blocked(reader.as_raw_fd(), &mut buffer).expect("the pipe is read");
@@ -2390,8 +2821,10 @@ mod tests {
         assert_eq!(write_loop(&reader, b"x"), Err(nix::Error::EBADF));
         assert_eq!(
             read_blocked(writer.as_raw_fd(), &mut buffer),
-            Err(nix::Error::EBADF)
+            Err(Errno::BADF)
         );
+        drop(reader);
+        assert_eq!(write_loop(&writer, b"x"), Err(nix::Error::EPIPE));
 
         let mut read = Vec::new();
         (&b"all of it"[..])

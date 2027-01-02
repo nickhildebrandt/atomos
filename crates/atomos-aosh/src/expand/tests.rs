@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/expand.rs`; upstream's tests grouped by topic and
 //! named by what they show, and tests added.
 //!
@@ -354,14 +354,14 @@ mod wildcards {
     /// A directory of files and directories made for one test, removed when
     /// it ends.
     struct Tree {
-        root: atomos_aosh_tempfile::TempDir,
+        root: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     impl Tree {
         /// A tree of the entries given, relative paths, a directory where it
         /// ends with `/`.
         fn of(entries: &[&str]) -> Tree {
-            let root = atomos_aosh_tempfile::new_dir().unwrap();
+            let root = crate::tests::prelude::scratch_directory();
             for entry in entries {
                 let path = root.path().join(entry);
                 if entry.ends_with('/') {
@@ -1610,7 +1610,7 @@ mod home {
     fn a_completed_path_keeps_the_tilde_typed() {
         let _serial = serial();
         test_init();
-        let tree = atomos_aosh_tempfile::new_dir().unwrap();
+        let tree = crate::tests::prelude::scratch_directory();
         std::fs::write(tree.path().join("abc"), []).unwrap();
         let home = tree.path().to_str().unwrap().to_owned();
         let mut parser = parser_with(&[("HOME", &[home.as_str()])]);
@@ -1649,8 +1649,8 @@ mod completion_paths {
     };
 
     /// The tree of fish 4.10.0's expansion test, made in a new directory.
-    fn tree() -> atomos_aosh_tempfile::TempDir {
-        let root = atomos_aosh_tempfile::new_dir().unwrap();
+    fn tree() -> atomos_syscall_process::temporary::TemporaryDirectory {
+        let root = crate::tests::prelude::scratch_directory();
         for directory in ["bb", "baz", "bax", "lol/nub", "aaa", "aaa2"] {
             std::fs::create_dir_all(root.path().join(directory)).unwrap();
         }
@@ -1826,7 +1826,7 @@ mod completion_paths {
     fn cd_completes_logical_paths_and_from_cdpath() {
         let _serial = serial();
         test_init();
-        let root = atomos_aosh_tempfile::new_dir().unwrap();
+        let root = crate::tests::prelude::scratch_directory();
         let base = root.path().to_str().unwrap().to_owned();
         for directory in [
             "somewhere/a1",
@@ -1896,7 +1896,7 @@ mod completion_paths {
     fn a_cd_suggestion_descends_a_directory_of_one_directory() {
         let _serial = serial();
         test_init();
-        let root = atomos_aosh_tempfile::new_dir().unwrap();
+        let root = crate::tests::prelude::scratch_directory();
         let base = root.path().to_str().unwrap().to_owned();
         for directory in [
             "only/deeper/deepest",
@@ -1945,7 +1945,7 @@ mod completion_paths {
     fn a_command_completes_from_path_but_not_a_name_with_a_slash() {
         let _serial = serial();
         test_init();
-        let root = atomos_aosh_tempfile::new_dir().unwrap();
+        let root = crate::tests::prelude::scratch_directory();
         let base = root.path().to_str().unwrap().to_owned();
         let bin = format!("{base}/test6.tmp2.(paren).dir");
         std::fs::create_dir_all(format!("{bin}/subdir")).unwrap();
@@ -2064,7 +2064,7 @@ fn an_expansion_past_its_limit_is_refused() {
 fn every_stage_refuses_more_words_than_the_caller_takes() {
     let _serial = serial();
     test_init();
-    let root = atomos_aosh_tempfile::new_dir().unwrap();
+    let root = crate::tests::prelude::scratch_directory();
     for name in ["a", "b", "c"] {
         std::fs::write(root.path().join(name), []).unwrap();
     }
@@ -2141,7 +2141,7 @@ fn a_refusal_without_a_list_of_errors_still_fails() {
 fn a_cancelled_expansion_gives_no_word_or_all() {
     let _serial = serial();
     test_init();
-    let root = atomos_aosh_tempfile::new_dir().unwrap();
+    let root = crate::tests::prelude::scratch_directory();
     for directory in ["x/y", "x/z"] {
         std::fs::create_dir_all(root.path().join(directory)).unwrap();
     }

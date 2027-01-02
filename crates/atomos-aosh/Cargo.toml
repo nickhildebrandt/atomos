@@ -42,7 +42,7 @@ atomos-aosh-printf = { workspace = true }
 # system, a node of a parsed script held with the script, and the walk of
 # the account database.
 atomos-aosh-sys = { workspace = true }
-# Temporary files.
+# The atomic replace's temporary file beside its target (`fs.rs`), until it takes atomos-syscall-process's `Replacement` (block U3).
 atomos-aosh-tempfile = { workspace = true }
 # Small helpers.
 atomos-aosh-util = { workspace = true }
@@ -56,7 +56,8 @@ atomos-aosh-widestring = { workspace = true }
 # group, a named pipe made, pseudo-terminals (D-20261230-0011, decision 0125).
 atomos-syscall = { workspace = true }
 # A process's own calls beneath atomos-syscall: the signals it sends, the
-# children it waits for (D-20261230-0011, decision 0125).
+# children it waits for, and a test's own temporary directory
+# (D-20261230-0011, decision 0125).
 atomos-syscall-process = { workspace = true }
 # The line every program of atomos says to `--version` (decision 0068),
 # a shared part offered under MIT beside Apache-2.0 (D-20261230-0011).

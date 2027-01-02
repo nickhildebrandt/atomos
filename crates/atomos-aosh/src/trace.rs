@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/trace.rs`; its trace line made apart from its
 //! writing, and its tests added.
 //!
@@ -109,7 +109,7 @@ pub(crate) mod tests {
     /// lock, since the log is the process's; what other tests log meanwhile
     /// may stand in it too.
     pub(crate) fn logged(categories: &str, run: impl FnOnce()) -> String {
-        let mut log = atomos_aosh_tempfile::new_file().unwrap();
+        let mut log = crate::tests::prelude::ScratchFile::new();
         let categories = WString::from_str(categories);
         {
             let _restore = ScopeGuard::new(categories.clone(), |categories| {
@@ -126,11 +126,11 @@ pub(crate) mod tests {
             if !categories.is_empty() {
                 activate_flog_categories_by_pattern(&categories);
             }
-            set_flog_file_fd(log.get().as_raw_fd());
+            set_flog_file_fd(log.file().as_raw_fd());
             run();
         }
         let mut text = String::new();
-        let file = log.get_mut();
+        let file = log.file_mut();
         file.rewind().unwrap();
         file.read_to_string(&mut text).unwrap();
         text

@@ -1037,7 +1037,7 @@ mod tests {
     /// A directory of the test's own, and the text of the place `name` in it.
     struct Place {
         /// The directory, removed when the test ends.
-        directory: atomos_aosh_tempfile::TempDir,
+        directory: atomos_syscall_process::temporary::TemporaryDirectory,
     }
 
     /// The working directory every test starts in and a test that moves
@@ -1053,7 +1053,7 @@ mod tests {
     impl Place {
         fn new() -> Self {
             Self {
-                directory: atomos_aosh_tempfile::new_dir().expect("a test's directory is made"),
+                directory: crate::tests::prelude::scratch_directory(),
             }
         }
 

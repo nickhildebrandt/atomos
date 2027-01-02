@@ -10,7 +10,6 @@
 use std::rc::Rc;
 use std::sync::PoisonError;
 
-use atomos_aosh_common::STDIN_FD;
 use atomos_aosh_util::perror;
 use libc::STDIN_FILENO;
 use nix::sys::termios::{self, tcsetattr};
@@ -148,7 +147,7 @@ fn bring_to_foreground(
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .as_ref()
-        && tcsetattr(STDIN_FD, termios::SetArg::TCSADRAIN, modes).is_err()
+        && tcsetattr(std::io::stdin(), termios::SetArg::TCSADRAIN, modes).is_err()
     {
         perror("tcsetattr");
     }

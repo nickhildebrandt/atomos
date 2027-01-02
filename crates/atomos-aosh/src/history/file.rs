@@ -191,7 +191,7 @@ mod tests {
     /// A file of `contents` in a directory of its own, read as the
     /// history reads it.
     fn loaded(contents: &[u8]) -> Result<RawHistoryFile, std::io::Error> {
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         let path = directory.path().join("aosh_history");
         std::fs::write(&path, contents).unwrap();
         let file = std::fs::File::open(&path).unwrap();

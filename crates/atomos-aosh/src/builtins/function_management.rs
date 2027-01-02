@@ -574,7 +574,7 @@ mod tests {
         /// Verifies: REQ-SHELL-39. Technique: partition. Oracle: specification.
         #[test]
         fn a_function_from_a_file_names_its_file_and_line() {
-            let file = atomos_aosh_tempfile::new_dir().expect("a directory");
+            let file = crate::tests::prelude::scratch_directory();
             let path = file.path().join("g3_filed.fish");
             std::fs::write(&path, "\nfunction g3_filed -S -d 'line 1\nline 2'\nend\n")
                 .expect("a script");

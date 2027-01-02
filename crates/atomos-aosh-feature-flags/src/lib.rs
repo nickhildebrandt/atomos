@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/feature-flags/src/lib.rs`; its crate paths
-//! renamed to atomos's crates, its items documented and given a `Debug`, its
-//! metadata's fields all public and its tests named as the sentences they
-//! prove.
+//! renamed to atomos's crates, its flags' array made without `unsafe`, its
+//! items documented and given a `Debug`, its metadata's fields all public and
+//! its tests named as the sentences they prove.
 //!
 //! Flags to enable upcoming features: the changes of the language a person
 //! turns on or off through `$fish_features`, each read where the Shell
@@ -18,6 +18,8 @@
 //! set_from_string(L!("no-qmark-noglob"));
 //! assert!(!feature_test(FeatureFlag::QuestionMarkNoGlob));
 //! ```
+
+#![forbid(unsafe_code)]
 
 use std::{
     cell::RefCell,
@@ -210,26 +212,16 @@ pub fn set_from_string<'a>(str: impl Into<&'a wstr>) {
 }
 
 impl Features {
+    /// Every flag at its default: an array of flags made off, each then set
+    /// from its row of [`METADATA`] by a loop the compiler runs, so that the
+    /// shared set is a `static` made as the build compiles.
     const fn new() -> Self {
-        // TODO: feature(const_array): use std::array::from_fn()
-        use std::mem::{MaybeUninit, transmute};
-        let values = {
-            let mut data: [MaybeUninit<AtomicBool>; METADATA.len()] =
-                [const { MaybeUninit::uninit() }; METADATA.len()];
-
-            let mut i = 0;
-            while i < METADATA.len() {
-                data[i].write(AtomicBool::new(METADATA[i].default_value));
-                i += 1;
-            }
-
-            // SAFETY: `data` is guaranteed initialized by the loop
-            unsafe {
-                transmute::<[MaybeUninit<AtomicBool>; METADATA.len()], [AtomicBool; METADATA.len()]>(
-                    data,
-                )
-            }
-        };
+        let mut values = [const { AtomicBool::new(false) }; METADATA.len()];
+        let mut index = 0;
+        while index < METADATA.len() {
+            values[index] = AtomicBool::new(METADATA[index].default_value);
+            index += 1;
+        }
         Features { values }
     }
 
@@ -289,7 +281,9 @@ pub fn with_overridden_feature(flag: FeatureFlag, value: bool, test_fn: impl FnO
 mod tests {
     use atomos_aosh_widestring::L;
 
-    use super::{FeatureFlag, Features, METADATA, feature_test, with_overridden_feature};
+    use super::{
+        FeatureFlag, Features, METADATA, feature_test, set_from_string, with_overridden_feature,
+    };
 
     /// Verifies: REQ-SHELL-460. Technique: partition. Oracle: specification.
     ///
@@ -368,6 +362,86 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-SHELL-124, REQ-SHELL-460. Technique: decision-table (each flag's
+    /// row). Oracle: specification (fish 4.10.0's `doc_src/language.rst`, "Feature flags":
+    /// the table `status features` prints -- each flag's name, its default and the version
+    /// that groups it -- and the two flags that "cannot be turned off", `stderr-nocaret` and
+    /// `ignore-terminfo`).
+    #[test]
+    fn each_flag_has_the_name_default_and_group_fish_documents() {
+        let documented = [
+            (
+                FeatureFlag::StderrNoCaret,
+                "stderr-nocaret",
+                true,
+                "3.0",
+                true,
+            ),
+            (
+                FeatureFlag::QuestionMarkNoGlob,
+                "qmark-noglob",
+                true,
+                "3.0",
+                false,
+            ),
+            (
+                FeatureFlag::StringReplaceBackslash,
+                "regex-easyesc",
+                true,
+                "3.1",
+                false,
+            ),
+            (
+                FeatureFlag::AmpersandNoBgInToken,
+                "ampersand-nobg-in-token",
+                true,
+                "3.4",
+                false,
+            ),
+            (
+                FeatureFlag::RemovePercentSelf,
+                "remove-percent-self",
+                false,
+                "4.0",
+                false,
+            ),
+            (
+                FeatureFlag::TestRequireArg,
+                "test-require-arg",
+                false,
+                "4.0",
+                false,
+            ),
+            (FeatureFlag::MarkPrompt, "mark-prompt", true, "4.0", false),
+            (
+                FeatureFlag::IgnoreTerminfo,
+                "ignore-terminfo",
+                true,
+                "4.1",
+                true,
+            ),
+            (FeatureFlag::QueryTerm, "query-term", true, "4.1", false),
+            (
+                FeatureFlag::OmitTermWorkarounds,
+                "omit-term-workarounds",
+                false,
+                "4.3",
+                false,
+            ),
+        ];
+        assert_eq!(METADATA.len(), documented.len());
+        let features = Features::new();
+        for (flag, name, default, group, read_only) in documented {
+            let row = &METADATA[flag as usize];
+            assert_eq!(row.flag, flag);
+            assert_eq!(row.name, name);
+            assert_eq!(row.default_value, default, "{name}");
+            assert_eq!(row.groups, group, "{name}");
+            assert_eq!(row.read_only, read_only, "{name}");
+            assert_eq!(features.test(flag), default, "{name} starts at its default");
+        }
+    }
+
     /// Verifies: REQ-SHELL-341. Technique: state-transition. Oracle: specification.
     ///
     /// A feature overridden on or off answers as overridden, and of two nested overrides the
@@ -386,6 +460,20 @@ mod tests {
             with_overridden_feature(FeatureFlag::QuestionMarkNoGlob, true, || {
                 assert!(feature_test(FeatureFlag::QuestionMarkNoGlob));
             });
+        });
+    }
+
+    /// Verifies: REQ-SHELL-341, REQ-SHELL-460. Technique: partition. Oracle: specification.
+    ///
+    /// While another flag is overridden, a flag answers from the Shell's own set, and there a
+    /// read-only flag stays on whatever the string says; the string names only a read-only
+    /// flag, so the set the other tests read is unchanged.
+    #[test]
+    fn a_flag_not_overridden_answers_from_the_shells_own_set() {
+        with_overridden_feature(FeatureFlag::QuestionMarkNoGlob, false, || {
+            set_from_string(L!("no-stderr-nocaret"));
+            assert!(feature_test(FeatureFlag::StderrNoCaret));
+            assert!(!feature_test(FeatureFlag::QuestionMarkNoGlob));
         });
     }
 

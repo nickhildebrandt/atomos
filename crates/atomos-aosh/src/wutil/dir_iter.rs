@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/wutil/dir_iter.rs`; every other platform's code
 //! cut, the standard `matches!` in place of the `assert_matches` crate, and an
 //! entry's name and inode read through its methods; its names, errors,
@@ -417,7 +417,7 @@ mod tests {
         let error = Errno::try_from(error).expect("Should have an errno value");
         assert!(matches!(error, Errno::ENOENT | Errno::EACCES));
 
-        let temp_dir = atomos_aosh_tempfile::new_dir().unwrap();
+        let temp_dir = crate::tests::prelude::scratch_directory();
         let basepath = WString::from(temp_dir.path().to_str().unwrap());
 
         let makepath = |s: &str| -> PathBuf { temp_dir.path().join(s) };
@@ -490,7 +490,7 @@ mod tests {
         // (unknown) until something else (e.g. is_dir()) has resolved and cached the type.
         // This is the property completion code relies on to avoid following symlinks that
         // point at something slow (e.g. a stalled network mount) unless it actually has to.
-        let temp_dir = atomos_aosh_tempfile::new_dir().unwrap();
+        let temp_dir = crate::tests::prelude::scratch_directory();
         let basepath = WString::from(temp_dir.path().to_str().unwrap());
         let makepath = |s: &str| -> PathBuf { temp_dir.path().join(s) };
 

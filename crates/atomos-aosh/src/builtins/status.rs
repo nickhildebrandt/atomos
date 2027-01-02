@@ -915,8 +915,8 @@ mod tests {
         fn the_running_file_is_named_whole_by_basename_and_by_dirname() {
             let outcome = ran("status filename; status -f; status basename; status dirname");
             assert_eq!(outcome.output, "Standard input\n".repeat(4));
-            let mut file = atomos_aosh_tempfile::new_file().expect("a file of the test's own");
-            file.get_mut()
+            let mut file = crate::tests::prelude::ScratchFile::new();
+            file.file_mut()
                 .write_all(b"status current-filename; status basename; status dirname\n")
                 .expect("the script written");
             let path = file.path();
@@ -1099,7 +1099,7 @@ mod tests {
         /// Verifies: REQ-SHELL-126. Technique: partition. Oracle: specification.
         #[test]
         fn the_walk_takes_each_directory_once_follows_links_and_leaves_vendor_out() {
-            let directory = atomos_aosh_tempfile::new_dir().expect("a directory of the test's own");
+            let directory = crate::tests::prelude::scratch_directory();
             let root = directory.path();
             std::fs::create_dir_all(root.join("functions/nested")).expect("the tree");
             std::fs::create_dir(root.join("vendor_functions.d")).expect("a vendor directory");
@@ -1176,7 +1176,7 @@ mod tests {
         /// Verifies: REQ-SHELL-126, REQ-SHELL-128. Technique: partition. Oracle: invariant.
         #[test]
         fn get_file_serves_no_path_list_files_does_not_list_a_link_back_up_included() {
-            let directory = atomos_aosh_tempfile::new_dir().expect("a directory of the test's own");
+            let directory = crate::tests::prelude::scratch_directory();
             let root = directory.path();
             std::fs::create_dir_all(root.join("functions/nested")).expect("the tree");
             std::fs::write(root.join("functions/one.fish"), "").expect("a file");

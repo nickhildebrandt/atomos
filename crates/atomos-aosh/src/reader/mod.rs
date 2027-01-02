@@ -78,7 +78,7 @@ use std::{
     cmp,
     num::NonZeroUsize,
     ops::{DerefMut, Range},
-    os::fd::RawFd,
+    os::fd::{AsFd as _, RawFd},
     sync::{
         Arc, LazyLock, Mutex, MutexGuard, OnceLock,
         atomic::{AtomicI32, AtomicU8, AtomicU32, AtomicU64, Ordering},
@@ -86,9 +86,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use atomos_aosh_common::{
-    STDERR_FD, STDIN_FD, STDOUT_FD, ScopeGuard, restore_term_foreground_process_group_for_exit,
-};
+use atomos_aosh_common::{ScopeGuard, restore_term_foreground_process_group_for_exit};
 use atomos_aosh_feature_flags::FeatureFlag;
 use atomos_aosh_widestring::{UTF8_BOM_WCHAR, bytes2wcstring};
 use libc::{SIGINT, STDIN_FILENO, STDOUT_FILENO};
@@ -277,15 +275,17 @@ fn redirect_tty_after_sighup() {
     let Ok(devnull) = OpenOptions::new().read(true).write(true).open("/dev/null") else {
         return;
     };
-    let lost = |stream| matches!(tcgetattr(stream), Err(nix::Error::EIO | nix::Error::ENOTTY));
+    let lost = |stream: std::os::fd::BorrowedFd<'_>| {
+        matches!(tcgetattr(stream), Err(nix::Error::EIO | nix::Error::ENOTTY))
+    };
     // A stream that stays as it was only leaves its terminal's errors in place.
-    if lost(STDIN_FD) {
+    if lost(std::io::stdin().as_fd()) {
         _ = nix::unistd::dup2_stdin(&devnull);
     }
-    if lost(STDOUT_FD) {
+    if lost(std::io::stdout().as_fd()) {
         _ = nix::unistd::dup2_stdout(&devnull);
     }
-    if lost(STDERR_FD) {
+    if lost(std::io::stderr().as_fd()) {
         _ = nix::unistd::dup2_stderr(&devnull);
     }
 }
@@ -1255,7 +1255,7 @@ const FLOW_CONTROL_FLAGS: termios::InputFlags = {
 /// Panics if called off the main thread, or a second time.
 pub fn reader_init(will_restore_foreground_pgroup: bool) {
     assert_is_main_thread();
-    let terminal_mode_on_startup = match tcgetattr(STDIN_FD) {
+    let terminal_mode_on_startup = match tcgetattr(std::io::stdin()) {
         Ok(modes) => {
             // Save the initial terminal mode.
             // TODO: rationalise behaviour if initial tcgetattr() fails.
@@ -1296,7 +1296,7 @@ pub fn reader_init(will_restore_foreground_pgroup: bool) {
 
     // Set up our fixed terminal modes once,
     // so we don't get flow control just because we inherited it.
-    if is_interactive_session() && tcgetpgrp(STDIN_FD) == Ok(getpgrp()) {
+    if is_interactive_session() && tcgetpgrp(std::io::stdin()) == Ok(getpgrp()) {
         term_donate(/*quiet=*/ true);
     }
 }
@@ -1316,12 +1316,16 @@ pub fn reader_deinit(restore_foreground_pgroup: bool) {
 /// It's important we do this before `restore_foreground_process_group`,
 /// otherwise we won't think we own the terminal.
 pub fn restore_term_mode() {
-    if !is_interactive_session() || tcgetpgrp(STDIN_FD) != Ok(getpgrp()) {
+    if !is_interactive_session() || tcgetpgrp(std::io::stdin()) != Ok(getpgrp()) {
         return;
     }
     if let Some(modes) = get_terminal_mode_on_startup() {
         // At the exit, a refusal leaves the terminal as the last program left it.
-        _ = termios::tcsetattr(STDIN_FD, termios::SetArg::TCSANOW, &Termios::from(*modes));
+        _ = termios::tcsetattr(
+            std::io::stdin(),
+            termios::SetArg::TCSANOW,
+            &Termios::from(*modes),
+        );
     }
 }
 
@@ -2730,7 +2734,7 @@ mod tests {
         /// reads it as a script with `read_ni`, removes both by their names
         /// and returns the result.
         fn read_file(parser: &mut Parser, contents: &[u8]) -> Result<(), i32> {
-            let directory = atomos_aosh_tempfile::new_dir().unwrap();
+            let directory = crate::tests::prelude::scratch_directory();
             let path = directory.path().join("script.fish");
             std::fs::write(&path, contents).unwrap();
             let file = std::fs::File::open(&path).unwrap();
@@ -2800,7 +2804,7 @@ mod tests {
         #[test]
         fn unreadable_input_ends_with_status_one() {
             with_parser(|parser| {
-                let directory = atomos_aosh_tempfile::new_dir().unwrap();
+                let directory = crate::tests::prelude::scratch_directory();
                 let opened = std::fs::File::open(directory.path()).unwrap();
                 assert_eq!(
                     read_ni(parser, opened.as_raw_fd(), &IoChain::new()),

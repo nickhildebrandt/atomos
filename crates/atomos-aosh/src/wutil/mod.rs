@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/wutil/mod.rs`; its names, errors and
 //! documentation by atomos's rules, its crate paths renamed to atomos's
 //! crates, the `printf` macros' one public path the crate's root, and its
@@ -738,7 +738,7 @@ mod tests {
     fn random_bytes_reach_the_descriptor_unchanged() {
         let _serial = serial();
         test_init();
-        let temp_file = atomos_aosh_tempfile::new_file().unwrap();
+        let temp_file = crate::tests::prelude::ScratchFile::new();
         let mut rng = rand::rng();
         let sizes = [1, 2, 3, 5, 13, 23, 64, 128, 255, 4096, 4096 * 2];
         for &size in &sizes {

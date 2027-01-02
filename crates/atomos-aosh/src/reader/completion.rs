@@ -1087,7 +1087,7 @@ mod tests {
     #[test]
     fn a_variable_naming_a_directory_takes_a_slash_for_its_suffix() {
         let parser = &mut TestParser::new();
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         let directory = directory.path().to_str().unwrap();
         let (directory_head, directory_last) = directory.split_at(directory.len() - 1);
         let token = Some(ReplacementScope::Token(WillReplaceToken::default()));
@@ -1421,7 +1421,7 @@ mod tests {
     /// the command line after it (with `{dir}` and `^`), whether the pager shows completions, and
     /// whether it shows its search field.
     fn completed(before: &str, files: &[&str], command: ReadlineCmd) -> (String, bool, bool) {
-        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let directory = crate::tests::prelude::scratch_directory();
         for file in files {
             std::fs::write(directory.path().join(file), b"").unwrap();
         }
