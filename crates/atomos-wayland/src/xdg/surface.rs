@@ -250,7 +250,6 @@ where
         capabilities,
         withheld: Vec::new(),
         capabilities_changed: false,
-        retained: None,
     }));
     let toplevel = ToplevelSurface {
         surface: data.surface.clone(),

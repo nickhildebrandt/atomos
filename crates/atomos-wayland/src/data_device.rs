@@ -64,7 +64,8 @@ use atomos_wayland_server::{ClientId, GlobalId};
 use crate::compositor::{IMPLEMENTATION, Role, give_role, role};
 use crate::data_control::Held;
 use crate::locking::locked;
-use crate::retained::RetainedHandler;
+use crate::quota::{Ending, refuse};
+use crate::retained::{Kept, Retained, RetainedHandler, put};
 use crate::seat::{Inner, SeatData, SeatState};
 use crate::selection::{
     self, Answer, Judged, Offered, Protocol, SelectionHandler, Source, may_be_offered,
@@ -141,7 +142,7 @@ impl DataSourceData {
     /// each once.
     #[must_use]
     pub fn mime_types(&self) -> Vec<WireString> {
-        locked(&self.inner).offered.mime_types.clone()
+        locked(&self.inner).offered.types().to_vec()
     }
 
     /// The drag-and-drop actions the source takes; `None` until its client
@@ -247,7 +248,10 @@ enum Stage {
 #[derive(Debug)]
 struct DragOffer {
     stage: Stage,
-    accepted: Option<WireString>,
+    /// The mime type accepted, kept counted against the target's
+    /// [`crate::quota::RETAINED_BYTES`]: an offer outlives its drag until its
+    /// client destroys it.
+    accepted: Option<Kept<WireString>>,
     actions: DndAction,
     preferred: DndAction,
     chosen: DndAction,
@@ -289,6 +293,7 @@ impl Protocol for Clipboard {
     type Device = WlDataDevice;
     type Offer = WlDataOffer;
 
+    const DEVICES: &'static str = "data devices of one client on a seat";
     const NONE_ON_LEAVING: bool = false;
 
     const FIELD_KEPT_TO_ITS_CLIENT: bool = false;
@@ -699,6 +704,13 @@ where
                     return data_init.refuse_on_display(id, IMPLEMENTATION, NO_SEAT_OF_OURS);
                 };
                 let inner = Arc::clone(shared.inner());
+                let ticket = match locked(&inner)
+                    .selections
+                    .device_ticket::<Clipboard>(&client.id())
+                {
+                    Ok(ticket) => ticket,
+                    Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+                };
                 let (device, taken) = data_init.init(
                     id,
                     DataDeviceData {
@@ -709,7 +721,7 @@ where
                 );
                 locked(&inner)
                     .selections
-                    .add_device::<Clipboard>(client, handle, device);
+                    .add_device::<Clipboard>(device, ticket);
                 taken
             }
         }
@@ -897,7 +909,7 @@ where
 
 impl<D> Dispatch<WlDataOffer, DataOfferData, D> for DataDeviceState
 where
-    D: Dispatch<WlDataOffer, DataOfferData> + SelectionHandler + 'static,
+    D: Dispatch<WlDataOffer, DataOfferData> + RetainedHandler + SelectionHandler + 'static,
 {
     fn request(
         state: &mut D,
@@ -905,7 +917,7 @@ where
         offer: &WlDataOffer,
         request: wl_data_offer::Request,
         data: &DataOfferData,
-        _handle: &DisplayHandle,
+        handle: &DisplayHandle,
         _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
@@ -926,7 +938,9 @@ where
                     );
                 }
             }
-            wl_data_offer::Request::Accept { mime_type, .. } => accept(offer, data, mime_type),
+            wl_data_offer::Request::Accept { mime_type, .. } => {
+                accept(state.retained(), client, handle, offer, data, mime_type);
+            }
             wl_data_offer::Request::SetActions {
                 dnd_actions,
                 preferred_action,
@@ -988,10 +1002,20 @@ fn is_finished(data: &DataOfferData) -> bool {
         .is_some_and(|drag| locked(drag).stage == Stage::Finished)
 }
 
-/// The target accepts `mime_type`, or none, through `offer`: the source is
-/// told, while the drag is over the target or dropped there. A selection's
-/// offer takes it as feedback that changes nothing.
-fn accept(offer: &WlDataOffer, data: &DataOfferData, mime_type: Option<WireString>) {
+/// The target, `client`, accepts `mime_type`, or none, through `offer`: the
+/// source is told, while the drag is over the target or dropped there. A
+/// selection's offer takes it as feedback that changes nothing. The type
+/// is kept counted as every value a client sizes ([`crate::retained`]):
+/// past [`crate::quota::RETAINED_BYTES`], the client is ended with
+/// `wl_display.no_memory` and the source told nothing.
+fn accept(
+    retained: &Retained,
+    client: &Client,
+    handle: &DisplayHandle,
+    offer: &WlDataOffer,
+    data: &DataOfferData,
+    mime_type: Option<WireString>,
+) {
     let Of::Drag(source, drag) = &data.of else {
         return;
     };
@@ -1003,8 +1027,15 @@ fn accept(offer: &WlDataOffer, data: &DataOfferData, mime_type: Option<WireStrin
         ),
         Stage::Left => {}
         Stage::Over | Stage::Dropped => {
-            if held.accepted != mime_type {
-                held.accepted.clone_from(&mime_type);
+            if held.accepted.as_deref() != mime_type.as_ref()
+                && put(
+                    retained,
+                    &mut held.accepted,
+                    client,
+                    handle,
+                    mime_type.clone(),
+                )
+            {
                 drop(held);
                 source.target(mime_type);
             }

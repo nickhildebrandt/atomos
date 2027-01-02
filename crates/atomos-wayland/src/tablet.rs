@@ -57,13 +57,13 @@ use atomos_wayland_protocols::tablet::server::zwp_tablet_v2::{self, ZwpTabletV2}
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{
     Client, ClientId, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, ObjectId,
-    Resource, Taken,
+    Resource, Taken, Ticket,
 };
 
-use crate::compositor::{Role, exhausted, give_role};
+use crate::compositor::{Role, give_role};
 use crate::geometry::Point;
 use crate::locking::locked;
-use crate::quota;
+use crate::quota::{self, Count, Ending, refuse};
 use crate::seat::CursorImage;
 use crate::serial::{Serial, SerialCounter};
 
@@ -204,6 +204,9 @@ struct TabletSeat {
     tablets: Vec<(TabletId, ZwpTabletV2)>,
     tools: Vec<(ToolId, ZwpTabletToolV2)>,
     pads: Vec<(PadId, PadObjects)>,
+    /// The seat's place in its client's count of tablet seats, given back
+    /// as the seat is forgotten; held for its drop alone.
+    _ticket: Ticket,
 }
 
 impl TabletSeat {
@@ -250,16 +253,30 @@ struct ToolFocus {
 }
 
 /// What the tablets' state holds.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Inner {
     next: u32,
     tablets: Vec<(TabletId, TabletInfo)>,
     tools: Vec<(ToolId, ToolInfo, ToolFocus)>,
     pads: Vec<(PadId, PadInfo, Option<WlSurface>)>,
     seats: Vec<TabletSeat>,
+    /// The tablet seats of each client, under [`quota::TABLET_SEATS`].
+    seat_count: Count,
 }
 
 impl Inner {
+    /// No tablet known yet, no seat made.
+    fn new() -> Self {
+        Self {
+            next: 0,
+            tablets: Vec::new(),
+            tools: Vec::new(),
+            pads: Vec::new(),
+            seats: Vec::new(),
+            seat_count: Count::new(quota::TABLET_SEATS, "tablet seats of one client"),
+        }
+    }
+
     /// A number not given before.
     const fn next(&mut self) -> u32 {
         self.next = self.next.wrapping_add(1);
@@ -356,7 +373,7 @@ impl TabletState {
     where
         D: GlobalDispatch<ZwpTabletManagerV2, TabletManagerData> + 'static,
     {
-        let inner = Arc::new(Mutex::new(Inner::default()));
+        let inner = Arc::new(Mutex::new(Inner::new()));
         let _global = display.create_global::<D, ZwpTabletManagerV2, TabletManagerData>(
             TABLET_VERSION,
             TabletManagerData {
@@ -1012,10 +1029,14 @@ where
         _manager: &ZwpTabletManagerV2,
         making: zwp_tablet_manager_v2::Making,
         data: &TabletManagerData,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) -> Taken {
         let zwp_tablet_manager_v2::Making::GetTabletSeat { tablet_seat, .. } = making;
+        let count = locked(&data.inner).seat_count.clone();
+        let Some(ticket) = count.take(&client.id()) else {
+            return refuse(data_init, tablet_seat, &count, Ending::NoMemory);
+        };
         let (object, taken) = data_init.init(
             tablet_seat,
             TabletObjectData {
@@ -1023,20 +1044,13 @@ where
             },
         );
         let mut inner = locked(&data.inner);
-        if inner.seats_of(&client.id()).count() >= quota::TABLET_SEATS {
-            exhausted(
-                client,
-                handle,
-                "a client made more tablet seats than it may",
-            );
-            return taken;
-        }
         let weak = Arc::downgrade(&data.inner);
         let mut seat = TabletSeat {
             object: object.clone(),
             tablets: Vec::new(),
             tools: Vec::new(),
             pads: Vec::new(),
+            _ticket: ticket,
         };
         for (id, info) in &inner.tablets {
             seat.tablets

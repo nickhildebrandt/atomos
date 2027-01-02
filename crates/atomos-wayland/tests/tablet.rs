@@ -803,3 +803,21 @@ fn a_client_making_more_tablet_seats_than_it_may_is_ended() {
     let message = world.assert_refused("wl_display", NO_MEMORY);
     assert!(message.contains("tablet seats"), "{message}");
 }
+
+/// Verifies: R22.33. Technique: state transition (at the bound, one seat
+/// destroyed and one made again). Oracle: specification
+/// (`quota::TABLET_SEATS`, each tablet seat counted while it lives).
+#[test]
+fn a_destroyed_tablet_seat_gives_its_place_under_the_bound_back() {
+    let mut world = World::new();
+    let manager: ZwpTabletManagerV2 = world.bind(TABLET_VERSION);
+    let seat: WlSeat = world.bind(SEAT_VERSION);
+    let queue = world.queue();
+    let seats: Vec<ZwpTabletSeatV2> = (0..quota::TABLET_SEATS)
+        .map(|_| manager.get_tablet_seat(&seat, &queue, ()))
+        .collect();
+    world.assert_served();
+    seats[0].destroy();
+    let _again = manager.get_tablet_seat(&seat, &queue, ());
+    world.assert_served();
+}

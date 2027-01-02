@@ -242,7 +242,33 @@ fn a_client_making_more_text_inputs_than_it_may_is_ended() {
         (error.object_interface.as_str(), error.code),
         ("wl_display", 2)
     );
-    assert_eq!(error.message, "a client may make 16 text inputs");
+    assert_eq!(error.message, "at most 16 text inputs of one client");
+}
+
+/// Verifies: R22.33. Technique: state-transition. Oracle: specification
+/// (`quota::TEXT_INPUTS`, each text input counted while it lives).
+///
+/// A text input destroyed gives its place under the bound back: at the
+/// bound, one destroyed and one made again, the client is served.
+#[test]
+fn a_destroyed_text_input_gives_its_place_under_the_bound_back() {
+    let mut world = World::<Typist>::served();
+    let mut field = world.field(false);
+    let inputs: Vec<_> = (1..atomos_wayland::quota::TEXT_INPUTS)
+        .map(|_| {
+            field
+                .manager
+                .get_text_input(&field.seat, &field.queue(), ())
+        })
+        .collect();
+    world.assert_neighbour_served(&mut field.neighbour);
+    inputs[0].destroy();
+    let _again = field
+        .manager
+        .get_text_input(&field.seat, &field.queue(), ());
+    let _ = field.heard(&mut world);
+    world.assert_neighbour_served(&mut field.neighbour);
+    assert!(field.connection().protocol_error().is_none());
 }
 
 #[test]

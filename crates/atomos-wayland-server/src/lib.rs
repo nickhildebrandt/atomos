@@ -87,7 +87,7 @@ pub use dispatch::{DataInit, Dispatch, Make, New, Parsed, Permit, ResourceData, 
 pub use display::{Display, DisplayHandle, Unmade};
 pub use global::GlobalDispatch;
 pub use id::{ClientId, DisconnectReason, GlobalId, InvalidId, ObjectId, Unsent};
-pub use ledger::{Descriptors, Kept};
+pub use ledger::{Charge, Descriptors, Kept, Ledger, One, Ticket, Units};
 pub use listening::{ListeningSocket, Unheld};
 pub use registry::GlobalInfo;
 pub use resource::{Client, ParsedRequest, Resource, Unread, Weak};

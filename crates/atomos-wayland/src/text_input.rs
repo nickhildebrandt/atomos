@@ -34,7 +34,8 @@
 //! `version`), so no request of version 2 is one this module answers.
 //!
 //! **A client makes at most [`quota::TEXT_INPUTS`] text inputs**, each
-//! told of every move of the focus.
+//! told of every move of the focus: counted by a ticket each holds, given
+//! back as it goes ([`quota::Count`]).
 //!
 //! **A field says whether it is sensitive** ([`TextState::is_sensitive`]):
 //! a password or a PIN, hidden text, sensitive data -- or a purpose this
@@ -55,11 +56,10 @@ use atomos_wayland_server::protocol::WEnum;
 use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
-use atomos_wayland_server::{ClientId, GlobalId};
+use atomos_wayland_server::{ClientId, GlobalId, Ticket};
 
-use crate::compositor::exhausted;
 use crate::locking::locked;
-use crate::quota;
+use crate::quota::{self, Count, Ending, refuse};
 
 /// The version of `zwp_text_input_manager_v3` and `zwp_text_input_v3`
 /// served: 1 (the module's documentation says why not 2).
@@ -157,12 +157,24 @@ impl TextInputData {
     }
 }
 
-/// The module's state: every text input with its state, and the surface
-/// with the keyboard's focus.
-#[derive(Debug, Default)]
+/// The module's state: every text input with its state and its place in
+/// its client's count, and the surface with the keyboard's focus.
+#[derive(Debug)]
 struct Inner {
-    inputs: Vec<(ZwpTextInputV3, Arc<Mutex<Instance>>)>,
+    inputs: Vec<(ZwpTextInputV3, Arc<Mutex<Instance>>, Ticket)>,
     focus: Option<WlSurface>,
+    /// The text inputs each client holds, against [`quota::TEXT_INPUTS`].
+    count: Count,
+}
+
+impl Default for Inner {
+    fn default() -> Self {
+        Self {
+            inputs: Vec::new(),
+            focus: None,
+            count: Count::new(quota::TEXT_INPUTS, "text inputs of one client"),
+        }
+    }
 }
 
 impl Inner {
@@ -170,7 +182,7 @@ impl Inner {
     /// entered, and enabled at its last commit. A seat has one such, as the
     /// protocol says.
     fn another_enabled(&self, input: &ZwpTextInputV3) -> bool {
-        self.inputs.iter().any(|(other, instance)| {
+        self.inputs.iter().any(|(other, instance, _)| {
             other.id() != input.id() && {
                 let instance = locked(instance);
                 instance.current.enabled && instance.entered.is_some()
@@ -231,7 +243,7 @@ impl TextInputState {
         if inner.focus.as_ref() == surface {
             return;
         }
-        for (input, instance) in &inner.inputs {
+        for (input, instance, _) in &inner.inputs {
             let mut instance = locked(instance);
             if let Some(old) = instance.entered.take() {
                 // Left, a field takes no text until its client enables it
@@ -263,11 +275,11 @@ impl TextInputState {
         inner
             .inputs
             .iter()
-            .find(|(_, instance)| {
+            .find(|(_, instance, _)| {
                 let instance = locked(instance);
                 instance.current.enabled && instance.entered.as_ref() == Some(focus)
             })
-            .map(|(input, _)| input.clone())
+            .map(|(input, _, _)| input.clone())
     }
 
     /// The state, as its client committed it last, of the text input that
@@ -280,20 +292,12 @@ impl TextInputState {
         if inner.focus.as_ref() != Some(surface) {
             return None;
         }
-        inner.inputs.iter().find_map(|(_, instance)| {
+        inner.inputs.iter().find_map(|(_, instance, _)| {
             let instance = locked(instance);
             (instance.current.enabled && instance.entered.as_ref() == Some(surface))
                 .then(|| instance.current.clone())
         })
     }
-}
-
-/// The text inputs in `inputs` of `client`.
-fn count_of(inputs: &[(ZwpTextInputV3, Arc<Mutex<Instance>>)], client: &ClientId) -> usize {
-    inputs
-        .iter()
-        .filter(|(input, _)| input.client().is_some_and(|its| &its.id() == client))
-        .count()
 }
 
 impl<D> GlobalDispatch<ZwpTextInputManagerV3, TextInputGlobalData, D> for TextInputState
@@ -352,10 +356,14 @@ where
         _manager: &ZwpTextInputManagerV3,
         making: zwp_text_input_manager_v3::Making,
         data: &TextInputManagerData,
-        handle: &DisplayHandle,
+        _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) -> Taken {
         let zwp_text_input_manager_v3::Making::GetTextInput { id, .. } = making;
+        let count = locked(&data.inner).count.clone();
+        let Some(ticket) = count.take(&client.id()) else {
+            return refuse(data_init, id, &count, Ending::NoMemory);
+        };
         let instance = Arc::new(Mutex::new(Instance::default()));
         let (input, taken) = data_init.init(
             id,
@@ -365,15 +373,6 @@ where
             },
         );
         let mut inner = locked(&data.inner);
-        if count_of(&inner.inputs, &client.id()) >= quota::TEXT_INPUTS {
-            drop(inner);
-            exhausted(
-                client,
-                handle,
-                &format!("a client may make {} text inputs", quota::TEXT_INPUTS),
-            );
-            return taken;
-        }
         // A text input made while its client has the focus is told so, as a
         // keyboard made then is.
         if let Some(focus) = &inner.focus
@@ -382,7 +381,7 @@ where
             input.enter(focus);
             locked(&instance).entered = Some(focus.clone());
         }
-        inner.inputs.push((input, instance));
+        inner.inputs.push((input, instance, ticket));
         taken
     }
 }
@@ -442,7 +441,7 @@ where
     fn destroyed(_state: &mut D, _client: ClientId, input: &ZwpTextInputV3, data: &TextInputData) {
         locked(&data.inner)
             .inputs
-            .retain(|(held, _)| held.id() != input.id());
+            .retain(|(held, _, _)| held.id() != input.id());
     }
 }
 

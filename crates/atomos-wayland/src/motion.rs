@@ -30,22 +30,20 @@
 //! destroyed before its commit applied runs nothing ([`Running::object`]
 //! is no longer alive).
 
-use std::collections::BTreeMap;
-
 use atomos_motion::Motion;
 use atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::{
     self, AtomosMotionManagerV1,
 };
 use atomos_wayland_protocols::atomos_motion::server::atomos_motion_v1::{self, AtomosMotionV1};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, Make, New, Resource, Taken,
 };
+use atomos_wayland_server::{ClientId, Ticket};
 
 use crate::compositor::{Role, role, with_inner};
 use crate::geometry::{Logical, Point};
-use crate::quota;
+use crate::quota::{self, Count, Ending, refuse};
 
 /// The version of `atomos_motion_manager_v1` served: 1.
 pub const MOTION_VERSION: u32 = 1;
@@ -203,13 +201,23 @@ pub trait MotionHandler {
     fn motion_stopped(&mut self, surface: &WlSurface);
 }
 
-/// The motions and the repeating motions each client holds, beside the
+/// The motions and the repeating motions each client holds, against
+/// [`quota::MOTIONS`] and [`quota::REPEATING_MOTIONS`], beside the
 /// `atomos_motion_manager_v1` global its making made: a global lives until
 /// it is removed, which this one never is.
 #[derive(Debug)]
 pub struct MotionState {
-    motions: BTreeMap<ClientId, usize>,
-    repeating: BTreeMap<ClientId, usize>,
+    motions: Count,
+    repeating: Count,
+}
+
+/// What a surface holds of its motion object while that lives: its
+/// tickets, among its client's motions, and among its repeating ones where
+/// it repeats.
+#[derive(Debug)]
+pub(crate) struct Tickets {
+    /// Held for their drop alone.
+    _tickets: (Ticket, Option<Ticket>),
 }
 
 impl MotionState {
@@ -221,28 +229,16 @@ impl MotionState {
     {
         let _global = display.create_global::<D, AtomosMotionManagerV1, ()>(MOTION_VERSION, ());
         Self {
-            motions: BTreeMap::new(),
-            repeating: BTreeMap::new(),
+            motions: Count::new(quota::MOTIONS, "motions of one client"),
+            repeating: Count::new(quota::REPEATING_MOTIONS, "repeating motions of one client"),
         }
     }
 }
 
-/// `client`'s count in `held` one less, its entry gone at nought.
-fn released(held: &mut BTreeMap<ClientId, usize>, client: ClientId) {
-    let count = held.get(&client).copied().unwrap_or(0).saturating_sub(1);
-    if count == 0 {
-        held.remove(&client);
-    } else {
-        held.insert(client, count);
-    }
-}
-
-/// What an `atomos_motion_v1` carries: its surface, and whether its motion
-/// repeats.
+/// What an `atomos_motion_v1` carries: its surface.
 #[derive(Debug)]
 pub struct MotionData {
     surface: WlSurface,
-    repeating: bool,
 }
 
 impl<D> GlobalDispatch<AtomosMotionManagerV1, (), D> for MotionState
@@ -336,49 +332,40 @@ where
                 );
             }
         };
-        if state
-            .motion_state()
-            .motions
-            .get(&client.id())
-            .is_some_and(|held| *held >= quota::MOTIONS)
-        {
-            return data_init.refuse_on(
-                id,
+        let held = state.motion_state();
+        let Some(motion) = held.motions.take(&client.id()) else {
+            let ending = Ending::Protocol(
                 &manager.id(),
-                atomos_motion_manager_v1::Error::TooManyMotions,
-                format!("the client holds {} motions already", quota::MOTIONS),
+                atomos_motion_manager_v1::Error::TooManyMotions.into(),
             );
-        }
-        let repeating = request.motion.ends_us().is_none();
-        if repeating {
-            let held = state
-                .motion_state()
-                .repeating
-                .entry(client.id())
-                .or_default();
-            if *held >= quota::REPEATING_MOTIONS {
-                return data_init.refuse_on(
-                    id,
+            return refuse(data_init, id, &held.motions, ending);
+        };
+        let repeats = match request
+            .motion
+            .ends_us()
+            .is_none()
+            .then(|| held.repeating.take(&client.id()))
+        {
+            None => None,
+            Some(Some(ticket)) => Some(ticket),
+            Some(None) => {
+                let ending = Ending::Protocol(
                     &manager.id(),
-                    atomos_motion_manager_v1::Error::TooManyRepeating,
-                    format!(
-                        "the client holds {} repeating motions already",
-                        quota::REPEATING_MOTIONS
-                    ),
+                    atomos_motion_manager_v1::Error::TooManyRepeating.into(),
                 );
+                return refuse(data_init, id, &held.repeating, ending);
             }
-            *held += 1;
-        }
-        *state.motion_state().motions.entry(client.id()).or_default() += 1;
+        };
         let (object, taken) = data_init.init(
             id,
             MotionData {
                 surface: surface.clone(),
-                repeating,
             },
         );
         with_inner(&surface, |inner| {
-            inner.motion = Some(object.clone());
+            inner.motion = Some(Tickets {
+                _tickets: (motion, repeats),
+            });
             inner.pending.motion = Some(Running { object, request });
         });
         taken
@@ -401,14 +388,10 @@ where
         // Destroy, the one request: the motion stops as the object goes.
     }
 
-    fn destroyed(state: &mut D, client: ClientId, _motion: &AtomosMotionV1, data: &MotionData) {
-        let held = state.motion_state();
-        if data.repeating {
-            released(&mut held.repeating, client.clone());
-        }
-        released(&mut held.motions, client);
+    fn destroyed(state: &mut D, _client: ClientId, _motion: &AtomosMotionV1, data: &MotionData) {
         // The surface's motion is this one for as long as it lives: a run
-        // of another is refused until this one goes.
+        // of another is refused until this one goes, and its tickets go
+        // with it.
         with_inner(&data.surface, |inner| inner.motion = None);
         state.motion_stopped(&data.surface);
     }

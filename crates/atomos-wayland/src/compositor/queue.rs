@@ -69,6 +69,7 @@ use super::{
     Committed, CompositorHandler, Layer, Unready, children, exhausted, is_alive, parent, with_inner,
 };
 use crate::quota;
+use crate::retained::RetainedHandler;
 
 /// What a commit adds to its content update beside the surface's state:
 /// when it may apply, and the barrier it sets once applied. None of it is
@@ -202,6 +203,22 @@ struct Claim {
     committed: Committed,
 }
 
+impl Queue {
+    /// The bytes of what its client said that the updates waiting hold,
+    /// with the cached commits they claimed: their damage and regions
+    /// ([`super::SurfaceState::retained_bytes`]).
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.waiting
+            .iter()
+            .flat_map(|update| {
+                std::iter::once(&update.committed)
+                    .chain(update.claimed.iter().map(|claim| &claim.committed))
+            })
+            .map(|committed| committed.state.retained_bytes())
+            .sum()
+    }
+}
+
 impl Update {
     /// Whether it may apply on a surface whose barrier stands or not,
     /// shown or not, for a frame presented at `reference`.
@@ -221,14 +238,15 @@ impl Update {
 /// at once where nothing waits in front of it and its constraints are met.
 /// One that still waits is told to the compositor
 /// ([`CompositorHandler::paced`]). A surface whose queue is full ends its
-/// client, `client`, which committed it.
+/// client, `client`, which committed it. The subsurfaces whose cached
+/// commits the update claimed.
 pub(crate) fn enqueue<D: CompositorHandler>(
     surface: &WlSurface,
     client: &Client,
     committed: Committed,
     handle: &DisplayHandle,
     state: &mut D,
-) {
+) -> Vec<WlSurface> {
     let full = with_inner(surface, |inner| {
         inner.queue.waiting.len() >= quota::CONTENT_UPDATES
     })
@@ -242,14 +260,20 @@ pub(crate) fn enqueue<D: CompositorHandler>(
                 quota::CONTENT_UPDATES
             ),
         );
-        return;
+        return Vec::new();
     }
     let update = claim(surface, committed, next_order());
+    let claimed = update
+        .claimed
+        .iter()
+        .map(|claim| claim.surface.clone())
+        .collect();
     with_inner(surface, |inner| inner.queue.waiting.push_back(update));
     let now = state.pace(surface).now;
     if release(surface, now, state).updates > 0 {
         state.paced(surface);
     }
+    claimed
 }
 
 /// `committed`, the update at `order`, with the cached commits of the
@@ -558,8 +582,9 @@ fn apply_one<D: CompositorHandler>(surface: &WlSurface, committed: Committed, st
 /// A destroyed surface's waiting updates given up: what each would have
 /// shown never will be -- its feedback told so, its buffers let go of --
 /// and what each claimed of a subsurface still alive waits in that
-/// subsurface's cache again, its own updates released behind it.
-pub(crate) fn surface_destroyed<D: CompositorHandler>(
+/// subsurface's cache again, counted there again, its own updates released
+/// behind it.
+pub(crate) fn surface_destroyed<D: CompositorHandler + RetainedHandler>(
     waiting: impl IntoIterator<Item = Update>,
     state: &mut D,
 ) {
@@ -578,6 +603,7 @@ pub(crate) fn surface_destroyed<D: CompositorHandler>(
         }
     }
     for surface in released {
+        super::surface::recount_own(state, &surface);
         let now = state.pace(&surface).now;
         if release(&surface, now, state).updates > 0 {
             state.paced(&surface);

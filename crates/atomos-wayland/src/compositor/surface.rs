@@ -259,7 +259,12 @@ where
                 // A commit a role's protocol refuses -- xdg-shell's, the
                 // lock's, a viewport's -- ends the client with its error.
                 if crate::compositor::pre_commit(surface) {
-                    commit(surface, client, handle, state);
+                    // What the update claimed of its subsurfaces' caches
+                    // it counts as its own from now on: given back by them
+                    // first, so that none is counted twice.
+                    for child in commit(surface, client, handle, state) {
+                        let _counted = recount_surface(state, client, handle, &child);
+                    }
                     recount(state, client, handle, data);
                 }
             }
@@ -316,6 +321,20 @@ where
         }
         state.destroyed(surface);
     }
+}
+
+/// What `surface` holds of its client's counted again, as [`recount`]
+/// counts it, its client and display read from the surface: nothing where
+/// its client is gone, which gives back all it held. What a destroyed
+/// parent's update gives back of its subsurface's cache calls.
+pub(crate) fn recount_own<D: RetainedHandler>(state: &D, surface: &WlSurface) {
+    let Some(client) = surface.client() else {
+        return;
+    };
+    let Some(handle) = surface.handle().upgrade().map(DisplayHandle::from) else {
+        return;
+    };
+    let _counted = recount_surface(state, &client, &handle, surface);
 }
 
 /// What `surface` holds of its client's counted again, as [`recount`]
