@@ -445,7 +445,11 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
                 .lines()
                 .filter_map(|line| line.strip_prefix("CPUWeight="))
                 .collect();
-            let share: &[&str] = if layer.is_base() { &[] } else { &["100"] };
+            let share: &[&str] = if layer == Layer::Workload {
+                &["100"]
+            } else {
+                &[]
+            };
             assert_eq!(weighed, share, "{case}: {unit}:\n{body}");
             placed.insert(unit, layer);
         }
