@@ -31,8 +31,8 @@ use crate::acceptance::building::with_secure_boot_off;
 use crate::{
     Machine, Timeout, acceptance, booted_from, build_from, card, changed_in_its_project,
     claim_held, described, enrolled_firmware, every_claim_it_makes_about_itself, host_keys_at,
-    it_handed_over, machine, on_the_esp, plain, signing_keys, started_from, tail,
-    with_ssh_forwarded,
+    host_keys_where_none_serves, it_handed_over, machine, on_the_esp, plain, signing_keys,
+    started_from, tail, with_ssh_forwarded,
 };
 
 #[test]
@@ -799,11 +799,11 @@ fn booted_sealing(
         .plain();
     it_handed_over(&said);
     acceptance::booted::failed_as_told(&said, failing);
-    let patience = match serving {
-        Serving::Key => Timeout::Boot.duration(),
-        Serving::None => std::time::Duration::ZERO,
+    // Where no key is served, no SSH server starts: nothing to wait for.
+    let keys = match serving {
+        Serving::Key => host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration()),
+        Serving::None => host_keys_where_none_serves(&machine, port, "ed25519"),
     };
-    let keys = host_keys_at(&machine, port, "ed25519", patience);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

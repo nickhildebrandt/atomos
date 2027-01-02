@@ -21,8 +21,8 @@ use crate::common::fixtures::{BY_STICK, bounded_updated_by_stick};
 use crate::{
     Machine, PASSPHRASE, Timeout, acceptance, admitted, atomos_typed, booted_from, built_answering,
     card, changed_in_its_project, claim_held, described, enrolled_firmware, host_keys_at,
-    it_handed_over, machine, on_the_esp, on_the_esp_making, signing_keys, started_from, tail,
-    with_ssh_forwarded,
+    host_keys_where_none_serves, it_handed_over, machine, on_the_esp, on_the_esp_making,
+    signing_keys, started_from, tail, with_ssh_forwarded,
 };
 
 /// The memory the machine is started with, each time
@@ -353,12 +353,12 @@ fn started_and_asked(
     it_handed_over(&said);
     acceptance::booted::failed_as_told(&said, failing);
     let serving = !failing.contains(&"ssh:host_key_ed25519");
-    let patience = if serving {
-        Timeout::Boot.duration()
+    // Where no key is served, no SSH server starts: nothing to wait for.
+    let keys = if serving {
+        host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration())
     } else {
-        std::time::Duration::ZERO
+        host_keys_where_none_serves(&machine, port, "ed25519")
     };
-    let keys = host_keys_at(&machine, port, "ed25519", patience);
     let turn = acceptance::connection::admitted_by_its_firewall(port);
     let connected = atomos_testkit::run::command("ssh")
         .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
