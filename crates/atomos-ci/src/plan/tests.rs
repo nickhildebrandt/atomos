@@ -1,3 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tests of the plan of a run: every job a tier and its stages take,
+//! what each needs of the machine, and why it is in the run.
+
 use proptest::prelude::*;
 
 use super::{

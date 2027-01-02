@@ -333,14 +333,14 @@
 //! rule tells it.
 
 mod cards;
+mod firmware;
 mod needs;
 mod pam;
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED, WHOLE_PROC};
 use atomos_config::expectations::{
-    CONSOLES, FIRMWARE_RECORD, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, SessionKind,
-    console_session,
+    CONSOLES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, SessionKind, console_session,
 };
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::RULESET_UNIT as RULESET;
@@ -355,6 +355,7 @@ use crate::tmpfiles;
 use crate::units::{Input, Loaded, Manager, Output, SHIPPED, WRITTEN, services, services_of};
 
 pub use cards::{every_card_waits_for_the_firewall, no_boot_target_waits_for_a_card};
+pub use firmware::every_firmware_file_has_one_owner;
 pub use needs::{every_hard_need_is_held, unheld_needs};
 pub use pam::{PamStack, every_session_s_service_has_its_stack, the_fallback_refuses};
 
@@ -1599,95 +1600,6 @@ const FIRMWARE: &str = "usr/lib/firmware/";
 /// Where dpkg keeps the list of each package's files, and its alternatives.
 const DPKG_LISTS: &str = "var/lib/dpkg/info/";
 const DPKG_ALTERNATIVES: &str = "var/lib/dpkg/alternatives/";
-
-/// Every file and link under `/usr/lib/firmware` has one owner: the kernel
-/// step's record, with the bytes it reaches, or a package (the rule "A
-/// firmware file nobody laid" of this module). What [`fit_to_ship`] asks of the finished
-/// image.
-///
-/// # Errors
-///
-/// [`Carries::Firmware`], naming the first path that has none, or two, or
-/// other bytes than the record names.
-pub fn every_firmware_file_has_one_owner(image: &Rootfs) -> Result<(), Carries> {
-    let entries = image.entries();
-    let recorded: std::collections::BTreeMap<String, String> = entries
-        .get(FIRMWARE_RECORD.trim_start_matches('/'))
-        .and_then(|entry| match &entry.content {
-            Content::File(contents) => Some(String::from_utf8_lossy(contents).into_owned()),
-            _ => None,
-        })
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|line| line.split_once("  "))
-        .map(|(sha256, path)| (path.trim_start_matches('/').to_owned(), sha256.to_owned()))
-        .collect();
-    let packaged = packaged_paths(image);
-    // Each file's SHA-256 once, however many links reach it.
-    let mut digests: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
-    let below = entries
-        .range::<str, _>((
-            std::ops::Bound::Included(FIRMWARE),
-            std::ops::Bound::Unbounded,
-        ))
-        .take_while(|(path, _)| path.starts_with(FIRMWARE));
-    for (path, entry) in below {
-        if matches!(entry.content, Content::Directory) {
-            continue;
-        }
-        let carries = |why: String| Carries::Firmware {
-            path: format!("/{path}"),
-            why,
-        };
-        match (recorded.get(path.as_str()), packaged.get(path.as_str())) {
-            (Some(_), Some(owner)) => {
-                return Err(carries(format!(
-                    "is named by the firmware's record and installed by a package ({owner}): two \
-                     owners"
-                )));
-            }
-            (None, Some(_)) => {}
-            (None, None) => match reached(image, path) {
-                // A link that reaches a directory of the firmware's holds
-                // no bytes; the files below it are asked at their own
-                // paths. One that reaches out of it would let the kernel
-                // load what no claim holds.
-                Some(Reached::Directory(directory)) if directory.starts_with(FIRMWARE) => {}
-                _ => {
-                    return Err(carries(
-                        "is named by neither the firmware's record nor a package's list or \
-                         alternatives"
-                            .to_owned(),
-                    ));
-                }
-            },
-            (Some(sha256), None) => {
-                let laid = match reached(image, path) {
-                    Some(Reached::File(file, bytes)) => {
-                        digests
-                            .entry(file)
-                            .or_insert_with(|| {
-                                atomos_hexadecimal::encode(atomos_cryptography::digest::content(
-                                    bytes,
-                                ))
-                            })
-                            .as_str()
-                            == sha256.as_str()
-                    }
-                    _ => false,
-                };
-                if !laid {
-                    return Err(carries(
-                        "is not what the firmware's record names: its bytes are not the ones \
-                         laid, or it reaches no file"
-                            .to_owned(),
-                    ));
-                }
-            }
-        }
-    }
-    Ok(())
-}
 
 /// What a path of the image reaches.
 enum Reached<'a> {
