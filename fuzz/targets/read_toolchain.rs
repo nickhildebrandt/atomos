@@ -19,7 +19,7 @@
 use atomos_recipe::BASE;
 use atomos_recipe::key::Environment;
 use atomos_recipe::plan::Step;
-use atomos_recipe::toolchain::{self, DESTINATION_LINKS};
+use atomos_recipe::toolchain;
 
 /// One run.
 fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
@@ -51,14 +51,14 @@ fn exercise(data: &[u8], recipes: &[atomos_recipe::Recipe]) {
         read.key(recipes, &BASE, given),
         read.key(recipes, &BASE, given)
     );
-    let links: Vec<Step> = (plans.first().iter())
-        .flat_map(|(_, plan)| plan.steps.iter().take(DESTINATION_LINKS.len()).cloned())
-        .collect();
-    let laid: Vec<Step> = (DESTINATION_LINKS.iter())
+    let laid: Vec<Step> = toolchain::destination_links()
         .map(|(path, target)| Step::Link {
-            path: (*path).to_owned(),
-            target: (*target).to_owned(),
+            path,
+            target: target.to_owned(),
         })
+        .collect();
+    let links: Vec<Step> = (plans.first().iter())
+        .flat_map(|(_, plan)| plan.steps.iter().take(laid.len()).cloned())
         .collect();
     assert_eq!(links, laid, "the destination's links first");
     assert_eq!(

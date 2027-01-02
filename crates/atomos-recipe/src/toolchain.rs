@@ -135,7 +135,6 @@ pub fn compiled_against(root: &str) -> Vec<String> {
 /// maps), and glibc puts `ldconfig` in `/sbin` whatever its switches say
 /// (`sysdeps/gnu/configure.ac:24`); through the links they lie in
 /// `/usr/lib` and `/usr/sbin`.
-#[must_use]
 pub fn destination_links() -> impl Iterator<Item = (String, &'static str)> {
     atomos_objects::ROOT_LINKS
         .iter()
