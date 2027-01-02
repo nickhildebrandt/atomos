@@ -7,11 +7,11 @@
 //! The page tree (ISO 32000-2 section 7.7.3).
 //!
 //! The tree is walked once, iteratively, when a document is opened, into a
-//! page index: for each page, the path of `/Kids` indices from the root
-//! to it, which borrows nothing. A [`Page`] is resolved from its path per
-//! call, collecting the attributes it inherits on the way (section 7.7.3.4). So
-//! the document needs no cache that borrows from itself -- the upstream
-//! code's one `unsafe`.
+//! page index: for each page, the path of `/Kids` indices from the root to
+//! it, which borrows nothing. A [`Page`] is resolved from its path per
+//! call, collecting the attributes it inherits on the way (section
+//! 7.7.3.4). So the document needs no cache that borrows from itself, which
+//! safe Rust cannot build (the crate forbids `unsafe`).
 //!
 //! The walk visits each node once ([`Code::PageTreeCycle`]), goes no
 //! deeper than [`Limits::nesting`](crate::context::Limits::nesting)

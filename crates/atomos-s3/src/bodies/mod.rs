@@ -8,7 +8,7 @@
 //! XML reader, `atomos-xml`, under bounds sized from the largest body S3
 //! itself takes: a multipart upload's completion, a batch of deletes, an
 //! object's tags, an access control policy and a bucket's configuration --
-//! the five shapes of s3s's generated readers atomos serves.
+//! the five of S3's request bodies atomos serves.
 //!
 //! A body is S3's: its elements in S3's namespace,
 //! `http://s3.amazonaws.com/doc/2006-03-01/`, or in none -- SDKs write the
@@ -18,7 +18,7 @@
 //! has but atomos does not serve -- a version, a grant to anyone but the
 //! owner and everyone -- by name ([`Error::Unserved`]), because what is
 //! not implemented is refused, never accepted and passed over (own-s3-gateway
-//! Part I section 2). Upstream passed over elements it did not know.
+//! Part I section 2).
 
 pub mod access_control_policy;
 pub mod bucket_configuration;

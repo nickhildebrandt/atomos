@@ -129,9 +129,8 @@ impl<'o, 'a> Operation<'o, 'a> {
     }
 
     /// The `count` operands nearest the operator, or none where fewer were
-    /// given: an operator reads its operands from those nearest it, so
-    /// that an earlier stray operand does not shift them (upstream's
-    /// rule, kept).
+    /// given: an operator reads its operands from those nearest it, so that
+    /// an earlier stray operand does not shift them.
     #[must_use]
     pub fn last(&self, count: usize) -> Option<&'o [Object<'a>]> {
         let start = self.operands.len().checked_sub(count)?;

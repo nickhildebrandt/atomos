@@ -4,12 +4,11 @@
 //! bounds.
 //!
 //! `PutObjectTagging`'s body, `<Tagging>`: an object's tags, at most ten,
-//! each a key and a value. s3s's generated readers of `Tagging`, `TagSet`
-//! and `Tag` bound none of them; the bounds are S3's own (the user guide's
+//! each a key and a value, held to S3's own bounds (the user guide's
 //! "Categorizing your storage using tags"): a key of 1 to 128 characters,
-//! a value of up to
-//! 256, each of letters, numbers, spaces and `+ - = . _ : / @`, no key
-//! twice, and none beginning `aws:`, which AWS reserves.
+//! a value of up to 256, each of letters, numbers, spaces and
+//! `+ - = . _ : / @`, no key twice, and none beginning `aws:`, which AWS
+//! reserves.
 
 use super::{Error, abridged, bounds, document, judged, once, required};
 

@@ -4,10 +4,9 @@
 //! by a conversion of its own, without `heck`.
 //!
 //! Names in Rust: a model's name as a type's or a variant's, and as an
-//! identifier. s3s's `dto.rs` names a type by the shape's name
-//! (`to_type_name`) and an enumeration's variant in shouty snake case with
-//! `heck`; here the one conversion the generator needs, to upper camel
-//! case, is written by hand.
+//! identifier. An enumeration's variant is named in upper camel case, as
+//! Rust names variants, by [`camel`], a conversion of its own that needs
+//! no crate; an operation or a code keeps the model's name ([`ident`]).
 
 use proc_macro2::{Ident, Span};
 

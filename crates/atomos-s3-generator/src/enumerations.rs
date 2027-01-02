@@ -8,11 +8,8 @@
 //! each generated with the word every value is written with, and read
 //! back from it, a word the model does not name refused.
 //!
-//! s3s's `collect_rust_types` writes the enumerations as string
-//! enumerations, and keeps a word the model does not name as a value of
-//! its own, so that a newer client's is passed on; atomos refuses it, so
-//! that a value no code of atomos's knows is never stored or acted on as
-//! if it were one.
+//! A newer client's word is refused too, so that a value no code of
+//! atomos's knows is never stored or acted on as if it were one.
 
 use std::collections::BTreeSet;
 

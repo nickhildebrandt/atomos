@@ -8,10 +8,7 @@
 //! upload, a body of chunks each with its size, then a completion chunk of
 //! none, then -- in the forms that have one -- a trailer of headers. The
 //! caller pushes whatever bytes it has, in pieces of any size, and the
-//! decoder hands on the body's own bytes as they are known good. What it
-//! follows holds s3s pull request 895 (the signed chunk's buffer bounded),
-//! s3s pull request 953 (the unsigned trailer form of an anonymous
-//! request) and s3s pull request 955 (the completion chunk required).
+//! decoder hands on the body's own bytes as they are known good.
 //!
 //! The three forms served are those `x-amz-content-sha256` names
 //! ([`Streaming`]): `STREAMING-AWS4-HMAC-SHA256-PAYLOAD`,
@@ -49,8 +46,7 @@
 //! - **One form.** A signature in an unsigned body, a chunk without one in
 //!   a signed body, CRLF anywhere it is not exact, and a byte after the
 //!   body's end are refused. The empty line that closes the body may be
-//!   left out at the input's end alone, as s3s-chunked's decoder, which
-//!   reads its trailer to the end of the stream, takes a body without it.
+//!   left out at the input's end alone, which ends the body as well.
 //! - **Fail-stop.** After a refusal every call is refused.
 
 mod chain;
@@ -359,9 +355,9 @@ impl Decoder {
 
     /// The end of the input: the trailer's headers where the body ended,
     /// none in a form without a trailer. The empty line that ends the
-    /// trailer section may be what the input leaves out, as s3s-chunked's
-    /// decoder takes a body that ends after its last line: nothing is lost by it,
-    /// and nothing made ambiguous.
+    /// trailer section may be what the input leaves out, the input's end
+    /// ending the section as well: nothing is lost by it, and nothing made
+    /// ambiguous.
     ///
     /// # Errors
     ///

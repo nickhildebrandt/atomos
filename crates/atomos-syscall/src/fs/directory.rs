@@ -53,10 +53,10 @@ const BATCH: usize = 32 * 1024;
 ///
 /// A directory removed before or while it is read answers `ENOENT` at the
 /// next read -- getdents64(2) of a directory that is gone -- and the
-/// reading hands it on and ends. rustix's `Dir`, which this one follows,
-/// takes that answer for the end and says nothing; this one says it, as
-/// CONTRIBUTING §6a asks of an input nobody expected: a listing that ends
-/// because its directory went is not a listing of an empty directory.
+/// reading hands it on once as an error before it ends, never as the
+/// listing's quiet end, as CONTRIBUTING §6a asks of an input nobody
+/// expected: a listing that ends because its directory went is not a
+/// listing of an empty directory.
 ///
 /// The descriptor it reads through is lent ([`AsFd`]) for calls relative
 /// to the directory -- an entry opened, asked about or removed -- before,
@@ -449,7 +449,7 @@ mod tests {
     }
 
     /// Technique: state-transition (a name made between two readings of
-    /// one descriptor), ported from rustix 1.1.7's `tests/fs/readdir.rs`
+    /// one descriptor), ported from rustix's `tests/fs/readdir.rs`
     /// `dir_entries`. Oracle: specification -- [`Dir::read_from`] reads
     /// from the directory's start through a descriptor of its own, so each
     /// reading lists what the directory holds when it is read.
@@ -652,14 +652,11 @@ mod tests {
         assert_eq!(Dir::read_from(&file).map(drop), Err(Errno::NOTDIR));
     }
 
-    /// Technique: differential, against rustix 1.1.7's
-    /// `tests/fs/dir.rs` `dir_iterator_handles_dir_removal` (the
-    /// directory removed before the reading starts), and state-transition.
-    /// Oracle: specification -- getdents64(2) of a directory that is gone
-    /// answers `ENOENT` (the kernel's `iterate_dir`, `IS_DEADDIR`).
-    /// Upstream takes that answer for the end and yields nothing; this
-    /// reader hands it on once, then ends: the difference is decided
-    /// (CONTRIBUTING §6a, [`Dir`]'s documentation).
+    /// Technique: state-transition (the directory removed before the
+    /// reading starts). Oracle: specification -- getdents64(2) of a
+    /// directory that is gone answers `ENOENT` (the kernel's `iterate_dir`,
+    /// `IS_DEADDIR`), which the reader hands on once, then ends, never
+    /// taking it for the end (CONTRIBUTING §6a, [`Dir`]'s documentation).
     #[test]
     fn a_directory_removed_before_its_reading_answers_that_it_is_gone_once_then_ends() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -671,12 +668,10 @@ mod tests {
         assert_eq!(reading.next(), None);
     }
 
-    /// Technique: differential, against rustix 1.1.7's
-    /// `tests/fs/dir.rs` `dir_iterator_handles_dir_removal_after_open`
-    /// (the directory removed after the reading was made, before its first
-    /// entry), and state-transition. Oracle: specification -- as above,
-    /// getdents64(2) answers `ENOENT`; upstream yields nothing, this
-    /// reader hands it on once, then ends, as decided.
+    /// Technique: state-transition (the directory removed after the
+    /// reading was made, before its first entry). Oracle: specification --
+    /// as above, getdents64(2) answers `ENOENT`, which the reader hands on
+    /// once, then ends.
     #[test]
     fn a_directory_removed_after_its_reading_is_made_answers_that_it_is_gone_once_then_ends() {
         let directory = tempfile::tempdir().expect("a directory");

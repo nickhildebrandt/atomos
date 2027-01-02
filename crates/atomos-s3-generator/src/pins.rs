@@ -36,8 +36,8 @@
 //! pins that are not all of this, and [`sources`] a file that is not the
 //! file pinned. An amendment replaces the description of an error code
 //! that documentation in ASCII does not write, never one it does: the
-//! pinned bytes stay upstream's, and what is written instead is said here
-//! with its reason.
+//! pinned bytes stay as they were published, and what is written instead
+//! is said here with its reason.
 
 use std::path::{Path, PathBuf};
 

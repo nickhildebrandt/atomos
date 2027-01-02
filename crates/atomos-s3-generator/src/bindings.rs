@@ -8,11 +8,10 @@
 //! a prefix of headers, the body -- with what each is and whether atomos
 //! reads it or refuses it wherever it is given.
 //!
-//! s3s's generator generates each input as a structure and the code that
-//! fills it from a request. Here the bindings are data the service layer
-//! reads (roadmap M23.1, part 2), and the members the pins refuse -- the
-//! capabilities roadmap M23.5 and S3 Q10 rule out -- are refused by the
-//! data itself, so that no operation can read one by forgetting it.
+//! The bindings are data the service layer reads (roadmap M23.1, part 2),
+//! and the members the pins refuse -- the capabilities roadmap M23.5 and
+//! S3 Q10 rule out -- are refused by the data itself, so that no operation
+//! can read one by forgetting it.
 
 use std::collections::BTreeSet;
 

@@ -5,11 +5,10 @@
 //! of its own.
 //!
 //! What a request says of its body, `x-amz-content-sha256`, and the check
-//! of a body against the digest it names (s3s's `UploadStream`, the
-//! digest a body is checked against at its end), rewritten: the digest is
-//! read as `SigV4` writes it, lower case alone, and the check is a value
-//! fed bytes as they come and asked once at the end, with no stream of its
-//! own.
+//! of a body against the digest it names, at the body's end: the digest
+//! is read as `SigV4` writes it, lower case alone, and the check is a
+//! value fed bytes as they come and asked once at the end, with no stream
+//! of its own.
 
 use atomos_cryptography::{digest, secret};
 

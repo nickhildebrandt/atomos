@@ -419,8 +419,8 @@ messages! {
         kind: Operational,
         category: Reliability,
         title: "systemd did not say whether the machine is virtual",
-        explanation: "A virtual machine is never suspended for an absence, \
-                      as GNOME does it, and the settings daemon asks systemd \
+        explanation: "A virtual machine is never suspended for an absence \
+                      (decision 0215), and the settings daemon asks systemd \
                       whether the machine is one as it starts. systemd did \
                       not answer, for the reason the entry says, and the \
                       machine is taken as no virtual one: it is suspended \
@@ -492,9 +492,11 @@ messages! {
         title: "A backlight was passed over",
         explanation: "The settings daemon chooses the panel's backlight \
                       among those the kernel lists under \
-                      /sys/class/backlight, as Mutter does. One of them \
-                      could not be read, for the reason the entry says with \
-                      its name, and was passed over: it is never set.",
+                      /sys/class/backlight: the firmware's before the \
+                      platform's before a raw one, the order the kernel's \
+                      description of a backlight's type asks for. One of \
+                      them could not be read, for the reason the entry says \
+                      with its name, and was passed over: it is never set.",
         remedy: "Nothing, where another backlight serves the panel. Where \
                  the panel's brightness cannot be set, see the backlight's \
                  driver.",
@@ -509,10 +511,12 @@ messages! {
         category: Build,
         title: "The panel's backlight was chosen",
         explanation: "The settings daemon chose the backlight it sets the \
-                      panel's brightness by, as Mutter chooses one. The \
-                      entry names it, its kind, its levels above the floor \
-                      kept so that the panel never goes dark, the floor, its \
-                      scale and its level now.",
+                      panel's brightness by: of those the kernel lists, the \
+                      firmware's before the platform's before a raw one, the \
+                      order the kernel's description of a backlight's type \
+                      asks for. The entry names it, its kind, its levels \
+                      above the floor kept so that the panel never goes \
+                      dark, the floor, its scale and its level now.",
         remedy: "Nothing.",
         finding: None,
     };

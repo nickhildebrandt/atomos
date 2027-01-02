@@ -5,9 +5,7 @@
 //! file's offsets, and the document's budget for a container's walk and a
 //! token's bytes are atomos's own.
 //!
-//! Where an object is read from, and so what its references mean. The
-//! decryption state upstream's origin carries is gone with upstream's
-//! cryptography, which is not taken.
+//! Where an object is read from, and so what its references mean.
 //!
 //! The same bytes are different objects in different places: in a file,
 //! `12 0 R` is an indirect reference (ISO 32000-2 section 7.3.10) that the

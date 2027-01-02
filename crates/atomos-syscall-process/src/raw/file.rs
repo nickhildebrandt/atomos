@@ -6,10 +6,10 @@
 //! The calls a file's replacement makes in a directory -- a file opened or
 //! made, a name linked, taken away or moved, a file system synced or told
 //! -- the file opened beneath a directory through no link (`openat2`), and
-//! a file's times set by its name (`utimensat`), moved here from
-//! atomos-syscall's `raw::fs` with their `SAFETY` comments, so that the one
-//! replacement and the CI's driver build where atomos-syscall does not
-//! (decision 0200, its amendment of 2026-12-24).
+//! a file's times set by its name (`utimensat`), made here, beneath
+//! atomos-syscall, so that the one replacement and the CI's driver build
+//! where atomos-syscall does not (decision 0200, its amendment of
+//! 2026-12-24).
 
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
@@ -162,9 +162,9 @@ pub(crate) fn fstatfs(file: BorrowedFd<'_>) -> Result<libc::statfs, Errno> {
 }
 
 /// `fcntl(F_GET_SEALS)`: the seals a memory file carries (`F_SEAL_*`),
-/// which the unchanging kind of the one mapping is judged by (SC-20);
-/// moved here from atomos-syscall's `fcntl`, whose `fcntl_get_seals` hands
-/// it on, so that the judgement and the mapping are in one crate.
+/// which the unchanging kind of the one mapping is judged by (SC-20):
+/// made here, and handed on by atomos-syscall's `fcntl_get_seals`, so that
+/// the judgement and the mapping are in one crate.
 pub(crate) fn get_seals(file: BorrowedFd<'_>) -> Result<u32, Errno> {
     // SAFETY: SC-2; SC-16 -- a command that takes no argument, and reads
     // or writes no memory of ours.

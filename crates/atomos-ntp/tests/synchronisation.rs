@@ -205,8 +205,9 @@ fn two_operators_two_seconds_ahead_over_nts_step_the_clock() {
 #[test]
 fn first_answers_of_up_to_200_ms_set_the_clock_and_of_more_do_not() {
     // At the formula's edge, 1.25 round trips against a quarter of a
-    // second, and on either side of where upstream's form ended, some
-    // 15 ms. 200 ms is as the wire carries it, a little under.
+    // second, and on either side of some 15 ms, the edge a variance of the
+    // round trip's seconds would set (decision 0153 item 6). 200 ms is as
+    // the wire carries it, a little under.
     for milliseconds in [15, 16, 199, 200] {
         let round_trip = f64::from(milliseconds) / 1000.0;
         let (clock, system) = first_answers(&[
@@ -317,14 +318,11 @@ fn a_liar_near_with_the_shortest_round_trip_pulls_the_clock_no_further_than_the_
 fn an_answer_measured_before_the_one_handed_over_first_counts_at_once() {
     // Two operators' servers asked round after round; each round the
     // second answer handed over was measured a little before the first --
-    // its request sent first, its answer read after the other's. Upstream
-    // dropped such an answer until its source's next poll and then moved
-    // it forward a whole interval at a frequency as uncertain as ten
-    // seconds a second, out of every selection, round after round until
-    // both filters had their eighth sample: two minutes at 16 s. Every
-    // estimate is now taken at the latest moment and a starting source's
-    // frequency is as uncertain as the filter's own start, so the first
-    // round steps, however the answers fall, at 16 s and in a burst's 2 s.
+    // its request sent first, its answer read after the other's. Every
+    // estimate is taken at the latest moment any source was measured, and
+    // a starting source's frequency is as uncertain as the filter's own
+    // start (decision 0153 item 6), so the first round steps, however the
+    // answers fall, at 16 s and in a burst's 2 s.
     for interval in [16_u64, 2] {
         for earlier in [0.000_02, 0.005, 0.020] {
             let response = key_exchange::read(&key_exchange_answer()).expect("an answer");

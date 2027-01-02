@@ -16,13 +16,13 @@
 //! A name without `#` borrows the file's bytes; one with escapes is copied
 //! decoded, its bytes -- no more than its text's -- reserved of the
 //! document's budget first (REQ-PDF-5), with the record that shares them
-//! among the name's clones;
-//! where the budget refuses them the name is not read, said as
+//! among the name's clones; where the budget refuses them the name is not
+//! read, said as
 //! [`Code::BudgetExhausted`](crate::diagnostic::Code::BudgetExhausted).
-//! Before PDF 1.2 the `#` was a regular character with no special
-//! meaning, so a `#` not followed by two hexadecimal digits stays itself
-//! (`/A#4` is the value `A#4`), as hayro, pdf.js and `PDFium` read it; the
-//! escape `#00`, which the clause forbids, decodes to NUL like any other.
+//! Before PDF 1.2 the `#` was a regular character with no special meaning,
+//! so a `#` not followed by two hexadecimal digits stays itself (`/A#4` is
+//! the value `A#4`), as pdf.js and `PDFium` read it; the escape `#00`,
+//! which the clause forbids, decodes to NUL like any other.
 
 use core::borrow::Borrow;
 use core::fmt::{self, Debug, Display, Formatter};

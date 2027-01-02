@@ -40,8 +40,8 @@
 //! An encrypted document is opened with a password or a recipient's seed
 //! ([`encryption::Unlock`]); every key is derived and every byte
 //! decrypted by `atomos-cryptography`'s PDF module on OpenSSL's primitives
-//! (the policy's EX-10), the upstream code's own ports of AES, MD5, RC4
-//! and SHA-2 not taken (CONTRIBUTING section 4).
+//! (the policy's EX-10): the crate holds no cipher or hash of its own,
+//! since cryptography is OpenSSL's alone (CONTRIBUTING section 4).
 //!
 //! [revisions]: cross_reference::Revision
 

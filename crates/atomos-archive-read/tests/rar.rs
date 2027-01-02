@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The RAR reader (decision 0339, roadmap M12.27), held to what is not it
-//! (§7): libarchive's own RAR test archives -- of v3.8.11, the version the
-//! reader ports, and the seven v3.8.12 added
-//! (`tests/fixtures/rar/make-fixtures.sh`) -- read as libarchive's tests
-//! say they read; every damaged one, each named after the defect it found
-//! in libarchive, refused without a panic; every bound of the reader held
-//! at its edge and refused one past it; the volumes of a set handed in, and
-//! refused out of order; bytes no archive holds, and archives cut or
-//! changed anywhere, read or refused, never handed on unchecked; and what
-//! bsdtar and 7-Zip read in the same archives (the oracles).
+//! (§7): libarchive's own RAR test archives
+//! (`tests/fixtures/rar/make-fixtures.sh`) read as libarchive's tests say
+//! they read; every damaged one read or refused as its damage allows,
+//! without a panic; every bound of the reader held at its edge and refused
+//! one past it; the volumes of a set handed in, and refused out of order;
+//! bytes no archive holds, and archives cut or changed anywhere, read or
+//! refused, never handed on unchecked; and what bsdtar and 7-Zip read in
+//! the same archives (the oracles).
 //!
-//! The expectations are libarchive's: the names, sizes, contents and
-//! refusals its `test_read_format_rar*.c` assert, and the data its RAR 5
-//! tests make again (`verify_data`), each cited where it is used.
+//! The expectations are what libarchive's `test_read_format_rar*.c` record
+//! of their archives: the names, sizes, contents and refusals they assert,
+//! and the data its RAR 5 tests make again (`verify_data`), each cited
+//! where it is used.
 
 mod common;
 #[path = "rar/oracles.rs"]
@@ -72,23 +72,24 @@ const ENCRYPTED_HEADERS: [&str; 5] = [
     "test_read_format_rar_encryption_header.rar",
 ];
 
-/// What libarchive's tests say of a damaged archive, and what is asserted
-/// of it here.
+/// Where a damaged archive's damage lies, as the test that keeps it
+/// records, and what is asserted of it here.
 #[derive(Debug, Clone, Copy)]
 enum Damage {
-    /// libarchive refuses it: its headers, or an entry's data. This reader
-    /// reads every header at once, so it refuses the archive or an entry.
+    /// In its headers, or in an entry's data. This reader reads every
+    /// header at once, so it refuses the archive or an entry.
     Refused,
-    /// libarchive reads its headers and refuses the data of the entries of
-    /// these indexes; so does this reader.
+    /// In the data of the entries of these indexes, its headers whole:
+    /// those entries are refused.
     Data(&'static [usize]),
-    /// libarchive asserts only that it neither crashes nor hangs: it is
-    /// read or refused, and each entry extracted or refused.
+    /// Where the damage leaves the archive readable or not: it is read or
+    /// refused, and each entry extracted or refused, without a crash or a
+    /// hang.
     Survived,
 }
 
-/// libarchive's damaged archives, each named after the defect it found
-/// there, and what its test asserts.
+/// libarchive's damaged test archives, each named for the defect it was
+/// made to reach, and where its damage lies.
 const DAMAGED: &[(&str, Damage)] = &[
     // test_read_format_rar.c: each refused at a header.
     ("test_read_format_rar_endarc_huge.rar", Damage::Refused),
@@ -105,7 +106,7 @@ const DAMAGED: &[(&str, Damage)] = &[
         "test_read_format_rar_seek_data_cursor0.rar",
         Damage::Refused,
     ),
-    // libarchive tests these two on 32-bit machines alone.
+    // Sizes that overflow 32-bit arithmetic alone: read or refused here.
     ("test_read_format_rar_newsub_huge.rar", Damage::Survived),
     ("test_read_format_rar_symlink_huge.rar", Damage::Survived),
     // Read, and the data refused: test_read_format_rar_invalid1.c,
@@ -154,8 +155,8 @@ const DAMAGED: &[(&str, Damage)] = &[
         "test_read_format_rar5_unpacked_size_exceeds_declared.rar",
         Damage::Refused,
     ),
-    // 3.8.12: libarchive skips the damaged entry and reads the next; this
-    // reader refuses the archive (its own test says so).
+    // A record shorter than its fields: the archive is refused (its own
+    // test says so).
     (
         "test_read_format_rar5_extra_record_toosmall.rar",
         Damage::Refused,
@@ -164,8 +165,8 @@ const DAMAGED: &[(&str, Damage)] = &[
         "test_read_format_rar5_extra_record_toosmall_htime.rar",
         Damage::Refused,
     ),
-    // 3.8.12: a table that fails, in an entry of 1 TiB, which the ratio
-    // refuses here before any decoding (its own test raises it).
+    // A table that fails, in an entry of 1 TiB, which the ratio refuses
+    // here before any decoding (its own test raises it).
     (
         "test_read_format_rar5_failed_table_nonsolid.rar",
         Damage::Refused,
@@ -174,8 +175,8 @@ const DAMAGED: &[(&str, Damage)] = &[
         "test_read_format_rar5_failed_table_solid.rar",
         Damage::Refused,
     ),
-    // libarchive refuses the owner's or the group's name, longer than its
-    // record; this reader reads no owner record, and asserts no refusal.
+    // An owner's or a group's name longer than its record: this reader
+    // reads no owner record, and asserts no refusal.
     (
         "test_read_format_rar5_owner_name_toolong.rar",
         Damage::Survived,
@@ -263,8 +264,8 @@ fn is_later_volume(name: &str) -> bool {
         .is_some_and(|number| number > 1)
 }
 
-/// The fixtures libarchive reads whole, each the first of its volumes:
-/// none damaged, none whose headers are encrypted.
+/// The fixtures read whole, each the first of its volumes: none damaged,
+/// none whose headers are encrypted.
 fn readable() -> Vec<String> {
     fixture_names()
         .into_iter()
@@ -640,7 +641,7 @@ fn rar5_inserted(bytes: &[u8], before: Rar5Header, from: &[u8], donor: Rar5Heade
 /// a symbolic link, a directory, an index past the last. Oracle:
 /// specification -- libarchive's `test_read_format_rar_basic`.
 #[test]
-fn rar4_stored_files_links_and_directories_read_as_libarchive_lists_them() {
+fn rar4_stored_files_links_and_directories_list_and_extract_as_stored() {
     let mut archive = rar_archive("test_read_format_rar.rar");
     assert_eq!(archive.format(), Format::Rar4);
     assert!(!archive.is_solid());
@@ -713,7 +714,7 @@ fn rar4_stored_files_links_and_directories_read_as_libarchive_lists_them() {
 /// Oracle: specification -- libarchive's `test_read_format_rar_compress_normal`
 /// and `_compress_best`, the page's CRC-32 its headers store.
 #[test]
-fn rar4_lzss_and_ppmd_entries_decode_to_libarchive_s_page() {
+fn rar4_lzss_and_ppmd_entries_decode_to_the_page_they_store() {
     for (name, method) in [
         ("test_read_format_rar_compress_normal.rar", Method::Normal),
         ("test_read_format_rar_compress_best.rar", Method::Best),
@@ -762,7 +763,7 @@ fn rar4_lzss_and_ppmd_entries_decode_to_libarchive_s_page() {
 /// RAR 3's low-distance repeat is reset. Oracle: specification --
 /// libarchive's `test_read_format_rar3_lowdist_reset`, every byte.
 #[test]
-fn rar3_s_low_distance_reset_decodes_every_byte_libarchive_expects() {
+fn rar3_s_low_distance_reset_decodes_every_byte_of_its_file() {
     let mut archive = rar_archive("test_read_format_rar3_lowdist_reset.rar");
     assert_eq!(names(&archive), ["lowdist-reset.bin"]);
     let mut expected: Vec<u8> = (0..0x28).collect();
@@ -998,9 +999,9 @@ fn an_encrypted_entry_is_listed_and_its_data_refused_by_name() {
 /// Verifies: M12.27, decision 0339. Technique: boundary -- an archive
 /// after an executable stub, at the last place the search reaches and the
 /// first it does not; an archive at a reader's position; an executable,
-/// and a file, that hold none. Oracle: specification -- libarchive's
-/// `skip_sfx`, which the reader ports: a signature at every sixteenth byte
-/// after an `MZ` or ELF header, within its window.
+/// and a file, that hold none. Oracle: specification -- the search's
+/// bounds: a signature at every sixteenth byte after an `MZ` or ELF
+/// header, within 4 MiB.
 #[test]
 fn an_archive_after_an_executable_stub_is_found_and_one_beyond_the_search_is_not() {
     for name in [
@@ -1066,8 +1067,9 @@ type Change = (usize, usize, fn(u8) -> u8, Unsupported);
 /// Verifies: M12.27, decision 0339. Technique: partition -- a RAR 4 entry
 /// that continues a solid stream, one compressed by RAR 2.0, one of an
 /// unknown method, each made by changing a field and sealing its header
-/// again. Oracle: specification -- libarchive's RAR reader, which reads
-/// none of the three: the reader names each.
+/// again. Oracle: specification -- the fields of RAR 4's file header that
+/// say each, its solid flag, its unpack version and its method: the reader
+/// names each.
 #[test]
 fn what_rar4_reads_nowhere_is_refused_as_unsupported_by_name() {
     let original = fixture_bytes("test_read_format_rar_compress_normal.rar");
@@ -1107,7 +1109,7 @@ type Rar5Change = (fn(u64) -> u64, Method, Unsupported);
 /// one said to be of compression version 1, RAR 7's; each made by changing
 /// its compression information and sealing its header again. Oracle:
 /// specification -- RAR 5's compression information, methods 0 to 5 in
-/// version 0, the only ones libarchive reads: the reader names each.
+/// version 0, the only ones the reader decodes: it names each.
 #[test]
 fn what_rar5_reads_nowhere_is_refused_as_unsupported_by_name() {
     let original = fixture_bytes("test_read_format_rar5_compressed.rar");
@@ -1203,8 +1205,7 @@ fn a_rar4_entry_that_claims_more_stored_bytes_than_its_volume_holds_is_held_to_t
 
 /// Verifies: M12.27, decision 0339. Technique: partition -- a header's CRC
 /// changed, in RAR 4 and in RAR 5. Oracle: specification -- the formats'
-/// header CRC (RAR 4's low half of a CRC-32, RAR 5's CRC-32), which
-/// libarchive holds every header to.
+/// header CRC (RAR 4's low half of a CRC-32, RAR 5's CRC-32).
 #[test]
 fn a_header_whose_crc_is_not_its_bytes_is_refused_as_such() {
     let mut rar4 = fixture_bytes("test_read_format_rar_compress_normal.rar");
@@ -1256,7 +1257,7 @@ fn data_changed_after_it_was_stored_is_refused_by_its_crc_or_its_decoder() {
 /// `_stored_manyfiles`, `_main_block_extra_bytes` and
 /// `_skip_block_extra_bytes`, and the data its `verify_data` makes.
 #[test]
-fn rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again() {
+fn rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of() {
     let mut compressed = rar_archive("test_read_format_rar5_compressed.rar");
     assert_eq!(compressed.format(), Format::Rar5);
     assert_eq!(names(&compressed), ["test.bin"]);
@@ -1329,7 +1330,7 @@ fn a_blake2sp_digest_is_handed_on_and_the_data_read_as_its_other_copy() {
 /// Oracle: specification -- libarchive's `test_read_format_rar5_arm_filter`
 /// (its size and CRC-32) and `_extract_win32` (names, kinds, data).
 #[test]
-fn rar5_s_arm_filter_and_a_windows_archive_decode_as_libarchive_reads_them() {
+fn rar5_s_arm_filter_and_a_windows_archive_decode_to_the_data_they_store() {
     let mut arm = rar_archive("test_read_format_rar5_arm.rar");
     assert_eq!(names(&arm), ["elf-Linux-ARMv7-ls"]);
     let program = data(&mut arm, 0);
@@ -1344,7 +1345,7 @@ fn rar5_s_arm_filter_and_a_windows_archive_decode_as_libarchive_reads_them() {
         let entry = &windows.entries()[index];
         assert_eq!(entry.system, System::Windows);
         assert!(matches!(entry.modified, Some(Time::Utc(_))));
-        // FILE_ATTRIBUTE_READONLY, which libarchive makes mode 0444.
+        // FILE_ATTRIBUTE_READONLY, Windows's bit 1, handed on as stored.
         assert_eq!(entry.attributes & 1 != 0, entry.name == "test2.bin");
         let words = if magic == 0 { 300 } else { 1024 };
         assert_eq!(data(&mut windows, index), generated(magic, words));
@@ -1358,7 +1359,7 @@ fn rar5_s_arm_filter_and_a_windows_archive_decode_as_libarchive_reads_them() {
 /// `_hardlink`, `_extra_field_version`, `_unicode` and
 /// `_redir_varint_2byte`.
 #[test]
-fn rar5_links_versions_and_names_read_as_libarchive_lists_them() {
+fn rar5_links_versions_and_names_read_as_their_records_give_them() {
     let symlink = rar_archive("test_read_format_rar5_symlink.rar");
     assert_eq!(
         names(&symlink),
@@ -1452,8 +1453,8 @@ fn rar5_owners_attributes_and_unknown_records_leave_the_entries_readable() {
             )
         })
         .collect();
-    // Read-only 1, hidden 2, system 4: Windows's own bits, as libarchive
-    // makes them its file flags.
+    // Read-only 1, hidden 2, system 4: Windows's own attribute bits,
+    // handed on as stored.
     assert_eq!(
         shown,
         [
@@ -1522,7 +1523,7 @@ proptest! {
 /// Verifies: M12.27, decision 0339. Technique: partition -- a solid stream
 /// whose dictionary shrinks from its first entry to its second, as RAR
 /// makes one appended to with a smaller dictionary. Oracle: specification
-/// -- libarchive 3.8.12's `test_read_format_rar5_solid_window_shrink`:
+/// -- libarchive's `test_read_format_rar5_solid_window_shrink`:
 /// `b.txt` is bytes 500 to 996 of `a.txt`, then its first 300.
 #[test]
 fn a_solid_stream_whose_dictionary_shrinks_keeps_its_history() {
@@ -1539,10 +1540,9 @@ fn a_solid_stream_whose_dictionary_shrinks_keeps_its_history() {
 /// Verifies: M12.27, decision 0339. Technique: state-transition -- a solid
 /// stream's dictionary grows, then is declared smaller again; and grows
 /// under a match that reaches past the history it had. Oracle:
-/// specification -- libarchive 3.8.12's
-/// `test_read_format_rar5_solid_window_history` and `_grow`: the history
-/// kept across the growth, and the new part of the window zero, never
-/// another's bytes.
+/// specification -- libarchive's `test_read_format_rar5_solid_window_history`
+/// and `_grow`: the history kept across the growth, and the new part of the
+/// window zero, never another's bytes.
 #[test]
 fn a_solid_stream_whose_dictionary_grows_keeps_its_history_and_shows_nothing_else() {
     let mut history = rar_archive("test_read_format_rar5_solid_window_history.rar");
@@ -1574,10 +1574,9 @@ fn a_solid_stream_whose_dictionary_grows_keeps_its_history_and_shows_nothing_els
 /// Verifies: M12.27, decision 0339. Technique: boundary -- an entry of a
 /// tebibyte from 423 bytes, at the default ratio and with it raised; a
 /// literal table that cannot be made, in a solid archive and not. Oracle:
-/// specification -- libarchive 3.8.12's
-/// `test_read_format_rar5_failed_table_*`: the entry fails at its table
-/// ("Failed to create literal table"), again where it is asked again,
-/// without data.
+/// specification -- libarchive's `test_read_format_rar5_failed_table_*`:
+/// the entry fails at its table ("Failed to create literal table"), again
+/// where it is asked again, without data.
 #[test]
 fn a_table_that_cannot_be_made_ends_its_entry_at_once_without_data() {
     for name in [
@@ -1613,11 +1612,10 @@ fn a_table_that_cannot_be_made_ends_its_entry_at_once_without_data() {
 
 /// Verifies: M12.27, decision 0339. Technique: partition -- an extra
 /// record that says it is shorter than its hash, and than its times.
-/// Oracle: specification -- libarchive 3.8.12's
-/// `test_read_format_rar5_extra_record_toosmall`, which refuses the damaged
-/// entry and reads `good.txt` after it. This reader reads every header
-/// before any entry, and refuses the archive where a header falls short of
-/// what it says it holds: what it does is asserted.
+/// Oracle: specification -- RAR 5's hash and time records, whose fields
+/// the record's size must hold. This reader reads every header before any
+/// entry, and refuses the archive where a header falls short of what it
+/// says it holds.
 #[test]
 fn a_record_shorter_than_what_it_holds_refuses_the_archive() {
     for name in [
@@ -1634,13 +1632,13 @@ fn a_record_shorter_than_what_it_holds_refuses_the_archive() {
 }
 
 /// Verifies: M12.27, decision 0339. Technique: partition -- every damaged
-/// archive libarchive keeps among its tests. Oracle: specification --
-/// libarchive's tests: refused where they refuse, the data refused where
-/// they read the headers and refuse the data; and invariant -- none
-/// panics, each ends, and no data is handed on that is not its stated size
-/// and its CRC-32.
+/// archive of the fixtures. Oracle: specification -- where each archive's
+/// damage lies, as libarchive's test of it records: the archive or an entry
+/// refused where its headers or an entry are damaged, the data refused
+/// where only the data is; and invariant -- none panics, each ends, and no
+/// data is handed on that is not its stated size and its CRC-32.
 #[test]
-fn every_damaged_archive_is_refused_where_libarchive_refuses_it() {
+fn every_damaged_archive_is_read_or_refused_as_its_damage_allows() {
     let limits = Limits {
         memory: 64 << 20,
         ..Limits::default()
@@ -1657,7 +1655,7 @@ fn every_damaged_archive_is_refused_where_libarchive_refuses_it() {
                 let whole = handed_on_whole_or_refused(&mut archive, name);
                 assert!(
                     whole < files,
-                    "{name}: every entry read, where libarchive refuses one"
+                    "{name}: every entry read, where the damage refuses one"
                 );
             }
             (Damage::Data(indexes), Ok(mut archive)) => {
@@ -1668,7 +1666,7 @@ fn every_damaged_archive_is_refused_where_libarchive_refuses_it() {
                 handed_on_whole_or_refused(&mut archive, name);
             }
             (Damage::Data(_), Err(refusal)) => {
-                panic!("{name}: libarchive reads its headers: {}", said(&refusal));
+                panic!("{name}: its headers are whole: {}", said(&refusal));
             }
             (Damage::Survived, Ok(mut archive)) => {
                 handed_on_whole_or_refused(&mut archive, name);
@@ -1679,12 +1677,12 @@ fn every_damaged_archive_is_refused_where_libarchive_refuses_it() {
 }
 
 /// Verifies: M12.27, decision 0339. Technique: partition -- every archive
-/// libarchive keeps among its tests that is not damaged, its headers
-/// unencrypted. Oracle: specification -- libarchive reads each whole; and
+/// of the fixtures that is not damaged, its headers unencrypted. Oracle:
+/// specification -- each is whole, as libarchive's test of it records; and
 /// invariant -- each file's data handed on is its stated size and its
 /// CRC-32, or refused only as encrypted.
 #[test]
-fn every_other_archive_libarchive_keeps_reads_and_each_file_extracts_or_is_encrypted() {
+fn every_undamaged_archive_reads_and_each_file_extracts_or_is_encrypted() {
     let fixtures = fixture_names();
     for (name, _) in DAMAGED {
         assert!(fixtures.contains(*name), "{name} is no fixture");
@@ -1793,7 +1791,7 @@ fn rar4_volume_sets_join_each_entry_s_parts_whatever_their_names() {
 /// specification -- libarchive's
 /// `test_read_format_rar_multivolume_uncompressed_files`.
 #[test]
-fn ten_stored_volumes_read_as_libarchive_lists_them() {
+fn ten_stored_volumes_read_as_one_archive_of_files_links_and_directories() {
     let mut set = rar_archive("test_rar_multivolume_uncompressed_files.part01.rar");
     assert_eq!(set.volumes(), 10);
     let pages = [
@@ -1910,8 +1908,7 @@ fn rar5_volume_sets_are_asked_for_in_order_and_read_whole() {
 /// missing, one out of order, a later volume handed in first, a volume
 /// that cannot be opened, an archive handed in that is no volume. Oracle:
 /// specification -- the volume numbers RAR 5's headers state and the parts
-/// RAR 4's say continue, which libarchive follows; each refused by its
-/// name.
+/// RAR 4's say continue; each refused by its name.
 #[test]
 fn a_set_s_volumes_missing_out_of_order_or_failing_are_refused_by_name() {
     let single = "test_rar_multivolume_single_file.part1.rar";
@@ -2588,8 +2585,8 @@ fn a_solid_stream_whose_dictionary_lies_is_refused_as_the_memory_it_asks() {
 /// `test_read_format_rar_overflow`, `_rar5_loop_bug` and `_rar5_bad_tables`:
 /// the headers read, the data refused, each as its own fault. The RAR 4
 /// archive says its entry needs unpack version 0, which this reader
-/// refuses before it decodes and libarchive does not look at: its header
-/// says 29 here, sealed again, so that the decoder meets the filter.
+/// refuses before it decodes: its header says 29 here, sealed again, so
+/// that the decoder meets the filter.
 #[test]
 fn a_filter_past_its_window_and_a_table_that_is_no_prefix_code_are_refused_as_such() {
     for (name, what) in [

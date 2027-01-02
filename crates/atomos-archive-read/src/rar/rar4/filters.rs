@@ -33,10 +33,10 @@
 //! programs bounded.
 //!
 //! RAR 3 and 4 filters. An archive carries each filter as a program for
-//! RAR's virtual machine; as libarchive does, this reader runs no program
-//! but recognises the five standard filters -- delta, x86 E8, x86 E8 and
-//! E9, RGB and audio -- by the CRC-32 and the length of their code, and
-//! refuses any other program by name.
+//! RAR's virtual machine; this reader runs no program of it, but recognises
+//! the five standard filters -- delta, x86 E8, x86 E8 and E9, RGB and audio
+//! -- by the CRC-32 and the length of their code, and refuses any other
+//! program by name.
 //!
 //! Every allocation here is bounded by a constant before it is made: a
 //! program's code by 65 536 bytes, the machine's memory by 256 KiB and 4
@@ -61,11 +61,9 @@ const SYSTEM_GLOBAL_ADDRESS: u32 = WORK;
 /// The most global data of its own a filter may give its program: the
 /// global area less the system's part.
 const USER_GLOBAL: u32 = 0x2000 - 0x40;
-/// The most filters that wait for their block at once. RAR's encoder has a
-/// filter or a few waiting; unrar holds 8192 (`MAX3_UNPACK_FILTERS`), and
-/// so does this reader's RAR 5 decoder -- libarchive bounds none, and
-/// without a bound a stream of two bytes a filter would hold sixty bytes
-/// of memory each.
+/// The most filters that wait for their block at once, far above the
+/// filter or few RAR's encoder leaves waiting: without a bound a stream
+/// would hold a filter's record for every two bytes of it.
 const WAITING_MOST: usize = 8192;
 /// The most programs a stream may define. RAR's encoder uses the five
 /// standard filters' at most; without a bound every few bytes of a stream
@@ -89,7 +87,8 @@ enum Kind {
 }
 
 /// The standard filter whose program has the CRC-32 `crc` and `length`
-/// bytes, if it is one (libarchive's fingerprints).
+/// bytes, if it is one: the CRC-32 and the length of each standard
+/// filter's program as RAR's encoder writes it.
 fn kind_of(crc: u32, length: usize) -> Option<Kind> {
     match (length, crc) {
         (0x1d, 0x0e06_077d) => Some(Kind::Delta),
@@ -128,7 +127,7 @@ struct Filter {
 }
 
 /// Reads bits from bytes, the most significant first; past their end it
-/// reads zeros and says so (libarchive's `memory_bit_reader`).
+/// reads zeros and says so.
 #[derive(Debug)]
 pub(crate) struct MemBitReader<'a> {
     /// The bytes.
@@ -188,8 +187,7 @@ impl<'a> MemBitReader<'a> {
     }
 
     /// The next of RAR's virtual machine numbers: two bits saying its
-    /// form, then 4, 8 (with 4 more for a negative one), 16 or 32 bits
-    /// (libarchive's `membr_next_rarvm_number`).
+    /// form, then 4, 8 (with 4 more for a negative one), 16 or 32 bits.
     pub(crate) fn number(&mut self) -> u32 {
         match self.bits(2) {
             0 => self.bits(4),
@@ -207,8 +205,7 @@ impl<'a> MemBitReader<'a> {
 }
 
 /// The filters of one entry: the programs its stream defined, the filters
-/// waiting for their blocks, and the machine's memory they run in
-/// (libarchive's `rar_filters`).
+/// waiting for their blocks, and the machine's memory they run in.
 #[derive(Debug)]
 pub(crate) struct Filters {
     /// The programs, in the order the stream defined them.
@@ -216,12 +213,11 @@ pub(crate) struct Filters {
     /// The filters waiting, the first the next to run.
     waiting: VecDeque<Filter>,
     /// Where the first waiting filter's block starts: `u64::MAX` for none,
-    /// and while a filter's own block is decoded (libarchive's
-    /// `filterstart`).
+    /// and while a filter's own block is decoded.
     start: u64,
     /// The number of the program the last filter that named one named.
     last_number: usize,
-    /// Where the data decoded last ends (libarchive's `lastend`).
+    /// Where the data decoded last ends.
     end: u64,
     /// Whether a filter cleared the programs and the waiting filters since
     /// the running one's block began.
@@ -269,8 +265,7 @@ impl Filters {
     }
 
     /// Begins to decode the block of the filter that is due: no filter's
-    /// start ends the decoding until it has run (libarchive's
-    /// `run_filters`, before its `expand`).
+    /// start ends the decoding until it has run.
     pub(crate) fn begin(&mut self) {
         self.start = u64::MAX;
         self.cleared = false;
@@ -290,9 +285,9 @@ impl Filters {
     }
 
     /// Reads a filter from its code, `bytes`, given with `flags` where the
-    /// window is at `position` (libarchive's `parse_filter`): its program,
-    /// defined there or one before, and its block, at most `dictionary`
-    /// and `window` bytes long; and queues it.
+    /// window is at `position`: its program, defined there or one before,
+    /// and its block, at most `dictionary` and `window` bytes long; and
+    /// queues it.
     ///
     /// # Errors
     ///
@@ -312,7 +307,8 @@ impl Filters {
         let mut reader = MemBitReader::new(bytes);
         let number = self.program_number(&mut reader, flags)?;
         if let Some(program) = self.programs.get_mut(number) {
-            // A count libarchive keeps in 32 bits, and lets wrap.
+            // Handed to the program in register 5, a 32-bit word: the
+            // count wraps.
             program.usage = program.usage.wrapping_add(1);
         }
         // A 32-bit number past a position below 2^63 + 2^9: an entry's
@@ -366,7 +362,7 @@ impl Filters {
         if self.waiting.len() >= WAITING_MOST {
             return Err(Error::Malformed {
                 structure: "RAR 4 filter",
-                fault: "would wait behind 8192 others, more than a RAR decoder holds",
+                fault: "would wait behind 8192 others, the most this reader holds",
             });
         }
         self.waiting.push_back(Filter {
@@ -434,7 +430,7 @@ impl Filters {
         if self.programs.len() >= PROGRAMS_MOST {
             return Err(Error::Malformed {
                 structure: "RAR 4 filter",
-                fault: "defines a program past the 1024 a RAR decoder holds",
+                fault: "defines a program past the 1024 this reader holds",
             });
         }
         self.programs.push(Program {
@@ -447,15 +443,12 @@ impl Filters {
 
     /// Runs the filter that was due over the window's bytes from `start` to
     /// `end`, which its decoding reached to `reached`, the entry's output
-    /// at `position` (the second half of libarchive's `run_filters`); its
-    /// output is then ready.
+    /// at `position`, after [`Filters::begin`] and the block's decoding;
+    /// its output is then ready.
     ///
-    /// libarchive's loop over the filters chained to the same block
-    /// compares each with `filterstart`, which `run_filters` has set to
-    /// `INT64_MAX` for the decoding and nothing sets back before the loop:
-    /// it never runs, and a filter chained so is refused below as one that
-    /// starts inside the block. This reader keeps that behaviour and has no
-    /// such loop.
+    /// One filter runs over a block: a filter chained to the same block,
+    /// whose block starts where this one's does, is refused below as one
+    /// that starts inside the block.
     ///
     /// # Errors
     ///
@@ -516,7 +509,7 @@ impl Filters {
     }
 
     /// Runs `filter` in the machine's memory, the entry's output at
-    /// `position` (libarchive's `execute_filter`): where its output lies.
+    /// `position`: where its output lies.
     fn execute(&mut self, filter: &Filter, position: u64) -> Result<Range<usize>, Error> {
         let [first, second, _, _, length, ..] = filter.registers;
         let (done, address) = match filter.kind {
@@ -567,10 +560,9 @@ fn initial_registers(
 }
 
 /// The standard filter a program's code is, if any, and none for another
-/// program that passes its check (libarchive's `compile_program`): its first
-/// byte is the XOR of the rest, and the static data it may declare is
-/// smaller than the machine's memory. The static data is not read: no
-/// standard filter reads it, and libarchive's copy of it is never used.
+/// program that passes its check: its first byte is the XOR of the rest,
+/// and the static data it may declare is smaller than the machine's memory.
+/// The static data is not read: no standard filter reads it.
 ///
 /// # Errors
 ///
@@ -602,12 +594,11 @@ fn compile_program(code: &[u8]) -> Result<Option<Kind>, Error> {
     Ok(kind_of(atomos_checksum::IEEE.checksum(code), code.len()))
 }
 
-/// RAR's delta filter (libarchive's `execute_filter_delta`): the `length`
-/// bytes at the start of `vm` hold each of `channels` channels' bytes,
-/// stored as the negated differences of the ones before, one channel after
-/// the other; they are written interleaved after them. `false` for
-/// parameters the filter does not take, or memory too short for its
-/// output.
+/// RAR's delta filter: the `length` bytes at the start of `vm` hold each
+/// of `channels` channels' bytes, stored as the negated differences of the
+/// ones before, one channel after the other; they are written interleaved
+/// after them. `false` for parameters the filter does not take, or memory
+/// too short for its output.
 pub(crate) fn execute_delta_raw(vm: &mut [u8], length: u32, channels: u32) -> bool {
     if length > WORK / 2 || !(1..=128).contains(&channels) {
         return false;
@@ -618,8 +609,8 @@ pub(crate) fn execute_delta_raw(vm: &mut [u8], length: u32, channels: u32) -> bo
     };
     let (source, target) = block.split_at_mut(length);
     // The channels' positions part the block: each source byte is read
-    // once, so `read` stays below the length (libarchive's check that the
-    // source does not reach the output cannot fail).
+    // once, so `read` stays below the length and the source never reaches
+    // the output, which needs no check.
     let mut read = 0;
     for channel in 0..channels {
         let mut last = 0u8;
@@ -632,8 +623,8 @@ pub(crate) fn execute_delta_raw(vm: &mut [u8], length: u32, channels: u32) -> bo
     true
 }
 
-/// The low 32 bits of `value`, which libarchive keeps of the output's
-/// position in its 32-bit arithmetic.
+/// The low 32 bits of `value`: the virtual machine holds the output's
+/// position in a 32-bit word, and its arithmetic on it wraps.
 #[expect(
     clippy::cast_possible_truncation,
     reason = "the low 32 bits are wanted"
@@ -642,11 +633,10 @@ fn low_32(value: u64) -> u32 {
     value as u32
 }
 
-/// RAR's x86 filter (libarchive's `execute_filter_e8`): in the `length`
-/// bytes at the start of `vm`, the entry's output at `position`, each call
-/// -- and with `e9` each jump -- whose target was made absolute is made
-/// relative again, in place. `false` for a length the filter does not take,
-/// or memory too short for it.
+/// RAR's x86 filter: in the `length` bytes at the start of `vm`, the
+/// entry's output at `position`, each call -- and with `e9` each jump --
+/// whose target was made absolute is made relative again, in place. `false`
+/// for a length the filter does not take, or memory too short for it.
 pub(crate) fn execute_e8_raw(vm: &mut [u8], length: u32, position: u64, e9: bool) -> bool {
     /// The file size the encoder assumed: 16 MiB.
     const FILE_SIZE: u32 = 0x100_0000;
@@ -661,7 +651,7 @@ pub(crate) fn execute_e8_raw(vm: &mut [u8], length: u32, position: u64, e9: bool
     while index <= length - 5 {
         let at = index as usize;
         if block[at] == 0xe8 || (e9 && block[at] == 0xe9) {
-            // libarchive's 32-bit arithmetic, which wraps.
+            // The machine's 32-bit arithmetic, which wraps.
             let here = low_32(position).wrapping_add(index).wrapping_add(1);
             let address =
                 u32::from_le_bytes([block[at + 1], block[at + 2], block[at + 3], block[at + 4]]);
@@ -683,13 +673,12 @@ pub(crate) fn execute_e8_raw(vm: &mut [u8], length: u32, position: u64, e9: bool
     true
 }
 
-/// RAR's RGB filter (libarchive's `execute_filter_rgb`): the `length` bytes
-/// at the start of `vm` hold an image's three colours, one after the
-/// other, each byte the negated difference from its prediction by the
-/// pixel before and the one a row of `stride` bytes above; the pixels are
-/// written after them, the green added back to the red and the blue from
-/// the colour at `offset` on. `false` for parameters the filter does not
-/// take, or memory too short for it.
+/// RAR's RGB filter: the `length` bytes at the start of `vm` hold an
+/// image's three colours, one after the other, each byte the negated
+/// difference from its prediction by the pixel before and the one a row of
+/// `stride` bytes above; the pixels are written after them, the green added
+/// back to the red and the blue from the colour at `offset` on. `false` for
+/// parameters the filter does not take, or memory too short for it.
 pub(crate) fn execute_rgb_raw(vm: &mut [u8], stride: u32, offset: u32, length: u32) -> bool {
     if length > WORK / 2 || stride > length || length < 3 || offset > 2 {
         return false;
@@ -732,7 +721,7 @@ pub(crate) fn execute_rgb_raw(vm: &mut [u8], stride: u32, offset: u32, length: u
     true
 }
 
-/// One channel's state in RAR's audio filter (libarchive's `audio_state`).
+/// One channel's state in RAR's audio filter.
 #[derive(Debug, Default)]
 struct Audio {
     /// The weights of the three deltas in the prediction, from -17 to 16.
@@ -766,7 +755,7 @@ impl Audio {
             + second_weight * second
             + third_weight * third)
             >> 3;
-        // The prediction's low byte, less the delta: libarchive's `& 0xFF`.
+        // The prediction's low byte, less the delta.
         let byte = predicted.to_le_bytes()[0].wrapping_sub(stored);
         let missed = delta * 8;
         for (sum, miss) in self.errors.iter_mut().zip([
@@ -807,12 +796,11 @@ impl Audio {
     }
 }
 
-/// RAR's audio filter (libarchive's `execute_filter_audio`): the `length`
-/// bytes at the start of `vm` hold each of `channels` channels' samples,
-/// one channel after the other, each the negated difference from its
-/// prediction; they are written interleaved after them. `false` for
-/// parameters the filter does not take, or memory too short for its
-/// output.
+/// RAR's audio filter: the `length` bytes at the start of `vm` hold each of
+/// `channels` channels' samples, one channel after the other, each the
+/// negated difference from its prediction; they are written interleaved
+/// after them. `false` for parameters the filter does not take, or memory
+/// too short for its output.
 pub(crate) fn execute_audio_raw(vm: &mut [u8], length: u32, channels: u32) -> bool {
     if length > WORK / 2 || !(1..=128).contains(&channels) {
         return false;
@@ -1434,7 +1422,7 @@ mod tests {
         assert!(!execute_audio_raw(&mut vm, WORK, 1));
         assert!(!execute_audio_raw(&mut vm[..127], 64, 1));
         // Stored bytes rising by 7: after 32 samples the first weight moves
-        // up, toward the prediction that missed least, as libarchive's does.
+        // up, toward the prediction that missed least.
         let mut state = Audio::default();
         for sample in 0..33u8 {
             state.decoded(sample.wrapping_mul(7));

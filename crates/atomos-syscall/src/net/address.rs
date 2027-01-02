@@ -254,9 +254,9 @@ impl SocketAddrUnix {
     /// a NUL of its own, the 108th at the most.
     ///
     /// That is a decision: Linux also takes a path of 108 bytes without its
-    /// NUL, read by the address's length, and rustix 1.1.7 makes one --
-    /// but a program that reads `sun_path` as a C string reads past it, so
-    /// no address of this crate's is ever without its NUL.
+    /// NUL, read by the address's length, but a program that reads
+    /// `sun_path` as a C string reads past it, so no address of this crate's
+    /// is ever without its NUL.
     ///
     /// # Errors
     ///

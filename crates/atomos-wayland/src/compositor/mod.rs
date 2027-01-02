@@ -20,22 +20,27 @@
 //! [`CompositorHandler::commit`] is told of each
 //! surface whose state was applied, a parent before its children.
 //!
-//! What atomos changed against Smithay's module, and why:
+//! What the module holds to, and why:
 //!
-//! - **The state is one typed record** ([`SurfaceState`]), not a map of
-//!   type-erased caches found by `TypeId` at run time, whose wrong type was a
-//!   panic: every double-buffered field a protocol of this crate defines is
-//!   a field.
-//! - **A role is a type** ([`Role`]), not a string compared by value.
-//! - **No hook is registered at run time**: the one role check before a
-//!   commit, xdg-shell's, is called by name; Smithay's hooks asserted the
-//!   compositor's state type and panicked on another.
+//! - **The state is one typed record** ([`SurfaceState`]): every
+//!   double-buffered field a protocol of this crate defines is a field of
+//!   it, known to the compiler, and no state is looked up by its type at
+//!   run time.
+//! - **A role is a type** ([`Role`]), set for the surface's lifetime:
+//!   wayland.xml gives a `wl_surface` one role for its whole life, and
+//!   another is refused ([`RoleTaken`]).
+//! - **No hook is registered at run time**: the checks before a commit --
+//!   xdg-shell's, the lock surface's and the viewport's -- are called by
+//!   name (`pre_commit`), so that every check a commit makes is read in
+//!   one place and none can meet a state of a type it does not know.
 //! - **Every bound of [`crate::quota`] holds**: damage, regions, frame
 //!   callbacks, the depth, breadth and size of the subsurface tree. The tree
-//!   is walked without recursion.
-//! - **Offsets of synchronised commits add up**: Smithay kept only the last
-//!   commit's, so a client that moved its buffer in two commits a parent
-//!   applied at once lost the first move.
+//!   is walked without recursion, so that its depth never reaches the
+//!   compositor's stack.
+//! - **Offsets of synchronised commits add up**: each commit's offset
+//!   (`wl_surface.offset`, or `attach`'s x and y) is relative to the buffer
+//!   before it (wayland.xml), so commits a parent applies at once move the
+//!   buffer by the sum of theirs.
 //! - **No lock is unwrapped** (the `locking` module), and no data a resource of
 //!   this crate carries is assumed: a resource made by anyone else is refused
 //!   as the protocol's `bad_surface` would be.
@@ -43,11 +48,12 @@
 //!   commit holds its buffer, and every copy of a committed state that
 //!   carries it -- a synchronised subsurface's cache, the current state,
 //!   what the compositor took to draw -- holds it, on any surface;
-//!   `wl_buffer.release` is sent when the last hold goes (wlroots'
-//!   `wlr_buffer_lock`). A buffer attached and attached over before a
-//!   commit was never the compositor's, and is not released. Smithay
-//!   released a buffer per commit, so a subsurface's cache, or a buffer on
-//!   two surfaces, let go of a buffer still on the screen.
+//!   `wl_buffer.release` is sent when the last hold goes, so that no client
+//!   is told to reuse a buffer the screen still shows. A buffer attached and
+//!   attached over before a commit was never the compositor's, and is not
+//!   released: wayland.xml's `wl_surface.attach` lets the compositor read a
+//!   buffer from its commit until its release, and sends none for a buffer
+//!   replaced before its commit.
 
 mod queue;
 mod readiness;
@@ -152,10 +158,10 @@ impl BufferAssignment {
 /// again, cached for a synchronised subsurface, or shown on two surfaces is
 /// released once, after the last of them. A buffer attached and not yet
 /// committed is not held: one attached again before its commit was never
-/// the compositor's, and is not released (wlroots locks at the commit
-/// too). The count is the buffer's own, in what its `wl_buffer` carries
-/// ([`BufferData`], [`Dmabuf`], [`SinglePixel`]); a buffer of none of them
-/// has none, and each of its holds is its last.
+/// the compositor's, and is not released (wayland.xml's
+/// `wl_surface.attach`). The count is the buffer's own, in what its
+/// `wl_buffer` carries ([`BufferData`], [`Dmabuf`], [`SinglePixel`]); a
+/// buffer of none of them has none, and each of its holds is its last.
 ///
 /// A hold of a commit the compositor took ([`Attached`]) carries that
 /// commit's `wl_surface.get_release` callbacks, and so does each copy of
@@ -1246,7 +1252,7 @@ mod tests {
 
     #[test]
     fn a_buffer_of_none_of_this_crate_s_kinds_has_each_hold_as_its_last() {
-        // No count to keep: each hold let go releases it, as Smithay did.
+        // No count to keep: each hold let go is its last, and releases it.
         let display = Display::<()>::new(crate::quota::IDS).expect("a display");
         let inert =
             WlBuffer::from_id(&display.handle(), ObjectId::null()).expect("an inert object");

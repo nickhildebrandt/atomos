@@ -151,7 +151,24 @@ rar-reader, and why (decision 0339 lists each):
 What libarchive does not read, this does not read either, each refused by
 name: RAR 1.5 and 2.x compression, RAR 4 solid streams after their first
 entry (roadmap M12.99), RAR 4 filter programs beyond the five standard ones,
-PPMd blocks with a filter, RAR 7's compression, and encryption.
+PPMd blocks with a filter, RAR 7's compression, and encryption. Nor does
+it run a second RAR 4 filter over a block a filter ran over: one chained
+so is refused as a filter that starts inside the block before it, as in
+libarchive, whose loop over chained filters never runs.
+
+Where libarchive, whose readers rar-reader ports, reads on past a state no
+encoder makes, this refuses it:
+
+- A RAR 4 filter whose block starts before the data already written -- a
+  PPMd block or a filter's output passed it -- is refused, where
+  libarchive goes on with a negative count.
+- A RAR 5 volume that ends without its end of archive header, or that
+  holds a block of type 0, RAR 4's marker, is refused, where libarchive
+  ends its listing there and the entries after it are lost without a
+  word.
+- A PPMd model or range decoder at a range of 0 or a division by zero is
+  marked broken and its symbol refused, where libarchive divides by a
+  range's parts unchecked and reads on for ever on a range of 0.
 
 libarchive `v3.8.12` changed `archive_read_support_format_rar5.c` after
 `v3.8.11`, the version rar-reader ports; `archive_read_support_format_rar.c`
@@ -210,7 +227,7 @@ reader to the pinned bsdtar and 7-Zip.
 - `rar-reader:src/blake2sp.rs` `pieces_do_not_change_the_digest` -- not ported: tests BLAKE2sp, which the crate does not keep (`## Not taken`: `rar-reader:src/blake2sp.rs`)
 - `rar-reader:src/crc32.rs` `known_values` -- not ported: tests rar-reader's CRC-32, which the crate does not keep (`## Not taken`: `rar-reader:src/crc32.rs`); `atomos-checksum`'s tests hold the one CRC-32
 - `rar-reader:src/crc32.rs` `tables_agree_with_bitwise_and_chaining` -- not ported: tests rar-reader's CRC-32, which the crate does not keep (`## Not taken`: `rar-reader:src/crc32.rs`); `atomos-checksum`'s tests hold the one CRC-32
-- `rar-reader:src/ppmd7.rs` `tables_match_the_reference_construction` -> `src/ppmd.rs` `the_tables_are_built_as_ppmd7_construct_builds_them`
+- `rar-reader:src/ppmd7.rs` `tables_match_the_reference_construction` -> `src/ppmd.rs` `the_tables_hold_variant_h_s_block_sizes_rows_and_starting_estimates`
 - `rar-reader:src/ppmd7.rs` `any_input_decodes_without_panicking` -> `src/ppmd.rs` -- the property `a_model_of_any_bytes_decodes_without_panicking`, beside the model's other unit tests and properties
 - `rar-reader:src/rar4/filters.rs` `rarvm_numbers` -> `src/rar/rar4/filters.rs` `numbers_are_read_in_their_four_forms`
 - `rar-reader:src/rar4/filters.rs` `delta_undoes_a_per_channel_difference` -> `src/rar/rar4/filters.rs` `delta_undoes_each_channel_s_differences`
@@ -242,36 +259,36 @@ reader to the pinned bsdtar and 7-Zip.
 - `rar-reader:src/time.rs` `unix_and_filetime` -> `src/rar/time.rs` `unix_seconds_and_filetimes_are_read_to_the_nanosecond`
 - `rar-reader:src/volume.rs` `new_scheme_keeps_width_and_case` -> `src/rar/volume.rs` `the_part_scheme_counts_on_in_the_first_s_width_and_case`
 - `rar-reader:src/volume.rs` `old_scheme` -> `src/rar/volume.rs` `the_older_scheme_runs_from_r00_to_z99_and_no_further`
-- `rar-reader:tests/fixtures.rs` `rar4_stored_links_and_directories` -> `tests/rar.rs` `rar4_stored_files_links_and_directories_read_as_libarchive_lists_them`
-- `rar-reader:tests/fixtures.rs` `rar4_lzss_and_ppmd_levels` -> `tests/rar.rs` `rar4_lzss_and_ppmd_entries_decode_to_libarchive_s_page`
+- `rar-reader:tests/fixtures.rs` `rar4_stored_links_and_directories` -> `tests/rar.rs` `rar4_stored_files_links_and_directories_list_and_extract_as_stored`
+- `rar-reader:tests/fixtures.rs` `rar4_lzss_and_ppmd_levels` -> `tests/rar.rs` `rar4_lzss_and_ppmd_entries_decode_to_the_page_they_store`
 - `rar-reader:tests/fixtures.rs` `rar4_large_streams` -> `tests/rar.rs` `the_large_ppmd_and_lzss_streams_decode_whole_into_a_sink_that_counts`
 - `rar-reader:tests/fixtures.rs` `rar4_filters` -> `tests/rar.rs` `rar4_s_standard_filters_decode_a_program_whole`
 - `rar-reader:tests/fixtures.rs` `rar4_names_and_windows_attributes` -> `tests/rar.rs` `rar4_names_in_its_unicode_encoding_read_as_their_text` -- with `rar4_archives_of_windows_with_a_sub_block_or_no_end_read_whole`
 - `rar-reader:tests/fixtures.rs` `rar4_volumes_both_namings` -> `tests/rar.rs` `rar4_volume_sets_join_each_entry_s_parts_whatever_their_names` -- the older names by `src/rar/volume.rs`'s tests
 - `rar-reader:tests/fixtures.rs` `volume_callback_gets_each_index` -> `tests/rar.rs` `rar5_volume_sets_are_asked_for_in_order_and_read_whole`
-- `rar-reader:tests/fixtures.rs` `rar5_compressed_stored_and_hashes` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again` -- with `a_blake2sp_digest_is_handed_on_and_the_data_read_as_its_other_copy`: the digest handed on, not checked
+- `rar-reader:tests/fixtures.rs` `rar5_compressed_stored_and_hashes` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of` -- with `a_blake2sp_digest_is_handed_on_and_the_data_read_as_its_other_copy`: the digest handed on, not checked
 - `rar-reader:tests/fixtures.rs` `rar5_solid_in_any_order` -> `tests/rar.rs` `a_rar5_solid_stream_reads_in_any_order`
-- `rar-reader:tests/fixtures.rs` `rar5_links_versions_and_names` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_libarchive_lists_them`
+- `rar-reader:tests/fixtures.rs` `rar5_links_versions_and_names` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_their_records_give_them`
 - `rar-reader:tests/fixtures.rs` `encryption_is_reported` -> `tests/rar.rs` `an_encrypted_entry_is_listed_and_its_data_refused_by_name` -- with `an_archive_whose_headers_are_encrypted_is_refused_by_name`
 - `rar-reader:tests/fixtures.rs` `self_extractor_stub_and_offset_start` -> `tests/rar.rs` `an_archive_after_an_executable_stub_is_found_and_one_beyond_the_search_is_not`
 - `rar-reader:tests/fixtures.rs` `rar4_refusals_libarchive_also_refuses` -> `tests/rar.rs` `what_rar4_reads_nowhere_is_refused_as_unsupported_by_name`
 - `rar-reader:tests/fixtures.rs` `damaged_data_is_caught_by_the_checksum` -> `tests/rar.rs` `data_changed_after_it_was_stored_is_refused_by_its_crc_or_its_decoder`
 - `rar-reader:tests/fixtures.rs` `limits` -> `tests/rar.rs` `every_count_bound_is_held_at_its_edge_and_refused_one_past_it` -- with `an_entry_that_expands_past_the_ratio_is_refused_until_the_bound_is_raised` and `a_decoder_s_memory_is_held_at_its_edge_and_an_empty_entry_reads_as_nothing`
-- `rar-reader:tests/fixtures.rs` `hostile_fixtures_fail_cleanly` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
+- `rar-reader:tests/fixtures.rs` `hostile_fixtures_fail_cleanly` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
 - `rar-reader:tests/fixtures.rs` `truncations_and_mutations_do_not_panic` -> `tests/rar.rs` -- the property `an_archive_cut_or_changed_anywhere_is_refused_or_its_data_still_checks`
 - `rar-reader:tests/fixtures.rs` `write_fuzz_seeds` -- not ported: an ignored function that writes rar-reader's fuzz seeds from its archives, no test; the crate's fuzz targets keep theirs in `fuzz/corpus/` (`decode_rar4`, `decode_ppmd` and the others), cut from the same archives
 - `rar-reader:tests/tool_compare.rs` `compare_with_tool` -> `tests/rar/oracles.rs` `bsdtar_lists_and_extracts_every_archive_it_reads_as_the_reader_does` -- with `seven_zip_lists_every_archive_as_the_reader_does_and_extracts_its_stored_members_alike`, over libarchive's archives rather than a local list, the tools pinned (decision 0077)
 - `rar-reader` documentation examples: 5 -- none ported as a doc test: `src/lib.rs`'s two open a file by `Archive::open_path`, which is not kept, and refuse bytes that are no RAR, which `tests/rar.rs`'s property `any_bytes_are_read_within_the_bounds_or_refused` holds; `src/limits.rs`'s sets `max_memory` and `max_total_size`, the crate's `Limits::memory` and `Limits::expanded_bytes` now, a struct's fields; `src/volume.rs`'s three names are `src/rar/volume.rs`'s unit tests; `src/sanitize.rs`'s tests what is not kept
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_set_format` -- not ported: tests `archive_read_set_format`, libarchive's choice of a format by name; this reader is called for RAR by name (`rar::read`) and chooses none
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_basic` -> `tests/rar.rs` `rar4_stored_files_links_and_directories_read_as_libarchive_lists_them`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_basic` -> `tests/rar.rs` `rar4_stored_files_links_and_directories_list_and_extract_as_stored`
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_subblock` -> `tests/rar.rs` `rar4_archives_of_windows_with_a_sub_block_or_no_end_read_whole`
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_noeof` -> `tests/rar.rs` `rar4_archives_of_windows_with_a_sub_block_or_no_end_read_whole`
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_unicode_UTF8` -> `tests/rar.rs` `rar4_names_in_its_unicode_encoding_read_as_their_text`
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_unicode_CP932` -- not ported: tests the names converted to the locale's code page CP932 (`hdrcharset`); this reader hands a name on as text and as its bytes (`Entry::name`, `Entry::raw_name`) and converts to no locale
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_compress_normal` -> `tests/rar.rs` `rar4_lzss_and_ppmd_entries_decode_to_libarchive_s_page`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_compress_normal` -> `tests/rar.rs` `rar4_lzss_and_ppmd_entries_decode_to_the_page_they_store`
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_multi_lzss_blocks` -> `tests/rar.rs` `the_large_ppmd_and_lzss_streams_decode_whole_into_a_sink_that_counts`
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar3_lowdist_reset` -> `tests/rar.rs` `rar3_s_low_distance_reset_decodes_every_byte_libarchive_expects`
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_compress_best` -> `tests/rar.rs` `rar4_lzss_and_ppmd_entries_decode_to_libarchive_s_page`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar3_lowdist_reset` -> `tests/rar.rs` `rar3_s_low_distance_reset_decodes_every_byte_of_its_file`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_compress_best` -> `tests/rar.rs` `rar4_lzss_and_ppmd_entries_decode_to_the_page_they_store`
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_ppmd_lzss_conversion` -> `tests/rar.rs` `the_large_ppmd_and_lzss_streams_decode_whole_into_a_sink_that_counts`
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_binary` -- not ported: its archive, `test_read_format_rar_binary_data.rar.uu`, a mebibyte of random bytes and a stored ZIP, is not among the archives rar-reader carried, from which `tests/fixtures/rar/` was taken; the same methods are read in the other archives
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_windows` -> `tests/rar.rs` `rar4_archives_of_windows_with_a_sub_block_or_no_end_read_whole`
@@ -283,33 +300,33 @@ reader to the pinned bsdtar and 7-Zip.
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_multivolume_stored_file_skip` -> `tests/rar.rs` `rar4_volume_sets_join_each_entry_s_parts_whatever_their_names` -- an entry passed over by not extracting it
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_multivolume_seek_data` -- not ported: tests `archive_seek_data`, a seek inside an entry's data, which this reader does not offer: an entry is extracted whole into a writer (`Archive::extract`)
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_multivolume_seek_multiple_files` -- not ported: tests `archive_seek_data`, a seek inside an entry's data, which this reader does not offer: an entry is extracted whole into a writer (`Archive::extract`)
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_multivolume_uncompressed_files` -> `tests/rar.rs` `ten_stored_volumes_read_as_libarchive_lists_them` -- its seeks inside the data are not ported, as `test_read_format_rar_multivolume_seek_data`'s
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_endarc_huge` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_ppmd_use_after_free` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_ppmd_use_after_free2` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_seek_data_cursor0` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it` -- a volume that begins with the part of an entry, refused as no first volume
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_newsub_huge` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_multivolume_uncompressed_files` -> `tests/rar.rs` `ten_stored_volumes_read_as_one_archive_of_files_links_and_directories` -- its seeks inside the data are not ported, as `test_read_format_rar_multivolume_seek_data`'s
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_endarc_huge` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_ppmd_use_after_free` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_ppmd_use_after_free2` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_seek_data_cursor0` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows` -- a volume that begins with the part of an entry, refused as no first volume
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_newsub_huge` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_newsub_rr_over_1m` -- not ported: its archive, `test_read_format_rar_newsub_rr_over_1m.rar.uu`, is not among the archives rar-reader carried; a service block is passed over by its size and held to its CRC (`src/rar/rar4/header.rs`'s `blocks_passed_over_are_held_to_their_size_and_their_crc`)
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_newsub_huge64` -> `src/rar/rar4/header.rs` `data_cut_by_the_volume_s_end_lists_a_file_by_what_is_held_and_refuses_a_service_block` -- a service block whose data the volume does not hold, on the test's own bytes
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_symlink_huge` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_symlink_huge` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
 - `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_symlink_huge64` -> `src/rar/rar4/header.rs` `a_link_target_that_cannot_be_read_is_left_empty` -- a link's target past the volume refused, on the test's own bytes
-- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_unbound_staticdata` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
+- `libarchive:libarchive/test/test_read_format_rar.c` `test_read_format_rar_unbound_staticdata` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_set_format` -- not ported: tests `archive_read_set_format`, libarchive's choice of a format by name; this reader is called for RAR by name (`rar::read`) and chooses none
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_zip_in_rar` -> `tests/rar.rs` `rar5_owners_attributes_and_unknown_records_leave_the_entries_readable`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_compressed` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiple_files` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiple_files_solid` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_compressed` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiple_files` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiple_files_solid` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiarchive_first_volume_only` -> `tests/rar.rs` `a_set_s_volumes_missing_out_of_order_or_failing_are_refused_by_name` -- the first volume alone: the entry it begins is refused, never handed on short
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiarchive_skip_all` -> `tests/rar.rs` `rar5_volume_sets_are_asked_for_in_order_and_read_whole`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiarchive_skip_all_but_first` -> `tests/rar.rs` `rar5_volume_sets_are_asked_for_in_order_and_read_whole`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiarchive_skip_all_but_second` -> `tests/rar.rs` `rar5_volume_sets_are_asked_for_in_order_and_read_whole`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_blake2` -> `tests/rar.rs` `a_blake2sp_digest_is_handed_on_and_the_data_read_as_its_other_copy` -- the digest handed on, not checked (Q-658)
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_arm_filter` -> `tests/rar.rs` `rar5_s_arm_filter_and_a_windows_archive_decode_as_libarchive_reads_them`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored_skip_all` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again` -- an entry passed over by not extracting it
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored_skip_in_part` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again` -- an entry passed over by not extracting it
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored_skip_all_but_first` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again` -- an entry passed over by not extracting it
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored_skip_all_in_part` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again` -- an entry passed over by not extracting it
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_arm_filter` -> `tests/rar.rs` `rar5_s_arm_filter_and_a_windows_archive_decode_to_the_data_they_store`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored_skip_all` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of` -- an entry passed over by not extracting it
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored_skip_in_part` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of` -- an entry passed over by not extracting it
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored_skip_all_but_first` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of` -- an entry passed over by not extracting it
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_stored_skip_all_in_part` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of` -- an entry passed over by not extracting it
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiarchive_solid_extr_all` -> `tests/rar.rs` `rar5_volume_sets_are_asked_for_in_order_and_read_whole`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiarchive_solid_skip_all` -> `tests/rar.rs` `rar5_volume_sets_are_asked_for_in_order_and_read_whole` -- an entry passed over by not extracting it
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_multiarchive_solid_skip_all_but_first` -> `tests/rar.rs` `rar5_volume_sets_are_asked_for_in_order_and_read_whole` -- an entry passed over by not extracting it
@@ -320,56 +337,56 @@ reader to the pinned bsdtar and 7-Zip.
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_solid_skip_all_but_first` -> `tests/rar.rs` `a_rar5_solid_stream_reads_in_any_order`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_solid_skip_all_but_second` -> `tests/rar.rs` `a_rar5_solid_stream_reads_in_any_order`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_solid_skip_all_but_last` -> `tests/rar.rs` `a_rar5_solid_stream_reads_in_any_order`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_extract_win32` -> `tests/rar.rs` `rar5_s_arm_filter_and_a_windows_archive_decode_as_libarchive_reads_them`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_unicode` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_libarchive_lists_them`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_extract_win32` -> `tests/rar.rs` `rar5_s_arm_filter_and_a_windows_archive_decode_to_the_data_they_store`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_unicode` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_their_records_give_them`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_block_by_block` -- not ported: tests `archive_read_data` into a buffer of 173 bytes over a read buffer of 130; this reader writes an entry into a writer in pieces of its own, and the entry's CRC-32 holds the data whole (`data_changed_after_it_was_stored_is_refused_by_its_crc_or_its_decoder`)
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_owner` -> `tests/rar.rs` `rar5_owners_attributes_and_unknown_records_leave_the_entries_readable` -- the entries and their data; the owner record is not read, as `Entry` has no owner
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_owner_name_toolong` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it` -- read or refused: no owner record is read
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_group_name_toolong` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it` -- read or refused: no owner record is read
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_owner_name_toolong` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows` -- read or refused: no owner record is read
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_group_name_toolong` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows` -- read or refused: no owner record is read
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_extra_data_size_toolong` -- not ported: its archive, `test_read_format_rar5_extra_data_size_toolong.rar.Z.uu`, is compressed by compress(1) and not among the archives rar-reader carried; an extra area is read inside its header, which is bounded at 2 MiB (`src/rar/rar5/header.rs`'s `a_block_header_beyond_the_format_s_or_the_limits_bounds_is_refused`)
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_symlink` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_libarchive_lists_them`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_hardlink` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_libarchive_lists_them`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_extra_field_version` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_libarchive_lists_them`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_readtables_overflow` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_leftshift1` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_leftshift2` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_truncated_huff` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_invalid_dict_reference` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_distance_overflow` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_nonempty_dir_stream` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_nonempty_dir_data` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it` -- `test_read_format_rar5_dirdata.rar`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_symlink` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_their_records_give_them`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_hardlink` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_their_records_give_them`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_extra_field_version` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_their_records_give_them`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_readtables_overflow` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_leftshift1` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_leftshift2` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_truncated_huff` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_invalid_dict_reference` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_distance_overflow` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_nonempty_dir_stream` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_nonempty_dir_data` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows` -- `test_read_format_rar5_dirdata.rar`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_fileattr` -> `tests/rar.rs` `rar5_owners_attributes_and_unknown_records_leave_the_entries_readable`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_different_window_size` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_window_buf_and_size_desync` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_arm_filter_on_window_boundary` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_different_solid_window_size` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_different_winsize_on_merge` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_block_size_is_too_small` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_different_window_size` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_window_buf_and_size_desync` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_arm_filter_on_window_boundary` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_different_solid_window_size` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_different_winsize_on_merge` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_block_size_is_too_small` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_sfx` -> `tests/rar.rs` `an_archive_after_an_executable_stub_is_found_and_one_beyond_the_search_is_not` -- on stubs the test makes; libarchive's `test_read_format_rar5_sfx.exe.uu` is not carried
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_decode_number_out_of_bounds_read` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_bad_window_size_in_multiarchive_file` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it` -- `test_read_format_rar5_bad_window_sz_in_mltarc_file.rar`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_decode_number_out_of_bounds_read` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_bad_window_size_in_multiarchive_file` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows` -- `test_read_format_rar5_bad_window_sz_in_mltarc_file.rar`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_read_data_block_uninitialized_offset` -- not ported: tests the offset `archive_read_data_block` answers; this reader answers no offsets, it writes an entry's bytes in order into a writer
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_data_ready_pointer_leak` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_only_crypt_exfld` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_data_ready_pointer_leak` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_only_crypt_exfld` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_only_unsupported_exfld` -> `tests/rar.rs` `rar5_owners_attributes_and_unknown_records_leave_the_entries_readable`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_invalidhash_and_validhtime_exfld` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_main_block_extra_bytes` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_skip_block_extra_bytes` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_libarchive_makes_them_again`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_bytes_remaining_underflow` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_unpacked_size_exceeds_declared` -> `tests/rar.rs` `every_damaged_archive_is_refused_where_libarchive_refuses_it`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_invalidhash_and_validhtime_exfld` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_main_block_extra_bytes` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_skip_block_extra_bytes` -> `tests/rar.rs` `rar5_stored_and_compressed_entries_read_as_the_data_they_were_made_of`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_bytes_remaining_underflow` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_unpacked_size_exceeds_declared` -> `tests/rar.rs` `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
 - `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_seek_data_unsupported` -- not ported: tests `archive_seek_data`, a seek inside an entry's data, which this reader does not offer: an entry is extracted whole into a writer (`Archive::extract`)
-- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_redir_varint_2byte` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_libarchive_lists_them`
+- `libarchive:libarchive/test/test_read_format_rar5.c` `test_read_format_rar5_redir_varint_2byte` -> `tests/rar.rs` `rar5_links_versions_and_names_read_as_their_records_give_them`
 - `libarchive:libarchive/test/test_read_format_rar5_bad_filter.c` `test_read_format_rar5_bad_filter` -> `src/rar/rar5/mod.rs` `a_filter_the_format_does_not_allow_is_refused` -- on the test's own bytes
 - `libarchive:libarchive/test/test_read_format_rar5_bad_tables.c` -> `tests/rar.rs` -- every test: `a_filter_past_its_window_and_a_table_that_is_no_prefix_code_are_refused_as_such`
 - `libarchive:libarchive/test/test_read_format_rar5_block_hdr_fail_loop.c` `test_read_format_rar5_block_hdr_fail_loop` -> `src/rar/rar5/mod.rs` `a_block_header_that_is_cut_or_damaged_is_refused` -- on the test's own bytes
-- `libarchive:libarchive/test/test_read_format_rar5_extra_field_underflow.c` -> `tests/rar.rs` -- every test: `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar5_extra_record_toosmall.c` -> `tests/rar.rs`, `src/rar/rar5/header.rs` -- every test: `a_record_shorter_than_what_it_holds_refuses_the_archive` and `a_record_shorter_than_its_fields_is_refused_as_libarchive_3_8_12_refuses_it`: the archive refused where libarchive skips the entry
+- `libarchive:libarchive/test/test_read_format_rar5_extra_field_underflow.c` -> `tests/rar.rs` -- every test: `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar5_extra_record_toosmall.c` -> `tests/rar.rs`, `src/rar/rar5/header.rs` -- every test: `a_record_shorter_than_what_it_holds_refuses_the_archive` and `a_record_shorter_than_its_fields_is_refused`: the archive refused where libarchive skips the entry
 - `libarchive:libarchive/test/test_read_format_rar5_failed_table.c` `test_read_format_rar5_failed_table_solid_skip` -> `tests/rar.rs` `a_table_that_cannot_be_made_ends_its_entry_at_once_without_data`
 - `libarchive:libarchive/test/test_read_format_rar5_failed_table.c` `test_read_format_rar5_failed_table_solid_read` -> `tests/rar.rs` `a_table_that_cannot_be_made_ends_its_entry_at_once_without_data`
 - `libarchive:libarchive/test/test_read_format_rar5_failed_table.c` `test_read_format_rar5_failed_table_nonsolid` -> `tests/rar.rs` `a_table_that_cannot_be_made_ends_its_entry_at_once_without_data`
 - `libarchive:libarchive/test/test_read_format_rar5_header_size_wraparound.c` `test_read_format_rar5_header_size_wraparound` -> `src/rar/rar5/header.rs` `a_block_header_beyond_the_format_s_or_the_limits_bounds_is_refused` -- on the test's own bytes
 - `libarchive:libarchive/test/test_read_format_rar5_loop_bug.c` -> `tests/rar.rs` -- every test: `a_filter_past_its_window_and_a_table_that_is_no_prefix_code_are_refused_as_such`
-- `libarchive:libarchive/test/test_read_format_rar5_redir_overflow.c` -> `tests/rar.rs` -- every test: `every_damaged_archive_is_refused_where_libarchive_refuses_it`
+- `libarchive:libarchive/test/test_read_format_rar5_redir_overflow.c` -> `tests/rar.rs` -- every test: `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
 - `libarchive:libarchive/test/test_read_format_rar5_solid_window_grow.c` -> `tests/rar.rs` -- every test: `a_solid_stream_whose_dictionary_grows_keeps_its_history_and_shows_nothing_else`
 - `libarchive:libarchive/test/test_read_format_rar5_solid_window_history.c` `test_read_format_rar5_solid_window_history` -> `tests/rar.rs` `a_solid_stream_whose_dictionary_grows_keeps_its_history_and_shows_nothing_else`
 - `libarchive:libarchive/test/test_read_format_rar5_solid_window_history.c` `test_read_format_rar5_solid_window_shrink` -> `tests/rar.rs` `a_solid_stream_whose_dictionary_shrinks_keeps_its_history`
@@ -380,8 +397,8 @@ reader to the pinned bsdtar and 7-Zip.
 - `libarchive:libarchive/test/test_read_format_rar_encryption_header.c` -> `tests/rar.rs` -- every test: `an_archive_whose_headers_are_encrypted_is_refused_by_name`
 - `libarchive:libarchive/test/test_read_format_rar_encryption_partially.c` -> `tests/rar.rs` -- every test: `an_encrypted_entry_is_listed_and_its_data_refused_by_name`
 - `libarchive:libarchive/test/test_read_format_rar_filter.c` -> `tests/rar.rs` -- every test: `rar4_s_standard_filters_decode_a_program_whole`
-- `libarchive:libarchive/test/test_read_format_rar_filter_incomplete_block.c` -> `tests/rar.rs` -- every test: `every_damaged_archive_is_refused_where_libarchive_refuses_it`
-- `libarchive:libarchive/test/test_read_format_rar_invalid1.c` -> `tests/rar.rs` -- every test: `every_damaged_archive_is_refused_where_libarchive_refuses_it`
+- `libarchive:libarchive/test/test_read_format_rar_filter_incomplete_block.c` -> `tests/rar.rs` -- every test: `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
+- `libarchive:libarchive/test/test_read_format_rar_invalid1.c` -> `tests/rar.rs` -- every test: `every_damaged_archive_is_read_or_refused_as_its_damage_allows`
 - `libarchive:libarchive/test/test_read_format_rar_overflow.c` -> `tests/rar.rs` -- every test: `a_filter_past_its_window_and_a_table_that_is_no_prefix_code_are_refused_as_such`, its unpack version set to 29 so that the decoder meets the filter
 - `libarchive:libarchive/test/test_rar_multivolume_multiple_files.part1.rar.uu` -> `tests/fixtures/rar/test_rar_multivolume_multiple_files.part1.rar` -- decoded from uuencoding (tag v3.8.11), byte for byte
 - `libarchive:libarchive/test/test_rar_multivolume_multiple_files.part2.rar.uu` -> `tests/fixtures/rar/test_rar_multivolume_multiple_files.part2.rar` -- decoded from uuencoding (tag v3.8.11), byte for byte

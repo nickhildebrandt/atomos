@@ -1357,13 +1357,12 @@ departs from upstream.
 47. **D** #503 no question after an unclean shutdown. Kept
     (`State::restoration` restores without asking).
 48. **D** #764 positions are kept with restore off. Kept
-    (`Session::remember`); the history leaves the file only where
-    `remember-recent-files` is off, as upstream
-    (`State::without_history`). The desktop's privacy settings are opened
-    once, through the kit, their schema asked first (R8.2); where it is not
-    installed the journal says so, and recent files are remembered, as
-    upstream (`session::privacy_settings`); recommendation: keep nothing when
-    "remember recent files" is off.
+    (`Session::remember`). The history is written always: GNOME's
+    `remember-recent-files` of `org.gnome.desktop.privacy` is not read, no
+    page, setting or command of atomos's writes that key, and no setting of
+    atomos's own takes its place (D-20261229-0227, no compatibility with
+    GNOME for its own sake; D-20261227-1526-23, few settings); the window
+    test `the_history_is_written_whatever_gnome_says` holds it.
 49. **F** leaks. Port: Rust ownership (by construction).
 50. **F** an empty restored window can overwrite the default size with 0.
     Port: the session keeps no size at all; the compositor keeps every

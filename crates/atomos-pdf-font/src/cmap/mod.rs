@@ -23,11 +23,11 @@
 //!
 //! The predefined `CMap`s of section 9.7.5.2 (Table 116) and the UCS-2 maps
 //! of Adobe's four character collections are compiled in, from Adobe's
-//! `cmap-resources` in hayro's binary form, Brotli-compressed
-//! (`data/cmaps/cmaps.brotli`, BSD-3-Clause, its licence beside it):
-//! [`CMap::predefined`] reads each once a process and shares it. The
-//! binary form is read only from that compiled-in set: a document's `CMap`
-//! is always read as the text it must be.
+//! `cmap-resources` in the `bcmap` form, a binary form `cmap::binary`
+//! describes, Brotli-compressed (`data/cmaps/cmaps.brotli`, BSD-3-Clause,
+//! its licence beside it): [`CMap::predefined`] reads each once a process
+//! and shares it. The binary form is read only from that compiled-in set:
+//! a document's `CMap` is always read as the text it must be.
 //!
 //! Every lookup is total. A code that no mapping covers selects no CID;
 //! bytes no codespace range covers are still cut into a code
@@ -961,10 +961,9 @@ mod tests {
         SPELLINGS.iter().map(|(name, _)| *name)
     }
 
-    /// Verifies: REQ-PDF-36. Technique: equivalence partitioning
-    /// (every predefined name; upstream's
-    /// `embedded_cmaps_follow_predefined_order`). Oracle: specification (each
-    /// compiled-in `CMap` names itself as it is asked for).
+    /// Verifies: REQ-PDF-36. Technique: equivalence partitioning (every
+    /// predefined name). Oracle: specification (each compiled-in `CMap`
+    /// names itself as it is asked for).
     #[test]
     fn every_predefined_cmap_is_read_under_its_own_name() {
         for name in predefined_names() {

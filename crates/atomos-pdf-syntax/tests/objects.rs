@@ -1962,13 +1962,12 @@ fn a_real_read_where_an_integer_is_required_is_said() {
     assert_eq!(as_real, Some(2.5));
 }
 
-/// Verifies: REQ-PDF-1. Technique: decision table (`/F` and `/Filter` in
-/// a stream's dictionary and in an inline image's, each alone and both).
+/// Verifies: REQ-PDF-1. Technique: decision table (`/F` and `/Filter` in a
+/// stream's dictionary and in an inline image's, each alone and both).
 /// Oracle: specification (ISO 32000-2 section 7.3.8.2: a stream's `/F`
-/// names an external file; section 8.9.7, Table 91: the abbreviations
-/// stand for the full names in an inline image's dictionary alone, and
-/// where both stand there, the abbreviation is read, as
-/// hayro-syntax pull request 2180 reads it).
+/// names an external file; section 8.9.7, Table 91: the abbreviations stand
+/// for the full names in an inline image's dictionary alone, and where both
+/// stand there, the abbreviation is read (hayro-syntax pull request 2180)).
 #[test]
 fn f_is_a_filter_in_an_inline_image_alone() {
     let document = document(

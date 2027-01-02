@@ -6,8 +6,8 @@
 //! OpenSSL's C interface and the safe layer over it: the only module of
 //! atomos that may say `unsafe` for OpenSSL.
 //!
-//! Its files are rust-openssl's modules, trimmed to OpenSSL 3.5 and to what
-//! atomos calls, over three of atomos's own:
+//! Its modules bind what atomos calls of OpenSSL 3.5, over three beneath
+//! them:
 //!
 //! - `ffi`: the declarations of the functions, types and constants the
 //!   safe layer calls, generated once by bindgen from Debian's OpenSSL 3.5
@@ -18,8 +18,7 @@
 //!   is `SSL_CTX_ctrl` with `SSL_CTRL_SET_MIN_PROTO_VERSION`), a function's
 //!   name from before 3.0 (`EVP_PKEY_id` is `EVP_PKEY_get_id`), an option bit
 //!   (`SSL_OP_NO_SSLv3` is `SSL_OP_BIT(25)`), an error code's parts
-//!   (`ERR_GET_LIB`) -- written from the headers, not taken from
-//!   `openssl-sys`;
+//!   (`ERR_GET_LIB`) -- written from the headers;
 //! - `foreign`: an OpenSSL object as an owning type and its borrowed form.
 //!
 //! `sys` is the two declarations together, the name each module calls
@@ -307,7 +306,7 @@ mod libcrypto {
     /// reports it (`0xMNN00PP0`): 3.5.10, the newest release of the 3.5 series
     /// with a fix for a defect a call of atomos meets -- today, or through the
     /// binding's interface, which a caller may use as its documentation allows.
-    /// The fixes, each with the upstream release that made it (OpenSSL's own
+    /// The fixes, each with the OpenSSL release that made it (OpenSSL's own
     /// release notes, `NEWS.md` and `CHANGES.md` of 3.5.10); decision 0261's
     /// amendment of 2026-12-26 holds the same table, with the defects of the
     /// series it names and no call of atomos meets:

@@ -7,9 +7,11 @@
 //!
 //! Where an archive begins: at the start of its source, or after a
 //! self-extractor's executable stub, which is passed over and never run.
-//! As libarchive does, the search looks after an MS-DOS (`MZ`) or ELF
-//! header at every sixteenth byte, and takes the first signature whose
-//! header after it holds to its CRC.
+//! The search is made only in a source that begins with an MS-DOS (`MZ`)
+//! or ELF header: it tries every sixteenth byte from the stub's start, and
+//! takes the first signature whose header after it holds to its CRC, so
+//! that the signature's bytes met in the stub's own code or data are passed
+//! over.
 
 use std::io::{Read, Seek, SeekFrom};
 

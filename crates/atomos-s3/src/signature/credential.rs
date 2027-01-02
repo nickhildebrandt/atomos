@@ -6,12 +6,10 @@
 //! A credential as `SigV4` names it: the access key and the scope its
 //! signature is made for, `<access key>/<YYYYMMDD>/<region>/<service>/aws4_request`.
 //!
-//! s3s-sigv4's `CredentialV4`, rewritten as [`Credential`]: its grammar
-//! takes any text between the slashes, its date any eight characters;
-//! here each part is read to what it is -- the access key a bounded token,
-//! the day a date of the calendar, the region and the service lower-case
-//! names -- so that nothing a client writes there reaches a string to sign
-//! unread.
+//! Each part of [`Credential`] is read to what it is -- the access key a
+//! bounded token, the day a date of the calendar, the region and the
+//! service lower-case names -- so that nothing a client writes there
+//! reaches a string to sign unread.
 
 use std::fmt;
 

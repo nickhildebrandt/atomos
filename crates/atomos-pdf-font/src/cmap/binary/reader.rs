@@ -3,9 +3,9 @@
 //! Follows `hayro-cmap`: `hayro-cmap/src/bcmap/reader.rs`; the checked
 //! positions, which never pass the data's end and never wrap, are atomos's own.
 //!
-//! A reader of the binary `CMap` form's bytes and bits: big-endian
-//! integers of one to four bytes, runs of bytes, and single bits from the
-//! most significant down, for the Huffman codes.
+//! A reader of the `bcmap` form's bytes and bits: big-endian integers of
+//! one to four bytes, runs of bytes, and single bits from the most
+//! significant down, for the Huffman codes.
 
 /// A position in bytes: a byte and, between whole bytes, a bit.
 #[derive(Debug)]
@@ -108,8 +108,8 @@ mod tests {
 
     /// Verifies: REQ-PDF-36. Technique: equivalence
     /// partitioning (bits, bytes, integers of each width, a run, a run to
-    /// a stop). Oracle: specification (hayro's binary form, big-endian,
-    /// bits from the most significant).
+    /// a stop). Oracle: specification (the `bcmap` form, big-endian, bits
+    /// from the most significant).
     #[test]
     fn bits_bytes_and_integers_are_read_big_endian_from_the_most_significant_bit() {
         let mut reader = Reader::new(&[0b1010_0000]);

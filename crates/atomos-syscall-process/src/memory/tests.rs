@@ -48,8 +48,7 @@ fn mapping(within: usize) -> Option<Vec<String>> {
     Some(found)
 }
 
-/// The page size is the one the C library's own tool says (moved here
-/// with `page_size` from atomos-syscall).
+/// The page size is the one the C library's own tool says.
 #[test]
 fn the_page_size_is_the_one_getconf_says() {
     let said = atomos_testkit::run::command("getconf")

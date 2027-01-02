@@ -7,11 +7,6 @@
 //! Type 4 bodies from ISO 32000-2 lexed to the tokens the specification
 //! gives them, and two properties: any bytes are lexed to an end, and any
 //! tokens written as text lex back to themselves.
-//!
-//! The tests ported from upstream hayro-postscript (commit abc33a272)
-//! keep their inputs; their expectations follow atomos's lexer where it
-//! differs: integers of 32 bits, strings checked when they are lexed,
-//! procedures lexed whole.
 
 use atomos_budget::{Budget, Cancellation, Limits, Resource, Stop};
 use atomos_pdf_syntax::postscript::{Error, Lexer, NESTING, Number, Token};

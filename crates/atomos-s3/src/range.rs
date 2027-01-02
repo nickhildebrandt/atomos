@@ -4,10 +4,9 @@
 //! one reader where upstream has a strict and a lenient one.
 //!
 //! A request's `Range` header as S3 serves it, and the `Content-Range` an
-//! answer to it carries, read as s3s's lenient reading that
-//! `src/http/de.rs` uses for a GET reads it: the range unit read without
-//! regard to case, a list's empty elements passed over, and a position too
-//! large for 64 bits read as the largest.
+//! answer to it carries: the range unit read without regard to case (RFC
+//! 9110 section 14.1), a list's empty elements passed over (section
+//! 5.6.1), and a position too large for 64 bits read as the largest.
 //!
 //! RFC 9110 section 14.2 lets a server ignore a `Range` it cannot or will
 //! not serve, and S3 does: it serves one range of bytes, and answers any
@@ -18,12 +17,10 @@
 //! ([`Range::resolve`]), either to the bytes served or to the `416` S3
 //! answers with `InvalidRange` ([`Unsatisfiable`]).
 //!
-//! What changed against upstream: one reader where upstream has a strict
-//! and a lenient one, the strict one used by nothing a request reaches; a
-//! first position past 64 bits read as the largest, so that it is
-//! unsatisfiable and answered `416` as S3 answers it, never refused; and an
-//! object of no bytes satisfying no range, suffix ranges included, as S3
-//! answers (upstream served an empty suffix range).
+//! A first position past 64 bits, read as the largest, lies past every
+//! object's end: the range is unsatisfiable and answered `416` as S3
+//! answers it, never refused. An object of no bytes satisfies no range,
+//! suffix ranges included, as S3 answers.
 
 use std::fmt;
 

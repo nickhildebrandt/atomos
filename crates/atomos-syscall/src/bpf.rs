@@ -2,13 +2,11 @@
 
 //! atomos's own.
 //!
-//! rustix has no bpf(2) (decision 0086 as amended by roadmap M5.159).
-//!
-//! bpf(2): the kernel's BPF maps, programs and links, made, pinned in a BPF
-//! file system and opened from there, a map's elements read and written, a
-//! program run on a frame, an XDP program linked to an interface, and a
-//! control group's device program asked for, opened by its number and
-//! replaced by another.
+//! bpf(2) (decision 0086 as amended by roadmap M5.159): the kernel's BPF
+//! maps, programs and links, made, pinned in a BPF file system and opened
+//! from there, a map's elements read and written, a program run on a frame,
+//! an XDP program linked to an interface, and a control group's device
+//! program asked for, opened by its number and replaced by another.
 //!
 //! Every function opens with the command it makes, as `<linux/bpf.h>` names
 //! it and bpf(2) describes it; the header of Linux 6.12 is the reference

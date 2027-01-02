@@ -4,9 +4,9 @@
 //! objects, and an object's version refused.
 //!
 //! `DeleteObjects`' body, `<Delete>`: the objects to delete, at most a
-//! thousand, each by its key and, for a conditional delete, its entity
-//! tag; and whether the answer leaves out what was deleted (`<Quiet>`), as
-//! s3s's generated readers of `Delete` and `ObjectIdentifier` read them.
+//! thousand, each an `<Object>` by its key and, for a conditional delete,
+//! its entity tag; and whether the answer leaves out what was deleted
+//! (`<Quiet>`).
 //!
 //! An object's version is refused: atomos keeps none (S3 Q10). Its
 //! `LastModifiedTime` and `Size`, the conditions S3 takes for directory

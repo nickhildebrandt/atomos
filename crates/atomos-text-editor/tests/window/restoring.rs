@@ -7,7 +7,7 @@
 //! cursor, language and encoding; drafts wait for the auto-save delay and
 //! never follow a failed load; quitting writes every draft and the session
 //! last, and says when it cannot; the history is cleared and forgotten, and
-//! honours the desktop's privacy setting.
+//! kept whatever GNOME's privacy key says.
 //!
 //! Each test keeps a session of its own under a scratch directory, joined to
 //! the application, so that the process's own session is left as it was.
@@ -154,7 +154,7 @@ pub(super) fn restoring_tests() -> Vec<Test> {
             "the_languages_used_most_are_offered_first",
             frequent_languages_first,
         ),
-        Test::new("recent_files_not_remembered_are_not_written", privacy),
+        Test::new("the_history_is_written_whatever_gnome_says", history_kept),
         Test::new(
             "without_restore_pages_only_a_crash_is_restored",
             restore_off,
@@ -2775,14 +2775,18 @@ fn frequent_languages_first() {
     session_ended(&windows);
 }
 
-/// Where the desktop's privacy setting says not to remember recent files,
-/// the session file is written without its history, which the open popover
-/// still lists for the run.
-fn privacy() {
+/// The session file keeps its history where GNOME's privacy key says not
+/// to remember recent files: the Text Editor remembers the files it opened,
+/// and reads no key of GNOME's for it (D-20261229-0227: no compatibility
+/// with GNOME for its own sake; D-20261227-1526-23: few settings).
+fn history_kept() {
     gio::SettingsSchemaSource::default()
         .and_then(|source| source.lookup("org.gnome.desktop.privacy", true))
         .unwrap_or_else(|| panic!("the desktop's privacy schema is not installed"));
     let desktop = gio::Settings::new("org.gnome.desktop.privacy");
+    desktop
+        .set_boolean("remember-recent-files", false)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let scratch = scratch();
     let kept = scratch.path().join("kept");
     let file = scratch.path().join("private.txt");
@@ -2792,22 +2796,14 @@ fn privacy() {
     until("the session started", || windows.list().len() == 1);
     let window = newest(&windows);
     windows.open(&window, &gio::File::for_path(&file), None);
-    until("the history written", || {
-        read_state(&kept).is_some_and(|state| state.history.get(&uri(&file)).is_some())
-    });
-    desktop
-        .set_boolean("remember-recent-files", false)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    close(
-        &window,
-        &page_of_file(&windows, &file).unwrap_or_else(|| panic!("no page")),
-    );
-    until("the history left out", || {
-        read_state(&kept).is_some_and(|state| state.history.is_empty())
+    until("the page open", || page_of_file(&windows, &file).is_some());
+    windows.quit();
+    until("the session written at quit", || {
+        read_state(&kept).is_some_and(|state| state.shutdown)
     });
     assert!(
-        listed_file(&windows, &file).is_some(),
-        "the run forgot its history"
+        read_state(&kept).is_some_and(|state| state.history.get(&uri(&file)).is_some()),
+        "the file opened is not in the history written"
     );
     desktop.reset("remember-recent-files");
     session_ended(&windows);

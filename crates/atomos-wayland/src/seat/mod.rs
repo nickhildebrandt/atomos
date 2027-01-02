@@ -16,13 +16,12 @@
 //! the seat tells every keyboard and pointer of the focused client, each
 //! event only from the version that defined it.
 //!
-//! What atomos changed against Smithay's module, and why:
+//! What the seat holds to, and why:
 //!
-//! - **No xkbcommon here, and no grabs.** Smithay's `KeyboardHandle` holds
-//!   the keymap's state and its `PointerHandle` the grabs, both generic over
-//!   the compositor's types. Here the compositor reads keys and decides
-//!   grabs, as Mutter's `MetaWaylandKeyboard` and its seat do; this module
-//!   sends what it is told, so its state is a few typed fields.
+//! - **No xkbcommon here, and no grabs.** The compositor reads keys and
+//!   decides grabs, holding the keymap's state and the grab's policy in
+//!   one place; this module sends what it is told, so its state is a few
+//!   typed fields.
 //! - **The keymap is one sealed file** ([`KeymapFile`]), handed to every
 //!   client: a memfd sealed against growing, shrinking and writing, which
 //!   no client can change under another, as `wl_keyboard` version 7 asks.
@@ -30,10 +29,11 @@
 //!   [`quota::SEAT_OBJECTS`] seats, keyboards and pointers, each of which
 //!   every event is sent to.
 //! - **A touch screen only while one is there** ([`SeatState::set_touch`]):
-//!   the capability comes and goes with it, as Mutter's seat updates its
-//!   capabilities; `get_touch` is the protocol's `missing_capability` error
-//!   only before the seat ever had one. A point goes to the surface it went
-//!   down on, to its up ([`SeatState::touch_down`]).
+//!   the capability comes and goes with it, as `wl_seat.capabilities` is
+//!   sent whenever a seat gains or loses one; `get_touch` is the protocol's
+//!   `missing_capability` error only before the seat ever had one. A
+//!   point goes to the surface it went down on, to its up
+//!   ([`SeatState::touch_down`]).
 //! - **A touchpad's gestures are the pointer's**
 //!   ([`PointerGesturesState`]): a swipe, a pinch or a hold goes to the
 //!   client the pointer's focus is on, and ends for it, cancelled, when the

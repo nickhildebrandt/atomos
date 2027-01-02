@@ -202,6 +202,7 @@ no tests and are not carried: the timer's cost is measured by measurement
 - `calloop:src/sources/channel.rs` `Channel::capacity` -> `src/channel.rs` `Channel::bound`
 - `calloop:src/sources/mod.rs` `DispatcherInner` -> `src/source.rs` `Inserted`
 - `calloop:src/sources/mod.rs` `EventDispatcher` -> `src/source.rs` `Dispatch`
+- `calloop:src/sources/mod.rs` `EventSource::NEEDS_EXTRA_LIFECYCLE_EVENTS` -> `src/source.rs` `EventSource::ASKED_BEFORE_SLEEP` -- only a source that may hold events none of its descriptors tells is asked before each wait
 - `calloop:src/sources/ping/eventfd.rs` `FlagOnDrop` -> `src/ping.rs` `End`
 - `calloop:src/sources/ping/eventfd.rs` `INCREMENT_PING` -> `src/ping.rs` `PINGED`
 - `calloop:src/sources/ping/eventfd.rs` `INCREMENT_CLOSE` -> `src/ping.rs` `ENDED`

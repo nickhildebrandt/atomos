@@ -11,10 +11,7 @@
 //! each constant is those bytes: [`TYPE`] is `b"Type"`, the key of `/Type`.
 //! The list holds the names that something of atomos's engine reads, so
 //! that every crate of it spells a name once, here; a name joins the list
-//! with the code that first reads it. Of upstream's list, copied and
-//! adapted by hayro from Apache PDFBox's `COSName` (Apache-2.0), the 481
-//! names nothing read were left out, the misspelt values among them
-//! (`/BEAD`, `/CRLS`, `default`, `/Tx`) too.
+//! with the code that first reads it.
 
 /// The name `/AF`.
 pub const AF: &[u8] = b"AF";

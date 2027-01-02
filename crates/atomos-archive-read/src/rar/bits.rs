@@ -42,8 +42,7 @@ const CHUNK: usize = 64 * 1024;
 
 /// Reads bits from a byte source, the most significant first. Running out
 /// of input is no error here: [`BitReader::read_ahead`] answers `false`,
-/// and the decoder says its data is short, as libarchive's
-/// `rar_br_read_ahead` does.
+/// and the decoder says its data is short.
 pub(crate) struct BitReader<'a> {
     /// Where the bytes come from.
     source: &'a mut dyn Read,
@@ -111,9 +110,8 @@ impl<'a> BitReader<'a> {
     }
 
     /// Fills the cache with the bytes after the bits it holds, as far as
-    /// it has room for a whole byte or the source goes (libarchive's
-    /// `rar_br_fillup`). Each turn moves a byte, or eight, into the cache,
-    /// or ends.
+    /// it has room for a whole byte or the source goes. Each turn moves a
+    /// byte, or eight, into the cache, or ends.
     fn fill_cache(&mut self) {
         while self.available <= 56 {
             if self.next >= self.filled && !self.refill() {

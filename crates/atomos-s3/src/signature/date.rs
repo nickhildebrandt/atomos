@@ -6,10 +6,9 @@
 //! The time a request was signed, `X-Amz-Date`: ISO 8601's basic format in
 //! UTC, `20130524T000000Z`, as `SigV4` writes it and nothing looser.
 //!
-//! s3s-sigv4's grammar takes any digits and leaves the calendar to a later
-//! `to_time` that can fail; here a date that is no instant of the calendar
-//! -- the 30th of February, the 61st second -- is refused where it is
-//! read, so that a value of this type always is a time.
+//! A date that is no instant of the calendar -- the 30th of February, the
+//! 61st second -- is refused where it is read, so that a value of this
+//! type always is a time.
 
 use std::fmt;
 

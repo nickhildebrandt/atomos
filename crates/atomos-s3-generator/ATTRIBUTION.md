@@ -70,16 +70,16 @@ inputs it reads, `atomos-s3`'s `model/`, each pinned by its SHA-256 in
 
 The generator runs once, by `cargo xtask build generated s3`, never at build time,
 and writes readable files that are never edited by hand; what it changes
-against s3s's generator, each where it is made (the crate's module
-documentation): the inputs are pinned and held to their SHA-256 before
-they are read; every operation of the model has its rule, and one the pins
-do not serve is refused by name; the router is a table of rules where s3s
-generates a bit-parallel dispatch; a word the model does not name is
-refused where s3s keeps it as a value of its own; a model the generator
-cannot read is an error where s3s's generator asserts; tokens formatted by
-prettyplease where s3s writes text and runs rustfmt; and each served
-operation's members are data the service layer reads, each read or refused
-by the pins, where s3s generates a structure and the code that fills it.
+against s3s's generator: the inputs are pinned and held to their SHA-256
+before they are read; every operation of the model but one of a path of its
+own has its rule, and one the pins do not serve is refused by name; the
+router is a table of rules where s3s generates a bit-parallel dispatch; a
+word the model does not name is refused where s3s keeps it as a value of its
+own; a model the generator cannot read is an error where s3s's generator
+asserts; tokens formatted by prettyplease where s3s writes text and runs
+rustfmt; and each served operation's members are data the service layer
+reads, each read or refused by the pins, where s3s generates a structure and
+the code that fills it.
 
 What s3s generates and atomos does not: the operations' input and output
 structures and their XML, the operation trait, the access checks, the
@@ -176,7 +176,7 @@ follows, or that it is atomos's own.
 - `s3s:codegen/src/v1/dto.rs` -> `src/bindings.rs` -- each served operation's input members written as data, each read or refused by the pins, where `dto.rs` generates each input as a structure: the service layer reads requests by the bindings, and a member the pins refuse is refused by the data itself, so that no operation can read one by forgetting it
 - `s3s:codegen/src/v1/ops.rs` -> `src/bindings.rs` -- a member's binding to a label, a query parameter, a header, a prefix of headers or the body written as data where `ops.rs` writes the code that reads it, and `required_headers` and `required_query_strings` kept as what the binding says: the service layer reads the request, by the bindings (roadmap M23.1, part 2)
 - `s3s:codegen/src/v1/fvr.rs` -> `src/catalogue.rs` -- the conditions of s3s's bit-parallel dispatch written as each operation's rule, which `atomos-s3`'s `operation` module interprets: a person can check each rule against the model, and the choice among them is written once, by hand, where its tests are
-- `s3s:codegen/src/v1/ops.rs` -> `src/catalogue.rs` -- `collect_operations`, `PathPattern` and `collect_routes` kept as the catalogue's reading, every operation of the model given its rule and one the pins do not serve refused by its name, where s3s generates every operation's code: what atomos does not serve is refused, never accepted and ignored
+- `s3s:codegen/src/v1/ops.rs` -> `src/catalogue.rs` -- `collect_operations`, `PathPattern` and `collect_routes` kept as the catalogue's reading, every operation of the model but one of a path of its own given its rule and one the pins do not serve refused by its name, where s3s generates every operation's code: what atomos does not serve is refused, never accepted and ignored
 - `s3s:codegen/src/v1/error.rs` -> `src/codes.rs` -- the codes read from AWS's documented table alone where s3s also reads the model's prose, the groups of S3 and its tagging alone, no code that is no identifier and none without an HTTP status, and a description in ASCII or amended by the pins: the table is AWS's current list where the model's prose is older and HTML
 - `s3s:codegen/src/v1/dto.rs` -> `src/documentation.rs` -- the documentation each generated item carries, the prose of AWS's error table kept and the model's HTML not copied: nothing of another's prose is read as Markdown or as a link
 - `s3s:codegen/src/v1/rust.rs` -> `src/documentation.rs` -- `codegen_doc` rewritten as attributes of prose set apart as plain text, in ASCII, a character outside printable ASCII refused for the pins to amend, where s3s writes the model's HTML as it is and mends some of its words: documentation is written in ASCII, and no text is dropped

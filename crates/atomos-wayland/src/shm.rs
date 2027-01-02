@@ -6,13 +6,11 @@
 //! `wl_shm`: buffers in memory a client shares by a file descriptor.
 //!
 //! **A pool is read, never mapped** (desktop-quality US-6, rules R22.42).
-//! Smithay -- like libwayland and wlroots -- maps a client's pool and
-//! installs a process-wide `SIGBUS` handler, because a client may shrink the
-//! file under the mapping and turn the compositor's next read into a fault;
-//! the handler reads a thread-local inside a signal handler, which the
-//! standard library does not promise to be safe, and needs `unsafe` code.
-//! This module asks the file for the rows it needs with `pread(2)` instead:
-//! a file shrunk under it gives a short read, which is the client's error
+//! A client may shrink the file under a mapping of its pool and turn the
+//! compositor's next read into a fault (`SIGBUS`), which only a
+//! process-wide signal handler, and `unsafe` code, could catch. This
+//! module asks the file for the rows it needs with `pread(2)` instead: a
+//! file shrunk under it gives a short read, which is the client's error
 //! (`wl_shm.invalid_fd`, as libwayland says it), never a signal. A whole
 //! 1920x1080 frame of a memfd costs 0.77 ms to read (p99 0.95 ms), where a
 //! pool mapped once is copied in 0.20 ms (p99 0.25 ms), and mapped, copied
@@ -40,8 +38,8 @@
 //! and its short read ends its client, as above.
 //!
 //! **A pool is no larger than its file** (ST-7): checked when it is made and
-//! each time it grows, where Smithay mapped whatever size the client named
-//! and caught the fault later.
+//! each time it grows, so that a client naming a size its file does not
+//! hold is refused at that request (`wl_shm.invalid_fd`).
 //!
 //! **A pool's file is a descriptor its client has the compositor keep**,
 //! counted with its DMA-BUF planes against [`crate::quota::DESCRIPTORS`]

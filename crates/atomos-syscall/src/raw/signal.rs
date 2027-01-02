@@ -2,8 +2,6 @@
 
 //! atomos's own.
 //!
-//! rustix has no signalfd(2).
-//!
 //! A thread's signal mask and the signals read from a descriptor.
 
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};

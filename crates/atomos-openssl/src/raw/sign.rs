@@ -11,8 +11,8 @@
 //! FIPS 204's context string (`EVP_PKEY_CTX_set_params`).
 //!
 //! A signature is written only into a buffer at least as long as OpenSSL
-//! asks for: openssl pull request 2740's fix for MAC keys, whose providers
-//! do not all bound their writes by the length given.
+//! asks for: the providers of MAC keys do not all bound their writes by the
+//! length given (openssl pull request 2740).
 //!
 //! # Examples
 //!

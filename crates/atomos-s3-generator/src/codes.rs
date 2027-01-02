@@ -3,20 +3,19 @@
 //! Follows `s3s`: `codegen/src/v1/error.rs`; the codes read from AWS's
 //! documented table alone.
 //!
-//! S3's error codes: read from AWS's documented table, as s3s keeps it
-//! (`data/s3_error_codes.json`, with the codes S3 answers but does not
-//! document in `data/s3_extra_error_codes.json`), and generated as one
+//! S3's error codes: read from AWS's documented table (`s3_error_codes.json`
+//! of `atomos-s3`'s `model/`, with the codes S3 answers but does not
+//! document in `s3_extra_error_codes.json`), and generated as one
 //! enumeration with each code's word and HTTP status.
 //!
-//! s3s's generator reads the codes from the model's documentation of
-//! `Error.Code` and fills them up from the table. Here the table alone is
-//! read: it is AWS's current list, where the
-//! model's prose is older and HTML. Kept as s3s keeps them: the table's
-//! groups of S3 itself and of its tagging, never those of the operations
-//! atomos refuses (replication, `SelectObjectContent`); no code that is no
-//! identifier (`503 SlowDown`, a misprint of `SlowDown`, and the `KMS.`
-//! codes of a key service atomos does not use); and no code without an
-//! HTTP status, which SOAP alone answers. A code in two groups is the
+//! The table alone is read, never the model's documentation of
+//! `Error.Code`: the table is AWS's current list, where the model's prose
+//! is older and HTML. Of the table, the codes kept are those of its groups
+//! of S3 itself and of its tagging (`GROUPS`), never those of the
+//! operations atomos refuses (replication, `SelectObjectContent`); no code
+//! that is no identifier (`503 SlowDown`, a misprint of `SlowDown`, and the
+//! `KMS.` codes of a key service atomos does not use); and no code without
+//! an HTTP status, which SOAP alone answers. A code in two groups is the
 //! first's. A description is written in ASCII; one that cannot be is
 //! refused, and the pins amend it (`amended`).
 

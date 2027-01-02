@@ -4,9 +4,9 @@
 //! the crate's `ATTRIBUTION.md` says file by file.
 //!
 //! The constants the Kalman filter, the selection and the clock's control
-//! are tuned by: upstream's, but for the step threshold, which atomos has
-//! none of -- a clock not set since the boot is stepped by any offset past
-//! its uncertainty, once, and a set one never (decision 0207).
+//! are tuned by. No step threshold is among them: a clock not set since the
+//! boot is stepped by any offset past its uncertainty, once, and a set one
+//! never (decision 0207).
 
 use crate::time::NtpDuration;
 
@@ -77,9 +77,9 @@ pub struct AlgorithmConfiguration {
 }
 
 impl Default for AlgorithmConfiguration {
-    /// Upstream's, but with no step threshold, where upstream's is 10 ms:
-    /// a clock not set since the boot is stepped by any offset past its
-    /// uncertainty, and a set one never (decision 0207).
+    /// The filter's, the selection's and the control's tuning, with no step
+    /// threshold: a clock not set since the boot is stepped by any offset
+    /// past its uncertainty, and a set one never (decision 0207).
     fn default() -> Self {
         Self {
             precision_low_probability: 1. / 3.,
