@@ -400,9 +400,10 @@ pub static INTRUSION_RULES_UPDATE: Command = Command {
     )
 };
 
-/// `intrusion-rules traffic`: the corpus of atomos's own traffic generator
-/// written for the pinned set (roadmap M5.255).
-pub static INTRUSION_RULES_TRAFFIC: Command = Command {
+/// `build traffic`: the corpus of atomos's own traffic generator written
+/// for the pinned set (roadmap M5.255) -- written again from the tree, as
+/// C.13 names every such command `build <what>`.
+pub static BUILD_TRAFFIC: Command = Command {
     description: "Writes the corpus of atomos's own traffic generator for the pinned ET Open set \
                   into the directory --into names, made where it is not there: for each rule it \
                   satisfies a flow that must raise it and near misses that must not, the \
@@ -413,7 +414,7 @@ pub static INTRUSION_RULES_TRAFFIC: Command = Command {
     flags: &[&INTO, &SEED],
     relations: &[Relation::AtLeastOne(&[&INTO])],
     examples: &[Example {
-        line: "cargo xtask intrusion-rules traffic --into target/traffic",
+        line: "cargo xtask build traffic --into target/traffic",
         says: "the corpus for the pinned set, in target/traffic",
     }],
     exits: TASK_EXITS,
@@ -425,7 +426,7 @@ pub static INTRUSION_RULES_TRAFFIC: Command = Command {
 
 /// The noun `intrusion-rules`.
 pub static INTRUSION_RULES: Command = Command {
-    commands: &[&INTRUSION_RULES_UPDATE, &INTRUSION_RULES_TRAFFIC],
+    commands: &[&INTRUSION_RULES_UPDATE],
     ..Command::named(
         "intrusion-rules",
         "The pinned rule set the intrusion detection's tests read",

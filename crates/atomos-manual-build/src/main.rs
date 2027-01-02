@@ -804,7 +804,7 @@ fn built_task(invocation: &Invocation) -> Result<Option<Task>, Misread> {
             },
         });
     }
-    if is(&declared::INTRUSION_RULES_TRAFFIC) {
+    if is(&declared::BUILD_TRAFFIC) {
         return workspace(WorkspaceTask::IntrusionRules {
             what: IntrusionRulesTask::Traffic {
                 into: required(invocation, &INTO)?,
@@ -1496,7 +1496,7 @@ mod tests {
             })
         );
         assert_eq!(
-            task_named(&["intrusion-rules", "traffic", "--into", "/corpus"]),
+            task_named(&["build", "traffic", "--into", "/corpus"]),
             workspace(WorkspaceTask::IntrusionRules {
                 what: IntrusionRulesTask::Traffic {
                     into: PathBuf::from("/corpus"),
@@ -1505,14 +1505,7 @@ mod tests {
             })
         );
         assert_eq!(
-            task_named(&[
-                "intrusion-rules",
-                "traffic",
-                "--into",
-                "/corpus",
-                "--seed",
-                "7"
-            ]),
+            task_named(&["build", "traffic", "--into", "/corpus", "--seed", "7"]),
             workspace(WorkspaceTask::IntrusionRules {
                 what: IntrusionRulesTask::Traffic {
                     into: PathBuf::from("/corpus"),
