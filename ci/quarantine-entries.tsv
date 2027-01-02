@@ -8,3 +8,4 @@
 # changed.
 # kind: data
 # columns:	test	signature	entered	why
+atomos-cli/test/qemu/desktop_session::a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws	tests/acceptance/desktop_shell_first_click.rs:389: a click on the dock at (<n>, <n>) right after Super did not open de.ts<n>.atomos.ArchiveManager:	2027-01-02	landed with mdwewalls (63f0e9bce598) for cut 10 by the coordinator's ruling of 2027-01-02 06:5x; its mend first in cut 11
