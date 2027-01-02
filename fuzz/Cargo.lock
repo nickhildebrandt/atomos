@@ -1984,6 +1984,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-leb128",
  "thiserror",
 ]
 
