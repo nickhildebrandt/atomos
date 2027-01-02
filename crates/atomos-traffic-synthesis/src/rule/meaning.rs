@@ -35,7 +35,8 @@
 //!   before the buffer, `to_lowercase` every ASCII letter in lower case,
 //!   `strip_whitespace` every space, tab, line feed, vertical tab, form feed
 //!   and carriage return taken out, `url_decode` every `%` and two
-//!   hexadecimal digits decoded and every `+` a space.
+//!   hexadecimal digits decoded and every `+` a space, by atomos's one
+//!   percent-decoder's lax reader ([`atomos_uri::percent::read_laxly`]).
 //!
 //! The rest of the language's matches -- `pcre`, the other byte keywords,
 //! `base64_decode`, `asn1` -- and the other transforms are not evaluated
@@ -98,44 +99,13 @@ pub fn transformed(transforms: &[Transform], raw: &[u8]) -> Result<Vec<u8>, Unev
                 .into_iter()
                 .filter(|byte| !matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
                 .collect(),
-            Transform::UrlDecode => decoded(&buffer),
+            Transform::UrlDecode => atomos_uri::percent::read_laxly(&buffer),
             Transform::HeaderLowercase => return Err(Unevaluated("header_lowercase")),
             Transform::StripPseudoHeaders => return Err(Unevaluated("strip_pseudo_headers")),
             Transform::ToSha1 => return Err(Unevaluated("to_sha1")),
         };
     }
     Ok(buffer)
-}
-
-/// `bytes` with each `%` and two hexadecimal digits decoded, and each `+`
-/// a space; a `%` not followed by two digits kept as it is.
-pub(crate) fn decoded(bytes: &[u8]) -> Vec<u8> {
-    let digit = |byte: u8| char::from(byte).to_digit(16);
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        let pair = bytes
-            .get(at + 1)
-            .copied()
-            .and_then(digit)
-            .zip(bytes.get(at + 2).copied().and_then(digit));
-        match (byte, pair) {
-            (b'%', Some((high, low))) => {
-                // Two hexadecimal digits are below 256.
-                out.push(u8::try_from(high * 16 + low).unwrap_or(0));
-                at += 3;
-            }
-            (b'+', _) => {
-                out.push(b' ');
-                at += 1;
-            }
-            _ => {
-                out.push(byte);
-                at += 1;
-            }
-        }
-    }
-    out
 }
 
 /// Whether the matches hold in `buffer`, the match before them ending at
@@ -427,7 +397,7 @@ mod tests {
         Classifications, Context, Inspection, Transform, Variables, rules,
     };
 
-    use super::{Unevaluated, decoded, holds, transformed};
+    use super::{Unevaluated, holds, transformed};
 
     /// The one inspection of the rule whose options are `options`.
     fn inspection(options: &str) -> Inspection {
@@ -591,8 +561,10 @@ mod tests {
             transformed(&[Transform::StripWhitespace], b" a\tb\r\nc\x0b\x0c").expect("evaluated"),
             b"abc"
         );
-        assert_eq!(decoded(b"%41+%4"), b"A %4");
-        assert_eq!(decoded(b"%zz%"), b"%zz%");
+        assert_eq!(
+            transformed(&[Transform::UrlDecode], b"%41+%4%zz%").expect("evaluated"),
+            b"A %4%zz%"
+        );
         assert_eq!(
             transformed(&[Transform::ToSha1], b""),
             Err(Unevaluated("to_sha1"))

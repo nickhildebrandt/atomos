@@ -4625,6 +4625,7 @@ dependencies = [
  "atomos-pki",
  "atomos-syscall-process",
  "atomos-tsv",
+ "atomos-uri",
  "thiserror",
 ]
 

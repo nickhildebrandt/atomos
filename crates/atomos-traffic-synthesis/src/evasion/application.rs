@@ -43,9 +43,6 @@ const HTTP: u16 = 80;
 /// TLS's port for HTTP (RFC 9110 section 4.2.2).
 const TLS: u16 = 443;
 
-/// DNS's port (RFC 1035 section 4.2).
-const DNS: u16 = 53;
-
 /// The type of a question for an IPv4 address, A (RFC 1035 section
 /// 3.2.2).
 const ADDRESS: u16 = 1;
@@ -345,8 +342,8 @@ fn questions(seeded: &mut Seeded) -> Result<Vec<Evasion>, Unwritten> {
     // The length's two bytes, the header's twelve, and three of the name:
     // its first label's length and two of its letters.
     let inside_name = 2 + 12 + 3;
-    let length_apart = sent(seeded, DNS, &framed, &[2]);
-    let name_cut = sent(seeded, DNS, &framed, &[inside_name]);
+    let length_apart = sent(seeded, atomos_dns::PORT, &framed, &[2]);
+    let name_cut = sent(seeded, atomos_dns::PORT, &framed, &[inside_name]);
     Ok([
         ("dns-length-apart-from-message", length_apart),
         ("dns-message-split-mid-name", name_cut),
