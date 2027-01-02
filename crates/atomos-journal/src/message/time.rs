@@ -779,6 +779,45 @@ messages! {
         finding: None,
     };
 
+    /// The synchronising process's hour before it asks the steerer to keep
+    /// the time began, began again, or ended in an asking.
+    VOUCH_HOUR = {
+        id: "vouch-hour",
+        message_id: 0x71fb_c68c_69e1_450f_9e94_6905_be5e_f231,
+        kind: Information,
+        category: Build,
+        title: "The hour before the time is kept began, began again or ended",
+        explanation: "The synchronising process asks the steerer to keep the \
+                      time as the latest the machine vouches for once the \
+                      clock stayed synchronised, by the quorum and the \
+                      kernel's mark alike, an hour without a break as each \
+                      round's end saw it (decision 0207). The entry says \
+                      that hour began, that it begins again and what broke \
+                      it -- the quorum, the kernel's mark, or a mark that \
+                      could not be read -- or that it ended and the steerer \
+                      is asked now.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The steerer kept no time when asked, as none was due yet.
+    VOUCH_DEFERRED = {
+        id: "vouch-deferred",
+        message_id: 0x8b19_5860_e75a_4bc1_9384_a1e9_fb75_cf44,
+        kind: Information,
+        category: Build,
+        title: "The steerer kept no time when asked, as none was due yet",
+        explanation: "The steerer, asked to keep the time as the latest the \
+                      machine vouches for, kept none: a time was kept within \
+                      the day, or its own hold of an hour of the boot's time \
+                      since its start, its last step or raise and the last \
+                      loss of the kernel's mark has not passed (decision \
+                      0207). The synchronising process asks again an hour \
+                      later. The entry says which.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// The latest time the machine vouches for could not be read, was not
     /// taken, was refused, or could not be kept.
     VOUCHED_TIME_FAILED = {

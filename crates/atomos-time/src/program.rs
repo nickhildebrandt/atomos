@@ -42,7 +42,7 @@ use atomos_journal::message::time::{
     CLOCK_STEP_REFUSED, JOURNAL_FILE_NOT_REMOVED, JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD,
     JOURNAL_KEPT, MACHINE_ID_UNREADABLE, STEERER_ACCOUNT_UNREAD, STEERING_PEER_REFUSED,
     TIME_CONFIGURATION_CHECKED, TIME_NOT_TRUSTED, TIME_SERVICE_AWAY, TIME_SERVICE_BACK,
-    TIME_VOUCHED, VOUCHED_TIME_FAILED, VOUCHED_TIME_FORGOTTEN,
+    TIME_VOUCHED, VOUCH_DEFERRED, VOUCHED_TIME_FAILED, VOUCHED_TIME_FORGOTTEN,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_publicsuffix::SuffixList;
@@ -1645,7 +1645,8 @@ fn answer<K: Kernel>(
 }
 
 /// The journal's line for a request: a step, a raise -- by how far the
-/// steerer `raised` the clock -- and every refusal are said, the slew's
+/// steerer `raised` the clock -- and every refusal are said, a time not yet
+/// due to be kept at the information's priority, the slew's
 /// frequent requests are not -- nor the state of the clock the controller
 /// tells again with each of its words, which is said where it is another
 /// than the one last said, `told` -- nor a keeping refused beyond the cap
@@ -1658,10 +1659,20 @@ fn said_of<K: Kernel>(
     journal: &mut dyn Journal,
 ) {
     match (request, reply, steerer.raised()) {
-        // Asked again within the day, before the steerer's own hold passed,
-        // or with no record read as the steerer started, which its start
-        // said: nothing to say.
-        (_, Reply::Refused(Refusal::NotDue | Refusal::Unheld | Refusal::Unanchored), _) => {}
+        // With no record read as the steerer started, which its start said:
+        // nothing to say.
+        (_, Reply::Refused(Refusal::Unanchored), _) => {}
+        // Asked again within the day, or before the steerer's own hold
+        // passed: said, as the one word of why no time is kept yet.
+        (_, Reply::Refused(refusal @ (Refusal::NotDue | Refusal::Unheld)), _) => journal.say(
+            Priority::Info,
+            &VOUCH_DEFERRED,
+            format_args!(
+                "the time is not kept as the latest the machine vouches for yet, and the \
+                 synchronising process asks again in an hour: {}",
+                said(&refusal)
+            ),
+        ),
         (_, Reply::Refused(Refusal::BeyondTheCap), _) => {
             if let Some(capped) = steerer.capped_unsaid() {
                 journal.say(
@@ -2215,10 +2226,10 @@ mod tests {
     /// the steerer's hold passed, a time kept, one asked again within the
     /// day, one the TPM does not keep. Oracle: specification: what is kept
     /// is said at the information's priority, what is not with the TPM's
-    /// answer as a warning, and an asking within the hold or the day not
-    /// at all.
+    /// answer as a warning, and an asking within the hold or the day at
+    /// the information's priority, with why.
     #[test]
-    fn a_time_kept_is_said_and_one_asked_again_within_the_day_is_not() {
+    fn a_time_kept_is_said_and_one_not_yet_due_is_said_as_information() {
         let image = Bounds::of_the_image(1_796_083_200);
         let judged = crate::vouched::judged(Ok(None), image);
         let mut steerer =
@@ -2227,7 +2238,22 @@ mod tests {
             &mut steerer,
             &[Request::Vouch, Request::Vouch, Request::Vouch],
         );
-        assert_eq!(journal.said(), ["time-vouched"], "{journal:?}");
+        assert_eq!(
+            journal.said(),
+            ["vouch-deferred", "time-vouched", "vouch-deferred"],
+            "{journal:?}"
+        );
+        let deferred = journal.of(&VOUCH_DEFERRED);
+        assert!(
+            deferred
+                .iter()
+                .all(|entry| entry.priority == Priority::Info),
+            "{deferred:?}"
+        );
+        assert!(
+            deferred[0].text.contains("long enough") && deferred[1].text.contains("within a day"),
+            "{deferred:?}"
+        );
         let kept = &journal.of(&TIME_VOUCHED)[0];
         assert_eq!(kept.priority, Priority::Info);
         assert!(kept.text.contains("2027-01-01T00:00:00Z"), "{kept:?}");
@@ -2242,7 +2268,11 @@ mod tests {
             &mut refusing,
             &[Request::Vouch, Request::Vouch, Request::Floor],
         );
-        assert_eq!(journal.said(), ["vouched-time-failed"], "{journal:?}");
+        assert_eq!(
+            journal.said(),
+            ["vouch-deferred", "vouched-time-failed"],
+            "{journal:?}"
+        );
         let unkept = &journal.of(&VOUCHED_TIME_FAILED)[0];
         assert_eq!(unkept.priority, Priority::Warning);
         assert!(
@@ -2271,7 +2301,12 @@ mod tests {
             &mut steerer,
             &[Request::Vouch, Request::Vouch, Request::Vouch],
         );
-        assert_eq!(journal.said(), ["vouched-time-failed"], "{journal:?}");
+        // The first asking, before the steerer's own hold passed: not due.
+        assert_eq!(
+            journal.said(),
+            ["vouch-deferred", "vouched-time-failed"],
+            "{journal:?}"
+        );
         let capped = &journal.of(&VOUCHED_TIME_FAILED)[0];
         assert_eq!(capped.priority, Priority::Warning);
         // The second asking: the clock a day on from the first reading,

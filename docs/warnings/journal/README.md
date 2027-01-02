@@ -970,6 +970,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-service-back`](#time-service-back) | `atomos-time` | The time service's socket is back |
 | [`clock-floor-held`](#clock-floor-held) | `atomos-time` | The clock's floor was taken |
 | [`time-vouched`](#time-vouched) | `atomos-time` | The time was kept as the latest the machine vouches for |
+| [`vouch-hour`](#vouch-hour) | `atomos-time` | The hour before the time is kept began, began again or ended |
+| [`vouch-deferred`](#vouch-deferred) | `atomos-time` | The steerer kept no time when asked, as none was due yet |
 | [`vouched-time-failed`](#vouched-time-failed) | `atomos-time` | The latest time the machine vouches for could not be read or kept |
 | [`vouched-time-forgotten`](#vouched-time-forgotten) | `atomos-time` | The latest time the machine vouches for was forgotten |
 | [`time-server-certificate-revoked`](#time-server-certificate-revoked) | `atomos-time` | The NTS server's own certificate is revoked |
@@ -12749,6 +12751,30 @@ Nothing. Where the floor lies ahead of the true time -- an operator's fault set 
 ### What it says
 
 The clock is set by servers that met the quorum, the kernel marks it synchronised and it stayed so an hour without a break, and the steerer wrote the time it reads into the TPM's record (decision 0207): no step of an unset clock lands before it from the next boot on. It is written once a day at most.
+
+### What to do
+
+Nothing.
+
+## vouch-hour
+
+**The hour before the time is kept began, began again or ended.** · Said by `atomos-time` · Kind: [information](../../findings.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=71fbc68c69e1450f9e946905be5ef231`
+
+### What it says
+
+The synchronising process asks the steerer to keep the time as the latest the machine vouches for once the clock stayed synchronised, by the quorum and the kernel's mark alike, an hour without a break as each round's end saw it (decision 0207). The entry says that hour began, that it begins again and what broke it -- the quorum, the kernel's mark, or a mark that could not be read -- or that it ended and the steerer is asked now.
+
+### What to do
+
+Nothing.
+
+## vouch-deferred
+
+**The steerer kept no time when asked, as none was due yet.** · Said by `atomos-time` · Kind: [information](../../findings.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=8b195860e75a4bc19384a1e9fb75cf44`
+
+### What it says
+
+The steerer, asked to keep the time as the latest the machine vouches for, kept none: a time was kept within the day, or its own hold of an hour of the boot's time since its start, its last step or raise and the last loss of the kernel's mark has not passed (decision 0207). The synchronising process asks again an hour later. The entry says which.
 
 ### What to do
 

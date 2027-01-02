@@ -11,7 +11,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_cryptography::tls::Validity;
 use atomos_error::said;
-use atomos_journal::message::time::{CLOCK_FOUND_SET, STEERER_NOT_ASKED, STEERER_UNANSWERED};
+use atomos_journal::message::time::{
+    CLOCK_FOUND_SET, STEERER_NOT_ASKED, STEERER_UNANSWERED, VOUCH_HOUR,
+};
 use atomos_journal::{Journal, Priority};
 use atomos_ntp::algorithm::kalman::ControllerMessage;
 use atomos_ntp::configuration::SourceId;
@@ -29,8 +31,9 @@ use crate::steering::{Leap, Moment, Refusal, Request, SMALLEST_RAISE};
 /// the time as the latest the machine vouches for: an hour,
 /// [`crate::vouched::HELD`]. It keeps one a day at most
 /// ([`crate::vouched::KEPT_EVERY`]), once its own hold passed, and refuses
-/// the rest unsaid, so that the asking needs no count of the day or the
-/// hold of its own -- and a time is kept at most an hour after it is due.
+/// the rest at the information's priority, so that the asking needs no
+/// count of the day or the hold of its own -- and a time is kept at most an
+/// hour after it is due.
 /// The hour this process waits before its first asking is the moment to
 /// ask, no more: the steerer holds the clock to its own.
 pub(super) const VOUCH_ASKED_EVERY: Duration =
@@ -140,7 +143,7 @@ impl Synchroniser {
     }
 
     /// The steerer asked to keep the time as the latest the machine
-    /// vouches for -- where the clock has stayed `synchronised`, by the
+    /// vouches for -- where the clock has stayed synchronised, `held` by the
     /// quorum and the kernel alike, an hour, `VOUCH_ASKED_EVERY`, without a
     /// break as each round's end saw it, and the last asking lies an hour
     /// before `now` -- and never again once it says the TPM's record was
@@ -148,19 +151,51 @@ impl Synchroniser {
     /// disagree and the kernel lose its mark before a time ahead of the
     /// world's is kept, which no later write may take back. The steerer
     /// keeps the time its own clock reads, once a day at most, and says
-    /// what it kept or why it did not: this process says only a steerer it
-    /// could not ask.
-    pub fn vouch(&mut self, synchronised: bool, now: Instant, journal: &mut dyn Journal) {
-        if !synchronised {
-            self.synchronised_since = None;
+    /// what it kept or why it did not; this process says when the hour
+    /// begins, when it begins again and what broke it, and each asking.
+    pub fn vouch(
+        &mut self,
+        held: Result<(), &'static str>,
+        now: Instant,
+        journal: &mut dyn Journal,
+    ) {
+        if let Err(broken) = held {
+            if let Some(since) = self.synchronised_since.take() {
+                journal.say(
+                    Priority::Info,
+                    &VOUCH_HOUR,
+                    format_args!(
+                        "the hour before the time is kept as the latest the machine vouches \
+                         for begins again once the clock is synchronised: {broken}, {} s into it",
+                        now.saturating_duration_since(since).as_secs()
+                    ),
+                );
+            }
             return;
         }
-        let since = *self.synchronised_since.get_or_insert(now);
+        let since = *self.synchronised_since.get_or_insert_with(|| {
+            journal.say(
+                Priority::Info,
+                &VOUCH_HOUR,
+                "the clock is synchronised by the quorum and the kernel's mark alike: the time is \
+                 asked to be kept as the latest the machine vouches for once it stays so an hour",
+            );
+            now
+        });
         if now.saturating_duration_since(since) < VOUCH_ASKED_EVERY
             || self.vouch_next.is_none_or(|next| now < next)
         {
             return;
         }
+        journal.say(
+            Priority::Info,
+            &VOUCH_HOUR,
+            format_args!(
+                "the clock stayed synchronised {} s without a break: the steerer is asked to keep \
+                 the time as the latest the machine vouches for",
+                now.saturating_duration_since(since).as_secs()
+            ),
+        );
         self.vouch_next = match self.asked(Request::Vouch, journal) {
             Err(Outcome::Refused(Refusal::Unanchored)) => None,
             _ => Some(now + VOUCH_ASKED_EVERY),
@@ -251,9 +286,10 @@ impl Synchroniser {
             self.published(synchronised, journal);
             let longest = round_bound(synchronised, saver, SystemTime::now(), since_boot());
             self.round(hypervisor, longest, journal);
-            synchronised = self.synchronised(kernel());
+            let held = self.held(kernel());
+            synchronised = held.is_ok();
             saver.kept(synchronised, SystemTime::now(), since_boot(), journal);
-            self.vouch(synchronised, Instant::now(), journal);
+            self.vouch(held, Instant::now(), journal);
         }
         // Stopped, the process holds the clock no more: its connections end
         // with it, and a watcher watches the next.
@@ -270,10 +306,25 @@ impl Synchroniser {
     /// within a second ([`atomos_syscall::time::synchronised`]).
     #[must_use]
     pub fn synchronised(&self, kernel: Result<(bool, i64), Errno>) -> bool {
-        self.system.system_snapshot().synchronised
-            && kernel.is_ok_and(|(unsynchronised, maximum_error)| {
-                atomos_syscall::time::synchronised(unsynchronised, maximum_error)
-            })
+        self.held(kernel).is_ok()
+    }
+
+    /// Whether the clock is synchronised ([`Self::synchronised`]), or what
+    /// it is not by: the quorum, the kernel's mark, or a mark that could not
+    /// be read.
+    fn held(&self, kernel: Result<(bool, i64), Errno>) -> Result<(), &'static str> {
+        if !self.system.system_snapshot().synchronised {
+            return Err("the quorum no longer holds");
+        }
+        match kernel {
+            Err(_) => Err("the kernel's mark could not be read"),
+            Ok((unsynchronised, maximum_error))
+                if !atomos_syscall::time::synchronised(unsynchronised, maximum_error) =>
+            {
+                Err("the kernel no longer marks the clock synchronised")
+            }
+            Ok(_) => Ok(()),
+        }
     }
 
     /// The controller's `message` passed to every source.
@@ -395,7 +446,7 @@ mod tests {
     use atomos_journal::entry::FieldName;
     use atomos_journal::message::time::{
         CLOCK_FOUND_SET, CLOCK_RAISED, CLOCK_STATUS_SET, CLOCK_STEP_REFUSED, SAVED_TIME_FAILED,
-        STEERER_NOT_ASKED, STEERER_UNANSWERED, TIME_SERVICE_NOT_STARTED,
+        STEERER_NOT_ASKED, STEERER_UNANSWERED, TIME_SERVICE_NOT_STARTED, VOUCH_HOUR,
     };
     use atomos_journal::{Priority, Recording};
     use atomos_ntp::time::SignedDuration;
@@ -1439,7 +1490,9 @@ mod tests {
     /// specification: the steerer is asked to keep the time only once the
     /// clock has stayed synchronised an hour without a break, an hour after
     /// the last asking at the earliest, and keeps one a day; one that keeps
-    /// none this boot is never asked again.
+    /// none this boot is never asked again. The hour's beginning, its
+    /// beginning again with what broke it, and each asking are said, and so
+    /// is each refusal of a time not yet due.
     #[test]
     fn the_steerer_is_asked_to_keep_the_time_once_synchronised_an_hour_and_hourly() {
         let directory = atomos_testkit::shallow::directory("time-clock").expect("a directory");
@@ -1452,41 +1505,59 @@ mod tests {
                 let mut synchroniser = synchroniser(&[], false, directory.path());
                 let start = Instant::now();
                 let half = VOUCH_ASKED_EVERY / 2;
-                synchroniser.vouch(false, start, &mut journal);
+                synchroniser.vouch(Err("a break"), start, &mut journal);
                 assert_eq!(synchroniser.synchronised_since, None);
                 // Synchronised, but not yet an hour: not asked.
-                synchroniser.vouch(true, start, &mut journal);
-                synchroniser.vouch(true, start + half, &mut journal);
+                synchroniser.vouch(Ok(()), start, &mut journal);
+                synchroniser.vouch(Ok(()), start + half, &mut journal);
                 assert_eq!(synchroniser.synchronised_since, Some(start));
                 assert!(kept.0.lock().expect("the record").is_empty());
                 // A break begins the hour anew, an hour after the first
                 // sight not enough.
-                synchroniser.vouch(false, start + half + half / 2, &mut journal);
+                synchroniser.vouch(Err("a break"), start + half + half / 2, &mut journal);
                 assert_eq!(synchroniser.synchronised_since, None);
-                synchroniser.vouch(true, start + VOUCH_ASKED_EVERY, &mut journal);
-                synchroniser.vouch(true, start + VOUCH_ASKED_EVERY + half, &mut journal);
+                synchroniser.vouch(Ok(()), start + VOUCH_ASKED_EVERY, &mut journal);
+                synchroniser.vouch(Ok(()), start + VOUCH_ASKED_EVERY + half, &mut journal);
                 assert!(kept.0.lock().expect("the record").is_empty());
-                // An hour without a break: asked, and refused unsaid by the
-                // steerer, whose own hold began with this, its first
+                // An hour without a break: asked, and refused by the
+                // steerer at the information's priority, whose own hold began with this, its first
                 // request.
-                synchroniser.vouch(true, start + 2 * VOUCH_ASKED_EVERY, &mut journal);
+                synchroniser.vouch(Ok(()), start + 2 * VOUCH_ASKED_EVERY, &mut journal);
                 assert!(kept.0.lock().expect("the record").is_empty());
                 assert_eq!(synchroniser.vouch_next, Some(start + 3 * VOUCH_ASKED_EVERY));
                 // An hour on -- the model's boot an hour on at every
                 // reading -- asked and kept.
-                synchroniser.vouch(true, start + 3 * VOUCH_ASKED_EVERY, &mut journal);
+                synchroniser.vouch(Ok(()), start + 3 * VOUCH_ASKED_EVERY, &mut journal);
                 assert_eq!(*kept.0.lock().expect("the record"), [1_800_000_000]);
                 // Within the hour, not asked; an hour on, asked and refused
-                // unsaid, as a day has not passed.
-                synchroniser.vouch(true, start + 3 * VOUCH_ASKED_EVERY + half, &mut journal);
-                synchroniser.vouch(true, start + 4 * VOUCH_ASKED_EVERY, &mut journal);
+                // as a day has not passed.
+                synchroniser.vouch(Ok(()), start + 3 * VOUCH_ASKED_EVERY + half, &mut journal);
+                synchroniser.vouch(Ok(()), start + 4 * VOUCH_ASKED_EVERY, &mut journal);
                 assert_eq!(synchroniser.vouch_next, Some(start + 5 * VOUCH_ASKED_EVERY));
             });
         assert_eq!(*kept.0.lock().expect("the record"), [1_800_000_000]);
-        assert!(journal.entries.is_empty(), "{journal:?}");
+        // Begun, begun again, begun, and asked three times.
+        assert_eq!(said(&journal), [VOUCH_HOUR.id; 6], "{journal:?}");
+        assert!(
+            journal
+                .entries
+                .iter()
+                .all(|entry| entry.priority == Priority::Info),
+            "{journal:?}"
+        );
+        let again = &journal.of(&VOUCH_HOUR)[1];
+        assert!(
+            again.text.contains("begins again") && again.text.contains("a break"),
+            "{again:?}"
+        );
         assert_eq!(
             steerer.said(),
-            ["time-vouched", "time-service-ended"],
+            [
+                "vouch-deferred",
+                "time-vouched",
+                "vouch-deferred",
+                "time-service-ended"
+            ],
             "{steerer:?}"
         );
         // A steerer that keeps none this boot, on a socket made anew: asked
@@ -1497,12 +1568,13 @@ mod tests {
             steering_keeping(directory.path(), (&behind, EPOCH, true), None, || {
                 let mut synchroniser = synchroniser(&[], false, directory.path());
                 let start = Instant::now();
-                synchroniser.vouch(true, start, &mut journal);
-                synchroniser.vouch(true, start + VOUCH_ASKED_EVERY, &mut journal);
+                synchroniser.vouch(Ok(()), start, &mut journal);
+                synchroniser.vouch(Ok(()), start + VOUCH_ASKED_EVERY, &mut journal);
                 assert_eq!(synchroniser.vouch_next, None);
-                synchroniser.vouch(true, start + 3 * VOUCH_ASKED_EVERY, &mut journal);
+                synchroniser.vouch(Ok(()), start + 3 * VOUCH_ASKED_EVERY, &mut journal);
             });
-        assert!(journal.entries.is_empty(), "{journal:?}");
+        // Begun and asked once.
+        assert_eq!(said(&journal), [VOUCH_HOUR.id; 2], "{journal:?}");
         // Its start said the record unread; the refusal is not said again.
         assert_eq!(steerer.said(), ["time-service-ended"], "{steerer:?}");
     }
