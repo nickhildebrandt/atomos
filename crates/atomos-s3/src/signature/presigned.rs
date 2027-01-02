@@ -5,12 +5,11 @@
 //!
 //! A presigned URL's `SigV4` parameters, in its query: `X-Amz-Algorithm`,
 //! `X-Amz-Credential`, `X-Amz-Date`, `X-Amz-Expires`,
-//! `X-Amz-SignedHeaders` and `X-Amz-Signature`, each exactly once, with
-//! the validity bounded as s3s pull request 906 bounds it: the validity is
-//! read to `SigV4`'s own bound, a week, and is never none, before anything
-//! else of the request is looked at; a parameter given twice, as in
-//! s3s-sigv4, is refused; and each refusal names the parameter it is
-//! about, where s3s-sigv4 answers one error for all.
+//! `X-Amz-SignedHeaders` and `X-Amz-Signature`, each exactly once: a
+//! parameter given twice is refused; the validity is read to `SigV4`'s own
+//! bound, a week, and is never none, where the parameters are read,
+//! before a key is looked up (s3s pull request 906); and each refusal
+//! names the parameter it is about.
 
 use atomos_uri::Query;
 
@@ -188,9 +187,10 @@ mod tests {
 
     #[test]
     fn a_presigned_url_s_parameters_without_its_algorithm_are_refused() {
-        // Partition: each other parameter alone, and all of them. Oracle:
-        // s3s, which takes X-Amz-Signature as the mark of a presigned
-        // URL; S3 answers AuthorizationQueryParametersError.
+        // Partition: each other parameter alone, and all of them: a query
+        // that carries any of a presigned URL's parameters is never served
+        // as signed in no way. Oracle: S3, which answers
+        // AuthorizationQueryParametersError.
         for text in [
             "X-Amz-Credential=a".to_owned(),
             "X-Amz-Date=20130524T000000Z".to_owned(),

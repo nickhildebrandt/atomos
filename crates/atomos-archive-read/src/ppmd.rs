@@ -17,104 +17,111 @@
 //!
 //! PPMd variant H with the range decoder RAR uses.
 //!
-//! The model lives in one byte array, as in the C code built for 64-bit targets: contexts,
-//! states and free-list nodes are addressed by 32-bit offsets into it. Every access is bounds
-//! checked; an access outside the array, a loop that does not end where a sound model would, or
-//! a division by zero marks the model broken instead of panicking, and the decoder then reports
-//! the data as corrupt. A sound model never trips these checks, so valid data decodes exactly as
-//! libarchive decodes it.
+//! The model lives in one byte array, its contexts, states and free blocks addressed by 32-bit
+//! offsets into it, the width of variant H's references: a context takes 12 bytes and a state 6,
+//! so that a model of a given memory fills it, and restarts, at the same symbol as the encoder's.
+//! Every access is bounds checked; an access outside the array, a loop that does not end where a
+//! sound model would, or a division by zero marks the model or the range decoder broken instead
+//! of panicking, and [`Ppmd7::decode_symbol`] then answers -2, as it answers a code past its
+//! context's total, which no encoder writes; the RAR 4 decoder refuses either as
+//! `rar::Error::Malformed`. A sound model never trips these checks, so valid data decodes as
+//! variant H and RAR's range coder define it. The unit tests hold the decoder to an encoder of the
+//! same model, through which any bytes come back
+//! (`every_byte_string_comes_back_through_the_model`), and `tests/rar.rs` holds the PPMd entries
+//! of its RAR 4 archives to the sizes and CRC-32s their headers store.
 
 use std::cell::Cell;
 
-/// `PPMD_INT_BITS`: the integer bits of a binary context's probability.
+/// The integer bits of a binary context's probability: an update moves it
+/// by up to 2^7.
 const INT_BITS: u8 = 7;
-/// `PPMD_PERIOD_BITS`: the bits of the period a probability or an escape
-/// estimate adapts over.
+/// The bits of the period a probability or an escape estimate adapts over.
 const PERIOD_BITS: u8 = 7;
-/// `PPMD_BIN_SCALE`: the whole a binary context's probability is a share
-/// of, 2^14.
+/// The whole a binary context's probability is a share of, 2^14.
 const BIN_SCALE: u16 = 1 << (INT_BITS + PERIOD_BITS);
-/// `PPMD_NUM_INDEXES`: the sizes of block the allocator keeps a free list
-/// for -- one to four units, then 6 to 12 by two, 15 to 24 by three and 28
-/// to 128 by four.
+/// The sizes of block the allocator keeps a free list for -- one to four
+/// units, then 6 to 12 by two, 15 to 24 by three and 28 to 128 by four.
 const INDEXES: usize = 4 + 4 + 4 + 26;
-/// `PPMD7_MAX_ORDER`: the longest context a model may keep.
+/// The longest context a model may keep: the longest a RAR 4 block's flags
+/// ask for, 16 + (32 - 16) * 3.
 pub(crate) const PPMD7_MAX_ORDER: usize = 64;
-/// 7-Zip's `PPMD7_MIN_MEM_SIZE`: the smallest memory a model takes, room
-/// for its root context and the root's 256 states.
+/// The smallest memory a model takes, 2 KiB: the root context and the
+/// root's 256 states, 1,548 bytes, must fit in its units, seven eighths of
+/// it. Ppmd7's `PPMD7_MIN_MEM_SIZE`.
 const MIN_MEMORY: u32 = 1 << 11;
-/// 7-Zip's `PPMD7_MAX_MEM_SIZE`: the largest, which leaves room below 2^32
-/// for the alignment and for the sentinel unit after the memory, so that
-/// every offset into it fits in 32 bits.
+/// The largest memory a model takes, which leaves room below 2^32 for the
+/// alignment and for the sentinel unit after the memory, so that every
+/// offset into it fits in 32 bits. Ppmd7's `PPMD7_MAX_MEM_SIZE`.
 const MAX_MEMORY: u32 = u32::MAX - 12 * 3;
-/// `kTopValue`: a range coder emits the top byte of its interval's start
-/// once the interval no longer straddles a multiple of 2^24.
+/// A range coder emits the top byte of its interval's start once the
+/// interval no longer straddles a multiple of 2^24.
 const TOP: u32 = 1 << 24;
-/// RAR's `Bottom`: the smallest range a renormalisation leaves; a smaller
-/// one is cut back to end at the next multiple of it.
+/// The smallest range a renormalisation of RAR's range coder leaves; a
+/// smaller one is cut back to end at the next multiple of it.
 const BOTTOM: u32 = 0x8000;
-/// `MAX_FREQ`: the frequency past which a context's frequencies are halved.
+/// The frequency past which a context's frequencies are halved.
 const MAX_FREQUENCY: u32 = 124;
-/// `UNIT_SIZE`: the allocator's unit, the size of a context and of two
-/// states.
+/// The allocator's unit, the size of a context and of two states.
 const UNIT_SIZE: u32 = 12;
 /// A state's size: its symbol, its frequency and its successor's offset.
 const STATE_SIZE: u32 = 6;
-/// `kInitBinEsc`: the escape estimates binary probabilities start from.
+/// The escape estimates binary probabilities start from.
 const INITIAL_BINARY_ESCAPES: [u16; 8] = [
     0x3CDD, 0x1F3F, 0x59BF, 0x48F3, 0x64A1, 0x5ABC, 0x6632, 0x6051,
 ];
-/// `PPMD7_kExpEscape`: `InitEsc` after an escape from a binary context, by
-/// the top four bits of the probability it left.
+/// The escape frequency a binary context starts from when it gains its
+/// second state, set after an escape from a binary context by the top four
+/// bits of the probability it left.
 const ESCAPE_OF_PROBABILITY: [u8; 16] = [25, 14, 9, 7, 5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 2, 2];
 
 /// A free block's link to the next one of its free list, over its first
-/// four bytes (`CPpmd_Void_Ref`).
+/// four bytes.
 const LINK: usize = 0;
-/// `CPpmd7_Node::Stamp`: 0 marks a free block while `GlueFreeBlocks` runs.
-/// It lies over a context's `NumStats` and over a state's symbol and
+/// 0 marks a free block while [`Ppmd7::glue_free_blocks`] runs. It lies
+/// over a context's count of states and over a state's symbol and
 /// frequency, which are never both 0, so a block in use is never taken for
-/// a free one.
+/// a free one. Ppmd7's `CPpmd7_Node::Stamp`.
 const STAMP: usize = 0;
-/// `CPpmd7_Node::NU`: a free block's units while `GlueFreeBlocks` runs.
+/// A free block's units while [`Ppmd7::glue_free_blocks`] runs. Ppmd7's
+/// `CPpmd7_Node::NU`.
 const NODE_UNITS: usize = 2;
-/// `CPpmd7_Node::Next`: the next free block of that list.
+/// The next free block of that list.
 const NEXT: usize = 4;
-/// `CPpmd7_Node::Prev`: the one before it.
+/// The one before it.
 const PREVIOUS: usize = 8;
 
-/// `PPMD_GET_MEAN`: the share of a binary probability its update moves it
-/// by. A probability stays within 0 to 16,352 -- [`raised`] never passes
-/// that point, which it keeps, and [`lowered`] never goes below 0 -- so no
-/// sum here comes near 2^16.
+/// The share of a binary probability its update moves it by. A probability
+/// stays within 0 to 16,352 -- [`raised`] never passes that point, which it
+/// keeps, and [`lowered`] never goes below 0 -- so no sum here comes near
+/// 2^16. Ppmd7's `PPMD_GET_MEAN`.
 fn mean(probability: u16) -> u16 {
     (probability + (1 << (PERIOD_BITS - 2))) >> PERIOD_BITS
 }
 
-/// `PPMD_UPDATE_PROB_0`: a binary probability after its symbol came.
+/// A binary probability after its symbol came. Ppmd7's `PPMD_UPDATE_PROB_0`.
 fn raised(probability: u16) -> u16 {
     probability + (1 << INT_BITS) - mean(probability)
 }
 
-/// `PPMD_UPDATE_PROB_1`: a binary probability after an escape.
+/// A binary probability after an escape. Ppmd7's `PPMD_UPDATE_PROB_1`.
 fn lowered(probability: u16) -> u16 {
     probability - mean(probability)
 }
 
-/// The low 16 bits of `value`, which a C `UInt16` keeps of it.
+/// The low 16 bits of `value`, all a 16-bit field of the model holds.
 fn low_half(value: u32) -> u16 {
     let [low, high, ..] = value.to_le_bytes();
     u16::from_le_bytes([low, high])
 }
 
-/// `Ppmd7Context_OneState`: where a binary context keeps its one state,
-/// over its `SummFreq` and its `Stats`.
+/// Where a binary context keeps its one state, over its summed frequency
+/// and where its states would lie. Ppmd7's `Ppmd7Context_OneState`.
 fn one_state(context: u32) -> u32 {
     context.saturating_add(2)
 }
 
-/// A state's six bytes: its symbol, the low byte of `frequency` (a C
-/// `Byte` keeps no more), and its successor, little-endian.
+/// A state's six bytes: its symbol, the low byte of `frequency` (its field
+/// is one byte), and its successor, little-endian.
 fn state_bytes(symbol: u8, frequency: u32, successor: u32) -> [u8; 6] {
     let [frequency, ..] = frequency.to_le_bytes();
     let successor = successor.to_le_bytes();
@@ -128,9 +135,8 @@ fn state_bytes(symbol: u8, frequency: u32, successor: u32) -> [u8; 6] {
     ]
 }
 
-/// `Indx2Units` and `Units2Indx`, as `Ppmd7_Construct` builds them: the
-/// units of a block of each size index, and the size index of the smallest
-/// block of 1 to 128 units, at units - 1.
+/// The units of a block of each size index, and the size index of the
+/// smallest block of 1 to 128 units, at units - 1. Ppmd7's `Ppmd7_Construct`.
 fn unit_tables() -> ([u8; INDEXES], [u8; 128]) {
     let mut units_of_index = [0; INDEXES];
     let mut index_of_units = [0; 128];
@@ -147,9 +153,9 @@ fn unit_tables() -> ([u8; INDEXES], [u8; 128]) {
     (units_of_index, index_of_units)
 }
 
-/// `NS2Indx`, as `Ppmd7_Construct` builds it: the row of escape estimates
-/// for a count of states, at count - 1 -- 0 to 2 for the first three, then
-/// each row for one more count than the row before.
+/// The row of escape estimates for a count of states, at count - 1 -- 0 to
+/// 2 for the first three, then each row for one more count than the row
+/// before. Ppmd7's `Ppmd7_Construct`.
 fn see_rows() -> [u8; 256] {
     let mut table = [0; 256];
     let (mut row, mut left) = (3u8, 1u8);
@@ -168,27 +174,27 @@ fn see_rows() -> [u8; 256] {
     table
 }
 
-/// `CPpmd_See`: an adaptive estimate of the escape frequency of contexts
-/// alike in their counts of states and in how their escapes went
-/// (secondary escape estimation).
+/// An adaptive estimate of the escape frequency of contexts alike in their
+/// counts of states and in how their escapes went (secondary escape
+/// estimation).
 #[derive(Clone, Copy, Default)]
 struct See {
-    /// `Summ`: the estimate, scaled up by `shift` bits.
+    /// The estimate, scaled up by `shift` bits.
     sum: u16,
-    /// `Shift`: the bits the estimate is scaled by, which grow to
-    /// `PERIOD_BITS` as the estimate settles.
+    /// The bits the estimate is scaled by, which grow to `PERIOD_BITS` as
+    /// the estimate settles.
     shift: u8,
-    /// `Count`: the uses left before the scale grows.
+    /// The uses left before the scale grows.
     count: u8,
 }
 
 impl See {
-    /// `Ppmd_See_Update`: one more symbol coded under the estimate.
+    /// One more symbol coded under the estimate. Ppmd7's `Ppmd_See_Update`.
     fn update(&mut self) {
         if self.shift < PERIOD_BITS {
             self.count = self.count.wrapping_sub(1);
             if self.count == 0 {
-                // A C `UInt16` drops the top bit alike.
+                // The estimate is 16 bits wide: the shift drops its top bit.
                 self.sum <<= 1;
                 // The shift is below 7 here, so 3 << 6 = 192 at most.
                 self.count = 3 << self.shift;
@@ -205,19 +211,19 @@ pub(crate) trait ByteIn {
     fn read_byte(&mut self) -> u8;
 }
 
-/// RAR's range decoder, `PpmdRAR_RangeDec` in libarchive: Dmitry
-/// Subbotin's coder without carries, whose range is cut back to end at a
-/// multiple of `BOTTOM` where it is too small and still straddles a byte.
+/// RAR's range decoder: Dmitry Subbotin's coder without carries, whose
+/// range is cut back to end at a multiple of `BOTTOM` where it is too small
+/// and still straddles a byte.
 #[derive(Default)]
 pub(crate) struct RangeDecoder {
-    /// `Range`: the width of the interval the code lies in.
+    /// The width of the interval the code lies in.
     range: u32,
-    /// `Code`: the stream's bits at the interval.
+    /// The stream's bits at the interval.
     code: u32,
-    /// `Low`: where the interval begins.
+    /// Where the interval begins.
     low: u32,
-    /// `Bottom`: the smallest range a renormalisation leaves; 0 before the
-    /// stream begins.
+    /// The smallest range a renormalisation leaves; 0 before the stream
+    /// begins.
     bottom: u32,
     /// Set when the decoder met a state no sound stream leads to.
     broken: bool,
@@ -229,8 +235,8 @@ impl RangeDecoder {
         Self::default()
     }
 
-    /// `PpmdRAR_RangeDec_Init`: begins a stream, reading its first four
-    /// bytes; `false` where they are all 0xFF, which no stream begins with.
+    /// Begins a stream, reading its first four bytes; `false` where they are
+    /// all 0xFF, which no stream begins with.
     pub(crate) fn init(&mut self, input: &mut dyn ByteIn) -> bool {
         self.low = 0;
         self.bottom = 0;
@@ -246,12 +252,12 @@ impl RangeDecoder {
         true
     }
 
-    /// `Range_Normalize`: reads bytes until the interval straddles a
-    /// multiple of 2^24 again and is at least `bottom` wide.
+    /// Reads bytes until the interval straddles a multiple of 2^24 again and
+    /// is at least `bottom` wide. Ppmd7's `Range_Normalize`.
     fn normalise(&mut self, input: &mut dyn ByteIn) {
-        // libarchive's loop never ends on a range of 0, which no shift
-        // lifts. The model never takes a symbol of size 0, so no stream
-        // leads to one; a decoder that meets one is broken.
+        // A range of 0 would never end the loop: no shift lifts it. The
+        // model never takes a symbol of size 0, so no stream leads to one;
+        // a decoder that meets one is broken.
         if self.range == 0 {
             self.broken = true;
             return;
@@ -279,15 +285,16 @@ impl RangeDecoder {
     }
 }
 
-/// What the model asks of a range decoder (libarchive's `IPpmd7_RangeDec`):
-/// RAR's alone, so far; 7z's decoder, which differs in how it takes a
-/// symbol out of its range, brings its own with the 7z reader.
+/// What the model asks of a range decoder: RAR's alone, so far; 7z's
+/// decoder, which differs in how it takes a symbol out of its range, brings
+/// its own with the 7z reader. Ppmd7's `IPpmd7_RangeDec`.
 impl RangeDecoder {
-    /// `Range_GetThreshold`: the range is divided into `total` parts, and
-    /// the code's distance from `low` counted in them.
+    /// The range is divided into `total` parts, and the code's distance from
+    /// `low` counted in them. Ppmd7's `Range_GetThreshold`.
     fn threshold(&mut self, total: u32) -> u32 {
-        // libarchive divides by `Range / total` unchecked: a total above the
-        // range, which no sound stream reaches, would divide by zero.
+        // A total of 0 has no parts, and one above the range, which no
+        // sound stream reaches, parts of width 0 to divide by: either
+        // breaks the decoder.
         match self.range.checked_div(total) {
             Some(unit) if unit != 0 => {
                 self.range = unit;
@@ -301,16 +308,16 @@ impl RangeDecoder {
         }
     }
 
-    /// `Range_Decode_RAR`: the interval moves up by `start` parts and keeps
-    /// `size` of them. libarchive computes in 32 bits, wrapping.
+    /// The interval moves up by `start` parts and keeps `size` of them, its
+    /// start and width 32 bits wide, wrapping. Ppmd7's `Range_Decode_RAR`.
     fn decode(&mut self, start: u32, size: u32, input: &mut dyn ByteIn) {
         self.low = self.low.wrapping_add(start.wrapping_mul(self.range));
         self.range = self.range.wrapping_mul(size);
         self.normalise(input);
     }
 
-    /// `Range_DecodeBit_RAR`: a symbol of two, the first `zero` parts of
-    /// `BIN_SCALE` wide.
+    /// A symbol of two, the first `zero` parts of `BIN_SCALE` wide. Ppmd7's
+    /// `Range_DecodeBit_RAR`.
     fn decode_bit(&mut self, zero: u32, input: &mut dyn ByteIn) -> u32 {
         let scale = u32::from(BIN_SCALE);
         if self.threshold(scale) < zero {
@@ -328,94 +335,92 @@ impl RangeDecoder {
     }
 }
 
-/// A model of variant H: libarchive's `CPpmd7`.
+/// A model of variant H.
 ///
 /// The offsets of the allocator's own -- `text`, `units_start`,
 /// `low_unit`, `high_unit` -- are set by the allocator alone and stay
 /// within the memory, in multiples of a unit apart; the offsets the model
 /// reads from its memory are held to nothing and checked at every access.
 pub(crate) struct Ppmd7 {
-    /// `Base`: the model's memory -- the text of the symbols seen, then the
-    /// units of contexts, states and free blocks, then one unit for the
-    /// sentinel node of `GlueFreeBlocks`.
+    /// The model's memory -- the text of the symbols seen, then the units
+    /// of contexts, states and free blocks, then one unit for the sentinel
+    /// node of [`Self::glue_free_blocks`].
     memory: Vec<u8>,
-    /// `Size`: the bytes of memory asked for.
+    /// The bytes of memory asked for.
     size: u32,
-    /// `AlignOffset`: where the text begins, 1 to 4 bytes in, as libarchive
-    /// lays it out on 64-bit targets.
+    /// Where the text begins, 1 to 4 bytes in, so that the memory asked for
+    /// ends at a multiple of four bytes and no offset into it is 0, which
+    /// stands for none.
     align_offset: u32,
-    /// `MinContext`: the context the next symbol is looked for in first.
+    /// The context the next symbol is looked for in first.
     min_context: u32,
-    /// `MaxContext`: the longest context of the last symbol.
+    /// The longest context of the last symbol.
     max_context: u32,
-    /// `FoundState`: the state of the last symbol.
+    /// The state of the last symbol.
     found_state: u32,
-    /// `OrderFall`: how many escapes the model is below its longest
-    /// contexts; 0 where it stands at them.
+    /// How many escapes the model is below its longest contexts; 0 where
+    /// it stands at them.
     order_fall: u32,
-    /// `InitEsc`: the escape frequency a binary context starts from when it
-    /// gains its second state.
+    /// The escape frequency a binary context starts from when it gains its
+    /// second state.
     init_esc: u32,
-    /// `PrevSuccess`: 1 where the last symbol was the likeliest of its
-    /// context.
+    /// 1 where the last symbol was the likeliest of its context.
     prev_success: u32,
-    /// `MaxOrder`: the longest context the model keeps.
+    /// The longest context the model keeps.
     max_order: u32,
-    /// `HiBitsFlag`: 8 where the symbol before an escape was 0x40 or above.
+    /// 8 where the symbol before an escape was 0x40 or above.
     hi_bits_flag: u32,
-    /// `RunLength`: a run of symbols that were the likeliest of binary
-    /// contexts, counted up from a negative start; C's signed sum, which
-    /// wraps.
+    /// A run of symbols that were the likeliest of binary contexts, counted
+    /// up from a negative start; a 32-bit sum, which wraps.
     run_length: i32,
-    /// `InitRL`: where a run starts again.
+    /// Where a run starts again.
     initial_run_length: i32,
-    /// `GlueCount`: the allocations from the units' start left before the
-    /// free blocks are glued again.
+    /// The allocations from the units' start left before the free blocks
+    /// are glued again.
     glue_count: u32,
-    /// `LoUnit`: the start of the units not handed out yet.
+    /// The start of the units not handed out yet.
     low_unit: u32,
-    /// `HiUnit`: their end, from which contexts are taken going down.
+    /// Their end, from which contexts are taken going down.
     high_unit: u32,
-    /// `Text`: where the next symbol of the text goes.
+    /// Where the next symbol of the text goes.
     text: u32,
-    /// `UnitsStart`: where the units begin, after the text.
+    /// Where the units begin, after the text.
     units_start: u32,
-    /// `Indx2Units`: the units of a block of each size index.
+    /// The units of a block of each size index. Ppmd7's `Indx2Units`.
     units_of_index: [u8; INDEXES],
-    /// `Units2Indx`: the size index of the smallest block of 1 to 128
-    /// units, at units - 1.
+    /// The size index of the smallest block of 1 to 128 units, at units - 1.
+    /// Ppmd7's `Units2Indx`.
     index_of_units: [u8; 128],
-    /// `FreeList`: the first free block of each size index, 0 for none.
+    /// The first free block of each size index, 0 for none.
     free_lists: [u32; INDEXES],
-    /// `NS2Indx`: the row of escape estimates for a count of states, at
-    /// count - 1.
+    /// The row of escape estimates for a count of states, at count - 1.
+    /// Ppmd7's `NS2Indx`.
     see_rows: [u8; 256],
-    /// `NS2BSIndx`: the column offset of binary probabilities for the count
-    /// of states of a binary context's suffix, at count - 1.
+    /// The column offset of binary probabilities for the count of states of
+    /// a binary context's suffix, at count - 1. Ppmd7's `NS2BSIndx`.
     binary_columns: [u8; 256],
-    /// `HB2Flag`: 8 for a symbol of 0x40 and above, 0 below.
+    /// 8 for a symbol of 0x40 and above, 0 below. Ppmd7's `HB2Flag`.
     high_bit_flags: [u8; 256],
-    /// `DummySee`: the estimate of the contexts that hold every symbol,
-    /// which never adapts.
+    /// The estimate of the contexts that hold every symbol, which never
+    /// adapts.
     dummy_see: See,
-    /// `See`: the escape estimates, by row and column.
+    /// The escape estimates, by row and column.
     see: [[See; 16]; 25],
-    /// `BinSumm`: the probabilities of binary contexts' symbols, by their
-    /// frequency and by column.
+    /// The probabilities of binary contexts' symbols, by their frequency and
+    /// by column. Ppmd7's `BinSumm`.
     binary: Box<[[u16; 64]; 128]>,
     /// Set when the model met a state no sound stream leads to.
     broken: Cell<bool>,
 }
 
 impl Ppmd7 {
-    /// `Ppmd7_Construct` and `Ppmd7_Alloc`: a model of `size` bytes of
-    /// memory, to be started by [`Self::init`]; `None` for a size outside
-    /// 7-Zip's bounds, 2 KiB to 4 GiB less 36 bytes. The caller has held the
-    /// size to its memory limit. The memory is taken zeroed, so that its
-    /// pages are touched only as the model grows; the model never reads a
-    /// byte it has not written, so a model kept and started again by
-    /// [`Self::init`] serves as a new one of its size, as libarchive's
-    /// `Ppmd7_Alloc` keeps its memory where the size stays.
+    /// A model of `size` bytes of memory, to be started by [`Self::init`];
+    /// `None` for a size outside [`MIN_MEMORY`] to [`MAX_MEMORY`], 2 KiB to
+    /// 4 GiB less 36 bytes. The caller has held the size to its memory
+    /// limit. The memory is taken zeroed, so that its pages are touched only
+    /// as the model grows; the model never reads a byte it has not written,
+    /// so a model kept and started again by [`Self::init`] serves as a new
+    /// one of its size. Ppmd7's `Ppmd7_Construct`.
     pub(crate) fn new(size: u32) -> Option<Self> {
         if !(MIN_MEMORY..=MAX_MEMORY).contains(&size) {
             return None;
@@ -466,21 +471,22 @@ impl Ppmd7 {
         self.size
     }
 
-    /// `InitEsc`, the escape frequency a binary context starts from when it
-    /// gains its second state.
+    /// The escape frequency a binary context starts from when it gains its
+    /// second state.
     pub(crate) fn init_esc(&self) -> u32 {
         self.init_esc
     }
 
-    /// Sets `InitEsc`, as RAR's block flags may.
+    /// Sets the escape frequency a binary context starts from, as RAR 4's
+    /// block flags may.
     pub(crate) fn set_init_esc(&mut self, escape: u32) {
         self.init_esc = escape;
     }
 
-    /// `Ppmd7_Init`: starts the model afresh with contexts of up to
-    /// `max_order` symbols, 2 to [`PPMD7_MAX_ORDER`] as the formats allow (a
-    /// longer one breaks the model once its contexts grow past the bound).
-    /// `InitEsc` stays, as libarchive's does.
+    /// Starts the model afresh with contexts of up to `max_order` symbols, 2
+    /// to [`PPMD7_MAX_ORDER`] as the formats allow (a longer one breaks the
+    /// model once its contexts grow past the bound). The escape frequency a
+    /// binary context starts from stays as it was.
     pub(crate) fn init(&mut self, max_order: u32) {
         self.max_order = max_order;
         self.broken.set(false);
@@ -492,8 +498,9 @@ impl Ppmd7 {
         };
     }
 
-    /// `Ppmd7_DecodeSymbol` with RAR's range decoder: the next byte, -1 at
-    /// the end of the model's data, -2 for data no encoder writes.
+    /// The next byte, decoded with RAR's range decoder; -1 at the end of the
+    /// model's data, -2 for data no encoder writes -- a code past its
+    /// context's total, or a model or range decoder broken.
     pub(crate) fn decode_symbol(&mut self, rc: &mut RangeDecoder, input: &mut dyn ByteIn) -> i32 {
         let symbol = self.decode_with(rc, input);
         if self.broken.get() || rc.is_broken() {
@@ -546,7 +553,7 @@ impl Ppmd7 {
     }
 
     /// Sets the 16-bit field `field` bytes into `at` to the low 16 bits of
-    /// `value`, as a C `UInt16` keeps them.
+    /// `value`, all the field holds.
     fn set_half(&mut self, at: u32, field: usize, value: u32) {
         self.put(at, field, low_half(value).to_le_bytes());
     }
@@ -561,34 +568,34 @@ impl Ppmd7 {
         self.put(at, field, value.to_le_bytes());
     }
 
-    // ---- states (`CPpmd_State`) and contexts (`CPpmd7_Context`) ----
+    // ---- states and contexts ----
 
-    /// A state's `Symbol`.
+    /// A state's symbol.
     fn symbol(&self, state: u32) -> u8 {
         let [symbol] = self.bytes(state, 0);
         symbol
     }
 
-    /// A state's `Freq`.
+    /// A state's frequency.
     fn frequency(&self, state: u32) -> u32 {
         let [frequency] = self.bytes(state, 1);
         u32::from(frequency)
     }
 
-    /// Sets a state's `Freq` to the low byte of `frequency`, as a C `Byte`
-    /// keeps it.
+    /// Sets a state's frequency to the low byte of `frequency`: the field is
+    /// one byte.
     fn set_frequency(&mut self, state: u32, frequency: u32) {
         let [low, ..] = frequency.to_le_bytes();
         self.put(state, 1, [low]);
     }
 
-    /// A state's `SuccessorLow` and `SuccessorHigh`: the context after its
-    /// symbol, or the text after it while there is none.
+    /// A state's successor: the context after its symbol, or the text after
+    /// it while there is none.
     fn successor(&self, state: u32) -> u32 {
         self.word(state, 2)
     }
 
-    /// Sets a state's successor (`SetSuccessor`).
+    /// Sets a state's successor.
     fn set_successor(&mut self, state: u32, successor: u32) {
         self.set_word(state, 2, successor);
     }
@@ -603,14 +610,14 @@ impl Ppmd7 {
         self.put(at, 0, state);
     }
 
-    /// `SwapStates`: the states at `first` and `second` change places.
+    /// The states at `first` and `second` change places.
     fn swap_states(&mut self, first: u32, second: u32) {
         let (one, other) = (self.state(first), self.state(second));
         self.set_state(first, other);
         self.set_state(second, one);
     }
 
-    /// A context's `NumStats`: its count of states.
+    /// A context's count of states.
     fn num_stats(&self, context: u32) -> u32 {
         self.half(context, 0)
     }
@@ -620,42 +627,42 @@ impl Ppmd7 {
         self.set_half(context, 0, count);
     }
 
-    /// A context's `SummFreq`: its states' frequencies and its escape's.
+    /// A context's summed frequency: its states' frequencies and its
+    /// escape's.
     fn summ_freq(&self, context: u32) -> u32 {
         self.half(context, 2)
     }
 
-    /// Sets a context's `SummFreq`.
+    /// Sets a context's summed frequency.
     fn set_summ_freq(&mut self, context: u32, summ: u32) {
         self.set_half(context, 2, summ);
     }
 
-    /// A context's `Stats`: where its states lie.
+    /// Where a context's states lie.
     fn stats(&self, context: u32) -> u32 {
         self.word(context, 4)
     }
 
-    /// Sets a context's `Stats`.
+    /// Sets where a context's states lie.
     fn set_stats(&mut self, context: u32, stats: u32) {
         self.set_word(context, 4, stats);
     }
 
-    /// A context's `Suffix`: the context one symbol shorter, 0 for the
-    /// root's.
+    /// A context's suffix: the context one symbol shorter, 0 for the root's.
     fn suffix(&self, context: u32) -> u32 {
         self.word(context, 8)
     }
 
-    /// Sets a context's `Suffix`.
+    /// Sets a context's suffix.
     fn set_suffix(&mut self, context: u32, suffix: u32) {
         self.set_word(context, 8, suffix);
     }
 
-    /// The state of `symbol` among a context's states, as C's
-    /// `for (s = STATS(c); s->Symbol != symbol; s++);` finds it. A sound
-    /// model has it there: a symbol of a context is a symbol of its
-    /// suffix, and only the longest contexts, which are no one's suffix,
-    /// drop states.
+    /// The first of a context's states that holds `symbol`. A sound model
+    /// has it there: a symbol of a context is a symbol of its suffix, and
+    /// only the longest contexts, which are no one's suffix, drop states.
+    /// Where none holds it, the model is broken and the first state stands
+    /// in for it.
     fn find_state(&self, context: u32, symbol: u8) -> u32 {
         let first = self.stats(context);
         // A sound context has at most 256 states.
@@ -667,15 +674,16 @@ impl Ppmd7 {
 
     // ---- the allocator ----
 
-    /// `I2U`: the units of a block of size index `index`.
+    /// The units of a block of size index `index`; 1, and the model broken,
+    /// for an index past the sizes.
     fn units_of(&self, index: usize) -> u32 {
         self.units_of_index
             .get(index)
             .map_or_else(|| self.failed(1), |&units| u32::from(units))
     }
 
-    /// `U2I`: the size index of the smallest block of `units` units or
-    /// more.
+    /// The size index of the smallest block of `units` units or more; 0,
+    /// and the model broken, for 0 units or more than 128.
     fn index_of(&self, units: u32) -> usize {
         (units as usize)
             .checked_sub(1)
@@ -683,8 +691,8 @@ impl Ppmd7 {
             .map_or_else(|| self.failed(0), |&index| usize::from(index))
     }
 
-    /// `FreeList[index]`: the first free block of size index `index`, 0
-    /// for none.
+    /// The first free block of size index `index`, 0 for none; 0, and the
+    /// model broken, for an index past the lists.
     fn free_list(&self, index: usize) -> u32 {
         self.free_lists
             .get(index)
@@ -692,8 +700,7 @@ impl Ppmd7 {
             .unwrap_or_else(|| self.failed(0))
     }
 
-    /// `InsertNode`: puts the block at `node` first on the free list of
-    /// size index `index`.
+    /// Puts the block at `node` first on the free list of size index `index`.
     fn insert_node(&mut self, node: u32, index: usize) {
         let first = self.free_list(index);
         self.set_word(node, LINK, first);
@@ -702,8 +709,7 @@ impl Ppmd7 {
         }
     }
 
-    /// `RemoveNode`: takes the first block off the free list of size index
-    /// `index`.
+    /// Takes the first block off the free list of size index `index`.
     fn remove_node(&mut self, index: usize) -> u32 {
         let node = self.free_list(index);
         let next = self.word(node, LINK);
@@ -713,9 +719,8 @@ impl Ppmd7 {
         node
     }
 
-    /// `SplitBlock`: the units of the block at `block`, of size index `old`,
-    /// beyond the first block of size index `new` go back to the free
-    /// lists.
+    /// The units of the block at `block`, of size index `old`, beyond the
+    /// first block of size index `new` go back to the free lists.
     fn split_block(&mut self, block: u32, old: usize, new: usize) {
         let units = self.units_of(old).wrapping_sub(self.units_of(new));
         let rest = block.saturating_add(self.units_of(new) * UNIT_SIZE);
@@ -725,8 +730,8 @@ impl Ppmd7 {
     /// `units` free units at `block` onto the free lists: as one block where
     /// a size index has that many units, and otherwise as the largest block
     /// below them and the rest, which the gaps between the sizes keep at
-    /// four units or fewer (the end of `SplitBlock` and of
-    /// `GlueFreeBlocks`).
+    /// four units or fewer (the end of [`Self::split_block`] and of
+    /// [`Self::refill_free_lists`]).
     fn free_units(&mut self, block: u32, units: u32) {
         let mut index = self.index_of(units);
         if self.units_of(index) != units {
@@ -745,8 +750,8 @@ impl Ppmd7 {
         self.memory.len() / UNIT_SIZE as usize
     }
 
-    /// `GlueFreeBlocks`: neighbouring free blocks become one, and the free
-    /// lists are filled again from them.
+    /// Neighbouring free blocks become one, and the free lists are filled
+    /// again from them.
     fn glue_free_blocks(&mut self) {
         // The sentinel node in the unit after the memory, which stays
         // stamped as in use.
@@ -763,9 +768,9 @@ impl Ppmd7 {
         self.refill_free_lists(head);
     }
 
-    /// The first part of `GlueFreeBlocks`: every free block onto one list,
-    /// linked both ways from `head`, stamped free with its units; the last
-    /// one linked.
+    /// The first part of [`Self::glue_free_blocks`]: every free block onto
+    /// one list, linked both ways from `head`, stamped free with its units;
+    /// the last one linked.
     fn link_free_blocks(&mut self, head: u32) -> u32 {
         let mut last = head;
         let mut budget = self.node_budget();
@@ -836,10 +841,9 @@ impl Ppmd7 {
         }
     }
 
-    /// `AllocUnitsRare`: a block of size index `index` where its free list
-    /// is empty -- from the free lists once glued, by splitting the
-    /// smallest larger free block, or from below the units' start; 0 where
-    /// the memory has none.
+    /// A block of size index `index` where its free list is empty -- from
+    /// the free lists once glued, by splitting the smallest larger free
+    /// block, or from below the units' start; 0 where the memory has none.
     fn alloc_units_rare(&mut self, index: usize) -> u32 {
         if self.glue_count == 0 {
             self.glue_free_blocks();
@@ -864,9 +868,8 @@ impl Ppmd7 {
         }
     }
 
-    /// `AllocUnits`: a block of size index `index`, first from its free
-    /// list, then from the units not handed out yet; 0 where the memory has
-    /// none.
+    /// A block of size index `index`, first from its free list, then from
+    /// the units not handed out yet; 0 where the memory has none.
     fn alloc_units(&mut self, index: usize) -> u32 {
         if self.free_list(index) != 0 {
             return self.remove_node(index);
@@ -880,9 +883,9 @@ impl Ppmd7 {
         self.alloc_units_rare(index)
     }
 
-    /// `AllocContext`, which libarchive writes out where it is used: a unit
-    /// for a context, from the top of the units not handed out yet first;
-    /// 0 where the memory has none.
+    /// A unit for a context: from the top of the units not handed out yet
+    /// first, then from the free list of one unit, then as
+    /// [`Self::alloc_units_rare`] finds one; 0 where the memory has none.
     fn alloc_context(&mut self) -> u32 {
         if self.high_unit != self.low_unit {
             self.high_unit -= UNIT_SIZE;
@@ -894,9 +897,9 @@ impl Ppmd7 {
         }
     }
 
-    /// `ShrinkUnits`: the block at `block` of `old_units` units holding no
-    /// more than `new_units` now: kept, moved to a free block of the
-    /// smaller size, or split.
+    /// The block at `block` of `old_units` units holding no more than
+    /// `new_units` now: kept, moved to a free block of the smaller size, or
+    /// split.
     fn shrink_units(&mut self, block: u32, old_units: u32, new_units: u32) -> u32 {
         let old = self.index_of(old_units);
         let new = self.index_of(new_units);
@@ -913,8 +916,8 @@ impl Ppmd7 {
         block
     }
 
-    /// `MyMem12Cpy`: copies `units` units from `from` to `to`, which are two
-    /// blocks apart.
+    /// Copies `units` units from the block at `from` to the block at `to`;
+    /// nothing, and the model broken, where either lies past the memory.
     fn copy_units(&mut self, to: u32, from: u32, units: u32) {
         let length = units as usize * UNIT_SIZE as usize;
         let source = from as usize..(from as usize).saturating_add(length);
@@ -927,9 +930,9 @@ impl Ppmd7 {
 
     // ---- the model ----
 
-    /// `RestartModel`: the memory emptied, the root context holding all 256
-    /// symbols at frequency 1, the binary probabilities and the escape
-    /// estimates at their starts.
+    /// The memory emptied, the root context holding all 256 symbols at
+    /// frequency 1, the binary probabilities and the escape estimates at
+    /// their starts.
     fn restart_model(&mut self) {
         self.free_lists = [0; INDEXES];
         self.text = self.align_offset;
@@ -974,17 +977,17 @@ impl Ppmd7 {
         }
     }
 
-    /// `CreateSuccessors`: the contexts one symbol longer than the found
-    /// state's contexts, up from the shortest whose state has a context
-    /// after it; their one state is the symbol the text had next. `skip`
-    /// leaves the found state's own context out. 0 where the memory has no
-    /// room for them.
+    /// The contexts one symbol longer than the found state's contexts, up
+    /// from the shortest whose state has a context after it; their one
+    /// state is the symbol the text had next. `skip` leaves the found
+    /// state's own context out. 0 where the memory has no room for them.
     fn create_successors(&mut self, skip: bool) -> u32 {
         let found = self.found_state;
         let up_branch = self.successor(found);
         let symbol = self.symbol(found);
-        // `ps`: one slot more than a sound model fills, so that a longer
-        // chain of suffixes is noticed before it overflows.
+        // The states whose contexts are made: one slot more than a sound
+        // model fills, so that a longer chain of suffixes is noticed before
+        // it overflows.
         let mut pending = [0u32; PPMD7_MAX_ORDER + 1];
         let mut count = 0;
         if !skip {
@@ -1035,9 +1038,8 @@ impl Ppmd7 {
     }
 
     /// The frequency a new binary context's state starts from, after the
-    /// state of `symbol` in `context` (`upState.Freq` in
-    /// `CreateSuccessors`): its share of the context, compared with the
-    /// rest's. C's unsigned arithmetic, wrapping.
+    /// state of `symbol` in `context`: its share of the context, compared
+    /// with the rest's, in unsigned 32-bit arithmetic, wrapping.
     fn inherited_frequency(&self, context: u32, symbol: u8) -> u32 {
         let state = self.find_state(context, symbol);
         let frequency = self.frequency(state).wrapping_sub(1);
@@ -1048,7 +1050,8 @@ impl Ppmd7 {
         let gain = if frequency.wrapping_mul(2) <= rest {
             u32::from(frequency.wrapping_mul(5) > rest)
         } else {
-            // A rest of 0 here, which C would divide by, no sound model has.
+            // A rest of 0 here, no sound model has: it breaks the model
+            // rather than divide by zero.
             frequency
                 .wrapping_mul(2)
                 .wrapping_add(rest.wrapping_mul(3))
@@ -1059,9 +1062,9 @@ impl Ppmd7 {
         gain.wrapping_add(1)
     }
 
-    /// `UpdateModel`: the found symbol recorded in the text and in every
-    /// context from the longest down to the one it was found in, and the
-    /// contexts after it made; the model restarts where the memory is full.
+    /// The found symbol recorded in the text and in every context from the
+    /// longest down to the one it was found in, and the contexts after it
+    /// made; the model restarts where the memory is full.
     fn update_model(&mut self) {
         let found = self.found_state;
         let symbol = self.symbol(found);
@@ -1113,10 +1116,10 @@ impl Ppmd7 {
         }
     }
 
-    /// The first step of `UpdateModel`: the found symbol's state in the
-    /// suffix of the context it was found in gains frequency -- up to 32 in
-    /// a binary context, two below `MAX_FREQ - 9` otherwise, ahead of the
-    /// state before it where it reaches it.
+    /// The first step of [`Self::update_model`]: the found symbol's state in
+    /// the suffix of the context it was found in gains frequency -- up to 32
+    /// in a binary context, two below `MAX_FREQUENCY - 9` otherwise, ahead
+    /// of the state before it where it reaches it.
     fn reinforce_suffix(&mut self, symbol: u8) {
         let context = self.suffix(self.min_context);
         if self.num_stats(context) == 1 {
@@ -1139,16 +1142,16 @@ impl Ppmd7 {
         }
     }
 
-    /// The loop of `UpdateModel`: every context from the longest down to
-    /// the one the symbol was found in gains a state for it, its successor
-    /// `successor`. `false` where the memory has no room.
+    /// The loop of [`Self::update_model`]: every context from the longest
+    /// down to the one the symbol was found in gains a state for it, its
+    /// successor `successor`. `false` where the memory has no room.
     fn add_symbol_to_contexts(&mut self, successor: u32) -> bool {
         let found_context = self.min_context;
         let symbol = self.symbol(self.found_state);
         let found_frequency = self.frequency(self.found_state);
         let found_count = self.num_stats(found_context);
-        // `s0`: the frequencies of the found context's other states and its
-        // escape; C's unsigned arithmetic, wrapping.
+        // The frequencies of the found context's other states and its
+        // escape, in unsigned 32-bit arithmetic, wrapping.
         let others = self
             .summ_freq(found_context)
             .wrapping_sub(found_count)
@@ -1178,9 +1181,9 @@ impl Ppmd7 {
     }
 
     /// A binary context's one state moved to a block of its own, ahead of
-    /// the state to come: its frequency doubled up to `MAX_FREQ - 4`, the
-    /// context's summed frequency started from it and `InitEsc`. `false`
-    /// where the memory has no room.
+    /// the state to come: its frequency doubled, or `MAX_FREQUENCY - 4` from
+    /// 30 on, the context's summed frequency started from it and
+    /// `init_esc`. `false` where the memory has no room.
     fn spread_binary(&mut self, context: u32, found_count: u32) -> bool {
         let block = self.alloc_units(0);
         if block == 0 {
@@ -1252,11 +1255,11 @@ impl Ppmd7 {
         }
     }
 
-    /// `Rescale`: the frequencies of the current context halved once its
-    /// found state passes `MAX_FREQ`, the found state first and the others
-    /// kept in falling order. At the longest contexts, where the halves
-    /// round down, the states left at 0 are dropped, and a context left
-    /// with one becomes binary.
+    /// The frequencies of the current context halved once its found state
+    /// passes `MAX_FREQUENCY`, the found state first and the others kept in
+    /// falling order. At the longest contexts, where the halves round down,
+    /// the states left at 0 are dropped, and a context left with one
+    /// becomes binary.
     fn rescale(&mut self) {
         let context = self.min_context;
         let first = self.stats(context);
@@ -1281,7 +1284,8 @@ impl Ppmd7 {
 
         let adder = u32::from(self.order_fall != 0);
         let mut escape = self.summ_freq(context).wrapping_sub(self.frequency(first));
-        // C adds 4 to the `Byte` and halves what it keeps.
+        // The found state's frequency, one byte, gains 4 modulo 256 and is
+        // halved.
         let halved = u32::midpoint((self.frequency(first) + 4) & 0xFF, adder);
         self.set_frequency(first, halved);
         let mut sum = halved;
@@ -1324,7 +1328,7 @@ impl Ppmd7 {
         self.found_state = self.stats(context);
     }
 
-    /// The end of `Rescale` where one state is left of `count`: its
+    /// The end of [`Self::rescale`] where one state is left of `count`: its
     /// frequency halved as often as the escape's halves stay above 1, its
     /// block freed, and the state the binary context's own.
     fn keep_one_state(&mut self, first: u32, count: u32, mut escape: u32) {
@@ -1342,10 +1346,10 @@ impl Ppmd7 {
         self.set_state(self.found_state, state);
     }
 
-    /// `Ppmd7_MakeEscFreq`: the escape frequency of the current context
-    /// after `masked` of its states were masked, from the estimate of its
-    /// row and column -- `None` for the dummy estimate of a context of all
-    /// 256 symbols, whose escape is 1.
+    /// The escape frequency of the current context after `masked` of its
+    /// states were masked, from the estimate of its row and column -- `None`
+    /// for the dummy estimate of a context of all 256 symbols, whose escape
+    /// is 1. Ppmd7's `Ppmd7_MakeEscFreq`.
     fn escape_frequency(&mut self, masked: u32) -> (Option<(usize, usize)>, u32) {
         let context = self.min_context;
         let count = self.num_stats(context);
@@ -1381,9 +1385,9 @@ impl Ppmd7 {
         }
     }
 
-    /// `NextContext`: the found state's successor becomes the current
-    /// context where the model stands at its longest contexts and the
-    /// successor is a context already, and the model is updated otherwise.
+    /// The found state's successor becomes the current context where the
+    /// model stands at its longest contexts and the successor is a context
+    /// already, and the model is updated otherwise.
     fn next_context(&mut self) {
         let context = self.successor(self.found_state);
         if self.order_fall == 0 && context > self.text {
@@ -1394,9 +1398,9 @@ impl Ppmd7 {
         }
     }
 
-    /// `Ppmd7_Update1`: a symbol found after the first state of its context
-    /// gains frequency, and moves ahead of the state before it where it
-    /// passes it.
+    /// A symbol found after the first state of its context gains frequency,
+    /// and moves ahead of the state before it where it passes it. Ppmd7's
+    /// `Ppmd7_Update1`.
     fn update1(&mut self) {
         let state = self.found_state;
         let context = self.min_context;
@@ -1413,7 +1417,9 @@ impl Ppmd7 {
         self.next_context();
     }
 
-    /// `Ppmd7_Update1_0`: a symbol found as the first state of its context.
+    /// A symbol found as the first state of its context gains frequency; it
+    /// counts as the likeliest, and lengthens the run, where it held more than
+    /// half of the context's summed frequency. Ppmd7's `Ppmd7_Update1_0`.
     fn update1_0(&mut self) {
         let state = self.found_state;
         let context = self.min_context;
@@ -1427,9 +1433,10 @@ impl Ppmd7 {
         self.next_context();
     }
 
-    /// `Ppmd7_UpdateBin`: a binary context's symbol came. The run grows by
-    /// one, wrapping as C's signed sum does on the machines libarchive runs
-    /// on: some 2^31 symbols of one long run reach it.
+    /// A binary context's symbol came: its frequency grows by one below 128,
+    /// and the run by one, a 32-bit sum that wraps from 2^31 - 1 to -2^31,
+    /// which some 2^31 symbols of one long run reach. Ppmd7's
+    /// `Ppmd7_UpdateBin`.
     fn update_bin(&mut self) {
         let state = self.found_state;
         let frequency = self.frequency(state);
@@ -1439,7 +1446,8 @@ impl Ppmd7 {
         self.next_context();
     }
 
-    /// `Ppmd7_Update2`: a symbol found after an escape.
+    /// A symbol found after an escape gains frequency, and the run starts
+    /// again. Ppmd7's `Ppmd7_Update2`.
     fn update2(&mut self) {
         let state = self.found_state;
         let context = self.min_context;
@@ -1454,10 +1462,10 @@ impl Ppmd7 {
 
     // ---- decoding ----
 
-    /// `Ppmd7_DecodeSymbol` with any range decoder: the next byte, -1 at
-    /// the end, -2 for a code past the symbols' total.
+    /// The next byte, the model's part of [`Self::decode_symbol`]: -1 at the
+    /// end, -2 for a code past the symbols' total.
     fn decode_with(&mut self, rc: &mut RangeDecoder, input: &mut dyn ByteIn) -> i32 {
-        // `charMask`: the symbols an escape has ruled out.
+        // The symbols an escape has ruled out.
         let mut masked = [false; 256];
         let first_step = if self.num_stats(self.min_context) == 1 {
             self.decode_binary(rc, input, &mut masked)
@@ -1515,15 +1523,16 @@ impl Ppmd7 {
         None
     }
 
-    /// `Ppmd7_GetBinSumm`: the row and column of the current binary
-    /// context's probability -- by its state's frequency, and by the last
-    /// symbol's success, its suffix's count of states, the high bits of the
-    /// symbol before and of its own, and the run -- setting `HiBitsFlag` on
-    /// the way.
+    /// The row and column of the current binary context's probability -- by
+    /// its state's frequency, and by the last symbol's success, its suffix's
+    /// count of states, the high bits of the symbol before and of its own,
+    /// and the run -- setting `hi_bits_flag` on the way. Ppmd7's
+    /// `Ppmd7_GetBinSumm`.
     fn binary_slot(&mut self) -> (usize, usize) {
         let context = self.min_context;
         let state = one_state(context);
-        // `Freq - 1`: a frequency of 0, which no sound model has, is no row.
+        // The frequency less one: a frequency of 0, which no sound model
+        // has, is no row.
         let row = (self.frequency(state) as usize).wrapping_sub(1);
         let suffix_count = self.num_stats(self.suffix(context));
         let suffix_column = (suffix_count as usize)
@@ -1532,7 +1541,8 @@ impl Ppmd7 {
             .map_or_else(|| self.failed(0), |&column| usize::from(column));
         self.hi_bits_flag =
             u32::from(self.high_bit_flags[usize::from(self.symbol(self.found_state))]);
-        // `(RunLength >> 26) & 0x20` is the sign bit of the run, moved.
+        // 0x20 where the run is negative: its sign bit, moved to the
+        // column's sixth bit.
         let column = self.prev_success as usize
             + suffix_column
             + self.hi_bits_flag as usize
@@ -1598,11 +1608,11 @@ impl Ppmd7 {
         input: &mut dyn ByteIn,
         masked: &mut [bool; 256],
     ) -> i32 {
-        // `ps`: the states of a context the escapes left.
+        // The states of a context the escapes left.
         let mut candidates = [0u32; 256];
         let mut steps = 0;
         loop {
-            // `numMasked`: the states of the context escaped from.
+            // The count of states of the context escaped from, all masked.
             let masked_count = self.num_stats(self.min_context);
             let context = loop {
                 self.order_fall = self.order_fall.wrapping_add(1);
@@ -1798,7 +1808,7 @@ mod tests {
         model.units_start = model.text + UNIT_SIZE;
     }
 
-    /// Whether the model stands as `RestartModel` leaves it.
+    /// Whether the model stands as [`Ppmd7::restart_model`] leaves it.
     fn restarted(model: &Ppmd7, root: u32) -> bool {
         model.text == model.align_offset
             && model.min_context == root
@@ -1857,9 +1867,9 @@ mod tests {
         }
     }
 
-    /// `Ppmd7_EncodeSymbol` with RAR's range encoder: `symbol`, or the end
-    /// for `None`, coded under the model, which learns it as the decoder's
-    /// does.
+    /// `symbol`, or the end for `None`, coded under the model with RAR's
+    /// range encoder, the model learning it as the decoder's does. Ppmd7's
+    /// `Ppmd7_EncodeSymbol`.
     fn encode_symbol(model: &mut Ppmd7, encoder: &mut Encoder, symbol: Option<u8>) {
         let mut masked = [false; 256];
         let context = model.min_context;
@@ -2017,7 +2027,7 @@ mod tests {
     }
 
     #[test]
-    fn the_tables_are_built_as_ppmd7_construct_builds_them() {
+    fn the_tables_hold_variant_h_s_block_sizes_rows_and_starting_estimates() {
         let (model, _) = started(1 << 20, 6);
         assert_eq!(
             &model.units_of_index[..12],
@@ -2047,7 +2057,7 @@ mod tests {
     }
 
     #[test]
-    fn a_memory_outside_7_zips_bounds_is_refused() {
+    fn a_memory_below_2_kib_or_past_32_bit_offsets_is_refused() {
         assert!(Ppmd7::new(MIN_MEMORY - 1).is_none());
         assert!(Ppmd7::new(MAX_MEMORY + 1).is_none());
         assert!(Ppmd7::new(u32::MAX).is_none());
@@ -2066,7 +2076,7 @@ mod tests {
         assert_eq!(
             model.init_esc(),
             77,
-            "libarchive's Ppmd7_Init leaves InitEsc"
+            "init leaves the escape frequency as it was"
         );
     }
 
@@ -2089,7 +2099,7 @@ mod tests {
         let mut input = Bytes::new(&[0x40, 0xBF, 0x40, 0xBF]);
         assert!(decoder.init(&mut input));
         assert_eq!(model.decode_symbol(&mut decoder, &mut input), 0x41);
-        // Update1: four more, ahead of the state before it.
+        // `update1`: four more, ahead of the state before it.
         let first = model.stats(root);
         assert_eq!(model.symbol(first + 0x40 * STATE_SIZE), 0x41);
         assert_eq!(model.frequency(first + 0x40 * STATE_SIZE), 5);
@@ -2139,10 +2149,10 @@ mod tests {
             model.decode_symbol(&mut decoder, &mut Bytes::new(&[])),
             i32::from(b'a')
         );
-        assert_eq!(model.binary[0][54], 3303 + 128 - 26, "PPMD_UPDATE_PROB_0");
-        assert_eq!(model.frequency(one_state(context)), 2, "UpdateBin adds one");
+        assert_eq!(model.binary[0][54], 3303 + 128 - 26, "raised: 128 - mean");
+        assert_eq!(model.frequency(one_state(context)), 2, "the state gains 1");
         assert_eq!((model.prev_success, model.run_length), (1, -6));
-        // UpdateModel's first step: 'a' in the root gains two and moves
+        // `update_model`'s first step: 'a' in the root gains two and moves
         // ahead of the state before it.
         assert_eq!(model.symbol(model.stats(root) + 0x60 * STATE_SIZE), b'a');
         assert_eq!(model.summ_freq(root), 259);
@@ -2156,8 +2166,8 @@ mod tests {
         binary_of(&mut model, root, b'a', 0);
         let mut decoder = decoder_at(u32::MAX);
         assert_eq!(model.decode_symbol(&mut decoder, &mut Bytes::new(&[])), -2);
-        assert_eq!(model.binary[0][54], 3303 - 26, "PPMD_UPDATE_PROB_1");
-        assert_eq!(model.init_esc(), 7, "kExpEscape of 3277 >> 10");
+        assert_eq!(model.binary[0][54], 3303 - 26, "lowered by mean");
+        assert_eq!(model.init_esc(), 7, "escape for 3277 >> 10");
         assert_eq!((model.min_context, model.order_fall), (root, 7));
         assert!(!model.broken.get() && !decoder.broken);
     }
@@ -2170,7 +2180,7 @@ mod tests {
         binary_of(&mut model, root, b'a', 0);
         let mut decoder = decoder_at(3303 * 262_143);
         assert_eq!(model.decode_symbol(&mut decoder, &mut Bytes::new(&[])), 0);
-        assert_eq!(model.frequency(model.stats(root)), 5, "Update2 adds four");
+        assert_eq!(model.frequency(model.stats(root)), 5, "update2 adds four");
         assert_eq!(model.run_length, model.initial_run_length);
     }
 
@@ -2197,7 +2207,7 @@ mod tests {
         let mut input = Bytes::new(&[1, 2, 3]);
         decoder.decode(0, 0, &mut input);
         assert!(decoder.broken);
-        assert_eq!(input.read, 0, "libarchive's loop would read for ever");
+        assert_eq!(input.read, 0, "no shift lifts a range of 0");
     }
 
     #[test]
@@ -2236,7 +2246,7 @@ mod tests {
     }
 
     #[test]
-    fn a_run_that_passes_2_to_the_31_wraps_as_cs_does() {
+    fn a_run_that_passes_2_to_the_31_wraps_to_its_most_negative() {
         let (mut model, root) = started(1 << 16, 6);
         binary_of(&mut model, root, b'a', 0);
         model.run_length = i32::MAX;
@@ -2349,7 +2359,7 @@ mod tests {
         );
         model.units_start = model.text + UNIT_SIZE;
         assert_eq!(model.alloc_units_rare(0), 0, "a unit would meet the text");
-        // AllocUnits falls back on it once the units not handed out run
+        // `alloc_units` falls back on it once the units not handed out run
         // short.
         model.low_unit = model.high_unit;
         model.glue_count = 1;
@@ -2451,8 +2461,8 @@ mod tests {
     }
 
     #[test]
-    fn each_update_rescales_a_frequency_past_max_freq() {
-        // Update1: the second state passes the first and 124.
+    fn each_update_rescales_a_frequency_past_max_frequency() {
+        // `update1`: the second state passes the first and 124.
         let (mut model, root) = started(1 << 16, 6);
         let (context, first) = context_of(&mut model, root, &[(b'x', 122), (b'y', 121)], 250);
         model.found_state = first + STATE_SIZE;
@@ -2465,7 +2475,7 @@ mod tests {
             ),
             (61, 130)
         );
-        // Update1_0 and Update2: the found state passes 124.
+        // `update1_0` and `update2`: the found state passes 124.
         let (mut model, root) = started(1 << 16, 6);
         let (_, first) = context_of(&mut model, root, &[(b'x', 122), (b'y', 1)], 130);
         model.found_state = first;
@@ -2548,7 +2558,7 @@ mod tests {
     #[test]
     fn a_model_started_again_decodes_as_a_new_one() {
         // The caller may keep a model of the size it needs and start it
-        // again, as libarchive's Ppmd7_Alloc keeps its memory.
+        // again rather than allocate another.
         let first = text(3000);
         let second: Vec<u8> = text(3500).into_iter().rev().collect();
         let stream = encoded(&second, MIN_MEMORY * 4, 8);
@@ -2566,7 +2576,7 @@ mod tests {
     fn a_symbol_missing_from_its_suffix_breaks_the_model() {
         // A sound model holds every symbol of a context in its suffix too:
         // here the binary context's 'a' is not in the context below it,
-        // which UpdateModel's first step looks it up in.
+        // which `update_model`'s first step looks it up in.
         let (mut model, root) = started(1 << 16, 6);
         let (suffix, first) = context_of(&mut model, root, &[(b'x', 1), (b'y', 1)], 4);
         assert_eq!(model.find_state(suffix, b'y'), first + STATE_SIZE);
@@ -2631,8 +2641,8 @@ mod tests {
         // 'x' less one is 2, the rest 6 - 2 - 2 = 2: (4 + 6 - 1) / 4 + 1.
         assert_eq!(model.inherited_frequency(context, b'x'), 3);
         assert!(!model.broken.get());
-        // A summed frequency of 4 leaves a rest of 0, which C would divide
-        // by: the gain is 0.
+        // A summed frequency of 4 leaves a rest of 0 to divide by: the gain
+        // is 0.
         model.set_summ_freq(context, 4);
         assert_eq!(model.inherited_frequency(context, b'x'), 1);
         assert!(model.broken.get());
@@ -2651,7 +2661,7 @@ mod tests {
         assert_eq!(model.decode_symbol(&mut decoder, &mut Bytes::new(&[])), -2);
         assert!(model.broken.get());
         assert!(model.binary == before, "no probability is set");
-        assert_eq!(model.init_esc(), 25, "kExpEscape of a probability of 0");
+        assert_eq!(model.init_esc(), 25, "the escape for a probability of 0");
     }
 
     proptest! {

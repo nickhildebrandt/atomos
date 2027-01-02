@@ -33,8 +33,7 @@
 //! against `Limits::memory` and the window kept across PPMd blocks.
 //!
 //! The RAR 2.9 to 4.x decoder: LZSS with Huffman tables, PPMd blocks and
-//! the standard filters (libarchive's `read_data_compressed`, `parse_codes`,
-//! `expand` and the window's functions).
+//! the standard filters.
 //!
 //! What it holds is counted against `Limits::memory` before it is
 //! allocated: the window, at most 4 MiB; the PPMd model, at most 256 MiB;
@@ -62,7 +61,8 @@ pub(crate) const STORED: u8 = 0x30;
 /// Its method byte of the best compression, the last of its methods.
 pub(crate) const BEST: u8 = 0x35;
 
-/// The largest window libarchive gives an entry: 4 MiB.
+/// The largest window: 4 MiB, the largest dictionary a RAR 4 file header
+/// names and the farthest the offset code reaches.
 const WINDOW_MOST: u32 = 0x40_0000;
 /// The longest match, which the window keeps room for: 260 bytes.
 const LONGEST_MATCH: u32 = 260;
@@ -120,8 +120,9 @@ const SHORT_BITS: [u8; 8] = [2, 2, 3, 4, 5, 6, 6, 6];
 /// The refusal of packed data that ends before the entry does.
 const SHORT: Error = Error::Short("RAR 4 compressed data");
 
-/// The window libarchive gives an entry of `size` bytes, whatever its
-/// header's dictionary: twice the highest power of two in the size, at
+/// The window an entry of `size` bytes is decoded in, whatever its
+/// header's dictionary: twice the highest power of two in the size -- more
+/// than the entry, whose matches reach no byte before its first -- and at
 /// most 4 MiB.
 fn window_size(size: u64) -> u32 {
     if size >= u64::from(WINDOW_MOST) {
@@ -161,15 +162,14 @@ impl Lzss {
         (position & (self.window.len() as u64 - 1)) as usize
     }
 
-    /// Writes a byte (libarchive's `lzss_emit_literal`).
+    /// Writes a byte.
     fn emit_literal(&mut self, literal: u8) {
         let index = self.index(self.position);
         self.window[index] = literal;
         self.position += 1;
     }
 
-    /// Copies `length` bytes from `offset` back (libarchive's
-    /// `lzss_emit_match`), the ring wrapped.
+    /// Copies `length` bytes from `offset` back, the ring wrapped.
     fn emit_match(&mut self, offset: u32, length: u32) {
         let mask = self.window.len() - 1;
         let mut target = self.index(self.position);
@@ -195,11 +195,10 @@ impl Lzss {
         self.position += u64::from(length);
     }
 
-    /// Copies the bytes from `position` on into `into` (libarchive's
-    /// `copy_from_lzss_window`): as many as it holds, the ring wrapped
-    /// once. A filter's block is never longer than the window: its length
-    /// is held to the window's size when it is read, and the window keeps
-    /// its size from its first allocation.
+    /// Copies the bytes from `position` on into `into`: as many as it
+    /// holds, the ring wrapped once. A filter's block is never longer than
+    /// the window: its length is held to the window's size when it is read,
+    /// and the window keeps its size from its first allocation.
     fn copy_out(&self, into: &mut [u8], position: u64) {
         let (before, after) = self.window.split_at(self.index(position));
         let (first, rest) = into.split_at_mut(after.len().min(into.len()));
@@ -218,8 +217,8 @@ impl Lzss {
     }
 }
 
-/// The bytes of a PPMd block, read from the bit stream a byte at a time
-/// (libarchive's `ppmd_read`), and whether it ran out.
+/// The bytes of a PPMd block, read from the bit stream a byte at a time,
+/// and whether it ran out.
 struct PpmdInput<'r, 'a> {
     /// The bit stream.
     reader: &'r mut BitReader<'a>,
@@ -268,8 +267,8 @@ pub(crate) fn decode(
     }
 }
 
-/// One RAR 4 entry's decoding (libarchive's `struct rar`, its decoding's
-/// part).
+/// One RAR 4 entry's decoding: its window, model and filters, and where
+/// the packed data stands.
 struct Decoder<'a> {
     /// The packed data.
     reader: BitReader<'a>,
@@ -395,14 +394,10 @@ impl<'a> Decoder<'a> {
         code.read_symbol(reader)?.ok_or(SHORT)
     }
 
-    /// Decodes the entry into `sink` (libarchive's `read_data_compressed`,
-    /// a loop where it returns a buffer at a time). Each turn writes
-    /// output, runs a filter that waits, or reads a table or a step of
-    /// data -- input -- or ends.
-    ///
-    /// libarchive first writes what is left of the window's bytes, where
-    /// its buffer of 128 KiB took only part of them; here each step's bytes
-    /// are written whole, and nothing is left.
+    /// Decodes the entry into `sink`, in one loop. Each turn writes output,
+    /// runs a filter that waits, or reads a table or a step of data --
+    /// input -- or ends. Each step's bytes are written whole before the
+    /// next step, so that none waits in the window.
     fn run(&mut self, sink: &mut Sink<'_>) -> Result<(), Error> {
         loop {
             if self.write_filtered(sink)? {
@@ -444,8 +439,8 @@ impl<'a> Decoder<'a> {
     }
 
     /// Writes the window's `count` bytes from the output's position on, as
-    /// far as the entry's size goes, and moves the output on by all of them
-    /// (libarchive's `copy_from_lzss_window_to_unp`).
+    /// far as the entry's size goes, and moves the output on by all of
+    /// them.
     fn emit_window(&mut self, count: u64, sink: &mut Sink<'_>) -> Result<(), Error> {
         let length = usize::try_from(count)
             .ok()
@@ -461,12 +456,11 @@ impl<'a> Decoder<'a> {
         Ok(())
     }
 
-    /// Decodes a PPMd symbol, and what an escape brings (libarchive's
-    /// `read_data_compressed`, its PPMd part).
+    /// Decodes a PPMd symbol, and what an escape brings.
     ///
-    /// As libarchive's, a PPMd block applies no filter an LZSS block before
-    /// it left waiting: its bytes are written as they are decoded, and a
-    /// filter whose block they passed is refused when LZSS decoding resumes
+    /// A PPMd block applies no filter an LZSS block before it left waiting:
+    /// its bytes are written as they are decoded, and a filter whose block
+    /// they passed is refused when LZSS decoding resumes
     /// ([`Decoder::lz_step`]).
     fn ppmd_step(&mut self) -> Result<(), Error> {
         let symbol = self.ppmd_symbol()?;
@@ -537,8 +531,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Decodes LZSS symbols as far as the window, a filter that waits and
-    /// the entry's size allow (libarchive's `read_data_compressed`, its
-    /// LZSS part).
+    /// the entry's size allow.
     fn lz_step(&mut self) -> Result<(), Error> {
         let start = self.offset;
         // Below the entry's size, under 2^63; the dictionary under 2^29.
@@ -548,15 +541,13 @@ impl<'a> Decoder<'a> {
         if self.dictionary > LONGEST_MATCH {
             end -= u64::from(LONGEST_MATCH);
         }
-        // Never past the entry's size: libarchive decodes on to the
-        // stream's end, and stopping at the size gives the same bytes for
-        // every stream that ends where its size says.
+        // Never past the entry's size: nothing past it is decoded, and a
+        // stream that ends where its size says loses no byte by it.
         end = end.min(self.filters.start()).min(self.size);
         self.expand(&mut end)?;
         // A filter's block that starts before the output -- a PPMd block, or
         // a filter's output longer than its block, passed it -- cannot be
-        // filtered: libarchive goes on with a negative count, where this
-        // reader refuses it.
+        // filtered, and is refused.
         self.uncopied = end.checked_sub(start).ok_or(Error::Malformed {
             structure: "RAR 4 filter",
             fault: "starts before the data already written: a PPMd block or a filter's output passed it",
@@ -572,9 +563,8 @@ impl<'a> Decoder<'a> {
     }
 
     /// Decodes LZSS symbols into the window until its position reaches
-    /// `end`, which the end of the file's data or a filter may bring nearer
-    /// (libarchive's `expand`). Each turn reads a symbol, at least a bit,
-    /// or ends.
+    /// `end`, which the end of the file's data or a filter may bring
+    /// nearer. Each turn reads a symbol, at least a bit, or ends.
     fn expand(&mut self, end: &mut u64) -> Result<(), Error> {
         *end = (*end).min(self.filters.start());
         loop {
@@ -694,8 +684,8 @@ impl<'a> Decoder<'a> {
         self.old_offsets[0] = offset;
     }
 
-    /// Reads a filter's code and queues it (libarchive's `read_filter`);
-    /// its block's start may bring `end` nearer.
+    /// Reads a filter's code and queues it; its block's start may bring
+    /// `end` nearer.
     fn read_filter(&mut self, end: &mut u64) -> Result<(), Error> {
         let flags = self.take_byte(8)?;
         let length = match flags & 0x07 {
@@ -716,7 +706,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Decodes the block of the filter that is due, `length` bytes from
-    /// `start`, and runs the filter over it (libarchive's `run_filters`).
+    /// `start`, and runs the filter over it.
     fn run_filters(&mut self, start: u64, length: u32) -> Result<(), Error> {
         self.filters.begin();
         // A filter's start is a 32-bit number and 258 past a position below
@@ -732,7 +722,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Reads a table: a PPMd block's, or an LZSS block's four codes; and
-    /// sizes the window (libarchive's `parse_codes`).
+    /// sizes the window.
     fn parse_codes(&mut self) -> Result<(), Error> {
         for code in [
             &mut self.main,
@@ -805,8 +795,8 @@ impl<'a> Decoder<'a> {
 
     /// The model a PPMd block begins: the one before, restarted, where it
     /// has the size the block asks; else a model made, the one before freed
-    /// first and its `InitEsc` carried over, as libarchive's model structure
-    /// carries it.
+    /// first and its escape frequency carried over, so that a block that gives no
+    /// escape byte keeps the one the blocks before set.
     fn model(&mut self) -> Result<Ppmd7, Error> {
         let carried = match self.ppmd.take() {
             Some(model) if model.size() == self.dictionary => return Ok(model),
@@ -935,15 +925,11 @@ impl<'a> Decoder<'a> {
         Ok(())
     }
 
-    /// Sizes the window by the entry where it has no size yet (libarchive's
-    /// end of `parse_codes`), whatever the dictionary asks -- the same size
-    /// each time.
-    ///
-    /// libarchive allocates it again, zeroed, each time a PPMd block asks
-    /// for a model larger than the window, and so loses the window's
-    /// history and the bytes not yet handed on; RAR keeps its window
-    /// across blocks, as unRAR does, and so does this reader: the window
-    /// of the same size is kept.
+    /// Sizes the window by the entry where it has no size yet, whatever the
+    /// dictionary asks -- the same size each time, so that a PPMd block that
+    /// asks for a model larger than the window keeps the window, its
+    /// history and the bytes not yet handed on: RAR keeps its window across
+    /// blocks.
     fn allocate_window(&mut self) -> Result<(), Error> {
         let window = self.lzss.window.len() as u64;
         let size = window_size(self.size);
@@ -951,8 +937,8 @@ impl<'a> Decoder<'a> {
             self.admit("window", self.held() - window + u64::from(size))?;
             self.lzss.window = vec![0; size as usize];
         }
-        // libarchive's dictionary size: the model's where the window holds
-        // it, else the window's.
+        // The dictionary: the model's where the window holds it, else the
+        // window's.
         if self.dictionary == 0 || self.dictionary > size {
             self.dictionary = size;
         }
@@ -1516,8 +1502,8 @@ mod tests {
         packed.extend([0b1100_0000, 0x05, 0x40, 0xbf, 0x40, 0xbf]);
         let mut input = &packed[..];
         let mut decoder = Decoder::new(&mut input, 1, Limits::default().memory);
-        // The restarted model keeps its escape frequency, as libarchive's
-        // model structure does, where its table gives none.
+        // The restarted model keeps its escape frequency where its table
+        // gives none.
         for (escape, frequency) in [(0x41, 0x41), (2, 0x41), (5, 5)] {
             decoder
                 .parse_codes()
@@ -1618,8 +1604,8 @@ mod tests {
     #[test]
     fn a_ppmd_block_that_asks_for_more_than_the_window_keeps_its_history() {
         // Two PPMd tables of a model of a mebibyte, in an entry of 100
-        // bytes, whose window is 128: libarchive zeroes the window at the
-        // second, RAR keeps it.
+        // bytes, whose window is 128: the window and its byte are kept at
+        // the second, as RAR keeps its window across blocks.
         let mut packed = ppmd_table([0x40, 0xbf, 0x40, 0xbf]);
         packed.extend(ppmd_table([0x40, 0xbf, 0x40, 0xbf]));
         let mut input = &packed[..];

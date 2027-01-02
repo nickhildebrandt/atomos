@@ -2,9 +2,8 @@
 
 //! atomos's own.
 //!
-//! The server's half of NTS and NTP (RFC 8915, RFC 5905), written for
-//! atomos -- ntp-proto's server is not taken (decision 0153) -- and pure as
-//! the rest of the crate: it takes bytes and moments and gives bytes.
+//! The server's half of NTS and NTP (RFC 8915, RFC 5905), pure as the rest
+//! of the crate: it takes bytes and moments and gives bytes.
 //! `atomos-time serve` holds the sockets, the TLS and the clock.
 //!
 //! - [`cookie`]: the master keys, rotated and forgotten, and the cookies

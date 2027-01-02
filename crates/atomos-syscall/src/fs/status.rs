@@ -910,7 +910,7 @@ mod tests {
     }
 
     /// Technique: partition (a link followed, a link not followed), ported
-    /// from rustix 1.1.7's `tests/fs/stat.rs` `test_stat`. Oracle:
+    /// from rustix's `tests/fs/stat.rs` `test_stat`. Oracle:
     /// specification -- stat(2) follows a symbolic link and answers its
     /// target's status; with `AT_SYMLINK_NOFOLLOW` it answers the link's
     /// own, whose size is the length of the target's name.
@@ -931,7 +931,7 @@ mod tests {
     }
 
     /// Technique: partition (the mask's bit the kernel reserves), ported
-    /// from rustix 1.1.7's `tests/fs/statx.rs` `test_statx_reserved`.
+    /// from rustix's `tests/fs/statx.rs` `test_statx_reserved`.
     /// Oracle: specification -- statx(2): `EINVAL` for `STATX__RESERVED`
     /// in the mask, as include/uapi/linux/stat.h numbers it.
     #[test]

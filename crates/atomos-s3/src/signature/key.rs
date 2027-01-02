@@ -10,12 +10,9 @@
 //! `atomos-cryptography` (decision 0074), every comparison in constant
 //! time.
 //!
-//! s3s-sigv4's HMAC (`crypto.rs`), its signing parts (`methods.rs`'s
-//! `derive_signing_key` and `calculate_signature`) and its digest compared
-//! in constant time (`sha256_sum.rs`'s `Sha256Sum`, here [`Signature`]):
-//! their HMAC is `RustCrypto`'s and their comparison `subtle`'s; here both
-//! are OpenSSL's, and the chain's intermediate keys never leave a wiped
-//! buffer.
+//! The HMAC and the comparison are OpenSSL's, through
+//! `atomos-cryptography`, and the chain's intermediate keys never leave a
+//! wiped buffer: a key is a secret (decision 0156).
 
 use std::fmt;
 

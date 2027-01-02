@@ -2,12 +2,9 @@
 
 //! atomos's own.
 //!
-//! rustix has no signalfd(2). calloop 0.14.5 made these calls through nix for
-//! its source of signals; atomos-event-loop, which adopts calloop, makes them
-//! here (decision 0149).
-//!
 //! Signals read from a descriptor instead of caught by a handler: the
-//! calling thread's signal mask, `pthread_sigmask(3)`, and `signalfd(2)`.
+//! calling thread's signal mask, `pthread_sigmask(3)`, and `signalfd(2)`,
+//! on which atomos-event-loop's source of signals is made (decision 0149).
 //!
 //! A signal blocked in every thread of a process stays pending until it is
 //! read from a signalfd; its default action -- ending the process, for

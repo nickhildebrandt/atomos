@@ -27,8 +27,6 @@ pub struct Session {
     pub(super) directory: OnceCell<PathBuf>,
     /// Where the app's store of unsaved work keeps the drafts.
     pub(super) drafts: OnceCell<PathBuf>,
-    /// The desktop's privacy settings, where their schema is installed.
-    pub(super) privacy: OnceCell<Option<gio::Settings>>,
     /// The application held while the session writes.
     pub(super) application: glib::WeakRef<adw::Application>,
     /// What is kept between runs: the drafts and the history, and the
@@ -89,7 +87,6 @@ impl Default for Session {
             settings: OnceCell::new(),
             directory: OnceCell::new(),
             drafts: OnceCell::new(),
-            privacy: OnceCell::new(),
             application: glib::WeakRef::new(),
             state: RefCell::new(State::default()),
             recents: gio::ListStore::new::<Recent>(),

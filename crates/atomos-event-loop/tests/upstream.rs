@@ -5,13 +5,12 @@
 // tests that apply to what was adopted, taken with the code (CONTRIBUTING
 // §5d rule 47), each saying the upstream file and test it follows.
 
-//! calloop's own tests, held to what atomos adopted: each test's doc says
-//! the upstream file and test it follows, and what it tests otherwise where
-//! the adopted API differs -- a `Generic` paused by itself where upstream
-//! disables and enables its source, a bound on every channel, and no panic
-//! where a token runs out. A wait is never
-//! taken to be short enough: what is held of a timer is that it never
-//! fires before its deadline, and that it fires once it is due.
+//! The loop's pings, timers, descriptors, channel, tokens and dispatch,
+//! each test held to the interface as it is here -- a `Generic` paused by
+//! itself, a bound on every channel, and no panic where a token runs out --
+//! and its doc naming the upstream file and test it follows. A wait is
+//! never taken to be short enough: what is held of a timer is that it
+//! never fires before its deadline, and that it fires once it is due.
 
 mod common;
 
@@ -100,8 +99,7 @@ fn a_ping_source_whose_pings_are_dropped_unpinged_leaves_without_a_call() {
     ));
 }
 
-/// Upstream: `src/sources/ping.rs`, `ping_removed` (there through a
-/// transient source; here by `remove`).
+/// Upstream: `src/sources/ping.rs`, `ping_removed`.
 ///
 /// Verifies: decision 0149 §4. Technique: state-transition. Oracle:
 /// specification.
@@ -351,8 +349,7 @@ fn a_unix_socket_s_readiness_is_handed_to_its_callback() {
     assert_eq!(read, [1, 2, 3, 4, 5, 6]);
 }
 
-/// Upstream: `src/sources/generic.rs`, `register_deregister_unix` (there
-/// disabled and enabled; here removed, which closes the socket).
+/// Upstream: `src/sources/generic.rs`, `register_deregister_unix`.
 ///
 /// Verifies: decision 0149 §4. Technique: state-transition. Oracle:
 /// observation, the peer's write refused once the socket is closed.
@@ -458,9 +455,7 @@ fn a_bounded_channel_hands_over_its_values_and_then_its_end() {
     assert_eq!(counted, (3, true));
 }
 
-/// Upstream: `src/sources/channel.rs`, `test_more_than_1024` (there an
-/// unbounded channel handing over 1,024 at a dispatch; here every channel
-/// has a bound, the most it hands over at one).
+/// Upstream: `src/sources/channel.rs`, `test_more_than_1024`.
 ///
 /// Verifies: decision 0149, amendment of 2026-12-21 (at most the bound at
 /// one dispatch). Technique: boundary, the bound and one past it. Oracle:
@@ -480,9 +475,7 @@ fn a_channel_hands_over_at_most_its_bound_at_one_dispatch() {
     assert_eq!(counted, (1025, false));
 }
 
-/// Upstream: `src/loop_logic.rs`, `insert_bad_source` (there a number no
-/// descriptor has; here `Generic` holds an open descriptor by its type, so
-/// the bad source is one epoll cannot watch: a regular file).
+/// Upstream: `src/loop_logic.rs`, `insert_bad_source`.
 ///
 /// Verifies: decision 0149 §4 (every failure returned). Technique:
 /// partition, a descriptor epoll refuses. Oracle: specification,
@@ -523,8 +516,7 @@ fn the_token_of_a_source_that_left_is_refused() {
     ));
 }
 
-/// Upstream: `src/loop_logic.rs`, `insert_source_no_interest` (there an
-/// empty interest; here a descriptor watched for its hang-up alone).
+/// Upstream: `src/loop_logic.rs`, `insert_source_no_interest`.
 ///
 /// Verifies: decision 0149 §4. Technique: partition. Oracle:
 /// specification.
@@ -624,8 +616,7 @@ fn pausable() -> (
     (event_loop, theirs, asked, ping)
 }
 
-/// Upstream: `src/loop_logic.rs`, `change_interests` (there the interest
-/// changed between reading and writing; here the source paused).
+/// Upstream: `src/loop_logic.rs`, `change_interests`.
 ///
 /// Verifies: decision 0149 §4 (a paused `Generic` leaves the epoll set).
 /// Technique: state-transition. Oracle: specification.
@@ -648,8 +639,7 @@ fn a_paused_descriptor_is_told_nothing_though_it_has_something_to_read() {
     assert_eq!(told, paused);
 }
 
-/// Upstream: `src/loop_logic.rs`, `disarm_rearm` (there disabled and
-/// enabled; here paused and resumed by its source).
+/// Upstream: `src/loop_logic.rs`, `disarm_rearm`.
 ///
 /// Verifies: decision 0149 §4. Technique: state-transition, the readiness
 /// that came while the source was paused. Oracle: specification, level
@@ -777,8 +767,7 @@ fn a_loop_s_data_may_borrow() {
     assert_eq!(receiver.try_recv(), Ok(()));
 }
 
-/// Upstream: `src/loop_logic.rs`, `reuse` (there the timer removes itself
-/// by its token; here by what it returns).
+/// Upstream: `src/loop_logic.rs`, `reuse`.
 ///
 /// Verifies: decision 0149 §4 (a source inserted by a callback). Technique:
 /// scenario. Oracle: specification.
@@ -836,8 +825,7 @@ impl EventSource for Many {
     }
 }
 
-/// Upstream: `src/token.rs`, `overflow_subid` (there a panic; here an
-/// error).
+/// Upstream: `src/token.rs`, `overflow_subid`.
 ///
 /// Verifies: decision 0149 §4 ("tokens never panic"). Technique: boundary,
 /// one part past the last. Oracle: specification.

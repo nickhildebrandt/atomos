@@ -7,10 +7,9 @@
 //! rectangle on the parent, the edge or corner of it the popup hangs from,
 //! the direction it grows in, and an offset -- and where that puts it.
 //!
-//! One departure from Smithay, which follows the protocol: an anchor
-//! rectangle of no width or height is allowed (a popover pointing at a
-//! point); Smithay refused it as invalid input, which the protocol reserves
-//! for a negative size.
+//! An anchor rectangle of no width or height is allowed (a popover pointing
+//! at a point): xdg-shell.xml's `set_anchor_rect` names `invalid_input` for
+//! a negative size alone, and only that is refused.
 
 use std::sync::Mutex;
 

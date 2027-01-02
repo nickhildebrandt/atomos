@@ -2,18 +2,15 @@
 
 //! One document read from several threads at once: eight threads, started
 //! together, each reading every object of the document in an order of its
-//! own, read the objects and leave the diagnostics that one thread
-//! reading alone does (REQ-PDF-207). Three documents: one whose
-//! cross-reference data the repair rebuilt when it was opened; one whose
-//! cross-reference stream names members of compressed object streams and
-//! six entries that do not hold their objects, so that the threads decode
-//! the same object stream and meet the wrong entries at once; and
-//! upstream's `issue83.pdf` (hayro `tests/pdfs/load/` at abc33a272b, in
-//! `tests/fixtures/repair/`), a file of a real producer. Upstream:
-//! hayro-syntax `tests/concurrency.rs` at main d59db69 (`object_streams`,
-//! `xref_repair`), whose readers each checked the objects they read
-//! against the objects' own `/V`; here every object is held to the
-//! reading of one thread alone, and the diagnostics too.
+//! own, read the objects and leave the diagnostics that one thread reading
+//! alone does (REQ-PDF-207). Three documents: one whose cross-reference
+//! data the repair rebuilt when it was opened; one whose cross-reference
+//! stream names members of compressed object streams and six entries that
+//! do not hold their objects, so that the threads decode the same object
+//! stream and meet the wrong entries at once; and
+//! `tests/fixtures/repair/issue83.pdf`, a file of a real producer. Every
+//! object is held to the reading of one thread alone, and the diagnostics
+//! too.
 
 mod common;
 
@@ -26,8 +23,9 @@ use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
 
 use common::{Place, Writer, deflated, identifier, one_page, open, syntax_of};
 
-/// The threads that read one document at once, as many as upstream's
-/// test starts.
+/// The threads that read one document at once: each reads the whole
+/// document, so that the test's time grows with their number, and the more
+/// there are, the more of them ask for one object stream together.
 const THREADS: usize = 8;
 
 /// The bytes of blank space each object stream holds after its members:
@@ -111,8 +109,7 @@ fn repaired_on_opening() -> Vec<u8> {
 
 /// A file whose cross-reference stream names the members of two deflated
 /// object streams, and objects 20 to 29, of which 20 to 25 at the file's
-/// header, as upstream's test makes six entries wrong: the first read of
-/// any of them repairs.
+/// header, six entries wrong: the first read of any of them repairs.
 fn indexed_with_wrong_entries() -> Vec<u8> {
     let mut writer = Writer::new("1.5");
     one_page(&mut writer);
@@ -231,11 +228,11 @@ proptest! {
     }
 
     /// Verifies: REQ-PDF-207. Technique: property (orders of reading drawn
-    /// for eight threads started together on upstream's `issue83.pdf`).
-    /// Oracle: relation (as above: the reading of one thread alone, in
-    /// identifier order).
+    /// for eight threads started together on `issue83.pdf`, a file of a
+    /// real producer). Oracle: relation (as above: the reading of one
+    /// thread alone, in identifier order).
     #[test]
-    fn eight_threads_read_upstreams_issue_83_as_one_thread_does(orders in orders(&ISSUE_83)) {
+    fn eight_threads_read_a_damaged_real_file_as_one_thread_does(orders in orders(&ISSUE_83)) {
         let (read, kept) = read_together(&ISSUE_83, &orders);
         for objects in &read {
             prop_assert_eq!(objects, &ISSUE_83.objects);

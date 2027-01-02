@@ -4,8 +4,10 @@
 //! the compiled-in set, never from a document, and a base resolved among the
 //! predefined `CMap`s are atomos's own.
 //!
-//! hayro's binary form of a `CMap` (`LaurenzV/cmap-resources`, branch
-//! `hayro`), in which the predefined `CMap`s are compiled in.
+//! The `bcmap` form, named by the magic each of its entries begins with:
+//! the binary form of a `CMap` in which the predefined `CMap`s are compiled
+//! in, written by the generator of `LaurenzV/cmap-resources`, branch
+//! `hayro`.
 //!
 //! An entry begins with a header of ten bytes -- `bcmap`, the version 1 and
 //! the entry's length, four bytes big-endian -- followed by segments, each
@@ -368,10 +370,9 @@ mod tests {
         read(NAMES_ITS_BASE, set, &itself, depth).map(Arc::new)
     }
 
-    /// Verifies: REQ-PDF-36. Technique: boundary value
-    /// analysis (a `usecmap` chain that never ends; upstream's
-    /// `bcmap_usecmap_cycle`). Oracle: specification (a chain is followed
-    /// at most `MOST_NESTING` deep, then the `CMap` is none).
+    /// Verifies: REQ-PDF-36. Technique: boundary value analysis (a
+    /// `usecmap` chain that never ends). Oracle: specification (a chain is
+    /// followed at most `MOST_NESTING` deep, then the `CMap` is none).
     #[test]
     fn a_binary_cmap_that_is_its_own_base_is_read_as_none() {
         let set = Set::get().expect("the compiled-in set decodes");

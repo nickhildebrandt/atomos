@@ -10,8 +10,6 @@
 //! grant is refused by name: atomos grants nothing else (roadmap M23.5),
 //! and an ACL it accepted and did not keep would leave an object readable
 //! that its owner believes closed (own-s3-gateway Part I section 2).
-//! s3s's generated readers of `AccessControlPolicy`, `Owner`, `Grant` and
-//! `Grantee` read every grant.
 //!
 //! The grants may be written in any order. A grantee's kind is its
 //! `xsi:type`, in XML Schema's instance namespace, as S3 writes it:

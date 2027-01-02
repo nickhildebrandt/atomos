@@ -4,11 +4,11 @@
 //! refusals in place of panics, the alignment search held to the image and the
 //! corners at the symbol's edge are atomos's own.
 //!
-//! A timing point outside the image is refused as quirc refuses it, no
-//! count of nought is asserted, a rotation that makes no quadrilateral is
-//! refused rather than expected, the alignment search is bounded by the
-//! image and moves on from a pixel already claimed, and the corners lie at
-//! the symbol's edge rather than a module beyond it.
+//! A timing line that ends outside the image, or counts fewer changes than
+//! any version has, measures no version; a rotation that makes no
+//! quadrilateral places no symbol; the alignment search is bounded by the
+//! image and moves on from a pixel already claimed; and the corners lie at
+//! the symbol's edge.
 //!
 //! Where a symbol is: its version, measured along its timing patterns, and
 //! the homography from its modules to the image, set on three finder
@@ -62,8 +62,8 @@ pub(crate) const MOST_REFINEMENTS: u32 = 32;
 /// What the search for symbols may still do in one reading of an image --
 /// one threshold, one reflectance, of at most four (`crate::read`) --,
 /// shared by every group tried, so that the work of a frame is linear in
-/// its size however many groups its finder patterns make (quirc's
-/// CVE-2026-110596 was the alignment search unbounded): as many places the
+/// its size however many groups its finder patterns make (an alignment
+/// search without a bound is quirc's CVE-2026-110596): as many places the
 /// alignment spirals visit as it has pixels, as many pixels the timing
 /// lines cross again, and [`MOST_REFINEMENTS`] refinements, each of a cost
 /// bounded by the highest version's.
@@ -221,9 +221,10 @@ fn is_dark(raster: &Raster, (x, y): (usize, usize)) -> bool {
 /// and the places its alignment pattern may be. Each place is a region of
 /// a module's size the search finds where the version has one, within
 /// what is left of `budget` -- at most [`ALIGNMENT_CANDIDATES`], the
-/// nearest its estimated place first --, and then that place itself, as
-/// quirc keeps it where none is found. An alignment pattern found is
-/// painted [`Pixel::Alignment`], so that no other symbol takes it.
+/// nearest its estimated place first --, and then that place itself, which
+/// reads symbols whose alignment pattern the search does not find (5 more
+/// of measurement 0331's corpus). An alignment pattern found is painted
+/// [`Pixel::Alignment`], so that no other symbol takes it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Placement {
     /// Its version, from 1 to 40, as its timing patterns measure it.

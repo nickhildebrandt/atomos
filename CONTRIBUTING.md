@@ -7585,14 +7585,16 @@ source until the base's SDK lays that library's headers in the sysroot
    on a feature of its library no program has (`atomos-compositor`'s
    `harness`, which grants a test's session the lock role).
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
-   crate has a README. Every source file opens with the SPDX line and a `//!`
-   saying what it holds. **A library shows how it is used** (learned from
-   calloop, which shows one on each entry point and runs its guide's
-   examples in its CI): the `//!` of every library crate -- a crate
-   without a `src/main.rs` -- holds at least one example that runs as a
-   doc test, starting from the type or the function a caller starts with.
-   On this rule's day 95 of the 101 library crates held none; on
-   2026-12-25 121 of the 130 (`ci/root-examples.tsv`).
+   crate has a README. Every source file opens with the SPDX line and a
+   `//!` saying what it holds and guarantees, never what another's code did
+   (a file's origin -- the first paragraph rule 47 derives for adopted code,
+   the origin R19.1 asks of a ported module -- aside). **A library shows how
+   it is used** (learned from calloop, which shows one on each entry point
+   and runs its guide's examples in its CI): the `//!` of every library
+   crate -- a crate without a `src/main.rs` -- holds at least one example
+   that runs as a doc test, starting from the type or the function a caller
+   starts with. On this rule's day 95 of the 101 library crates held none;
+   on 2026-12-25 121 of the 130 (`ci/root-examples.tsv`).
 6. **A crate root says, in this order**: its `//!`, the `unsafe` attribute of
    §3, then what else applies to the whole crate (a test target's
    `#![cfg(feature = ...)]`) (C-FORM-2). Lint levels live in
@@ -10046,17 +10048,26 @@ cargo started it; and the flakes stage's rounds, which run every program whole
     `atomos-syscall` adopts rustix (decision 0125), `atomos-wayland`
     Smithay's protocol frontend (decision 0112), `atomos-wayland-server`
     wayland-backend's server half and wayland-server (roadmap M22.5) and
-    `atomos-event-loop` calloop (decision 0149). A type reachable from
-    the error of a public function a member calls is called by that
-    member in this sense: `atomos-xml`'s `Malformed`, `Unread` and
-    `Construct`, which its `read` returns inside `Refused` for a caller
-    to match on (the coordinator's ruling of 2026-12-28). A member's own
-    integration tests and fuzz targets count as callers where they test the
-    crate's own boundary from outside -- `atomos-wayland-server`'s
-    `Handle::destroy_object` called by `atomos-wayland`'s tests, its
-    `Handle::queued_descriptors` by the fuzz target `read_wire_message` --
-    and the item's doc says who calls it; an item only a unit test of the
-    crate needs is `pub(crate)` (the coordinator's ruling of 2026-12-30).
+    `atomos-event-loop` calloop (decision 0149). Being atomos's own, its
+    comments speak for the code as it is -- what it does, what it guarantees
+    and why, in the terms of a specification, a decision or a measurement --
+    and a test is named for what it proves; what upstream does, did or chose
+    is said once, in the crate's record (`## What atomos changed`, a
+    `## Files` remark, `## Changes taken`, `## Names`), never as a comment's
+    reason, and a value kept from upstream names its own reason, a
+    specification's value, a decision's or a measurement under atomos's
+    harness (clarity round 10, the owner's standing clarity review of
+    2026-12-26; held by review, below). A type reachable from the error of a
+    public function a member calls is called by that member in this sense:
+    `atomos-xml`'s `Malformed`, `Unread` and `Construct`, which its `read`
+    returns inside `Refused` for a caller to match on (the coordinator's
+    ruling of 2026-12-28). A member's own integration tests and fuzz targets
+    count as callers where they test the crate's own boundary from outside
+    -- `atomos-wayland-server`'s `Handle::destroy_object` called by
+    `atomos-wayland`'s tests, its `Handle::queued_descriptors` by the fuzz
+    target `read_wire_message` -- and the item's doc says who calls it; an
+    item only a unit test of the crate needs is `pub(crate)` (the
+    coordinator's ruling of 2026-12-30).
 
     **Every crate declares what it is** (C-ORIGIN-1), once, in its
     manifest's `[package.metadata.atomos.origin]`: its `kind`, one of five,
@@ -10407,9 +10418,16 @@ this document and by review (decision 0279 §7), and each learned rule
 names its own check. Its upstream tests: C-ORIGIN-1 reads `## Upstream
 tests` as above; that every test of upstream's has its line is held by
 review, the upstream's test files being nowhere in the tree to count
-(D-20261225-0414-8: foreign suites are read as a model, never run). An
-adopted program's own name: review. A suite's checklist of cases: review,
-until the checklists of wlcs and of libwayland's tests stand (M22.5).
+(D-20261225-0414-8: foreign suites are read as a model, never run). The
+voice of its comments and its tests' names: review, the standing
+review's whole read of one adopted crate a round reading for it. No
+check of the text can hold it: upstream's names stand rightly in the
+record, in a file's derived origin, in a citation of a change taken and
+in a test that takes upstream's output as its oracle, so a scan for them
+would look for the old form, not prove the new one (§7a, construction
+before absence checks). An adopted program's own name: review. A suite's
+checklist of cases: review, until the checklists of wlcs and of
+libwayland's tests stand (M22.5).
 
 51. **A property test keeps its failing cases beside it** (C-TESTCODE-5). proptest keeps
     the seed of every case it found failing, shrunk, in a file it reads

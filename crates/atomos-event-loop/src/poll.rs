@@ -75,11 +75,10 @@ impl Interest {
 
 /// What a descriptor was ready for at one wait, as its source is told: a
 /// hang-up or a failure makes it both readable and writable, as the next
-/// read or write is then answered at once -- with its end or its error --,
-/// as the polling crate under calloop reads epoll's flags; and is said
-/// apart besides ([`Readiness::hung_up`]), for a holder that handles the
-/// ends of its descriptors before what the others sent (the bus's broker,
-/// decision 0228).
+/// read or write is then answered at once, with its end or its error; and
+/// is said apart besides ([`Readiness::hung_up`]), for a holder that handles
+/// the ends of its descriptors before what the others sent (the bus's
+/// broker, decision 0228).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Readiness {
     /// A read answers at once.
@@ -556,10 +555,10 @@ mod tests {
 
     /// Verifies: REQ-SERVING-1. Technique: decision-table. Oracle: specification.
     ///
-    /// epoll's flags read as the polling crate reads them: something to
-    /// read readable, room to write writable, a hang-up or a failure both
-    /// and said apart as a hang-up; and an interest asks epoll for exactly
-    /// its flags.
+    /// epoll's flags read as [`Readiness`] says: something to read
+    /// readable, room to write writable, a hang-up or a failure both and
+    /// said apart as a hang-up; and an interest asks epoll for exactly its
+    /// flags.
     #[test]
     fn epoll_s_flags_are_read_as_what_a_descriptor_is_ready_for() {
         use atomos_syscall::event::epoll::EventFlags;

@@ -50,8 +50,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_drafts::{Confirmation, Ending};
 use atomos_journal::message::text_editor::{
-    TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD, TEXT_EDITOR_SESSION_NOT_READ,
-    TEXT_EDITOR_SESSION_NOT_SET_ASIDE,
+    TEXT_EDITOR_SESSION_NOT_READ, TEXT_EDITOR_SESSION_NOT_SET_ASIDE,
 };
 use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::session::{
@@ -72,16 +71,6 @@ pub const WRITE_PAUSE: Duration = Duration::from_secs(1);
 /// How often a write of the session file asked while another runs looks
 /// whether its turn has come.
 const WRITE_TURN: Duration = Duration::from_millis(20);
-
-/// The privacy settings' schema, and the key that says whether recent files
-/// are remembered.
-const PRIVACY: (atomos_namespace::ReverseDomainName, &str) = (
-    atomos_namespace::ReverseDomainName::standard(
-        atomos_namespace::Standard::Gnome,
-        "org.gnome.desktop.privacy",
-    ),
-    "remember-recent-files",
-);
 
 /// The name a session file that could not be read is set aside under,
 /// beside it: the next written session does not write over it, and one
@@ -166,10 +155,6 @@ impl Session {
             .build();
         let _ = session.imp().directory.set(directory.to_owned());
         let _ = session.imp().drafts.set(drafts.to_owned());
-        let _ = session.imp().privacy.set(privacy_settings(
-            gio::SettingsSchemaSource::default().as_ref(),
-            &mut atomos_journal::Process,
-        ));
         session
     }
 
@@ -1351,9 +1336,6 @@ impl Session {
             let mut state = imp.state.borrow().clone();
             state.windows = windows;
             state.shutdown = shutdown;
-            if !self.remembers_recent_files() {
-                state = state.without_history();
-            }
             state
         };
         let json = state.json().map_err(Error::Model)?;
@@ -1427,22 +1409,6 @@ impl Session {
             folder: None,
             pages,
         }
-    }
-
-    /// Whether the desktop's privacy settings let recent files be
-    /// remembered; where their schema or its key is not installed, they do.
-    fn remembers_recent_files(&self) -> bool {
-        let (_, key) = PRIVACY;
-        self.imp()
-            .privacy
-            .get()
-            .and_then(Option::as_ref)
-            .filter(|privacy| {
-                privacy
-                    .settings_schema()
-                    .is_some_and(|schema| schema.has_key(key))
-            })
-            .is_none_or(|privacy| privacy.boolean(key))
     }
 }
 
@@ -1605,33 +1571,6 @@ fn discard_stale_draft(document: &Document) {
     }
 }
 
-/// The desktop's privacy settings, their schema asked of `source` first
-/// (R8.2). A schema not installed is said to `journal`, and a desktop
-/// without it lets recent files be remembered, as upstream.
-fn privacy_settings(
-    source: Option<&gio::SettingsSchemaSource>,
-    journal: &mut dyn atomos_journal::Journal,
-) -> Option<gio::Settings> {
-    let opened = match source {
-        Some(source) => atomos_desktop_kit::settings::open_from(source, PRIVACY.0),
-        None => Err(atomos_desktop_kit::settings::Error::NoSource),
-    };
-    match opened {
-        Ok(privacy) => Some(privacy),
-        Err(error) => {
-            journal.say(
-                atomos_journal::Priority::Warning,
-                &TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD,
-                format_args!(
-                    "the desktop's privacy settings could not be opened: {}",
-                    atomos_desktop_kit::journal::said(&error)
-                ),
-            );
-            None
-        }
-    }
-}
-
 /// Now, in seconds since the Unix epoch.
 fn now() -> i64 {
     glib::real_time() / 1_000_000
@@ -1655,17 +1594,13 @@ mod tests {
 
     use atomos_desktop_testkit::wait;
     use atomos_drafts::{Content, Store, Version};
-    use atomos_journal::message::text_editor::TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD;
-    use atomos_journal::{Priority, Recording};
     use atomos_text_editor_model::session::{
         Draft, DraftId, Language, LanguageId, Selection, State, Title, Uri,
     };
     use gio::prelude::*;
     use glib::subclass::prelude::*;
 
-    use super::{
-        REFUSED_FILE_NAME, Session, Unkept, WRITE_TURN, WindowState, model, privacy_settings,
-    };
+    use super::{REFUSED_FILE_NAME, Session, Unkept, WRITE_TURN, WindowState, model};
     use crate::recent::Recent;
 
     /// A page's draft the session file names.
@@ -2516,33 +2451,6 @@ mod tests {
         assert!(unjoined.quit().is_none(), "a session alone quits");
         assert!(!unjoined.imp().quitting.get());
         assert!(!scratch.path().join(model::FILE_NAME).exists());
-    }
-
-    /// The desktop's privacy settings are opened where their schema is
-    /// installed, and are none, said to the journal, where it is not, or no
-    /// schema is (R8.2).
-    #[test]
-    fn the_privacy_settings_are_none_where_their_schema_is_missing() {
-        let fixture = gio::SettingsSchemaSource::from_directory(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/settings"),
-            None,
-            false,
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let mut journal = Recording::default();
-        assert_eq!(privacy_settings(Some(&fixture), &mut journal), None);
-        assert_eq!(privacy_settings(None, &mut journal), None);
-        assert_eq!(
-            journal.said(),
-            [TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD.id; 2],
-            "each said"
-        );
-        assert!(
-            journal
-                .entries
-                .iter()
-                .all(|entry| entry.priority == Priority::Warning)
-        );
     }
 
     /// What a quit could not keep is told one failure after another, a

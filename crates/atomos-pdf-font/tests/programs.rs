@@ -270,8 +270,8 @@ fn a_cid_font_of_an_opentype_program_takes_each_cid_as_its_glyph() {
 
 /// Verifies: REQ-PDF-45. Technique: partition. Oracle: specification (an
 /// OpenType program without the `maxp` table counts no glyphs, so its
-/// `CFF ` table alone is read -- upstream's repair -- and a CID-keyed one
-/// gives each CID the glyph of its charset, as in a bare program).
+/// `CFF ` table alone is read, and a CID-keyed one gives each CID the glyph
+/// of its charset, as in a bare program).
 #[test]
 fn an_opentype_program_without_maxp_is_read_by_its_cff_table() {
     let (design, _) = opentype_face();
@@ -564,10 +564,10 @@ fn glyphs_of_one_embedded_program_share_its_identity_and_need_no_synthesis() {
 }
 
 /// Verifies: REQ-PDF-45, REQ-PDF-40. Technique: partition. Oracle:
-/// specification (ISO 32000-2 section 9.7.6.3: a code of no glyph draws
-/// the program's `.notdef`, here a rectangle of its own) and reference
-/// (hayro, pdf.js: a standard font's `.notdef` draws nothing; its face is
-/// of the style it names, so its glyphs need no synthesis).
+/// specification (ISO 32000-2 section 9.7.6.3: a code of no glyph draws the
+/// program's `.notdef`, here a rectangle of its own) and reference (pdf.js:
+/// a standard font's `.notdef` draws nothing; its face is of the style it
+/// names, so its glyphs need no synthesis).
 #[test]
 fn an_embedded_program_s_notdef_is_drawn_and_a_standard_font_s_is_not() {
     let document = type1_fonts();
@@ -669,10 +669,10 @@ fn a_type1_font_over_a_cid_keyed_program_draws_by_its_encoding_and_reads_no_name
 }
 
 /// Verifies: REQ-PDF-44, REQ-PDF-45. Technique: partition. Oracle:
-/// reference (hayro, as FreeType opens a collection at face 0: a
-/// TrueType collection embedded as `/FontFile2` is read by its first
-/// face, which no repair of `loca` rewrites; its glyphs advance by that
-/// face's `hmtx`, 500 here and 700 in the second face).
+/// reference (FreeType, which opens a collection at face 0: a TrueType
+/// collection embedded as `/FontFile2` is read by its first face, which no
+/// repair of `loca` rewrites; its glyphs advance by that face's `hmtx`, 500
+/// here and 700 in the second face).
 #[test]
 fn a_truetype_collection_embedded_is_read_by_its_first_face() {
     let first = Design::new("Test First", &['A', 'B']);

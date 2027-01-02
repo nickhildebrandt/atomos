@@ -14,25 +14,27 @@
 //! starts at the request's own signature ([`Seed`], which
 //! [`crate::chunked`] continues). It refuses, each with S3's code:
 //!
-//! - an `Authorization` header given twice -- s3s 0.17.0 reads that as no
-//!   header and serves the request anonymously (s3s pull request 934);
+//! - an `Authorization` header given twice: never read as no header, which
+//!   would serve the request anonymously (s3s pull request 934);
 //! - an `x-amz-*` header the signature does not cover (GHSA-94jf-pgr5-43m6:
-//!   such a header changes what a signed request does), and a `Host` it
-//!   does not cover (s3s's `require_signed_host` of s3s pull request 905,
-//!   here always on);
+//!   such a header changes what a signed request does); a `Host` it does
+//!   not cover, the host choosing a virtual-hosted request's bucket
+//!   (s3s pull request 905); and a `Host` a signed request gives twice
+//!   (s3s pull request 942);
 //! - `SigV2` in a header or a query, a POST policy's form upload, `SigV4a`'s
-//!   ECDSA, a streaming body behind a presigned URL, and a session token
-//!   atomos never issued: not served, `NotImplemented` or `InvalidToken`;
-//! - a scope of another region or service than atomos's one, a request
-//!   more than fifteen minutes from the service's clock, a presigned URL
-//!   past its validity or signed for longer than a week.
+//!   ECDSA, a streaming body behind a presigned URL (s3s pull request 924),
+//!   and a session token atomos never issued: not served, `NotImplemented`
+//!   or `InvalidToken`;
+//! - a scope of another region or service than atomos's one, however the
+//!   request is signed (s3s pull request 965), a request more than fifteen
+//!   minutes from the service's clock, a presigned URL past its validity or
+//!   signed for longer than a week (s3s pull request 906).
 //!
-//! What it follows holds s3s pull request 905, s3s pull request 906,
-//! s3s pull request 923, s3s pull request 924, s3s pull request 934,
-//! s3s pull request 942 and s3s pull request 965. What s3s lets a service
-//! switch off -- `SigV2`, POST policy, an unsigned host, an allow-list of
-//! unsigned `x-amz-*` headers -- atomos never serves, so there is nothing
-//! to switch.
+//! A presigned request's payload line is its `x-amz-content-sha256` where
+//! it carries one, `UNSIGNED-PAYLOAD` where not (s3s pull request 923).
+//! None of these refusals is switched: `SigV2`, POST policy, an unsigned
+//! host and unsigned `x-amz-*` headers are never served, so there is
+//! nothing to switch.
 
 mod authorization;
 mod canonical;
@@ -540,8 +542,8 @@ fn anonymous(headers: &Fields) -> Result<Verified, Error> {
             unchunked(headers)?;
             Body::Digest(DigestCheck::new(expected))
         }
-        // Read as s3s pull request 953 reads it: an unsigned body needs no
-        // signature.
+        // An unsigned body needs no signature, so an anonymous request may
+        // send one (s3s pull request 953).
         Some(ContentSha256::Streaming(Streaming::UnsignedChunksAndTrailer)) => {
             chunked(headers, Streaming::UnsignedChunksAndTrailer, None)?
         }

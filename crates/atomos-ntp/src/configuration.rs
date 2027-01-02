@@ -49,7 +49,8 @@ pub struct SourceConfiguration {
 }
 
 impl Default for SourceConfiguration {
-    /// Upstream's: 16 s to 1024 s, starting at 16 s.
+    /// Asked from 16 s to 1024 s, [`PollIntervalLimits`]' default, starting
+    /// at the shortest, RFC 5905's least (MINPOLL, section 7.2).
     fn default() -> Self {
         let poll_interval_limits = PollIntervalLimits::default();
         Self {

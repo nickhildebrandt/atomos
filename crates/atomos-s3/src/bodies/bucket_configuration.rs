@@ -4,8 +4,7 @@
 //! and what the model adds for directory buckets and tags refused.
 //!
 //! `CreateBucket`'s body, `<CreateBucketConfiguration>`: the region a
-//! client asks its bucket to be in, as s3s's generated reader of
-//! `CreateBucketConfiguration` reads it.
+//! client asks its bucket to be in, its `<LocationConstraint>`.
 //!
 //! The service has one region, fixed (roadmap M23.1); whether the region
 //! asked for is it is the caller's to judge, against its own. What the

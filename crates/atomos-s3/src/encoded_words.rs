@@ -9,19 +9,18 @@
 //! a value written as words where it cannot stand in a header as it is
 //! ([`encoded`]).
 //!
-//! What changed against upstream, and why:
+//! What the reading and the writing hold, and why:
 //!
-//! - Text between words is kept. Upstream, given more than one word,
-//!   decoded the words and dropped every other part of the value: `a
-//!   =?UTF-8?B?Yg==?= =?UTF-8?B?Yw==?=` came out `bc`.
+//! - Every part of a value that is no word is kept, whatever the number of
+//!   words: `a =?UTF-8?B?Yg==?= =?UTF-8?B?Yw==?=` reads as `a bc`.
 //! - The charset is read and must be UTF-8, the one S3 writes and an SDK
-//!   sends; upstream passed over the charset and read any bytes as UTF-8.
+//!   sends; a word in any other is refused, never read as UTF-8.
 //! - The white space between two adjacent words is dropped, and all other
-//!   white space kept as written (RFC 2047 section 6.2), so that what
-//!   [`encoded`] writes reads back as the value it was given, whatever the
-//!   value; upstream trimmed the value and lost its outer space.
-//! - A value is at most [`LONGEST`] bytes, where upstream allowed a
-//!   mebibyte: S3 holds a request's user metadata to two kilobytes.
+//!   white space kept as written, the value's outer space too (RFC 2047
+//!   section 6.2), so that what [`encoded`] writes reads back as the value
+//!   it was given, whatever the value.
+//! - A value is at most [`LONGEST`] bytes: S3 holds a request's user
+//!   metadata to two kilobytes.
 //! - Base64 is `atomos_cryptography::base64`'s, the one base64 of atomos.
 
 use std::borrow::Cow;

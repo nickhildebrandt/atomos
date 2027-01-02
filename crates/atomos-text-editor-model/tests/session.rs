@@ -1455,20 +1455,6 @@ mod drafts {
     }
 }
 
-#[test]
-fn a_session_without_its_history_keeps_the_rest() {
-    let state = full_session();
-    let private = state.without_history();
-    assert!(private.history.is_empty());
-    assert_eq!(private.windows, state.windows);
-    assert_eq!(private.drafts, state.drafts);
-    assert_eq!(
-        state.history.len(),
-        2,
-        "the session itself keeps its history"
-    );
-}
-
 /// A draft identifier of random digits.
 fn any_draft_id() -> impl Strategy<Value = DraftId> {
     any::<[u8; 16]>().prop_map(|bytes| {

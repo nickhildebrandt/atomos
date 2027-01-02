@@ -2,12 +2,10 @@
 
 //! atomos's own.
 //!
-//! rustix has no seccomp (decision 0139).
-//!
-//! seccomp(2): a filter the kernel runs before each system call of the
-//! thread that installed it -- and of every thread and process it starts
-//! after -- which lets the call run, ends the process, or hands the call to
-//! a listener that lets it run.
+//! seccomp(2) (decision 0139): a filter the kernel runs before each system
+//! call of the thread that installed it -- and of every thread and process
+//! it starts after -- which lets the call run, ends the process, or hands
+//! the call to a listener that lets it run.
 //!
 //! A filter is a classic BPF program over the call's `seccomp_data`. Its
 //! instructions are the few [`Instruction`] makes -- the call's number,

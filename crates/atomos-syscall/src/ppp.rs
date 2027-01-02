@@ -2,12 +2,10 @@
 
 //! atomos's own.
 //!
-//! rustix has no PPP (roadmap M21.7).
-//!
-//! The kernel's PPP, `ppp_generic` (its documentation's `ppp_generic.rst`):
-//! a PPPoE session's channel and the unit -- the `ppp<n>` network card --
-//! whose packets it carries, as a PPPoE client sets them up after its
-//! discovery (decision 0145):
+//! The kernel's PPP, `ppp_generic` (its documentation's `ppp_generic.rst`;
+//! roadmap M21.7): a PPPoE session's channel and the unit -- the `ppp<n>`
+//! network card -- whose packets it carries, as a PPPoE client sets them up
+//! after its discovery (decision 0145):
 //!
 //! 1. an `AF_PPPOX` socket connected to the session
 //!    ([`SocketAddrPppoe`](crate::net::SocketAddrPppoe)), whose channel's

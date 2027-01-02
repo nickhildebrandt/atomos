@@ -657,13 +657,13 @@ fn data_that_is_not_rfc_7932_brotli_breaks() {
     }
 }
 
-/// Verifies: REQ-PDF-7. Technique: golden comparison (regression: the
-/// benchmark of 2026-12-22 saw hayro 0.10.0 draw this file's Brotli
-/// images in wrong colours). Oracle: specification (the PDF Association's
-/// `BrotliDecode` takes `FlateDecode`'s `/DecodeParms`; PNG Up and TIFF
-/// predictor 2 worked by hand on the decoded rows) and the file's own
-/// Flate twins of the same images. Fixture `issue22486.pdf` from pdf.js's
-/// test suite (`test/pdfs/issue22486.pdf`, Apache-2.0).
+/// Verifies: REQ-PDF-7. Technique: golden comparison (Brotli images whose
+/// rows carry predictors, each beside a Flate twin of the same image).
+/// Oracle: specification (the PDF Association's `BrotliDecode` takes
+/// `FlateDecode`'s `/DecodeParms`; PNG Up and TIFF predictor 2 worked by
+/// hand on the decoded rows) and the file's own Flate twins of the same
+/// images. Fixture `issue22486.pdf` from pdf.js's test suite
+/// (`test/pdfs/issue22486.pdf`, Apache-2.0).
 #[test]
 fn brotli_images_with_predictors_decode_to_the_colours_of_their_flate_twins() {
     let file = std::fs::read("tests/fixtures/filters/issue22486.pdf").expect("the fixture");
@@ -750,10 +750,11 @@ fn the_paeth_predictor_chooses_its_neighbour_as_the_png_specification_orders() {
     assert_eq!(codes, []);
 }
 
-/// Verifies: REQ-PDF-7. Technique: partition (a filter type outside 0 to
-/// 4; a last row cut short). Oracle: specification (PNG section 9.2
-/// defines types 0 to 4 only; the png crate and hayro leave another row
-/// as stored), the cut row undone as far as it goes, and both said.
+/// Verifies: REQ-PDF-7. Technique: partition (a filter type outside 0 to 4;
+/// a last row cut short). Oracle: specification (PNG section 9.2 defines
+/// types 0 to 4 only; a row of another type is left as stored, so that the
+/// rows after it are still undone), the cut row undone as far as it goes,
+/// and both said.
 #[test]
 fn an_unknown_png_filter_type_leaves_its_row_and_a_cut_row_is_undone_in_part() {
     let rows = [5, 1, 2, 3, 1, 1, 1];

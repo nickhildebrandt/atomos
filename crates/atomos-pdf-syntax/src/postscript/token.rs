@@ -14,15 +14,14 @@
 //!         | "[" | "]" | "<<" | ">>"                          (3.2.6, 3.2.8)
 //! ```
 //!
-//! The scanner reads the program from the left, skipping trivia, and the
-//! first character of a token decides its kind: `(` a literal string,
-//! `<<` and `>>` the dictionary marks, `<~` an ASCII base-85 string, `<`
-//! a hexadecimal string, `/` a literal or immediately evaluated name,
-//! `[` and `]` the array marks, `{` and `}` a procedure's bounds, and a
-//! regular character a number or, failing its grammar, an executable
-//! name. A `)` or a lone `>` closes nothing and is refused. A comment
-//! ends at a line feed or a carriage return, as upstream and ISO 32000-2
-//! section 7.2.4 end it.
+//! The lexer reads the program from the left, skipping trivia, and the
+//! first character of a token decides its kind: `(` a literal string, `<<`
+//! and `>>` the dictionary marks, `<~` an ASCII base-85 string, `<` a
+//! hexadecimal string, `/` a literal or immediately evaluated name, `[` and
+//! `]` the array marks, `{` and `}` a procedure's bounds, and a regular
+//! character a number or, failing its grammar, an executable name. A `)` or
+//! a lone `>` closes nothing and is refused. A comment ends at a line feed
+//! or a carriage return, as ISO 32000-2 section 7.2.4 ends it.
 
 use crate::postscript::error::Error;
 use crate::postscript::name::{self, Name};
@@ -45,7 +44,7 @@ pub enum Token<'a> {
     Procedure(Procedure<'a>),
 }
 
-/// What one step of the scanner reads: a token, or one of a procedure's
+/// What one step of the lexer reads: a token, or one of a procedure's
 /// braces, which only the reader of procedures pairs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Lexeme<'a> {

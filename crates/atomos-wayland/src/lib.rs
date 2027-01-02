@@ -2,8 +2,8 @@
 
 //! Follows `smithay`: `src/wayland/mod.rs`; cut and restructured for atomos.
 //!
-//! The Wayland protocol as the atomos compositor serves it: Smithay's
-//! protocol frontend, adopted and trimmed (decisions 0112 and 0149).
+//! The Wayland protocol as the atomos compositor serves it (decisions 0112
+//! and 0149).
 //!
 //! A client speaks to the compositor through objects -- surfaces, buffers,
 //! windows -- and each module here holds one protocol's objects and their
@@ -50,7 +50,7 @@
 //! name another gave quoted whole (roadmap M22.616).
 //! The compositor's state type implements each module's handler trait and
 //! delegates the protocol's dispatch to the module with its `delegate_*`
-//! macro, as Smithay does.
+//! macro.
 //!
 //! With the `harness` feature, its `harness` module holds a reference compositor
 //! and a client driven from bytes, which the fuzz targets drive each
@@ -62,13 +62,14 @@
 //! `atomos-graphics`; this crate holds no `unsafe` code and maps no client
 //! memory ([`shm`]).
 //!
-//! What the adoption changed, against Smithay at the commit it was taken from,
-//! is in each module's `//!` and in the porting record
-//! (`docs/desktop/ports/compositor.md`): every bound of [`quota`], no
-//! `SIGBUS` handler, no fatal `accept(2)`, no lock unwrapped, no type-erased
-//! state, and no panic of a handler, in a request or as a client's objects
-//! are destroyed, that reaches past its client -- unless it leaves the
-//! backend's own state broken, which ends the session ([`clients`]).
+//! What it guarantees the compositor: every bound of [`quota`] holds; no
+//! signal handler is installed, as no pool is mapped ([`shm`]); a failure
+//! to accept a connection is never fatal ([`socket`]); no lock is
+//! unwrapped, and a poisoned one is taken as any other; every state is
+//! typed, none found by its type at run time; and no panic of a handler,
+//! in a request or as a client's objects are destroyed, reaches past its
+//! client ([`clients`]). The record `ATTRIBUTION.md` says what it changed
+//! against its upstream.
 
 #![forbid(unsafe_code)]
 

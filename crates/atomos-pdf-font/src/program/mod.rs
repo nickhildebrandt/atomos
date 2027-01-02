@@ -13,30 +13,29 @@
 //! (ISO 32000-2 section 9.9) -- read by `skrifa`, its glyphs drawn
 //! unhinted at one thousand units to the em (decision 0254 section 5).
 //!
-//! Two repairs of what real files embed, both upstream's: a TrueType
-//! program whose `loca` table's offsets are out of order, or past its
-//! `glyf` table, is rewritten with its glyphs in order, each glyph's length
-//! read from its own `glyf` data and no further than a next offset that
-//! follows its own (the copy, and the walks that measure it, bounded by
-//! twice the table and drawn from the document's budget), and an
-//! OpenType program without a `maxp` table, which `skrifa` reads as holding
-//! no glyphs, is read by its `CFF ` table alone. A program whose `post`
-//! table has a version the specification does not define is read as of
-//! version 3.0, without glyph names, as pdf.js reads it. A program of
-//! TrueType outlines whose `head` gives an `indexToLocFormat` other than 0
-//! or 1 has its `loca` read by its length, by the lengths pdf.js guesses
-//! the format by -- real files carry such a value (pdf.js issue 2537
-//! (<https://github.com/mozilla/pdf.js/issues/2537>)) --,
-//! and is refused where the length fits neither format, or where its long
-//! offsets cannot be rewritten; a `unitsPerEm` outside 16 to 16384 is
-//! refused, as FreeType refuses the face. A Type 1 program whose clear
-//! text holds a value its reader cannot hold is refused before the reader
-//! is given it ([`cleartext`]). A refused program's font is substituted.
-//! Each TrueType glyph is judged once, as its program is read, and one that
-//! breaks its table's rules is drawn as nothing ([`glyf`]). No glyph is
-//! hinted, a program FreeType names hint-reliant neither: its instructions
-//! are never run.
-//! Every repair, every glyph left out, and every glyph `skrifa` cannot
+//! Two repairs of what real files embed: a TrueType program whose `loca`
+//! table's offsets are out of order, or past its `glyf` table, is rewritten
+//! with its glyphs in order, each glyph's length read from its own `glyf`
+//! data and no further than a next offset that follows its own (the copy,
+//! and the walks that measure it, bounded by twice the table and drawn from
+//! the document's budget), and an OpenType program without a `maxp` table,
+//! which `skrifa` reads as holding no glyphs, is read by its `CFF ` table
+//! alone. A program whose `post` table has a version the specification does
+//! not define is read as of version 3.0, without glyph names, as pdf.js
+//! reads it. A program of TrueType outlines whose `head` gives an
+//! `indexToLocFormat` other than 0 or 1 has its `loca` read by its length,
+//! by the lengths pdf.js guesses the format by -- real files carry such a
+//! value (pdf.js issue 2537
+//! (<https://github.com/mozilla/pdf.js/issues/2537>)) --, and is refused
+//! where the length fits neither format, or where its long offsets cannot
+//! be rewritten; a `unitsPerEm` outside 16 to 16384 is refused, as FreeType
+//! refuses the face. A Type 1 program whose clear text holds a value its
+//! reader cannot hold is refused before the reader is given it
+//! ([`cleartext`]). A refused program's font is substituted. Each TrueType
+//! glyph is judged once, as its program is read, and one that breaks its
+//! table's rules is drawn as nothing ([`glyf`]). No glyph is hinted, a
+//! program FreeType names hint-reliant neither: its instructions are never
+//! run. Every repair, every glyph left out, and every glyph `skrifa` cannot
 //! prepare or breaks off is said ([`DiagnosticSink`]); a program names a
 //! few glyphs of each kind and counts the rest ([`MOST_GLYPHS_SAID`]).
 

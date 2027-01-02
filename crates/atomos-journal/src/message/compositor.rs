@@ -356,8 +356,8 @@ messages! {
         explanation: "The compositor draws and shows the screen on one GPU, the card logind handed \
                       it, and a monitor connected to another card -- a hybrid laptop's second GPU \
                       -- is not shown: the entry names the monitor's connector and its card. \
-                      Drawing for a second GPU's monitors, as Mutter copies each frame for them, \
-                      is roadmap M22.9. Said once as the screen is opened; a monitor plugged into \
+                      Drawing for a second GPU's monitors -- each frame copied to that card -- is \
+                      roadmap M22.9. Said once as the screen is opened; a monitor plugged into \
                       another GPU later is not said.",
         remedy: "Connect the monitor to a port of the GPU the screen is shown on.",
         finding: None,
@@ -2095,8 +2095,8 @@ messages! {
         title: "A menu's grab was refused",
         explanation: "A client asked a grab for a popup -- a menu -- with an input event that does \
                       not allow one: the serial the entry names is not the last press of its \
-                      client while it had the focus. The popup is dismissed, as Mutter dismisses \
-                      it.",
+                      client while it had the focus. The popup is dismissed, as the xdg-shell \
+                      protocol asks of a grab the compositor refuses.",
         remedy: "Nothing, where no menu was opened. A menu that never opens is a defect of its \
                  program.",
         finding: None,

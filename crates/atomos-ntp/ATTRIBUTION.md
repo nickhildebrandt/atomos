@@ -40,7 +40,7 @@ which upstream files it follows, as `## Files` lists them.
 
 The types, the algorithms and their constants are upstream's, rewritten to
 atomos's names and rules, each into the file listed under `## Files`;
-where the behaviour differs, the file's documentation says so, and
+where the behaviour differs, this section and the file's line say so, and
 decision 0153 says why. Not taken within the files followed: NTP version 5
 and version 3 as a client speaks them, the message authentication code and
 MD5, pools and the key-exchange records that serve them, SRV records, the
@@ -55,14 +55,21 @@ What the crate guarantees beyond or instead of upstream:
   clock as `ClockAction`s, which the process with `CAP_SYS_TIME` carries
   out; it has no panic threshold and never ends the process: it steps
   until it is told the clock is set and slews every offset after, and the
-  steerer holds each step to its bounds (decision 0207). The step
-  threshold is raised to a second (decision 0207).
+  steerer holds each step to its bounds (decision 0207). It has no step
+  threshold, where upstream's is 10 ms: a clock not yet set is stepped by
+  any offset past its uncertainty (decision 0207).
 - **Agreement counts operators, not servers.** The selection is RFC 5905's
   clock select over operators, each the intersection of its servers'
   intervals, and the leap second is voted once per operator (decision
   0207); a source judged by a clock not yet set counts only inside its
   certificate's window, and a lapsed one only where a second operator
-  agrees.
+  agrees. Where two stretches tie, upstream's sweep for the point the most
+  intervals overlap at takes the further left -- possibly a liar's whose
+  interval only touches an honest one --, which RFC 5905's count of centres
+  outside the span refuses.
+- **A key exchange's answer is read to 65,536 bytes**, RFC 8915 section
+  4's least, where upstream stops at 4,096: eight cookies of 520 bytes are
+  4,192 bytes of records.
 - **Four faults of upstream's corrected** (decision 0153 item 6): a
   filter passes over a long round trip once and not again after a good
   measurement; an unsynchronised leap indicator reaches the leap vote as
@@ -372,7 +379,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `ntp-proto:src/algorithm/mod.rs` -> `src/algorithm/mod.rs` -- the traits a daemon plugged its controller into replaced by the controller's own types: atomos has one controller and one process that drives it
 - `ntp-proto:src/clock.rs` -> `src/algorithm/mod.rs` -- the clock's operations said as `ClockAction`s to carry out instead of an `NtpClock` held: the process with the network does not set the clock; the one with `CAP_SYS_TIME` carries the actions out (decision 0153)
 - `ntp-proto:src/algorithm/kalman/mod.rs` -> `src/algorithm/kalman/mod.rs` -- the controller says what to do to the clock instead of setting it, has no panic or accumulated-step threshold, steps until told the clock is set and slews after, counts a source judged by a clock not yet set only inside its certificate's window, and takes every estimate at the latest moment any source was measured rather than leaving an earlier answer to wait a poll: the steerer holds each step to its bounds (decision 0207), and upstream's waiting kept two sources from being taken together in their first rounds (decision 0153 item 6); not-forwarded: waits for the owner
-- `ntp-proto:src/algorithm/kalman/config.rs` -> `src/algorithm/kalman/configuration.rs` -- upstream's constants, but for the step threshold, raised to a second, and no serde defaults: the steerer holds each step to its bounds (decision 0207), and the constants are no configuration a file sets
+- `ntp-proto:src/algorithm/kalman/config.rs` -> `src/algorithm/kalman/configuration.rs` -- upstream's constants, but for the step threshold, which is gone, and no serde defaults: a clock not set since the boot is stepped by any offset past its uncertainty and a set one never, the steerer holding each step to its bounds (decision 0207), and the constants are no configuration a file sets
 - `ntp-proto:src/algorithm/kalman/matrix.rs` -> `src/algorithm/kalman/matrix.rs` -- the `Display` of a matrix and a vector left out and `symmetrize` named `symmetrise`: it served upstream's tracing, which is not taken (decision 0153)
 - `ntp-proto:src/algorithm/kalman/source.rs` -> `src/algorithm/kalman/source.rs` -- no periodic source; a snapshot carries whose clock the source reads; a long round trip passed over once and not again after a good measurement; a starting filter's offset as uncertain as half its longest round trip and its frequency as the Kalman filter's own start, 100 ppm; a step in doubt starts the filter again: PPS is not taken, the selection counts operators (decision 0207), and upstream's flag was never cleared and its starting variance took nearly every internet source out of the first selection (decision 0153 item 6); not-forwarded: waits for the owner
 - `ntp-proto:src/algorithm/kalman/select.rs` -> `src/algorithm/kalman/select.rs` -- RFC 5905's clock select over operators, each the intersection of its servers' intervals, in place of upstream's sweep over servers: two servers of one operator share their fate and agree as one (decision 0207); the time they give held within the span they agree in (decision 0207, amended 2026-12-31); an operator within one of whose standard deviations every centre in the span lies vouches for the time without giving it, and every agreeing operator votes the leap second (decision 0207, amended again 2026-12-31); the time set at the nearest point a majority of the operators' intervals covers (decision 0207, amended a third time 2026-12-31)

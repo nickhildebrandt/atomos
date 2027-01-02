@@ -10,17 +10,17 @@
 //! atomos-reflect and atomos-reactor each wait on one, and the socket
 //! services do as they move onto atomos-serving.
 //!
-//! It is calloop adopted: its design -- an [`EventLoop`] of sources, each an
-//! [`EventSource`] with a callback, composed sources telling their parts
-//! apart by [`Token`]s, timers kept by the loop rather than the kernel --
-//! cut down to what atomos uses, and made over [`atomos_syscall`]'s safe
-//! calls: `epoll_pwait2(2)`; one `timerfd_create(2)` descriptor every timed
-//! wait ends by, as epoll's own timeout is stretched by the timer slack
-//! (measurement 0137); `signalfd(2)`; `eventfd(2)` for a wakeup; and for
-//! the file system `inotify(7)`, with `getdents64(2)`, `open(2)` and
-//! `statx(2)` to wait a rename out and look a watched file up, and
-//! `/proc/self/mountinfo` read by its one reader, [`atomos_mounts`]. There
-//! is no `unsafe` here, no thread and no logging.
+//! It is an [`EventLoop`] of sources, each an [`EventSource`] with a
+//! callback, composed sources telling their parts apart by [`Token`]s,
+//! timers kept by the loop rather than the kernel, made over
+//! [`atomos_syscall`]'s safe calls: `epoll_pwait2(2)`; one
+//! `timerfd_create(2)` descriptor every timed wait ends by, as epoll's own
+//! timeout is stretched by the timer slack (measurement 0137);
+//! `signalfd(2)`; `eventfd(2)` for a wakeup; and for the file system
+//! `inotify(7)`, with `getdents64(2)`, `open(2)` and `statx(2)` to wait a
+//! rename out and look a watched file up, and `/proc/self/mountinfo` read
+//! by its one reader, [`atomos_mounts`]. There is no `unsafe` here, no
+//! thread and no logging.
 //!
 //! Its deadlines -- its timers', and the reactor's connections' -- are
 //! kept in one store, [`Deadlines`], an indexed heap exact to the

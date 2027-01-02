@@ -556,9 +556,8 @@ mod tests {
     #[test]
     fn a_digest_fed_piece_by_piece_is_the_digest_of_the_bytes_at_once() {
         // Inputs: known answer, then metamorphic; decided by: the NSRL
-        // vector "42F497E0" fed in two pieces, as rust-openssl's own
-        // example feeds it, and for every algorithm the one-call digest of
-        // the same bytes, however they are cut.
+        // vector "42F497E0" fed in two pieces, and for every algorithm the
+        // one-call digest of the same bytes, however they are cut.
         let mut hasher = Hasher::new(MessageDigest::md5()).expect("a hasher");
         hasher.update(&[0x42, 0xF4]).expect("fed");
         hasher.update(&[0x97, 0xE0]).expect("fed");

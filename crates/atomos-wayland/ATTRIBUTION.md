@@ -56,15 +56,33 @@ of Smithay's.
 The crate serves the protocol core Smithay serves -- surfaces and their
 subsurface trees, shared-memory buffers, outputs, xdg-shell, the seat, the
 clipboard's protocol objects, the listening socket, geometry and serials.
-Every file is rewritten rather than copied: Smithay's type-erased state
-(`UserDataMap`, `TypeId`-keyed hooks, `Any` downcasts) is concrete typed
-state, its `tracing` is gone, no lock is unwrapped (`locking`), and each
-bound of `quota` holds. What differs in each file is said beside it under
-`## Files` and in the file's own documentation.
+Of Smithay's design it keeps a module a protocol, each with a `delegate_*`
+macro that hands the server's dispatch to it, and the handler traits by
+which a module tells the compositor's state. Every file is rewritten
+rather than copied: Smithay's type-erased state (`UserDataMap`,
+`TypeId`-keyed hooks, `Any` downcasts) is concrete typed state, its
+`tracing` is gone, no lock is unwrapped, so that a panic in one client's
+request ends no other (`locking`), and each bound of `quota` holds, where
+Smithay bounds none of the damage, regions, frame callbacks and subsurface
+trees a client makes it keep. What differs in each file that follows one
+of Smithay's, and why, is that file's line under `## Files`; what differs
+beyond those lines is said below, by module.
 
 In `data_device` the manager, the source and the device's requests follow
 Smithay's, rewritten; the offers, the clipboard served as one of the
-seat's two selections, and drag and drop are atomos's own.
+seat's two selections, and drag and drop are atomos's own. A
+`wl_data_offer.receive` is passed on to the source only while its offer
+is still live.
+
+In `seat`, Smithay's `KeyboardHandle` and `PointerHandle` -- the keymap's
+state and the grabs, each generic over the compositor's types -- have no
+counterpart: the seat keeps a few typed fields and sends what the
+compositor tells it.
+
+In `shm`, a pool shrunk under a read reads short and ends its client with
+`wl_shm.invalid_fd`, where Smithay, libwayland and wlroots map a client's
+pool and a read past a shrink faults (`docs/desktop/ports/compositor.md`,
+F-4).
 
 Every module of a protocol beyond that core is written for atomos from the
 protocol's specification, with no line of Smithay's, and names no file of
@@ -82,15 +100,19 @@ arithmetic, the format table, the versions served and the import when a
 buffer is made differ throughout, after Mutter's and Weston's practice
 rather than Smithay's.
 
-atomos's own too is what has no counterpart in Smithay: which client
-sees which privileged global, each client dispatched on its own within a
-processor budget, the bounds themselves, how the journal names a client,
-atomos's private protocols with its shell, of the motions apps' layers
-run and of the surfaces left out of captures, the one implementation of
-a selection that the clipboard and the primary selection share, and the
-reference compositor the fuzz targets drive the protocols with. The
-protocols' code is generated from their pinned XML and checked in, in
-`atomos-wayland-protocols` (decision 0112).
+atomos's own too is what has no counterpart in Smithay: which client sees
+which privileged global, each client dispatched on its own -- a handler's
+panic ending that client alone, and the dispatches of one holder, a
+process, a sandboxed app's instance or a role of the shell, held together
+to a processor budget over a window, judged on the holder's own processor
+time --, the bounds themselves, how the journal names a client, atomos's
+private protocols with its shell, of the motions apps' layers run, of
+each key as the compositor resolved it and of the surfaces left out of
+captures, the one implementation of a selection that the clipboard and
+the primary selection share, and the reference compositor the fuzz
+targets drive the protocols with. The protocols' code is generated from
+their pinned XML and checked in, in `atomos-wayland-protocols` (decision
+0112).
 
 Smithay's commits after the one followed are read to `907cdaa7`, each
 listed in `docs/desktop/ports/compositor.md`; three change a file this
@@ -199,7 +221,7 @@ atomos test or its reason.
 - `smithay:src/wayland/compositor/mod.rs` `get_parent` -> `src/compositor/mod.rs` `parent`
 - `smithay:src/wayland/compositor/mod.rs` `is_sync_subsurface` -> `src/compositor/mod.rs` `is_synchronised`
 - `smithay:src/wayland/compositor/mod.rs` `with_surface_tree_downward` -> `src/compositor/mod.rs` `surface_tree` -- the tree as a list, walked without recursion
-- `smithay:src/wayland/compositor/mod.rs` `add_pre_commit_hook` -> `src/compositor/mod.rs` `pre_commit` -- the one check before a commit, called by name
+- `smithay:src/wayland/compositor/mod.rs` `add_pre_commit_hook` -> `src/compositor/mod.rs` `pre_commit` -- the checks before a commit, each called by name
 - `smithay:src/wayland/compositor/mod.rs` `RegionAttributes` -> `src/compositor/region.rs` `Region`
 - `smithay:src/wayland/compositor/mod.rs` `RegionAttributes::rects` -> `src/compositor/region.rs` `Region::rectangles`
 - `smithay:src/wayland/compositor/mod.rs` `RectangleKind` -> `src/compositor/region.rs` `Operation`
@@ -261,7 +283,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/utils/alive_tracker.rs` -- its tracker of an object's life, beneath Smithay's type-erased state: a surface's life is its `SurfaceData::is_alive` (`src/compositor/surface.rs`), every other object's the backend's own
 - `smithay:src/utils/clock.rs` -- its typed clocks: the compositor hands each event's time in as the protocol's milliseconds (`SeatState::key`, `SeatState::pointer_motion`), and presentation-time names `CLOCK_MONOTONIC` itself (`src/presentation.rs`)
 - `smithay:src/utils/fd.rs` -- its reference-counted descriptor of a device, for its backends: `atomos-compositor` opens devices through logind and holds them itself (decision 0116)
-- `smithay:src/utils/hook.rs` -- its `TypeId`-keyed hooks: no hook is registered at run time; the one check before a commit, xdg-shell's, is called by name (`src/xdg/mod.rs`, `pre_commit`)
+- `smithay:src/utils/hook.rs` -- its `TypeId`-keyed hooks: no hook is registered at run time; the checks before a commit, xdg-shell's, the lock surface's and the viewport's, are called by name (`src/compositor/mod.rs`, `pre_commit`)
 - `smithay:src/utils/ids.rs` -- its process-global set of unique ids, with a panic: an object is told apart by its Wayland object id, a serial comes from `SerialCounter` (`src/serial.rs`)
 - `smithay:src/utils/iter.rs` -- its iterator over a mutex of client objects: the crate collects what it needs under its lock into a `Vec` (`locking`)
 - `smithay:src/utils/mod.rs` -- the root of its utilities and its errors of unmanaged or destroyed resources: a resource this crate did not make is found by its data's absence (`compositor::with_state` and the like return `None`) and refused as the protocol's error
@@ -281,7 +303,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/drm_syncobj/` -- the protocol is not served yet, a later slice of roadmap M22.5; written for atomos from its specification when it comes
 - `smithay:src/wayland/fifo/` -- atomos's own module of the protocol, `src/fifo.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/fixes.rs` -- the protocol is not served: the core's server side lists no `wl_fixes` (`atomos-wayland-protocols`' `pins.yaml`); one the Desktop comes to need is written for atomos from its specification (M22.5)
-- `smithay:src/wayland/foreign_toplevel_list/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
+- `smithay:src/wayland/foreign_toplevel_list/` -- the protocol is not served: the shell's components, the only clients told the windows, are told them by atomos's private protocol `atomos_desktop_shell_v1` (`src/shell/mod.rs`), one protocol for what they need beyond a window list -- the overview, the switcher, the workspaces -- which neither it nor `wlr-foreign-toplevel-management` carries; one the Desktop comes to need for another client is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/fractional_scale/` -- atomos's own module of the protocol, `src/fractional_scale.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/idle_inhibit/` -- the protocol is not served yet, a later slice of roadmap M22.5; written for atomos from its specification when it comes
 - `smithay:src/wayland/idle_notify/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
@@ -320,9 +342,9 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/compositor/handlers.rs` -> `src/compositor/region.rs` -- the `wl_region` requests, each rectangle counted against its client's retained bytes: a client's objects are bounded in sum (`quota::RETAINED_BYTES`); and a region handed to a surface shared, copied only where the client changes it while a surface still holds it, where Smithay copied it at every request that handed it over (4.8 us of a thousand rectangles, now 0.37 us); not-forwarded: waits for the owner
 - `smithay:src/wayland/compositor/handlers.rs` -> `src/compositor/subsurface.rs` -- the subsurface tree bounded in depth, breadth and size: a client could make the compositor walk and draw a tree without end; not-forwarded: waits for the owner
 - `smithay:src/wayland/compositor/handlers.rs` -> `src/compositor/surface.rs` -- frame callbacks bounded (`quota::FRAME_CALLBACKS`), `wl_surface.get_release` of version 7 served with its release callbacks bounded, and a transform outside the enumeration refused with `invalid_transform` where Smithay passed over it: a client could make the compositor hold callbacks without end, and the protocol names the error; not-forwarded: waits for the owner
-- `smithay:src/wayland/compositor/mod.rs` -> `src/compositor/mod.rs` -- a role is a type, `Role`, and no hook is registered at run time: xdg-shell's check before a commit is called by name, where Smithay's hooks asserted the compositor's state type and panicked on another
+- `smithay:src/wayland/compositor/mod.rs` -> `src/compositor/mod.rs` -- a role is a type, `Role`, and no hook is registered at run time: the checks before a commit, xdg-shell's, the lock surface's and the viewport's, are called by name, where Smithay's hooks asserted the compositor's state type and panicked on another
 - `smithay:src/wayland/compositor/mod.rs` -> `src/compositor/region.rs` -- a region's rectangles bounded (`quota::REGION_RECTANGLES`), a client past it ended with `wl_display.no_memory`: Smithay grew the list for as long as the client sent; not-forwarded: waits for the owner
-- `smithay:src/wayland/compositor/transaction.rs` -> `src/compositor/mod.rs` -- a synchronised subtree's state applied with its parent's, with no transaction blockers: blockers come with explicit synchronisation, which the crate does not serve yet
+- `smithay:src/wayland/compositor/transaction.rs` -> `src/compositor/mod.rs` -- a synchronised subtree's state applied with its parent's, with no transaction blockers: what holds a commit back -- fifo-v1's barrier, commit-timing-v1's time, its buffers' writers -- holds it in its surface's queue of content updates (`src/compositor/queue.rs`), as `wl_surface.commit` defines the queue since wayland 1.23
 - `smithay:src/wayland/compositor/tree.rs` -> `src/compositor/mod.rs` -- the subsurface tree, walked without recursion where Smithay recursed: a deep tree could overflow the compositor's stack; not-forwarded: waits for the owner
 - `smithay:src/wayland/mod.rs` -> `src/lib.rs` -- the modules' layout and the `delegate_*` macros' pattern alone: the crate serves the protocols the Desktop needs, and the rest of its root is atomos's own
 - `smithay:src/wayland/output/handlers.rs` -> `src/output.rs` -- the bind and an instance's end, with one mode, current and preferred, where Smithay tells every mode, the output itself each instance's data, no scale of a client's own, and no handler told of a bind: a monitor is shown in the one mode the compositor chose, its scale has one type from the monitor's choice to every client (decision 0341), and the output keeps its instances itself (`Output::instances_of`)
@@ -344,7 +366,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/shell/xdg/mod.rs` -> `src/xdg/positioner.rs` -- `PositionerState` and where it places a popup, in the whole pixels of `src/geometry.rs`, computed in `i64` and held to the ends of `i32`: the crate counts in `i32` alone, and a client's numbers near its ends must not overflow, which ends the compositor where overflow is checked; not-forwarded: waits for the owner
 - `smithay:src/wayland/shm/handlers.rs` -> `src/shm.rs` -- the protocol's handling, a pool no larger than its file when it is made and each time it grows, and its file counted as a descriptor the client has the compositor keep: Smithay mapped whatever size the client named and caught the fault later; not-forwarded: waits for the owner
 - `smithay:src/wayland/shm/mod.rs` -> `src/shm.rs` -- pools read with `pread(2)` instead of mapped, and a pool only of a file in memory (tmpfs, hugetlbfs): no process-wide `SIGBUS` handler and no `unsafe`, and no read on the compositor's one loop can wait for a FUSE daemon, NFS, a FIFO or a device
-- `smithay:src/wayland/socket.rs` -> `src/socket.rs` -- a refused `accept(2)` pauses the listener and backs off instead of ending the event loop, and the directory it binds in is its caller's to name, never `XDG_RUNTIME_DIR` read from the environment: a client that filled the compositor's descriptors ended the session for every client, and inside the compositor's unit the directory PAM names in `XDG_RUNTIME_DIR` is not there (it binds in `$RUNTIME_DIRECTORY`); not-needed: Smithay mends it itself after the commit followed (commit `0316804`), an `accept(2)` that fails ending the loop no longer
+- `smithay:src/wayland/socket.rs` -> `src/socket.rs` -- a refused `accept(2)` pauses the listener and backs off instead of ending the event loop, and the directory it binds in is its caller's to name, never `XDG_RUNTIME_DIR` read from the environment: a client that filled the compositor's descriptors ended the session for every client (the porting record's F-3), and inside the compositor's unit the directory PAM names in `XDG_RUNTIME_DIR` is not there (it binds in `$RUNTIME_DIRECTORY`); not-needed: Smithay mends it itself after the commit followed (commit `0316804`), an `accept(2)` that fails ending the loop no longer
 - own -> `src/access.rs` -- the privileged-role gate
 - own -> `src/activation.rs`
 - own -> `src/alpha_modifier.rs`

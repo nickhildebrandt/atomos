@@ -39,11 +39,11 @@
 //! where the hypervisor's clock is among them, which is enough alone on a
 //! virtual machine and is still outvoted by a majority of operators.
 //!
-//! Upstream sweeps for the one point the most intervals overlap at and
-//! takes the first stretch with the most, which counts two servers of one
-//! operator twice and, where two stretches tie, takes whichever is further
-//! left -- possibly a liar's whose interval only touches an honest one.
-//! RFC 5905's span with its count of centres outside refuses that case.
+//! A liar whose interval only touches an honest one makes a stretch
+//! covered by as many intervals as the honest pair's: the span then
+//! reaches from the one stretch to the other, and the liar's centre lies
+//! outside it, so it never gives the time; where an honest centre lies
+//! outside too, as when the honest pair only touches, nothing is set.
 
 use std::collections::BTreeMap;
 
@@ -684,10 +684,10 @@ mod tests {
     fn a_liar_touching_one_of_two_honest_operators_sets_nothing() {
         let algorithm = AlgorithmConfiguration::default();
         // A liar whose interval ends where an honest one starts makes a
-        // pair as good as the honest pair, and upstream meets it first;
-        // with two centres outside either pair's overlap, RFC 5905 takes
-        // neither. The numbers are binary fractions, so that the touching
-        // is exact.
+        // pair as good as the honest pair, left of it, where a sweep from
+        // below meets it first; with two centres outside either pair's
+        // overlap, RFC 5905 takes neither. The numbers are binary
+        // fractions, so that the touching is exact.
         let candidates = [
             snapshot(0, server(1), -0.046_875, 0.007_812_5),
             snapshot(1, server(2), -0.015_625, 0.007_812_5),

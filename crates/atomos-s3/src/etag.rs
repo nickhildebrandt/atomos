@@ -6,23 +6,21 @@
 //! An entity tag (RFC 9110 section 8.8.3) and the conditions of
 //! `If-Match` and `If-None-Match` (sections 13.1.1 and 13.1.2), with S3's
 //! `x-amz-copy-source-if-match` and `-if-none-match` read the same way. A
-//! condition is a list of tags, as s3s pull request 946 reads one.
+//! condition is a list of tags (s3s pull request 946).
 //!
-//! What changed against upstream, and why:
+//! What the readers hold, and why:
 //!
-//! - An opaque tag holds RFC 9110's `etagc` alone -- `!`, `#` to `~` --
-//!   where upstream took any byte from space up but DEL, a quote and a
-//!   space among them, so that a tag it read could not be written back.
-//!   Bytes past ASCII (the RFC's `obs-text`) are refused: no client sends
-//!   them, and a tag is text here.
-//! - An unquoted tag of letters, digits and `-` is still read, as a strong
-//!   tag, because S3 reads one so (upstream kept it for the same reason);
-//!   it is written back quoted.
+//! - An opaque tag holds RFC 9110's `etagc` alone -- `!`, `#` to `~` -- so
+//!   that every tag read can be written back: a quote, a space and a
+//!   control character are refused. Bytes past ASCII (the RFC's
+//!   `obs-text`) are refused too: no client sends them, and a tag is text
+//!   here.
+//! - An unquoted tag of letters, digits and `-` is read, as a strong tag,
+//!   because S3 reads one so; it is written back quoted.
 //! - A list's empty elements are passed over, as RFC 9110 section 5.6.1
-//!   asks of a list's reader, where upstream refused them; a comma inside
-//!   a tag's quotes is the tag's, as upstream reads it; `*` inside a
-//!   list is refused, as the grammar `"*" / #entity-tag` has it, where
-//!   upstream read the whole list as `*`.
+//!   asks of a list's reader; a comma inside a tag's quotes is the tag's,
+//!   a comma being an `etagc`; `*` inside a list is refused, as the
+//!   grammar `"*" / #entity-tag` has it.
 
 use std::fmt;
 

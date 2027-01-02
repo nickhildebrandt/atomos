@@ -5,9 +5,8 @@
 //!
 //! `CompleteMultipartUpload`'s body: the parts an object is made of, each
 //! by its number and the entity tag its upload answered, with the
-//! checksum of the part where the client asked for one, as s3s's
-//! generated readers of `CompletedMultipartUpload` and `CompletedPart`
-//! read them.
+//! checksum of the part where the client asked for one:
+//! `<CompleteMultipartUpload>` and its `<Part>` elements.
 //!
 //! A part's number is S3's, 1 to 10,000; whether the parts stand in
 //! ascending order and name uploaded parts is the upload's to judge

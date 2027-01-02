@@ -29,7 +29,7 @@ pub const EXPORTER_LABEL: &str = "EXPORTER-network-time-security";
 
 /// The longest answer read: RFC 8915 section 4's least ("clients SHOULD
 /// accept responses of at least 65536 octets"), so that a server whose
-/// cookies are long -- eight of 520 bytes run past upstream's 4096 -- is
+/// cookies are long -- eight of 520 bytes are 4,192 bytes of records -- is
 /// read whole.
 pub const LONGEST: usize = 65_536;
 
@@ -498,7 +498,8 @@ mod tests {
     /// one of 65,537 refused, each the protocol, the algorithm, cookies and
     /// the end, its length made up by its last cookie; an answer whose end
     /// has not come waited for to 65,536 bytes and refused past them; and
-    /// eight cookies of 520 bytes, past upstream's 4096, taken.
+    /// eight cookies of 520 bytes, an answer of more than 4,096 bytes,
+    /// taken.
     #[test]
     fn an_answer_is_read_to_65536_bytes_and_refused_a_byte_beyond() {
         assert_eq!(LONGEST, 65_536);

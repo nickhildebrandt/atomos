@@ -10,10 +10,11 @@
 //! each served operation's members as the model binds them to a request,
 //! each read or refused ([`Binding`]).
 //!
-//! The catalogue, the codes, the enumerations and the bindings are generated from AWS's
-//! Smithy model of S3 by `atomos-s3-generator` (`cargo xtask build generated
-//! s3`), adopted from s3s's generator; the choice among the catalogue's
-//! rules is written here, by hand, as s3s's generated router makes it:
+//! The catalogue, the codes, the enumerations and the bindings are
+//! generated from AWS's Smithy model of S3 and AWS's documented table of
+//! S3's error codes by `atomos-s3-generator` (`cargo xtask build generated
+//! s3`); the choice among the catalogue's rules is written here, by hand,
+//! where its tests are:
 //!
 //! 1. A rule holds a request of its method and the shape of its path whose
 //!    query carries its tag and its patterns; a rule with neither holds it

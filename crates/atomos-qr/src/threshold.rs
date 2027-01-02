@@ -2,18 +2,17 @@
 
 //! atomos's own.
 //!
-//! The block threshold is `ZXing`'s `HybridBinarizer`'s design (the `ZXing`
-//! authors, as of commit 5c99cfafcd2969632355731fc1c29e9de383b862;
-//! ATTRIBUTION.md), written anew here: the blocks of eight pixels, their
+//! The block threshold is written after the design of `ZXing`'s
+//! `HybridBinarizer` (ATTRIBUTION.md): the blocks of eight pixels, their
 //! black points, the low-contrast block's point taken from its neighbours
-//! and the threshold of five by five blocks. It replaces the threshold rqrr
-//! and quirc keep -- a moving average along each row, a pixel black 5 per
-//! cent below it -- which measurement 0331 found reads fewer symbols of
-//! real photographs (155 against 175 of 236), fewer of the seeded corpus
-//! (245 against 264 of 340), and loses symbols whose rows run long in one
-//! colour (38 of 448 not read, 58 more read only by correcting codewords),
-//! at more than twice the time. The midpoint, the reader's second
-//! threshold, is atomos's own, after rqrr issue 57.
+//! and the threshold of five by five blocks. Against a moving average along
+//! each row, a pixel black 5 per cent below it, measurement 0331 found it
+//! reads more symbols of real photographs (175 against 155 of 236) and of
+//! the seeded corpus (264 against 245 of 340), reads clean all 448 symbols
+//! whose rows run long in one colour (of which the average read 38 not at
+//! all and 58 only by correcting codewords), and takes less than half the
+//! time. The midpoint, the reader's second threshold, answers the
+//! diagnosis of rqrr issue 57.
 //!
 //! The image made black and white by a threshold that adapts to its
 //! surroundings in both directions: the image cut into blocks of eight by
@@ -47,7 +46,7 @@ const LEAST_CONTRAST: u32 = 24;
 /// its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Threshold {
-    /// The mean of their black points (`ZXing`'s `HybridBinarizer`).
+    /// The mean of their black points.
     Block,
     /// The midpoint between their darkest and their lightest pixel, where
     /// they hold an edge -- a spread above [`LEAST_CONTRAST`] --, and
@@ -179,11 +178,10 @@ impl<'a> Blocks<'a> {
 /// column and row, divided by eight, fall in. The last block along a side,
 /// shifted inward over the one before it ([`Blocks`]), shares that block's
 /// neighbourhood -- both are held inside the image to the same five -- and
-/// so its level: a pixel of both is dark where either finds it so, as
-/// `ZXing` sets it. Each row of blocks lays its row of levels once, the
-/// neighbourhoods taken down each column once and across five of those
-/// ([`levels_along`]), and each row of the raster is judged in one pass
-/// against it.
+/// so its level: a pixel of both is dark where either finds it so. Each
+/// row of blocks lays its row of levels once, the neighbourhoods taken down
+/// each column once and across five of those ([`levels_along`]), and each
+/// row of the raster is judged in one pass against it.
 pub(crate) fn binarised(blocks: &Blocks<'_>, inverted: bool, threshold: Threshold) -> Raster {
     let (width, height) = (blocks.image.width(), blocks.image.height());
     let points = black_points(blocks.columns, blocks.rows, |place| {
@@ -985,11 +983,10 @@ mod tests {
         }
 
         /// Verifies: REQ-QR-4, REQ-QR-8. Technique: property. Oracle:
-        /// specification (`ZXing`'s rule, the one the threshold of two
-        /// passes kept: a pixel is black where any block holding it finds
-        /// its luminance, reversed where read light on dark, below that
-        /// block's level, each block placed and each level taken by its
-        /// definition).
+        /// specification (the rule the threshold of two passes kept: a
+        /// pixel is black where any block holding it finds its luminance,
+        /// reversed where read light on dark, below that block's level, each
+        /// block placed and each level taken by its definition).
         #[test]
         fn each_pixel_is_black_where_a_block_holding_it_finds_it_darker(
             (width, height, stride, pixels) in images(64)
