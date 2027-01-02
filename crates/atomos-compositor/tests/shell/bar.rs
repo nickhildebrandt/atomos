@@ -7,13 +7,10 @@
 //! desktop, the overview's own grey in it, and between at every frame of
 //! the passage, both ways and where it turns -- at no frame more.
 
-use std::path::PathBuf;
-
 use atomos_compositor::desktop::{BACKDROP, bar_colour};
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::Rectangle;
 use atomos_wayland_protocols::role::ShellRole;
-use gtk::{gdk, glib, prelude::*};
 use wayland_client::protocol::wl_compositor;
 
 use super::common::world::{Guest, HEIGHT, WIDTH, Window, World, frames, passed};
@@ -131,19 +128,7 @@ fn bar_shown(world: &mut World) -> [u8; 4] {
 
 /// Holds the screen to the golden picture `name` of the bar's tests.
 fn held_to_picture(world: &mut World, name: &str) {
-    let pixels = world.session.screen().read().expect("the screen read back");
-    let texture = gdk::MemoryTexture::new(
-        i32::try_from(WIDTH).expect("a width"),
-        i32::try_from(HEIGHT).expect("a height"),
-        gdk::MemoryFormat::R8g8b8a8,
-        &glib::Bytes::from_owned(pixels),
-        usize::try_from(WIDTH * 4).expect("a stride"),
-    );
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/bar")
-        .join(format!("{name}.png"));
-    atomos_desktop_testkit::picture::compare(texture.upcast_ref(), &path)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    super::common::golden::golden(world, (WIDTH, HEIGHT), "bar", name);
 }
 
 /// Steps frame by frame until the passage rests, each frame's bar held to

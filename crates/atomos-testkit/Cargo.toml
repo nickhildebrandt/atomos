@@ -175,6 +175,11 @@ atomos-pgwire = { workspace = true }
 # its profile of the test world, the one way a certificate is made
 # (decision 0346).
 atomos-pki = { workspace = true }
+# A picture held to its reference -- a window's, a compositor's screen --
+# read and written as a PNG by the one reader and writer of atomos's own
+# pictures (decision 0251), and the pictures of a comparison that fails
+# kept as PNG files beside each other (golden::picture).
+atomos-png = { workspace = true }
 # The address families a unit names, by name and by the kernel's number:
 # the one list the oracle's seccomp filter and the unit writer read
 # (decision 0323).
@@ -236,6 +241,10 @@ atomos-unit-file = { workspace = true }
 # The printer-uri an IPP request names, read by the one reader of URI
 # references (RFC 3986): the printer judges its path alone (ipp).
 atomos-uri = { workspace = true }
+# A Varlink service a test stands in for (varlink): its calls read and
+# answered by the one server form on the one framer, the service interface
+# answered from its description (decision 0136).
+atomos-varlink = { features = ["serving"], workspace = true }
 # An administrator's entry as a project's list holds one, which the tests
 # of the configuration and of the command line both list (the
 # administrators module, §5d rule 30): the vault's one type of it.

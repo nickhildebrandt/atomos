@@ -17,8 +17,9 @@
 //!   to it (the desktop rulebook's R20.1) -- on Mesa's software rasteriser
 //!   for the software class, as every app of a machine without a GPU draws
 //!   (Q-655), on the machine's GPU for the GPU class -- or a picture a test
-//!   took otherwise (a compositor's screen), as it is, in each variant a
-//!   target outside the harness is run in;
+//!   made otherwise, as it is; a screen a target outside the harness took
+//!   (a compositor's) is recorded in each variant the run names by the
+//!   testkit, without GTK (`atomos_testkit::golden::record`);
 //! - `layout.tsv`, what drew it: the run, the versions, the renderer that
 //!   drew the picture and the window's, the render nodes held, the monitor,
 //!   GTK's text settings and libadwaita's style in force; the window's
@@ -66,23 +67,14 @@ use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use atomos_display_scale::Scale;
+// The record's variables, and a view's name, are the testkit's, which
+// records a compositor's screen without GTK in the same record.
+use atomos_testkit::golden::record::{DIRECTORY, NO_WIDGET, RUN, VARIANT, view_name};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib, gsk};
-
-/// The variable that names the directory a run records its views in.
-pub const DIRECTORY: &str = "ATOMOS_REFERENCES";
-
-/// The variable that names the run's [`Variant`], or several separated by
-/// commas.
-pub const VARIANT: &str = "ATOMOS_REFERENCE_VARIANT";
-
-/// The variable that names the run that records: a name of its own, which
-/// each view's layout says, so that the judge counts the views this run
-/// recorded and no earlier run's ([`judged`]).
-pub const RUN: &str = "ATOMOS_REFERENCE_RUN";
 
 /// The variable that names the root the image's faces are read under:
 /// `/` where the machine has the image's font packages installed, or a
@@ -297,11 +289,12 @@ pub enum Error {
     /// variants are named without a directory.
     #[error("{DIRECTORY}, {VARIANT} and {RUN} are asked for together, and one is missing")]
     Unvaried,
-    /// A widget's picture was drawn in a process [`VARIANT`] names several
-    /// variants for: only a target outside the harness is run so, and the
-    /// harness draws each variant in a process of its own.
+    /// A picture was compared in a process [`VARIANT`] names several
+    /// variants for: the harness draws each variant in a process of its
+    /// own, and a screen taken outside it is recorded by
+    /// `atomos_testkit::golden::record`.
     #[error(
-        "a widget's picture was drawn where {VARIANT} names several variants: run the target under the harness, which draws each variant in a process of its own"
+        "a picture was compared where {VARIANT} names several variants: run the target under the harness, which draws each variant in a process of its own"
     )]
     Undivided,
     /// A face of the image's is not under the root it is read under.
@@ -582,8 +575,9 @@ fn drawing_of(texture: &gdk::Texture) -> Option<(Option<gtk::Widget>, String)> {
 /// Records the view of a picture compared with `reference`, where the
 /// environment asks for a record: `drawn`, of the widget the harness drew
 /// it of, with its layout as it was drawn, or as it is where the harness
-/// did not draw it -- a compositor's screen a test read back
-/// ([`picture_captures`]). Whether it was recorded, and so is not judged.
+/// did not draw it -- a picture a test made -- in the one variant the
+/// process draws ([`picture_capture`]). Whether it was recorded, and so is
+/// not judged.
 ///
 /// # Errors
 ///
@@ -592,7 +586,9 @@ pub(crate) fn picture(drawn: &gdk::Texture, reference: &Path) -> Result<bool, Er
     let drawing = drawing_of(drawn);
     let directory = std::env::var_os(DIRECTORY).filter(|directory| !directory.is_empty());
     let variant = std::env::var(VARIANT).ok();
-    let captures = picture_captures(directory, variant, run(), drawing.is_some())?;
+    let Some(capture) = picture_capture(directory, variant, run())? else {
+        return Ok(false);
+    };
     let seen = Seen {
         widget: drawing.as_ref().and_then(|(widget, _)| widget.as_ref()),
         drawn: Some(drawn),
@@ -601,43 +597,29 @@ pub(crate) fn picture(drawn: &gdk::Texture, reference: &Path) -> Result<bool, Er
         layout: drawing.as_ref().map(|(_, layout)| layout.as_str()),
         renderer: None,
     };
-    for capture in &captures {
-        capture.view(&seen, reference)?;
-    }
-    Ok(!captures.is_empty())
+    capture.view(&seen, reference)?;
+    Ok(true)
 }
 
-/// The captures a picture is recorded in: the one the environment asks
-/// for, or -- a picture no widget of the harness drew, which no variant
-/// changes, taken by a target outside the harness, whose run names every
-/// variant at once -- each variant named.
+/// The capture a picture is recorded in: the one the environment asks
+/// for, where it asks for one. A picture is drawn in the variant of its
+/// process alone: a run of several at once is the harness's, which draws
+/// each in a process of its own (a screen taken outside it is recorded by
+/// `atomos_testkit::golden::record`).
 ///
 /// # Errors
 ///
-/// When the capture is asked for wrongly: several variants named for a
-/// widget's picture among them.
-fn picture_captures(
+/// When the capture is asked for wrongly: several variants named among
+/// them.
+fn picture_capture(
     directory: Option<std::ffi::OsString>,
     variant: Option<String>,
     run: Option<String>,
-    of_widget: bool,
-) -> Result<Vec<Capture>, Error> {
-    match (several_of(directory.is_some(), variant.clone())?, directory) {
-        (Some(_), Some(_)) if of_widget => Err(Error::Undivided),
-        (Some(variants), Some(directory)) => {
-            let directory = PathBuf::from(directory);
-            let run = run.ok_or(Error::Unvaried)?;
-            Ok(variants
-                .into_iter()
-                .map(|variant| Capture {
-                    directory: directory.clone(),
-                    variant,
-                    run: run.clone(),
-                })
-                .collect())
-        }
-        (_, directory) => Ok(asked_of(directory, variant, run)?.into_iter().collect()),
+) -> Result<Option<Capture>, Error> {
+    if several_of(directory.is_some(), variant.clone())?.is_some() {
+        return Err(Error::Undivided);
     }
+    asked_of(directory, variant, run)
 }
 
 /// Records the view of a tree held to `golden`: the tree, and the picture
@@ -832,26 +814,6 @@ fn written_once(path: &Path, bytes: &[u8]) -> Result<(), Error> {
     }
 }
 
-/// The name of the view a golden holds, `<crate>/<path below its
-/// tests/golden>`, or none where the path is not below a crate's
-/// `tests/golden`.
-#[must_use]
-pub fn view_name(reference: &Path) -> Option<PathBuf> {
-    let parts: Vec<Component<'_>> = reference.components().collect();
-    let at = parts.windows(2).rposition(|pair| {
-        pair[0] == Component::Normal("tests".as_ref())
-            && pair[1] == Component::Normal("golden".as_ref())
-    })?;
-    let Component::Normal(package) = *parts.get(at.checked_sub(1)?)? else {
-        return None;
-    };
-    let below: PathBuf = parts[at + 2..].iter().collect();
-    if below.as_os_str().is_empty() || below.components().any(|part| part == Component::ParentDir) {
-        return None;
-    }
-    Some(Path::new(package).join(below))
-}
-
 /// The facts of the session a process drew with, the same for each of its
 /// views: the faces with their sizes, the font rules, the vendors'
 /// overrides of the settings' defaults.
@@ -898,7 +860,9 @@ fn session() -> String {
 /// picture of no widget, its source.
 fn laid_out(seen: &Seen<'_>) -> String {
     let mut layout = String::new();
-    // A compositor's screen may be taken where GTK never started.
+    // libadwaita says its version only on GTK's thread, GTK started: every
+    // view a run records is laid out there, under the harness; this
+    // module's own tests lay one out outside it.
     if gtk::is_initialized_main_thread() {
         let _ = writeln!(
             layout,
@@ -928,7 +892,7 @@ fn laid_out(seen: &Seen<'_>) -> String {
         }
     }
     let (Some(widget), Some(window)) = (seen.widget, window) else {
-        let _ = writeln!(layout, "source\tno widget of a window the harness drew");
+        let _ = writeln!(layout, "source\t{NO_WIDGET}");
         return layout;
     };
     let drawing = window.renderer().map(|renderer| renderer.type_().name());
@@ -1506,9 +1470,9 @@ mod tests {
 
     use super::{
         Capture, Error, Renderer, SESSION_FACES, Scale, Seen, Style, TWO, Variant, asked_of,
-        judged, laid_out, names_class, one_line, picture_captures, reached, render_nodes,
-        renderers, rules, session_fonts, session_fonts_under, several_of, unlisted, unnegated,
-        unset, view_name, written,
+        judged, laid_out, names_class, one_line, picture_capture, reached, render_nodes, renderers,
+        rules, session_fonts, session_fonts_under, several_of, unlisted, unnegated, unset,
+        view_name, written,
     };
 
     #[test]
@@ -1609,7 +1573,7 @@ mod tests {
     }
 
     #[test]
-    fn a_view_taken_where_gtk_never_started_is_laid_out_by_its_source_alone() {
+    fn a_view_of_no_widget_laid_out_outside_gtk_s_thread_says_its_source_alone() {
         let seen = Seen {
             widget: None,
             drawn: None,
@@ -1767,49 +1731,36 @@ mod tests {
     }
 
     #[test]
-    fn a_screen_is_recorded_in_each_variant_named_and_a_widget_s_picture_in_one() {
+    fn a_picture_is_recorded_in_the_one_variant_its_process_draws() {
         let both = || Some("software-1x-light,gpu-2x-dark".to_owned());
         let record = || Some(std::ffi::OsString::from("/r"));
         let run = || Some("r1".to_owned());
-        let captured = |variant: Variant| Capture {
-            directory: PathBuf::from("/r"),
-            variant,
-            run: "r1".to_owned(),
-        };
         let dark = Variant {
             renderer: Renderer::Gpu,
             scale: TWO,
             style: Style::Dark,
         };
-        // A screen no variant changes, taken outside the harness.
         assert_eq!(
-            picture_captures(record(), both(), run(), false).ok(),
-            Some(vec![captured(Variant::ALL[0]), captured(dark)])
+            picture_capture(record(), Some("gpu-2x-dark".into()), run()).ok(),
+            Some(Some(Capture {
+                directory: PathBuf::from("/r"),
+                variant: dark,
+                run: "r1".to_owned(),
+            }))
         );
+        // Several variants at once are the harness's, never a picture's.
         assert!(matches!(
-            picture_captures(record(), both(), None, false),
-            Err(Error::Unvaried)
-        ));
-        // A widget's picture is drawn in one variant alone.
-        assert!(matches!(
-            picture_captures(record(), both(), run(), true),
+            picture_capture(record(), both(), run()),
             Err(Error::Undivided)
         ));
-        assert_eq!(
-            picture_captures(record(), Some("gpu-2x-dark".into()), run(), true).ok(),
-            Some(vec![captured(dark)])
-        );
-        assert_eq!(
-            picture_captures(record(), Some("gpu-2x-dark".into()), run(), false).ok(),
-            Some(vec![captured(dark)])
-        );
-        // No record asked for, nothing recorded.
-        assert_eq!(
-            picture_captures(None, None, None, false).ok(),
-            Some(Vec::new())
-        );
         assert!(matches!(
-            picture_captures(None, both(), run(), false),
+            picture_capture(record(), Some("gpu-2x-dark".into()), None),
+            Err(Error::Unvaried)
+        ));
+        // No record asked for, nothing recorded.
+        assert_eq!(picture_capture(None, None, None).ok(), Some(None));
+        assert!(matches!(
+            picture_capture(None, both(), run()),
             Err(Error::Unvaried)
         ));
     }

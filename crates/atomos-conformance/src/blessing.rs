@@ -55,7 +55,7 @@ const PLACES: &[&str] = &["crates/"];
 const VARIABLE: &str = "ATOMOS_BLESS";
 
 /// The one reader of the variable.
-const READER: &str = "crates/atomos-testkit/src/golden.rs";
+const READER: &str = "crates/atomos-testkit/src/golden/mod.rs";
 
 /// The harnesses' library code, which may take the run's mode through to
 /// the compare-or-bless.

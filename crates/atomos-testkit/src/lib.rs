@@ -36,11 +36,12 @@
 //! served by the same server.
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
-//! program the testkit starts; and whether a program a test started is
-//! [`accepting`] on its socket. And the [`own_time`] of a piece of work:
-//! the clock less what its thread waited for a processor. And the system
-//! call a thread is [`blocked`] in, as the kernel says it, looked at until
-//! it says what a test waits for. And a test's work in a process of its own
+//! program the testkit starts; a Varlink service a test stands in for, on
+//! a socket of the test's own: [`varlink`]; and whether a program a test
+//! started is [`accepting`] on its socket. And the [`own_time`] of a piece
+//! of work: the clock less what its thread waited for a processor. And the
+//! system call a thread is [`blocked`] in, as the kernel says it, looked at
+//! until it says what a test waits for. And a test's work in a process of its own
 //! whose [`address_space`] is bounded, so that a loop without end ends that
 //! process and not the machine. And a performance [`budget`]'s trial in a
 //! `harness = false` target, judged in every build but the one measured for
@@ -56,7 +57,9 @@
 //! [`programs`].
 //! And the Wayland [`wire`] spoken by hand, as a hostile client speaks it.
 //! And whether a run compares with its golden files or blesses them, the
-//! one reading of `ATOMOS_BLESS`: [`golden`].
+//! one reading of `ATOMOS_BLESS`: [`golden`], with the one comparison of a
+//! picture with its reference -- a window's, a compositor's screen, a QEMU
+//! machine's screen -- [`golden::picture`].
 //! And a software [`tpm`] a test asks as a program asks the machine's,
 //! with an image's PCR-policy key of the run's own.
 //! And the builds a test runs weighed below the test and its machines, and the
@@ -280,6 +283,7 @@ pub mod uevent;
 pub mod uki;
 pub mod user_manager;
 pub mod variants;
+pub mod varlink;
 pub mod watched;
 pub mod wire;
 pub mod withheld;
