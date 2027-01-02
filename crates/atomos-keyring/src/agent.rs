@@ -521,6 +521,10 @@ mod tests {
     const ENDED: &str = "test: ended";
 
     /// A new key's OpenSSH private key file, as `ssh-keygen` writes one.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+    )]
     fn made() -> String {
         // A seed from the machine's randomness, as a key made at random
         // has one.
