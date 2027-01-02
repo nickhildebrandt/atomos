@@ -421,9 +421,12 @@ pub(crate) fn host_key_fingerprint(port: u16, root: &Path) -> String {
 }
 
 /// That the start of the pooled machine `machine` reached through `port`,
-/// which said `said`, holds the SSH server -- never started, skipped by its
-/// condition on the device vault open, never failed, and nothing answering
-/// at its port but the hypervisor's forward, which ends the connection --
+/// which said `said`, holds the SSH server -- never started, the host key
+/// agent skipped by its condition on the device vault open and the server
+/// by its condition on the agent's public half, which the agent writes
+/// once the keyring gave it the key (c451b81e5bf1), never failed, and
+/// nothing answering at its port but the hypervisor's forward, which ends
+/// the connection --
 /// while the keyring started, and that no unit failed but the instances of
 /// the claims [`DEVICE_VAULT_REFUSED`] declares, and no stop of `machine`
 /// up to now; `Ok`, or what is not so. The predicate the breaker -- the old
@@ -441,15 +444,34 @@ fn held_without_its_device_vault(
     if !said.contains("Started atomos-keyring.service") {
         wrong.push("the keyring did not start".to_owned());
     }
-    let condition = format!(
-        "ConditionPathIsDirectory={}",
-        atomos_config::schema::vault::KEPT
+    let agent = format!(
+        "{}.service",
+        atomos_config::expectations::SSH_HOST_KEY_AGENT
     );
-    if !said
-        .lines()
-        .any(|line| line.contains("ssh.service") && line.contains(&condition))
-    {
-        wrong.push("the SSH server was not skipped by its condition".to_owned());
+    for (unit, condition, whose) in [
+        (
+            agent.as_str(),
+            format!(
+                "ConditionPathIsDirectory={}",
+                atomos_config::schema::vault::KEPT
+            ),
+            "the host key agent was not skipped by its condition on the device vault",
+        ),
+        (
+            "ssh.service",
+            format!(
+                "ConditionPathExists={}.pub",
+                atomos_config::expectations::SSH_HOST_KEY
+            ),
+            "the SSH server was not skipped by its condition on the agent's public half",
+        ),
+    ] {
+        if !said
+            .lines()
+            .any(|line| line.contains(unit) && line.contains(&condition))
+        {
+            wrong.push(whose.to_owned());
+        }
     }
     if said
         .lines()
