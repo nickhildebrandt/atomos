@@ -4,8 +4,8 @@
 //! name for pixels laid as atomos lays them -- grey or colour, with alpha
 //! or without, eight or sixteen bits a sample --, written once for every
 //! app that shows a decoded picture (decision 0350): Files' thumbnails and
-//! the Settings' portrait, as the decode helper lays a frame
-//! (`atomos_picture::protocol::MemoryFormat`), and the Document Scanner's
+//! the Settings' portrait, as the decode helper lays a frame (interleaved
+//! channels and samples of `atomos_raster`), and the Document Scanner's
 //! pages, as its model keeps them.
 //!
 //! The alpha is straight, GDK's formats without `_PREMULTIPLIED`, and a

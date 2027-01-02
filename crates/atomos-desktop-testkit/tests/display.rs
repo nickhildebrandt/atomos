@@ -29,8 +29,9 @@ use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_palette::Accent;
 use atomos_picture::client::{self, Loader};
-use atomos_picture::protocol::{self, Colour, MemoryFormat, Refusal, Sides, Space};
+use atomos_picture::protocol::{self, Colour, Pixels, Refusal, Sides};
 use atomos_portal_interface::{Direction, controls};
+use atomos_raster::{Channels, CodePoints, Layout as RasterLayout, Region};
 use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
 
@@ -2464,28 +2465,28 @@ fn stand_in(directory: &tempfile::TempDir) -> PathBuf {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// A frame as a test of the stand-in reads it: its memory format, its
-/// sides, its space and its pixels.
-type Answered = (MemoryFormat, (u32, u32), Space, Vec<u8>);
+/// A frame as a test of the stand-in reads it: its layout, its sides, its
+/// colour and its pixels.
+type Answered = (RasterLayout, (u32, u32), CodePoints, Vec<u8>);
 
 /// The frame `request` asks of `picture`, from the stand-in at `program`,
-/// which is ended after: its memory format, its sides and its pixels; or
-/// the client's error.
+/// which is ended after: its layout, its sides, its colour and its pixels;
+/// or the client's error.
 fn asked(
     program: &Path,
     picture: &[u8],
     request: protocol::Request,
 ) -> Result<Answered, client::Error> {
     let mut loader = Loader::start_copied(program, picture)?;
-    let frame = loader.frame(request, Timeout::Answer.duration());
+    let frame = loader.frame(request, Timeout::Answer.duration(), LARGEST_FRAME);
     loader.end()?;
     let frame = frame?;
     let header = *frame.header();
     let pixels = frame.pixels().map_err(client::Error::Memory)?;
     Ok((
-        header.memory,
+        header.layout,
         (header.width, header.height),
-        header.space,
+        header.colour,
         pixels,
     ))
 }
@@ -2510,6 +2511,21 @@ fn grey_row(width: u32, samples: &[u8]) -> Carried<'_> {
     }
 }
 
+/// The most bytes of a frame a test of the stand-in takes: far more than
+/// any frame its pictures carry.
+const LARGEST_FRAME: u64 = 1 << 20;
+
+/// The request for the whole of a picture in its own colours.
+fn whole() -> protocol::Request {
+    protocol::Request::whole(Pixels::Finished(Colour::Native))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// Interleaved `channels`.
+fn laid(channels: Channels) -> RasterLayout {
+    RasterLayout::Interleaved(channels)
+}
+
 /// The least a JPEG is to the stand-in: its start, and its end.
 const BARE_JPEG: [u8; 4] = [0xff, 0xd8, 0xff, 0xd9];
 
@@ -2518,17 +2534,17 @@ const BARE_JPEG: [u8; 4] = [0xff, 0xd8, 0xff, 0xd9];
 /// helper lays a frame: red, green, blue and alpha carried by another
 /// writer's PNG, red, green and blue, grey, and grey and alpha carried by
 /// its own builder's PNGs, and red, green and blue by a JPEG, whole, or
-/// fitted into the box asked for, each pixel the carried one it falls on,
-/// in sRGB's space; and its builder carries no frame whose samples are not
+/// of the region asked for, never resized, whatever box is asked, in
+/// sRGB's colour; and its builder carries no frame whose samples are not
 /// as many as its sides say, nor one in bytes that are no picture.
 /// Technique: equivalence classes, one frame of each layout and format
-/// asked whole, and one fitted into a box half its size. Oracle: the
-/// frames' headers as the client checked them, and the carried samples --
-/// the fitted one's the first and third of its first row.
+/// asked whole, one asked for a box half its size and one of a region.
+/// Oracle: the frames' headers as the client checked them, and the carried
+/// samples -- the region's the second and third of its first row.
 fn stand_in_frames() {
     let directory = directory();
     let program = stand_in(&directory);
-    let whole = protocol::Request::whole(Colour::Native);
+    let whole = whole();
     let rgba: Vec<u8> = (0..4 * 2)
         .flat_map(|index| [index * 30, 255 - index * 30, 90, 255 - index * 16])
         .collect();
@@ -2546,26 +2562,42 @@ fn stand_in_frames() {
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         asked(&program, &carried_in(&written, &colour), whole).ok(),
-        Some((MemoryFormat::R8g8b8a8, (4, 2), Space::Srgb, rgba.clone()))
+        Some((laid(Channels::Rgba), (4, 2), CodePoints::SRGB, rgba.clone()))
     );
-    let fitted = protocol::Request::fitted(2, 2, Colour::Into(Space::Srgb))
+    let fitted = protocol::Request::fitted(2, 2, Pixels::Finished(Colour::Into(CodePoints::SRGB)))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let picked = [&rgba[0..4], &rgba[8..12]].concat();
     assert_eq!(
         asked(&program, &carried_png(&colour), fitted).ok(),
-        Some((MemoryFormat::R8g8b8a8, (2, 1), Space::Srgb, picked))
+        Some((laid(Channels::Rgba), (4, 2), CodePoints::SRGB, rgba.clone()))
+    );
+    let region = whole
+        .of_region(Region {
+            x: 1,
+            y: 0,
+            width: 2,
+            height: 1,
+        })
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        asked(&program, &carried_png(&colour), region).ok(),
+        Some((
+            laid(Channels::Rgba),
+            (2, 1),
+            CodePoints::SRGB,
+            rgba[4..12].to_vec()
+        ))
     );
     let rgb = [200, 10, 20, 30, 220, 40];
     let grey = [0, 60, 120, 180, 240, 30];
     let with_alpha = [10, 255, 200, 128];
     for (layout, sides, samples, memory) in [
-        (Layout::Rgb, (2, 1), rgb.as_slice(), MemoryFormat::R8g8b8),
-        (Layout::Grey, (3, 2), grey.as_slice(), MemoryFormat::G8),
+        (Layout::Rgb, (2, 1), rgb.as_slice(), laid(Channels::Rgb)),
+        (Layout::Grey, (3, 2), grey.as_slice(), laid(Channels::Grey)),
         (
             Layout::GreyAlpha,
             (2, 1),
             with_alpha.as_slice(),
-            MemoryFormat::G8a8,
+            laid(Channels::GreyAlpha),
         ),
     ] {
         let frame = Carried {
@@ -2576,7 +2608,7 @@ fn stand_in_frames() {
         };
         assert_eq!(
             asked(&program, &carried_png(&frame), whole).ok(),
-            Some((memory, sides, Space::Srgb, samples.to_vec())),
+            Some((memory, sides, CodePoints::SRGB, samples.to_vec())),
             "{layout:?}"
         );
     }
@@ -2588,7 +2620,7 @@ fn stand_in_frames() {
     };
     assert_eq!(
         asked(&program, &carried_in(&BARE_JPEG, &photo), whole).ok(),
-        Some((MemoryFormat::R8g8b8, (2, 1), Space::Srgb, rgb.to_vec()))
+        Some((laid(Channels::Rgb), (2, 1), CodePoints::SRGB, rgb.to_vec()))
     );
     let short = Carried {
         samples: &rgb[1..],
@@ -2609,7 +2641,7 @@ fn stand_in_frames() {
 fn stand_in_refusals() {
     let directory = directory();
     let program = stand_in(&directory);
-    let whole = protocol::Request::whole(Colour::Native);
+    let whole = whole();
     let broken = [atomos_png::SIGNATURE.as_slice(), b"no picture"].concat();
     let samples = vec![128; 65_536];
     let long = carried_png(&grey_row(65_536, &samples));
@@ -2621,7 +2653,8 @@ fn stand_in_refusals() {
     })
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let other_sides = carried_in(&uncarried, &grey_row(2, &[0, 0]));
-    let into_p3 = protocol::Request::whole(Colour::Into(Space::DisplayP3));
+    let into_p3 = protocol::Request::whole(Pixels::Finished(Colour::Into(CodePoints::DISPLAY_P3)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     for (name, bytes, request, expected) in [
         (
             "text",
@@ -2666,13 +2699,13 @@ fn stand_in_refusals() {
 fn stand_in_ending() {
     let directory = directory();
     let program = stand_in(&directory);
-    let whole = protocol::Request::whole(Colour::Native);
+    let whole = whole();
     let picture = carried_png(&grey_row(1, &[7]));
     let ending = decode_helper::ending(&picture).unwrap_or_else(|| panic!("a PNG's framing"));
     assert!(asked(&program, &picture, whole).is_ok_and(|(.., pixels)| pixels == [7]));
     let mut loader = Loader::start_copied(&program, &ending)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let frame = loader.frame(whole, Timeout::Answer.duration());
+    let frame = loader.frame(whole, Timeout::Answer.duration(), LARGEST_FRAME);
     let _ = loader.end();
     match frame {
         Err(client::Error::Helper(_)) => {}

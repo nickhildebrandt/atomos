@@ -10,8 +10,8 @@
 //! Its standard output is its channel to the program that started it:
 //! the help and the version go there only where they are asked for, and a
 //! refusal goes to its standard error. Its one starter,
-//! `atomos_picture::client::Loader` (`start` and `start_copied`), starts it
-//! with no word ([`atomos_picture::client::ARGUMENTS`]).
+//! `atomos_picture::client::Loader::start_copied`, starts it with no word
+//! ([`atomos_picture::client::ARGUMENTS`]).
 
 use atomos_arguments::{Command, Exit, FAILURE, Program, SUCCESS, USAGE};
 use atomos_confinement::layers::UNCONFINED;

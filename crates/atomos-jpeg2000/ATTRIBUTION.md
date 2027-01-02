@@ -159,7 +159,11 @@ raw codestream, `Settings`, `ColourSpace` and `Decoded`, 8-bit samples
 interleaved, in place of upstream's `DecodedImage`, `ComponentData` and
 `DecoderContext` (the high-bit path is roadmap M22.210's); `conversion`
 resolves the palette, orders the channels by the channel definition,
-converts sYCC, YCCK and `CIELab` and interleaves the planes. Upstream's
+converts sYCC, YCCK and `CIELab` and interleaves the planes. Its sYCC and
+YCCK conversions and the irreversible component transform's weights are
+not taken: they are `atomos-colour`'s one conversion of Y'CbCr, BT.601's in
+full range (coretech-r57 T-1, norms-r25-3), the DC level shift and the
+reversible transform staying T.800's here. Upstream's
 `src/math.rs` is not taken as a module: its SIMD types (`fearless_simd`)
 go, and its scalar arithmetic is inlined where it is used, in
 `codestream::wavelet`, `codestream::component_transform`,

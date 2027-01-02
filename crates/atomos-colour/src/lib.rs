@@ -8,7 +8,8 @@
 //! its one writer ([`Profile::encoded`]), by which the PDF writer embeds
 //! sRGB as a PDF/A file's output intent (decision 0254 §6). No
 //! type of the engine is in the interface: a program names profiles,
-//! layouts and transforms of this crate's, and the engine can be changed
+//! transforms of this crate's and channels of `atomos-raster`'s, and the
+//! engine can be changed
 //! behind them.
 //!
 //! A profile's bytes come from a file nobody vouches for -- a picture's
@@ -32,16 +33,20 @@
 //! A video frame, and a picture coded as one, says its colours by ITU-T
 //! H.273's code points: primaries and transfer, which [`Profile::coded`]
 //! takes, and the matrix coefficients, the range and where the chroma
-//! lies ([`MatrixCoefficients`], [`SampleRange`], [`ChromaLocation`]),
-//! which the crate converts by its own arithmetic -- the engine carries
-//! the matrix's code points and no conversion of Y'CbCr. A
-//! [`YcbcrConversion`] is the one place the matrices and offsets of a code
-//! point, range and depth are made: the renderers' programs take theirs
-//! from it, and [`rgb_of_planes`] makes a frame's planes RGB on the
-//! processor.
+//! lies, which the crate converts by its own arithmetic -- the engine
+//! carries the matrix's code points and no conversion of Y'CbCr. The code
+//! points are the one description of pixels in memory's,
+//! `atomos-raster`'s (decision 0421 point 1), and their conversions this
+//! crate's. A [`YcbcrConversion`] is the one place the matrices and
+//! offsets of a code point, range and depth are made: the renderers'
+//! programs take theirs from it, the codecs convert their samples by it
+//! ([`YcbcrConversion::rgb_of_interleaved`],
+//! [`YcbcrConversion::rgb_of_float_planes`] and their YCCK forms), and
+//! [`rgb_of_planes`] makes a raster's planes RGB on the processor.
 //!
 //! ```
-//! use atomos_colour::{MatrixCoefficients, SampleRange, YcbcrConversion};
+//! use atomos_colour::YcbcrConversion;
+//! use atomos_raster::{MatrixCoefficients, SampleRange};
 //!
 //! // BT.709's red at eight bits, limited range: Y 63, Cb 102, Cr 240.
 //! let bt709 = YcbcrConversion::new(MatrixCoefficients::Bt709, SampleRange::Limited, 8)?;
@@ -51,7 +56,6 @@
 
 #![forbid(unsafe_code)]
 
-mod code_points;
 mod embedded;
 mod planes;
 pub mod table;
@@ -60,18 +64,18 @@ mod ycbcr;
 use std::fmt;
 use std::sync::Arc;
 
+use atomos_raster::{Channels, ColourPrimaries, TransferCharacteristics as Transfer};
 use moxcms::{
-    CicpColorPrimaries, CicpProfile, CmsError, ColorProfile, DataColorSpace, Layout as Channels,
-    MatrixCoefficients as EngineMatrix, TransferCharacteristics, TransformExecutor,
-    TransformOptions,
+    CicpColorPrimaries, CicpProfile, CmsError, ColorProfile, DataColorSpace,
+    Layout as EngineLayout, MatrixCoefficients as EngineMatrix, TransferCharacteristics,
+    TransformExecutor, TransformOptions,
 };
 
-pub use code_points::{ChromaLocation, MatrixCoefficients, Reserved, SampleRange, Subsampling};
 pub use embedded::{Embedded, Ungathered};
-pub use planes::{Plane, Planes, Sample, rgb_of_planes};
+pub use planes::rgb_of_planes;
 pub use ycbcr::{
     AffineMap, FEWEST_SAMPLE_BITS, HIGH_DEFINITION_HEIGHT, MOST_SAMPLE_BITS, Unconverted,
-    YcbcrConversion, resolved_matrix,
+    YcbcrConversion, decoding_matrix, resolved_matrix,
 };
 
 /// The most bytes a profile may take: the engine's own bound, a byte short
@@ -107,6 +111,13 @@ pub enum Unusable {
     /// The samples given are no whole pixels of the transform's layouts.
     #[error("the samples are no whole pixels of the transform")]
     Samples(#[source] Engine),
+    /// Channels in an order the engine does not take: grey, grey and
+    /// alpha, RGB and RGBA are its, and CMYK beside a CMYK profile.
+    #[error("the engine takes no pixels of {channels}")]
+    Channels {
+        /// The channels given.
+        channels: Channels,
+    },
     /// The profile cannot be written as ICC bytes.
     #[error("the ICC profile cannot be written")]
     Unwritten(#[source] Engine),
@@ -195,66 +206,26 @@ impl Kind {
         }
     }
 
-    /// The layout of its pixels without alpha.
+    /// The channels of its pixels without alpha.
     #[must_use]
-    pub fn layout(self) -> Layout {
+    pub fn channels(self) -> Channels {
         match self {
-            Self::Grey => Layout::Grey,
-            Self::Rgb => Layout::Rgb,
-            Self::Cmyk => Layout::Cmyk,
-        }
-    }
-}
-
-/// How a transform's pixels lie: their channels, in this order, one
-/// sample each.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Layout {
-    /// Grey.
-    Grey,
-    /// Grey and alpha.
-    GreyAlpha,
-    /// Red, green and blue.
-    Rgb,
-    /// Red, green, blue and alpha.
-    Rgba,
-    /// Cyan, magenta, yellow and black: a CMYK profile's pixels.
-    Cmyk,
-}
-
-impl Layout {
-    /// Its name in words, as a message says it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Grey => "grey",
-            Self::GreyAlpha => "grey and alpha",
-            Self::Rgb => "RGB",
-            Self::Rgba => "RGBA",
-            Self::Cmyk => "CMYK",
-        }
-    }
-
-    /// The samples a pixel of the layout has.
-    #[must_use]
-    pub fn channels(self) -> usize {
-        match self {
-            Self::Grey => 1,
-            Self::GreyAlpha => 2,
-            Self::Rgb => 3,
-            Self::Rgba | Self::Cmyk => 4,
-        }
-    }
-
-    /// The engine's layout: four channels are four to it, RGBA or CMYK by
-    /// the profile they are of.
-    fn engine(self) -> Channels {
-        match self {
-            Self::Grey => Channels::Gray,
-            Self::GreyAlpha => Channels::GrayAlpha,
+            Self::Grey => Channels::Grey,
             Self::Rgb => Channels::Rgb,
-            Self::Rgba | Self::Cmyk => Channels::Rgba,
+            Self::Cmyk => Channels::Cmyk,
         }
+    }
+}
+
+/// The engine's layout of pixels of `channels`: four channels are four
+/// to it, RGBA or CMYK by the profile they are of.
+fn engine(channels: Channels) -> Result<EngineLayout, Unusable> {
+    match channels {
+        Channels::Grey => Ok(EngineLayout::Gray),
+        Channels::GreyAlpha => Ok(EngineLayout::GrayAlpha),
+        Channels::Rgb => Ok(EngineLayout::Rgb),
+        Channels::Rgba | Channels::Cmyk => Ok(EngineLayout::Rgba),
+        channels => Err(Unusable::Channels { channels }),
     }
 }
 
@@ -303,14 +274,16 @@ impl Profile {
         table::held(bytes).map_err(Unusable::Table)
     }
 
-    /// The profile of the code points of ITU-T H.273 -- `primaries` and
-    /// `transfer`, the matrix the identity, `full_range` or not -- as PNG's
-    /// `cICP` and AVIF write them: none for a code point that is reserved,
-    /// unspecified or unknown.
+    /// The profile of the code points of ITU-T H.273 `primaries` and
+    /// `transfer`, the matrix the identity, as PNG's `cICP` and AVIF write
+    /// them: none for a code point that is unspecified or that the engine
+    /// does not know. The range is no profile's: samples of limited range
+    /// are brought to full range by a [`YcbcrConversion`] of the identity
+    /// before a transform of this profile takes them.
     #[must_use]
-    pub fn coded(primaries: u8, transfer: u8, full_range: bool) -> Option<Self> {
-        let primaries = CicpColorPrimaries::try_from(primaries).ok()?;
-        let transfer = TransferCharacteristics::try_from(transfer).ok()?;
+    pub fn coded(primaries: ColourPrimaries, transfer: Transfer) -> Option<Self> {
+        let primaries = CicpColorPrimaries::try_from(primaries.code()).ok()?;
+        let transfer = TransferCharacteristics::try_from(transfer.code()).ok()?;
         let unknown = matches!(
             primaries,
             CicpColorPrimaries::Reserved | CicpColorPrimaries::Unspecified
@@ -323,7 +296,7 @@ impl Profile {
                 color_primaries: primaries,
                 transfer_characteristics: transfer,
                 matrix_coefficients: EngineMatrix::Identity,
-                full_range,
+                full_range: true,
             }))
         })
     }
@@ -395,18 +368,19 @@ impl Profile {
     ///
     /// # Errors
     ///
+    /// [`Unusable::Channels`] for channels the engine does not take;
     /// [`Unusable::Transform`] where the engine makes none.
     pub fn transform_8bit(
         &self,
-        from: Layout,
+        from: Channels,
         target: &Self,
-        to: Layout,
+        to: Channels,
     ) -> Result<Transform<u8>, Unusable> {
         self.0
             .create_transform_8bit(
-                from.engine(),
+                engine(from)?,
                 &target.0,
-                to.engine(),
+                engine(to)?,
                 TransformOptions::default(),
             )
             .map(|executor| Transform(executor, from, to))
@@ -418,18 +392,19 @@ impl Profile {
     ///
     /// # Errors
     ///
+    /// [`Unusable::Channels`] for channels the engine does not take;
     /// [`Unusable::Transform`] where the engine makes none.
     pub fn transform_16bit(
         &self,
-        from: Layout,
+        from: Channels,
         target: &Self,
-        to: Layout,
+        to: Channels,
     ) -> Result<Transform<u16>, Unusable> {
         self.0
             .create_transform_16bit(
-                from.engine(),
+                engine(from)?,
                 &target.0,
-                to.engine(),
+                engine(to)?,
                 TransformOptions::default(),
             )
             .map(|executor| Transform(executor, from, to))
@@ -441,18 +416,19 @@ impl Profile {
     ///
     /// # Errors
     ///
+    /// [`Unusable::Channels`] for channels the engine does not take;
     /// [`Unusable::Transform`] where the engine makes none.
     pub fn transform_f32(
         &self,
-        from: Layout,
+        from: Channels,
         target: &Self,
-        to: Layout,
+        to: Channels,
     ) -> Result<Transform<f32>, Unusable> {
         self.0
             .create_transform_f32(
-                from.engine(),
+                engine(from)?,
                 &target.0,
-                to.engine(),
+                engine(to)?,
                 TransformOptions::default(),
             )
             .map(|executor| Transform(executor, from, to))
@@ -464,8 +440,8 @@ impl Profile {
 /// made once and applied to any number of pixels; a clone shares it.
 pub struct Transform<S: Copy + Default + 'static>(
     Arc<dyn TransformExecutor<S> + Send + Sync>,
-    Layout,
-    Layout,
+    Channels,
+    Channels,
 );
 
 impl<S: Copy + Default + 'static> Clone for Transform<S> {
@@ -485,15 +461,15 @@ impl<S: Copy + Default + 'static> fmt::Debug for Transform<S> {
 }
 
 impl<S: Copy + Default + 'static> Transform<S> {
-    /// The layout of the pixels it takes.
+    /// The channels of the pixels it takes.
     #[must_use]
-    pub fn from(&self) -> Layout {
+    pub fn from(&self) -> Channels {
         self.1
     }
 
-    /// The layout of the pixels it gives.
+    /// The channels of the pixels it gives.
     #[must_use]
-    pub fn to(&self) -> Layout {
+    pub fn to(&self) -> Channels {
         self.2
     }
 

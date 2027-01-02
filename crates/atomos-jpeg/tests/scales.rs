@@ -16,7 +16,7 @@ use common::{close, colour, decoded, fixture, unlimited};
 /// quarter, at 16 a quarter, at 17 a half, at 33 whole. A block of 8
 /// decoded at a scale is its flat colour, so the reduced picture is the
 /// full one taken every `1 / scale` pixels -- and `size_at` says the size
-/// before the decode gives it.
+/// before the decode gives it, `reduction` the scale's denominator.
 #[test]
 fn a_picture_asked_small_decodes_at_the_smallest_scale_that_holds_it() {
     let data = fixture("rgb-64.jpg");
@@ -35,6 +35,7 @@ fn a_picture_asked_small_decodes_at_the_smallest_scale_that_holds_it() {
         };
         let jpeg = Jpeg::read(&data, Damage::Refused, &unlimited()).expect("read");
         assert_eq!(jpeg.size_at(size), Some((side, side)), "asked {asked}");
+        assert_eq!(u32::from(jpeg.reduction(size)), 64 / side, "asked {asked}");
         let decoded = decoded(&data, Output::Screen, size).expect("decoded");
         assert_eq!(
             (decoded.width, decoded.height),
@@ -78,6 +79,7 @@ fn a_side_no_scale_holds_decides_the_whole_and_a_scaled_side_rounds_up() {
         Size::Whole,
     ] {
         assert_eq!(jpeg.size_at(size), Some((64, 64)), "{size:?}");
+        assert_eq!(jpeg.reduction(size), 1, "{size:?}");
     }
     let oblong = fixture("rgb.jpg");
     let jpeg = Jpeg::read(&oblong, Damage::Refused, &unlimited()).expect("read");

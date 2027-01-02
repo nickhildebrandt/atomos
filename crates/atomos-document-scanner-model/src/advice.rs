@@ -358,7 +358,8 @@ pub fn of_page(undecodable: &Undecodable, resolution: u32) -> Advice {
                 | protocol::Refusal::Unsupported
                 | protocol::Refusal::Corrupt
                 | protocol::Refusal::Colour
-                | protocol::Refusal::Memory,
+                | protocol::Refusal::Memory
+                | protocol::Refusal::Region,
             ..
         }
         | Undecodable::Mislabelled { .. }

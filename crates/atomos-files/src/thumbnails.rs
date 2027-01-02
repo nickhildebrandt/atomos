@@ -113,9 +113,9 @@ pub fn texture(thumbnail: &Thumbnail) -> gtk::gdk::Texture {
         i32::try_from(thumbnail.width).unwrap_or(0),
         i32::try_from(thumbnail.height).unwrap_or(0),
         memory_format(Layout {
-            grey: thumbnail.memory.grey(),
-            alpha: thumbnail.memory.has_alpha(),
-            sixteen: thumbnail.memory.sixteen_bits(),
+            grey: thumbnail.channels.grey(),
+            alpha: thumbnail.channels.alpha().is_some(),
+            sixteen: thumbnail.sample.bytes() == 2,
         }),
         &glib::Bytes::from(&thumbnail.pixels),
         usize::try_from(thumbnail.stride).unwrap_or(0),

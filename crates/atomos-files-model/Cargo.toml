@@ -60,6 +60,12 @@ atomos-mounts = { workspace = true }
 # A thumbnail asked of the decode helper, through its client (decision
 # 0247): Files decodes no picture itself.
 atomos-picture = { workspace = true }
+# A thumbnail's pixels in the one description of pixels (decision 0421
+# point 1), and the helper's frame, at the codec's reduced scale, resized
+# into the thumbnail's box by the one resampler until Files scales it on
+# the card (02-uirenderer3, 25-thumbnailcache).
+atomos-raster = { workspace = true }
+atomos-resample = { workspace = true }
 # A folder's search asked of the person's search service by Files' own
 # question `Find` (roadmap M22.54): the service's interface crate, never
 # the service (§5d rule 4).

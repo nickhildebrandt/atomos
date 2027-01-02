@@ -6,7 +6,7 @@
 
 This crate, atomos's one JPEG decoder (C-TECHNOLOGIES-1), holds a little
 adopted code: the reading of a JPEG's frame header and its restating at a
-smaller size, and the YCCK conversion, from the DCT filter of **hayro**'s
+smaller size, from the DCT filter of **hayro**'s
 syntax (repository <https://github.com/LaurenzV/hayro>, its crate
 `hayro-syntax`), taken in, restructured and held to atomos's whole
 standard, as [decision
@@ -49,9 +49,10 @@ Authors. Every source file of this crate says in its header which part of
 hayro it follows and what is atomos's own (Apache-2.0 section 4(b)).
 
 hayro's `NOTICE.md` names no code of `filter/dct.rs`. Its YCCK conversion
-is pdf.js's (`src/core/jpg.js`, Apache-2.0), as upstream's comment says;
-pdf.js's entries in hayro's `NOTICE.md` concern other code (its colour
-conversion and cryptography), so none of them travels with this crate.
+is pdf.js's (`src/core/jpg.js`, Apache-2.0), as upstream's comment says,
+and is not taken (below); pdf.js's entries in hayro's `NOTICE.md` concern
+other code (its colour conversion and cryptography), so none of them
+travels with this crate.
 
 ## What atomos changed
 
@@ -69,13 +70,6 @@ Adobe marker's transform code and the first scan's number of components
 too; a frame of no height restated at the height wanted; the size taken
 as non-zero sixteen-bit sides; and the copy's bytes reserved.
 
-`colour` turns YCCK to CMYK by pdf.js's formula, as upstream's `decode`
-does in a loop of its own. Each value is clamped to a byte by an explicit
-clamp, which gives the bytes upstream's `as` cast gives (Rust's
-float-to-integer cast saturates), and only whole groups of four samples
-are converted, so a short remainder cannot index past the slice as
-upstream's `chunks_mut(4)` could.
-
 Atomos's own, with no upstream file: the crate root (`Damage`, `Coding`,
 `Output`, `Size`, `Decoded`), `decoder` (the header read, the frame's
 sampling taken from `zune-jpeg`'s layout, the colour space and the scale
@@ -83,8 +77,11 @@ chosen, the budget held) and `error`. The colour transform of a PDF image
 (ISO 32000-2 Table 13) is `atomos-pdf-image`'s, which hands this crate the
 choice as `Output::Components { transformed }`. Of `filter/dct.rs`,
 upstream's choice of the output's colour space, its scale for a target
-size and its decode are not taken: the first is Table 13's, read anew in
-`atomos-pdf-image`, the others `decoder`'s own.
+size, its decode and its YCCK loop are not taken: the first is Table 13's,
+read anew in `atomos-pdf-image`, the next two `decoder`'s own, and YCCK is
+made CMYK by `atomos-colour`'s one conversion of Y'CbCr, which rounds as
+ITU-T T.871 clause 7 does where pdf.js's formula truncated (a neutral
+black's magenta 254 for T.871's 255; coretech-r57 T-1, norms-r25-3).
 
 Nothing of hayro-syntax's `src/` is this crate's to say not taken: the
 units of it that no crate follows are said where `atomos-pdf-syntax`,
@@ -121,7 +118,6 @@ None.
 ## Files
 
 - `hayro-syntax:hayro-syntax/src/filter/dct.rs` -> `src/markers.rs` -- `find_sof_marker` and `maybe_patch_jpeg_dimensions` alone: the frame header found and its sides overwritten where its area exceeds the size wanted; the walk generalised to every marker before the scan as `zune-jpeg` walks them, reading the last Adobe marker's transform and the first scan's components by it; a frame of no height restated at the height wanted; the copy's bytes reserved from a budget: one walk serves every caller of the one decoder, a JPEG whose frame states no height is still read, and a copy of a hostile file is taken within its budget (REQ-PDF-17)
-- `hayro-syntax:hayro-syntax/src/filter/dct.rs` -> `src/colour.rs` -- the YCCK loop of upstream's `decode` as a function of its own, each value clamped explicitly and only whole groups of four converted: the decoder converts for every caller, and no sample count can make it index past the slice
 - own -> `src/lib.rs` -- `Damage`, `Coding`, `Output`, `Size` and `Decoded`, the options of every caller as types
 - own -> `src/decoder.rs` -- the header read, the colour space and the scale chosen, the bytes reserved and the work spent
 - own -> `src/error.rs` -- `Error` and `Malformed`

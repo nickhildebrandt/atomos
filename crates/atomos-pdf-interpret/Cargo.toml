@@ -52,9 +52,10 @@ atomos-pdf-image = { workspace = true }
 # The objects, pages, content streams and PostScript of the document
 # (decision 0254).
 atomos-pdf-syntax = { workspace = true }
-# The raster an image's source hands the display list (atomos-paint's
+# The one description of pixels in memory (decision 0421 point 1): the
+# raster an image's source hands the display list (atomos-paint's
 # `Source`).
-atomos-resample = { workspace = true }
+atomos-raster = { workspace = true }
 # The errors a function that cannot be read is refused with: the
 # workspace's one way to write an error type.
 thiserror = { workspace = true }

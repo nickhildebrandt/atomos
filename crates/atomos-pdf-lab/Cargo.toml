@@ -53,6 +53,9 @@ atomos-output = { workspace = true }
 # (ci/technologies.tsv).
 atomos-picture = { workspace = true }
 atomos-picture-loader = { workspace = true }
+# The decoded page's layout and samples, by the one description of pixels
+# (decision 0421).
+atomos-raster = { workspace = true }
 # The name of the file a corpus gate is reading, by the one replacement
 # of a file's content, synced before it is named (§5d rule 52).
 atomos-syscall-process = { workspace = true }

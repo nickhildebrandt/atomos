@@ -10,7 +10,8 @@
 //! Its colours are described by its `cICP` chunk where it has one, which
 //! the third edition of PNG puts before every other, and by its `iCCP`
 //! profile otherwise; `sRGB`, `gAMA` and `cHRM` alone are taken as sRGB, as
-//! glycin and the web take them.
+//! glycin and the web take them. PNG has no reduced decode: a frame is its
+//! region at the picture's own scale.
 //!
 //! The profile is no byte of `png`'s: the decoder passes its `iCCP` over,
 //! and the one reader of a PNG's framing finds it (`atomos_png::profile`),
@@ -18,24 +19,26 @@
 //! profile's door reads it (`atomos_colour::Embedded`), a byte past the
 //! bound of a profile's bytes at the most. `png` would inflate it within
 //! the whole decode's budget and drop one past it silently; here one past
-//! the bound is dropped and said ([`Description::Dropped`]), and one that
+//! the bound is dropped and said ([`Decoded::dropped`]), and one that
 //! does not inflate, or whose chunk is malformed, is no description.
 
 use std::io::Cursor;
 
 use atomos_colour::{Embedded, MOST_PROFILE_BYTES, Ungathered};
-use atomos_picture::protocol::{Dropped, MOST_PIXELS, MemoryFormat, Refusal, Sides};
+use atomos_picture::protocol::{Dropped, Refusal, Sides};
+use atomos_raster::{Alpha, Channels, Colour, Form, Layout, MOST_PIXELS, Raster, Sample};
 
-use super::{Decoded, Description, Holding, Raster, bounded};
+use super::{Decoded, Wanted, bounded, cut, region, stated};
 
 /// The bytes the decoder may allocate: the largest picture allowed at
 /// sixteen bits a sample with alpha, and a mebibyte for its chunks.
 const DECODER_BYTES: u64 = MOST_PIXELS * 8 + (1 << 20);
 
-/// `bytes` decoded whole, within the most bytes `holding` lets the decode
-/// hold: the decoder's own allocations held to them as well.
-pub(super) fn decode(bytes: &[u8], holding: &Holding) -> Result<Decoded, Refusal> {
-    let most = holding
+/// `bytes` decoded whole, the region `wanted` names cut from it, within
+/// the most bytes `wanted` lets the decode hold: the decoder's own
+/// allocations held to them as well.
+pub(super) fn decode(bytes: &[u8], wanted: Wanted) -> Result<Decoded, Refusal> {
+    let most = wanted
         .most
         .map_or(DECODER_BYTES, |most| most.min(DECODER_BYTES));
     let limits = png::Limits {
@@ -52,7 +55,8 @@ pub(super) fn decode(bytes: &[u8], holding: &Holding) -> Result<Decoded, Refusal
         .map_err(|error| refusal(&error, None))?
         .size();
     bounded(width, height)?;
-    let sides = Some(Sides { width, height });
+    let sides = Sides { width, height };
+    let region = region(wanted, width, height)?;
     // Within the bounds, the pixels fit the decoder's bytes: what the
     // decoder refuses as it reads the chunks before the pixels -- their
     // profile and text skipped, the profile found by `atomos_png` -- is a
@@ -70,46 +74,73 @@ pub(super) fn decode(bytes: &[u8], holding: &Holding) -> Result<Decoded, Refusal
     {
         return Err(Refusal::Corrupt);
     }
-    let description = described(reader.info(), bytes);
+    let (colour, profile, dropped) = described(reader.info(), bytes);
     let animated = reader.info().animation_control.is_some();
-    // The pixels as the transformations leave them, which the frame's
-    // memory format is: held to the request's bytes, with their colours'
-    // conversion and the frame, before the buffer is allocated.
+    // Expanded, a PNG's samples are one to four a pixel, as the
+    // transformations leave them: held to the request's bytes, with the
+    // region cut from them and their colours' conversion, before the
+    // buffer is allocated.
+    let orders = [
+        Channels::Grey,
+        Channels::GreyAlpha,
+        Channels::Rgb,
+        Channels::Rgba,
+    ];
     let (kind, depth) = reader.output_color_type();
     let sixteen = depth == png::BitDepth::Sixteen;
-    let memory = MemoryFormat::of(kind.samples(), sixteen).ok_or(Refusal::Corrupt)?;
-    holding.bounded(
-        Sides { width, height },
+    let channels = *orders
+        .get(kind.samples().wrapping_sub(1))
+        .ok_or(Refusal::Corrupt)?;
+    let sample = if sixteen {
+        Sample::U16_WHOLE
+    } else {
+        Sample::U8
+    };
+    wanted.bounded(
+        sides,
         (width, height),
-        memory,
-        &description,
+        (region.width, region.height),
+        (channels, sample),
+        &colour,
+        profile.as_ref(),
     )?;
     // A buffer past the address space's numbers is past the decoder's
     // bytes all the more.
     let length = reader
         .output_buffer_size()
-        .ok_or(Refusal::TooManyPixels(sides))?;
+        .ok_or(Refusal::TooManyPixels(Some(sides)))?;
     let mut pixels = vec![0; length];
     let output = reader
         .next_frame(&mut pixels)
-        .map_err(|error| refusal(&error, sides))?;
+        .map_err(|error| refusal(&error, Some(sides)))?;
     pixels.truncate(output.buffer_size());
     if sixteen {
-        // PNG's samples are big-endian; a frame's are little-endian.
+        // PNG's samples are big-endian; a raster's are little-endian.
         for sample in pixels.as_chunks_mut::<2>().0 {
             sample.swap(0, 1);
         }
     }
-    Ok(Decoded {
-        raster: Raster {
-            width,
-            height,
-            memory,
-            pixels,
+    let form = Form {
+        width,
+        height,
+        layout: Layout::Interleaved(channels),
+        sample,
+        alpha: if channels.alpha().is_some() {
+            Alpha::Straight
+        } else {
+            Alpha::None
         },
+        colour,
+    };
+    let raster = Raster::packed(form, pixels).map_err(|_| Refusal::Corrupt)?;
+    Ok(Decoded {
+        raster: cut(raster, region, 1)?,
         stored_width: width,
         stored_height: height,
-        description,
+        region,
+        reduction: 1,
+        profile,
+        dropped,
         animated,
     })
 }
@@ -127,26 +158,28 @@ fn refusal(error: &png::DecodingError, sides: Option<Sides>) -> Refusal {
 }
 
 /// How the picture `png`, whose chunks before its pixels `info` holds,
-/// describes its colours: its `cICP`, else its profile, else nothing.
-fn described(info: &png::Info<'_>, png: &[u8]) -> Description {
+/// describes its colours: its `cICP`'s code points, else sRGB's with its
+/// profile beside -- or what was dropped of it --, else sRGB's.
+fn described(info: &png::Info<'_>, png: &[u8]) -> (Colour, Option<Embedded>, Option<Dropped>) {
     if let Some(points) = info.coding_independent_code_points {
-        return Description::Cicp([
+        let colour = stated([
             points.color_primaries,
             points.transfer_function,
             points.matrix_coefficients,
             u8::from(points.is_video_full_range_image),
         ]);
+        return (colour, None, None);
     }
     // The stream's own bound is the door's and a byte: past it, the door
     // has stopped reading.
     let bound = MOST_PROFILE_BYTES as u64 + 1;
     match atomos_png::profile::profile(png, bound) {
         Ok(Some(stream)) => match Embedded::gathered(stream) {
-            Ok(profile) => Description::Icc(profile),
-            Err(Ungathered::Past) => Description::Dropped(Dropped::ProfileBound),
-            Err(Ungathered::Unread(_)) => Description::Unmanaged,
+            Ok(profile) => (Colour::SRGB, Some(profile), None),
+            Err(Ungathered::Past) => (Colour::SRGB, None, Some(Dropped::ProfileBound)),
+            Err(Ungathered::Unread(_)) => (Colour::SRGB, None, None),
         },
-        Ok(None) | Err(_) => Description::Unmanaged,
+        Ok(None) | Err(_) => (Colour::SRGB, None, None),
     }
 }
 

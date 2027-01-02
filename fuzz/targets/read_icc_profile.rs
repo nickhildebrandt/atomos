@@ -17,7 +17,8 @@
 //! Checksums: none: the profile ID, the MD5 of the profile its header may
 //! carry, is read by moxcms and never checked.
 
-use atomos_colour::{Layout, MOST_PROFILE_BYTES, Profile, Unusable};
+use atomos_colour::{MOST_PROFILE_BYTES, Profile, Unusable};
+use atomos_raster::Channels;
 
 /// The profiles a transform is made into.
 fn targets() -> [Profile; 3] {
@@ -44,7 +45,7 @@ fn exercise(data: &[u8]) {
     let Some(kind) = profile.kind() else {
         return;
     };
-    let from = kind.layout();
+    let from = kind.channels();
     let [srgb, p3, rec2020] = targets();
     let target = match chosen % 3 {
         0 => srgb,
@@ -52,16 +53,16 @@ fn exercise(data: &[u8]) {
         _ => rec2020,
     };
     let to = if chosen & 0x10 == 0 {
-        Layout::Rgb
+        Channels::Rgb
     } else {
-        Layout::Rgba
+        Channels::Rgba
     };
-    let channels = from.channels();
+    let channels = from.count();
     match chosen >> 6 {
         0 => {
             if let Ok(transform) = profile.transform_8bit(from, &target, to) {
                 let pixel = vec![128_u8; channels];
-                let mut out = vec![0; to.channels()];
+                let mut out = vec![0; to.count()];
                 assert!(
                     transform.apply(&pixel, &mut out).is_ok(),
                     "{kind:?} into {to:?}"
@@ -74,7 +75,7 @@ fn exercise(data: &[u8]) {
         1 => {
             if let Ok(transform) = profile.transform_16bit(from, &target, to) {
                 let pixel = vec![40_000_u16; channels];
-                let mut out = vec![0; to.channels()];
+                let mut out = vec![0; to.count()];
                 assert!(
                     transform.apply(&pixel, &mut out).is_ok(),
                     "{kind:?} into {to:?}"
@@ -84,7 +85,7 @@ fn exercise(data: &[u8]) {
         _ => {
             if let Ok(transform) = profile.transform_f32(from, &target, to) {
                 let pixel = vec![0.5_f32; channels];
-                let mut out = vec![0.0; to.channels()];
+                let mut out = vec![0.0; to.count()];
                 assert!(
                     transform.apply(&pixel, &mut out).is_ok(),
                     "{kind:?} into {to:?}"

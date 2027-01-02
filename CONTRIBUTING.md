@@ -2869,7 +2869,8 @@ can test.
 | `atomos-pdf-syntax` | The PDF engine's syntax (decision 0254), adopted from hayro-syntax and hayro-postscript: objects, cross-reference data, the revisions of a file with their byte offsets, one deterministic repair that says each choice, the filters and predictors, the PostScript lexer of CMaps and Type 4 functions, every decode budgeted before it allocates, and an encrypted document opened by its security handler (M22.189) |
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control, which no image carries: for the threat feeds' loader, the lease names, Unbound's own reload and the claims' breakers |
 | `atomos-trusted-list` | The trust anchors of signatures (decision 0321): the EU's trusted lists of ETSI TS 119 612 read at build and believed once their XAdES signatures verify against the signers the Official Journal and the list of the lists name and while they are current, shipped with their qualifications and the territories missing as a typed file with the organisation's own authorities, read back with no XML, and an issuer judged by the status its service had at an instant |
-| `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
+| `atomos-raster` | The one description of pixels in memory and of their colour (decision 0421): planes and strides, interleaved or Y'CbCr layouts with subsampling and siting, samples, alpha, and the colour by ITU-T H.273's code points or a bounded closed form, for pictures, video frames, the writers and the renderers |
+| `atomos-resample` | The one resampler (decisions 0254 and 0421): a raster of the one description of pixels resized by Lanczos3 in premultiplied linear light, for the display list's images and every program that scales a picture itself |
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decisions 0254 and 0423): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance, its colours in their source space and its geometry atomos-geometry's, for the graphics card to draw through tile programs (decision 0423) |
 | `atomos-geometry` | Plane geometry: points, vectors, rectangles, affine transforms, Bezier paths, their stroking and dashing (adopted from kurbo), and their flattening and binning for the card's scan converter |
 | `atomos-svg` | SVG read once (decision 0423; the coordinator's ruling R10 (a) of 2026-12-28): path data, its commands as written under the caller's budget, and their conversion into atomos-geometry's paths, endpoint arcs included |
@@ -3062,8 +3063,8 @@ can test.
 | `atomos-console` | The Console of the atomos Desktop: GNOME Console ported to Rust on GTK 4, libadwaita and VTE |
 | `atomos-image-viewer-model` | The Image Viewer's model, without a screen: a picture's zoom, place and turns in the window and the pictures of its folder in order; a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, its metadata written on export through `atomos-metadata` |
 | `atomos-metadata` | A file's metadata, the one reader and writer of it (decision 0315): a lossless container layer that reads a JPEG, a PNG or a TIFF into regions and writes a plan of them with its inverse delta, the EXIF, XMP and IPTC models, the semantic view of properties and their classes, and the three operations that alone change metadata -- edit, transform and strip; and the allow-list of before 0315 until the image editor's save leaves it |
-| `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
-| `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
+| `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started on a sealed copy, asked for a region finished or as its planes at the scale that holds the size it is shown at, and its answer held to the protocol before a pixel is read |
+| `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame at its decoder's scale that holds the screen, in a confinement it lays before it reads a byte |
 | `atomos-colour` | ICC profiles read, encoded, and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; Y'CbCr converted by ITU-T H.273's code points; no type of the engine in its interface |
 | `atomos-archive` | The archive formats atomos writes itself, tar as ustar with pax where it must and ZIP with ZIP64, byte for byte the same from the same entries; and what a reader and a writer of either share |
 | `atomos-archive-read` | The archive formats atomos reads itself: tar -- ustar, pax and GNU's, sparse files among them -- read as a stream, ZIP with ZIP64 read from its central directory, and RAR 4 and RAR 5, each under one set of bounds against hostile input; and the common `ar` format a Debian package is, read alone |
@@ -4809,16 +4810,25 @@ inherited from the workspace, each by the crate it is:
   0107](docs/decisions/0107-the-clocks-count-time-with-jiff.md)). It reads
   no file, socket or clock: the build hands it the lists' bytes and lays down the file it writes, and the validator
   hands it the file and the instant to judge at (decision 0321).
-- `atomos-resample` depends on nothing of this project. It resizes a
-  raster and does no input or output (decisions 0247, 0254), so that the
-  decode helper resizes by one filter, and a display list's image source
-  hands its pixels over in the resampler's raster, which links no
-  decoder.
+- `atomos-raster` depends on nothing of this project. It is the one
+  description of pixels in memory and of their colour (decision 0421):
+  a raster's planes and strides, its layout, samples and alpha, its
+  colour by ITU-T H.273's code points or a bounded closed form, and an
+  animation's frames and bounds, every one checked as it is made, and
+  no conversion -- so that the decoders, the colour engine, the
+  resampler, the display list and the decode helper's protocol name one
+  raster, no crate maps one form onto another, and each links no other
+  for the type alone.
+- `atomos-resample` depends on nothing of this project but
+  `atomos-raster`, whose raster it resizes. It does no input or output
+  (decision 0254), so that any program that scales a picture itself
+  resizes by one filter and links no decoder; the decode helper resizes
+  nothing, its frames at their decoder's scale (decision 0421).
 - `atomos-paint` depends on nothing of this project but `atomos-budget`,
   whose store keeps an ICC space's transform, `atomos-colour`, the one
   reader of ICC profiles, `atomos-geometry`, the plane geometry its items
-  are written in, and `atomos-resample`, whose raster an image source
-  hands its pixels over in. It holds a display list handed to it and
+  are written in, and `atomos-raster`, the one description of pixels an
+  image source hands its pixels over in. It holds a display list handed to it and
   does no input or output, reads no PDF and draws nothing (decision 0254
   §2, amended by decision 0423): the PDF engine, the drawing kit and the
   image editor each make a list, and the graphics card draws it through
@@ -4903,15 +4913,20 @@ inherited from the workspace, each by the crate it is:
   is (ITU-T T.88 6.2.6). It decodes the bytes it is handed and does no
   input or output.
 - `atomos-jpeg2000` depends on nothing of this project but
-  `atomos-budget`. It decodes the bytes it is handed and does no input or
-  output, and no colour management: a file's colour space is described,
-  not applied, so that the picture helper and the PDF interpreter apply
-  colour each in its one place.
+  `atomos-budget` and `atomos-colour`, whose one conversion of Y'CbCr
+  makes its sYCC RGB and its YCCK CMYK and gives its irreversible
+  component transform's weights. It decodes the bytes it is handed and
+  does no input or output, and colour conversion by `atomos-colour`
+  alone: a file's colour space is described, not applied, so that the
+  picture helper and the PDF interpreter apply colour each in its one
+  place.
 - `atomos-jpeg` depends on nothing of this project but `atomos-budget`,
-  which its bytes and its work are drawn from. It decodes the bytes it is
-  handed and does no input or output, and no colour management: an
-  embedded ICC profile is handed back, not applied, so that the picture
-  helper and the PDF interpreter apply colour each in its one place.
+  which its bytes and its work are drawn from, and `atomos-colour`, whose
+  one conversion of Y'CbCr makes its YCCK CMYK. It decodes the bytes it
+  is handed and does no input or output, and colour conversion by
+  `atomos-colour` alone: an embedded ICC profile is handed back, not
+  applied, so that the picture helper and the PDF interpreter apply
+  colour each in its one place.
 - `atomos-pdf-image` depends on nothing of this project but
   `atomos-budget`, `atomos-pdf-syntax`, whose codec interface it
   implements and whose objects it reads the parameters from, the three
@@ -4930,7 +4945,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-pdf-syntax`, whose objects and content streams it reads,
   `atomos-pdf-font`, whose glyphs it shows, `atomos-pdf-image`, whose
   codec decodes an image at the size it is drawn, `atomos-paint`, whose
-  one display list it builds, and `atomos-resample`, whose raster an
+  one display list it builds, and `atomos-raster`, whose raster an
   image's source hands that list. It does no input or output (decision
   0254 section 3), so that rendering, text extraction, search,
   selection, accessibility and redaction read one list of a page and
@@ -5748,21 +5763,23 @@ inherited from the workspace, each by the crate it is:
   alone (roadmap M22.797). The surface reads the engine's messages
   through its one decoder, fuzzed (`decode_web_protocol`), as untrusted
   (roadmap M22.701).
-- `atomos-colour` depends on nothing of this project. It is the one
-  reader of ICC profiles and the transforms made of them, by `moxcms`
-  (ci/technologies.tsv): the decode helper manages a picture's colours with it
-  and the display list converts an ICC-based colour with it, so that the
-  PDF engine links no helper and neither reads a profile its own way. No
-  type of the engine is in its interface. It lays no confinement: a
-  profile's bytes are untrusted, and each caller reads them inside its
-  own -- the decode helper's (decision 0247), the PDF helper's (decision
-  0254). It is also the one place Y'CbCr is converted by ITU-T H.273's
-  code points (roadmap M22.637): the matrices and offsets of a code
-  point, range and depth that every renderer's programs take and are
+- `atomos-colour` depends on nothing of this project but `atomos-raster`,
+  whose code points, layouts and rasters it converts by (decision 0421).
+  It is the one reader of ICC profiles and the transforms made of them, by
+  `moxcms` (ci/technologies.tsv): the decode helper manages a picture's
+  colours with it and the display list converts an ICC-based colour with
+  it, so that the PDF engine links no helper and neither reads a profile
+  its own way. No type of the engine is in its interface. It lays no
+  confinement: a profile's bytes are untrusted, and each caller reads them
+  inside its own -- the decode helper's (decision 0247), the PDF helper's
+  (decision 0254). It is also the one place Y'CbCr is converted by ITU-T
+  H.273's code points (roadmap M22.637): the matrices and offsets of a
+  code point, range and depth that every renderer's programs take and are
   held equal to by their tests, and the processor's conversion of a
-  frame's planes, chroma upsampled by its location, which the converter
-  on a machine without a graphics card is made by and the tests of the
-  card's conversion take as their oracle.
+  frame's planes, chroma upsampled by its location, which the converter on
+  a machine without a graphics card is made by and the tests of the card's
+  conversion take as their oracle -- and the codecs' sYCC, YCbCr and YCCK
+  alike (coretech-r57 T-1).
 - `atomos-graph` depends on nothing of this project. It decides and does
   nothing -- no process, no file, no clock -- and holds no vocabulary of
   any one side's nodes: the registry orders the modules with it,

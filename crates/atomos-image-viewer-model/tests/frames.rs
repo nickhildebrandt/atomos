@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The decode helper's frames are pictures the model takes: every size the
-//! helper's protocol lets a whole frame have (`atomos_picture::protocol`'s
-//! `LONGEST_SIDE` and `MOST_PIXELS`, decision 0247 as amended 2026-12-24)
+//! helper's protocol lets a whole frame have (`atomos_raster`'s
+//! `LONGEST_SIDE` and `MOST_PIXELS`, decisions 0247 and 0421)
 //! is within the model's own bounds, so that a photo the helper opens never
 //! fails in the Image Viewer for its size. Boundary values of the
 //! protocol's bounds; the oracle is the model's refusal of a size, told
 //! apart from its refusal of a length, so no picture's pixels are made.
 
 use atomos_image_viewer_model::picture::{Error, Picture};
-use atomos_picture::protocol::{LONGEST_SIDE, MOST_PIXELS};
+use atomos_raster::{LONGEST_SIDE, MOST_PIXELS};
 
 #[test]
 fn every_size_of_a_whole_frame_the_decode_helper_hands_over_is_a_picture_the_model_takes() {

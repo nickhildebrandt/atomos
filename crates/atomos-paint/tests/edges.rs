@@ -18,10 +18,11 @@ use atomos_paint::list::image::Image;
 use atomos_paint::list::paint::{Extend, Geometry, Gradient, Paint, Pattern};
 use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{Blend, FillRule, Item, Kind};
-use atomos_resample::{Layout, Raster};
 
 use common::frozen::{Approximation, Tile, on_white, pixels_of, tile_of};
-use common::{Boxes, Pixels, filled, group, item, list, onto, pixel, rgb, rgba, transforms};
+use common::{
+    Boxes, Layout, Pixels, filled, group, item, list, onto, pixel, raster_of, rgb, rgba, transforms,
+};
 
 /// Every pixel of `pixels` white.
 fn white(pixels: &[u8]) -> bool {
@@ -98,15 +99,7 @@ fn what_a_transform_flattens_draws_nothing() {
     // A stencil whose gradient has no stops paints nothing through it.
     let stencil = item(
         Kind::Image(Image {
-            source: Pixels::new(
-                44,
-                Raster {
-                    width: 1,
-                    height: 1,
-                    layout: Layout::G8,
-                    pixels: vec![0],
-                },
-            ),
+            source: Pixels::new(44, raster_of(1, 1, Layout::G8, vec![0])),
             space: ColourSpace::Rgb,
             transform: onto(Rect::new(0.0, 0.0, 16.0, 16.0)),
             interpolate: false,
@@ -165,15 +158,7 @@ fn a_knockout_group_erases_by_every_kind_of_shape() {
     // A stencil: where it marks.
     let stencil = item(
         Kind::Image(Image {
-            source: Pixels::new(
-                47,
-                Raster {
-                    width: 2,
-                    height: 1,
-                    layout: Layout::G8,
-                    pixels: vec![255, 0],
-                },
-            ),
+            source: Pixels::new(47, raster_of(2, 1, Layout::G8, vec![255, 0])),
             space: ColourSpace::Rgb,
             transform: onto(Rect::new(0.0, 0.0, 16.0, 16.0)),
             interpolate: false,

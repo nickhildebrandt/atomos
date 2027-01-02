@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read"
+description = "A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started on a sealed copy, asked for a region finished or as its planes at the scale that holds the size it is shown at, and its answer held to the protocol before a pixel is read"
 
 [package.metadata.atomos]
 # GPL: the Image Viewer's side of the decode helper (decision 0247), which
@@ -21,6 +21,14 @@ licence = "MPL-2.0 OR LGPL-2.1-or-later"
 name = "glycin"
 source = "git+https://gitlab.gnome.org/GNOME/glycin"
 version = "2.2.6"
+
+# The client's `Loader` end to end against a stand-in for the decode
+# helper: the stand-in is the test binary, started again by the loader
+# itself with no arguments and told by the name of its link, so its `main`
+# must be the program's own, before any harness starts.
+[[test]]
+harness = false
+name = "loader"
 
 [dependencies]
 # The helper started with its map of descriptors, waited for and ended
@@ -38,17 +46,28 @@ atomos-png = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The one description of pixels in memory (decision 0421 point 1): a
+# frame's form, its region and its colour's code points.
+atomos-raster = { workspace = true }
 # A frame's memory made, sent beside the request and sealed, its size
 # checked, the helper's messages received, and the wait on both.
 atomos-syscall = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A test's failure said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The tests' error numbers and signals: a request the helper leaves
 # unread, and how a helper ended.
 atomos-syscall-process = { workspace = true }
+# The tests the `harness = false` target lists and runs, with libtest's
+# options read by the one reader of command lines and libtest's output
+# (decision 0104).
+atomos-test-harness = { workspace = true }
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
+# The stand-in's link, in a directory of the test's own under
+# CARGO_TARGET_TMPDIR (§5d rule 31).
 tempfile = { workspace = true }
 
 [lints]

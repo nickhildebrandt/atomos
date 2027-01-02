@@ -16,12 +16,11 @@ use std::process::{ExitStatus, Stdio};
 use std::time::Duration;
 
 use atomos_colour::{Embedded, MOST_PROFILE_BYTES};
-use atomos_files_model::thumbnail::{self, Error, Stop, make, oriented};
+use atomos_files_model::thumbnail::{self, Error, Stop, make};
 use atomos_picture::client::{self, Loader};
-use atomos_picture::protocol::{
-    Colour, Dropped, Header, MemoryFormat, Refusal, Request, Sides, Space,
-};
-use atomos_picture_loader::decode::{Description, Holding};
+use atomos_picture::protocol::{Dropped, Header, Refusal, Sides};
+use atomos_picture_loader::decode::Wanted;
+use atomos_raster::{Channels, CodePoints, Colour as RasterColour, Sample};
 use atomos_syscall_process::process::{Pid, ProcessorTime, Reaped, wait4};
 use atomos_testkit::timeout::Timeout;
 
@@ -79,7 +78,11 @@ fn quartered(exif: u16) -> Vec<u8> {
 
 /// The colour of the pixel at `(x, y)` of `made`, eight-bit RGB.
 fn colour_at(made: &thumbnail::Thumbnail, x: u32, y: u32) -> [u8; 3] {
-    assert_eq!(made.memory, MemoryFormat::R8g8b8, "an RGB thumbnail");
+    assert_eq!(
+        (made.channels, made.sample),
+        (Channels::Rgb, Sample::U8),
+        "an RGB thumbnail"
+    );
     let at = usize::try_from(y * made.stride + x * 3).expect("an offset");
     let mut colour = [0; 3];
     colour.copy_from_slice(&made.pixels[at..at + 3]);
@@ -208,12 +211,13 @@ fn a_thumbnail_turns_a_photo_as_its_xmp_orientation_says_where_exif_names_none()
 }
 
 /// Verifies: the thumbnail is the decode helper's one answer -- the frame
-/// the Image Viewer asks for in the same box, turned alike -- and no
-/// decoder or scaler of Files's own (M22.112). Technique: differential, a
-/// photo-like JPEG turned by its EXIF and a PNG with alpha. Oracle: the
-/// helper's frame asked directly through its client, turned by the
-/// orientation it came with -- the plumbing between them; whether a turn is right is
-/// the CIPA table's test above.
+/// asked for the same box, at the codec's reduced scale, fitted into it by
+/// the one resampler and turned alike -- and no decoder of Files's own
+/// (M22.112; decision 0247 as amended 2026-12-31). Technique:
+/// differential, a photo-like JPEG turned by its EXIF and a PNG with
+/// alpha. Oracle: the helper's frame asked directly through its client
+/// and fitted by Files's own step (`thumbnail::fitted`) -- the plumbing
+/// between them; whether a turn is right is the CIPA table's test above.
 #[test]
 fn a_thumbnail_is_the_frame_the_viewer_asks_for_in_its_box_turned_alike() {
     let directory = directory();
@@ -228,27 +232,31 @@ fn a_thumbnail_is_the_frame_the_viewer_asks_for_in_its_box_turned_alike() {
             .collect::<Vec<_>>(),
         &[],
     );
-    for (name, bytes, memory) in [
-        ("photo.jpg", photo, MemoryFormat::R8g8b8),
-        ("alpha.png", alpha, MemoryFormat::R8g8b8a8),
+    for (name, bytes, channels) in [
+        ("photo.jpg", photo, Channels::Rgb),
+        ("alpha.png", alpha, Channels::Rgba),
     ] {
         let path = saved(&directory, name, &bytes);
         let made = thumbnail_of(&path, 64).expect("a thumbnail");
-        let request = Request::fitted(64, 64, Colour::Into(Space::Srgb)).expect("a box in bounds");
-        let mut loader = Loader::start(Path::new(HELPER), &path).expect("started");
+        let request = thumbnail::request(64).expect("a size Files asks");
+        let mut loader = Loader::start_copied(Path::new(HELPER), &bytes).expect("started");
         let frame = loader
-            .frame(request, Timeout::Answer.duration())
+            .frame(
+                request,
+                Timeout::Answer.duration(),
+                thumbnail::MOST_FRAME_BYTES,
+            )
             .expect("a frame");
-        let header = frame.header();
-        let asked = thumbnail::Thumbnail {
-            width: header.width,
-            height: header.height,
-            stride: header.stride,
-            memory: header.memory,
-            pixels: frame.pixels().expect("its pixels"),
-        };
-        assert_eq!(made.memory, memory, "{name}");
-        assert_eq!(made, oriented(&asked, frame.orientation()), "{name}");
+        assert_eq!(
+            (made.channels, made.sample),
+            (channels, Sample::U8),
+            "{name}"
+        );
+        assert_eq!(
+            made,
+            thumbnail::fitted(&frame, 64).expect("fitted"),
+            "{name}"
+        );
         loader.end().expect("ended");
     }
 }
@@ -484,8 +492,9 @@ fn a_picture_past_files_s_bound_is_refused_and_its_helper_holds_less_than_it() {
 /// as one it refuses, which Files's own call has refused by its count,
 /// from its header. Technique: boundary value analysis at
 /// [`thumbnail::MOST_MEBIBYTES`], as Files asks (`thumbnail::request`):
-/// RGBA at eight bits in sRGB, nothing converted, 11,580 a side
-/// (536,385,600 bytes and a thumbnail of 262,144, within 536,870,912) and
+/// RGBA at eight bits in sRGB, nothing converted, the frame the decoded
+/// pixels themselves (a PNG has no reduced scale, and the helper resizes
+/// nothing): 11,580 a side (536,385,600 bytes, within 536,870,912) and
 /// 11,590 (537,312,400). The pixels within are counted, not decoded: a
 /// decode of half a gibibyte is no test's to make under the coverage's
 /// instrumentation within the helper's thirty seconds. The refusal says
@@ -495,16 +504,18 @@ fn a_picture_past_files_s_bound_is_refused_and_its_helper_holds_less_than_it() {
 /// refusal's text as the person reads it.
 #[test]
 fn a_picture_within_files_s_bound_is_counted_within_it_and_one_past_it_is_refused() {
-    let holding = Holding::of(thumbnail::request(256).expect("a size Files asks"));
+    let wanted = Wanted::of(thumbnail::request(256).expect("a size Files asks"));
     let counted = |side: u32| {
-        holding.bounded(
+        wanted.bounded(
             Sides {
                 width: side,
                 height: side,
             },
             (side, side),
-            MemoryFormat::R8g8b8a8,
-            &Description::Unmanaged,
+            (side, side),
+            (Channels::Rgba, Sample::U8),
+            &RasterColour::CodePoints(CodePoints::SRGB),
+            None,
         )
     };
     assert_eq!(counted(11_580), Ok(()));
@@ -558,13 +569,15 @@ fn blank_png(iccp: Option<Vec<u8>>) -> Vec<u8> {
 
 /// The header of the frame Files's request ([`thumbnail::request`]) of the
 /// picture at `path` is answered with, asked through the helper's client:
-/// what the helper dropped, and the space it is in.
+/// what the helper dropped, and the colour it is in.
 fn files_header(path: &Path) -> Header {
-    let mut loader = Loader::start(Path::new(HELPER), path).expect("started");
+    let picture = std::fs::read(path).expect("read");
+    let mut loader = Loader::start_copied(Path::new(HELPER), &picture).expect("started");
     let frame = loader
         .frame(
             thumbnail::request(256).expect("a size Files asks"),
             Timeout::Answer.duration(),
+            thumbnail::MOST_FRAME_BYTES,
         )
         .expect("a frame");
     let header = *frame.header();
@@ -606,8 +619,8 @@ fn a_profile_inflating_past_its_bound_costs_files_s_helper_at_most_twice_the_bou
     let plain = saved(&directory, "none.png", &blank_png(None));
     let header = files_header(&bomb);
     assert_eq!(
-        (header.dropped, header.space),
-        (Some(Dropped::ProfileBound), Space::Srgb)
+        (header.dropped, header.colour),
+        (Some(Dropped::ProfileBound), CodePoints::SRGB)
     );
     let at_rest = asked_alone(TEST, &plain).peak;
     let bombed = asked_alone(TEST, &bomb).peak;
@@ -626,30 +639,34 @@ fn a_profile_inflating_past_its_bound_costs_files_s_helper_at_most_twice_the_bou
 /// refused beside one of [`MOST_PROFILE_BYTES`] -- as Files asks, from its
 /// header and its gathered profile, before a pixel is allocated. A profile
 /// is counted as converting the pixels into the widest memory, RGBA at
-/// sixteen bits, at the decoded size: 6,685 a side holds 44,689,225 pixels
-/// of four bytes and of eight converted, and a thumbnail of 256 by 256 at
-/// eight -- 536,794,988 bytes, 75,924 within 536,870,912. Technique:
+/// sixteen bits, at the frame's size, which for a PNG is the decoded one
+/// (the helper resizes nothing): 6,685 a side holds 44,689,225 pixels of
+/// four bytes and of eight converted -- 536,270,700 bytes, 600,212 within
+/// 536,870,912. Technique:
 /// boundary value analysis at [`thumbnail::MOST_MEBIBYTES`]. Oracle: the
 /// arithmetic written here; the PNG's IHDR sides.
 #[test]
 fn a_profile_s_bytes_are_counted_before_it_is_read_and_refuse_a_picture_at_files_s_bound() {
-    let holding = Holding::of(thumbnail::request(256).expect("a size Files asks"));
+    let wanted = Wanted::of(thumbnail::request(256).expect("a size Files asks"));
     let sides = Sides {
         width: 6_685,
         height: 6_685,
     };
     let counted = |profile: &[u8]| {
-        holding.bounded(
+        let embedded = Embedded::joined(&[profile]).expect("within the bound");
+        wanted.bounded(
             sides,
             (sides.width, sides.height),
-            MemoryFormat::R8g8b8a8,
-            &Description::Icc(Embedded::joined(&[profile]).expect("within the bound")),
+            (sides.width, sides.height),
+            (Channels::Rgba, Sample::U8),
+            &RasterColour::CodePoints(CodePoints::SRGB),
+            Some(&embedded),
         )
     };
     assert_eq!(counted(&[]), Ok(()));
-    assert_eq!(counted(&vec![0; 75_924]), Ok(()));
+    assert_eq!(counted(&vec![0; 600_212]), Ok(()));
     let past = Refusal::TooManyPixels(Some(sides));
-    assert_eq!(counted(&vec![0; 75_925]), Err(past));
+    assert_eq!(counted(&vec![0; 600_213]), Err(past));
     assert_eq!(counted(&vec![0; MOST_PROFILE_BYTES]), Err(past));
     let directory = directory();
     let profile = images::zeros_zlib(MOST_PROFILE_BYTES as u64);
@@ -701,8 +718,8 @@ fn a_profile_naming_one_table_for_every_entry_is_dropped_within_files_s_wait() {
     );
     let header = files_header(&named);
     assert_eq!(
-        (header.dropped, header.space),
-        (Some(Dropped::ProfileTable), Space::Srgb)
+        (header.dropped, header.colour),
+        (Some(Dropped::ProfileTable), CodePoints::SRGB)
     );
     let spent = asked_alone(TEST, &named).processor.total();
     assert!(

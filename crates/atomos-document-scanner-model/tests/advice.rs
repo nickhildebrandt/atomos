@@ -257,6 +257,7 @@ fn a_page_the_app_cannot_take_says_why_and_names_its_media_type() {
         protocol::Refusal::Corrupt,
         protocol::Refusal::Colour,
         protocol::Refusal::Memory,
+        protocol::Refusal::Region,
     ] {
         assert_eq!(
             said(&advice::of_page(

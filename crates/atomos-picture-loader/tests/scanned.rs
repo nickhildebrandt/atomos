@@ -24,8 +24,9 @@ use atomos_document_scanner_model::page::{CropChoice, Page, Scan};
 use atomos_document_scanner_model::pixels::{
     self, Colour, Colours, Decoder, Format, Helper, Pixels, Undecodable,
 };
-use atomos_picture::protocol::{self, MemoryFormat, Refusal, Sides};
-use atomos_picture_loader::decode::{Description, Holding};
+use atomos_picture::protocol::{self, Refusal, Sides};
+use atomos_picture_loader::decode::Wanted;
+use atomos_raster::{Channels, CodePoints, Colour as RasterColour, Sample};
 use atomos_syscall_process::random::Seeded;
 use atomos_testkit::timeout::Timeout;
 use moxcms::ColorProfile;
@@ -353,18 +354,17 @@ fn the_attack_s_picture_as_a_page_is_refused_by_its_count_and_the_app_goes_on() 
         "{refused:?}"
     );
     going_on();
-    let holding = Holding::of(pixels::request(protocol::Colour::Native));
-    let counted = |memory| {
-        holding.bounded(
+    let counted = |channels| {
+        counted_as_asked(
+            protocol::Colour::Native,
             stated,
-            (stated.width, stated.height),
-            memory,
-            &Description::Unmanaged,
+            (channels, Sample::U8),
+            CodePoints::SRGB,
         )
     };
-    assert_eq!(counted(MemoryFormat::R8g8b8), Ok(()));
+    assert_eq!(counted(Channels::Rgb), Ok(()));
     assert_eq!(
-        counted(MemoryFormat::R8g8b8a8),
+        counted(Channels::Rgba),
         Err(Refusal::TooManyPixels(Some(stated)))
     );
 }
@@ -394,13 +394,12 @@ fn a_48_bit_a4_page_at_1200_dpi_is_refused_by_its_count_and_the_app_goes_on() {
         "{refused:?}"
     );
     going_on();
-    let holding = Holding::of(pixels::request(protocol::Colour::Native));
     let counted = |sides: Sides| {
-        holding.bounded(
+        counted_as_asked(
+            protocol::Colour::Native,
             sides,
-            (sides.width, sides.height),
-            MemoryFormat::R16g16b16,
-            &Description::Unmanaged,
+            (Channels::Rgb, Sample::U16_WHOLE),
+            CodePoints::SRGB,
         )
     };
     assert_eq!(counted(a4), Err(Refusal::TooManyPixels(Some(a4))));
@@ -413,20 +412,23 @@ fn a_48_bit_a4_page_at_1200_dpi_is_refused_by_its_count_and_the_app_goes_on() {
     );
 }
 
-/// What the app's request in `colour` counts a page of `sides` in
-/// `memory` that `description` describes as holding: within the bound, or
-/// refused by its count ([`pixels::request`]).
+/// What the app's request in `colour` counts a page of `sides`, its
+/// pixels of `pixels` in the colour of `points` and no profile, as
+/// holding: within the bound, or refused by its count
+/// ([`pixels::request`]). A whole page's frame is its decoded pixels.
 fn counted_as_asked(
     colour: protocol::Colour,
     sides: Sides,
-    memory: MemoryFormat,
-    description: &Description,
+    pixels: (Channels, Sample),
+    points: CodePoints,
 ) -> Result<(), Refusal> {
-    Holding::of(pixels::request(colour)).bounded(
+    Wanted::of(pixels::request(colour).expect("a colour the app asks")).bounded(
         sides,
         (sides.width, sides.height),
-        memory,
-        description,
+        (sides.width, sides.height),
+        pixels,
+        &RasterColour::CodePoints(points),
+        None,
     )
 }
 
@@ -443,46 +445,46 @@ fn counted_as_asked(
 /// is 417,604,653 bytes, by 6 835,209,306.
 #[test]
 fn a_display_p3_page_is_counted_with_its_colours_converted_on_the_app_s_srgb_request() {
-    let p3 = Description::Cicp([12, 13, 0, 1]);
+    let p3 = CodePoints::DISPLAY_P3;
     let native = protocol::Colour::Native;
-    let srgb = protocol::Colour::Into(protocol::Space::Srgb);
+    let srgb = protocol::Colour::Into(CodePoints::SRGB);
     let side = |width, height| Sides { width, height };
     let past = |sides: Sides| Err(Refusal::TooManyPixels(Some(sides)));
     for (memory, within, beyond) in [
         (
-            MemoryFormat::R8g8b8,
+            (Channels::Rgb, Sample::U8),
             side(8_192, 16_384),
             side(8_192, 16_385),
         ),
         (
-            MemoryFormat::R16g16b16,
+            (Channels::Rgb, Sample::U16_WHOLE),
             side(8_192, 8_192),
             side(8_192, 8_193),
         ),
     ] {
         assert_eq!(
-            counted_as_asked(srgb, within, memory, &p3),
+            counted_as_asked(srgb, within, memory, p3),
             Ok(()),
             "{memory:?}"
         );
         assert_eq!(
-            counted_as_asked(srgb, beyond, memory, &p3),
+            counted_as_asked(srgb, beyond, memory, p3),
             past(beyond),
             "{memory:?}"
         );
         assert_eq!(
-            counted_as_asked(native, beyond, memory, &p3),
+            counted_as_asked(native, beyond, memory, p3),
             Ok(()),
             "{memory:?}"
         );
     }
     let a4 = side(9_921, 14_031);
     assert_eq!(
-        counted_as_asked(native, a4, MemoryFormat::R8g8b8, &p3),
+        counted_as_asked(native, a4, (Channels::Rgb, Sample::U8), p3),
         Ok(())
     );
     assert_eq!(
-        counted_as_asked(srgb, a4, MemoryFormat::R8g8b8, &p3),
+        counted_as_asked(srgb, a4, (Channels::Rgb, Sample::U8), p3),
         past(a4)
     );
 }

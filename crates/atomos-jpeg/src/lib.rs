@@ -21,7 +21,8 @@
 //!   transform undone where the caller says it was applied (ISO 32000-2
 //!   Table 13) -- at the [`Size`] asked for: whole, or by the scaled
 //!   inverse DCT at the smallest of an eighth, a quarter and a half that
-//!   still holds a size.
+//!   still holds a size. Adobe's YCCK is made CMYK by the one conversion
+//!   of Y'CbCr, `atomos-colour`'s, as T.871 clause 7 rounds it.
 //! - [`restated`]: a JPEG whose frame states a larger area than its
 //!   caller knows it has (a PDF image dictionary's) read at the caller's
 //!   size, as hayro and pdf.js read it, and one whose frame states no
@@ -61,7 +62,6 @@
 
 #![forbid(unsafe_code)]
 
-mod colour;
 mod decoder;
 mod error;
 mod markers;
@@ -128,9 +128,9 @@ pub enum Output {
     /// undone where `transformed` says it was (ISO 32000-2 Table 13;
     /// Adobe's Technical Note 5116): three components then RGB, converted
     /// from YCbCr where the header's [`Coding`] is YCbCr, and four CMYK,
-    /// converted from YCCK by pdf.js's formula whatever the header says;
-    /// otherwise the components as stored. Grey is grey and bands are
-    /// as stored either way.
+    /// converted from YCCK by `atomos-colour`'s conversion whatever the
+    /// header says; otherwise the components as stored. Grey is grey and
+    /// bands are as stored either way.
     Components {
         /// Whether the encoder applied its colour transform.
         transformed: bool,

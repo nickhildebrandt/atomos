@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `hayro-jpeg2000`: `hayro-jpeg2000/src/lib.rs`; the scalar paths
-//! alone of its palette resolution, colour conversions and interleaving, the
+//! alone of its palette resolution and interleaving, the sYCC and YCCK
+//! conversions handed to `atomos-colour`'s one conversion of Y'CbCr, the
 //! work spent per plane, the channels reordered by moving them where upstream
 //! cloned them, and the planes allocated in the bytes the decode reserved are
 //! atomos's own.
@@ -13,6 +14,7 @@
 //! samples.
 
 use atomos_budget::Budget;
+use atomos_colour::YcbcrConversion;
 
 use crate::Error;
 use crate::codestream::{ComponentData, power_of_two};
@@ -115,7 +117,7 @@ pub(crate) fn convert_colour_space(
         EnumeratedColourSpace::Sycc => {
             make_unsigned(components);
             spend(budget, samples)?;
-            sycc_to_rgb(components)
+            ycc_converted(components, false)
         }
         EnumeratedColourSpace::CieLab(lab) => {
             make_unsigned(components);
@@ -125,7 +127,7 @@ pub(crate) fn convert_colour_space(
         EnumeratedColourSpace::Ycck => {
             make_unsigned(components);
             spend(budget, samples.saturating_mul(2))?;
-            ycck_to_cmyk(components)
+            ycc_converted(components, true)
         }
         _ => Ok(()),
     }
@@ -141,35 +143,28 @@ fn make_unsigned(components: &mut [ComponentData]) {
     }
 }
 
-/// sYCC to RGB (T.801 M.11.7.2, the matrix of IEC 61966-2-1 Amendment 1):
-/// the chroma centred and scaled to the luma's depth first.
-fn sycc_to_rgb(components: &mut [ComponentData]) -> Result<(), Error> {
+/// sYCC to RGB (T.801 M.11.7.2, the matrix of IEC 61966-2-1 Amendment 1),
+/// or YCCK's first three to the complements of RGB where `inks`: by
+/// `atomos-colour`'s one conversion of Y'CbCr, BT.601's in full range, the
+/// chroma centred and scaled to the luma's depth first.
+fn ycc_converted(components: &mut [ComponentData], inks: bool) -> Result<(), Error> {
     let [luma, blue, red, ..] = components else {
         return Err(Error::YcbcrUnconvertible);
     };
-    let luma_depth = luma.bit_depth;
-    let maximum = power_of_two(i32::from(luma_depth)) - 1.0;
-    let blue_offset = power_of_two(i32::from(blue.bit_depth) - 1);
-    let red_offset = power_of_two(i32::from(red.bit_depth) - 1);
-    let blue_scale = maximum / (power_of_two(i32::from(blue.bit_depth)) - 1.0);
-    let red_scale = maximum / (power_of_two(i32::from(red.bit_depth)) - 1.0);
-    for ((y, cb), cr) in luma
-        .samples
-        .iter_mut()
-        .zip(blue.samples.iter_mut())
-        .zip(red.samples.iter_mut())
-    {
-        let blue_difference = (*cb - blue_offset) * blue_scale;
-        let red_difference = (*cr - red_offset) * red_scale;
-        let r = red_difference * 1.402 + *y;
-        let g = red_difference * -0.714_136 + (blue_difference * -0.344_136 + *y);
-        let b = blue_difference * 1.772 + *y;
-        *y = r.min(maximum).max(0.0);
-        *cb = g.min(maximum).max(0.0);
-        *cr = b.min(maximum).max(0.0);
+    let depths = [luma.bit_depth, blue.bit_depth, red.bit_depth];
+    let planes = [
+        luma.samples.as_mut_slice(),
+        blue.samples.as_mut_slice(),
+        red.samples.as_mut_slice(),
+    ];
+    let conversion = YcbcrConversion::bt601_full_range();
+    if inks {
+        conversion.cmyk_of_float_ycck_planes(planes, depths);
+    } else {
+        conversion.rgb_of_float_planes(planes, depths);
     }
-    blue.bit_depth = luma_depth;
-    red.bit_depth = luma_depth;
+    blue.bit_depth = luma.bit_depth;
+    red.bit_depth = luma.bit_depth;
     Ok(())
 }
 
@@ -231,21 +226,6 @@ fn normalise_lab(components: &mut [ComponentData], lab: &CieLab) -> Result<(), E
         *l = *l * l_scale + l_offset;
         *a = *a * a_scale + a_offset;
         *b = *b * b_scale + b_offset;
-    }
-    Ok(())
-}
-
-/// YCCK to CMYK (T.801 M.11.7.2): YCC to RGB, then each of the three
-/// inverted.
-fn ycck_to_cmyk(components: &mut [ComponentData]) -> Result<(), Error> {
-    sycc_to_rgb(components)?;
-    let maximum = components
-        .first()
-        .map_or(0.0, |first| power_of_two(i32::from(first.bit_depth)) - 1.0);
-    for component in components.iter_mut().take(3) {
-        for sample in &mut component.samples {
-            *sample = maximum - *sample;
-        }
     }
     Ok(())
 }

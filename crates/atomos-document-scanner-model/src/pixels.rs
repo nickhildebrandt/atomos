@@ -34,7 +34,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_picture::client::{self, Loader};
-use atomos_picture::protocol::{self, Request, Space};
+use atomos_picture::protocol::{self, Pixels as Asked, Request};
+use atomos_raster::{CodePoints, LONGEST_SIDE, Layout};
 
 /// The most a page's decode may hold, in mebibytes (attack-r30-1): 768
 /// MiB, the size of the largest page the app kept when it decoded pages
@@ -44,13 +45,13 @@ use atomos_picture::protocol::{self, Request, Space};
 /// allocated (`Refusal::TooManyPixels`).
 ///
 /// Each request is counted by itself, as what the helper holds at once
-/// for it (`Holding::held` of `atomos-picture-loader`): the decoded pixels'
+/// for it (`Wanted::held` of `atomos-picture-loader`): the decoded pixels'
 /// bytes, and beside them the bytes of their colours converted, where the
 /// request asks them converted. The app's first request asks a page in its
 /// own colours (`Colour::Native`): a page that names no profile, or sRGB's
 /// or Display P3's, is held as it is; a page of any other profile is
 /// converted into BT.2020 at sixteen bits, six bytes a pixel. Its second,
-/// for a page not in sRGB, asks it in sRGB (`Colour::Into(Space::Srgb)`):
+/// for a page not in sRGB, asks it in sRGB (`Colour::Into(CodePoints::SRGB)`):
 /// eight bits RGB, three bytes a pixel, from a page of eight bits, and six
 /// from one of sixteen. A page is refused where either request is past
 /// 805,306,368 bytes. So, of the pages a scanner sends -- grey or RGB, at
@@ -79,6 +80,11 @@ use atomos_picture::protocol::{self, Request, Space};
 /// `MOST_PIXELS`.
 pub const MOST_MEBIBYTES: NonZeroU16 = NonZeroU16::MIN.saturating_add(767);
 
+/// The most bytes of a frame the app takes from the helper, which the
+/// client holds the frame to before a pixel is read (`Loader::frame`): the
+/// bound of its decode, [`MOST_MEBIBYTES`], of which the frame is a part.
+pub const MOST_FRAME_BYTES: u64 = (MOST_MEBIBYTES.get() as u64) << 20;
+
 /// The most bytes a pixel of a page holds in the helper on any request of
 /// the app's: sixteen, RGBA at sixteen bits whose colours are converted
 /// beside it, at sixteen bits too.
@@ -102,7 +108,7 @@ pub fn fitting(sides: protocol::Sides, resolution: u32) -> u32 {
         pixels
             .checked_mul(at * at * MOST_BYTES_A_PIXEL)
             .is_some_and(|held| held <= most * scanned * scanned)
-            && longer * at <= u128::from(protocol::LONGEST_SIDE) * scanned
+            && longer * at <= u128::from(LONGEST_SIDE) * scanned
     };
     let (mut low, mut high) = (1, resolution.saturating_sub(1).max(1));
     while low < high {
@@ -117,10 +123,14 @@ pub fn fitting(sides: protocol::Sides, resolution: u32) -> u32 {
 }
 
 /// The request the app asks the decode helper for a page: the page whole,
-/// in `colour`, its decode held to [`MOST_MEBIBYTES`].
-#[must_use]
-pub fn request(colour: protocol::Colour) -> Request {
-    Request::whole(colour).holding_at_most(MOST_MEBIBYTES)
+/// finished in `colour`, its decode held to [`MOST_MEBIBYTES`].
+///
+/// # Errors
+///
+/// `Malformed::Colour` for a colour no request may ask for, which neither
+/// the app's own colours nor sRGB is.
+pub fn request(colour: protocol::Colour) -> Result<Request, protocol::Malformed> {
+    Request::whole(Asked::Finished(colour)).map(|request| request.holding_at_most(MOST_MEBIBYTES))
 }
 
 /// The formats a page is decoded from.
@@ -425,20 +435,26 @@ impl Decoder for Helper {
             media: media.to_owned(),
         })?;
         let failed = |error| Undecodable::of_client(format, error);
+        // Neither colour is refused: each is one a request may ask for.
+        let unasked = |_| Undecodable::Format {
+            media: media.to_owned(),
+        };
+        let native = request(protocol::Colour::Native).map_err(unasked)?;
+        let srgb = request(protocol::Colour::Into(CodePoints::SRGB)).map_err(unasked)?;
         let mut loader = Loader::start_copied(&self.program, bytes).map_err(failed)?;
         let native = loader
-            .frame(request(protocol::Colour::Native), self.within)
+            .frame(native, self.within, MOST_FRAME_BYTES)
             .map_err(failed)?;
         // The helper names a picture's own colours sRGB's where its profile
         // is sRGB by the helper's probe or it names none (decision 0247,
         // section 7): its pixels are then as stored, and the same as a
         // conversion into sRGB gives, at eight bits and at sixteen.
-        let (frame, colours) = if native.header().space == Space::Srgb {
+        let (frame, colours) = if native.header().colour == CodePoints::SRGB {
             (native, Colours::Stored)
         } else {
             drop(native);
             let converted = loader
-                .frame(request(protocol::Colour::Into(Space::Srgb)), self.within)
+                .frame(srgb, self.within, MOST_FRAME_BYTES)
                 .map_err(failed)?;
             (converted, Colours::Converted)
         };
@@ -465,15 +481,19 @@ impl Pixels {
     /// exactly its rows.
     #[must_use]
     pub fn of_frame(header: &protocol::Header, samples: &[u8]) -> Self {
-        let memory = header.memory;
-        let colour = if memory.grey() {
+        // A finished frame is interleaved; the client held it so.
+        let channels = match header.layout {
+            Layout::Interleaved(channels) => channels,
+            Layout::Planar(_) => atomos_raster::Channels::Rgb,
+        };
+        let colour = if channels.grey() {
             Colour::Grey
         } else {
             Colour::Rgb
         };
-        let wide = usize::from(memory.sixteen_bits()) + 1;
+        let wide = header.sample.bytes();
         let kept = colour.samples();
-        let pixel = memory.pixel_bytes();
+        let pixel = channels.count() * wide;
         let width = usize::try_from(header.width).unwrap_or(usize::MAX);
         let row = width.saturating_mul(pixel);
         let rows = usize::try_from(header.height).unwrap_or(usize::MAX);

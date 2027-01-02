@@ -7,8 +7,8 @@
 use std::f64::consts::PI;
 use std::num::NonZeroUsize;
 
+use crate::Samples;
 use crate::transfer::{Transfer, steps};
-use crate::{Layout, Raster};
 
 /// The lobes of Lanczos's window on each side of its centre.
 const LOBES: f64 = 3.0;
@@ -27,24 +27,29 @@ struct Room<const LANES: usize> {
     column: Vec<[f32; LANES]>,
 }
 
-/// The pixels of `raster`, whose bytes the caller has held to its size,
-/// filtered into `width` by `height` in `threads` bands.
-pub(crate) fn filtered(raster: &Raster, width: u32, height: u32, threads: NonZeroUsize) -> Vec<u8> {
-    let across = Weights::new(raster.width, width);
-    let down = Weights::new(raster.height, height);
-    let pixels = &raster.pixels;
+/// The `pixels` of a picture of `source` -- its width and height -- laid
+/// as `samples` and packed, filtered into `target` in `threads` bands.
+pub(crate) fn filtered(
+    pixels: &[u8],
+    samples: Samples,
+    source: (u32, u32),
+    target: (u32, u32),
+    threads: NonZeroUsize,
+) -> Vec<u8> {
+    let across = Weights::new(source.0, target.0);
+    let down = Weights::new(source.1, target.1);
     // Each layout of samples a filter of its own, its channels and lanes
     // known to the compiler: the loops over a pixel's lanes are unrolled
     // and the sums over a row made several lanes at a time.
-    match raster.layout {
-        Layout::G8 => bands::<1, 1, false, false>(pixels, &across, &down, threads),
-        Layout::G8a8 => bands::<2, 2, true, false>(pixels, &across, &down, threads),
-        Layout::R8g8b8 => bands::<3, 4, false, false>(pixels, &across, &down, threads),
-        Layout::R8g8b8a8 => bands::<4, 4, true, false>(pixels, &across, &down, threads),
-        Layout::G16 => bands::<1, 1, false, true>(pixels, &across, &down, threads),
-        Layout::G16a16 => bands::<2, 2, true, true>(pixels, &across, &down, threads),
-        Layout::R16g16b16 => bands::<3, 4, false, true>(pixels, &across, &down, threads),
-        Layout::R16g16b16a16 => bands::<4, 4, true, true>(pixels, &across, &down, threads),
+    match samples {
+        Samples::G8 => bands::<1, 1, false, false>(pixels, &across, &down, threads),
+        Samples::G8a8 => bands::<2, 2, true, false>(pixels, &across, &down, threads),
+        Samples::R8g8b8 => bands::<3, 4, false, false>(pixels, &across, &down, threads),
+        Samples::R8g8b8a8 => bands::<4, 4, true, false>(pixels, &across, &down, threads),
+        Samples::G16 => bands::<1, 1, false, true>(pixels, &across, &down, threads),
+        Samples::G16a16 => bands::<2, 2, true, true>(pixels, &across, &down, threads),
+        Samples::R16g16b16 => bands::<3, 4, false, true>(pixels, &across, &down, threads),
+        Samples::R16g16b16a16 => bands::<4, 4, true, true>(pixels, &across, &down, threads),
     }
 }
 

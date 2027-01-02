@@ -22,10 +22,12 @@
 //!   (decisions 0233 and 0315) and its memory's seals.
 //!
 //! The first frame of a photo is the one the screen shows: the helper
-//! decodes the picture and resizes it to the screen, so that only the
-//! screen's pixels cross between the processes; the whole picture follows only when it is asked
-//! for. ICC profiles are read and applied in the helper, never in the
-//! program.
+//! decodes the picture at its codec's nearest reduction at or above the
+//! screen's size and resizes nothing (decision 0421), so that a JPEG
+//! crosses at most about four times the screen's pixels between the
+//! processes, a PNG whole, and the program scales the frame as it draws
+//! it; the whole picture follows only when it is asked for. ICC profiles
+//! are read and applied in the helper, never in the program.
 
 #![forbid(unsafe_code)]
 

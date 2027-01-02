@@ -15,9 +15,9 @@ What it takes from upstream is behaviour, read and rewritten, not code:
 
 | Upstream file | What is followed | atomos file |
 | --- | --- | --- |
-| `glycin-core/src/api/loader.rs` (`validate_frame`) | a frame held to its header before a pixel is read: its size, its stride exactly a row, its memory's length | `src/client.rs` (`checked`, `sealed`) |
-| `glycin-utils/src/memory/shared.rs` | the pixels in a memory file sealed against every change before the client reads them | `src/client.rs` (`SEALS`, `sealed`) |
-| `glycin-common/src/memory_format.rs` | GDK's memory formats, their channels, alpha and sample bits | `src/protocol.rs` (`MemoryFormat`) |
+| `glycin-core/src/api/loader.rs` (`validate_frame`) | a frame held to its header before a pixel is read: its size, its planes packed one after another, its memory's length | `src/client/mod.rs` (`checked`, `sealed`) |
+| `glycin-utils/src/memory/shared.rs` | the pixels in a memory file sealed against every change before the client reads them | `src/client/mod.rs` (`SEALS`, `sealed`) |
+| `glycin-common/src/memory_format.rs` | a frame's memory format, its channels, alpha and sample bits, said in its header | `src/protocol.rs` (`Header`, `read_layout`, `read_sample`, `read_alpha`) |
 
 Where it departs from upstream, deliberately: the transport is a datagram
 socket pair of fixed binary messages (the archive reader's kind, roadmap

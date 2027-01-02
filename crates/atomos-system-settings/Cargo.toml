@@ -73,6 +73,9 @@ atomos-pulseaudio = { workspace = true }
 # The battery's level, written by the one writer of a share (§5d rule 55),
 # as the top bar writes it.
 atomos-quantity-notation = { workspace = true }
+# A frame's layout and samples, by the one description of pixels (decision
+# 0421), told GDK's format of.
+atomos-raster = { workspace = true }
 # The search's interface, its calls read and its answers written in the
 # shell's one shape (decision 0262).
 atomos-shell-interface = { workspace = true }

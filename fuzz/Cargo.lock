@@ -503,6 +503,7 @@ dependencies = [
 name = "atomos-colour"
 version = "0.1.0"
 dependencies = [
+ "atomos-raster",
  "moxcms",
  "thiserror",
 ]
@@ -973,6 +974,7 @@ dependencies = [
  "atomos-pdf-write",
  "atomos-picture",
  "atomos-quantity-notation",
+ "atomos-raster",
  "png",
  "thiserror",
 ]
@@ -1330,6 +1332,8 @@ dependencies = [
  "atomos-metadata",
  "atomos-mounts",
  "atomos-picture",
+ "atomos-raster",
+ "atomos-resample",
  "atomos-search-interface",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1669,6 +1673,7 @@ dependencies = [
  "atomos-qr",
  "atomos-quantity-notation",
  "atomos-quic",
+ "atomos-raster",
  "atomos-realtime",
  "atomos-recipe",
  "atomos-recovery",
@@ -1677,7 +1682,6 @@ dependencies = [
  "atomos-release-index",
  "atomos-release-record",
  "atomos-replication",
- "atomos-resample",
  "atomos-resident-interface",
  "atomos-revision",
  "atomos-revocation",
@@ -2248,6 +2252,7 @@ name = "atomos-jpeg"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-colour",
  "thiserror",
  "zune-jpeg",
 ]
@@ -2257,6 +2262,7 @@ name = "atomos-jpeg2000"
 version = "0.1.0"
 dependencies = [
  "atomos-budget",
+ "atomos-colour",
  "thiserror",
 ]
 
@@ -3044,7 +3050,7 @@ dependencies = [
  "atomos-budget",
  "atomos-colour",
  "atomos-geometry",
- "atomos-resample",
+ "atomos-raster",
 ]
 
 [[package]]
@@ -3122,7 +3128,7 @@ dependencies = [
  "atomos-pdf-font",
  "atomos-pdf-image",
  "atomos-pdf-syntax",
- "atomos-resample",
+ "atomos-raster",
  "thiserror",
 ]
 
@@ -3144,6 +3150,7 @@ dependencies = [
  "atomos-output",
  "atomos-picture",
  "atomos-picture-loader",
+ "atomos-raster",
  "atomos-syscall-process",
  "atomos-uri",
  "thiserror",
@@ -3231,6 +3238,7 @@ dependencies = [
  "atomos-metadata",
  "atomos-png",
  "atomos-programs",
+ "atomos-raster",
  "atomos-syscall",
  "thiserror",
 ]
@@ -3248,7 +3256,7 @@ dependencies = [
  "atomos-output",
  "atomos-picture",
  "atomos-png",
- "atomos-resample",
+ "atomos-raster",
  "atomos-syscall-process",
  "atomos-version",
  "png",
@@ -3607,6 +3615,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-raster"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-realtime"
 version = "0.1.0"
 dependencies = [
@@ -3752,6 +3767,7 @@ dependencies = [
 name = "atomos-resample"
 version = "0.1.0"
 dependencies = [
+ "atomos-raster",
  "thiserror",
 ]
 

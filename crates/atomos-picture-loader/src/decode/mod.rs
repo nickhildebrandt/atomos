@@ -2,18 +2,21 @@
 
 //! A picture decoded by the memory-safe decoders glycin uses (decisions
 //! 0235 and 0247): JPEG by `zune-jpeg` through `atomos-jpeg`, the one
-//! JPEG decoder, at the smallest scale of its inverse DCT that holds the
-//! frame, and PNG by `png`, whole.
+//! JPEG decoder, at the smallest scale of its inverse DCT whose region
+//! holds the frame asked for, and PNG by `png`, whole; each into an
+//! `atomos-raster` raster, the one description of pixels in memory
+//! (decision 0421 point 1), the region asked for cut from it.
 //!
 //! Each decoder reads the picture's header first, and a picture that
 //! declares a side longer than `LONGEST_SIDE`, or more pixels than
 //! `MOST_PIXELS`, is refused by the bound it met, with the sides it
-//! declares, before its pixels are allocated ([`bounded`]). A picture the
-//! decoder refuses -- one cut short among them -- is corrupt: shown in
-//! part it would be a picture the file is not. A request that bounds its
-//! decode ([`Holding`]) has a picture that would hold more refused by its
-//! count at the same place: from its header and its gathered profile,
-//! before its pixels are allocated and before the profile is read. A
+//! declares, before its pixels are allocated ([`bounded`]), as is a region
+//! that does not lie within it. A picture the decoder refuses -- one cut
+//! short among them -- is corrupt: shown in part it would be a picture the
+//! file is not. A request that bounds its decode ([`Wanted::most`]) has a
+//! picture that would hold more refused by its count at the same place:
+//! from its header and its gathered profile, before its pixels are
+//! allocated and before the profile is read ([`Wanted::bounded`]). A
 //! picture whose decode the decoder's budget of bytes refuses holds too
 //! many pixels: with its sides where its header was read, without them
 //! where the decode stopped before.
@@ -22,163 +25,118 @@
 //! profile (`atomos_colour::Embedded`), never by the decoder: a JPEG's
 //! `APP2` pieces joined, a PNG's `iCCP` inflated, each only up to the
 //! bound of a profile's bytes. A profile past it is dropped and said
-//! ([`Description::Dropped`]): an ancillary part's fault drops the part,
+//! ([`Decoded::dropped`]): an ancillary part's fault drops the part,
 //! never the picture.
 
 mod jpeg;
 mod png;
 
 use atomos_colour::Embedded;
-use atomos_picture::protocol::{
-    self, Colour, Dropped, Format, LONGEST_SIDE, MOST_PIXELS, MemoryFormat, Refusal, Request,
-    Sides, Size,
+use atomos_picture::protocol::{self, Dropped, Format, Pixels, Refusal, Request, Sides, Size};
+use atomos_raster::{
+    Channels, Colour, ColourPrimaries, LONGEST_SIDE, MOST_PIXELS, Raster, Region, Sample,
+    TransferCharacteristics,
 };
 
-use crate::colour;
-
-/// A picture's pixels: rows packed, each `width` pixels of `memory`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Raster {
-    /// Its width.
-    pub width: u32,
-    /// Its height.
-    pub height: u32,
-    /// How its pixels lie.
-    pub memory: MemoryFormat,
-    /// Its rows, top to bottom; sixteen-bit samples little-endian.
-    pub pixels: Vec<u8>,
-}
-
-/// How a file says the colours of its pixels.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Description {
-    /// It says nothing: sRGB, as the web and every viewer take it.
-    Unmanaged,
-    /// An ICC profile: a JPEG's `APP2` segments, a PNG's `iCCP`, gathered
-    /// through the profile's one door within its bound.
-    Icc(Embedded),
-    /// A profile the file carries, dropped before it was gathered whole --
-    /// past its bound --: the picture is taken as sRGB, and why is said.
-    Dropped(Dropped),
-    /// Coding-independent code points (ITU-T H.273): a PNG's `cICP`, which
-    /// takes precedence over its profile -- primaries, transfer, matrix
-    /// and the full-range flag.
-    Cicp([u8; 4]),
-}
-
-/// A picture decoded: its pixels, the size it is stored at, how its
-/// colours are described, and whether it is animated.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Decoded {
-    /// The pixels.
-    pub raster: Raster,
-    /// The width the picture is stored at.
-    pub stored_width: u32,
-    /// The height it is stored at.
-    pub stored_height: u32,
-    /// How the file describes its colours.
-    pub description: Description,
-    /// Whether the picture is animated -- a PNG's `acTL`, its frames
-    /// beside the default picture decoded --, which no save keeps.
-    pub animated: bool,
-}
-
-/// What a request lets its decode hold (attack-r30-1): the box the frame
-/// is fitted into, either way round, where one is asked for; the colour
-/// asked for; and the most bytes, where the request bounds them.
+/// What a decode is asked for: the region of the picture, all of it where
+/// none is named; the box its frame fills, either way round, where one is;
+/// the pixels asked for; and the most bytes the decode may hold, where the
+/// request bounds them (attack-r30-1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Holding {
-    /// The box, where one is asked for.
+pub struct Wanted {
+    /// The region, in the orientation the picture is stored in.
+    pub region: Option<Region>,
+    /// The box's width and height, in the orientation it is shown in.
     pub within: Option<(u32, u32)>,
-    /// The colour asked for.
-    pub colour: Colour,
+    /// The pixels asked for: finished, in a colour, or the decoder's
+    /// planes as it makes them.
+    pub pixels: Pixels,
     /// The most bytes, where the request bounds them.
     pub most: Option<u64>,
 }
 
-impl Holding {
-    /// What `request` lets its decode hold.
+impl Wanted {
+    /// What `request` asks of its decode.
     #[must_use]
     pub fn of(request: Request) -> Self {
         Self {
+            region: request.region(),
             within: match request.size() {
                 Size::Fitted { width, height } => Some((width, height)),
                 Size::Whole => None,
             },
-            colour: request.colour(),
+            pixels: request.pixels(),
             most: request.most_bytes(),
         }
     }
 
-    /// The bytes the frame of a picture stored at `stored`, decoded at
-    /// `decoded` in pixels of `memory` that `description` describes, holds
-    /// at once as the helper makes it: the decoded pixels; their colours
-    /// converted beside them -- at the decoded size where the conversion
-    /// comes before the resize, at the frame's where it comes after
-    /// ([`colour::srgb_transfer`]) --; the frame resized, where the box
-    /// asks for another size, at the larger of its two ways round; and an
-    /// embedded profile's bytes as its door gathered them (attack-r74-1).
-    /// A profile is not read to count it: where one is embedded, the
-    /// conversion is counted as made, into the widest memory
-    /// ([`colour::widest`]) at the larger of the decoded size and the
-    /// frame's, so that the count judges before a byte of the profile is
-    /// parsed. The decoders' own working memory, a stripe of the
-    /// conversion and the resize's bands are beside it.
+    /// Whether the decoder's planes are asked for, rather than finished
+    /// pixels.
+    #[must_use]
+    pub fn planes(&self) -> bool {
+        self.pixels == Pixels::Planes
+    }
+
+    /// The bytes a frame of `region` at one in `reduction` of a picture
+    /// decoded at `decoded`, its pixels of `channels` and `sample` in
+    /// `colour`, holds at once as the helper makes it: the decoded pixels;
+    /// the region cut from them, where it is not all of them; their colours
+    /// converted beside them, where a conversion may be made
+    /// ([`crate::colour::kept`] says where none is), at the frame's size
+    /// -- RGB, its alpha where it has one, of sixteen bits a sample where
+    /// the pixels are or the space they are converted into is BT.2020's,
+    /// of eight otherwise, as the conversion makes them; and an embedded
+    /// profile's bytes as its door gathered them (attack-r74-1). A profile
+    /// is not read to count it: where one is embedded, the conversion is
+    /// counted as made into the widest pixels, sixteen bits a sample, so
+    /// that the count judges before a byte of the profile is parsed. The
+    /// decoders' own working memory and a stripe of the conversion are
+    /// beside it.
     #[must_use]
     pub fn held(
         &self,
-        stored: Sides,
         decoded: (u32, u32),
-        memory: MemoryFormat,
-        description: &Description,
+        frame: (u32, u32),
+        (channels, sample): (Channels, Sample),
+        colour: &Colour,
+        profile: Option<&Embedded>,
     ) -> u64 {
-        let bytes = |(width, height): (u32, u32), memory: MemoryFormat| {
-            (u64::from(width) * u64::from(height)).saturating_mul(memory.pixel_bytes() as u64)
+        let bytes = |(width, height): (u32, u32), pixel: usize| {
+            (u64::from(width) * u64::from(height)).saturating_mul(pixel as u64)
         };
-        let frame = self.within.map(|(width, height)| {
-            let along = protocol::fitted(stored.width, stored.height, width, height);
-            let across = protocol::fitted(stored.width, stored.height, height, width);
-            if bytes(along, memory) >= bytes(across, memory) {
-                along
-            } else {
-                across
-            }
-        });
-        let embedded = match description {
-            Description::Icc(embedded) => Some(embedded.bytes().len() as u64),
-            Description::Unmanaged | Description::Dropped(_) | Description::Cicp(_) => None,
-        };
-        let into = if embedded.is_some() {
-            colour::widest(memory)
+        let pixel = channels.count() * sample.bytes();
+        let cut = if frame == decoded {
+            0
         } else {
-            colour::conversion(description, memory, self.colour)
+            bytes(frame, pixel)
         };
-        let resized = frame
-            .filter(|&frame| frame != decoded)
-            .map_or(0, |frame| bytes(frame, into.unwrap_or(memory)));
-        let converted = into.map_or(0, |into| {
-            let at = match frame {
-                Some(frame) if embedded.is_some() => {
-                    if bytes(frame, into) > bytes(decoded, into) {
-                        frame
-                    } else {
-                        decoded
+        let converted = if profile.is_none() && crate::colour::kept(colour, self.pixels) {
+            0
+        } else {
+            // A picture of code points not kept is converted into BT.2020's
+            // primaries where it is asked in its own space, else into the
+            // space asked for.
+            let sixteen = profile.is_some()
+                || sample != Sample::U8
+                || match self.pixels {
+                    Pixels::Finished(protocol::Colour::Into(points)) => {
+                        points.primaries == ColourPrimaries::Bt2020
                     }
-                }
-                Some(frame) if colour::srgb_transfer(description, memory) => frame,
-                Some(_) | None => decoded,
-            };
-            bytes(at, into)
-        });
-        bytes(decoded, memory)
+                    Pixels::Finished(protocol::Colour::Native) | Pixels::Planes => true,
+                };
+            let rgb = if channels.alpha().is_some() { 4 } else { 3 };
+            bytes(frame, rgb * if sixteen { 2 } else { 1 })
+        };
+        let embedded = profile.map_or(0, |profile| profile.bytes().len() as u64);
+        bytes(decoded, pixel)
+            .saturating_add(cut)
             .saturating_add(converted)
-            .saturating_add(resized)
-            .saturating_add(embedded.unwrap_or(0))
+            .saturating_add(embedded)
     }
 
-    /// A picture stored at `stored`, decoded at `decoded` in pixels of
-    /// `memory` that `description` describes, held to the most bytes the
-    /// request lets its decode hold ([`Self::held`]), where it bounds them.
+    /// A picture stored at `stored`, whose frame [`Self::held`] counts,
+    /// held to the most bytes the request lets its decode hold, where it
+    /// bounds them.
     ///
     /// # Errors
     ///
@@ -187,11 +145,13 @@ impl Holding {
         &self,
         stored: Sides,
         decoded: (u32, u32),
-        memory: MemoryFormat,
-        description: &Description,
+        frame: (u32, u32),
+        pixels: (Channels, Sample),
+        colour: &Colour,
+        profile: Option<&Embedded>,
     ) -> Result<(), Refusal> {
         match self.most {
-            Some(most) if self.held(stored, decoded, memory, description) > most => {
+            Some(most) if self.held(decoded, frame, pixels, colour, profile) > most => {
                 Err(Refusal::TooManyPixels(Some(stored)))
             }
             _ => Ok(()),
@@ -199,45 +159,52 @@ impl Holding {
     }
 }
 
-/// `bytes`, a picture of `format`, decoded for a frame fitted into
-/// `within`, either way round, with no bound but the helper's own
-/// ([`decode_held`]).
-///
-/// # Errors
-///
-/// As [`decode_held`]'s.
-pub fn decode(
-    format: Format,
-    bytes: &[u8],
-    within: Option<(u32, u32)>,
-) -> Result<Decoded, Refusal> {
-    decode_held(
-        format,
-        bytes,
-        &Holding {
-            within,
-            colour: Colour::Native,
-            most: None,
-        },
-    )
+/// A picture decoded: its region's pixels at the codec's reduction, the
+/// size it is stored at, its ICC profile where its colour is only that,
+/// what of its file was dropped, and whether it is animated.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Decoded {
+    /// The region's pixels, their colour as the file says it by code
+    /// points -- a PNG's `cICP` -- or sRGB's where it says nothing or only
+    /// by a profile.
+    pub raster: Raster<'static>,
+    /// The width the picture is stored at.
+    pub stored_width: u32,
+    /// The height it is stored at.
+    pub stored_height: u32,
+    /// The region of the stored picture the raster is of.
+    pub region: Region,
+    /// The denominator of the scale it was decoded at.
+    pub reduction: u8,
+    /// The picture's ICC profile -- a JPEG's `APP2` segments, a PNG's
+    /// `iCCP`, gathered through the profile's one door within its bound --
+    /// where it has one and no code points, which take precedence over it.
+    pub profile: Option<Embedded>,
+    /// A profile the file carries, dropped before it was gathered whole --
+    /// past its bound --: the picture is taken as sRGB, and why is said.
+    pub dropped: Option<Dropped>,
+    /// Whether the picture is animated -- a PNG's `acTL`, its frames
+    /// beside the default picture decoded --, which no save keeps.
+    pub animated: bool,
 }
 
-/// `bytes`, a picture of `format`, decoded as `holding` lets it: for a
-/// frame fitted into its box, either way round -- a JPEG at the smallest
-/// scale of its inverse DCT that holds the frame shown upright or turned,
-/// any other picture, and any picture where no box is given, at its stored
-/// size --, within the most bytes it lets the decode hold.
+/// `bytes`, a picture of `format`, decoded as `wanted` asks: at the
+/// smallest of the codec's scales whose region holds the frame's fit of
+/// the region into the box either way round -- a JPEG's eighth, quarter or
+/// half -- the picture's own where none does, no box is given or the
+/// codec has no other.
 ///
 /// # Errors
 ///
 /// [`Refusal::SideTooLong`] and [`Refusal::TooManyPixels`] for a picture
-/// beyond the bounds or past the bytes `holding` lets it hold, before its
+/// beyond the bounds or past the bytes `wanted` lets it hold, before its
 /// pixels are allocated, and the latter for one whose decode its budget
-/// refuses; [`Refusal::Corrupt`] for one the decoder refuses.
-pub fn decode_held(format: Format, bytes: &[u8], holding: &Holding) -> Result<Decoded, Refusal> {
+/// refuses; [`Refusal::Region`] for a region not within it;
+/// [`Refusal::Corrupt`] for one the decoder refuses.
+pub fn decode(format: Format, bytes: &[u8], wanted: Wanted) -> Result<Decoded, Refusal> {
     match format {
-        Format::Jpeg => jpeg::decode(bytes, holding),
-        Format::Png => png::decode(bytes, holding),
+        Format::Jpeg => jpeg::decode(bytes, wanted),
+        Format::Png => png::decode(bytes, wanted),
     }
 }
 
@@ -259,5 +226,93 @@ pub fn bounded(width: u32, height: u32) -> Result<(), Refusal> {
         Err(Refusal::TooManyPixels(Some(sides)))
     } else {
         Ok(())
+    }
+}
+
+/// The region `wanted` names of a picture of `width` by `height`: all of
+/// it where none is named.
+///
+/// # Errors
+///
+/// [`Refusal::Region`] for a region not within the picture.
+pub fn region(wanted: Wanted, width: u32, height: u32) -> Result<Region, Refusal> {
+    let region = wanted
+        .region
+        .unwrap_or_else(|| Region::whole(width, height));
+    if region.within(width, height) {
+        Ok(region)
+    } else {
+        Err(Refusal::Region)
+    }
+}
+
+/// The largest of `reductions` -- the codec's, largest first -- at which
+/// `region` holds the least frame that fills the box of `wanted` either
+/// way round: the region's own sides divided by it, not the reduced
+/// pixels it touches, which a region off the reduction's grid has one
+/// more of; one where no box is given or none holds it.
+#[must_use]
+pub fn reduction(region: Region, wanted: Wanted, reductions: &[u8]) -> u8 {
+    let Some((box_width, box_height)) = wanted.within else {
+        return 1;
+    };
+    let (least_width, least_height) =
+        protocol::least(region.width, region.height, box_width, box_height);
+    reductions
+        .iter()
+        .copied()
+        .find(|&reduction| {
+            let reduction = u64::from(reduction);
+            u64::from(region.width) >= u64::from(least_width) * reduction
+                && u64::from(region.height) >= u64::from(least_height) * reduction
+        })
+        .unwrap_or(1)
+}
+
+/// The pixels of `region` of `raster`, a picture decoded at one in
+/// `reduction`, packed: the raster itself where the region is all of it.
+///
+/// # Errors
+///
+/// [`Refusal::Corrupt`] where the decoder's raster is not the size its
+/// reduction makes, which a decoder's never is not.
+pub fn cut(
+    raster: Raster<'static>,
+    region: Region,
+    reduction: u8,
+) -> Result<Raster<'static>, Refusal> {
+    let (x, y) = protocol::reduced_origin(region, reduction);
+    let (width, height) = protocol::reduced(region, reduction);
+    let wanted = Region {
+        x,
+        y,
+        width,
+        height,
+    };
+    if wanted == Region::whole(raster.width(), raster.height()) {
+        return Ok(raster);
+    }
+    raster
+        .region(wanted)
+        .map(|cut| cut.packed_owned())
+        .map_err(|_| Refusal::Corrupt)
+}
+
+/// The colour of code points a file states -- a PNG's `cICP`, in its
+/// order -- as a raster of grey or RGB samples carries it: the code points
+/// where they read, name the identity matrix, and specify the primaries
+/// and the transfer; sRGB's otherwise, as every viewer takes a picture
+/// whose description does not hold.
+#[must_use]
+pub fn stated(codes: [u8; 4]) -> Colour {
+    match atomos_raster::CodePoints::from_codes(codes) {
+        Ok(points)
+            if points.matrix == atomos_raster::MatrixCoefficients::Identity
+                && points.primaries != ColourPrimaries::Unspecified
+                && points.transfer != TransferCharacteristics::Unspecified =>
+        {
+            Colour::CodePoints(points)
+        }
+        _ => Colour::SRGB,
     }
 }

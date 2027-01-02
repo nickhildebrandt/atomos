@@ -254,15 +254,17 @@ fn unread_picture() {
 }
 
 /// The person's picture in the file at `path`, decoded as the page
-/// decodes it, by the decode helper of `sources`, fitted into 120 pixels.
+/// decodes it, by the decode helper of `sources`, at the scale that holds
+/// 120 pixels.
 fn read(sources: &Sources, path: &Path) -> Result<Option<gtk::gdk::Texture>, Error> {
     glib::MainContext::default().block_on(portrait::portrait(sources, path, 120))
 }
 
 /// Only a regular file of at most `PICTURE` bytes is read, and only what
-/// the decode helper decodes is shown, fitted into the avatar's square; a
-/// file that is not there, and the picture GNOME made of the initials, are
-/// no picture -- the latter told before any helper is started.
+/// the decode helper decodes is shown, at the scale that holds the
+/// avatar's square, for the avatar to scale; a file that is not there, and
+/// the picture GNOME made of the initials, are no picture -- the latter
+/// told before any helper is started.
 fn pictures() {
     let directory = scratch("pictures-");
     let sources = nowhere(directory.path());
@@ -272,7 +274,9 @@ fn pictures() {
     let texture = read(&sources, &large)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)))
         .unwrap_or_else(|| panic!("no picture"));
-    assert_eq!((texture.width(), texture.height()), (120, 60));
+    // A PNG has no reduced scale: the whole picture, which the avatar
+    // scales into its square.
+    assert_eq!((texture.width(), texture.height()), (300, 150));
     assert!(matches!(read(&sources, &at("missing.png")), Ok(None)));
     assert!(matches!(
         read(&sources, &large.join("inside")),
@@ -300,6 +304,14 @@ fn pictures() {
     assert!(matches!(
         read(&sources, &long),
         Err(Error::TooLong(PICTURE))
+    ));
+    // A frame larger than an avatar takes -- a PNG has no reduced scale --
+    // is refused before its pixels are read into the Settings' memory.
+    let huge = at("huge.png");
+    square(&huge, 4800, 4800);
+    assert!(matches!(
+        read(&sources, &huge),
+        Err(Error::Frame(bytes)) if bytes > portrait::LARGEST_FRAME
     ));
     // A side the helper is never asked for: refused before anything is
     // read or started.
@@ -365,8 +377,9 @@ fn said_in_turn() {
     helpers_until(directory.path(), "a decode began", || !starts().is_empty());
     assert_eq!(starts(), [wide_length]);
     let_through(&mut gate);
+    // A PNG's frame is the picture whole, which the avatar scales.
     until("the picture said last is shown", || {
-        shown_size(&page) == Some((120, 60))
+        shown_size(&page) == Some((300, 150))
     });
     assert_eq!(starts(), [wide_length]);
     // Said while the square is decoded: the tall one is decoded once the
@@ -383,10 +396,10 @@ fn said_in_turn() {
     let mut began = vec![square_length, wide_length, tall_length];
     began.sort_unstable();
     assert_eq!(starts(), began);
-    assert_eq!(shown_size(&page), Some((120, 60)));
+    assert_eq!(shown_size(&page), Some((300, 150)));
     let_through(&mut gate);
     until("the picture said last is shown", || {
-        shown_size(&page) == Some((40, 120))
+        shown_size(&page) == Some((100, 300))
     });
     drained();
     assert_eq!(starts(), began);
@@ -504,16 +517,15 @@ fn a_crashing_helper_leaves_the_window() {
 }
 
 /// A picture of each kind the decode helper decodes, at most the avatar's
-/// size so that nothing is resized, shows the pixels `GdkPixbuf` -- the
-/// Settings' decoder before decision 0247 -- decodes it to, the oracle:
-/// PNGs of every colour type at eight and sixteen bits, their alpha from
-/// none to full, a palette with transparencies and grey of four bits,
-/// each exactly, as
-/// both decoders are exact and sixteen-bit samples of the form `v * 257`
-/// round to `v` in both; and a JPEG within `JPEG_DIFFERENCE` of each
-/// sample, as libjpeg-turbo's and zune-jpeg's inverse transforms and
-/// chroma upsampling round differently. A picture larger than the avatar
-/// keeps its proportions, and one of a single colour keeps its colour.
+/// size, shows the pixels `GdkPixbuf` -- the Settings' decoder before
+/// decision 0247 -- decodes it to, the oracle: PNGs of every colour type
+/// at eight and sixteen bits, their alpha from none to full, a palette
+/// with transparencies and grey of four bits, each exactly, as both
+/// decoders are exact and sixteen-bit samples of the form `v * 257` round
+/// to `v` in both; and a JPEG within `JPEG_DIFFERENCE` of each sample, as
+/// libjpeg-turbo's and zune-jpeg's inverse transforms and chroma
+/// upsampling round differently. A picture larger than the avatar keeps
+/// its proportions, and one of a single colour keeps its colour.
 fn every_format_decodes_to_gdkpixbuf_s_pixels() {
     let directory = scratch("formats-");
     let sources = nowhere(directory.path());
@@ -566,13 +578,15 @@ fn every_format_decodes_to_gdkpixbuf_s_pixels() {
         largest <= JPEG_DIFFERENCE,
         "a JPEG's samples differ by {largest} from GdkPixbuf's"
     );
-    // Larger than the avatar: fitted, proportions kept, the colour kept.
+    // Larger than the avatar: at the decoder's nearest scale that holds
+    // the avatar -- a PNG's own -- for the avatar to scale, proportions
+    // kept, the colour kept.
     let wide = directory.path().join("wide.png");
     square(&wide, 360, 240);
     let fitted = read(&sources, &wide)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)))
         .unwrap_or_else(|| panic!("no picture"));
-    assert_eq!((fitted.width(), fitted.height()), (120, 80));
+    assert_eq!((fitted.width(), fitted.height()), (360, 240));
     assert!(
         rgba(&fitted)
             .as_chunks::<4>()

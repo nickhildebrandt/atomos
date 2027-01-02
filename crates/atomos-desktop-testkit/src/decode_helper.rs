@@ -21,10 +21,11 @@
 //! could not be converted. A PNG that carries a chunk of [`ENDING`]'s type
 //! stands for a picture that takes the helper's decoder over: the stand-in
 //! ends without an answer, as the helper's confinement ends the helper
-//! (decision 0139). A frame is fitted into the box asked for by the
-//! one `fitted` of the protocol, each of its pixels the carried pixel it
-//! falls on; it is named sRGB's, laid as it was carried, at eight bits;
-//! its record is empty.
+//! (decision 0139). As the helper, it resizes nothing (decision 0247 as
+//! amended 2026-12-31): a frame is the region asked for, the whole picture
+//! where none is named, as carried, whatever box is asked -- the scale of
+//! a codec without reduced ones, a PNG's --; it is named sRGB's, laid as
+//! it was carried, at eight bits; its record is empty.
 //!
 //! What the helper itself makes of a picture -- its confinement, its
 //! decoders, its resampler, its colours and its record -- is held by the
@@ -46,8 +47,10 @@ use atomos_confinement::channel::Serving;
 use atomos_confinement::helper::{self, Ended};
 use atomos_picture::client;
 use atomos_picture::protocol::{
-    self, Colour, Format, Header, LONGEST_SIDE, Malformed, MemoryFormat, Message, Refusal, Request,
-    Requests, Sides, Size, Space,
+    Colour, Format, Header, Malformed, Message, Pixels, Refusal, Request, Requests, Sides,
+};
+use atomos_raster::{
+    Alpha, Channels, CodePoints, LONGEST_SIDE, Layout as RasterLayout, Region, Sample,
 };
 
 /// The stand-in, as what it says of its work names it.
@@ -108,6 +111,17 @@ impl Layout {
         [Self::Grey, Self::GreyAlpha, Self::Rgb, Self::Rgba]
             .into_iter()
             .find(|layout| layout.channels() == channels)
+    }
+
+    /// Its channels in the one description of pixels (`atomos_raster`).
+    #[must_use]
+    pub fn raster(self) -> Channels {
+        match self {
+            Self::Grey => Channels::Grey,
+            Self::GreyAlpha => Channels::GreyAlpha,
+            Self::Rgb => Channels::Rgb,
+            Self::Rgba => Channels::Rgba,
+        }
     }
 }
 
@@ -314,8 +328,8 @@ struct Picture {
     width: u32,
     /// Its height.
     height: u32,
-    /// How the carried samples are laid.
-    memory: MemoryFormat,
+    /// How the carried samples are laid, eight bits each.
+    channels: Channels,
     /// The carried samples.
     samples: Vec<u8>,
 }
@@ -351,8 +365,7 @@ fn read(bytes: &[u8]) -> Result<Picture, Refusal> {
         format,
         width: carried.width,
         height: carried.height,
-        memory: MemoryFormat::of(usize::from(carried.layout.channels()), false)
-            .ok_or(Refusal::Corrupt)?,
+        channels: carried.layout.raster(),
         samples: carried.samples.to_vec(),
     })
 }
@@ -412,58 +425,60 @@ fn held(sides: Sides) -> Result<(), Refusal> {
 
 impl Picture {
     /// The frame `request` asks for, its pixels written into `memory`: its
-    /// header, or why the helper would refuse it.
+    /// header, or why the helper would refuse it. As the helper, it
+    /// resizes nothing: its frame is the region asked for -- the whole
+    /// picture where none is named -- as carried, whatever box is asked,
+    /// at the scale of a codec without reduced ones; its pixels finished,
+    /// in sRGB, whichever way they are asked.
     fn answer(&self, request: Request, memory: &File) -> Result<Header, Refusal> {
-        if let Colour::Into(space) = request.colour()
-            && space != Space::Srgb
+        if let Pixels::Finished(Colour::Into(points)) = request.pixels()
+            && points != CodePoints::SRGB
         {
             return Err(Refusal::Colour);
         }
-        let (width, height) = match request.size() {
-            Size::Fitted { width, height } => {
-                protocol::fitted(self.width, self.height, width, height)
-            }
-            Size::Whole => (self.width, self.height),
-        };
-        let pixels = self.picked(width, height).ok_or(Refusal::Memory)?;
+        let region = request
+            .region()
+            .unwrap_or_else(|| Region::whole(self.width, self.height));
+        if !region.within(self.width, self.height) {
+            return Err(Refusal::Region);
+        }
+        let pixels = self.picked(region).ok_or(Refusal::Memory)?;
         memory
             .write_all_at(&pixels, 0)
             .ok()
             .ok_or(Refusal::Memory)?;
-        let row = usize::try_from(width).map_err(|_| Refusal::Memory)? * self.memory.pixel_bytes();
         Ok(Header {
             format: self.format,
             stored_width: self.width,
             stored_height: self.height,
-            width,
-            height,
-            stride: u32::try_from(row).map_err(|_| Refusal::Memory)?,
-            memory: self.memory,
-            space: Space::Srgb,
+            region,
+            reduction: 1,
+            width: region.width,
+            height: region.height,
+            layout: RasterLayout::Interleaved(self.channels),
+            sample: Sample::U8,
+            alpha: if self.channels.alpha().is_some() {
+                Alpha::Straight
+            } else {
+                Alpha::None
+            },
+            colour: CodePoints::SRGB,
             more_images: false,
             dropped: None,
         })
     }
 
-    /// The carried pixels fitted to `width` by `height`: the carried ones
-    /// where the sides are theirs, else each the carried pixel it falls on,
-    /// by its top left corner.
-    fn picked(&self, width: u32, height: u32) -> Option<Vec<u8>> {
-        if (width, height) == (self.width, self.height) {
-            return Some(self.samples.clone());
-        }
-        let pixel = self.memory.pixel_bytes();
+    /// The carried pixels of `region`, which lies within them, row after
+    /// row.
+    fn picked(&self, region: Region) -> Option<Vec<u8>> {
+        let pixel = self.channels.count();
         let stride = usize::try_from(self.width).ok()? * pixel;
-        let along = |at: u32, to: u32, from: u32| {
-            usize::try_from(u64::from(at) * u64::from(from) / u64::from(to)).ok()
-        };
+        let left = usize::try_from(region.x).ok()? * pixel;
+        let across = usize::try_from(region.width).ok()? * pixel;
         let mut pixels = Vec::new();
-        for y in 0..height {
-            let row = along(y, height, self.height)? * stride;
-            for x in 0..width {
-                let start = row + along(x, width, self.width)? * pixel;
-                pixels.extend_from_slice(self.samples.get(start..start + pixel)?);
-            }
+        for y in region.y..region.y.checked_add(region.height)? {
+            let start = usize::try_from(y).ok()? * stride + left;
+            pixels.extend_from_slice(self.samples.get(start..start + across)?);
         }
         Some(pixels)
     }

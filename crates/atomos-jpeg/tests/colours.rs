@@ -149,8 +149,8 @@ fn a_jpeg_as_its_components_is_as_stored_or_untransformed_as_said() {
 /// ink times the stored K over 255 -- so a K ignored, or not inverted,
 /// shows -- and YCCK each stored Y, Cb and Cr turned to RGB by T.871's
 /// equations, subtracted from white and times the stored K; as their
-/// components, CMYK as stored, and YCCK turned to CMYK by pdf.js's
-/// formula, K kept as stored.
+/// components, CMYK as stored, and YCCK turned to CMYK as T.871's RGB
+/// subtracted from white, K kept as stored.
 #[test]
 fn inks_of_every_black_are_multiplied_by_it_for_a_screen_and_kept_as_components() {
     let cmyk = fixture("cmyk-inks.jpg");
@@ -185,7 +185,7 @@ fn inks_of_every_black_are_multiplied_by_it_for_a_screen_and_kept_as_components(
 
 /// Verifies: REQ-FORMAT-257. Technique: decision-table. Oracle:
 /// specification. Four components untransformed are YCCK turned to CMYK
-/// by pdf.js's formula -- the YCC's RGB by T.871's equations, each
+/// -- the YCC's RGB by T.871's equations, each
 /// subtracted from white, K kept -- whatever the header says: under an
 /// Adobe marker of transform 2 and without a marker alike; kept as
 /// stored, a YCCK JPEG gives its Y, Cb, Cr and K as they are.

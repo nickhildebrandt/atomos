@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by"
+description = "The one resampler (decisions 0254 and 0421): a raster of the one description of pixels resized by Lanczos3 in premultiplied linear light, for the display list's images and every program that scales a picture itself"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -15,6 +15,9 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# The one description of pixels in memory (decision 0421 point 1), whose
+# rasters it resizes.
+atomos-raster = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

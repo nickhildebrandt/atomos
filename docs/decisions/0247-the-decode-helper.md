@@ -402,7 +402,7 @@ loaders, adopted and started through the confinement helper.
   row.
 
 - **The person's file in the helper** (closed for the Settings on
-  2026-12-24, above). Descriptor 0 is the picture's own file, read-only.
+  2026-12-24, above; closed for every program on 2026-12-31, below). Descriptor 0 is the picture's own file, read-only.
   Since 2026-12-23 a helper taken over can take no lease or lock on it:
   its filter lets `fcntl` run with `F_GETFD` alone (§9). It can still
   hold the file open as long as it runs; the program handing over a
@@ -638,3 +638,81 @@ Row M22.112, in block 24-picturehelper2, on attack-r30-1:
 - **The helper's processor time is named once**, in the protocol
   (`protocol::PROCESSOR_SECONDS`): the helper's limits and the Scanner's
   deadline for a frame both take it.
+
+### 2026-12-31: one start, a sealed copy; the protocol on `atomos-raster` (02-pictureraster)
+
+- Open, "The person's file in the helper ... A later row for the other
+  programs": closed. The helper is started one way: `Loader::start`, which
+  handed it the person's file as descriptor 0, is gone, and every program
+  hands it a sealed copy of what it read (`Loader::start_copied`) -- a
+  memory file written by position and sealed against writing, growing,
+  shrinking and further seals -- so that no helper holds a person's file
+  open, whichever program asks (forgottenjoin J1353). The confined tests
+  start it so, and one holds its descriptor 0 to a sealed memory file.
+- §2 and §4, as 0421 amends them, built: a request names the box, a region
+  of the picture in the orientation it is stored in (the whole picture
+  where none is named) and the answer's form -- `Finished`, grey or RGB in
+  the colour asked for, or `Planes`, the decoder's planes with their
+  colour -- and the frame's header carries the picture's stored size, the
+  region, the codec's reduction and the frame's size, layout, samples,
+  alpha and colour as `atomos-raster`'s types (decision 0421 point 1). The
+  pixels are packed, plane after plane, and the header has no stride: the
+  layout and the size say every plane's bytes. The client holds a frame to
+  the region asked for, to a size at the reduction that holds the box's
+  fit, to a finished frame's layout and colour, and to a planar frame's
+  code points, before a pixel is read. A JPEG's planes are its Y'CbCr
+  as `zune-jpeg` hands it, each plane at the luma's size (4:4:4), BT.601's
+  in full range: the chroma's own subsampled planes come with the
+  decoder's adoption (04-jpegadopt, roadmap M22.690). A picture whose
+  colour only its ICC profile says, asked for as planes, is answered as
+  interleaved grey or RGB -- planes no program could convert by code
+  points --, kept where its profile is sRGB or Display P3, else converted
+  into BT.2020's primaries with sRGB's transfer.
+- §6 and §8, as 0421 amends them, built: the helper resizes nothing.
+  Its frame is the region at the codec's nearest reduced scale at or above
+  the box -- a JPEG's eighth, quarter, half or whole, a PNG's whole -- and
+  the program scales it as it draws it; the Settings' avatar does. So a
+  frame's size is bounded by the program that reads it: it names the most
+  bytes it takes with each request (`Loader::frame`), and the client
+  refuses a frame whose header says more before its memory is sealed or
+  read, the helper kept -- the Settings take 4,096 by 4,096 pixels of
+  eight-bit RGBA for the avatar.
+- The header's colour is H.273's code points. A picture whose colour only
+  its ICC profile describes is converted in the helper into BT.2020's
+  primaries with sRGB's transfer at sixteen bits, as before, until the
+  closed form of `atomos-raster`'s `Colour` travels with the frame: in the
+  frame's memory beside its pixels, not in the header -- a table of 33^3
+  colours is about 431 KB, a message at most `LONGEST_MESSAGE`'s 64 KiB --
+  by an addendum to roadmap M22.687 (03-colouradopt), which brings the
+  closed forms out of profiles (the coordinator's ruling on the review of
+  02-pictureraster, 2026-12-31). A finished frame of a picture whose cICP
+  chunk states narrow range is expanded into full range first.
+- The 2026-12-24 amendment's bounds, "`atomos_picture::protocol`'s", are
+  `atomos_raster`'s since (`LONGEST_SIDE`, `MOST_PIXELS`, the same
+  values), which the helper's address space is still sized from.
+- With 24-picturehelper2 (re-laid on it, 2027-01-02): Files's thumbnails
+  and the Document Scanner's pages are frames of this protocol too. The
+  helper resizes no thumbnail any more ("The resize stays in the helper
+  for a thumbnail", 2026-12-30, closed): Files asks its box in sRGB, the
+  helper answers the codec's reduced scale that holds it -- a PNG whole --
+  and Files resizes the frame into the box in its own process by the one
+  resampler in linear light (`atomos_resample`), so that a folder's
+  thumbnails hold no more than their boxes, until 02-uirenderer3 and
+  25-thumbnailcache scale it on the card. Files reads the picture itself,
+  a regular file of at most `MAXIMUM_IMAGE_BYTES`, and hands the helper a
+  sealed copy (`Loader::start_copied`), as every program does; each takes
+  a frame of at most its request's bound (`Loader::frame`'s `most`:
+  `thumbnail::MOST_FRAME_BYTES`, `pixels::MOST_FRAME_BYTES`).
+- The count of attack-r30-1 is the helper's of a frame it no longer
+  resizes: the decoded pixels; the region cut from them where it is not
+  all of them; their colours converted beside them at the frame's size
+  -- into the widest pixels, sixteen bits a sample, where a profile is
+  embedded, so that none is read before the count; as the conversion
+  makes them where none is, sixteen bits a sample where the pixels are or
+  the space asked is BT.2020's, eight otherwise --; and the profile's
+  bytes. Files's bound and the Scanner's keep their values and their
+  pages' thresholds above; Files's thumbnail of a picture at its bound is
+  now the decoded picture itself as its frame (a PNG has no reduced
+  scale), no thumbnail beside it: 11,580 a side holds 536,385,600 bytes,
+  and a profile beside 6,685 a side may hold 600,212 bytes before the
+  count refuses it.

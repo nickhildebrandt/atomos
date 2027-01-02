@@ -5,7 +5,9 @@
 //! CIEDE2000 color-difference formula: implementation notes, supplementary
 //! test data, and mathematical observations", Color Research & Application
 //! 30, 2005, set them out), each pixel taken from sRGB (IEC 61966-2-1) into
-//! CIELAB under D65. A difference under one is not seen side by side.
+//! CIELAB under D65. A difference under one is not seen side by side. And
+//! the reference a reduced frame is measured against: the whole frame
+//! averaged in linear light.
 
 /// The mean and the largest CIEDE2000 difference of two frames of eight-bit
 /// RGB pixels of the same size.
@@ -28,16 +30,62 @@ pub(crate) fn differences(first: &[u8], second: &[u8]) -> (f64, f64) {
     (sum / f64::from(count.max(1)), largest)
 }
 
+/// An eight-bit sRGB sample in linear light (IEC 61966-2-1).
+fn linear(sample: u8) -> f64 {
+    let encoded = f64::from(sample) / 255.0;
+    if encoded <= 0.040_45 {
+        encoded / 12.92
+    } else {
+        ((encoded + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+/// Linear light as an eight-bit sRGB sample, rounded.
+fn encoded(light: f64) -> u8 {
+    let encoded = if light <= 0.003_130_8 {
+        light * 12.92
+    } else {
+        1.055 * light.powf(1.0 / 2.4) - 0.055
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped to 0 to 255"
+    )]
+    let sample = (encoded * 255.0).round().clamp(0.0, 255.0) as u8;
+    sample
+}
+
+/// A frame of eight-bit sRGB pixels of `width` by `height` reduced by
+/// `by` a side as a reference reduces it: each `by` by `by` block -- cut
+/// at the right and the bottom where the sides are no multiple -- averaged
+/// in linear light, a pixel of the reduced frame of `width.div_ceil(by)` by
+/// `height.div_ceil(by)`.
+pub(crate) fn averaged_in_linear_light(pixels: &[u8], width: u32, height: u32, by: u32) -> Vec<u8> {
+    let (wide, high, by) = (width as usize, height as usize, by.max(1) as usize);
+    let mut reduced = Vec::with_capacity(wide.div_ceil(by) * high.div_ceil(by) * 3);
+    for top in (0..high).step_by(by) {
+        for left in (0..wide).step_by(by) {
+            let mut sums = [0.0; 3];
+            let mut count = 0.0;
+            for y in top..(top + by).min(high) {
+                for x in left..(left + by).min(wide) {
+                    let at = (y * wide + x) * 3;
+                    for (sum, &sample) in sums.iter_mut().zip(&pixels[at..at + 3]) {
+                        *sum += linear(sample);
+                    }
+                    count += 1.0;
+                }
+            }
+            reduced.extend(sums.map(|sum| encoded(sum / count)));
+        }
+    }
+    reduced
+}
+
 /// An eight-bit sRGB colour in CIELAB, D65.
 fn lab(rgb: [u8; 3]) -> [f64; 3] {
-    let [red, green, blue] = rgb.map(|sample| {
-        let encoded = f64::from(sample) / 255.0;
-        if encoded <= 0.040_45 {
-            encoded / 12.92
-        } else {
-            ((encoded + 0.055) / 1.055).powf(2.4)
-        }
-    });
+    let [red, green, blue] = rgb.map(linear);
     // sRGB's primaries and D65 into XYZ (IEC 61966-2-1), then over D65's
     // white.
     let x = (0.412_456_4 * red + 0.357_576_1 * green + 0.180_437_5 * blue) / 0.950_47;

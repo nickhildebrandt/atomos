@@ -54,13 +54,13 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, OnceLock};
 
 use atomos_budget::{Budget, Reservation, Stop};
+use atomos_colour::YcbcrConversion;
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::errors::DecodeErrors;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::{DecoderOptions, JpegScale};
 
-use crate::colour::ycck_to_cmyk;
 use crate::markers::{
     adobe_transform, ends_with_end_of_image, first_scan_components, kept_segments,
 };
@@ -284,6 +284,17 @@ impl<'d> Jpeg<'d> {
         })
     }
 
+    /// The denominator of the scale a decode at `size` takes: 8, 4 or 2
+    /// for the scaled inverse DCT's eighth, quarter or half, one for the
+    /// whole frame -- the reduction a frame of it is said to be at.
+    #[must_use]
+    pub fn reduction(&self, size: Size) -> u8 {
+        self.scale(size).map_or(1, |scale| {
+            let ratio = scale.denominator() / scale.numerator().max(1);
+            u8::try_from(ratio).unwrap_or(u8::MAX)
+        })
+    }
+
     /// The samples in `output` at `size`, their bytes and the decoder's
     /// working set reserved from `budget` before a scan is read, and the
     /// work of every row of blocks spent from it as the row is decoded.
@@ -405,8 +416,11 @@ impl<'d> Jpeg<'d> {
                 .copied()
                 .map_or_else(|| broken(cause), Error::Stopped)
         })?;
+        // Adobe's YCCK made CMYK by the one conversion of Y'CbCr: BT.601's
+        // matrix in full range (ITU-T T.871 clause 7), each of the three
+        // taken from white.
         if ycck {
-            ycck_to_cmyk(&mut samples);
+            YcbcrConversion::bt601_full_range().cmyk_of_interleaved_ycck(&mut samples);
         }
         // The working set is given back once the decoder is gone.
         let components = u8::try_from(space.num_components()).unwrap_or(u8::MAX);

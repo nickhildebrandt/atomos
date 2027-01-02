@@ -23,18 +23,19 @@
 //!    read by the one metadata engine (decisions 0233 and 0315) -- the
 //!    orientation it is shown in, and whether a JPEG holds further
 //!    pictures -- on a thread beside the decode;
-//! 2. it is decoded ([`decode`]): a JPEG at the smallest scale of its
-//!    inverse DCT that holds the frame either way round, any other picture
-//!    whole;
-//! 3. it is resized to exactly the size asked for ([`resized`], by the one
-//!    resampler of `atomos-resample`), in linear light, the box turned
-//!    where the orientation turns the picture; and
-//! 4. its colours are managed ([`colour`]): kept where they are sRGB or
-//!    Display P3, converted where another space is asked for -- at the
-//!    frame's size, after the resize. A picture of another profile is
-//!    converted first, into BT.2020's primaries with sRGB's transfer, in
-//!    which the resize averages light, and resized after;
-//! 5. the pixels are written into the memory file the request brought,
+//! 2. the region asked for is decoded ([`decode`]) into an `atomos-raster`
+//!    raster: a JPEG at the smallest scale of its inverse DCT whose region
+//!    holds the frame either way round, any other picture whole, the
+//!    region cut from it. The helper never resizes (decision 0421 point
+//!    7): the scaling to the box is drawing, the program's, on the
+//!    graphics card;
+//! 3. its colours are managed ([`colour`]): finished pixels kept where they
+//!    are in the space asked for, converted where they are not -- a
+//!    picture of another profile than sRGB or Display P3 into BT.2020's
+//!    primaries with sRGB's transfer, where its own space was asked for --,
+//!    and planes handed with their colour's code points, converted only
+//!    where a profile alone describes it;
+//! 4. the pixels are written into the memory file the request brought,
 //!    which the program made and seals once the frame's header has come
 //!    ([`memory`]), and the orientation, in the protocol's metadata block
 //!    (`atomos_picture::protocol::metadata`), and the frame's header are
@@ -54,7 +55,6 @@ pub mod memory;
 
 use std::fs::File;
 use std::io::{self, Read};
-use std::num::NonZeroUsize;
 
 use atomos_confinement::channel::Serving;
 use atomos_confinement::helper::{self, Ended};
@@ -63,13 +63,12 @@ use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_metadata::container::{Format as Container, Part};
 use atomos_metadata::{Orientation, Record};
 use atomos_picture::protocol::{
-    self, Format, Header, MAXIMUM_IMAGE_BYTES, MOST_PIXELS, Malformed, MemoryFormat, Refusal,
-    Request, Requests,
+    self, Format, Header, MAXIMUM_IMAGE_BYTES, Malformed, Refusal, Request, Requests,
 };
-use atomos_resample::Layout;
+use atomos_raster::MOST_PIXELS;
 use atomos_syscall_process::bounded;
 
-use crate::decode::{Holding, Raster};
+use crate::decode::Wanted;
 
 /// The helper, as what it says of its work names it.
 const NAME: &str = "the decode helper";
@@ -233,12 +232,11 @@ impl Shown {
 ///
 /// [`Refusal::Unsupported`] for a file that is no JPEG and no PNG; the
 /// decoder's -- [`Refusal::TooManyPixels`] for a picture past the bytes
-/// the request lets its decode hold among them --, the resize's and the
-/// colour management's refusals.
+/// the request lets its decode hold among them -- and the colour
+/// management's refusals.
 pub fn answer(bytes: &[u8], request: Request) -> Result<Answer, Refusal> {
     let format = Format::of_signature(bytes).ok_or(Refusal::Unsupported)?;
-    let holding = Holding::of(request);
-    let within = holding.within;
+    let wanted = Wanted::of(request);
     // The metadata is read on a thread beside the decode, which takes a
     // scale that holds the frame either way round and so need not wait for
     // the orientation. A file whose metadata does not read is a picture
@@ -247,105 +245,28 @@ pub fn answer(bytes: &[u8], request: Request) -> Result<Answer, Refusal> {
     let mut shown = Shown::default();
     let decoded = std::thread::scope(|scope| {
         scope.spawn(|| shown = Shown::read(bytes));
-        decode::decode_held(format, bytes, &holding)
+        decode::decode(format, bytes, wanted)
     })?;
-    let turned = |(width, height): (u32, u32)| {
-        if shown.orientation.transposes() {
-            (height, width)
-        } else {
-            (width, height)
-        }
+    let dropped = colour::dropped(decoded.profile.as_ref(), decoded.dropped);
+    let raster = colour::managed(decoded.raster, decoded.profile.as_ref(), request.pixels())?;
+    let header = Header {
+        format,
+        stored_width: decoded.stored_width,
+        stored_height: decoded.stored_height,
+        region: decoded.region,
+        reduction: decoded.reduction,
+        width: raster.width(),
+        height: raster.height(),
+        layout: raster.layout(),
+        sample: raster.sample(),
+        alpha: raster.alpha(),
+        colour: raster.colour().code_points().ok_or(Refusal::Colour)?,
+        more_images: shown.further_pictures || decoded.animated,
+        dropped,
     };
-    let target = within.map(turned);
-    let (width, height) = target.map_or((decoded.stored_width, decoded.stored_height), |target| {
-        protocol::fitted(
-            decoded.stored_width,
-            decoded.stored_height,
-            target.0,
-            target.1,
-        )
-    });
-    // The resize takes its samples out of sRGB's transfer to average their
-    // light: a picture in it is resized first and its colours managed at
-    // the frame's size; any other is converted into a space with it first.
-    let description = &decoded.description;
-    let (raster, space) = if colour::srgb_transfer(description, decoded.raster.memory) {
-        let raster = resized(decoded.raster, width, height)?;
-        colour::managed(raster, description, request.colour())?
-    } else {
-        let (raster, space) = colour::managed(decoded.raster, description, request.colour())?;
-        (resized(raster, width, height)?, space)
-    };
-    let stride =
-        width * u32::try_from(raster.memory.pixel_bytes()).map_err(|_| Refusal::Corrupt)?;
     Ok(Answer {
-        header: Header {
-            format,
-            stored_width: decoded.stored_width,
-            stored_height: decoded.stored_height,
-            width,
-            height,
-            stride,
-            memory: raster.memory,
-            space,
-            more_images: shown.further_pictures || decoded.animated,
-            dropped: colour::dropped(description),
-        },
+        header,
         orientation: shown.orientation,
-        pixels: raster.pixels,
+        pixels: raster.into_packed_bytes(),
     })
-}
-
-/// The bands a frame's rows are filtered in, each on a thread of its own,
-/// the first on the helper's -- a laptop's hardware threads at the least,
-/// while the decode before is one thread's (decision 0247, §8). A number,
-/// not the machine's: the standard library counts processors by reading
-/// the cgroup's files, which the helper's Landlock and filter refuse.
-const RESIZE_BANDS: NonZeroUsize = NonZeroUsize::new(8).expect("eight is no nought");
-
-/// `raster`, its samples in sRGB's transfer, resized to `width` by
-/// `height` by the one resampler (`atomos_resample`), in premultiplied
-/// linear light: itself where it is that size already.
-///
-/// # Errors
-///
-/// [`Refusal::Corrupt`] where the raster's pixels are not its size's, which
-/// a decoder's never are not, or the raster or the size asked for has no
-/// pixel.
-pub fn resized(raster: Raster, width: u32, height: u32) -> Result<Raster, Refusal> {
-    let memory = raster.memory;
-    let unfit = |_unfit: atomos_resample::Unfit| Refusal::Corrupt;
-    let resampled = atomos_resample::resized(
-        atomos_resample::Raster {
-            width: raster.width,
-            height: raster.height,
-            layout: layout(memory),
-            pixels: raster.pixels,
-        },
-        width,
-        height,
-        RESIZE_BANDS,
-    )
-    .map_err(unfit)?;
-    Ok(Raster {
-        width: resampled.width,
-        height: resampled.height,
-        memory,
-        pixels: resampled.pixels,
-    })
-}
-
-/// How the resampler reads a frame's memory format: the same eight
-/// layouts of samples.
-fn layout(memory: MemoryFormat) -> Layout {
-    match memory {
-        MemoryFormat::G8 => Layout::G8,
-        MemoryFormat::G8a8 => Layout::G8a8,
-        MemoryFormat::R8g8b8 => Layout::R8g8b8,
-        MemoryFormat::R8g8b8a8 => Layout::R8g8b8a8,
-        MemoryFormat::G16 => Layout::G16,
-        MemoryFormat::G16a16 => Layout::G16a16,
-        MemoryFormat::R16g16b16 => Layout::R16g16b16,
-        MemoryFormat::R16g16b16a16 => Layout::R16g16b16a16,
-    }
 }

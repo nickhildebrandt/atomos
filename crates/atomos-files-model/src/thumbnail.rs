@@ -32,23 +32,27 @@
 //!
 //! # The thumbnail
 //!
-//! A thumbnail is the helper's frame fitted into a square box of that
-//! size, in sRGB ([`make`]): the picture as large as fits with its
-//! proportions kept, never enlarged, decoded at the codec's smallest
-//! reduced scale that holds it and, for now, resized by the one resampler
-//! in linear light (decision 0247 §6 and §8). That resize is interim
-//! (decisions 0235 and 0247 as amended 2026-12-30): once 02-pictureraster
-//! (M22.686) answers the codec's reduced scale, which the helper never
-//! resizes, Files scales the frame on the card (02-uirenderer3,
-//! 25-thumbnailcache). The helper never turns the pixels
-//! (decision 0247 §5): Files turns the frame by the orientation the one
-//! metadata engine read in the helper ([`oriented`], decisions 0233 and
-//! 0315), EXIF's, else XMP's, so that a thumbnail shows a photo as the
-//! Image Viewer does. Its pixels are as the helper laid them: its memory format, the
-//! alpha straight, sixteen-bit samples little-endian.
+//! A thumbnail is the picture fitted into a square box of that size, in
+//! sRGB ([`make`]): as large as fits with its proportions kept, never
+//! enlarged. The helper resizes nothing (decision 0247 §6 and §8 as
+//! amended 2026-12-31): its frame is the picture at the codec's smallest
+//! reduced scale that holds the box -- a JPEG's eighth, quarter, half or
+//! whole, a PNG's whole -- and Files resizes it in its own process by the
+//! one resampler in linear light (`atomos_resample`), so that a folder's
+//! thumbnails hold no more than their boxes. That resize is interim
+//! (decisions 0235 and 0247 as amended 2026-12-30): Files scales the frame
+//! on the card once 02-uirenderer3 and 25-thumbnailcache take it. The
+//! helper never turns the pixels (decision 0247 §5): Files turns the frame
+//! by the orientation the one metadata engine read in the helper
+//! ([`oriented`], decisions 0233 and 0315), EXIF's, else XMP's, so that a
+//! thumbnail shows a photo as the Image Viewer does. Its pixels are
+//! interleaved grey or RGB, an alpha after them where the picture has one,
+//! straight, of eight bits or sixteen, little-endian (`atomos_raster`'s
+//! one description).
 
-use std::io;
-use std::num::NonZeroU16;
+use std::fs::File;
+use std::io::{self, Read as _};
+use std::num::{NonZeroU16, NonZeroUsize};
 use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -56,7 +60,9 @@ use std::time::Duration;
 
 use atomos_metadata::Orientation;
 use atomos_picture::client::{self, Loader};
-use atomos_picture::protocol::{self, Colour, MemoryFormat, Request, Space};
+use atomos_picture::protocol::{self, Colour, Pixels, Request};
+use atomos_raster::{Channels, CodePoints, Layout, Raster, Sample};
+use atomos_syscall::fs::{Mode, OFlags};
 use atomos_syscall::process::pidfd_send_signal;
 use atomos_syscall_process::process::Signal;
 
@@ -71,6 +77,12 @@ pub const MAXIMUM_SIZE: u32 = 1024;
 /// A picture past it is refused by its count before its pixels are
 /// allocated; the Image Viewer's requests keep the helper's own bound.
 pub const MOST_MEBIBYTES: NonZeroU16 = NonZeroU16::MIN.saturating_add(511);
+
+/// The most bytes of a frame Files takes from the helper, which the client
+/// holds the frame to before a pixel is read (`Loader::frame`): the bound
+/// of its decode, [`MOST_MEBIBYTES`], since the frame is a part of what
+/// the decode holds.
+pub const MOST_FRAME_BYTES: u64 = (MOST_MEBIBYTES.get() as u64) << 20;
 
 /// How long a decode helper may take for a thumbnail Files asks before it
 /// is ended: Files's wait, which a picture the person only lets a folder
@@ -106,7 +118,8 @@ pub fn size_for_scale(scale: u32) -> u32 {
     }
 }
 
-/// A thumbnail: the helper's frame, turned as the picture is shown.
+/// A thumbnail: the helper's frame fitted into its box, turned as the
+/// picture is shown.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Thumbnail {
     /// Its width in pixels, 1 to [`MAXIMUM_SIZE`].
@@ -115,11 +128,21 @@ pub struct Thumbnail {
     pub height: u32,
     /// The bytes from one row to the next: exactly a row's.
     pub stride: u32,
-    /// How its pixels lie: the helper's memory format, the alpha straight,
-    /// sixteen-bit samples little-endian.
-    pub memory: MemoryFormat,
+    /// Its channels, interleaved: grey or RGB, an alpha after them where
+    /// it has one, straight.
+    pub channels: Channels,
+    /// Its samples: eight bits or sixteen, little-endian.
+    pub sample: Sample,
     /// Its rows, `stride` bytes each, `height` of them.
     pub pixels: Vec<u8>,
+}
+
+impl Thumbnail {
+    /// The bytes of one of its pixels.
+    #[must_use]
+    pub fn pixel_bytes(&self) -> usize {
+        self.channels.count() * self.sample.bytes()
+    }
 }
 
 /// A thumbnail that could not be made.
@@ -135,6 +158,16 @@ pub enum Error {
     /// it, it refused the picture, or it failed and was ended.
     #[error(transparent)]
     Helper(#[from] client::Error),
+    /// The picture could not be read to be handed to the helper: it could
+    /// not be opened or read, is no regular file, or is longer than the
+    /// helper reads.
+    #[error("the picture could not be read for the decode helper")]
+    File(#[source] io::Error),
+    /// The helper's frame could not be fitted into the thumbnail's box: a
+    /// form the one resampler does not read, which the client's checked
+    /// frame of finished sRGB pixels never is.
+    #[error("the decode helper's frame could not be fitted into the thumbnail's box")]
+    Fitted(#[source] atomos_resample::Unfit),
     /// The thumbnail's asker had gone ([`Stop::stop`]): no helper was
     /// started for it.
     #[error("the thumbnail's asker had gone: no decode helper was started")]
@@ -231,21 +264,25 @@ impl Drop for Running<'_> {
 /// and turned as the helper's metadata says the picture is shown. Blocking: the
 /// program calls it from a thread of its own.
 ///
-/// The request holds the decode to [`MOST_MEBIBYTES`]. The client opens
-/// the picture read-only, without taking a terminal or
-/// waiting on a pipe, as a regular file of at most `MAXIMUM_IMAGE_BYTES`,
-/// and holds the frame to the request and its memory to the frame's
-/// header before a pixel is read (`atomos_picture::client`). The helper is
-/// ended once the frame is read, where anything fails, or as its asker
-/// goes (`stop`): none outlives the call.
+/// The request holds the decode to [`MOST_MEBIBYTES`], and the client the
+/// frame to [`MOST_FRAME_BYTES`]. Files reads the picture itself
+/// ([`read`]) -- read-only, without taking a terminal or waiting on a
+/// pipe, a regular file of at most `MAXIMUM_IMAGE_BYTES` -- and hands the
+/// helper a sealed copy of its bytes (`Loader::start_copied`), so that no
+/// helper holds a file of the person's; the client holds the frame to the
+/// request and its memory to the frame's header before a pixel is read
+/// (`atomos_picture::client`). The frame, at the codec's reduced scale, is
+/// resized into the box in Files's process. The helper is ended once the
+/// frame is read, where anything fails, or as its asker goes (`stop`):
+/// none outlives the call.
 ///
 /// # Errors
 ///
-/// [`Error::Size`] before anything is started; [`Error::Stopped`] where
-/// `stop` was called; [`Error::Noted`]; [`Error::Helper`] with the
-/// client's error: the file not handed over, the helper's refusal --
-/// whose kind says the bound a picture met -- or its failure, an end by
-/// `stop` among them.
+/// [`Error::Size`] before anything is read; [`Error::File`] before
+/// anything is started; [`Error::Stopped`] where `stop` was called;
+/// [`Error::Noted`]; [`Error::Helper`] with the client's error: the copy
+/// not made, the helper's refusal -- whose kind says the bound a picture
+/// met -- or its failure, an end by `stop` among them; [`Error::Fitted`].
 pub fn make(
     helper: &Path,
     image: &Path,
@@ -254,27 +291,97 @@ pub fn make(
     stop: &Stop,
 ) -> Result<Thumbnail, Error> {
     let request = request(size)?;
+    let picture = read(image).map_err(Error::File)?;
     // Noted as running for its asker while the call lasts.
-    let (mut loader, running) = stop.started(|| Ok(Loader::start(helper, image)?))?;
-    let frame = loader.frame(request, within);
+    let (mut loader, running) = stop.started(|| Ok(Loader::start_copied(helper, &picture)?))?;
+    drop(picture);
+    let frame = loader.frame(request, within, MOST_FRAME_BYTES);
     // The helper is ended and waited for whether or not a frame came: a
     // failed frame ended it already, and ending it again finds none.
     let ended = loader.end();
     drop(running);
     let frame = frame?;
     ended?;
-    let pixels = frame.pixels().map_err(client::Error::Memory)?;
-    let header = frame.header();
-    Ok(oriented(
-        &Thumbnail {
-            width: header.width,
-            height: header.height,
-            stride: header.stride,
-            memory: header.memory,
-            pixels,
-        },
-        frame.orientation(),
-    ))
+    fitted(&frame, size)
+}
+
+/// The thumbnail of `frame` fitted into a square of `size` pixels: the
+/// frame, at the codec's reduced scale, resized into the box by the one
+/// resampler in linear light, and turned as the helper's metadata says the
+/// picture is shown.
+///
+/// # Errors
+///
+/// [`Error::Helper`] where the frame's memory does not read;
+/// [`Error::Fitted`] for a frame the resampler does not read, which a
+/// checked frame of finished sRGB pixels never is.
+pub fn fitted(frame: &client::Frame, size: u32) -> Result<Thumbnail, Error> {
+    let raster = frame.raster().map_err(client::Error::Memory)?;
+    let (width, height) = protocol::fitted(raster.width(), raster.height(), size, size);
+    // One thread: Files makes each thumbnail on a thread of its own.
+    let resized = atomos_resample::resized(raster, width, height, NonZeroUsize::MIN)
+        .map_err(Error::Fitted)?;
+    Ok(oriented(&thumbnail_of(&resized)?, frame.orientation()))
+}
+
+/// The thumbnail of `raster`'s pixels: interleaved, its rows packed.
+///
+/// # Errors
+///
+/// [`Error::Fitted`] for a raster not interleaved, which a finished frame
+/// never is.
+fn thumbnail_of(raster: &Raster<'_>) -> Result<Thumbnail, Error> {
+    let form = raster.form();
+    let Layout::Interleaved(channels) = form.layout else {
+        return Err(Error::Fitted(atomos_resample::Unfit::Layout {
+            layout: form.layout,
+            sample: form.sample,
+        }));
+    };
+    let pixels = raster.packed_bytes();
+    let row = pixels.len()
+        / usize::try_from(raster.height())
+            .unwrap_or(usize::MAX)
+            .max(1);
+    Ok(Thumbnail {
+        width: raster.width(),
+        height: raster.height(),
+        // A row of at most 1024 pixels of at most eight bytes.
+        stride: u32::try_from(row).unwrap_or(u32::MAX),
+        channels,
+        sample: form.sample,
+        pixels,
+    })
+}
+
+/// The bytes of the picture at `path`, read to be handed to the decode
+/// helper as a sealed copy: opened read-only, without taking a terminal
+/// and without waiting where it is a pipe, a regular file of at most
+/// `MAXIMUM_IMAGE_BYTES`, and no more read of it than that, however it
+/// grows meanwhile.
+///
+/// # Errors
+///
+/// What opening or reading it answered; `InvalidInput` for a file that is
+/// not regular, `FileTooLarge` for one longer than the helper reads.
+pub fn read(path: &Path) -> Result<Vec<u8>, io::Error> {
+    let flags = OFlags::RDONLY | OFlags::NOCTTY | OFlags::NONBLOCK;
+    let file =
+        File::from(atomos_syscall::fs::open(path, flags, Mode::empty()).map_err(io::Error::from)?);
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    if metadata.len() > protocol::MAXIMUM_IMAGE_BYTES {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    let mut bytes = Vec::new();
+    file.take(protocol::MAXIMUM_IMAGE_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > protocol::MAXIMUM_IMAGE_BYTES {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    Ok(bytes)
 }
 
 /// The request Files asks the decode helper for a thumbnail fitted into
@@ -285,7 +392,7 @@ pub fn make(
 ///
 /// [`Error::Size`] for a size outside 1 to [`MAXIMUM_SIZE`].
 pub fn request(size: u32) -> Result<Request, Error> {
-    Request::fitted(size, size, Colour::Into(Space::Srgb))
+    Request::fitted(size, size, Pixels::Finished(Colour::Into(CodePoints::SRGB)))
         .ok()
         .filter(|_| size <= MAXIMUM_SIZE)
         .map(|request| request.holding_at_most(MOST_MEBIBYTES))
@@ -297,7 +404,7 @@ pub fn request(size: u32) -> Result<Request, Error> {
 /// as it says -- EXIF's 2 mirrored, 3 turned half round, 6 a quarter
 /// clockwise, 8 a quarter anticlockwise, 5 and 7 their mirrored turns, 5 to
 /// 8 with width and height swapped, and 1 as it is (CIPA DC-008-2023, tag
-/// 0x0112). Each pixel is moved whole, whatever its memory format; rows
+/// 0x0112). Each pixel is moved whole, whatever its channels and samples; rows
 /// packed. A pixel its rows do not hold -- which the client's checked frame
 /// never lacks -- is nought.
 #[must_use]
@@ -308,7 +415,7 @@ pub fn oriented(thumbnail: &Thumbnail, orientation: Orientation) -> Thumbnail {
     } else {
         (wide, high)
     };
-    let bytes = thumbnail.memory.pixel_bytes();
+    let bytes = thumbnail.pixel_bytes().max(1);
     let row = bytes * width;
     let mut pixels = vec![0; row * height];
     let rows = thumbnail.pixels.chunks(thumbnail.stride.max(1) as usize);
@@ -336,7 +443,8 @@ pub fn oriented(thumbnail: &Thumbnail, orientation: Orientation) -> Thumbnail {
         width: u32::try_from(width).unwrap_or(u32::MAX),
         height: u32::try_from(height).unwrap_or(u32::MAX),
         stride: u32::try_from(row).unwrap_or(u32::MAX),
-        memory: thumbnail.memory,
+        channels: thumbnail.channels,
+        sample: thumbnail.sample,
         pixels,
     }
 }

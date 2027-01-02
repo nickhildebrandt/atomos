@@ -30,8 +30,9 @@ with `atomos-confinement`'s layers -- its limits, no new privileges,
 Landlock without paths and a seccomp allow-list that is the trace of its
 reference work (decision 0139) -- rather than bubblewrap and glycin's own
 filter; the first frame is the picture decoded at the smallest scale of its inverse
-DCT that holds it and resized from there (decision 0247, §6; measurement 0173); the colours are managed in the
-helper by the image editor's policy (research §7.4) -- sRGB and Display P3
+DCT that holds it, never resized in the helper -- the program scales it as it
+draws (decision 0247, §6, as decision 0421 point 7 amends it); the colours are
+managed in the helper by the image editor's policy (research §7.4) -- sRGB and Display P3
 kept, any other profile converted into BT.2020's primaries at sixteen bits
 -- not converted to sRGB in the client; the metadata is read by the one
 reader (decision 0233); and the helper writes the frame into a memory file

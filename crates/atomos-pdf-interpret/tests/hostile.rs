@@ -79,7 +79,7 @@ fn interpreted(class: Hostile) -> Outcome {
         }
         if let Kind::Image(image) = &item.kind {
             images += 1;
-            let raster = image
+            let pixels = image
                 .source
                 .decoded(
                     64,
@@ -89,10 +89,11 @@ fn interpreted(class: Hostile) -> Outcome {
                         work: WORK,
                     }),
                 )
-                .expect("a budget of its own decodes or refuses");
+                .expect("a budget of its own decodes or refuses")
+                .map(|raster| raster.packed_bytes());
             assert_eq!(
-                raster.pixels,
-                [u8::MAX],
+                pixels,
+                Some(vec![u8::MAX]),
                 "a refused image is one white pixel"
             );
         }

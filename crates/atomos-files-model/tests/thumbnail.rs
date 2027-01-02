@@ -18,7 +18,8 @@ use atomos_files_model::thumbnail::{
 };
 use atomos_metadata::Orientation;
 use atomos_picture::client;
-use atomos_picture::protocol::{MAXIMUM_IMAGE_BYTES, MemoryFormat, Refusal, Sides};
+use atomos_picture::protocol::{MAXIMUM_IMAGE_BYTES, Refusal, Sides};
+use atomos_raster::{Channels, Sample};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
@@ -110,6 +111,10 @@ fn every_error_of_the_client_says_itself() {
             "the thumbnail's asker had gone: no decode helper was started",
         ),
         (
+            Error::File(std::io::ErrorKind::NotFound.into()),
+            "the picture could not be read for the decode helper",
+        ),
+        (
             Error::Noted(std::io::ErrorKind::Other.into()),
             "the decode helper could not be noted to be ended with its asker",
         ),
@@ -124,11 +129,11 @@ fn directory() -> tempfile::TempDir {
 }
 
 /// Verifies: decision 0139 (nothing started for what cannot be thumbnailed)
-/// and the client's opening of the picture (decision 0247). Technique:
-/// partition and boundary values -- a size of nought and one past the
-/// largest, a missing file, a device, a folder, a file past the protocol's
-/// longest and one of it exactly. Oracle: the protocol's bounds and the
-/// launcher's refusals.
+/// and Files's reading of the picture it hands the helper a sealed copy of
+/// (decision 0247 as amended 2026-12-31). Technique: partition and
+/// boundary values -- a size of nought and one past the largest, a missing
+/// file, a device, a folder, a file past the protocol's longest. Oracle:
+/// the protocol's bounds and the error kinds of the reading.
 #[test]
 fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
     let directory = directory();
@@ -152,14 +157,14 @@ fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
         &Stop::default(),
     );
     assert!(
-        matches!(&missing, Err(Error::Helper(client::Error::File(launch::Input::Open { source, .. }))) if source.kind() == std::io::ErrorKind::NotFound),
+        matches!(&missing, Err(Error::File(source)) if source.kind() == std::io::ErrorKind::NotFound),
         "{missing:?}"
     );
     for special in [Path::new("/dev/null"), directory.path()] {
         let refused = make(helper, special, 256, within, &Stop::default());
         assert!(
-            matches!(&refused, Err(Error::Helper(client::Error::File(launch::Input::Special { path }))) if path == special),
-            "{refused:?}"
+            matches!(&refused, Err(Error::File(source)) if source.kind() == std::io::ErrorKind::InvalidInput),
+            "{special:?}: {refused:?}"
         );
     }
     let large = directory.path().join("large.png");
@@ -168,14 +173,12 @@ fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
         .expect("a sparse file");
     let refused = make(helper, &large, 256, within, &Stop::default());
     assert!(
-        matches!(refused, Err(Error::Helper(client::Error::File(launch::Input::TooLarge { bytes, .. }))) if bytes == MAXIMUM_IMAGE_BYTES + 1),
+        matches!(&refused, Err(Error::File(source)) if source.kind() == std::io::ErrorKind::FileTooLarge),
         "{refused:?}"
     );
-    // A file of the limit is read; the helper that is not there is said.
-    std::fs::File::create(&large)
-        .and_then(|file| file.set_len(MAXIMUM_IMAGE_BYTES))
-        .expect("a sparse file");
-    let missing = make(helper, &large, 256, within, &Stop::default());
+    // A file within the limit is read; the helper that is not there is
+    // said.
+    let missing = make(helper, &image, 256, within, &Stop::default());
     assert!(
         matches!(
             missing,
@@ -264,7 +267,8 @@ fn numbered(width: u32, height: u32) -> Thumbnail {
         width,
         height,
         stride: width,
-        memory: MemoryFormat::G8,
+        channels: Channels::Grey,
+        sample: Sample::U8,
         pixels: (0..width * height)
             .map(|at| u8::try_from(at).expect("a small picture"))
             .collect(),
@@ -299,7 +303,10 @@ fn a_thumbnail_is_turned_as_each_exif_orientation_shows_its_picture() {
             "{exif}"
         );
         assert_eq!(turned.pixels, pixels, "{exif}");
-        assert_eq!(turned.memory, MemoryFormat::G8);
+        assert_eq!(
+            (turned.channels, turned.sample),
+            (Channels::Grey, Sample::U8)
+        );
     }
 }
 
@@ -314,7 +321,8 @@ proptest! {
 
     /// Verifies: the dihedral group's law (decision 0233's `Orientation`):
     /// turning by one orientation and then another is turning by the two
-    /// composed, for pixels of every memory format. Technique: property.
+    /// composed, for pixels of every channels and samples a thumbnail has.
+    /// Technique: property.
     /// Oracle: `Orientation::then`, the group's own composition.
     #[test]
     fn turning_twice_is_turning_once_by_the_orientations_composed(
@@ -322,14 +330,16 @@ proptest! {
         second in orientations(),
         width in 1..=9_u32,
         height in 1..=9_u32,
-        memory in select(MemoryFormat::ALL.to_vec()),
+        channels in select(vec![Channels::Grey, Channels::GreyAlpha, Channels::Rgb, Channels::Rgba]),
+        sample in select(vec![Sample::U8, Sample::U16_WHOLE]),
     ) {
-        let bytes = u32::try_from(memory.pixel_bytes()).expect("a few bytes");
+        let bytes = u32::try_from(channels.count() * sample.bytes()).expect("a few bytes");
         let thumbnail = Thumbnail {
             width,
             height,
             stride: width * bytes,
-            memory,
+            channels,
+            sample,
             pixels: (0..width * height * bytes)
                 .map(|at| u8::try_from(at % 251).expect("a byte"))
                 .collect(),

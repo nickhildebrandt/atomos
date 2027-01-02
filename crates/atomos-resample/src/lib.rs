@@ -38,20 +38,34 @@
 //! its own: the decode helper names eight (decision 0247 §8), a
 //! rasteriser whose tiles are already spread over a pool names one.
 //!
+//! The resampler takes a raster of `atomos-raster`, the one description of
+//! pixels in memory (decision 0421 point 1): grey or RGB, an alpha after
+//! them straight or none, of eight bits a sample or sixteen whole, its
+//! colour in sRGB's transfer. A raster of any other form is refused by
+//! name, never resized as if it were one of these.
+//!
 //! ```
 //! use std::num::NonZeroUsize;
 //!
-//! use atomos_resample::{Layout, Raster, resized};
+//! use atomos_raster::{Alpha, Channels, Colour, Form, Layout, Raster, Sample};
+//! use atomos_resample::resized;
 //!
 //! // Columns of black and white one pixel wide, halved: away from the
 //! // edges, where the filter reaches past the picture, the light of half
 //! // of white, which sRGB's transfer encodes at 188 of 255.
-//! let pixels = (0..16 * 8).map(|at| if at % 2 == 0 { 0 } else { 255 }).collect();
-//! let raster = Raster { width: 16, height: 8, layout: Layout::G8, pixels };
-//! let halved = resized(raster, 8, 4, NonZeroUsize::MIN)?;
-//! let mut inner = halved.pixels.chunks(8).flat_map(|row| &row[2..6]);
-//! assert!(inner.all(|&sample| (186..=190).contains(&sample)));
-//! # Ok::<(), atomos_resample::Unfit>(())
+//! let pixels: Vec<u8> = (0..16 * 8).map(|at| if at % 2 == 0 { 0 } else { 255 }).collect();
+//! let form = Form {
+//!     width: 16,
+//!     height: 8,
+//!     layout: Layout::Interleaved(Channels::Grey),
+//!     sample: Sample::U8,
+//!     alpha: Alpha::None,
+//!     colour: Colour::SRGB,
+//! };
+//! let halved = resized(Raster::packed(form, pixels)?, 8, 4, NonZeroUsize::MIN)?;
+//! let mut inner = (0..4).flat_map(|y| halved.row(0, y).unwrap_or_default()[2..6].to_vec());
+//! assert!(inner.all(|sample| (186..=190).contains(&sample)));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
 #![forbid(unsafe_code)]
@@ -59,12 +73,18 @@
 mod filter;
 mod transfer;
 
+use std::borrow::Cow;
 use std::num::NonZeroUsize;
 
-/// How a raster's pixels lie: their channels, alpha the last where there
-/// is one, of eight bits a sample or sixteen, little-endian.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Layout {
+use atomos_raster::{
+    Alpha, Channels, ClosedForm, Colour, Form, Layout, Raster, Sample, Transfer,
+    TransferCharacteristics, bounded,
+};
+
+/// How the filter reads a raster's pixels: their channels, alpha the last
+/// where there is one, of eight bits a sample or sixteen, little-endian.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Samples {
     /// Grey, eight bits.
     G8,
     /// Grey and alpha, eight bits each.
@@ -83,76 +103,78 @@ pub enum Layout {
     R16g16b16a16,
 }
 
-impl Layout {
-    /// Every layout.
-    pub const ALL: [Self; 8] = [
-        Self::G8,
-        Self::G8a8,
-        Self::R8g8b8,
-        Self::R8g8b8a8,
-        Self::G16,
-        Self::G16a16,
-        Self::R16g16b16,
-        Self::R16g16b16a16,
-    ];
-
-    /// The samples of a pixel.
-    #[must_use]
-    pub fn channels(self) -> usize {
-        match self {
-            Self::G8 | Self::G16 => 1,
-            Self::G8a8 | Self::G16a16 => 2,
-            Self::R8g8b8 | Self::R16g16b16 => 3,
-            Self::R8g8b8a8 | Self::R16g16b16a16 => 4,
+impl Samples {
+    /// How the filter reads pixels of `form`: none for a form it does not
+    /// resize.
+    fn of(form: &Form) -> Option<Self> {
+        let sixteen = match form.sample {
+            Sample::U8 => false,
+            sample if sample == Sample::U16_WHOLE => true,
+            _ => return None,
+        };
+        if form.alpha == Alpha::Premultiplied {
+            return None;
         }
+        let Layout::Interleaved(channels) = form.layout else {
+            return None;
+        };
+        Some(match (channels, sixteen) {
+            (Channels::Grey, false) => Self::G8,
+            (Channels::GreyAlpha, false) => Self::G8a8,
+            (Channels::Rgb, false) => Self::R8g8b8,
+            (Channels::Rgba, false) => Self::R8g8b8a8,
+            (Channels::Grey, true) => Self::G16,
+            (Channels::GreyAlpha, true) => Self::G16a16,
+            (Channels::Rgb, true) => Self::R16g16b16,
+            (Channels::Rgba, true) => Self::R16g16b16a16,
+            _ => return None,
+        })
     }
-
-    /// Whether a sample has sixteen bits rather than eight.
-    #[must_use]
-    pub fn sixteen_bits(self) -> bool {
-        matches!(
-            self,
-            Self::G16 | Self::G16a16 | Self::R16g16b16 | Self::R16g16b16a16
-        )
-    }
-
-    /// Whether a pixel's last sample is its alpha.
-    #[must_use]
-    pub fn has_alpha(self) -> bool {
-        self.channels().is_multiple_of(2)
-    }
-
-    /// The bytes of a pixel.
-    #[must_use]
-    pub fn pixel_bytes(self) -> usize {
-        self.channels() * if self.sixteen_bits() { 2 } else { 1 }
-    }
-}
-
-/// A picture's pixels: its rows top to bottom, without padding, its
-/// samples in sRGB's transfer and its alpha straight. A record.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Raster {
-    /// Its width in pixels.
-    pub width: u32,
-    /// Its height in pixels.
-    pub height: u32,
-    /// How its pixels lie.
-    pub layout: Layout,
-    /// Its rows, top to bottom; sixteen-bit samples little-endian.
-    pub pixels: Vec<u8>,
 }
 
 /// A resize that cannot be made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum Unfit {
-    /// The raster's pixels are not as many bytes as its size and layout
-    /// make.
-    #[error("the raster's pixels are not the bytes of its size")]
-    Short,
-    /// The raster, or the size asked for, has no pixel.
-    #[error("the raster or the size asked for has no pixel")]
-    Empty,
+    /// The size asked for has no pixel, or is beyond a raster's bounds.
+    #[error("a raster of {width} by {height} pixels cannot be made")]
+    Size {
+        /// The width asked for.
+        width: u32,
+        /// The height asked for.
+        height: u32,
+    },
+    /// The raster's samples are of a form the resampler does not read: not
+    /// grey or RGB interleaved with a straight alpha last or none, or not
+    /// of eight bits or sixteen whole.
+    #[error("the resampler reads no {layout} of {sample}")]
+    Layout {
+        /// The raster's layout.
+        layout: Layout,
+        /// Its samples.
+        sample: Sample,
+    },
+    /// The raster's colour is not in sRGB's transfer, which the resampler
+    /// takes out of the samples to average their light.
+    #[error("the resampler takes samples in sRGB's transfer, not of {colour}")]
+    Transfer {
+        /// Its colour.
+        colour: Colour,
+    },
+}
+
+/// Whether `colour` codes its light by sRGB's transfer.
+fn srgb_transfer(colour: &Colour) -> bool {
+    match colour {
+        Colour::CodePoints(points) => points.transfer == TransferCharacteristics::Srgb,
+        Colour::Closed(form) => matches!(
+            **form,
+            ClosedForm::Curves {
+                transfer: Transfer::Named(TransferCharacteristics::Srgb),
+                ..
+            }
+        ),
+        Colour::Unstated => false,
+    }
 }
 
 /// `raster` resized to `width` by `height` in premultiplied linear light,
@@ -161,37 +183,50 @@ pub enum Unfit {
 ///
 /// # Errors
 ///
-/// [`Unfit::Short`] where the raster's pixels are not its size's;
-/// [`Unfit::Empty`] where the raster or the size asked for has no pixel.
+/// [`Unfit::Size`] for a size of no pixel or beyond the bounds;
+/// [`Unfit::Layout`] for samples the resampler does not read;
+/// [`Unfit::Transfer`] for a colour not in sRGB's transfer.
 pub fn resized(
-    raster: Raster,
+    raster: Raster<'_>,
     width: u32,
     height: u32,
     threads: NonZeroUsize,
-) -> Result<Raster, Unfit> {
-    if [width, height, raster.width, raster.height].contains(&0) {
-        return Err(Unfit::Empty);
+) -> Result<Raster<'_>, Unfit> {
+    if !bounded(width, height) {
+        return Err(Unfit::Size { width, height });
     }
-    let layout = raster.layout;
-    let row_bytes = usize::try_from(raster.width)
-        .ok()
-        .and_then(|width| width.checked_mul(layout.pixel_bytes()));
-    let whole = row_bytes.and_then(|row| {
-        usize::try_from(raster.height)
-            .ok()
-            .and_then(|rows| rows.checked_mul(row))
-    });
-    if whole != Some(raster.pixels.len()) {
-        return Err(Unfit::Short);
+    let form = raster.form();
+    let samples = Samples::of(form).ok_or(Unfit::Layout {
+        layout: form.layout,
+        sample: form.sample,
+    })?;
+    if !srgb_transfer(&form.colour) {
+        return Err(Unfit::Transfer {
+            colour: form.colour.clone(),
+        });
     }
-    if (raster.width, raster.height) == (width, height) {
+    if (raster.width(), raster.height()) == (width, height) {
         return Ok(raster);
     }
-    let pixels = filter::filtered(&raster, width, height, threads);
-    Ok(Raster {
+    // The filter reads rows without padding: the plane as it is where its
+    // stride is a row's, packed where it is not.
+    let packed = if form.packed_length() == Some(raster.planes()[0].bytes().len()) {
+        Cow::Borrowed(raster.planes()[0].bytes())
+    } else {
+        Cow::Owned(raster.packed_bytes())
+    };
+    let pixels = filter::filtered(
+        &packed,
+        samples,
+        (raster.width(), raster.height()),
+        (width, height),
+        threads,
+    );
+    let form = Form {
         width,
         height,
-        layout,
-        pixels,
-    })
+        ..form.clone()
+    };
+    // The filter writes every row of the size asked for, packed.
+    Raster::packed(form, pixels).map_err(|_| Unfit::Size { width, height })
 }

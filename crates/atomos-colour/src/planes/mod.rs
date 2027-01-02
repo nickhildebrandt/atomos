@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A frame's planes of Y'CbCr made RGB on the processor: the chroma
+//! A raster's planes of Y'CbCr made RGB on the processor: the chroma
 //! upsampled to a sample for each luma sample by where H.273 says it lies
 //! (table 8), converted by [`YcbcrConversion`] and then from the frame's
 //! profile into the caller's by a [`Transform`], in linear light as the
@@ -14,135 +14,128 @@
 //! way, an edge's sample repeated past the edge: what a graphics card's
 //! sampler does with a chroma plane bound as a texture of its own size,
 //! so that the converter's frame and the one a renderer draws are the
-//! same picture, and the card's conversion can be held to this one. With the chroma halved, every luma sample lies a whole, a
-//! half or a quarter of a chroma sample from the one before it, so the
-//! weights are exact in a float.
+//! same picture, and the card's conversion can be held to this one. With the
+//! chroma halved, every luma sample lies a whole, a half or a quarter of a
+//! chroma sample from the one before it, so the weights are exact in a
+//! float.
 //!
 //! Table 8 places 4:2:0 chroma. A 4:2:2 frame takes its location's place
 //! across alone, its rows being whole, as FFmpeg carries a location for
 //! 4:2:2 and libswscale reads its horizontal part (`libswscale/graph.c`);
 //! H.264 and H.265 site 4:2:2 chroma with the even column, which is
-//! [`ChromaLocation::Left`]'s place across.
+//! `ChromaLocation::Left`'s place across. A side whose chroma sample spans
+//! four luma samples (4:1:1) or two down alone (4:4:0) takes the
+//! location's offset in halves of the span from its first luma sample to
+//! its last (`ChromaLocation::offset_halves`): with four across, a luma
+//! sample lies a whole number of eighths of a chroma sample from it, again
+//! exact in a float.
 
-use crate::code_points::MatrixCoefficients;
-use crate::code_points::{ChromaLocation, Subsampling};
+use atomos_raster::{Channels, Layout, MatrixCoefficients, Raster, Sample, Subsampling};
+
+use crate::Transform;
 use crate::ycbcr::{Unconverted, YcbcrConversion};
-use crate::{Layout, Transform};
 
-/// A sample of a plane: eight bits, or up to sixteen held in sixteen.
-///
-/// A `u16` holds its code value in its low bits, as FFmpeg's planar
-/// formats of more than eight bits do (`yuv420p10le`: a 10-bit code from
-/// nought to 1023): the sample is the code, never shifted. A format that
-/// holds the code in the high bits (P010 and P016, a 10-bit code times 64)
-/// is shifted down by the caller first; read as it is, its codes would be
-/// 64 times too large and clipped.
-pub trait Sample: Copy {
-    /// The bits it holds.
-    const BITS: u8;
-
-    /// Its code value, the sample as it is.
-    fn code(self) -> f32;
+/// One plane's samples as code values: eight bits, or a sixteen-bit
+/// sample's code in its low bits, little-endian, never shifted. A format
+/// that holds the code in the high bits (P010 and P016, a 10-bit code
+/// times sixty-four) is shifted down before it is a raster: read as it is,
+/// its codes would be 64 times too large and clipped.
+#[derive(Debug, Clone, Copy)]
+struct Plane<'a> {
+    bytes: &'a [u8],
+    stride: usize,
+    wide: bool,
 }
 
-impl Sample for u8 {
-    const BITS: u8 = 8;
-
-    fn code(self) -> f32 {
-        f32::from(self)
+impl Plane<'_> {
+    /// The code of the sample `at` samples into the row that starts at
+    /// byte `row`.
+    fn code(&self, row: usize, at: usize) -> f32 {
+        if self.wide {
+            let start = row + 2 * at;
+            f32::from(u16::from_le_bytes([
+                self.bytes[start],
+                self.bytes[start + 1],
+            ]))
+        } else {
+            f32::from(self.bytes[row + at])
+        }
     }
 }
 
-impl Sample for u16 {
-    const BITS: u8 = 16;
-
-    fn code(self) -> f32 {
-        f32::from(self)
-    }
-}
-
-/// One plane: its rows top to bottom, each `stride` samples from the one
-/// before, each sample its code value in its low bits ([`Sample`]).
-#[derive(Debug, Clone, Copy)]
-pub struct Plane<'a, S> {
-    /// Its samples.
-    pub samples: &'a [S],
-    /// The samples from a row's start to the next's.
-    pub stride: usize,
-}
-
-/// A frame's three planes of Y'CbCr, or of G, B and R by the identity,
-/// each sample its code value at the conversion's depth in its low bits
-/// ([`Sample`]): a 10-bit frame in `u16` reaches 1023, not 65 472.
-#[derive(Debug, Clone, Copy)]
-pub struct Planes<'a, S> {
-    /// The width of the luma plane, the frame's.
-    pub width: usize,
-    /// Its height.
-    pub height: usize,
-    /// How the chroma planes are subsampled; each is as large as
-    /// [`Subsampling::chroma_size`] says.
-    pub subsampling: Subsampling,
-    /// Where a chroma sample lies.
-    pub location: ChromaLocation,
-    /// Luma, Y (or G).
-    pub luma: Plane<'a, S>,
-    /// Cb (or B).
-    pub cb: Plane<'a, S>,
-    /// Cr (or R).
-    pub cr: Plane<'a, S>,
-}
-
-/// The frame `planes` as RGB, three samples of sixteen bits a pixel, row
-/// by row without padding: converted by `conversion` into R'G'B',
-/// clamped into nought to one, and taken by `transform` -- the frame's
-/// profile, [`crate::Profile::coded`] of its primaries and transfer, into
-/// the one the caller wants, RGB into RGB -- made once for every frame of
-/// a stream.
+/// The raster `raster`'s planes of Y'CbCr -- or G', B' and R' by the
+/// identity -- as RGB, three samples of sixteen bits a pixel, row by row
+/// without padding: the chroma upsampled where the raster's siting places
+/// it, converted by `conversion` into R'G'B', clamped into nought to one,
+/// and taken by `transform` -- the frame's profile, [`crate::Profile::coded`]
+/// of its primaries and transfer, into the one the caller wants, RGB into
+/// RGB -- made once for every frame of a stream.
 ///
 /// # Errors
 ///
-/// [`Unconverted::Samples`] where the samples are narrower than the
+/// [`Unconverted::Raster`] for a raster not of three planes of integer
+/// samples; [`Unconverted::Samples`] where its samples' bits are not the
 /// conversion's depth; [`Unconverted::SubsampledIdentity`] where the
-/// identity's planes are subsampled; [`Unconverted::Layouts`] where the transform does
-/// not take and give RGB; [`Unconverted::Plane`] where a plane does not
-/// hold its rows; [`Unconverted::Engine`] where the engine refuses the
-/// samples. A frame of no pixel is no sample.
-pub fn rgb_of_planes<S: Sample>(
-    planes: &Planes<'_, S>,
+/// identity's planes are subsampled; [`Unconverted::Layouts`] where the
+/// transform does not take and give RGB; [`Unconverted::Engine`] where the
+/// engine refuses the samples.
+pub fn rgb_of_planes(
+    raster: &Raster<'_>,
     conversion: &YcbcrConversion,
     transform: &Transform<u16>,
 ) -> Result<Vec<u16>, Unconverted> {
-    if S::BITS < conversion.bits() {
+    let refused = || Unconverted::Raster {
+        layout: raster.layout(),
+        sample: raster.sample(),
+    };
+    let Layout::Planar(planar) = raster.layout() else {
+        return Err(refused());
+    };
+    let wide = match raster.sample() {
+        Sample::U8 => false,
+        Sample::U16(_) => true,
+        Sample::F16 | Sample::F32 => return Err(refused()),
+    };
+    if planar.alpha {
+        return Err(refused());
+    }
+    if raster.sample().bits() != conversion.bits() {
         return Err(Unconverted::Samples {
-            held: S::BITS,
+            held: raster.sample().bits(),
             bits: conversion.bits(),
         });
     }
     if conversion.matrix() == MatrixCoefficients::Identity
-        && planes.subsampling != Subsampling::Chroma444
+        && planar.subsampling != Subsampling::Chroma444
     {
         return Err(Unconverted::SubsampledIdentity {
-            subsampling: planes.subsampling,
+            subsampling: planar.subsampling,
         });
     }
-    if [transform.from(), transform.to()] != [Layout::Rgb; 2] {
+    if [transform.from(), transform.to()] != [Channels::Rgb; 2] {
         return Err(Unconverted::Layouts {
             from: transform.from(),
             to: transform.to(),
         });
     }
-    let [width, height] = [planes.width, planes.height];
-    let [chroma_width, chroma_height] = planes.subsampling.chroma_size(width, height);
-    held("luma", &planes.luma, width, height)?;
-    held("Cb", &planes.cb, chroma_width, chroma_height)?;
-    held("Cr", &planes.cr, chroma_width, chroma_height)?;
-    if width == 0 || height == 0 {
-        return Ok(Vec::new());
-    }
-    let [across, down] = taps(planes, [chroma_width, chroma_height]);
-    let mut cb = Upsampled::new(planes.cb, chroma_width, &across, &down);
-    let mut cr = Upsampled::new(planes.cr, chroma_width, &across, &down);
+    let [width, height] = [raster.width() as usize, raster.height() as usize];
+    let [luma, cb, cr] = [0, 1, 2].map(|index| {
+        let plane = &raster.planes()[index];
+        Plane {
+            bytes: plane.bytes(),
+            stride: plane.stride(),
+            wide,
+        }
+    });
+    let chroma = planar.subsampling.chroma_size(width, height);
+    let [across, down] = taps(
+        planar.subsampling,
+        planar.siting.offset_halves(),
+        [width, height],
+        chroma,
+    );
+    let mut cb = Upsampled::new(cb, chroma[0], &across, &down);
+    let mut cr = Upsampled::new(cr, chroma[0], &across, &down);
     let decoding = conversion.decoding();
     let linear = decoding.linear.map(|row| row.map(narrowed));
     let offset = decoding.offset.map(narrowed);
@@ -152,11 +145,11 @@ pub fn rgb_of_planes<S: Sample>(
     let mut encoded = vec![0_u16; width * 3];
     let mut rgb = vec![0_u16; width * height * 3];
     for (y, out) in rgb.chunks_exact_mut(width * 3).enumerate() {
-        let luma = &planes.luma.samples[y * planes.luma.stride..][..width];
+        let row = y * luma.stride;
         let cb = cb.row(y);
         let cr = cr.row(y);
         for (x, pixel) in encoded.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-            let codes = [luma[x].code(), cb[x], cr[x]];
+            let codes = [luma.code(row, x), cb[x], cr[x]];
             for (sample, (row, offset)) in pixel.iter_mut().zip(linear.iter().zip(offset)) {
                 let value = row[0].mul_add(codes[0], row[1].mul_add(codes[1], row[2] * codes[2]));
                 *sample = sixteen_bits(value + offset);
@@ -165,33 +158,6 @@ pub fn rgb_of_planes<S: Sample>(
         transform.apply(&encoded, out)?;
     }
     Ok(rgb)
-}
-
-/// Whether `plane` holds `rows` rows of `width` samples.
-fn held<S>(
-    name: &'static str,
-    plane: &Plane<'_, S>,
-    width: usize,
-    rows: usize,
-) -> Result<(), Unconverted> {
-    let needed = rows
-        .checked_sub(1)
-        .and_then(|before| before.checked_mul(plane.stride))
-        .and_then(|start| start.checked_add(width));
-    let holds = width == 0
-        || rows == 0
-        || (plane.stride >= width && needed.is_some_and(|needed| needed <= plane.samples.len()));
-    if holds {
-        Ok(())
-    } else {
-        Err(Unconverted::Plane {
-            plane: name,
-            samples: plane.samples.len(),
-            stride: plane.stride,
-            rows,
-            width,
-        })
-    }
 }
 
 /// Where a luma sample takes its chroma from along one side: the chroma
@@ -203,46 +169,57 @@ struct Tap {
     weight: f32,
 }
 
-/// The taps across and down of `planes`, whose chroma is `chroma` large.
-fn taps<S>(planes: &Planes<'_, S>, chroma: [usize; 2]) -> [Vec<Tap>; 2] {
-    let factors = planes.subsampling.factors();
-    let [across, down] = planes.location.offset_halves();
+/// The taps across and down of a raster of `luma` samples a side, whose
+/// chroma is `chroma` large, subsampled by `subsampling` and sited by
+/// `halves` ([`atomos_raster::ChromaLocation::offset_halves`]).
+fn taps(
+    subsampling: Subsampling,
+    halves: [u8; 2],
+    luma: [usize; 2],
+    chroma: [usize; 2],
+) -> [Vec<Tap>; 2] {
+    let factors = subsampling.factors();
     [
-        side(planes.width, chroma[0], factors[0], across),
-        side(planes.height, chroma[1], factors[1], down),
+        side(luma[0], chroma[0], factors[0], halves[0]),
+        side(luma[1], chroma[1], factors[1], halves[1]),
     ]
 }
 
 /// The taps of `luma` samples along a side of `chroma` samples, a chroma
-/// sample for each `factor` luma samples, the first `halves` half luma
-/// samples past the first luma sample. A luma sample `x` lies at
-/// `(x - halves / 2) / factor` in chroma samples; with `factor` 2 that is
-/// `q / 4` for `q = 2 x - halves`, here shifted by a whole chroma sample
-/// (four quarters) so that it is never below nought.
+/// sample for each `factor` luma samples, the first's centre `halves`
+/// halves of the span of `factor - 1` luma samples past the first luma
+/// sample's. A luma sample `x` lies at `(x - halves (factor - 1) / 2) /
+/// factor` in chroma samples: `q / (2 factor)` for `q = 2 x - halves
+/// (factor - 1)`, here shifted by a whole chroma sample (`2 factor`) so
+/// that it is never below nought.
 fn side(luma: usize, chroma: usize, factor: usize, halves: u8) -> Vec<Tap> {
+    let span = 2 * factor;
+    let shift = span - usize::from(halves) * (factor - 1);
+    let last = chroma.saturating_sub(1);
     (0..luma)
         .map(|at| {
-            if factor == 1 {
-                return Tap {
-                    before: at,
-                    after: at,
-                    weight: 0.0,
-                };
-            }
-            let quarters = 2 * at + 4 - usize::from(halves);
-            let last = chroma - 1;
+            let place = 2 * at + shift;
             Tap {
-                before: (quarters / 4).saturating_sub(1).min(last),
-                after: (quarters / 4).min(last),
-                weight: [0.0, 0.25, 0.5, 0.75][quarters % 4],
+                before: (place / span).saturating_sub(1).min(last),
+                after: (place / span).min(last),
+                weight: fraction(place % span, span),
             }
         })
         .collect()
 }
 
+/// `part` of `whole`, both below 2^24 and exact as single floats.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a part of eight at most, which a single float holds exactly"
+)]
+fn fraction(part: usize, whole: usize) -> f32 {
+    part as f32 / whole as f32
+}
+
 /// A chroma plane upsampled to the luma's size, a row at a time.
-struct Upsampled<'t, 'a, S> {
-    plane: Plane<'a, S>,
+struct Upsampled<'t, 'a> {
+    plane: Plane<'a>,
     across: &'t [Tap],
     down: &'t [Tap],
     /// The row between the two chroma rows, as wide as the chroma.
@@ -251,8 +228,8 @@ struct Upsampled<'t, 'a, S> {
     row: Vec<f32>,
 }
 
-impl<'t, 'a, S: Sample> Upsampled<'t, 'a, S> {
-    fn new(plane: Plane<'a, S>, chroma_width: usize, across: &'t [Tap], down: &'t [Tap]) -> Self {
+impl<'t, 'a> Upsampled<'t, 'a> {
+    fn new(plane: Plane<'a>, chroma_width: usize, across: &'t [Tap], down: &'t [Tap]) -> Self {
         Self {
             plane,
             across,
@@ -265,11 +242,14 @@ impl<'t, 'a, S: Sample> Upsampled<'t, 'a, S> {
     /// The upsampled row `y`.
     fn row(&mut self, y: usize) -> &[f32] {
         let tap = self.down[y];
-        let width = self.between.len();
-        let above = &self.plane.samples[tap.before * self.plane.stride..][..width];
-        let below = &self.plane.samples[tap.after * self.plane.stride..][..width];
-        for (out, (above, below)) in self.between.iter_mut().zip(above.iter().zip(below)) {
-            *out = mixed(above.code(), below.code(), tap.weight);
+        let above = tap.before * self.plane.stride;
+        let below = tap.after * self.plane.stride;
+        for (at, out) in self.between.iter_mut().enumerate() {
+            *out = mixed(
+                self.plane.code(above, at),
+                self.plane.code(below, at),
+                tap.weight,
+            );
         }
         for (out, tap) in self.row.iter_mut().zip(self.across) {
             *out = mixed(

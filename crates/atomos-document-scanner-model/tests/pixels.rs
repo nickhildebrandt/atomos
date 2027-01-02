@@ -24,7 +24,8 @@ use atomos_document_scanner_model::pixels::{
     self, Colour, Decoder, Format, Header, Helper, Pixels, Rectangle, Rotation, Undecodable,
 };
 use atomos_picture::client;
-use atomos_picture::protocol::{self, MemoryFormat, Refusal, Sides, Space};
+use atomos_picture::protocol::{self, Refusal, Sides};
+use atomos_raster::{Alpha, Channels, CodePoints, Layout, Region, Sample};
 use proptest::prelude::{Strategy, any, prop, prop_assert, prop_assert_eq, prop_assume, proptest};
 
 use common::pages::pattern;
@@ -40,19 +41,61 @@ fn grey(width: u32, samples: &[u8]) -> Pixels {
     }
 }
 
+/// How a frame's pixels lie: its channels, interleaved, and its samples.
+type Memory = (Channels, Sample);
+
+/// Grey at eight bits.
+const G8: Memory = (Channels::Grey, Sample::U8);
+/// Grey and alpha at eight bits.
+const G8A8: Memory = (Channels::GreyAlpha, Sample::U8);
+/// RGB at eight bits.
+const R8G8B8: Memory = (Channels::Rgb, Sample::U8);
+/// RGBA at eight bits.
+const R8G8B8A8: Memory = (Channels::Rgba, Sample::U8);
+/// Grey at sixteen bits.
+const G16: Memory = (Channels::Grey, Sample::U16_WHOLE);
+/// Grey and alpha at sixteen bits.
+const G16A16: Memory = (Channels::GreyAlpha, Sample::U16_WHOLE);
+/// RGB at sixteen bits.
+const R16G16B16: Memory = (Channels::Rgb, Sample::U16_WHOLE);
+/// RGBA at sixteen bits.
+const R16G16B16A16: Memory = (Channels::Rgba, Sample::U16_WHOLE);
+/// Every way a finished frame's pixels lie.
+const ALL: [Memory; 8] = [
+    G8,
+    G8A8,
+    R8G8B8,
+    R8G8B8A8,
+    G16,
+    G16A16,
+    R16G16B16,
+    R16G16B16A16,
+];
+
+/// The bytes of a pixel laid as `memory` says.
+fn pixel_bytes((channels, sample): Memory) -> usize {
+    channels.count() * sample.bytes()
+}
+
 /// The header of a PNG frame of `width` by `height` in `memory`, as the
 /// helper answers a whole page in sRGB.
-fn frame_header(width: u32, height: u32, memory: MemoryFormat) -> protocol::Header {
-    let pixel = u32::try_from(memory.pixel_bytes()).expect("a pixel's bytes");
+fn frame_header(width: u32, height: u32, (channels, sample): Memory) -> protocol::Header {
     protocol::Header {
         format: protocol::Format::Png,
         stored_width: width,
         stored_height: height,
+        region: Region::whole(width, height),
+        reduction: 1,
         width,
         height,
-        stride: width * pixel,
-        memory,
-        space: Space::Srgb,
+        layout: Layout::Interleaved(channels),
+        sample,
+        alpha: if channels.alpha().is_some() {
+            Alpha::Straight
+        } else {
+            Alpha::None
+        },
+        colour: CodePoints::SRGB,
         more_images: false,
         dropped: None,
     }
@@ -63,10 +106,10 @@ fn frame_header(width: u32, height: u32, memory: MemoryFormat) -> protocol::Head
 /// holds sixteen, its low byte `low`; grey spread to red, green and blue
 /// where `memory` holds colour; an alpha of `alpha` after each pixel where
 /// `memory` holds one.
-fn frame_of(pixels: &Pixels, memory: MemoryFormat, low: u8, alpha: u8) -> Vec<u8> {
-    let colour = if memory.grey() { 1 } else { 3 };
-    let wide = usize::from(memory.sixteen_bits()) + 1;
-    let alphas = memory.pixel_bytes() / wide - colour;
+fn frame_of(pixels: &Pixels, memory: Memory, low: u8, alpha: u8) -> Vec<u8> {
+    let colour = if memory.0.grey() { 1 } else { 3 };
+    let wide = memory.1.bytes();
+    let alphas = pixel_bytes(memory) / wide - colour;
     let mut frame = Vec::new();
     for each in pixels.samples.chunks_exact(pixels.colour.samples()) {
         let samples: Vec<u8> = if colour == 1 {
@@ -115,46 +158,36 @@ fn the_formats_are_named_by_their_media_types() {
 fn a_frame_of_every_memory_format_is_kept_in_eight_bit_grey_or_rgb() {
     // Two pixels: sixteen-bit samples little-endian, their high byte kept;
     // an alpha, opaque or clear, dropped.
-    let cases: [(MemoryFormat, &[u8], Colour, &[u8]); 8] = [
-        (MemoryFormat::G8, &[10, 20], Colour::Grey, &[10, 20]),
+    let cases: [(Memory, &[u8], Colour, &[u8]); 8] = [
+        (G8, &[10, 20], Colour::Grey, &[10, 20]),
+        (G8A8, &[10, 255, 20, 0], Colour::Grey, &[10, 20]),
         (
-            MemoryFormat::G8a8,
-            &[10, 255, 20, 0],
-            Colour::Grey,
-            &[10, 20],
-        ),
-        (
-            MemoryFormat::R8g8b8,
+            R8G8B8,
             &[1, 2, 3, 4, 5, 6],
             Colour::Rgb,
             &[1, 2, 3, 4, 5, 6],
         ),
         (
-            MemoryFormat::R8g8b8a8,
+            R8G8B8A8,
             &[1, 2, 3, 255, 4, 5, 6, 0],
             Colour::Rgb,
             &[1, 2, 3, 4, 5, 6],
         ),
+        (G16, &[0x34, 0x12, 0xcd, 0xab], Colour::Grey, &[0x12, 0xab]),
         (
-            MemoryFormat::G16,
-            &[0x34, 0x12, 0xcd, 0xab],
-            Colour::Grey,
-            &[0x12, 0xab],
-        ),
-        (
-            MemoryFormat::G16a16,
+            G16A16,
             &[0x34, 0x12, 0xff, 0xff, 0xcd, 0xab, 0, 0],
             Colour::Grey,
             &[0x12, 0xab],
         ),
         (
-            MemoryFormat::R16g16b16,
+            R16G16B16,
             &[0, 1, 0, 2, 0, 3, 0xff, 4, 0xff, 5, 0xff, 6],
             Colour::Rgb,
             &[1, 2, 3, 4, 5, 6],
         ),
         (
-            MemoryFormat::R16g16b16a16,
+            R16G16B16A16,
             &[0, 1, 0, 2, 0, 3, 9, 9, 0xff, 4, 0xff, 5, 0xff, 6, 0, 0],
             Colour::Rgb,
             &[1, 2, 3, 4, 5, 6],
@@ -182,7 +215,7 @@ fn a_frame_of_every_memory_format_is_kept_in_eight_bit_grey_or_rgb() {
         );
     }
     // Rows past the frame's height are left out.
-    let kept = Pixels::of_frame(&frame_header(2, 1, MemoryFormat::G8), &[1, 2, 3, 4]);
+    let kept = Pixels::of_frame(&frame_header(2, 1, G8), &[1, 2, 3, 4]);
     assert_eq!(kept.samples, [1, 2]);
 }
 
@@ -573,17 +606,17 @@ proptest! {
     #[test]
     fn a_frame_of_any_page_in_any_memory_format_keeps_the_page(
         page in any_pixels(12),
-        memory in prop::sample::select(MemoryFormat::ALL.to_vec()),
+        memory in prop::sample::select(ALL.to_vec()),
         low in any::<u8>(),
         alpha in any::<u8>(),
     ) {
         // A colour page in grey memory is none the helper answers.
-        prop_assume!(page.colour == Colour::Grey || !memory.grey());
+        prop_assume!(page.colour == Colour::Grey || !memory.0.grey());
         let kept = Pixels::of_frame(
             &frame_header(page.width, page.height, memory),
             &frame_of(&page, memory, low, alpha),
         );
-        if memory.grey() {
+        if memory.0.grey() {
             prop_assert_eq!(kept, page);
         } else {
             prop_assert_eq!(kept.colour, Colour::Rgb);

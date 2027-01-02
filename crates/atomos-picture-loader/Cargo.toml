@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte"
+description = "The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame at its decoder's scale that holds the screen, in a confinement it lays before it reads a byte"
 
 [package.metadata.atomos]
 # GPL: the Image Viewer's decode helper (decision 0247), which the image
@@ -63,9 +63,9 @@ atomos-picture = { workspace = true }
 # inflated by the one bounded decoder as the profile's door reads it
 # (decisions 0251 and 0247); a test's chunks framed by its writer.
 atomos-png = { workspace = true }
-# The one resampler: the frame sized in premultiplied linear light
-# (decision 0247 §8).
-atomos-resample = { workspace = true }
+# The one description of pixels in memory (decision 0421 point 1): every
+# picture decoded into a raster with its colour.
+atomos-raster = { workspace = true }
 # The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
 # roadmap M3.403): the picture handed to the helper, read to its bound; and,
 # in the tests, the signal that ends a helper, which a test expects (decision

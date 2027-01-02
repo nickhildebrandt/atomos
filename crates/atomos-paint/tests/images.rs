@@ -16,10 +16,10 @@ use atomos_paint::list::colour::{Colour, ColourSpace, IccSpace, Mapping};
 use atomos_paint::list::image::Image;
 use atomos_paint::list::paint::{Extend, Geometry, Gradient, Paint};
 use atomos_paint::list::{Blend, Kind};
-use atomos_resample::{Layout, Raster};
+use atomos_raster::Raster;
 
 use common::frozen::{Approximation, on_white, pixels_of, tile_of};
-use common::{Pixels, group, item, list, onto, pixel, rgb, transforms};
+use common::{Layout, Pixels, group, item, list, onto, pixel, raster_of, rgb, transforms};
 
 /// An image item of `source` onto `rect`.
 fn image(
@@ -41,15 +41,15 @@ fn image(
 }
 
 /// Columns of black and white one pixel wide, `side` square, grey.
-fn columns(side: u32) -> Raster {
-    Raster {
-        width: side,
-        height: side,
-        layout: Layout::G8,
-        pixels: (0..side * side)
+fn columns(side: u32) -> Raster<'static> {
+    raster_of(
+        side,
+        side,
+        Layout::G8,
+        (0..side * side)
             .map(|at| if at % 2 == 0 { 0 } else { 255 })
             .collect(),
-    }
+    )
 }
 
 /// Verifies: REQ-PAINT-8. Technique: worked example. Oracle: specification (IEC 61966-2-1: half of white's light is 188 of 255; an average of the samples would be 128).
@@ -72,12 +72,7 @@ fn an_image_drawn_smaller_than_decoded_averages_its_light() {
 /// Verifies: REQ-PAINT-8. Technique: decision table (magnified with and without `/Interpolate`). Oracle: specification (ISO 32000-2 §8.9.5.3: without it, the image's own samples, sharp).
 #[test]
 fn an_image_magnified_is_sharp_unless_it_asks_to_be_smoothed() {
-    let raster = Raster {
-        width: 2,
-        height: 1,
-        layout: Layout::R8g8b8,
-        pixels: vec![255, 0, 0, 0, 0, 255],
-    };
+    let raster = raster_of(2, 1, Layout::R8g8b8, vec![255, 0, 0, 0, 0, 255]);
     let sharp = pixels_of(
         &list(vec![image(
             Pixels::new(2, raster.clone()),
@@ -139,12 +134,7 @@ fn every_layout_of_samples_is_drawn_as_its_colour() {
         ),
     ];
     for (identity, (layout, pixels, expected)) in cases.into_iter().enumerate() {
-        let raster = Raster {
-            width: 1,
-            height: 1,
-            layout,
-            pixels,
-        };
+        let raster = raster_of(1, 1, layout, pixels);
         let tile = pixels_of(
             &list(vec![image(
                 Pixels::new(10 + identity as u64, raster),
@@ -162,18 +152,8 @@ fn every_layout_of_samples_is_drawn_as_its_colour() {
 #[test]
 fn a_stencil_is_painted_where_it_marks_with_a_colour_or_any_paint() {
     // Marked on the left, not on the right; once as grey, once as alpha.
-    let grey = Raster {
-        width: 2,
-        height: 1,
-        layout: Layout::G8,
-        pixels: vec![255, 0],
-    };
-    let alpha = Raster {
-        width: 2,
-        height: 1,
-        layout: Layout::G8a8,
-        pixels: vec![0, 255, 0, 0],
-    };
+    let grey = raster_of(2, 1, Layout::G8, vec![255, 0]);
+    let alpha = raster_of(2, 1, Layout::G8a8, vec![0, 255, 0, 0]);
     for (identity, raster) in [(30, grey), (31, alpha)] {
         let red = pixels_of(
             &list(vec![image(
@@ -229,15 +209,7 @@ impl Mapping for OntoRed {
 fn an_image_is_converted_from_its_source_space_at_the_item() {
     let store = transforms();
     let drawn_in = |space: ColourSpace, layout: Layout, pixels: Vec<u8>| {
-        let source = Pixels::new(
-            50,
-            Raster {
-                width: 1,
-                height: 1,
-                layout,
-                pixels,
-            },
-        );
+        let source = Pixels::new(50, raster_of(1, 1, layout, pixels));
         let shown = item(
             Kind::Image(Image {
                 source,
@@ -300,14 +272,11 @@ fn an_image_is_converted_from_its_source_space_at_the_item() {
 /// Verifies: REQ-PAINT-16. Technique: fault injection (a source whose pixels are short of its size, one of no pixel, a transform of no area). Oracle: specification (left out, and the short one named).
 #[test]
 fn an_image_that_cannot_be_drawn_is_left_out_and_a_broken_one_named() {
+    // Pixels short of a raster's size make no raster: the source answers
+    // that it has nothing to draw.
     let short = Arc::new(Pixels {
         identity: 40,
-        raster: Raster {
-            width: 4,
-            height: 4,
-            layout: Layout::R8g8b8,
-            pixels: vec![0; 5],
-        },
+        raster: None,
         size: (4, 4),
     });
     let tile = tile_of(
@@ -366,12 +335,7 @@ fn an_image_that_cannot_be_drawn_is_left_out_and_a_broken_one_named() {
 /// Verifies: REQ-PAINT-16. Technique: worked example (an image within a knockout group: its shape is its square). Oracle: specification (§11.4.6.2).
 #[test]
 fn an_image_in_a_knockout_group_knocks_out_by_its_square() {
-    let opaque_red = Raster {
-        width: 1,
-        height: 1,
-        layout: Layout::R8g8b8a8,
-        pixels: vec![255, 0, 0, 128],
-    };
+    let opaque_red = raster_of(1, 1, Layout::R8g8b8a8, vec![255, 0, 0, 128]);
     let knockout = list(vec![item(
         Kind::Group(group(
             vec![

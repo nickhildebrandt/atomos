@@ -95,6 +95,10 @@ atomos-palette = { workspace = true }
 # image installs the helper, whose name the stand-in is started under
 # (decision 0247).
 atomos-picture = { workspace = true }
+# A frame's layout, samples and colour in the one description of pixels
+# (decision 0421 point 1), and the longest side the helper decodes, which
+# its stand-in speaks in.
+atomos-raster = { workspace = true }
 # A PNG the decode helper's stand-in is handed held to its framing, by the
 # one reader of a PNG's framing (decision 0251), as the helper's decoder
 # holds it; and the size of a recorded picture read from its PNG's header,
