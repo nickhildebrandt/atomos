@@ -1284,22 +1284,6 @@ crates/atomos-testd/src/probe/crossing.rs	replace neighbour -> Result<Option<Str
 crates/atomos-testd/src/probe/crossing.rs	replace neighbour -> Result<Option<String>, String> with Ok(Some(String::new()))	1	180:5	2026-12-13	a3c6499e
 crates/atomos-testd/src/probe/crossing.rs	replace received -> u64 with 0	1	77:5	2026-12-13	a3c6499e
 crates/atomos-testd/src/probe/crossing.rs	replace received -> u64 with 1	1	77:5	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	delete ! in Prober::handed	1	308:39	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace != with == in Prober::apart	2	221:42 245:47	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace != with == in Prober::lease	1	181:42	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace > with < in Prober::lease	1	170:34	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace > with == in Prober::lease	1	170:34	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace > with >= in Prober::lease	1	170:34	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace Prober::lease -> Result<bool, String> with Ok(false)	1	157:9	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace Prober::lease -> Result<bool, String> with Ok(true)	1	157:9	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace Prober::serve -> Result<(), String> with Ok(())	1	91:9	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace leases -> PathBuf with Default::default()	1	65:5	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace match guard !inside(address) with false in Prober::handed	1	308:39	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace match guard !inside(address) with true in Prober::handed	1	308:39	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace match guard inside(address) with false in Prober::handed	1	307:38	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace match guard inside(address) with true in Prober::handed	1	307:38	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace match guard one != another with false in Prober::apart	1	245:43	2026-12-13	a3c6499e
-crates/atomos-testd/src/probe/dhcp.rs	replace match guard one != another with true in Prober::apart	1	245:43	2026-12-13	a3c6499e
 crates/atomos-testd/src/probe/layout.rs	replace + with * in beside	1	295:11	2026-12-13	a3c6499e
 crates/atomos-testd/src/probe/layout.rs	replace + with - in beside	1	295:11	2026-12-13	a3c6499e
 crates/atomos-testd/src/probe/layout.rs	replace == with != in plan	1	175:47	2026-12-13	a3c6499e

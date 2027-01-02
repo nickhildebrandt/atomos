@@ -395,8 +395,9 @@ fn an_owner_is_judged_by_its_number_or_the_name_the_database_gives_it() {
     );
 }
 
-/// A claim of this kind, with these fields.
-fn claim(kind: &str, fields: &[&str]) -> Claim {
+/// A claim of this kind, with these fields: shared with the answers' tests
+/// at their edges (`edges.rs`), which ask claims alike.
+pub(super) fn claim(kind: &str, fields: &[&str]) -> Claim {
     Claim {
         origin: "field:1".to_owned(),
         ..crate::program::tests::claimed("area:facet", kind, fields)
@@ -2386,14 +2387,16 @@ fn the_machine_id_is_kept_where_atomos_init_said_it_kept_it_and_nowhere_else() {
     assert!(why.contains("said nothing"), "{why}");
 }
 
-/// The ID a machine of [`a_started_machine`] runs with.
-const STARTED_ID: &str = "4f1c2b8a9e7d4c3b8a1f2e3d4c5b6a79";
+/// The ID a machine of [`a_started_machine`] runs with: shared with the
+/// answers' tests at their edges (`edges.rs`), whose kept-ID test keeps it.
+pub(super) const STARTED_ID: &str = "4f1c2b8a9e7d4c3b8a1f2e3d4c5b6a79";
 
 /// A machine laid out under a directory, as `atomos_hardware::esp`
 /// reads one: started from `sda`, its ESP `sda1` -- the device the
 /// directory's own file system is, mounted at `/efi` -- holding
-/// [`STARTED_ID`], its root read from `sda5`.
-fn a_started_machine() -> tempfile::TempDir {
+/// [`STARTED_ID`], its root read from `sda5`. Shared with the answers'
+/// tests at their edges (`edges.rs`), whose kept-ID test reads one.
+pub(super) fn a_started_machine() -> tempfile::TempDir {
     a_machine_started_from(None)
 }
 

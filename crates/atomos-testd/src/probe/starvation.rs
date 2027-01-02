@@ -38,7 +38,7 @@ use super::dhcp::{self, Runner};
 use super::handed_until;
 use super::hardware::{Card, flooder, newcomer};
 use super::unleased::Unleased;
-use super::{Prober, Stand, itself};
+use super::{Prober, Stand, as_argument, itself};
 use crate::answer::Answer;
 use crate::ingress::frames::{
     Answered, answered, discovery, request, sent_from, tagged, to_a_server,
@@ -297,7 +297,7 @@ impl Prober {
         if let Stand::Not(why) = &side.stand {
             return Err(format!("{network}: {why}"));
         }
-        Ok((side, itself()?))
+        Ok((side, as_argument(&itself()?)?))
     }
 
     /// `dhcp-flood-withstood`: the flood's own client, [`Card::Known`],
@@ -668,7 +668,10 @@ mod tests {
                     && line.ends_with(" flood-discoveries made-up")),
             "{asked:?}"
         );
-        let program = super::super::itself().expect("the test's own program");
+        let program = super::super::itself()
+            .expect("the test's own program")
+            .display()
+            .to_string();
         let flood = asked
             .iter()
             .find(|line| line.ends_with(" flood-discoveries made-up"))

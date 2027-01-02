@@ -168,7 +168,7 @@ impl Prober {
         };
         let run = |argv: &[&str]| output_within(argv, PATIENCE).map(told);
         certificate_asked(
-            &run,
+            (&run, &super::itself),
             Whence::Inside(&from.namespace, network),
             (&address.to_string(), name, port),
             (&roots, horizon),
@@ -196,37 +196,23 @@ impl Prober {
             Err(why) => return why.into(),
         };
         let asked = format!("{} at {address} from {network}", port.written());
-        // What OpenSSL's client said last, for whoever reads a failure: the
-        // line that tells a plaintext reply from a closed connection.
-        let heard = ran
-            .said
-            .lines()
-            .map(str::trim)
-            .rfind(|line| !line.is_empty())
-            .unwrap_or("nothing")
-            .chars()
-            .take(160)
-            .collect::<String>();
-        match (should, spoke(ran.worked, &ran.said)) {
-            // All OpenSSL's client said: content, by its digest.
-            (true, Spoke::Tls) | (false, Spoke::Clear) => Answer::Ok(content(&ran.said)),
-            (_, Spoke::Unmet(unmet)) => unmet_answer(unmet, &asked, &heard),
-            (true, Spoke::Clear) => {
-                Answer::Failed(format!("{asked} answers in the clear (OpenSSL: {heard})"))
-            }
-            (false, Spoke::Tls) => Answer::Failed(format!("{asked} speaks TLS")),
-        }
+        spoken_answer(should, (ran.worked, &ran.said), &asked)
     }
 
     /// The roots a page over TLS is trusted by, in one file: the instance's,
     /// where the prober has it.
     pub(super) fn roots(&self) -> Result<String, String> {
+        self.roots_in(Path::new(RUN))
+    }
+
+    /// [`Prober::roots`], its file written in the directory `run`.
+    fn roots_in(&self, run: &Path) -> Result<String, String> {
         let root = self
             .instance_root()
             .map_err(|why| format!("the prober has no root to trust a page over TLS by: {why}"))?;
         let bundle = std::fs::read_to_string(root)
             .map_err(|error| format!("reading {}: {}", root.display(), said(&error)))?;
-        let file = Path::new(RUN).join("page-roots.pem");
+        let file = run.join("page-roots.pem");
         std::fs::write(&file, bundle)
             .map_err(|error| format!("writing {}: {}", file.display(), said(&error)))?;
         Ok(file.display().to_string())
@@ -255,6 +241,11 @@ fn told(ran: Ran) -> (bool, String, String) {
     let complained = ran.complained().to_owned();
     (ran.worked, ran.printed, complained)
 }
+
+/// Where [`certificate_asked`] finds this daemon, to ask it again from
+/// where the certificate was asked: [`super::itself`], or a test's
+/// stand-in.
+type Found<'a> = dyn Fn() -> Result<std::path::PathBuf, String> + 'a;
 
 /// Where a certificate is asked from: inside a network's namespace, as the
 /// prober asks it, or from the machine itself, as a machine that asks
@@ -297,10 +288,10 @@ impl<'a> Whence<'a> {
 /// complained of -- as OpenSSL's client meets it, trusted by `roots`; and,
 /// where a `horizon` in seconds is asked of one that holds, valid that long
 /// from now -- or from one second past the last instant it lasts,
-/// [`When::Beyond`] -- as this daemon asked again from the same place
-/// reads its end ([`crate::horizon`]).
+/// [`When::Beyond`] -- as this daemon, where `found` finds it, asked again
+/// from the same place reads its end ([`crate::horizon`]).
 fn certificate_asked(
-    run: &Running<'_>,
+    (run, found): (&Running<'_>, &Found<'_>),
     whence: Whence<'_>,
     (host, name, port): (&str, &str, u16),
     (roots, horizon): (&str, Option<(u64, When)>),
@@ -316,7 +307,7 @@ fn certificate_asked(
     let (Answer::Ok(_), Some((seconds, when)), true) = (&trusted, horizon, should) else {
         return trusted;
     };
-    let program = match super::itself() {
+    let program = match found().and_then(|path| super::as_argument(&path)) {
         Ok(program) => program,
         Err(why) => return Answer::Unasked(format!("not asked: {why}")),
     };
@@ -386,7 +377,7 @@ pub(crate) fn asked_here(
     let patience = std::time::Duration::from_secs(seconds.get());
     let run = |argv: &[&str]| output_within(argv, patience).map(told);
     let answer = certificate_asked(
-        &run,
+        (&run, &super::itself),
         Whence::Here,
         (host, host, port),
         (roots, horizon.map(|seconds| (seconds.get(), When::Now))),
@@ -400,6 +391,32 @@ pub(crate) fn asked_here(
             Err(format!("{}: {}", answer.word(), answer.detail()))
         },
     )
+}
+
+/// What `asked`, a TCP port, answers where it `should` speak TLS or, where
+/// not, the clear, from whether OpenSSL's client, asked as
+/// [`s_client_speaking`] asks it, `worked`, and what it `said` ([`spoke`]):
+/// a port it met no server on answers as [`unmet_answer`] says.
+fn spoken_answer(should: bool, (worked, said): (bool, &str), asked: &str) -> Answer {
+    // What OpenSSL's client said last, for whoever reads a failure: the
+    // line that tells a plaintext reply from a closed connection.
+    let heard = said
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .unwrap_or("nothing")
+        .chars()
+        .take(160)
+        .collect::<String>();
+    match (should, spoke(worked, said)) {
+        // All OpenSSL's client said: content, by its digest.
+        (true, Spoke::Tls) | (false, Spoke::Clear) => Answer::Ok(content(said)),
+        (_, Spoke::Unmet(unmet)) => unmet_answer(unmet, asked, &heard),
+        (true, Spoke::Clear) => {
+            Answer::Failed(format!("{asked} answers in the clear (OpenSSL: {heard})"))
+        }
+        (false, Spoke::Tls) => Answer::Failed(format!("{asked} speaks TLS")),
+    }
 }
 
 /// How OpenSSL's client is asked for a certificate: connected at `connect`,
@@ -589,13 +606,20 @@ fn certificates<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<Certificate> {
     reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
 )]
 pub(super) mod tests {
+    use std::net::Ipv4Addr;
+    use std::path::PathBuf;
+
     use atomos_port::Port;
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Spoke, Unmet, certificate_answer, s_client_asking, s_client_speaking, spoke};
+    use super::{
+        Spoke, Unmet, certificate_answer, s_client_asking, s_client_speaking, spoke, spoken_answer,
+    };
     use crate::answer::{Answer, Unran, content, value};
     use crate::probe::ports::{Reached, open_in, reaching};
+    use crate::probe::tests::{side, standing};
+    use crate::probe::{Address, Internet, Prober, Stand};
 
     /// Requirement M3.150 (`tls` with `valid_for`), by a stand-in for what
     /// the prober runs, the oracle docs/boot/testd.md's horizon: a
@@ -628,7 +652,7 @@ pub(super) mod tests {
                 }
             };
             let answer = super::certificate_asked(
-                &run,
+                (&run, &crate::probe::itself),
                 super::Whence::Inside("probe0", "lan"),
                 ("192.0.2.1", "site.test", 443),
                 (
@@ -640,6 +664,7 @@ pub(super) mod tests {
             (answer, commands.into_inner())
         };
         let program = crate::probe::itself().expect("this program");
+        let program = program.display();
         let (answer, commands) = asked(&established, &Ok((true, "")), Some(86_400), true);
         assert_eq!(answer, Answer::Ok(value("")));
         assert!(
@@ -709,6 +734,55 @@ pub(super) mod tests {
         );
     }
 
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A horizon is asked of this daemon inside the namespace; where the
+    /// daemon cannot say where it is, or its path is no text a command is
+    /// given, the claim is not asked, and says why -- never held, and the
+    /// verb never run.
+    ///
+    /// The cases: the daemon's path unknown; its path not UTF-8.
+    ///
+    /// Decided by: `super::as_argument`'s refusal and the finder's, after
+    /// "not asked: ".
+    #[test]
+    fn a_horizon_is_not_asked_where_the_daemon_cannot_name_itself() {
+        use std::os::unix::ffi::OsStrExt as _;
+        let trace = traced(&[&["site.test"]]);
+        let asked = |found: &dyn Fn() -> Result<PathBuf, String>| {
+            let commands = std::cell::RefCell::new(Vec::new());
+            let run = |argv: &[&str]| {
+                commands.borrow_mut().push(argv.join(" "));
+                Ok((true, trace.clone(), "CONNECTION ESTABLISHED\n".to_owned()))
+            };
+            let answer = super::certificate_asked(
+                (&run, found),
+                super::Whence::Inside("probe0", "lan"),
+                ("192.0.2.1", "site.test", 443),
+                ("/run/roots.pem", Some((86_400, super::When::Now))),
+                true,
+            );
+            (answer, commands.into_inner().len())
+        };
+        assert_eq!(
+            asked(&|| Err("where this daemon is: No such file or directory".to_owned())),
+            (
+                Answer::Unasked(
+                    "not asked: where this daemon is: No such file or directory".to_owned()
+                ),
+                1
+            )
+        );
+        let unnamed = PathBuf::from(std::ffi::OsStr::from_bytes(b"/usr/bin/atomos-\xfftestd"));
+        let (answer, commands) = asked(&|| Ok(unnamed.clone()));
+        assert!(
+            matches!(&answer, Answer::Unasked(why)
+                if why.starts_with("not asked: ") && why.ends_with("the path is not UTF-8, so no command can be given it")),
+            "{answer:?}"
+        );
+        assert_eq!(commands, 1, "the client alone was run");
+    }
+
     /// Requirement M3.150 and Q-230 (a horizon shown able to fail), by a
     /// stand-in for what the prober runs, the oracle docs/boot/testd.md's
     /// `beyond <id>`: a trusted certificate's horizon is asked from now,
@@ -733,7 +807,7 @@ pub(super) mod tests {
                 Ok((worked, said.to_owned(), String::new()))
             };
             let answer = super::certificate_asked(
-                &run,
+                (&run, &crate::probe::itself),
                 super::Whence::Inside("probe0", "lan"),
                 ("192.0.2.1", "site.test", 443),
                 ("/run/roots.pem", Some((86_400, super::When::Beyond))),
@@ -742,6 +816,7 @@ pub(super) mod tests {
             (answer, commands.into_inner())
         };
         let program = crate::probe::itself().expect("this program");
+        let program = program.display();
         let past = "horizon: the certificate ends in 23h 59min 59s, within its horizon of 1d\n";
         let (answer, commands) = asked((true, "1000000\n"), (false, past));
         assert_eq!(
@@ -761,7 +836,7 @@ pub(super) mod tests {
         for line in &commands[1..=2] {
             let words: Vec<&str> = line.split(' ').collect();
             assert_eq!(
-                crate::program::tests::reached(&words, &program),
+                crate::program::tests::reached(&words, &program.to_string()),
                 ["horizon"]
             );
         }
@@ -801,7 +876,7 @@ pub(super) mod tests {
                 }
             };
             let answer = super::certificate_asked(
-                &run,
+                (&run, &crate::probe::itself),
                 super::Whence::Here,
                 ("db.example", "db.example", 4460),
                 ("/roots.pem", Some((86_400, super::When::Now))),
@@ -810,6 +885,7 @@ pub(super) mod tests {
             (answer, commands.into_inner())
         };
         let program = crate::probe::itself().expect("this program");
+        let program = program.display();
         let (answer, commands) = asked((true, "1000000\n"), true);
         assert_eq!(answer, Answer::Ok(value("1000000")));
         assert_eq!(
@@ -822,7 +898,7 @@ pub(super) mod tests {
         );
         let words: Vec<&str> = commands[1].split(' ').collect();
         assert_eq!(
-            crate::program::tests::reached(&words, &program),
+            crate::program::tests::reached(&words, &program.to_string()),
             ["horizon"]
         );
         let short = "horizon: the certificate ends in 1d, within its horizon of 3d\n";
@@ -1686,5 +1762,198 @@ pub(super) mod tests {
             }
         });
         (port, thread)
+    }
+
+    /// The machine's address on `lan`, where the prober stands as its
+    /// client.
+    const MACHINE: Ipv4Addr = Ipv4Addr::new(10, 1, 0, 1);
+
+    /// A prober standing on `lan` as the machine's client, the machine's
+    /// address there known, and trusting `root`, where it was handed one:
+    /// one a claim asked from `lan` of `lan` is approached on.
+    fn on_the_lan(root: Option<PathBuf>) -> Prober {
+        let mut prober = standing(vec![side(
+            "lan",
+            Stand::Client,
+            Address::Dhcp,
+            Internet::None,
+        )]);
+        prober.targets.insert("lan".to_owned(), MACHINE);
+        prober.instance_root = root;
+        prober
+    }
+
+    /// Why a prober handed no root of the instance's has none.
+    const NO_ROOT: &str = "the test was handed no root of the instance's CA: `atomos test` \
+                           hands the one in the configuration's keys directory, and an \
+                           image's with `--keys` (Q-198)";
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A server of the internal CA's is trusted by the instance's root, which `atomos test`
+    /// hands from the keys directory (Q-198).
+    ///
+    /// The cases: a prober handed a root and one handed none.
+    ///
+    /// Decided by: the path handed; for none, the reason naming where a root comes from.
+    #[test]
+    fn the_instance_s_root_is_the_one_handed_and_none_is_said_with_where_it_comes_from() {
+        let root = PathBuf::from("/run/atomos-probe/instance-root.pem");
+        assert_eq!(
+            on_the_lan(Some(root.clone())).instance_root(),
+            Ok(root.as_path())
+        );
+        assert_eq!(on_the_lan(None).instance_root(), Err(NO_ROOT.to_owned()));
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A page over TLS is trusted by the instance's root alone, handed to `OpenSSL's` client as
+    /// one file of the prober's run (§12f, Q-198).
+    ///
+    /// The cases: a root handed and read, none handed, one that cannot be read, a run's
+    /// directory that cannot be written.
+    ///
+    /// Decided by: the file holds the root byte for byte and its path is said; each refusal
+    /// names the file it met and why.
+    #[test]
+    fn the_roots_a_page_is_trusted_by_are_the_instance_s_written_into_one_file() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let root = temporary.path().join("root.pem");
+        std::fs::write(&root, "-----BEGIN CERTIFICATE-----\nroot\n").expect("the root");
+        let run = temporary.path().join("run");
+        std::fs::create_dir(&run).expect("the run's directory");
+        let written = on_the_lan(Some(root.clone()))
+            .roots_in(&run)
+            .expect("the roots written");
+        assert_eq!(written, run.join("page-roots.pem").display().to_string());
+        assert_eq!(
+            std::fs::read_to_string(&written).expect("the roots' file"),
+            "-----BEGIN CERTIFICATE-----\nroot\n"
+        );
+        assert_eq!(
+            on_the_lan(None).roots(),
+            Err(format!(
+                "the prober has no root to trust a page over TLS by: {NO_ROOT}"
+            ))
+        );
+        let gone = temporary.path().join("gone.pem");
+        let why = on_the_lan(Some(gone.clone()))
+            .roots_in(&run)
+            .expect_err("no root to read");
+        assert!(
+            why.starts_with(&format!("reading {}: ", gone.display())),
+            "{why}"
+        );
+        let nowhere = temporary.path().join("no-run");
+        let why = on_the_lan(Some(root))
+            .roots_in(&nowhere)
+            .expect_err("no directory to write in");
+        assert!(
+            why.starts_with(&format!(
+                "writing {}: ",
+                nowhere.join("page-roots.pem").display()
+            )),
+            "{why}"
+        );
+    }
+
+    /// Technique: specification-based. Oracle: specification.
+    ///
+    /// A certificate is judged trusted by the instance's root alone (§12f): with none, nothing
+    /// is asked.
+    ///
+    /// The cases: a prober that approaches the machine but was handed no root.
+    ///
+    /// Decided by: not asked, and why, before OpenSSL is run.
+    #[test]
+    fn a_certificate_is_not_asked_by_a_prober_with_no_root_to_trust_it_by() {
+        assert_eq!(
+            on_the_lan(None).certified(("lan", "lan"), ("wiki.example", 443), None, true),
+            Answer::Unasked(format!(
+                "not asked: the prober has no root to trust a page over TLS by: {NO_ROOT}"
+            ))
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// Whether a port speaks TLS is asked of a TCP port (`encrypted`).
+    ///
+    /// The cases: a UDP port on a network the prober approaches.
+    ///
+    /// Decided by: not asked, and why, before OpenSSL is run.
+    #[test]
+    fn whether_tls_is_spoken_is_asked_of_a_tcp_port_alone() {
+        assert_eq!(
+            on_the_lan(None).spoken(("lan", "lan"), Port::udp(443), true),
+            Answer::Unasked("not asked: udp/443 is no TCP port".to_owned())
+        );
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// An `encrypted` claim holds where the port speaks TLS, and one that it is not holds where
+    /// it answers in the clear; a port that could not be connected to, or closes before a
+    /// word, is evidence of neither (`spoke`, `unmet_answer`).
+    ///
+    /// The cases: each of what a port spoke against each way the claim may say.
+    ///
+    /// Decided by: the claim's meaning; a failure names the port and `OpenSSL's` last line, cut
+    /// to 160 characters.
+    #[test]
+    fn what_a_port_spoke_answers_the_claim_and_a_failure_says_what_openssl_said_last() {
+        let asked = "tcp/8443 at 10.1.0.1 from lan";
+        let tls = (true, "CONNECTION ESTABLISHED\n");
+        let clear = (
+            false,
+            "40E7:error:0A00010B:SSL routines::wrong version number\n\n",
+        );
+        let nothing = (false, "connect:errno=111\n");
+        let closed = (false, "unexpected eof while reading\n");
+        assert_eq!(spoken_answer(true, tls, asked), Answer::Ok(content(tls.1)));
+        assert_eq!(
+            spoken_answer(false, clear, asked),
+            Answer::Ok(content(clear.1))
+        );
+        assert_eq!(
+            spoken_answer(false, tls, asked),
+            Answer::Failed(format!("{asked} speaks TLS"))
+        );
+        assert_eq!(
+            spoken_answer(true, clear, asked),
+            Answer::Failed(format!(
+                "{asked} answers in the clear (OpenSSL: \
+                 40E7:error:0A00010B:SSL routines::wrong version number)"
+            ))
+        );
+        for should in [true, false] {
+            assert_eq!(
+                spoken_answer(should, nothing, asked),
+                Answer::Failed(format!(
+                    "{asked} is not connected to (OpenSSL: connect:errno=111)"
+                ))
+            );
+            assert_eq!(
+                spoken_answer(should, closed, asked),
+                Answer::Refused(format!(
+                    "{asked} closes or resets the connection before any handshake, with no \
+                     alert: what it speaks is not seen (OpenSSL: unexpected eof while reading)"
+                ))
+            );
+        }
+        // Nothing said at all, and a last line longer than a reader needs.
+        assert_eq!(
+            spoken_answer(true, (false, ""), asked),
+            Answer::Failed(format!("{asked} answers in the clear (OpenSSL: nothing)"))
+        );
+        let long = "x".repeat(200);
+        assert_eq!(
+            spoken_answer(true, (false, &long), asked),
+            Answer::Failed(format!(
+                "{asked} answers in the clear (OpenSSL: {})",
+                "x".repeat(160)
+            ))
+        );
     }
 }

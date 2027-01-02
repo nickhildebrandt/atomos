@@ -17,7 +17,8 @@ use super::lookup::{a_card, found_by_card, looked_up};
 use super::ssh::keys;
 use super::world::{Beyond, resolver, timekept};
 use super::{
-    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, card, itself, run,
+    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, arrival, as_argument, card,
+    itself, run,
 };
 use crate::answer::start;
 use crate::asked::Service;
@@ -36,26 +37,8 @@ impl Prober {
         transcript: &crate::transcript::Transcript,
     ) -> Result<Self, String> {
         let mut prober = Self {
-            sides,
-            targets: BTreeMap::new(),
-            others: BTreeMap::new(),
-            own: BTreeMap::new(),
-            leased: BTreeMap::new(),
-            settled: std::sync::Mutex::default(),
-            narrowed: BTreeMap::new(),
-            absent: BTreeMap::new(),
-            running: Vec::new(),
-            served: Vec::new(),
-            instance_root: None,
-            joined: Ok(Vec::new()),
-            provided: Err(
-                "the test was handed no provider of the domain: `atomos test` stands for the one \
-                 the machine's world names"
-                    .to_owned(),
-            ),
-            logins: BTreeMap::new(),
             tunnelled: beyond.carried.clone(),
-            watch: crate::taken::Watch::machine().clone(),
+            ..Self::unstood(sides, crate::taken::Watch::machine().clone())
         };
         if !authority.is_empty() {
             let root = PathBuf::from(RUN).join("authority.pem");
@@ -64,17 +47,8 @@ impl Prober {
         }
         prober.logins = keys(logins)?;
         let (served, joined) = arriving(&prober.sides);
-        // The tagged first: a card a network arrives on untagged moves into
-        // that network's namespace, and the other networks of its wire are
-        // made on it while it is still where every card starts.
-        let mut wiring: Vec<usize> = served.iter().chain(&joined).copied().collect();
-        wiring.sort_by_key(|index| {
-            prober.sides[*index]
-                .wire
-                .as_ref()
-                .is_none_or(|wire| !wire.tagged)
-        });
-        for index in &wiring {
+        // The cards wired, the tagged first ([`wiring`]).
+        for index in &wiring(&prober.sides, (&served, &joined)) {
             prober.wired(*index)?;
         }
         // The world's clock kept from now on, before the machine is let
@@ -116,6 +90,35 @@ impl Prober {
         prober.listening(claims)?;
         prober.narrowed = narrowed(claims);
         Ok(prober)
+    }
+
+    /// A prober on `sides` that stands on none of them yet: nothing found,
+    /// started or joined, no root of the instance's and no account's key,
+    /// and standing for no provider of the domain until it is handed one
+    /// ([`Self::provide`]) -- its machine's files read by `watch`.
+    pub(super) fn unstood(sides: Vec<Side>, watch: crate::taken::Watch) -> Self {
+        Self {
+            sides,
+            watch,
+            targets: BTreeMap::new(),
+            others: BTreeMap::new(),
+            own: BTreeMap::new(),
+            leased: BTreeMap::new(),
+            settled: std::sync::Mutex::default(),
+            narrowed: BTreeMap::new(),
+            absent: BTreeMap::new(),
+            running: Vec::new(),
+            served: Vec::new(),
+            instance_root: None,
+            joined: Ok(Vec::new()),
+            provided: Err(
+                "the test was handed no provider of the domain: `atomos test` stands for the one \
+                 the machine's world names"
+                    .to_owned(),
+            ),
+            logins: BTreeMap::new(),
+            tunnelled: Vec::new(),
+        }
     }
 
     /// The card in its namespace, up.
@@ -176,7 +179,7 @@ impl Prober {
             "dev",
             "wire",
         ])?;
-        let resolver = resolver(namespace, &itself()?, own, None);
+        let resolver = resolver(namespace, &as_argument(&itself()?)?, own, None);
         let resolver: Vec<&str> = resolver.iter().map(String::as_str).collect();
         self.serving(Service::Dns, &resolver)?;
         self.own.insert(name.clone(), own);
@@ -213,7 +216,7 @@ impl Prober {
                 own,
                 target,
                 prefix,
-            } => self.serve(namespace, name, (own, target, prefix))?,
+            } => self.serve((namespace, name), (own, target, prefix), (&run, &start))?,
             Stand::Beyond { own, target } => self.beyond(namespace, name, own, target)?,
             Stand::Client => {
                 self.lease(namespace, &name)?;
@@ -335,49 +338,54 @@ impl Prober {
     /// no route of the namespace reaches the machine there, and the kernel
     /// refuses a gateway none reaches ("Nexthop has invalid gateway").
     fn routed(&self, runner: super::dhcp::Runner<'_>) -> Result<(), String> {
+        for (namespace, subnet, via) in self.routes() {
+            // Replaced rather than added: a lease may have put a route there
+            // already.
+            let via = via.to_string();
+            runner(&[
+                "ip", "-n", namespace, "route", "replace", &subnet, "via", &via,
+            ])?;
+        }
+        Ok(())
+    }
+
+    /// The routes [`Self::routed`] lays: in the namespace of each network
+    /// the machine has an address on and the prober holds one on, every
+    /// other network whose addresses are known, through the machine's
+    /// address -- but from one way out to another, which the internet joins
+    /// and not the machine on one of them ([`Self::internet`]). Each the
+    /// namespace, the network's addresses and the machine's address it goes
+    /// through.
+    fn routes(&self) -> Vec<(&str, String, Ipv4Addr)> {
+        let mut routes = Vec::new();
         for side in &self.sides {
-            let Some(via) = self.targets.get(&side.network.name) else {
+            let Some(via) = self.targets.get(&side.network.name).copied() else {
                 continue;
             };
             if !self.own.contains_key(&side.network.name) {
                 continue;
             }
             for other in &self.sides {
-                // Two ways out are joined by the internet, not by the
-                // machine on one of them ([`Self::internet`]).
                 if other.namespace == side.namespace
                     || (side.network.way_out() && other.network.way_out())
                 {
                     continue;
                 }
-                if let Some(subnet) = other.subnet() {
-                    // Replaced rather than added: a lease may have put a
-                    // route there already.
-                    runner(&[
-                        "ip",
-                        "-n",
-                        &side.namespace,
-                        "route",
-                        "replace",
-                        &subnet,
-                        "via",
-                        &via.to_string(),
-                    ])?;
-                }
+                routes.extend(
+                    other
+                        .subnet()
+                        .map(|subnet| (side.namespace.as_str(), subnet, via)),
+                );
             }
         }
-        Ok(())
+        routes
     }
 
     /// A listener in every namespace where the prober has an address
     /// ([`listener`]).
     fn listening(&mut self, claims: &[Claim]) -> Result<(), String> {
-        let itself = itself()?;
-        for side in self.sides.clone() {
-            let Some(own) = self.own.get(&side.network.name).copied() else {
-                continue;
-            };
-            let listener = listener(&side, own, claims, &itself);
+        let itself = as_argument(&itself()?)?;
+        for listener in self.listeners(claims, &itself) {
             let listener: Vec<&str> = listener.iter().map(String::as_str).collect();
             self.running.push(start(&listener)?);
         }
@@ -391,6 +399,30 @@ impl Prober {
         std::thread::sleep(Duration::from_secs(1));
         Ok(())
     }
+
+    /// The listeners [`Self::listening`] starts, `itself` the program each
+    /// runs: one in each namespace where the prober has an address of its
+    /// own, at that address ([`listener`]), in the sides' order.
+    fn listeners(&self, claims: &[Claim], itself: &str) -> Vec<Vec<String>> {
+        self.sides
+            .iter()
+            .filter_map(|side| {
+                let own = self.own.get(&side.network.name).copied()?;
+                Some(listener(side, own, claims, itself))
+            })
+            .collect()
+    }
+}
+
+/// The order the cards of the sides `served` and `joined` are wired in:
+/// those turns' order, but every side whose network its wire carries
+/// tagged first -- a card a network arrives on untagged moves into that
+/// network's namespace, and the other networks of its wire are made on it
+/// while it is still where every card starts.
+fn wiring(sides: &[Side], (served, joined): (&[usize], &[usize])) -> Vec<usize> {
+    let mut wiring: Vec<usize> = served.iter().chain(joined).copied().collect();
+    wiring.sort_by_key(|index| sides[*index].wire.as_ref().is_none_or(|wire| !wire.tagged));
+    wiring
 }
 
 /// The sides the prober stands on, by their index, in the two turns it takes
@@ -475,6 +507,10 @@ mod tests {
     use atomos_monotonic::Moved;
     use atomos_port::Port;
     use atomos_test_world::claim::Claim;
+
+    use super::super::tests::{side, standing};
+    use super::super::{Address, Internet, Prober, Side, Stand, Wire};
+    use super::wiring;
 
     #[test]
     fn the_machine_is_looked_for_only_where_the_network_handed_the_prober_a_lease() {
@@ -1196,5 +1232,256 @@ mod tests {
                 .is_err()
         );
         assert_eq!(prober.served.len(), 3);
+    }
+
+    fn address(text: &str) -> Ipv4Addr {
+        text.parse().expect("an address")
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The prober's address on a wire is its own where it stands beside the machine, and
+    /// nothing is asked of a side it does not stand on.
+    ///
+    /// The cases: a side the prober does not stand on, a device's side, and one beside the
+    /// machine on a network that hands addresses.
+    ///
+    /// Decided by: `addressed` runs nothing for the first two and records nothing; for the third
+    /// it records the prober's own address and, as `Side::target` says of a network the machine
+    /// is not addressed on statically, no target.
+    #[test]
+    fn a_side_is_addressed_by_how_the_prober_stands_on_it() {
+        let own = address("10.0.0.9");
+        let mut prober = standing(vec![
+            side(
+                "off",
+                Stand::Not("not cabled"),
+                Address::Dhcp,
+                Internet::None,
+            ),
+            side("vpn", Stand::Peer, Address::Dhcp, Internet::None),
+            side("lan", Stand::Beside { own }, Address::Dhcp, Internet::None),
+        ]);
+        for index in 0..3 {
+            assert_eq!(prober.addressed(index), Ok(()));
+        }
+        assert_eq!(
+            prober.own,
+            std::collections::BTreeMap::from([("lan".to_owned(), own)])
+        );
+        assert!(prober.targets.is_empty());
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The prober wires every card before it stands anywhere, a network its wire carries tagged
+    /// before the one it carries untagged, which takes the card into its namespace.
+    ///
+    /// The cases: tagged, untagged, no card (a tunnel's side) -- in both turns.
+    ///
+    /// Decided by: the order `up` states, and a stable order among equals (the turns' own).
+    #[test]
+    fn the_networks_a_wire_carries_tagged_are_wired_before_the_untagged_one() {
+        let on = |name: &str, tagged: Option<bool>| Side {
+            wire: tagged.map(|tagged| Wire {
+                network: name.to_owned(),
+                mac: "52:54:00:00:00:01".to_owned(),
+                tagged,
+            }),
+            ..side(name, Stand::Client, Address::Dhcp, Internet::None)
+        };
+        let sides = [
+            on("lan", Some(false)),
+            on("voice", Some(true)),
+            on("guests", Some(true)),
+            on("tunnel", None),
+            on("office", Some(false)),
+        ];
+        assert_eq!(wiring(&sides, (&[0, 1], &[4, 2, 3])), [1, 2, 0, 4, 3]);
+        assert_eq!(wiring(&sides, (&[], &[])), Vec::<usize>::new());
+    }
+
+    /// Five networks: one the prober serves, the internet behind it; one
+    /// it hands the machine an address on, the internet reaching in; one
+    /// beyond a provider the machine dials; one the machine hands it an
+    /// address on; one it stands beside the machine's static address on.
+    fn five() -> Prober {
+        let static_ = |text: &str, prefix| Address::Static {
+            address: address(text),
+            prefix,
+        };
+        let mut prober = standing(vec![
+            side(
+                "lan",
+                Stand::Server {
+                    own: address("192.168.10.1"),
+                    target: address("192.168.10.20"),
+                    prefix: 24,
+                },
+                Address::Dhcp,
+                Internet::None,
+            ),
+            side(
+                "wan",
+                Stand::Server {
+                    own: address("198.18.0.1"),
+                    target: address("198.18.0.10"),
+                    prefix: 24,
+                },
+                Address::Dhcp,
+                Internet::Exposed,
+            ),
+            side(
+                "isp",
+                Stand::Beyond {
+                    own: address("203.0.113.254"),
+                    target: address("203.0.113.2"),
+                },
+                Address::Pppoe,
+                Internet::Outbound,
+            ),
+            side("office", Stand::Client, Address::Dhcp, Internet::None),
+            side(
+                "dmz",
+                Stand::Beside {
+                    own: address("172.16.0.2"),
+                },
+                static_("172.16.0.5", 28),
+                Internet::None,
+            ),
+        ]);
+        for (network, target) in [
+            ("lan", "192.168.10.20"),
+            ("wan", "198.18.0.10"),
+            ("isp", "203.0.113.2"),
+            ("dmz", "172.16.0.5"),
+        ] {
+            prober.targets.insert(network.to_owned(), address(target));
+        }
+        prober
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// From every namespace the prober holds an address in, every other network is reached
+    /// through the machine, at its address on the namespace's network -- but two ways out are
+    /// joined by the internet, not by the machine (Q-330).
+    ///
+    /// The cases: of the stands (served, beyond a provider, a client whose address is unknown,
+    /// beside a static one) and of the pairs (way out to way out, way out to inward, inward to
+    /// inward).
+    ///
+    /// Decided by: `routed`'s rule, each network's addresses as its stand gives them.
+    #[test]
+    fn every_other_network_is_routed_through_the_machine_but_from_one_way_out_to_another() {
+        let mut prober = five();
+        for (network, own) in [
+            ("lan", "192.168.10.1"),
+            ("wan", "198.18.0.1"),
+            ("isp", "203.0.113.254"),
+            ("dmz", "172.16.0.2"),
+        ] {
+            prober.own.insert(network.to_owned(), address(own));
+        }
+        let routes: Vec<(&str, String, Ipv4Addr)> = prober.routes();
+        let route = |namespace: &'static str, subnet: &str, via: &str| {
+            (namespace, subnet.to_owned(), address(via))
+        };
+        assert_eq!(
+            routes,
+            [
+                route("ns-lan", "198.18.0.0/24", "192.168.10.20"),
+                route("ns-lan", "203.0.113.0/24", "192.168.10.20"),
+                route("ns-lan", "172.16.0.0/28", "192.168.10.20"),
+                route("ns-wan", "192.168.10.0/24", "198.18.0.10"),
+                route("ns-wan", "172.16.0.0/28", "198.18.0.10"),
+                route("ns-isp", "192.168.10.0/24", "203.0.113.2"),
+                route("ns-isp", "172.16.0.0/28", "203.0.113.2"),
+                route("ns-dmz", "192.168.10.0/24", "172.16.0.5"),
+                route("ns-dmz", "198.18.0.0/24", "172.16.0.5"),
+                route("ns-dmz", "203.0.113.0/24", "172.16.0.5"),
+            ]
+        );
+        assert_eq!(
+            standing(Vec::new()).routes(),
+            Vec::<(&str, String, Ipv4Addr)>::new()
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A listener stands in every namespace the prober has an address of its own in, on the
+    /// crossing port and on each port a route forwards to its network, so that a route that is
+    /// open is seen open.
+    ///
+    /// The cases: a network with forwarded ports (twice the same, and the crossing port named
+    /// again), one with none, one without an address of the prober's; a route's claim beside
+    /// them.
+    ///
+    /// Decided by: `listening`'s rule, each port once in the claims' order.
+    #[test]
+    fn a_listener_answers_on_the_crossing_port_and_each_port_forwarded_to_its_network() {
+        let mut prober = five();
+        prober.own.insert("lan".to_owned(), address("192.168.10.1"));
+        prober.own.insert("wan".to_owned(), address("198.18.0.1"));
+        let claims = [
+            claim("forwards-port", &["wan", "lan", "tcp/443"]),
+            claim("forwards-port", &["dmz", "lan", "tcp/443"]),
+            claim("routes", &["lan", "dmz"]),
+            claim("forwards-port", &["wan", "lan", "udp/53"]),
+            claim("forwards-port", &["lan", "wan", "tcp/7"]),
+        ];
+        let listening = |namespace: &str, own: &str, ports: &[&str]| {
+            ["ip", "netns", "exec", namespace, "/testd", "listen", own]
+                .iter()
+                .chain(ports)
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<String>>()
+        };
+        assert_eq!(
+            prober.listeners(&claims, "/testd"),
+            [
+                listening("ns-lan", "192.168.10.1", &["tcp/7", "tcp/443", "udp/53"]),
+                listening("ns-wan", "198.18.0.1", &["tcp/7"]),
+            ]
+        );
+    }
+
+    /// Technique: specification-based. Oracle: specification.
+    ///
+    /// Before it stands anywhere the prober has found, started and joined nothing, and stands
+    /// for no provider of the domain until it is handed one (Q-135): a claim about the provider
+    /// fails saying so.
+    ///
+    /// The cases: a prober made on one side, before it stands on it.
+    ///
+    /// Decided by: the provider's claim's reason, as `atomos test` stands for the provider the
+    /// world names.
+    #[test]
+    fn a_prober_that_stands_nowhere_yet_has_found_nothing_and_stands_for_no_provider() {
+        let sides = vec![side("lan", Stand::Client, Address::Dhcp, Internet::None)];
+        let prober = Prober::unstood(sides.clone(), crate::taken::Watch::own_hardware());
+        assert_eq!(prober.sides, sides);
+        assert!(
+            prober.targets.is_empty()
+                && prober.others.is_empty()
+                && prober.own.is_empty()
+                && prober.leased.is_empty()
+                && prober.narrowed.is_empty()
+                && prober.absent.is_empty()
+                && prober.running.is_empty()
+                && prober.served.is_empty()
+                && prober.logins.is_empty()
+        );
+        assert_eq!(prober.instance_root, None);
+        assert!(prober.joined.as_ref().is_ok_and(Vec::is_empty));
+        assert_eq!(
+            prober.provided,
+            Err(
+                "the test was handed no provider of the domain: `atomos test` stands for the \
+                 one the machine's world names"
+                    .to_owned()
+            )
+        );
     }
 }

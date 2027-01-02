@@ -371,7 +371,7 @@ pub(crate) fn serve(
     address: Ipv4Addr,
     zone: &str,
     certified: Option<(&Path, &Path)>,
-) -> Result<(), String> {
+) -> Result<std::convert::Infallible, String> {
     let zone = Arc::new(Zone::read(zone)?);
     let server = certified.map(presented).transpose()?;
     answering(bound(address, PORTS, server)?, &zone)
@@ -425,7 +425,7 @@ fn bound(address: Ipv4Addr, ports: Ports, server: Option<Server>) -> Result<List
 /// # Errors
 ///
 /// The datagram socket could not be read.
-fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<(), String> {
+fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<std::convert::Infallible, String> {
     let Listening {
         address,
         ports,
@@ -1108,17 +1108,29 @@ mod tests {
     }
 
     /// The world's resolver had on the loopback at ports of its own -- over
-    /// TLS as well, certified for `proven` -- and answering on a thread: the
-    /// ports, the zone and the world's authority. Found ports are asked
-    /// again until every socket is had (a candidate is never a
-    /// reservation).
-    fn answering_on_the_loopback(proven: &str) -> (super::Ports, Zone, String) {
+    /// TLS as well where it is `proven` a name, certified for it, and over
+    /// UDP and TCP alone where it is told no certificate -- and answering on
+    /// a thread: the ports, the zone and, where it answers over TLS, the
+    /// world's authority. Found ports are asked again until every socket is
+    /// had (a candidate is never a reservation).
+    fn answering_on_the_loopback(proven: Option<&str>) -> (super::Ports, Zone, Option<String>) {
         let until = std::time::Instant::now() + Timeout::Start.duration();
         loop {
-            let (zone, server, authority) = certified_for(proven);
+            let (zone, server, authority) = match proven {
+                Some(proven) => {
+                    let (zone, server, authority) = certified_for(proven);
+                    (zone, Some(server), Some(authority))
+                }
+                None => (world().0, None, None),
+            };
             let ports = candidates();
-            match super::bound(std::net::Ipv4Addr::LOCALHOST, ports, Some(server)) {
+            match super::bound(std::net::Ipv4Addr::LOCALHOST, ports, server) {
                 Ok(listening) => {
+                    assert_eq!(
+                        listening.tls.is_some(),
+                        proven.is_some(),
+                        "TLS where a certificate is told, and only there"
+                    );
                     let answered = Arc::new(zone.clone());
                     std::thread::spawn(move || super::answering(listening, &answered));
                     return (ports, zone, authority);
@@ -1130,7 +1142,8 @@ mod tests {
 
     #[test]
     fn a_resolver_answers_over_udp_tcp_and_tls_from_one_zone_as_one_answer() {
-        let (ports, zone, authority) = answering_on_the_loopback("dns.quad9.net");
+        let (ports, zone, authority) = answering_on_the_loopback(Some("dns.quad9.net"));
+        let authority = authority.expect("the world's authority, over TLS");
         let asked = query("a.root-servers.net", 1, true);
         let expected = answer(&asked, &zone, Carried::Datagram);
         // A datagram, answered to where it came from.
@@ -1174,10 +1187,45 @@ mod tests {
     /// Technique: use case. Oracle: `atomos_config::advisories::answers`.
     #[test]
     fn the_configuration_s_probe_finds_the_world_s_resolver_answering() {
-        let (ports, _, _) = answering_on_the_loopback("dns.quad9.net");
+        let (ports, _, _) = answering_on_the_loopback(Some("dns.quad9.net"));
         assert!(atomos_config::advisories::answers(
             std::net::SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, ports.plain))
         ));
+    }
+
+    /// Technique: state-transition. Oracle: specification.
+    ///
+    /// A resolver told no certificate answers over UDP and TCP alone, and a datagram that is no
+    /// query is passed over, the next answered (`serve`'s documentation).
+    ///
+    /// The cases: a datagram of no query before one that is.
+    ///
+    /// Decided by: the first datagram back is `answer`'s reply to the query, and the stream
+    /// port answers the same.
+    #[test]
+    fn a_resolver_without_tls_passes_over_what_is_no_query_and_answers_the_next() {
+        let (ports, zone, _) = answering_on_the_loopback(None);
+        let asked = query("a.root-servers.net", 1, false);
+        let expected = answer(&asked, &zone, Carried::Datagram);
+        assert!(expected.is_some(), "a query the world answers");
+        let client = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
+        client
+            .connect(("127.0.0.1", ports.plain))
+            .expect("to the resolver");
+        client.send(b"no").expect("sent");
+        client.send(&asked).expect("asked");
+        let mut reply = [0_u8; 4096];
+        let length = Uninterrupted::new(&client, Timeout::Answer.duration())
+            .received(|socket| socket.recv(&mut reply))
+            .expect("an answer");
+        assert_eq!(Some(reply[..length].to_vec()), expected, "the query's");
+        let mut plain = connected(ports.plain);
+        atomos_dns::tcp::write(&mut plain, &asked).expect("asked");
+        assert_eq!(
+            atomos_dns::tcp::read(&mut plain).expect("read"),
+            answer(&asked, &zone, Carried::Stream),
+            "over TCP"
+        );
     }
 
     #[test]

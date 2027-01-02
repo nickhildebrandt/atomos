@@ -48,7 +48,7 @@ use super::units::{Ended, Held, Kea, Process, Units, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
 use crate::answer::{Failing, Outcome};
 use crate::answer::{Running, output_within, talk_to};
-use crate::probe::itself;
+use crate::probe::{as_argument, itself};
 
 /// How long `systemctl`, `journalctl` and a claim's script are given: a
 /// restart of a network's unit, and of Kea after it.
@@ -170,7 +170,7 @@ impl Runner {
     /// The daemon started on `frame`, and the lines it says, read by a
     /// thread of their own as it says them.
     fn started(frame: &[u8]) -> Result<(Self, Receiver<Result<String, String>>), String> {
-        let myself = itself()?;
+        let myself = as_argument(&itself()?)?;
         let argv = runs_of(&myself, frame);
         let mut running = talk_to(&argv.each_ref().map(String::as_str))?;
         let pid = i32::try_from(running.id())

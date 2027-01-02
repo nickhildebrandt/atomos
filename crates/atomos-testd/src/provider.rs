@@ -415,24 +415,62 @@ fn answered(
 
 /// Answer the zone's questions and take its updates over TLS at `at` --
 /// DNS over TLS (RFC 7858), presenting the world's certificate and its key
-/// the prober wrote into `directory` -- from the terms there, until
-/// stopped: a client a thread, its messages answered one after the other.
+/// the prober wrote into `directory` -- from the terms there: bound first
+/// ([`zone_bound`]), then served for as long as connections come
+/// ([`zone_serving`]). A listener of the kernel's takes them for good, so it
+/// ends only by a failure.
 ///
 /// # Errors
 ///
 /// The terms, the certificate or its key could not be read, or the address
 /// could not be had.
-pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
+pub(crate) fn serve(at: &str, directory: &Path) -> Result<std::convert::Infallible, String> {
+    let (listener, terms) = zone_bound(at, directory)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "debt (ci/listeners.tsv): testd's provider servers, accepted by loops of their \
+                  own; the accept loop is atomos_serving::accepting's"
+    )]
+    let connections = listener.incoming();
+    zone_serving(connections, at, &terms, directory)
+}
+
+/// What the zone's server at `at` serves by, before it answers anything:
+/// the provider's terms in `directory`, read, and a listener had at `at`
+/// -- or why either could not be.
+///
+/// # Errors
+///
+/// The terms could not be read, or the address could not be had.
+fn zone_bound(at: &str, directory: &Path) -> Result<(TcpListener, Terms), String> {
     let terms = std::fs::read_to_string(directory.join(TERMS))
         .map_err(|error| format!("the provider's terms: {}", atomos_error::said(&error)))
         .and_then(|text| Terms::read(&text))?;
+    let listener =
+        TcpListener::bind(at).map_err(|error| format!("{at}: {}", atomos_error::said(&error)))?;
+    Ok((listener, terms))
+}
+
+/// Answer the zone's questions and take its updates over TLS on the
+/// `connections` of the socket `at` -- presenting the world's certificate
+/// and its key the prober wrote into `directory` -- from the `terms` there:
+/// a client a thread, its messages answered one after the other, for as
+/// long as connections come.
+///
+/// # Errors
+///
+/// The certificate or its key could not be read, or the connections ended.
+fn zone_serving(
+    connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
+    at: &str,
+    terms: &Terms,
+    directory: &Path,
+) -> Result<std::convert::Infallible, String> {
     let (certificate, key) = (
         directory.join(crate::probe::CERTIFICATE),
         directory.join(crate::probe::KEY),
     );
     let server = Arc::new(crate::dns::presented((&certificate, &key))?);
-    let listener =
-        TcpListener::bind(at).map_err(|error| format!("{at}: {}", atomos_error::said(&error)))?;
     #[expect(
         clippy::disallowed_methods,
         reason = "the accept loop's backoff (atomos_serving::accepting): a process out of \
@@ -440,13 +478,13 @@ pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
                   descriptor is closed"
     )]
     conversing(
-        listener.incoming(),
+        connections,
         (at, &server),
-        &terms,
+        terms,
         directory,
         std::thread::sleep,
     );
-    Ok(())
+    Err(format!("{at}: no more connections are taken"))
 }
 
 /// Each of `connections` a conversation on a thread of its own, from the
@@ -816,7 +854,7 @@ pub(crate) mod tests {
 
     use super::{
         Https, RECORD, Served, TERMS, Terms, Update, answer, conversation, conversing, https, mac,
-        record, serve, serving,
+        record, serve, serving, zone_bound, zone_serving,
     };
 
     /// The secret of the key `atomos test` hands the provider in these
@@ -1514,6 +1552,127 @@ pub(crate) mod tests {
         assert_eq!(said(&reply).0, RCODE_NOERROR, "the zone's SOA, answered");
     }
 
+    /// Technique: state-transition. Oracle: specification.
+    ///
+    /// The zone server answers the zone's questions over TLS at the address it is told, under
+    /// the world's certificate the prober wrote beside the terms (`zone_bound`'s and
+    /// `zone_serving`'s documentation).
+    ///
+    /// The cases: from the terms read and the address had to a question answered.
+    ///
+    /// Decided by: the answer echoes the question's id and says NOERROR for the zone's SOA, as
+    /// `answer` does.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn a_zone_server_answers_the_zone_s_questions_at_its_address() {
+        use atomos_cryptography::tls::Uninterrupted;
+        use atomos_testkit::timeout::Timeout;
+
+        let temporary = workspace("served");
+        let at = temporary.path().to_owned();
+        let _ = handed(&at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let authority = certified(&at, "ns1.example.net");
+        // Told port 0, the listener's port is the one the kernel gave it at
+        // its own bind, and read from it: its own by construction (§5d rule
+        // 37), and listening before anything connects.
+        let (listener, terms) = zone_bound("127.0.0.1:0", &at).expect("the terms and a port");
+        let port = listener.local_addr().expect("its address").port();
+        let client = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+        // The one connection, in the listener's queue since the connect, is
+        // all the server is handed: it hands it a conversation of its own and
+        // ends, no thread of the test's left behind it.
+        let accepted = std::iter::once(listener.accept().map(|(stream, _)| stream));
+        let Err(ended) = zone_serving(accepted, "127.0.0.1:0", &terms, &at);
+        assert_eq!(ended, "127.0.0.1:0: no more connections are taken");
+        let mut client = atomos_cryptography::tls::Client::trusting_only(
+            authority.as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
+            Checked::Not(Unchecked::TestAuthority),
+        )
+        .expect("a client")
+        .connect(
+            "ns1.example.net",
+            Uninterrupted::new(client, Timeout::Answer.duration()),
+        )
+        .expect("the zone server's TLS");
+        let asked = question("example.com", TYPE_SOA);
+        atomos_dns::tcp::write(&mut client, &asked).expect("asked");
+        let reply = atomos_dns::tcp::read(&mut client)
+            .expect("the answer")
+            .expect("one before the end");
+        assert_eq!(&reply[..2], &asked[..2], "the question's own id");
+        assert_eq!(said(&reply).0, RCODE_NOERROR, "the zone's SOA, answered");
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// The zone server ends only by a failure: connections that end are said, never taken for a
+    /// server done (`zone_serving`).
+    ///
+    /// The cases: no connection at all.
+    ///
+    /// Decided by: `zone_serving`'s documentation, the socket named in the failure.
+    #[test]
+    fn a_zone_server_whose_connections_end_says_so() {
+        let temporary = workspace("ended");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let _ = certified(at, "ns1.example.net");
+        let ended: Vec<std::io::Result<std::net::TcpStream>> = Vec::new();
+        let Err(why) = zone_serving(ended, "127.0.0.1:5300", &terms, at);
+        assert_eq!(why, "127.0.0.1:5300: no more connections are taken");
+    }
+
+    /// Technique: fault-injection. Oracle: specification.
+    ///
+    /// A request whose answer cannot be written is said (`https`'s errors).
+    ///
+    /// The cases: a connection that is asked a request and takes nothing back.
+    ///
+    /// Decided by: the connection's own error is handed on.
+    #[test]
+    fn an_answer_that_cannot_be_written_is_said() {
+        /// A connection asked what it holds, which takes nothing written to
+        /// it.
+        struct Refusing<'a>(&'a [u8]);
+
+        impl std::io::Read for Refusing<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                std::io::Read::read(&mut self.0, buffer)
+            }
+        }
+
+        impl std::io::Write for Refusing<'_> {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let temporary = workspace("unwritten");
+        let at = temporary.path();
+        let _ = handed(
+            at,
+            Protocol::Dyndns2,
+            "https://dyndns.example.net/nic/update",
+            "pass:word",
+        );
+        let unwritten = https(
+            at,
+            false,
+            None,
+            Refusing("GET /elsewhere HTTP/1.1\r\n\r\n".as_bytes()),
+        )
+        .expect_err("nothing taken");
+        assert_eq!(unwritten.kind(), std::io::ErrorKind::BrokenPipe);
+    }
+
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -1637,21 +1796,30 @@ pub(crate) mod tests {
     fn a_zone_server_reports_terms_it_cannot_read_and_an_address_it_cannot_have() {
         let temporary = workspace("serving");
         let at = temporary.path();
-        let why = serve("127.0.0.1:0", at).expect_err("no terms");
+        let why = zone_bound("127.0.0.1:0", at).expect_err("no terms");
         assert!(why.starts_with("the provider's terms: "), "{why}");
-        let _ = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
-        // The terms, and no certificate the prober wrote beside them.
+        let Err(why) = serve("127.0.0.1:0", at);
+        assert!(why.starts_with("the provider's terms: "), "{why}");
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
+        let why = zone_bound("192.0.2.1:853", at).expect_err("no address to bind");
+        assert!(
+            why.starts_with("192.0.2.1:853: ") && why.ends_with("(os error 99)"),
+            "{why}"
+        );
+        // The terms, and no certificate the prober wrote beside them: said
+        // before a connection is taken -- and so by the server bound at a
+        // port the kernel gives it.
         let certificate = at.join(crate::probe::CERTIFICATE);
-        let why = serve("127.0.0.1:0", at).expect_err("no certificate");
+        let none: Vec<std::io::Result<std::net::TcpStream>> = Vec::new();
+        let Err(why) = zone_serving(none, "127.0.0.1:853", &terms, at);
         assert!(
             why.starts_with(&format!("{}: ", certificate.display())),
             "{why}"
         );
-        let _ = certified(at, "ns1.example.net");
-        // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
-        let why = serve("192.0.2.1:853", at).expect_err("no address to bind");
+        let Err(why) = serve("127.0.0.1:0", at);
         assert!(
-            why.starts_with("192.0.2.1:853: ") && why.ends_with("(os error 99)"),
+            why.starts_with(&format!("{}: ", certificate.display())),
             "{why}"
         );
     }

@@ -93,6 +93,14 @@ impl Prober {
                 device,
             });
         }
+        self.stood_on_tunnels(joined, tunnels);
+        Ok(())
+    }
+
+    /// Where the prober stands, `joined`, as each device it was handed the
+    /// file of, kept -- and on each network of its own `WireGuard` makes
+    /// in `tunnels` that no wire is on, a side as a device on it.
+    fn stood_on_tunnels(&mut self, joined: Vec<Joined>, tunnels: &[Network]) {
         // A network of its own no wire is on is stood on as a device on it:
         // one whose tunnel is whole where there is one, as what a route
         // takes the network to it reaches -- so that what is asked from the
@@ -125,7 +133,6 @@ impl Prober {
             });
         }
         self.joined = Ok(joined);
-        Ok(())
     }
 
     /// Where the prober stands as the device `name` of `network`, or why it
@@ -183,6 +190,17 @@ fn through_the_tunnel(world: Ipv4Addr, reached: Result<Reached, Answer>) -> Answ
             CROSSING.written()
         )),
         Err(unasked) => unasked,
+    }
+}
+
+/// Where a route through a device's tunnel goes, as `ip route add` names
+/// it (ip-route(8)): what goes through it as its file says, and everything
+/// -- `0.0.0.0/0`, which `ip` reads as no prefix -- as `default`.
+fn route_to(through: &str) -> &str {
+    if through == "0.0.0.0/0" {
+        "default"
+    } else {
+        through
     }
 }
 
@@ -244,11 +262,7 @@ fn tunnelled(
     ])?;
     run(&["ip", "-n", &namespace, "link", "set", &interface, "up"])?;
     for through in &device.allowed {
-        let to = if through == "0.0.0.0/0" {
-            "default"
-        } else {
-            through.as_str()
-        };
+        let to = route_to(through);
         run(&[
             "ip", "-n", &namespace, "route", "add", to, "dev", &interface,
         ])?;
@@ -341,8 +355,9 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::super::ports::Reached;
-    use super::super::tests::standing_nowhere;
-    use super::{devices, handshake_made, handshaken_by, through_the_tunnel};
+    use super::super::tests::{standing, standing_nowhere};
+    use super::super::{Side, Stand};
+    use super::{devices, handshake_made, handshaken_by, route_to, through_the_tunnel};
     use crate::answer::{Answer, value};
     use crate::probe::layout::networks;
     use crate::probe::{Device, Joined};
@@ -567,5 +582,106 @@ mod tests {
                 .contains("no address with a prefix")
         );
         assert!(why.contains("line 1"), "{why}");
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// What a device's file sends through its tunnel is routed through it, everything as the
+    /// default route (ip-route(8) reads `0.0.0.0/0` as no prefix at all).
+    ///
+    /// The cases: everything, a network.
+    ///
+    /// Decided by: iproute2's names.
+    #[test]
+    fn everything_through_a_tunnel_is_routed_as_the_default() {
+        assert_eq!(route_to("0.0.0.0/0"), "default");
+        assert_eq!(route_to("10.99.0.0/24"), "10.99.0.0/24");
+        assert_eq!(route_to("0.0.0.0/1"), "0.0.0.0/1");
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// A network of its own `WireGuard` makes, that no wire is on, is stood on as a device on
+    /// it -- one whose tunnel takes everything where there is one, the first otherwise -- at
+    /// that device's address, the machine at its own there (Q-159).
+    ///
+    /// The cases: a network with a device of everything beside another, one with a narrower
+    /// device alone, one with no device, one a side stands on already.
+    ///
+    /// Decided by: the devices' files.
+    #[test]
+    fn a_tunnel_s_network_is_stood_on_as_the_device_whose_tunnel_takes_everything() {
+        let tunnels = crate::probe::world::world(
+            "tunnel\tvpn\t10.99.0.1/24\t51820\t-\t-\n\
+             tunnel\tlab\t10.98.0.1/24\t51821\t-\t-\n\
+             tunnel\tspare\t10.97.0.1/24\t51822\t-\t-\n\
+             tunnel\toffice\t10.96.0.1/24\t51823\t-\t-\n",
+        )
+        .expect("the world")
+        .tunnels;
+        let handed = "vpn\tsensor-hall\t10.99.0.2\tcA==\tcw==\t51820\t10.99.0.0/24\n\
+                      vpn\tlaptop\t10.99.0.3\tcA==\tcw==\t51820\t0.0.0.0/0\n\
+                      lab\tprinter\t10.98.0.2\tcA==\tcw==\t51821\t10.98.0.0/24\n\
+                      office\tdesk\t10.96.0.2\tcA==\tcw==\t51823\t0.0.0.0/0\n";
+        let joined: Vec<Joined> = devices(handed, &[], &tunnels)
+            .expect("read")
+            .into_iter()
+            .enumerate()
+            .map(|(index, device)| Joined {
+                namespace: format!("device{index}"),
+                interface: format!("join{index}"),
+                endpoint: "203.0.113.2:51820".to_owned(),
+                device,
+            })
+            .collect();
+        let office = tunnels
+            .iter()
+            .find(|tunnel| tunnel.name == "office")
+            .expect("office")
+            .clone();
+        let mut prober = standing(vec![Side {
+            network: office,
+            wire: None,
+            namespace: "probe3".to_owned(),
+            stand: Stand::Peer,
+            named: None,
+            another: None,
+        }]);
+        prober.stood_on_tunnels(joined, &tunnels);
+        let stood: Vec<(&str, &str, Stand)> = prober
+            .sides
+            .iter()
+            .map(|side| {
+                (
+                    side.network.name.as_str(),
+                    side.namespace.as_str(),
+                    side.stand,
+                )
+            })
+            .collect();
+        assert_eq!(
+            stood,
+            [
+                ("office", "probe3", Stand::Peer),
+                ("vpn", "device1", Stand::Peer),
+                ("lab", "device2", Stand::Peer),
+            ]
+        );
+        assert!(prober.sides.iter().all(|side| side.wire.is_none()));
+        let at = |text: &str| text.parse::<std::net::Ipv4Addr>().expect("an address");
+        assert_eq!(prober.own.get("vpn"), Some(&at("10.99.0.3")));
+        assert_eq!(prober.targets.get("vpn"), Some(&at("10.99.0.1")));
+        assert_eq!(prober.own.get("lab"), Some(&at("10.98.0.2")));
+        assert_eq!(prober.targets.get("lab"), Some(&at("10.98.0.1")));
+        assert_eq!(prober.own.get("spare"), None);
+        assert_eq!(prober.own.get("office"), None);
+        let names: Vec<&str> = prober
+            .joined
+            .as_ref()
+            .expect("stood as each device")
+            .iter()
+            .map(|joined| joined.device.name.as_str())
+            .collect();
+        assert_eq!(names, ["sensor-hall", "laptop", "printer", "desk"]);
     }
 }

@@ -64,7 +64,8 @@ ssh:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
 
 # The operator's own tests asked from outside (Q-186): by the prober, from
-# the network each names, once the machine has answered for itself.
+# the network each names, once the machine has answered for itself -- and
+# the last two by the machine itself, of its journal.
 tests:
   - name: ssh-from-private
     port: tcp/22
@@ -147,6 +148,16 @@ tests:
   - name: ssh-holds-up
     audit: ssh
     from: private
+  # And what its resolver logged since it started, asked on the machine
+  # itself: systemd's line that it started, by its identifier, and nothing
+  # it found critical, which it logs at syslog's severity.
+  - name: the-resolver-was-started
+    journal: unbound.service
+    message_id: 39f53479d3a045ac8e11786248231fbf
+  - name: the-resolver-said-nothing-critical
+    journal: unbound.service
+    severity: crit
+    holds: false
 
 # What its services keep is in memory, with no pool (decision 0094).
 acknowledge:

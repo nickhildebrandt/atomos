@@ -258,5 +258,15 @@ mod tests {
             Ipv4Addr::new(192, 0, 2, 1),
             &crate::transcript::Transcript::default(),
         );
+        // Of a world nothing here answers for: its way, and why not.
+        let nowhere = Ipv4Addr::new(192, 0, 2, 1);
+        let unanswered = super::line(
+            nowhere,
+            &super::out(std::net::SocketAddrV4::new(nowhere, atomos_dns::PORT)),
+        );
+        assert!(
+            unanswered.starts_with("TESTD way 192.0.2.1 ") && unanswered.contains('\t'),
+            "{unanswered}"
+        );
     }
 }

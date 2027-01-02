@@ -678,17 +678,43 @@ pub(crate) fn again(
         .collect()
 }
 
-/// This daemon, as the program a namespace runs to serve DHCP or to listen.
-pub(crate) fn itself() -> Result<String, String> {
-    std::env::current_exe()
-        .map(|path| path.to_string_lossy().into_owned())
-        .map_err(|error| format!("where this daemon is: {}", atomos_error::said(&error)))
+/// This daemon, as the program a namespace runs to serve DHCP or to listen:
+/// its path exactly as the kernel gives it.
+pub(crate) fn itself() -> Result<PathBuf, String> {
+    this_program(std::env::current_exe())
 }
+
+/// The path of this daemon as the kernel `found` it, or why it is not
+/// known.
+fn this_program(found: Result<PathBuf, std::io::Error>) -> Result<PathBuf, String> {
+    found.map_err(|error| format!("where this daemon is: {}", atomos_error::said(&error)))
+}
+
+/// `path` as an argument a command is given as text: its own bytes, which
+/// must be UTF-8 -- a path that is not is refused rather than handed on
+/// with its bytes replaced, which would name another program, or none.
+pub(crate) fn as_argument(path: &Path) -> Result<String, String> {
+    path.to_str().map(str::to_owned).ok_or_else(|| {
+        format!(
+            "{}: the path is not UTF-8, so no command can be given it",
+            path.display()
+        )
+    })
+}
+
+/// Where the kernel lists the machine's cards, each by its name.
+const CARDS: &str = "/sys/class/net";
 
 /// The name the kernel gives the card with this hardware address.
 fn card(mac: &str) -> Result<String, String> {
-    let cards = std::fs::read_dir("/sys/class/net").map_err(|error| atomos_error::said(&error))?;
-    for card in cards.flatten() {
+    card_in(Path::new(CARDS), mac)
+}
+
+/// The name of the card with the hardware address `mac` among those
+/// `cards` lists, a directory each with its `address` as sysfs has it.
+fn card_in(cards: &Path, mac: &str) -> Result<String, String> {
+    let listed = std::fs::read_dir(cards).map_err(|error| atomos_error::said(&error))?;
+    for card in listed.flatten() {
         let address = std::fs::read_to_string(card.path().join("address")).unwrap_or_default();
         if address.trim().eq_ignore_ascii_case(mac) {
             return Ok(card.file_name().to_string_lossy().into_owned());
@@ -704,12 +730,24 @@ impl Prober {
     /// as a hostile one there would from the first, for a lease of
     /// [`crate::dhcp::ASIDE_LEASE`] (finding acts-r5-1).
     fn serving(&mut self, service: Service, argv: &[&str]) -> Result<(), String> {
+        self.serving_by(service, argv, &start)
+    }
+
+    /// [`Self::serving`], the server started by `starter`.
+    fn serving_by(
+        &mut self,
+        service: Service,
+        argv: &[&str],
+        starter: dhcp::Starter<'_>,
+    ) -> Result<(), String> {
         let aside = argv
             .get(3)
             .filter(|_| service == Service::Dhcp)
             .and_then(|namespace| self.aside_in(namespace));
         let argv = crate::dhcp::started_aside(argv, aside);
-        let running = Some(start(&argv.iter().map(String::as_str).collect::<Vec<_>>())?);
+        let running = Some(starter(
+            &argv.iter().map(String::as_str).collect::<Vec<_>>(),
+        )?);
         self.served.push(Served {
             service,
             argv,
@@ -1155,7 +1193,7 @@ impl Prober {
                 on,
                 ports,
                 answered,
-            } => self.scanned((network, on), ports, *answered, afresh),
+            } => self.scanned((network, on), ports, (*answered, afresh), &output_within),
             Check::Encrypted {
                 network,
                 on,
@@ -1587,8 +1625,9 @@ fn answered_beside_each_other(
 ) -> Vec<Option<(Answer, Timed)>> {
     let planned = Lanes::of(claims);
     let mut answers: Vec<Option<(Answer, Timed)>> = vec![None; claims.len()];
-    asked_in_lanes(prober, claims, afresh, &planned.askers, &mut answers);
-    asked_in_lanes(prober, claims, afresh, &planned.names, &mut answers);
+    let ask = |index: usize| prober.answered_timed(claims[index], afresh);
+    asked_in_lanes(&ask, &planned.askers, &mut answers);
+    asked_in_lanes(&ask, &planned.names, &mut answers);
     for index in planned.rest {
         answers[index] = prober.answered_timed(claims[index], afresh);
     }
@@ -1626,14 +1665,12 @@ impl Lanes {
     }
 }
 
-/// The claims at `lanes`' indices asked, each lane's one after another and
-/// the lanes beside each other, and each answer put at its claim's index in
-/// `answers`. A lane that panicked is a panic of the round's, as it was when
-/// the round asked on one thread.
+/// The claims at `lanes`' indices asked by `ask`, each lane's one after
+/// another and the lanes beside each other, and each answer put at its
+/// claim's index in `answers`. A lane that panicked is a panic of the
+/// round's, as it was when the round asked on one thread.
 fn asked_in_lanes(
-    prober: &Prober,
-    claims: &[&Claim],
-    afresh: bool,
+    ask: &(impl Fn(usize) -> Option<(Answer, Timed)> + Sync),
     lanes: &[Vec<usize>],
     answers: &mut [Option<(Answer, Timed)>],
 ) {
@@ -1644,7 +1681,7 @@ fn asked_in_lanes(
                 scope.spawn(move || {
                     indices
                         .iter()
-                        .map(|&index| (index, prober.answered_timed(claims[index], afresh)))
+                        .map(|&index| (index, ask(index)))
                         .collect::<Vec<_>>()
                 })
             })
@@ -1789,36 +1826,25 @@ fn probed_lines(
     lines
 }
 
-/// What became of a disturbance's `gone` or `back`: the word and the
-/// service, and after a tab why nothing was done, said into `transcript`.
-fn said_served(
-    word: &str,
-    service: Service,
-    done: Result<usize, String>,
-    transcript: &crate::transcript::Transcript,
-) {
+/// What became of a disturbance's `gone` or `back`, as the prober says it:
+/// the word and the service, and after a tab why nothing was done.
+fn said_served(word: &str, service: Service, done: Result<usize, String>) -> String {
     let service = service.word();
     match done {
-        Ok(0) => transcript.say(&format!(
-            "TESTD probed {word} {service}\tthe prober serves none"
-        )),
-        Ok(_) => transcript.say(&format!("TESTD probed {word} {service}")),
-        Err(why) => transcript.say(&format!("TESTD probed {word} {service}\t{why}")),
+        Ok(0) => format!("TESTD probed {word} {service}\tthe prober serves none"),
+        Ok(_) => format!("TESTD probed {word} {service}"),
+        Err(why) => format!("TESTD probed {word} {service}\t{why}"),
     }
 }
 
-/// What became of what a line asked of the prober's leases, `asked`, said
-/// into `transcript`: a disturbance's `lease` ([`said_answering`]), or the
+/// What became of what a line asked of the prober's leases, `asked`, as
+/// the prober says it: a disturbance's `lease` ([`said_answering`]), or the
 /// wait for one lost (`lost`, [`said_lost`]).
-fn said_leased(
-    prober: &mut Prober,
-    asked: crate::asked::Leased,
-    transcript: &crate::transcript::Transcript,
-) {
-    transcript.say(&match asked {
+fn said_leased(prober: &mut Prober, asked: crate::asked::Leased) -> String {
+    match asked {
         crate::asked::Leased::Answering(leasing) => said_answering(prober, leasing),
         crate::asked::Leased::Lost(network) => said_lost(prober, &network),
-    });
+    }
 }
 
 /// What became of a disturbance's `lease`: the prober's leases from now
@@ -1851,6 +1877,71 @@ fn lost_said(network: &str, came: Result<(), String>) -> String {
     }
 }
 
+/// Where the prober is to stand, read from what it was `handed`: the sides
+/// its wires stand it on, the world beyond its ways out, and the devices it
+/// joins as -- or the first thing that could not be read, beginning with
+/// what the prober could not write as it read what it was handed
+/// ([`written_into`]).
+fn laid_out(handed: &Handed) -> Result<(Vec<Side>, world::Beyond, Vec<Device>), String> {
+    handed.written.clone()?;
+    let networks = networks(&handed.networks)?;
+    let wires = wires(&handed.wires)?;
+    let beyond = world(&handed.world)?;
+    let mut sides = plan(&networks, &wires, &provided(&handed.provided)?)?;
+    at_the_gateways(&mut sides, &beyond.gateways);
+    let devices = devices(&handed.devices, &networks, &beyond.tunnels)?;
+    Ok((sides, beyond, devices))
+}
+
+/// Does what a `command` heard on its line asks of the prober, and returns
+/// the line it says for it, where it says one: runs a round of its own of
+/// `claims` ([`asked_round`]) -- the machine after something was done to it,
+/// `rounds` counted, its lines said into `transcript` as they are answered,
+/// settled by `clock` -- moves the machine ([`Prober::moved`]), takes a
+/// disturbance's servers away or gives them back ([`Prober::served`]), aims
+/// its leases' routes or waits for a lease lost ([`said_leased`]), or
+/// asks one claim again ([`said_again`]): afresh, what the machine broke,
+/// asked while it is broken, and asked again once it is mended, or a
+/// certificate's horizon judged past its end (docs/boot/testd.md, "Asked on
+/// its line"). What is the daemon's own to do on its line, it leaves alone.
+fn done_on_its_line(
+    prober: &mut Prober,
+    (claims, rounds): (&[Claim], &mut usize),
+    command: crate::asked::Command,
+    (clock, transcript): (
+        &impl atomos_monotonic::Clock,
+        &crate::transcript::Transcript,
+    ),
+) -> Option<String> {
+    let (id, when) = match command {
+        crate::asked::Command::Round => {
+            *rounds += 1;
+            transcript.say(&format!("TESTD probed round {rounds}"));
+            asked_round(prober, claims, clock, true, transcript);
+            return None;
+        }
+        crate::asked::Command::At(network, address) => {
+            return Some(match prober.moved(&network, address) {
+                Ok(()) => format!("TESTD probed at {network} {address}"),
+                Err(why) => format!("TESTD probed at {network} {address}\t{why}"),
+            });
+        }
+        crate::asked::Command::Gone(service) => {
+            return Some(said_served("gone", service, prober.served(service, false)));
+        }
+        crate::asked::Command::Back(service) => {
+            return Some(said_served("back", service, prober.served(service, true)));
+        }
+        crate::asked::Command::Lease(asked) => {
+            return Some(said_leased(prober, asked));
+        }
+        crate::asked::Command::Ask(id) => (id, tls::When::Now),
+        crate::asked::Command::Beyond(id) => (id, tls::When::Beyond),
+        _ => return None,
+    };
+    Some(said_again(prober, claims, &id, when))
+}
+
 /// The claims handed, the claims file's `contents`: every one, which the
 /// prober stands ready for -- it listens on each port a route is let
 /// through on, and crosses a route narrowed to ports on one of them,
@@ -1868,36 +1959,19 @@ fn stood_for_and_asked(contents: &str, left_out: &str) -> (Vec<Claim>, Vec<Claim
 /// Stand on the wires and answer every claim that is asked from a network,
 /// printing each answer as the daemon prints its own, after `probed` -- and
 /// then stay there, the world the machine asks, until stopped: asked again on
-/// its line, where it has one. False where it could not stand on them. Each
-/// line said into `transcript`.
+/// its line, where it has one ([`done_on_its_line`]). False where it could not stand on
+/// them. Each line said into `transcript`.
 pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transcript) -> bool {
     let (every, claims) = stood_for_and_asked(&handed.claims, &handed.left_out);
-    let prober = handed
-        .written
-        .clone()
-        .and_then(|()| networks(&handed.networks))
-        .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
-        .and_then(|(networks, wires, beyond)| {
-            let mut sides = plan(&networks, &wires, &provided(&handed.provided)?)?;
-            at_the_gateways(&mut sides, &beyond.gateways);
-            Ok((networks, sides, beyond))
-        })
-        .and_then(|(networks, sides, beyond)| {
-            let devices = devices(&handed.devices, &networks, &beyond.tunnels)?;
-            Prober::up(
-                sides,
-                &every,
-                &beyond,
-                (
-                    &handed.clock,
-                    &handed.authority,
-                    &handed.provider,
-                    &handed.logins,
-                ),
-                devices,
-                transcript,
-            )
-        });
+    let secrets = (
+        handed.clock.as_str(),
+        handed.authority.as_str(),
+        handed.provider.as_str(),
+        handed.logins.as_str(),
+    );
+    let prober = laid_out(handed).and_then(|(sides, beyond, devices)| {
+        Prober::up(sides, &every, &beyond, secrets, devices, transcript)
+    });
     let mut prober = match prober {
         Ok(prober) => prober,
         Err(why) => {
@@ -1917,54 +1991,17 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
             transcript,
         );
     }
-    // Asked on its line, where it has one: a round of its own -- the machine
-    // after something was done to it -- and one claim at a time, once each
-    // and afresh: what the machine broke, asked while it is broken, and
-    // asked again once it is mended (docs/boot/testd.md, "Asked on its
-    // line").
     let mut rounds = 1;
     crate::asked::serve(None, |command| {
-        let (id, when) = match command {
-            crate::asked::Command::Round => {
-                rounds += 1;
-                transcript.say(&format!("TESTD probed round {rounds}"));
-                asked_round(
-                    &prober,
-                    &claims,
-                    &atomos_monotonic::Monotonic,
-                    true,
-                    transcript,
-                );
-                return;
-            }
-            crate::asked::Command::At(network, address) => {
-                match prober.moved(&network, address) {
-                    Ok(()) => {
-                        transcript.say(&format!("TESTD probed at {network} {address}"));
-                    }
-                    Err(why) => {
-                        transcript.say(&format!("TESTD probed at {network} {address}\t{why}"));
-                    }
-                }
-                return;
-            }
-            crate::asked::Command::Gone(service) => {
-                said_served("gone", service, prober.served(service, false), transcript);
-                return;
-            }
-            crate::asked::Command::Back(service) => {
-                said_served("back", service, prober.served(service, true), transcript);
-                return;
-            }
-            crate::asked::Command::Lease(carrier) => {
-                said_leased(&mut prober, carrier, transcript);
-                return;
-            }
-            crate::asked::Command::Ask(id) => (id, tls::When::Now),
-            crate::asked::Command::Beyond(id) => (id, tls::When::Beyond),
-            _ => return,
-        };
-        transcript.say(&said_again(&prober, &claims, &id, when));
+        let said = done_on_its_line(
+            &mut prober,
+            (&claims, &mut rounds),
+            command,
+            (&atomos_monotonic::Monotonic, transcript),
+        );
+        if let Some(said) = said {
+            transcript.say(&said);
+        }
     });
     // And then it stays the world, whatever it was handed: the machine on
     // the other end of its wires still asks it for names, an address and the

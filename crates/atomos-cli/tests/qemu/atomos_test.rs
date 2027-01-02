@@ -100,6 +100,32 @@ const BITTEN: &[&str] = &[
     "firewall:proven/private/tcp/22",
 ];
 
+/// The operator's own tests from outside, asked on the prober's line once
+/// the gateway had answered (Q-186) -- and the two of its journal, a line
+/// there and none of a severity, answered by its daemon.
+const OPERATORS: &[&str] = &[
+    "ssh-from-private",
+    "no-telnet-from-private",
+    "no-ssh-at-private-from-dmz",
+    "private-goes-out",
+    "private-reaches-dmz-on-https",
+    "dmz-stays-out-of-private",
+    "private-pings-out",
+    "voice-pings-nothing-out",
+    "the-world-is-found",
+    "a-shop-at-its-address",
+    "no-rebinding",
+    "the-time-is-told",
+    "the-dmz-is-not-told-the-time",
+    "private-clients-get-addresses",
+    "the-dmz-hands-out-none",
+    "the-internet-reaches-nothing",
+    "no-remote-desktop",
+    "ssh-holds-up",
+    "the-resolver-was-started",
+    "the-resolver-said-nothing-critical",
+];
+
 /// The gateway's clock served over NTS on each network it runs (R18-25 c),
 /// asked by the prober's own client: broken by the time service stopped and
 /// its status record taken away, which `atomos-time serve` answers with the
@@ -186,28 +212,8 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         "every claim was asked by one of the two:\n{said}"
     );
     names_held_across_the_reload(&said);
-    // And the operator's own tests from outside, asked on the prober's line
-    // once the gateway had answered (Q-186).
-    for test in [
-        "ssh-from-private",
-        "no-telnet-from-private",
-        "no-ssh-at-private-from-dmz",
-        "private-goes-out",
-        "private-reaches-dmz-on-https",
-        "dmz-stays-out-of-private",
-        "private-pings-out",
-        "voice-pings-nothing-out",
-        "the-world-is-found",
-        "a-shop-at-its-address",
-        "no-rebinding",
-        "the-time-is-told",
-        "the-dmz-is-not-told-the-time",
-        "private-clients-get-addresses",
-        "the-dmz-hands-out-none",
-        "the-internet-reaches-nothing",
-        "no-remote-desktop",
-        "ssh-holds-up",
-    ] {
+    // And the operator's own tests from outside ([`OPERATORS`]).
+    for test in OPERATORS {
         assert!(
             said.contains(&format!("\u{2713} tests:{test} [")),
             "tests:{test} did not hold:\n{said}"

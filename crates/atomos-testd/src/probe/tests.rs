@@ -5,6 +5,7 @@
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
+use std::path::{Path, PathBuf};
 
 use atomos_monotonic::{Moved, Now as _};
 use atomos_test_world::claim::{Body, Claim, media_type};
@@ -297,7 +298,7 @@ fn a_page_is_asked_by_curl_and_by_atomos_s_client_from_the_claim_s_network() {
     };
     let (alike, commands) = asked(page);
     assert!(matches!(alike, Answer::Ok(_)), "{alike:?}");
-    let program = super::itself().expect("this program");
+    let program = super::itself().expect("this program").display().to_string();
     assert_eq!(commands.len(), 2);
     assert_eq!(
         commands[0][..5],
@@ -1421,8 +1422,14 @@ fn a_lease_disturbance_is_said_by_its_word_and_why_nothing_was_done() {
 
     let mut prober = standing_nowhere();
     let (transcript, said) = crate::transcript::Transcript::kept();
-    super::said_leased(&mut prober, Leased::Answering(Leasing::Site), &transcript);
-    super::said_leased(&mut prober, Leased::Lost("public".to_owned()), &transcript);
+    transcript.say(&super::said_leased(
+        &mut prober,
+        Leased::Answering(Leasing::Site),
+    ));
+    transcript.say(&super::said_leased(
+        &mut prober,
+        Leased::Lost("public".to_owned()),
+    ));
     assert_eq!(
         said(),
         "TESTD probed lease site\tthe prober serves no DHCP\n\
@@ -1524,4 +1531,634 @@ fn a_claim_the_prober_asks_is_asked_on_the_network_its_first_field_names() {
             "{kind}"
         );
     }
+}
+
+/// The machine's address on `lab`, where [`beside_on_lab`] stands.
+pub(super) const ON_LAB: Ipv4Addr = Ipv4Addr::new(10, 9, 0, 20);
+
+/// A prober beside the machine on `lab`, a network of fixed addresses,
+/// that knows the machine's address there and has started nothing: what
+/// it is asked there passes the approach and asks nothing of a wire
+/// until it runs a program.
+pub(super) fn beside_on_lab() -> Prober {
+    let mut prober = standing_nowhere();
+    prober.sides.push(side(
+        "lab",
+        super::Stand::Beside {
+            own: Ipv4Addr::new(10, 9, 0, 99),
+        },
+        super::Address::Static {
+            address: ON_LAB,
+            prefix: 24,
+        },
+        Internet::None,
+    ));
+    prober.targets.insert("lab".to_owned(), ON_LAB);
+    prober
+}
+
+/// Technique: partition. Oracle: specification.
+///
+/// A request's content travels in the claims in base64, as `atomos test` fills it in from
+/// the file the test names; content that is no base64 cannot be sent.
+///
+/// The cases: the invalid class, a `PUT` whose content is no base64.
+///
+/// Decided by: the claim is not asked, and says why, before any wire is looked for.
+#[test]
+fn a_page_whose_content_is_no_base64_is_not_asked() {
+    let fields = [
+        "lan",
+        "lan",
+        "http://x/readings/today.txt",
+        "201",
+        "10",
+        "PUT",
+        "text/plain; charset=utf-8",
+        "a.txt",
+        "*",
+    ];
+    assert_eq!(
+        standing_nowhere().answered(&claimed("tests:a-reading-is-put", "http", &fields), false),
+        Some(Answer::Unasked(
+            "not asked: the request's content is no base64".to_owned()
+        ))
+    );
+}
+
+/// Technique: partition. Oracle: specification.
+///
+/// Q-230, `beyond <id>` asks a certificate's horizon one second past it (docs/boot/testd.md,
+/// "Asked on its line"): only a `tls` claim that is to hold has a horizon to be asked
+/// beyond.
+///
+/// The cases: a `tls-not` claim with a horizon, a claim of another kind.
+///
+/// Decided by: the claim is not asked beyond, and says why.
+#[test]
+fn only_a_certificate_that_is_to_hold_is_asked_beyond_its_horizon() {
+    let prober = standing_nowhere();
+    for claim in [
+        claimed(
+            "tests:not-a-day",
+            "tls-not",
+            &["lan", "lan", "x.example.org", "443", "86400"],
+        ),
+        claimed(
+            "system:hostname/live",
+            "file-contains",
+            &["/etc/hostname", "gw"],
+        ),
+    ] {
+        assert_eq!(
+            prober.asked_beyond(&claim),
+            Answer::Unasked("not asked: no horizon of a certificate to ask beyond".to_owned()),
+            "{}",
+            claim.id
+        );
+    }
+}
+
+/// Technique: partition. Oracle: specification.
+///
+/// The prober runs itself again in a namespace (Q-144), and a refusal says what was refused
+/// (§6).
+///
+/// The cases: the kernel's answer, one whose bytes are no UTF-8, and its refusal.
+///
+/// Decided by: the path as the kernel gives it, byte for byte; the refusal after what was
+/// asked.
+#[test]
+fn this_daemon_is_found_where_the_kernel_says_it_is_or_why_not_is_said() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    assert_eq!(
+        super::this_program(Ok(PathBuf::from("/usr/lib/atomos/atomos-testd"))),
+        Ok(PathBuf::from("/usr/lib/atomos/atomos-testd"))
+    );
+    let unworded = std::ffi::OsStr::from_bytes(b"/usr/lib/atomos-\xff/atomos-testd");
+    assert_eq!(
+        super::this_program(Ok(PathBuf::from(unworded)))
+            .expect("found")
+            .as_os_str()
+            .as_bytes(),
+        b"/usr/lib/atomos-\xff/atomos-testd"
+    );
+    assert_eq!(
+        super::this_program(Err(std::io::Error::from(std::io::ErrorKind::NotFound))),
+        Err("where this daemon is: entity not found".to_owned())
+    );
+}
+
+/// Technique: fault-injection. Oracle: specification.
+///
+/// A prober that cannot stand on its wires says so and is no pass: `run_handed` is false,
+/// which the daemon's exit says, and it stands on no wire.
+///
+/// The cases: a prober handed networks and wires whose DHCP client's scripts could not be
+/// written, a file where their directory is to be.
+///
+/// Decided by: the path, and the system's own refusal of the same call, said whole.
+#[test]
+fn a_prober_that_cannot_stand_on_its_wires_is_false() {
+    let scratch = tempfile::tempdir().expect("a directory of the test's own");
+    let in_the_way = scratch.path().join("run");
+    std::fs::write(&in_the_way, "").expect("a file where the scripts' directory is to be");
+    let refused = std::fs::create_dir_all(&in_the_way).expect_err("a file in the way");
+    let mut unwritten = handed(ROUTER, "private\t52:54:00:00:00:01\tuntagged\n", "");
+    unwritten.written = super::written_into(&in_the_way, None);
+    assert_eq!(
+        unwritten.written,
+        Err(format!(
+            "{}: {}",
+            in_the_way.display(),
+            atomos_error::said(&refused)
+        ))
+    );
+    assert!(!super::run_handed(
+        &unwritten,
+        &crate::transcript::Transcript::default()
+    ));
+}
+
+/// Technique: partition. Oracle: specification.
+///
+/// A program is given its path exactly, or not at all: a byte that is no UTF-8 is never
+/// replaced, which would name another program.
+///
+/// The cases: a path whose bytes are UTF-8, and one whose bytes are not.
+///
+/// Decided by: the same bytes as text, or a refusal that names the path.
+#[test]
+fn a_path_is_an_argument_byte_for_byte_or_is_refused() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    assert_eq!(
+        super::as_argument(Path::new("/usr/lib/atomos/atomos-testd")),
+        Ok("/usr/lib/atomos/atomos-testd".to_owned())
+    );
+    let unworded = Path::new(std::ffi::OsStr::from_bytes(
+        b"/usr/lib/atomos-\xff/atomos-testd",
+    ));
+    assert_eq!(
+        super::as_argument(unworded),
+        Err(format!(
+            "{}: the path is not UTF-8, so no command can be given it",
+            unworded.display()
+        ))
+    );
+}
+
+/// Technique: partition. Oracle: specification.
+///
+/// The prober stands on the card its wire names by its hardware address
+/// (docs/boot/testd.md, the wires).
+///
+/// The cases: the card there in another case, a card with no address, no such card, no
+/// listing.
+///
+/// Decided by: sysfs's layout, a directory a card with its `address` file.
+#[test]
+fn a_card_is_named_by_its_hardware_address_in_either_case() {
+    let cards = tempfile::tempdir().expect("a directory of the test's own");
+    let card = |name: &str, address: Option<&str>| {
+        std::fs::create_dir_all(cards.path().join(name)).expect("a card");
+        if let Some(address) = address {
+            std::fs::write(cards.path().join(name).join("address"), address).expect("its address");
+        }
+    };
+    card("lo", Some("00:00:00:00:00:00\n"));
+    card("enp0s4", Some("52:54:00:aa:00:01\n"));
+    card("bonding_masters", None);
+    assert_eq!(
+        super::card_in(cards.path(), "52:54:00:AA:00:01"),
+        Ok("enp0s4".to_owned())
+    );
+    assert_eq!(
+        super::card_in(cards.path(), "52:54:00:aa:00:02"),
+        Err("no card has the hardware address 52:54:00:aa:00:02".to_owned())
+    );
+    let why =
+        super::card_in(&cards.path().join("absent"), "52:54:00:aa:00:01").expect_err("no listing");
+    assert!(why.ends_with("(os error 2)"), "{why}");
+}
+
+/// The prober's side on `name`, on no card, in a namespace of its own
+/// named for it: how it stands there, how the machine is addressed and
+/// what the internet is to the network -- the one side the tests build,
+/// a card, a VLAN or another namespace put on it where a test needs one.
+pub(super) fn side(
+    name: &str,
+    stand: super::Stand,
+    address: super::Address,
+    internet: Internet,
+) -> super::Side {
+    super::Side {
+        network: super::Network {
+            name: name.to_owned(),
+            provider: false,
+            address,
+            vlan: None,
+            internet,
+            range: None,
+            subnet: None,
+        },
+        wire: None,
+        namespace: format!("ns-{name}"),
+        stand,
+        named: None,
+        another: None,
+    }
+}
+
+/// Technique: decision-table. Oracle: specification.
+///
+/// A network the prober does not stand on is asked nothing (docs/planning/the-prober.md).
+///
+/// The cases: the stand and the machine's address.
+///
+/// Decided by: a static address is known before anything runs, and its network routed; one
+/// not stood on and one handed out by another are neither.
+#[test]
+fn a_side_not_stood_on_has_no_target_and_no_network_to_route() {
+    let fixed = super::Address::Static {
+        address: Ipv4Addr::new(10, 20, 0, 5),
+        prefix: 16,
+    };
+    let not = side(
+        "lab",
+        super::Stand::Not("no wire is on it"),
+        fixed,
+        Internet::None,
+    );
+    assert_eq!((not.target(), not.subnet()), (None, None));
+    let client = side("lab", super::Stand::Client, fixed, Internet::None);
+    assert_eq!(
+        (client.target(), client.subnet()),
+        (
+            Some(Ipv4Addr::new(10, 20, 0, 5)),
+            Some("10.20.0.0/16".to_owned())
+        )
+    );
+    let leased = side(
+        "lab",
+        super::Stand::Client,
+        super::Address::Dhcp,
+        Internet::None,
+    );
+    assert_eq!((leased.target(), leased.subnet()), (None, None));
+}
+
+/// Technique: specification-based. Oracle: specification.
+///
+/// A claim asked from a network the prober cannot stand on answers why (§6).
+///
+/// The cases: the side not stood on.
+///
+/// Decided by: the network's name and the reason the plan gave.
+#[test]
+fn a_network_not_stood_on_says_why_before_anything_is_asked_there() {
+    let mut prober = standing(vec![side(
+        "lab",
+        super::Stand::Not("its card is tagged and no VLAN is named"),
+        super::Address::Dhcp,
+        Internet::None,
+    )]);
+    prober
+        .targets
+        .insert("lab".to_owned(), Ipv4Addr::new(10, 9, 0, 20));
+    assert_eq!(
+        prober.approach("lab", "lab").map(|(_, at)| at),
+        Err("lab: its card is tagged and no VLAN is named".to_owned())
+    );
+}
+
+/// Technique: decision-table. Oracle: specification.
+///
+/// A provider's next address moves the machine where the world asks it, and the provider's
+/// record and the devices' tunnels only where the internet reaches in (Q-135, Q-159).
+///
+/// The cases: inward or exposed; a provider kept or none; a device joined.
+///
+/// Decided by: what each moved holds after.
+#[test]
+fn a_session_dialled_again_on_an_inward_network_moves_only_the_machine() {
+    let beyond = super::Stand::Beyond {
+        own: Ipv4Addr::new(203, 0, 113, 254),
+        target: Ipv4Addr::new(203, 0, 113, 2),
+    };
+    let next = Ipv4Addr::new(203, 0, 113, 3);
+    let mut inward = standing(vec![side(
+        "isp",
+        beyond,
+        super::Address::Pppoe,
+        Internet::Outbound,
+    )]);
+    let kept = std::path::PathBuf::from("/nonexistent");
+    inward.provided = Ok((kept.clone(), Ipv4Addr::new(203, 0, 113, 2)));
+    assert_eq!(inward.moved("isp", next), Ok(()));
+    assert_eq!(inward.sides[0].target(), Some(next));
+    assert_eq!(
+        inward.provided,
+        Ok((kept, Ipv4Addr::new(203, 0, 113, 2))),
+        "the record is not the inward network's"
+    );
+    // Exposed, with no provider kept: nothing to hold to it.
+    let mut exposed = standing(vec![side(
+        "isp",
+        beyond,
+        super::Address::Pppoe,
+        Internet::Exposed,
+    )]);
+    assert_eq!(exposed.moved("isp", next), Ok(()));
+    assert_eq!(exposed.provided, Err("none".to_owned()));
+    // And with no device joined as, for want of its file: no tunnel
+    // to tell.
+    let mut alone = standing(vec![side(
+        "isp",
+        beyond,
+        super::Address::Pppoe,
+        Internet::Exposed,
+    )]);
+    alone.joined = Err("no device handed".to_owned());
+    assert_eq!(alone.moved("isp", next), Ok(()));
+    assert_eq!(alone.targets.get("isp"), Some(&next));
+    // A device joined from the internet sends to the new address: its
+    // endpoint moves, and its tunnel is told -- here in a namespace
+    // that is not there, which says so.
+    exposed.joined = Ok(vec![super::Joined {
+        namespace: "atomos-no-such-device".to_owned(),
+        interface: "wg0".to_owned(),
+        endpoint: "203.0.113.3:51820".to_owned(),
+        device: super::Device {
+            network: "isp".to_owned(),
+            name: "laptop".to_owned(),
+            own: Ipv4Addr::new(10, 99, 0, 2),
+            target: Ipv4Addr::new(10, 99, 0, 1),
+            private: "cHJpdmF0ZSBoYWxm".to_owned(),
+            server: "c2VydmVyIGhhbGY=".to_owned(),
+            port: 51820,
+            allowed: vec!["10.99.0.0/24".to_owned()],
+        },
+    }]);
+    let further = Ipv4Addr::new(203, 0, 113, 4);
+    let why = exposed.moved("isp", further).expect_err("no namespace");
+    assert!(why.starts_with("ip "), "{why}");
+    assert!(
+        matches!(&exposed.joined, Ok(joined) if joined[0].endpoint == "203.0.113.4:51820"),
+        "{:?}",
+        exposed.joined
+    );
+}
+
+/// Technique: fault-injection. Oracle: specification.
+///
+/// A lane that panicked is a panic of the round's, as when the round asked on one thread.
+///
+/// The cases: one lane of two panics.
+///
+/// Decided by: the panic comes back with its payload; lanes that end put each answer at its
+/// claim's index.
+#[test]
+fn a_lane_that_panics_is_a_panic_of_the_round_with_what_it_said() {
+    let asked = |index: usize| {
+        Some((
+            Answer::Failed(format!("asked {index}")),
+            crate::taken::Timed::default(),
+        ))
+    };
+    let mut answers = vec![None, None, None];
+    super::asked_in_lanes(&asked, &[vec![2, 0], vec![1]], &mut answers);
+    assert_eq!(answers, [0, 1, 2].map(asked));
+    let panicked = std::panic::catch_unwind(|| {
+        let mut answers = vec![None, None];
+        super::asked_in_lanes(
+            &|index| {
+                assert!(index == 0, "the lane of claim {index} broke");
+                None
+            },
+            &[vec![0], vec![1]],
+            &mut answers,
+        );
+    })
+    .expect_err("the round panics");
+    assert_eq!(
+        panicked.downcast_ref::<String>().map(String::as_str),
+        Some("the lane of claim 1 broke")
+    );
+}
+
+/// Technique: partition. Oracle: specification.
+///
+/// What a disturbance did is said on the line (docs/boot/testd.md, "Asked on its line").
+///
+/// The cases: none served, some, a refusal.
+///
+/// Decided by: the document's words.
+#[test]
+fn a_disturbance_s_servers_are_said_gone_or_back_or_why_not() {
+    use crate::asked::Service;
+    assert_eq!(
+        super::said_served("gone", Service::Dhcp, Ok(0)),
+        "TESTD probed gone dhcp\tthe prober serves none"
+    );
+    assert_eq!(
+        super::said_served("back", Service::Dns, Ok(2)),
+        "TESTD probed back dns"
+    );
+    assert_eq!(
+        super::said_served("back", Service::Dhcp, Err("refused".to_owned())),
+        "TESTD probed back dhcp\trefused"
+    );
+}
+
+/// What a prober is handed with `networks`, `wires` and `world` and
+/// nothing else -- no claims and no secrets -- all of it written.
+fn handed(networks: &str, wires: &str, world: &str) -> super::Handed {
+    super::Handed {
+        claims: String::new(),
+        networks: networks.to_owned(),
+        world: world.to_owned(),
+        wires: wires.to_owned(),
+        clock: String::new(),
+        authority: String::new(),
+        devices: String::new(),
+        provider: String::new(),
+        logins: String::new(),
+        left_out: String::new(),
+        provided: String::new(),
+        unasked: false,
+        written: Ok(()),
+    }
+}
+
+/// Technique: partition. Oracle: relation.
+///
+/// A prober that cannot stand on its wires says why and asks nothing (docs/boot/testd.md).
+///
+/// The cases: each part of what was handed unread in turn, and all of it read.
+///
+/// Decided by: the plan of the networks' own reader.
+#[test]
+fn what_was_handed_lays_out_the_sides_or_says_the_first_thing_unread() {
+    let wire = "private\t52:54:00:00:00:01\tuntagged\n";
+    let (sides, beyond, devices) =
+        super::laid_out(&handed(ROUTER, wire, "clock\t10.0.0.123\n")).expect("laid out");
+    assert_eq!(
+        sides,
+        plan(
+            &networks(ROUTER).expect("read"),
+            &[Wire {
+                network: "private".to_owned(),
+                mac: "52:54:00:00:00:01".to_owned(),
+                tagged: false,
+            }],
+            &[]
+        )
+        .expect("planned")
+    );
+    assert_eq!(beyond.clocks, ["10.0.0.123"]);
+    assert_eq!(devices, Vec::new(), "no device handed");
+    let mut unwritten = handed(ROUTER, wire, "");
+    unwritten.written = Err("the scripts were not written".to_owned());
+    assert_eq!(
+        super::laid_out(&unwritten).map(drop),
+        Err("the scripts were not written".to_owned())
+    );
+    for (networks, wires, world, why) in [
+        (
+            "uplink\tconsumer\n",
+            wire,
+            "",
+            "networks, line 1: 2 field(s), and a network is ten".to_owned(),
+        ),
+        (
+            ROUTER,
+            "private\t52:54:00:00:00:01\n",
+            "",
+            "wires, line 1: 2 field(s), and a wire is a network, a hardware address and \
+                 whether it is tagged"
+                .to_owned(),
+        ),
+        (
+            ROUTER,
+            wire,
+            "time\t10.0.0.1\n",
+            format!(
+                "world, line 1: \"time\" is no kind of line -- a line is {}, and its fields",
+                atomos_test_world::Kind::listed()
+            ),
+        ),
+    ] {
+        assert_eq!(
+            super::laid_out(&handed(networks, wires, world)).map(drop),
+            Err(why),
+            "{networks:?} {wires:?} {world:?}"
+        );
+    }
+}
+
+/// Technique: partition. Oracle: specification.
+///
+/// The prober asked on its line asks a round, moves the machine, takes a disturbance's
+/// servers away and back, and asks one claim again, afresh or beyond its certificate's
+/// horizon, each said on the line (docs/boot/testd.md, "Asked on its line").
+///
+/// The cases: one command of each kind, a claim that is not the prober's, and one that is
+/// the daemon's own.
+///
+/// Decided by: the document's words, and the line format of docs/boot/testd.md, read back
+/// with how long asking took left out.
+#[test]
+fn what_the_prober_hears_on_its_line_is_done_and_said_as_the_document_has_it() {
+    use crate::asked::{Command, Service};
+
+    let mut prober = standing_nowhere();
+    // Declared where the operator's tests are, as the build writes its
+    // origin.
+    let claims = [Claim {
+        origin: "tests.tls:9".to_owned(),
+        ..claimed(
+            "tests:a-day",
+            "tls",
+            &["lan", "lan", "x.example.org", "443", "86400"],
+        )
+    }];
+    let clock = Moved::new();
+    let transcript = crate::transcript::Transcript::default();
+    let mut rounds = 1;
+    let mut heard = |command| {
+        super::done_on_its_line(
+            &mut prober,
+            (&claims, &mut rounds),
+            command,
+            (&clock, &transcript),
+        )
+    };
+    assert_eq!(heard(Command::Round), None);
+    assert_eq!(
+        heard(Command::At("isp".to_owned(), Ipv4Addr::new(203, 0, 113, 3))),
+        Some("TESTD probed at isp 203.0.113.3\tthe prober stands on no network isp".to_owned())
+    );
+    assert_eq!(
+        heard(Command::Gone(Service::Dns)),
+        Some("TESTD probed gone dns\tthe prober serves none".to_owned())
+    );
+    assert_eq!(
+        heard(Command::Back(Service::Dhcp)),
+        Some("TESTD probed back dhcp\tthe prober serves none".to_owned())
+    );
+    let untimed = |said: Option<String>| {
+        let mut answer = atomos_test_answer::Answer::read(&said.expect("said")).expect("an answer");
+        answer.took = None;
+        answer.at = None;
+        answer.written()
+    };
+    for asked in [
+        Command::Ask("tests:a-day".to_owned()),
+        Command::Beyond("tests:a-day".to_owned()),
+    ] {
+        assert_eq!(
+            untimed(heard(asked)),
+            "TESTD probed failed tests:a-day [tests.tls:9]\tnot asked: no wire is on lan\t\
+             kind=tls\tasked=lan\\tlan\\tx.example.org\\t443\\t86400"
+        );
+    }
+    assert_eq!(
+        untimed(heard(Command::Ask("system:hostname".to_owned()))),
+        "TESTD probed failed system:hostname [-]\tnot asked: no claim of the prober's"
+    );
+    assert_eq!(heard(Command::Full), None);
+    assert_eq!(rounds, 2, "the round was counted");
+}
+
+/// Technique: state-transition. Oracle: specification.
+///
+/// A session dialled again is said on the line at its new address (docs/boot/testd.md).
+///
+/// The cases: a provider's network the prober stands beyond.
+///
+/// Decided by: the document's words.
+#[test]
+fn a_moved_machine_is_said_at_its_new_address_on_the_line() {
+    let beyond = super::Stand::Beyond {
+        own: Ipv4Addr::new(203, 0, 113, 254),
+        target: Ipv4Addr::new(203, 0, 113, 2),
+    };
+    let mut prober = standing(vec![side(
+        "isp",
+        beyond,
+        super::Address::Pppoe,
+        Internet::None,
+    )]);
+    let mut rounds = 1;
+    assert_eq!(
+        super::done_on_its_line(
+            &mut prober,
+            (&[], &mut rounds),
+            crate::asked::Command::At("isp".to_owned(), Ipv4Addr::new(203, 0, 113, 3)),
+            (&Moved::new(), &crate::transcript::Transcript::default()),
+        ),
+        Some("TESTD probed at isp 203.0.113.3".to_owned())
+    );
 }

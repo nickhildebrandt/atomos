@@ -263,6 +263,26 @@ impl Ran {
     pub(crate) fn complained(&self) -> &str {
         self.said.get(self.printed.len()..).unwrap_or_default()
     }
+
+    /// A command's end as a test stands it in: whether it `worked`, what it
+    /// `printed`, and what it `complained` of after -- read whole.
+    #[cfg(test)]
+    pub(crate) fn stood_in(worked: bool, printed: &str, complained: &str) -> Self {
+        Self {
+            worked,
+            status: if worked {
+                "exit status: 0"
+            } else {
+                "exit status: 1"
+            }
+            .to_owned(),
+            code: Some(i32::from(!worked)),
+            printed: printed.to_owned(),
+            bytes: printed.as_bytes().to_vec(),
+            said: format!("{printed}{complained}"),
+            whole: true,
+        }
+    }
 }
 
 /// Why a program a claim asks said nothing to judge it by: it could not be

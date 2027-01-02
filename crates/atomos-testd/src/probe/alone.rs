@@ -40,7 +40,7 @@ use atomos_syscall::net::{self, AddressFamily, SocketAddrLink, SocketAddress, So
 use super::handed_until;
 use super::hardware::Card;
 use super::starvation::{SharedRunner, packet_socket};
-use super::{Prober, Stand, announcing, itself};
+use super::{Prober, Stand, announcing, as_argument, itself};
 use crate::answer::Answer;
 use crate::ingress::frames::{answered, discovery, request, tagged};
 
@@ -408,7 +408,7 @@ impl Prober {
             vlan,
             identifier,
             address,
-            itself()?,
+            as_argument(&itself()?)?,
         ))
     }
 }

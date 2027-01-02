@@ -25,7 +25,7 @@ use atomos_testd::segment;
 
 use super::dhcp::Runner;
 use super::forged::sent_once;
-use super::{Joined, Prober, itself};
+use super::{Joined, Prober, as_argument, itself};
 use crate::answer::{Answer, value};
 
 /// How what is sent in a sender's name is paced, and when its honest
@@ -450,7 +450,7 @@ impl Prober {
         let (Some((public, _)), Ok(machine), Ok(program)) = (
             self.way_out(),
             joined.endpoint.parse::<SocketAddrV4>(),
-            itself(),
+            itself().and_then(|path| as_argument(&path)),
         ) else {
             return unasked(format!(
                 "the device at udp/{number} joins from the internet at {}, which the prober \

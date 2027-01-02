@@ -563,4 +563,73 @@ mod tests {
             Some(Ipv4Addr::new(10, 0, 0, 2))
         );
     }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The wires file says per wire whether the network is carried tagged or untagged
+    /// (docs/boot/testd.md).
+    ///
+    /// The cases: the two words.
+    ///
+    /// Decided by: `untagged` reads as a wire not tagged.
+    #[test]
+    fn an_untagged_wire_is_read_as_not_tagged() {
+        assert_eq!(
+            wires("lan\t52:54:00:aa:00:02\tuntagged\n").expect("read"),
+            [Wire {
+                network: "lan".to_owned(),
+                mac: "52:54:00:aa:00:02".to_owned(),
+                tagged: false
+            }]
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The prober stands at a way out's router only where the machine is on it at a fixed
+    /// address and its router is known (Q-275).
+    ///
+    /// The cases: a way out the machine joins by DHCP and one at a fixed address whose router
+    /// nobody named.
+    ///
+    /// Decided by: each keeps the stand `plan` gave it.
+    #[test]
+    fn a_way_out_without_a_known_router_keeps_its_stand() {
+        let networks = networks(
+            "uplink\tconsumer\tdhcp\t-\texposed\t-\t-\t-\t-\t-\n\
+             wan\tconsumer\t198.51.100.20/24\t-\texposed\t-\t-\t-\t-\t-\n",
+        )
+        .expect("read");
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let planned = plan(&networks, &[wire("uplink"), wire("wan")], &[]).expect("planned");
+        let mut sides = planned.clone();
+        super::at_the_gateways(
+            &mut sides,
+            &[("uplink".to_owned(), Ipv4Addr::new(198, 18, 0, 254))],
+        );
+        assert_eq!(sides, planned);
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// On a network the machine runs it has an address of its own (the networks' format); one
+    /// said to be run by DHCP is none the prober can stand on.
+    ///
+    /// The cases: the one combination the format does not make.
+    ///
+    /// Decided by: the prober does not stand there, and says why.
+    #[test]
+    fn a_network_the_machine_runs_by_dhcp_is_not_stood_on() {
+        let mut run_by_dhcp = networks(ROUTER).expect("read")[1].clone();
+        assert!(run_by_dhcp.provider);
+        run_by_dhcp.address = Address::Dhcp;
+        assert_eq!(
+            super::stand(&run_by_dhcp, 1),
+            Stand::Not("a network the machine runs has an address of its own")
+        );
+    }
 }
