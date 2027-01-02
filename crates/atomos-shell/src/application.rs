@@ -15,14 +15,18 @@
 //! the window tests on the harness's headless display -- a component
 //! still builds its window, and its state is fed by the test.
 
+use std::cell::Cell;
 use std::ops::ControlFlow;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use adw::prelude::*;
 use atomos_arguments::Invocation;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::translation;
+use atomos_desktop_kit::worker;
 use atomos_journal::message::shell::SHELL_COMPOSITOR_CONNECTION_LOST;
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -42,7 +46,7 @@ use crate::panel::Panel;
 use crate::providers;
 use crate::quick_settings;
 use crate::role::Role;
-use crate::state::{Installed, State};
+use crate::state::{Found, Installed, State};
 use crate::switcher::Switcher;
 use crate::wall_clock::{self, WallClock};
 
@@ -238,27 +242,19 @@ pub fn start(
         }
         Role::Overview => {
             let overview = Overview::new(application, &state);
-            // The apps are read after the first frame (R12.4) -- which
-            // nobody sees, held ready (`Overview::hold_ready`), and which the
-            // compositor asks for only once the session's first picture is
-            // revealed: the frame after the read, answered while it is
-            // hidden, draws the dock's apps unseen --, and again whenever
-            // one is installed or removed.
-            glib::idle_add_local_once(glib::clone!(
-                #[weak]
-                state,
-                move || read_apps(&state)
-            ));
+            let reads = Reads::default();
+            // The apps are read again whenever one is installed or
+            // removed, off the main thread as the first time.
             gio::AppInfoMonitor::get().connect_changed(glib::clone!(
                 #[weak]
                 state,
-                move |_| read_apps(&state)
+                #[strong]
+                reads,
+                move |_| read_apps_aside(&state, &reads, || {})
             ));
             listen_to_launchers(&state);
             reach_providers(&state, Role::Overview, installed);
-            // Drawn whole now, unseen, and held ready for the first press
-            // of Super (`Overview::hold_ready`).
-            overview.hold_ready();
+            hold_ready_awaiting_apps(&overview, &state, &reads);
         }
         Role::Switcher => {
             let switcher = Switcher::new(application, &state);
@@ -416,7 +412,81 @@ pub fn calendar_of(clock: &WallClock, settings: Option<&gio::Settings>) -> Calen
     calendar
 }
 
-/// The apps installed, read into `state`.
+/// The overview's window held ready ([`Overview::hold_ready`]) at once, as
+/// the component starts, its dock saying it awaits the apps installed
+/// ([`Overview::await_apps`]), and the apps read off the main thread, in
+/// once they are read ([`Overview::apps_in`]): its first picture, which
+/// nobody sees and which the compositor counts it held ready by, is then
+/// one a press can take -- a press on the dash meanwhile is kept and goes
+/// to the app under it once they are in (the coordinator, 2027-01-02
+/// 16:09, form (a'): after a restart of the component the compositor asks
+/// for its first frame at once, and a first frame drawn with an empty dock
+/// let a click on it right after Super reach none; a window held back
+/// until the apps were in let the opening await its picture, which lost
+/// the press).
+pub fn hold_ready_awaiting_apps(overview: &Overview, state: &State, reads: &Reads) {
+    overview.await_apps();
+    overview.hold_ready();
+    read_apps_aside(
+        state,
+        reads,
+        glib::clone!(
+            #[weak]
+            overview,
+            move || overview.apps_in()
+        ),
+    );
+}
+
+/// The reads of the apps installed begun, counted: a read's apps are taken
+/// only where no later read began meanwhile, so that an older list never
+/// replaces a newer one.
+#[derive(Debug, Clone, Default)]
+pub struct Reads(Rc<Cell<u64>>);
+
+/// Reads the apps installed into `state` off the main thread, on a worker
+/// (R12.4; R12.5: what it finds reaches the main thread as data,
+/// [`Found`]), and calls `then` once they are in -- or once the read ended
+/// without them: its panic, said to the journal by the kit's worker,
+/// leaves the apps as they were; `state` gone, nothing is called.
+pub fn read_apps_aside(state: &State, reads: &Reads, then: impl Fn() + 'static) {
+    let number = reads.0.get() + 1;
+    reads.0.set(number);
+    let latest = reads.clone();
+    let read = worker::run_for(
+        state,
+        Arc::new(AtomicBool::new(false)),
+        |_: &worker::Sender<()>| found_apps(),
+        |_: &State, ()| {},
+    );
+    glib::spawn_future_local(async move {
+        let Some((state, found)) = read.await else {
+            return;
+        };
+        // A panic of the read, said to the journal by the worker, leaves
+        // the apps as they were; where a later read began, its apps are
+        // taken as it ends.
+        if let Ok(found) = found
+            && latest.0.get() == number
+        {
+            state.set_apps(found.into_iter().map(Installed::from).collect());
+        }
+        then();
+    });
+}
+
+/// The apps installed, as a worker finds them: each shown entry that is
+/// D-Bus activatable ([`Found::of`]).
+fn found_apps() -> Vec<Found> {
+    gio::AppInfo::all()
+        .iter()
+        .filter(|info| info.should_show())
+        .filter_map(Found::of)
+        .collect()
+}
+
+/// The apps installed, read into `state` on the main thread, at once: the
+/// window tests' (the components read them off it, [`read_apps_aside`]).
 pub fn read_apps(state: &State) {
     let installed: Vec<Installed> = gio::AppInfo::all()
         .iter()
