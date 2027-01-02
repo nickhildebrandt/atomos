@@ -305,7 +305,15 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 >   anchor (`SitesAnchor`, `atomos-sites-anchor`), which reads and counts
 >   the member's NV counter before etcd starts and reaches no network
 >   ([decision 0081](0081-the-site-switch-by-majority.md) as amended
->   2026-12-31). The steerer starts on the
+>   2026-12-31); and, amended 2026-12-31 (roadmap M22.16, the block
+>   greeter2), the login daemon (`PersonsRecords`), which seals and opens
+>   each person's record under the TPM's dictionary-attack protection
+>   ([decision 0316](0316-a-person-s-credentials.md) point 4), on the
+>   owner's decision that a person's data opens by her sign-in under the
+>   chip (D-20261230-0009-2). This entry is dated: it ends when
+>   02-tpmpersonwraps moves the persons' records behind the one service
+>   that speaks to the TPM (D-20261229-2358-15), which takes the device out
+>   of the login daemon's unit. The steerer starts on the
 >   synchronising process's first request, after `sysinit.target`, when the
 >   moment is closed; what it can do with the device beyond its record --
 >   count a counter of atomos's, as any member of `tss` can while the

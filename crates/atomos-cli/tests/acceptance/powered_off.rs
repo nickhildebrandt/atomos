@@ -27,7 +27,7 @@ use super::halted::CONSOLES_SAID;
 use super::pooled::as_root;
 
 /// The person's session's unit, whose failure starts the consoles' unit.
-const SESSION: &str = "atomos-desktop.service";
+const SESSION: &str = "atomos-desktop@ada.service";
 
 /// The test's drop-in over [`SESSION`], laid at run time: two seconds for
 /// its stop (`TimeoutStopSec=`, systemd.service(5)), not its own, so that

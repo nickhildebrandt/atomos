@@ -137,6 +137,11 @@ pub enum TpmRole {
     /// that reaches the TPM, so that the one that talks to the network
     /// reaches none.
     ClockFloor,
+    /// The login daemon, `atomos-login` (roadmap M22.16): it seals each
+    /// person's record under their password and the TPM's
+    /// dictionary-attack protection, and opens it at their login
+    /// (decision 0316 point 4 as amended 2026-12-30).
+    PersonsRecords,
     /// The sites' agreement member's anchor, `atomos-sites-anchor`, which
     /// holds the member's state to its NV counter before etcd starts
     /// (decision 0081 as amended 2026-12-31, decision 0065 as amended

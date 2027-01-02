@@ -1695,6 +1695,13 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                scanner whose key changed since it was confirmed is no longer refused as changed, \
                but shown as one nobody confirmed, and its person is asked to confirm every \
                scanner again at every start -- and learns to confirm whatever key is shown.\n- \
+               **The login daemon's ledger of wrong passwords and every person's record**, where \
+               the machine has a desktop, whose login daemon keeps both ([decision \
+               0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md), \
+               roadmap M6.44): after a reboot every guesser has fresh tries at every person's \
+               password -- the waits the wrong ones earned are gone -- and each person's next \
+               login makes a new record, so that their store's passwords and keys and their files \
+               stay locked until their recovery code opens them.\n- \
                **The timers' records**, on every machine (roadmap M24.61): systemd keeps when \
                each persistent calendar timer last fired in `/var/lib/systemd/timers`, and with \
                no record a timer waits for its next moment -- a run missed while the machine was \
@@ -1743,9 +1750,11 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   warning's facts -- what its [digest](README.md#acknowledging-a-finding) is \
                   taken over -- are the places a pool is declared for that the machine has, and \
                   the homes, by name and nothing else: `in memory: Kea's leases` on a router that \
-                  hands addresses out and runs no threat protection, `in memory: the home of ada` \
-                  on ada's laptop. A place of upkeep -- the timers' records today, and any place \
-                  of upkeep the model gains later -- is named in the warning's text but is none \
+                  hands addresses out and runs no threat protection, and on ada's laptop the login \
+                  daemon's two places -- every account's failed sign-ins, every person's one \
+                  record -- and `the home of ada`. A place of upkeep -- the timers' records \
+                  today, and any place of upkeep the model gains later -- is named in the \
+                  warning's text but is none \
                   of its facts, so the model gaining one leaves every acknowledgement standing. \
                   The machine gaining a place a pool is declared for -- threat protection \
                   switched on where only leases were acknowledged -- changes the facts, and the \

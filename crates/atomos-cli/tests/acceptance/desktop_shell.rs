@@ -136,19 +136,19 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
             // By its process, as the logout's readout reads it: the session
             // logind opens for it is its scope's, not its unit's.
             &compositor::query_where(
-                "-b _PID=$(systemctl show --property=MainPID --value atomos-desktop.service)",
+                "-b _PID=$(systemctl show --property=MainPID --value atomos-desktop@ada.service)",
             ),
         ),
         &[&COMPOSITOR_SHELL_PART_SERVED],
     );
-    let upheld = property(port, root, "atomos-desktop.service", "Upholds");
+    let upheld = property(port, root, "atomos-desktop@ada.service", "Upholds");
     println!("{READ} the session's unit upholds: {upheld}");
     // What the session holds beside its parts, for the parts' share of it.
     let session = as_root(
         port,
         root,
         &format!(
-            "systemctl show --property=MemoryCurrent,MemoryPeak atomos-desktop.service \
+            "systemctl show --property=MemoryCurrent,MemoryPeak atomos-desktop@ada.service \
              user-{uid}.slice"
         ),
     );
@@ -2005,7 +2005,7 @@ pub(crate) fn session_started(port: u16, root: &Path) -> f64 {
         port,
         root,
         "systemctl show --property=ExecMainStartTimestamp --timestamp=unix --value \
-         atomos-desktop.service",
+         atomos-desktop@ada.service",
     );
     started
         .trim()
@@ -2189,7 +2189,7 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
 ) {
     use atomos_modules::desktop::{DRAWING, DRAWING_FILE};
     let drawing = format!("{DRAWING}.service");
-    let session = "atomos-desktop.service";
+    let session = "atomos-desktop@ada.service";
     let written = as_root(port, root, &format!("cat {DRAWING_FILE}"));
     assert_eq!(written, DRAWN_IN_SOFTWARE);
     for drawn in std::iter::once(session.to_owned())
@@ -2282,8 +2282,10 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
 /// alone, the watchdog's time and [`Timeout::Answer`]: how soon systemd's
 /// timer fires is systemd's, not a loaded build machine's to judge.
 pub(crate) fn a_stalled_compositor_is_found_by_its_watchdog(port: u16, root: &Path) {
-    use atomos_config::schema::desktop::{COMPOSITOR_WATCHDOG, SESSION, compositor_watchdog_span};
-    let session = format!("{SESSION}.service");
+    use atomos_config::schema::desktop::{
+        COMPOSITOR_WATCHDOG, compositor_watchdog_span, session_unit,
+    };
+    let session = session_unit("ada");
     let watched = compositor_watchdog_span();
     let pid = property(port, root, &session, "MainPID");
     let restarts = property(port, root, &session, "NRestarts");
@@ -2399,109 +2401,6 @@ fn session_back(port: u16, root: &Path, scheduled: f64) {
     );
 }
 
-/// The runtime drop-in that makes a part fail at every start: it starts the
-/// program with a role it refuses, which ends it with status 1 at once.
-const FAILING: &str = "50-failing.conf";
-
-/// A drawing unit that fails -- a GPU's driver that crashes or hangs as the
-/// unit makes its renderer -- gives the screen to the consoles (decision
-/// 0269), never leaves the firmware's logo standing: the session's start
-/// job fails by dependency, which systemd answers with the session's own
-/// `OnFailure=` (src/core/job.c, `job_finish_and_invalidate`), read here
-/// from its journal line, and that starts the consoles' unit; the
-/// compositor never runs. Here the unit's program is made to fail as
-/// the session is started anew after it failed for good
-/// ([`super::desktop_start::a_session_that_cannot_start_gives_the_screen_to_the_consoles`]):
-/// the compositor's own program asked to write its file where no directory
-/// is, which ends it with status 1.
-pub(crate) fn a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
-    machine: &Machine,
-    port: u16,
-    root: &Path,
-) {
-    use atomos_modules::desktop::DRAWING;
-    let drawing = format!("{DRAWING}.service");
-    let session = "atomos-desktop.service";
-    let consoles = "atomos-consoles.service";
-    let path = format!("/run/systemd/system/{drawing}.d");
-    let ran = |port, root| -> u64 {
-        let at = property(port, root, consoles, "ExecMainExitTimestampMonotonic");
-        at.parse()
-            .unwrap_or_else(|_| panic!("ExecMainExitTimestampMonotonic of {consoles}: {at}"))
-    };
-    let before = ran(port, root);
-    let now = as_root(
-        port,
-        root,
-        &format!(
-            "mkdir -p {path} && printf '[Service]\\nExecStart=\\nExecStart={} --drawing \
-             /nonexistent/atomos-drawing/drawing.env\\n' > {path}/{FAILING} && systemctl \
-             daemon-reload && systemctl reset-failed {session} && date +%s.%N && systemctl \
-             start --no-block {session}",
-            atomos_programs::COMPOSITOR.path
-        ),
-    );
-    let since: f64 = now
-        .trim()
-        .parse()
-        .unwrap_or_else(|_| panic!("the machine's time: {now}"));
-    let failed = said_in_the_journal(
-        port,
-        root,
-        since,
-        &format!("{drawing}: Failed with result 'exit-code'"),
-        Timeout::Start.duration(),
-    );
-    let answered = said_in_the_journal(
-        port,
-        root,
-        failed,
-        &format!("{session}: Triggering OnFailure= dependencies."),
-        Timeout::Start.duration(),
-    );
-    let finished = said_in_the_journal(
-        port,
-        root,
-        answered,
-        &format!("Finished {consoles}"),
-        Timeout::Start.duration(),
-    );
-    let after = ran(port, root);
-    let state = property(port, root, session, "ActiveState");
-    let compositor = property(port, root, session, "MainPID");
-    let result = property(port, root, &drawing, "Result");
-    let put_back = property(port, root, consoles, "Result");
-    println!(
-        "{READ} {drawing} failed ({result}): {consoles} ran {:.3} s after ({put_back}, \
-         {before} -> {after}); {session} {state}, its main process {compositor}",
-        finished - failed
-    );
-    assert_eq!(result, "exit-code");
-    assert_eq!(put_back, "success");
-    assert!(
-        after > before,
-        "{consoles} did not run again: {before} -> {after}"
-    );
-    assert!(
-        state != "active" && compositor == "0",
-        "the compositor ran: {session} {state}, {compositor}"
-    );
-    let screen = machine
-        .screen()
-        .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
-    let console = screen.share_of([0, 0, 0], 0);
-    assert!(
-        console > 0.5,
-        "the screen shows no console: {console:.3} of it black, the commonest colour {:?}",
-        screen.commonest()
-    );
-    as_root(
-        port,
-        root,
-        &format!("rm -r {path} && systemctl daemon-reload"),
-    );
-}
-
 /// What the drawing unit's entry that it lets go of the render node
 /// ([`COMPOSITOR_RENDER_NODE_RELEASED`]) names where the compositor's open
 /// of the card let it go (`atomos_compositor::drawing::let_go`): the card.
@@ -2525,7 +2424,7 @@ pub(crate) fn the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
 ) {
     use atomos_modules::desktop::DRAWING;
     let drawing = format!("{DRAWING}.service");
-    let session = "atomos-desktop.service";
+    let session = "atomos-desktop@ada.service";
     // The session stopped and started anew, its compositor with the card,
     // so that its drawing unit starts with it and lets go at that open --
     // the steps before stopped the session, and systemd starts it again
@@ -2649,6 +2548,10 @@ const FAILED_AT_ONCE: &str = "Main process exited, code=exited, status=1/FAILURE
 /// at a terminal is owed, where this case holds a crash loop's lines to
 /// [`OWN_LINES`].
 const NO_SOCKET: &str = "/nonexistent/atomos-shell-test/wayland";
+
+/// The runtime drop-in that makes a part fail at every start: it starts the
+/// program with a role it refuses, which ends it with status 1 at once.
+pub(crate) const FAILING: &str = "50-failing.conf";
 
 /// A part that fails at once at every start, while the compositor serves:
 /// started again at a bounded pace -- the waits between its starts growing
@@ -2835,9 +2738,9 @@ fn the_journal_holds_a_day_of_it(port: u16, root: &Path, unit: &str, since: f64,
         &format!(
             "journalctl --no-pager -b -o export --since=@{since:.6} _SYSTEMD_UNIT={unit} + \
              UNIT={unit} + _PID=$(systemctl show --property=MainPID --value \
-             atomos-desktop.service) | wc -c; journalctl --no-pager -b -o cat \
+             atomos-desktop@ada.service) | wc -c; journalctl --no-pager -b -o cat \
              --since=@{since:.6} _SYSTEMD_UNIT={unit} + UNIT={unit} + _PID=$(systemctl show \
-             --property=MainPID --value atomos-desktop.service) | wc -l; journalctl --no-pager \
+             --property=MainPID --value atomos-desktop@ada.service) | wc -l; journalctl --no-pager \
              -b -o cat --since=@{since:.6} _SYSTEMD_UNIT={unit} | wc -l"
         ),
     );

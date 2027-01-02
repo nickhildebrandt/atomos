@@ -511,7 +511,7 @@ OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools import data internal standard compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off +data/ada data/atomos-timers data/atomos-timesync data/atomos-journal
+ExecStart=/usr/lib/atomos/atomos-pools import data internal standard compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off +data/ada data/atomos-login data/atomos-persons data/atomos-timers data/atomos-timesync data/atomos-journal
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -644,7 +644,7 @@ Slice=base-storage.slice
 OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools reserve data 4 no-record data/atomos-journal journal data/atomos-timesync 67108864 data/atomos-timers 67108864
+ExecStart=/usr/lib/atomos/atomos-pools reserve data 4 no-record data/atomos-journal journal data/atomos-timesync 67108864 data/atomos-timers 67108864 data/atomos-persons 67108864 data/atomos-login 67108864
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
@@ -1137,6 +1137,8 @@ WantedBy=local-fs.target
 == /etc/systemd/system/local-fs.target.wants/atomos-zfs-arc.service  link to ../atomos-zfs-arc.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/atomos-zfs-hostid.service  link to ../atomos-zfs-hostid.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/home-ada.mount  link to ../home-ada.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-lib-atomos\x2dlogin.mount  link to ../var-lib-atomos\x2dlogin.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-lib-atomos\x2dpersons.mount  link to ../var-lib-atomos\x2dpersons.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timers.mount  link to ../var-lib-systemd-timers.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-systemd-timesync.mount  link to ../var-lib-systemd-timesync.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-log-journal.mount  link to ../var-log-journal.mount, 0777, 0:0
@@ -1147,6 +1149,44 @@ WantedBy=local-fs.target
 == /etc/systemd/system/timers.target.wants/atomos-pool-room-data.timer  link to ../atomos-pool-room-data.timer, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-scrub-data.timer  link to ../atomos-scrub-data.timer, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-trim-data.timer  link to ../atomos-trim-data.timer, 0777, 0:0
+== /etc/systemd/system/var-lib-atomos\x2dlogin.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/atomos-login.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=every account's failed sign-ins and its line of tries at the TPM, and the waits they earned, in a dataset of its own on the pool data (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Requires=atomos-pool-import-data.service
+After=atomos-pool-import-data.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-login
+
+[Mount]
+What=data/atomos-login
+Where=/var/lib/atomos-login
+Type=zfs
+Options=nodev,nosuid,noexec
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/var-lib-atomos\x2dpersons.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/atomos-persons.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=every person's one record on the machine, which their store key and the key of their files derive from, and the machine's naming key, in a dataset of its own on the pool data (decision 0094)
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Requires=atomos-pool-import-data.service
+After=atomos-pool-import-data.service
+AssertPathExists=!/run/atomos-pools/held/data+atomos-persons
+
+[Mount]
+What=data/atomos-persons
+Where=/var/lib/atomos-persons
+Type=zfs
+Options=nodev,nosuid,noexec
+TimeoutSec=10s
+
+[Install]
+WantedBy=local-fs.target
 == /etc/systemd/system/var-lib-systemd-timers.mount  file, 0644, 0:0
 # Written by atomos: the mount at /var/lib/systemd/timers.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1278,6 +1318,8 @@ d /home/ada 0700 ada ada -
 == /etc/tmpfiles.d/atomos-state.conf  file, 0644, 0:0
 # Written by atomos: each place a service keeps state in its owner's, though the service has not started (decision 0094).
 # Changes here are replaced on the next build; change the configuration instead.
+d /var/lib/atomos-login 0700 atomos-login atomos-login -
+d /var/lib/atomos-persons 0700 atomos-login atomos-login -
 d /var/lib/systemd/timers 0755 root root -
 d /var/lib/systemd/timesync 0755 atomos-time atomos-time -
 == /etc/udev/rules.d/91-atomos-zfs.rules  file, 0644, 0:0
@@ -1301,7 +1343,8 @@ KERNEL=="zfs", SUBSYSTEM=="misc", MODE:="0600", OWNER:="root", GROUP:="root", OP
 enable fstrim.timer
 
 # The units the desktop module runs:
-enable atomos-desktop.service
+enable atomos-desktop@.service ada
+enable atomos-login.service
 enable atomos-search-feed.socket
 enable atomos-session-manager.service
 enable atomos-wake.socket
@@ -1351,6 +1394,8 @@ enable atomos-trim-data.timer
 enable atomos-zfs-arc.service
 enable atomos-zfs-hostid.service
 enable home-ada.mount
+enable var-lib-atomos\x2dlogin.mount
+enable var-lib-atomos\x2dpersons.mount
 enable var-lib-systemd-timers.mount
 enable var-lib-systemd-timesync.mount
 enable var-log-journal.mount

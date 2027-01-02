@@ -67,7 +67,7 @@ use super::pooled::as_root;
 pub(crate) const READ: &str = "READ logout";
 
 /// The session's unit, which logs the person in.
-const UNIT: &str = "atomos-desktop.service";
+const UNIT: &str = "atomos-desktop@ada.service";
 
 /// The entries the compositor says as its session ends, in the order it
 /// does them (`atomos_compositor::ending`), each step any of its messages,
@@ -602,7 +602,7 @@ pub(crate) fn the_windows_outlive_the_compositor_s_crash(
     as_ada(
         port,
         key,
-        "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
+        "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop@ada.service)\"",
         "the compositor could not be killed",
     );
     let said = compositor::awaited(

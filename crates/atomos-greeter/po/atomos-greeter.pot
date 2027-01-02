@@ -51,7 +51,7 @@ msgctxt "button"
 msgid "Restart"
 msgstr ""
 
-msgid "Power Off Menu"
+msgid "Power Menu"
 msgstr ""
 
 #. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
@@ -63,4 +63,13 @@ msgid "Too many failed attempts. Try again in %s."
 msgstr ""
 
 msgid "The session could not be started."
+msgstr ""
+
+msgid "The computer could not be powered off."
+msgstr ""
+
+msgid "The computer could not be restarted."
+msgstr ""
+
+msgid "The automatic login failed."
 msgstr ""

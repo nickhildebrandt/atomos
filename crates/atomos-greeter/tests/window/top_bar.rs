@@ -6,7 +6,7 @@
 //! run's system bus (the oracle: what logind is asked, and that it is asked
 //! only for what it allows outright and the person confirmed).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -14,11 +14,13 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::wait::{BUS, answered_through};
 use atomos_greeter::clock;
 use atomos_greeter::power::{Act, LOGIND};
-use atomos_greeter::window::{GROUP, Journal, Window};
+use atomos_greeter::window::{GROUP, Handlers, Journal, Window};
+use atomos_greeter_model::conversation::{Line, Page, Screen, Shown};
+use atomos_greeter_model::text;
 use atomos_journal::Priority;
 use atomos_journal::message::greeter::GREETER_POWER_ACTION_REFUSED;
 
-use crate::fakes::{Logind, Said, connection, fixed_clock, styled};
+use crate::fakes::{Logind, Rig, Said, connection, fixed_clock, styled};
 use crate::{descendants, drained, until};
 
 pub(crate) fn top_bar_tests() -> Vec<Test> {
@@ -47,6 +49,14 @@ pub(crate) fn top_bar_tests() -> Vec<Test> {
         Test::new(
             "top_bar::a_refusal_is_said_to_the_journal",
             a_refusal_is_said_to_the_journal,
+        ),
+        Test::new(
+            "top_bar::a_refused_act_is_shown_on_its_message_line",
+            a_refused_act_is_shown_on_its_message_line,
+        ),
+        Test::new(
+            "top_bar::the_greeter_shows_a_refusal_on_its_list_s_message_line",
+            the_greeter_shows_a_refusal_on_its_list_s_message_line,
         ),
         Test::new(
             "top_bar::without_logind_nothing_is_offered",
@@ -231,6 +241,101 @@ fn a_refusal_is_said_to_the_journal() {
         "{entries:?}"
     );
     window.destroy();
+}
+
+/// Verifies: M22.17. Technique: example, the refusal of each act.
+/// Oracle: the coordinator's addendum of 2026-12-28 (the power items say
+/// on the screen when logind refuses them, as the greeter's message line)
+/// and the message's English words. The window gives the greeter what the
+/// line is to say, and the list's page shows the line it is given, as a
+/// warning.
+fn a_refused_act_is_shown_on_its_message_line() {
+    for (act, name, button, words) in [
+        (
+            Act::PowerOff,
+            "power-off",
+            "Power Off",
+            "The computer could not be powered off.",
+        ),
+        (
+            Act::Restart,
+            "restart",
+            "Restart",
+            "The computer could not be restarted.",
+        ),
+    ] {
+        let logind = Logind::start("yes", "yes");
+        logind.refusing.set(true);
+        let said = Said::default();
+        let (window, _bus) = offered(&said);
+        let told = Rc::new(RefCell::new(Vec::new()));
+        window.connect(Handlers {
+            power_refused: Rc::new(glib::clone!(
+                #[strong]
+                told,
+                move |message| told.borrow_mut().push(message)
+            )),
+            ..Handlers::default()
+        });
+        until("offered", || window.offers(act));
+        WidgetExt::activate_action(&window, &format!("{GROUP}.{name}"), None)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        respond(&window, button);
+        until("the refusal is given", || !told.borrow().is_empty());
+        assert_eq!(*told.borrow(), [act.refused()]);
+        // The list's page with the line the greeter then shows.
+        window.show(&Screen {
+            page: Page::People,
+            people_open: true,
+            person: None,
+            entry: None,
+            line: Some(Line {
+                warning: true,
+                text: Shown::Message(act.refused()),
+            }),
+            busy: false,
+            back: false,
+        });
+        let line = window.people_line();
+        assert!(line.is_visible());
+        assert_eq!(line.label(), words);
+        assert!(line.has_css_class("login-dialog-message-warning"));
+        // And none where nothing is said.
+        window.show(&Screen {
+            line: None,
+            page: Page::People,
+            people_open: true,
+            person: None,
+            entry: None,
+            busy: false,
+            back: false,
+        });
+        assert!(!window.people_line().is_visible());
+        window.destroy();
+    }
+    assert_eq!(text::POWER_OFF_REFUSED, Act::PowerOff.refused());
+}
+
+/// Verifies: M22.17. Technique: example, the greeter's own handler.
+/// Oracle: the coordinator's addendum of 2026-12-28 (the power items say
+/// on the screen when logind refuses them, as the greeter's message line)
+/// and the message's English words. What the window gives the greeter
+/// reaches its conversation, whose list's page then shows the line.
+fn the_greeter_shows_a_refusal_on_its_list_s_message_line() {
+    let logind = Logind::start("yes", "yes");
+    logind.refusing.set(true);
+    let rig = Rig::listed();
+    rig.window.offer_power(&connection(), &rig.said.journal());
+    until("power off is offered", || rig.window.offers(Act::PowerOff));
+    WidgetExt::activate_action(&rig.window, &format!("{GROUP}.power-off"), None)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    respond(&rig.window, "Power Off");
+    until("the refusal is shown", || {
+        rig.window.people_line().is_visible()
+    });
+    let line = rig.window.people_line();
+    assert_eq!(line.label(), "The computer could not be powered off.");
+    assert!(line.has_css_class("login-dialog-message-warning"));
 }
 
 fn without_logind_nothing_is_offered() {

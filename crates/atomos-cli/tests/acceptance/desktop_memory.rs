@@ -148,7 +148,7 @@ const PROCESS: &str = r#"said() {
 
 /// The command that says the compositor's process: the main process of the
 /// session's unit, which PAM moves into the person's login session.
-const COMPOSITOR_PROCESS: &str = "systemctl show -p MainPID --value atomos-desktop.service";
+const COMPOSITOR_PROCESS: &str = "systemctl show -p MainPID --value atomos-desktop@ada.service";
 
 /// Every process of the logins and the person's session, said by
 /// [`PROCESS`].
@@ -853,7 +853,7 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
         port,
         root,
         &format!(
-            "for pid in $(systemctl show --value -p MainPID atomos-desktop.service \
+            "for pid in $(systemctl show --value -p MainPID atomos-desktop@ada.service \
              {shell}-panel.service {shell}-overview.service {shell}-switcher.service) \
              $(cat /sys/fs/cgroup/user.slice/user-*.slice/user@*.service/app.slice/*/cgroup.procs); \
              do echo \"$pid $(cat /proc/$pid/comm) $(cat /proc/$pid/oom_score_adj) \

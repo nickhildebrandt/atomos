@@ -31,8 +31,8 @@ use super::pooled::as_root;
 /// (`EnvironmentFile=`), and how many of its values name a place below
 /// `/home`; each on a line of its own, the names sorted, apart by spaces.
 const ITS_ENVIRONMENT: &str = "\
-    pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
-    unit=$(systemctl show -p FragmentPath --value atomos-desktop.service); \
+    pid=$(systemctl show -p MainPID --value atomos-desktop@ada.service); \
+    unit=$(systemctl show -p FragmentPath --value atomos-desktop@ada.service); \
     echo \"told $(tr '\\0' '\\n' < /proc/$pid/environ | cut -d= -f1 | sort | tr '\\n' ' ')\"; \
     echo \"unit $(sed -n 's/^Environment=\"\\{0,1\\}\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/\\1/p' \"$unit\" \
         | sort | tr '\\n' ' ')\"; \
@@ -136,7 +136,7 @@ pub(crate) fn a_crash_of_the_compositor_leaves_no_core(machine: &Machine, port: 
              sysctl -q -w 'kernel.core_pattern={WATCHED}'; \
              control=$(sh -c 'echo $$; kill -ABRT $$'); \
              echo \"control $? $(ls /run/atomos-test-dumped-$control)\"; \
-             pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
+             pid=$(systemctl show -p MainPID --value atomos-desktop@ada.service); \
              echo \"limit $(grep '^Max core file size' /proc/$pid/limits)\"; \
              kill -ABRT $pid; echo \"killed $pid\""
         ),
@@ -173,7 +173,7 @@ pub(crate) fn a_crash_of_the_compositor_leaves_no_core(machine: &Machine, port: 
         &format!(
             "echo \"dumped $(ls /run/atomos-test-dumped-* 2>/dev/null | grep -c -- '-{killed}$')\"; \
              journalctl --sync; \
-             echo \"ended $(journalctl --no-pager -b -o cat _PID=1 UNIT=atomos-desktop.service \
+             echo \"ended $(journalctl --no-pager -b -o cat _PID=1 UNIT=atomos-desktop@ada.service \
                  | grep 'Main process exited' | tail -n 1)\"; \
              sysctl -q -w 'kernel.core_pattern={THE_IMAGE_S}'; \
              echo \"pattern $(cat /proc/sys/kernel/core_pattern)\""
@@ -267,17 +267,17 @@ pub(crate) fn a_panic_under_the_compositor_s_unit_is_kept_in_the_journal(port: u
         port,
         root,
         &format!(
-            "mkdir -p /run/systemd/system/atomos-desktop.service.d; \
+            "mkdir -p /run/systemd/system/atomos-desktop@ada.service.d; \
              printf '[Service]\\nExecStart=\\nExecStart={STAND_IN}\\nRestart=no\\n' \
-                 > /run/systemd/system/atomos-desktop.service.d/99-atomos-test-panics.conf; \
+                 > /run/systemd/system/atomos-desktop@ada.service.d/99-atomos-test-panics.conf; \
              systemctl daemon-reload; since=$(date +%s.%6N); \
-             systemctl restart atomos-desktop.service; echo \"restart $?\"; \
+             systemctl restart atomos-desktop@ada.service; echo \"restart $?\"; \
              journalctl --sync; \
              journalctl --no-pager -b -o cat --since=@$since SYSLOG_IDENTIFIER={identifier} \
                  | sed 's/^/said /'; \
              echo \"ended $(journalctl --no-pager -b -o cat --since=@$since _PID=1 \
-                 UNIT=atomos-desktop.service | grep 'Main process exited' | tail -n 1)\"; \
-             echo \"limit $(systemctl show -p LimitCORE --value atomos-desktop.service)\""
+                 UNIT=atomos-desktop@ada.service | grep 'Main process exited' | tail -n 1)\"; \
+             echo \"limit $(systemctl show -p LimitCORE --value atomos-desktop@ada.service)\""
         ),
     );
     println!("a panic under the compositor's unit:\n{said}");

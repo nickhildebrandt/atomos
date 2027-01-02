@@ -33,7 +33,7 @@ use super::login::logged_in;
 /// each with its exit status and what systemctl said; and the unit's main
 /// process before all this and after it.
 const REACHING_THE_RECORD: &str = "\
-    pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
+    pid=$(systemctl show -p MainPID --value atomos-desktop@ada.service); \
     stat -c 'program %a %U' /usr/lib/atomos/atomos-compositor; \
     echo \"read $( (cat /usr/lib/atomos/atomos-compositor > /dev/null) 2>&1)\"; \
     echo \"descriptors $( (ls /proc/$pid/fd > /dev/null) 2>&1)\"; \
@@ -49,10 +49,10 @@ const REACHING_THE_RECORD: &str = "\
     printf '%s\\n' \"$second\" | grep -c '^<6>\\[[a-z-]*\\] serving ' | sed 's/^/served /'; \
     rm -r \"$runtime\"; \
     for asked in restart reset-failed start; do \
-        told=$(systemctl --no-ask-password \"$asked\" atomos-desktop.service 2>&1); \
+        told=$(systemctl --no-ask-password \"$asked\" atomos-desktop@ada.service 2>&1); \
         echo \"$asked $? $told\"; \
     done; \
-    echo \"main $pid $(systemctl show -p MainPID --value atomos-desktop.service)\"";
+    echo \"main $pid $(systemctl show -p MainPID --value atomos-desktop@ada.service)\"";
 
 /// No program of the person's reaches the lock's record, nor takes the
 /// session's seat from its compositor while it holds it, nor begins a new
@@ -109,13 +109,13 @@ pub(crate) fn no_program_of_hers_reaches_the_lock_s_record(port: u16, key: &Path
     // systemctl's exit status for a job refused is the LSB init scripts'
     // "insufficient privilege", 4; a call that starts no job fails with 1.
     for (asked, status, what) in [
-        ("restart", 4, "restart atomos-desktop.service"),
+        ("restart", 4, "restart atomos-desktop@ada.service"),
         (
             "reset-failed",
             1,
-            "reset failed state of unit atomos-desktop.service",
+            "reset failed state of unit atomos-desktop@ada.service",
         ),
-        ("start", 4, "start atomos-desktop.service"),
+        ("start", 4, "start atomos-desktop@ada.service"),
     ] {
         assert_eq!(
             tried(asked),
@@ -145,7 +145,7 @@ pub(crate) fn no_program_of_hers_reaches_the_lock_s_record(port: u16, key: &Path
 /// What `ada` reads of the session's unit: what systemd keeps for its
 /// compositor across a restart, and how often it was started again.
 const THE_UNIT_S_STORE: &str = "systemctl show -p FileDescriptorStoreMax -p NFileDescriptorStore \
-     -p NRestarts -p ActiveState atomos-desktop.service";
+     -p NRestarts -p ActiveState atomos-desktop@ada.service";
 
 /// A crash is no way past the lock (the security review's S3), and none
 /// into it either, held on the machine: systemd keeps the compositor's
@@ -190,7 +190,7 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     as_ada(
         port,
         key,
-        "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
+        "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop@ada.service)\"",
         "the compositor killed",
     );
     let again_started = compositor::awaited(

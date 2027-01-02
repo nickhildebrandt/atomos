@@ -400,7 +400,7 @@ const SESSION_S_WORDS: &str = "--bus unix:path=/run/atomos-desktop/bus \
 /// replaces a command line whole (systemd.service(5), `ExecStart=` emptied
 /// first).
 fn asked_of_the_compositor(asked: &[&str]) -> Laid {
-    let path = "/etc/systemd/system/atomos-desktop.service.d/96-atomos-test-asks.conf";
+    let path = "/etc/systemd/system/atomos-desktop@ada.service.d/96-atomos-test-asks.conf";
     let text = format!(
         "[Service]\nExecStart=\nExecStart={} {} {SESSION_S_WORDS}\n",
         atomos_programs::COMPOSITOR.path,
@@ -711,6 +711,9 @@ fn started_and_its_port(
     });
     (powered_on, port)
 }
+
+/// The person whose session the tests act on.
+pub(crate) const PERSON: &str = "ada";
 
 /// The memory of the machine's hardware ([`its_hardware`]), in mebibytes,
 /// for the software rasteriser: what a test of a desktop declares its
@@ -1487,7 +1490,7 @@ pub(crate) fn the_compositor_s_cost(port: u16, root: &Path) {
         "root",
         port,
         root,
-        "pid=$(systemctl show -p MainPID --value atomos-desktop.service) && \
+        "pid=$(systemctl show -p MainPID --value atomos-desktop@ada.service) && \
          cat /proc/$pid/stat && grep '^Pss:' /proc/$pid/smaps_rollup",
     );
     assert!(ran, "the compositor's process read from /proc: {read}");
@@ -1599,7 +1602,7 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
     as_ada(
         port,
         key,
-        "kill -TERM \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
+        "kill -TERM \"$(systemctl show -p MainPID --value atomos-desktop@ada.service)\"",
         "the compositor asked to stop",
     );
     let after = compositor::awaited(
@@ -1659,12 +1662,12 @@ pub(crate) fn the_compositor_is_told_its_session_by_systemd(
     use super::SESSION_VARIABLES;
 
     let as_root = |script: &str| super::pooled::as_root(port, root, script).trim().to_owned();
-    let unit = as_root("systemctl show -p FragmentPath --value atomos-desktop.service");
+    let unit = as_root("systemctl show -p FragmentPath --value atomos-desktop@ada.service");
     let shipped = as_root(&format!("grep '^ExecStart=' {unit}"));
     println!("the session's unit {unit} starts: {shipped}");
     let program = atomos_programs::COMPOSITOR.path;
     assert_eq!(shipped, format!("ExecStart={program} {SESSION_S_WORDS}"));
-    let process = as_root("systemctl show -p MainPID --value atomos-desktop.service");
+    let process = as_root("systemctl show -p MainPID --value atomos-desktop@ada.service");
     let words = as_root(&format!("tr '\\0' ' ' < /proc/{process}/cmdline"));
     println!("the compositor's command line: {words}");
     let expected: Vec<&str> = std::iter::once(program)

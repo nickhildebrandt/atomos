@@ -58,9 +58,8 @@ msgctxt "button"
 msgid "Restart"
 msgstr "Taaskäivita"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Power Off Menu"
-msgstr "Väljalülitamise menüü"
+msgid "Power Menu"
+msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is the time format with full date used in 24-hour mode. Please keep the underscore to separate the date from the time.
@@ -75,3 +74,12 @@ msgstr "Liiga palju nurjunud katseid. Proovi uuesti %s pärast."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
 msgstr "Seanssi polnud võimalik käivitada."
+
+msgid "The computer could not be powered off."
+msgstr ""
+
+msgid "The computer could not be restarted."
+msgstr ""
+
+msgid "The automatic login failed."
+msgstr ""

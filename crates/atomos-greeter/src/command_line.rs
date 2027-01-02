@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The greeter's command line, `atomos-greeter --login-socket=PATH`, read
+//! The greeter's command line, `atomos-greeter --login-socket=PATH
+//! [--automatic-login-failed]`, read
 //! by its tree in `atomos-arguments`' model before anything else it does
 //! (the owner, 2026-12-23, D-20261223-0659-4), so that `--help` and
 //! `--version` are answered as every program of atomos answers them and
@@ -40,12 +41,21 @@ pub static SOFTWARE: Exit = Exit {
 static EXITS: [&Exit; 5] = [&SUCCESS, &FAILURE, &USAGE, &UNAVAILABLE, &SOFTWARE];
 
 /// `--login-socket=PATH`: the login daemon's socket, the one option the
-/// greeter takes.
+/// greeter needs.
 pub static LOGIN_SOCKET: Flag = Flag::long(
     "login-socket",
     "the login daemon's socket, an absolute path",
 )
 .takes(Argument::new("PATH", Kind::Path));
+
+/// `--automatic-login-failed`: the machine's automatic login failed for
+/// good, which the list of people then says. The unit of a machine that
+/// logs its person in as it starts gives it: the login screen starts there
+/// only once her session failed for good (`atomos-modules`' desktop).
+pub static AUTOMATIC_LOGIN_FAILED: Flag = Flag::long(
+    "automatic-login-failed",
+    "say on the list of people that the machine's automatic login failed",
+);
 
 /// The program.
 static ROOT: Command = Command {
@@ -54,7 +64,7 @@ static ROOT: Command = Command {
                   socket --login-socket names, as the one client of the compositor in greeter \
                   mode. Its unit starts it, and starts it again where it ends unavailable; \
                   what it says goes to the journal.",
-    flags: &[&LOGIN_SOCKET],
+    flags: &[&LOGIN_SOCKET, &AUTOMATIC_LOGIN_FAILED],
     relations: &[Relation::AtLeastOne(&[&LOGIN_SOCKET])],
     exits: &EXITS,
     ..Command::named("atomos-greeter", "Show the login screen")
@@ -67,7 +77,7 @@ mod tests {
     use atomos_arguments::faults;
     use atomos_testkit::command_line::started;
 
-    use super::{COMMAND_LINE, LOGIN_SOCKET};
+    use super::{AUTOMATIC_LOGIN_FAILED, COMMAND_LINE, LOGIN_SOCKET};
 
     /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
     /// Oracle: specification (`faults` names no fault).
@@ -89,6 +99,29 @@ mod tests {
             assert_eq!(
                 ran.value::<PathBuf>(&LOGIN_SOCKET).ok().flatten(),
                 Some(PathBuf::from("/run/atomos-login/de.ts13.atomos.Login")),
+                "{words:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-ARG-17, M22.17. Technique: partition -- the socket
+    /// alone and with the word of the automatic login that failed, as the
+    /// unit of a machine that logs its person in names it. Oracle:
+    /// specification (the unit's start line, `atomos-modules`' desktop).
+    #[test]
+    fn it_is_told_where_the_automatic_login_failed() {
+        for (words, told) in [
+            (&["--login-socket", "/run/a"][..], false),
+            (
+                &["--login-socket", "/run/a", "--automatic-login-failed"][..],
+                true,
+            ),
+        ] {
+            let ran = started(&COMMAND_LINE, words).unwrap_or_else(|why| panic!("{why}"));
+            assert_eq!(ran.flag(&AUTOMATIC_LOGIN_FAILED), told, "{words:?}");
+            assert_eq!(
+                crate::program::told(&ran),
+                told.then_some(atomos_greeter_model::text::AUTOMATIC_LOGIN_FAILED),
                 "{words:?}"
             );
         }

@@ -268,7 +268,13 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      systemd's start limit: the session's unit starts the same unit
      (`OnFailure=`), and systemd's word of the failure is on the screen;
      a crash its restart answers starts nothing, as the session restarts
-     without passing the failed state (`RestartMode=direct`);
+     without passing the failed state (`RestartMode=direct`).
+     **Amended 2026-12-31** (a coordinator's amendment, not the owner's:
+     his ruling 1 on greeter2's review, decision 3; D-20261226-1715 lays no
+     login on a console): a person's session that cannot start starts the
+     login screen's compositor (`OnFailure=`), whose own start limit bounds
+     any loop; the login screen that cannot start is the session that puts
+     the consoles on the screen;
    - atomos Setup's start, which is no failure: the same drop-in over
      `atomos-setup.service` starts `atomos-consoles.service` before
      Setup's program, so that every disk it writes over, why it stops and

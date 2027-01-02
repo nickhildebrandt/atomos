@@ -761,6 +761,49 @@ const fn an_ssh_server_bears(program: &'static str) -> Borne {
     }
 }
 
+/// Linux-PAM records to the kernel's audit over an `AF_NETLINK` socket
+/// (`NETLINK_AUDIT`, libaudit's `audit_open`), and goes on without the
+/// record where that socket is refused, as on a kernel without audit: what
+/// the login daemon is refused under its unit, whose one family is
+/// `AF_UNIX` and which holds no `CAP_AUDIT_WRITE` to record with -- in its
+/// own process, and in `pam_unix`'s helper, which it starts ([`RUNS`]).
+/// The daemon says each attempt in the journal itself.
+pub const THE_LOGIN_DAEMON_BEARS: &[Borne] = &[
+    Borne {
+        program: "/usr/lib/atomos/atomos-login",
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "socket",
+        because: "the login daemon authenticates through Linux-PAM in its own process, and \
+                  libpam records each authentication and each check of the account to the \
+                  kernel's audit (libpam/pam_audit.c, _pam_auditlog) over an AF_NETLINK \
+                  socket, NETLINK_AUDIT (libaudit's audit_open); RestrictAddressFamilies=AF_UNIX \
+                  refuses it with EAFNOSUPPORT, which libpam takes for a kernel without audit, \
+                  and it goes on without the record. Read from Linux-PAM's source and the \
+                  record, not traced. The wall refuses every other family all the same, but \
+                  the record of a refusal carries no argument of the call: a test cannot tell \
+                  the families apart, and holds every socket the daemon is refused as this one",
+    },
+    Borne {
+        program: "/usr/sbin/unix_chkpwd",
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "socket",
+        because: "pam_unix checks a password in a process that is not root's by its helper, \
+                  whatever the process's groups (modules/pam_unix/passverify.c, \
+                  PAM_UNIX_RUN_HELPER), so the login daemon starts unix_chkpwd under its own \
+                  unit's walls; the helper records a check to the kernel's audit \
+                  (modules/pam_unix/unix_chkpwd.c, _audit_log) over an AF_NETLINK socket, \
+                  NETLINK_AUDIT (libaudit's audit_open), RestrictAddressFamilies=AF_UNIX \
+                  refuses it with EAFNOSUPPORT, which the helper takes for a kernel without \
+                  audit, and it answers the daemon all the same. Read from Linux-PAM's source \
+                  and the record, not traced. The wall refuses every other family all the \
+                  same, but the record of a refusal carries no argument of the call: a test \
+                  cannot tell the families apart, and holds every socket the helper is \
+                  refused as this one",
+    },
+];
+
 /// The programs a program starts of its own, each by the path its
 /// process's executable is: what a unit whose command it is runs beside it,
 /// as a record of a refusal names the program it refused (row d5f9030a48;
@@ -780,16 +823,26 @@ pub struct Runs {
 }
 
 /// Every program that starts programs of its own a refusal may name.
-pub const RUNS: &[Runs] = &[Runs {
-    program: "/usr/sbin/sshd",
-    runs: &[
-        "/usr/lib/openssh/sshd-session",
-        "/usr/lib/openssh/sshd-auth",
-    ],
-    because: "OpenSSH 10's server starts sshd-session for each connection, and that starts \
-              sshd-auth to authenticate it (OpenSSH 10.0p1 on Debian 13; \
-              [`AN_SSH_SERVER_BEARS`] names the three alike)",
-}];
+pub const RUNS: &[Runs] = &[
+    Runs {
+        program: "/usr/sbin/sshd",
+        runs: &[
+            "/usr/lib/openssh/sshd-session",
+            "/usr/lib/openssh/sshd-auth",
+        ],
+        because: "OpenSSH 10's server starts sshd-session for each connection, and that starts \
+                  sshd-auth to authenticate it (OpenSSH 10.0p1 on Debian 13; \
+                  [`AN_SSH_SERVER_BEARS`] names the three alike)",
+    },
+    Runs {
+        program: "/usr/lib/atomos/atomos-login",
+        runs: &["/usr/sbin/unix_chkpwd"],
+        because: "the login daemon authenticates through pam_unix as its own account, and \
+                  pam_unix checks a password in a process that is not root's by its helper \
+                  unix_chkpwd (Linux-PAM's modules/pam_unix/passverify.c, PAM_UNIX_RUN_HELPER; \
+                  [`THE_LOGIN_DAEMON_BEARS`] names the two alike)",
+    },
+];
 
 /// The programs a unit whose command is `program` runs: it, and what it
 /// starts of its own ([`RUNS`]).
@@ -842,6 +895,7 @@ pub const BORNE: &[&[Borne]] = &[
     AN_ACCOUNT_LOOK_UP_BEARS,
     AN_SSH_SERVER_BEARS,
     A_NODE_SERVICE_BEARS,
+    THE_LOGIN_DAEMON_BEARS,
 ];
 
 /// Every refusal of [`BORNE`]'s lists, one after the other.

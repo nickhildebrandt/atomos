@@ -308,7 +308,7 @@ fn nothing_else_is_hers_to_trace(desktop: &Desktop) {
         ),
         (
             "the compositor",
-            "systemctl show -P MainPID atomos-desktop.service",
+            "systemctl show -P MainPID atomos-desktop@ada.service",
         ),
         (
             "the clipboard history",
@@ -334,7 +334,10 @@ fn nothing_else_is_hers_to_trace(desktop: &Desktop) {
     // Their condition: each secret holder PID 1 executes runs in the
     // machine's user namespace, PID 1's, and makes none -- where its
     // undumpability keeps every process of hers out.
-    for unit in ["atomos-desktop.service", "atomos-clipboard-history.service"] {
+    for unit in [
+        "atomos-desktop@ada.service",
+        "atomos-clipboard-history.service",
+    ] {
         let namespaces = desktop.as_root(&format!(
             "readlink /proc/1/ns/user /proc/$(systemctl show -P MainPID {unit})/ns/user"
         ));

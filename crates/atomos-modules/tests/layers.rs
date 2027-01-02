@@ -126,7 +126,8 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // cluster member's pods' tasks, which says a pod at its bound while the
     // workload holds every task (decision 0152 §4 as amended 2026-12-28).
     ("ssh.service", true, Layer::Agent),
-    ("atomos-desktop-console.service", true, Layer::Agent),
+    // Each person's session's holder, an instance of the holder's template.
+    ("atomos-desktop-console@", false, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
     ("atomos-greeter-session-console.service", true, Layer::Agent),
     ("sshd-keygen.service", true, Layer::Agent),
@@ -333,8 +334,8 @@ fn every_service_weighs_to_the_kernel_s_killer_as_its_layer_is_killed() {
     assert_eq!(
         own,
         [
-            "atomos-desktop-console.service -1000",
-            "atomos-desktop.service 0",
+            "atomos-desktop-console@ada.service -1000",
+            "atomos-desktop@ada.service 0",
             "atomos-greeter-session-console.service -1000",
             "atomos-greeter-session.service 0",
             "atomos-kiosk-console.service -1000",

@@ -297,18 +297,18 @@ fn a_desktop_s_machine_claims_its_compositor_starts_as_it_ships() {
             "systemctl",
             "show",
             "--property=ExecStart",
-            "atomos-desktop.service"
+            "atomos-desktop@ada.service"
         ]
     );
     assert_eq!(needle, "--check-every-frame");
     let Breaker::Commands { breaks, mends, .. } = claim.breaker else {
         panic!("a breaker of commands: {:?}", claim.breaker);
     };
-    let drop_in = "'/run/systemd/system/atomos-desktop.service.d/atomos-broken.conf'";
+    let drop_in = "'/run/systemd/system/atomos-desktop@ada.service.d/atomos-broken.conf'";
     assert_eq!(
         breaks,
         format!(
-            "mkdir -p '/run/systemd/system/atomos-desktop.service.d' && printf %s \
+            "mkdir -p '/run/systemd/system/atomos-desktop@ada.service.d' && printf %s \
              '[Service]\nExecStart=\nExecStart=/usr/lib/atomos/atomos-compositor \
              --check-every-frame' > {drop_in} && systemctl daemon-reload"
         )
@@ -395,13 +395,104 @@ fn a_desktop_s_machine_claims_its_compositor_root_s_and_breaks_it_another_s() {
     );
 }
 
+/// Verifies: M22.16, M22.634. Technique: partition -- the one form a
+/// desktop's start takes (decisions-r110 R110-1: no field or setting
+/// selects it). Oracle: the claims' own words: the session of the block's
+/// one person active and its compositor watched, placed at the block; no
+/// login screen claimed running, which comes only where her session fails
+/// for good.
+#[test]
+fn a_desktop_claims_the_session_that_opens_at_boot_and_no_login_screen() {
+    // Sorted: which module's claims come first is no matter here.
+    let ids: Vec<String> = {
+        let mut ids: Vec<String> = claims(&a_desktop_with(""))
+            .into_iter()
+            .map(|claim| claim.id)
+            .filter(|id| {
+                ["desktop:session", "desktop:watched", "desktop:login_screen"]
+                    .contains(&id.as_str())
+                    || id.starts_with("hardening:running/atomos-greeter")
+            })
+            .collect();
+        ids.sort();
+        ids
+    };
+    assert_eq!(ids, ["desktop:session", "desktop:watched"]);
+    let session = claims(&a_desktop_with(""))
+        .into_iter()
+        .find(|claim| claim.id == "desktop:session")
+        .expect("the session claimed");
+    assert_eq!(session.origin.field(), "desktop");
+    assert_eq!(
+        session.check,
+        Check::UnitActive {
+            unit: "atomos-desktop@ada.service".to_owned()
+        }
+    );
+}
+
+/// Verifies: M22.17. Technique: equivalence partitioning -- a desktop,
+/// whose one person's session opens as the machine starts, and a machine
+/// with no desktop whose sound stack runs for its person. Oracle:
+/// specification, decision 0269: the units of the session that opens at
+/// boot run at boot, the login screen's only where that session fails for
+/// good, and the places of a person the sound stack alone runs for at
+/// boot. Each unit is claimed confined wherever it is laid; running, only
+/// where it runs at boot.
+#[test]
+fn a_person_s_session_s_units_are_claimed_running_only_where_they_run_at_boot() {
+    let running = |source: &str| -> Vec<String> {
+        let mut ids: Vec<String> = claims(source)
+            .into_iter()
+            .map(|claim| claim.id)
+            .filter_map(|id| id.strip_prefix("hardening:running/").map(str::to_owned))
+            .filter(|unit| {
+                unit.starts_with("atomos-session-")
+                    || unit.starts_with("atomos-clipboard-history")
+                    || unit.starts_with("atomos-greeter")
+            })
+            .collect();
+        ids.sort();
+        ids
+    };
+    let desktop = a_desktop_with("");
+    assert_eq!(
+        running(&desktop),
+        [
+            "atomos-clipboard-history.service",
+            "atomos-session-manager.service",
+            "atomos-session-places-ada.service",
+        ]
+    );
+    for unit in ["atomos-greeter-session.service", "atomos-greeter.service"] {
+        assert!(
+            claims(&desktop)
+                .iter()
+                .any(|claim| claim.id == format!("hardening:confined/{unit}")),
+            "{unit}"
+        );
+    }
+    let sounding = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\nhardware: \
+                    [audio]\n";
+    assert_eq!(running(sounding), ["atomos-session-places-ada.service"]);
+    for source in [desktop.as_str(), sounding] {
+        assert!(
+            claims(source).iter().any(|claim| claim
+                .id
+                .starts_with("hardening:confined/atomos-session-places-")),
+            "{source}"
+        );
+    }
+}
+
 /// Verifies: M22.634, REQ-OBSERVE-392. Technique: partition. Oracle:
 /// specification, `systemd.service(5)` (`WatchdogSec=0` switches the
 /// watchdog off) and `sd_watchdog_enabled(3)` (a run is handed its time in
 /// `WATCHDOG_USEC` as it starts).
-/// A desktop's session compositor is watched by systemd as the kiosk's is,
-/// and a drop-in that turns the watchdog off, with the unit started again
-/// over it, breaks the claim.
+/// The session compositor of a desktop, whose person's session opens as
+/// the machine starts, is watched by systemd as the kiosk's is, and a
+/// drop-in that turns the watchdog off, with the unit started again over
+/// it, breaks the claim.
 #[test]
 fn a_desktop_s_machine_claims_its_compositor_watched_and_breaks_it_by_a_drop_in() {
     let claim = claims(&a_desktop_with(""))
@@ -412,7 +503,7 @@ fn a_desktop_s_machine_claims_its_compositor_watched_and_breaks_it_by_a_drop_in(
     assert_eq!(
         claim.check,
         Check::RunWatched {
-            unit: "atomos-desktop.service".to_owned(),
+            unit: "atomos-desktop@ada.service".to_owned(),
             micros: 10_000_000,
         }
     );
@@ -421,15 +512,15 @@ fn a_desktop_s_machine_claims_its_compositor_watched_and_breaks_it_by_a_drop_in(
     };
     assert_eq!(
         breaks,
-        "mkdir -p '/run/systemd/system/atomos-desktop.service.d' && printf %s \
+        "mkdir -p '/run/systemd/system/atomos-desktop@ada.service.d' && printf %s \
          '[Service]\nWatchdogSec=0\n' > \
-         '/run/systemd/system/atomos-desktop.service.d/atomos-broken.conf' && systemctl \
-         daemon-reload && systemctl restart atomos-desktop.service"
+         '/run/systemd/system/atomos-desktop@ada.service.d/atomos-broken.conf' && systemctl \
+         daemon-reload && systemctl restart atomos-desktop@ada.service"
     );
     assert_eq!(
         mends,
-        "rm '/run/systemd/system/atomos-desktop.service.d/atomos-broken.conf' && systemctl \
-         daemon-reload && systemctl restart atomos-desktop.service"
+        "rm '/run/systemd/system/atomos-desktop@ada.service.d/atomos-broken.conf' && systemctl \
+         daemon-reload && systemctl restart atomos-desktop@ada.service"
     );
 }
 
@@ -469,13 +560,14 @@ fn apps_claimed(source: &str) -> Vec<(String, String)> {
 #[test]
 fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
     // Requirement: the session's unit is active and each app the image
-    // carries is a unit the person's service manager loads, there to be
+    // carries is a unit every person's service manager loads, there to be
     // opened and run by none before (rulebook R22.63) -- the Settings and the
     // applications chosen, each claimed at the line that chose it -- and an
     // application not chosen is claimed by nothing (19-sessioncompose's
     // claims, roadmap M22.298). Technique: equivalence classes of the
-    // choice. Oracle: the table's applications, and systemd's manual for
-    // reaching a person's manager as root (`--user --machine=<user>@.host`).
+    // choice. Oracle: the table's applications, and systemd's manual of the
+    // files every person's manager reads (`--global`; `static`, a unit
+    // with no `[Install]`).
     let every: Vec<(String, String)> = atomos_programs::desktop()
         .into_iter()
         .filter(|program| program.role == atomos_programs::Role::App)
@@ -527,25 +619,24 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
         argv,
         &[
             "systemctl",
-            "--user",
-            "--machine=ada@.host",
-            "show",
-            "--property=LoadState",
+            "--global",
+            "is-enabled",
             "app-de.ts13.atomos.Files.service",
         ]
     );
-    assert_eq!(needle, "LoadState=loaded");
+    assert_eq!(needle, "static");
     // Mended by the mask taken away alone: nothing starts an app before it
     // is opened.
     assert!(
         matches!(&files.breaker, Breaker::Commands { breaks, mends, outcome: Outcome::Otherwise }
-            if breaks == "systemctl --user --machine=ada@.host mask --runtime --now \
-                          app-de.ts13.atomos.Files.service"
-                && mends == "systemctl --user --machine=ada@.host unmask --runtime \
-                             app-de.ts13.atomos.Files.service"),
+            if breaks == "systemctl --global mask --runtime app-de.ts13.atomos.Files.service"
+                && mends == "systemctl --global unmask --runtime app-de.ts13.atomos.Files.service"),
         "{:?}",
         files.breaker
     );
+    // The session opens as the machine starts: its unit is claimed active,
+    // and no login screen, which comes only where it fails for good.
+    assert!(!all.iter().any(|claim| claim.id == "desktop:login_screen"));
     let session = all
         .iter()
         .find(|claim| claim.id == "desktop:session")
@@ -553,15 +644,8 @@ fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
     assert_eq!(
         session.check,
         Check::UnitActive {
-            unit: "atomos-desktop.service".to_owned()
+            unit: "atomos-desktop@ada.service".to_owned()
         }
-    );
-    assert!(
-        matches!(&session.breaker, Breaker::Commands { breaks, mends, outcome: Outcome::Otherwise }
-            if breaks == "systemctl stop atomos-desktop.service"
-                && mends == "systemctl start atomos-desktop.service"),
-        "{:?}",
-        session.breaker
     );
 }
 

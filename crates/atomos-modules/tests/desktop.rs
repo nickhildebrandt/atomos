@@ -302,7 +302,7 @@ fn no_unit_the_image_lays_asks_the_compositor_what_only_a_test_asks() {
         starting.push(format!("/{path}"));
     }
     assert!(
-        starting.contains(&"/etc/systemd/system/atomos-desktop.service".to_owned()),
+        starting.contains(&"/etc/systemd/system/atomos-desktop@ada.service".to_owned()),
         "{starting:?}"
     );
 }
@@ -312,7 +312,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
     let compositor = atomos_programs::COMPOSITOR.path;
 
     let image = build(&desktop(""), &Recording::default());
-    let unit = text(&image, "/etc/systemd/system/atomos-desktop.service");
+    let unit = text(&image, "/etc/systemd/system/atomos-desktop@ada.service");
     let uid = atomos_modules::account::uid(&image, "ada")
         .expect("the databases read")
         .expect("ada's account");
@@ -358,9 +358,12 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
             "LimitNOFILE={}\n",
             atomos_wayland::quota::HELD_DESCRIPTORS + 1024
         ),
-        // A session that cannot start puts the consoles back on the screen
-        // rather than leave the firmware's logo standing (decision 0269).
-        "OnFailure=atomos-consoles.service\n",
+        // A session that cannot start gives the screen back to the login
+        // screen, whose own failure puts the consoles on it -- never the
+        // firmware's logo left standing (decision 0269 as amended
+        // 2026-12-31; the coordinator's ruling 1 on greeter2's review,
+        // decision 3).
+        "OnFailure=atomos-greeter-session.service\n",
         // ... once it failed for good: a crash its restart answers passes
         // no failed state, and starts nothing.
         "RestartMode=direct\n",
@@ -386,7 +389,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         // Its console is its holder's, which it lives no longer than
         // (decision 0293, rule 2).
         "TTYPath=/dev/tty1\n",
-        "BindsTo=atomos-desktop-console.service\n",
+        "BindsTo=atomos-desktop-console@ada.service\n",
         // Its clients by its socket, and udev's word over netlink, in the
         // machine's own network namespace, where udev says it.
         "RestrictAddressFamilies=AF_NETLINK AF_UNIX\n",
@@ -412,7 +415,7 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         "Excepted from the baseline",
         "PrivateNetwork",
         "StandardInput=",
-        "BindPaths=/dev/tty1",
+        "BindPaths=/dev/tty",
         // Not set for every machine: the drawing unit's file says it.
         "GALLIUM_DRIVER",
         "GSK_RENDERER",
@@ -420,18 +423,22 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
         assert!(!unit.contains(absent), "{absent:?} in {unit}");
     }
     // The console's holder, root's, run by the init the image carries.
-    let holder = text(&image, "/etc/systemd/system/atomos-desktop-console.service");
+    let holder = text(
+        &image,
+        "/etc/systemd/system/atomos-desktop-console@ada.service",
+    );
     for line in [
         "ExecStart=/usr/lib/atomos/atomos-init hold-the-console\n",
         "StandardInput=tty-fail\n",
-        "PartOf=atomos-desktop.service\n",
+        "PartOf=atomos-desktop@ada.service\n",
         "Slice=base-agent.slice\n",
-        "OnFailure=atomos-consoles.service\n",
+        // Its session's: the login screen again.
+        "OnFailure=atomos-greeter-session.service\n",
         "OOMScoreAdjust=-1000\n",
     ] {
         assert!(holder.contains(line), "{line:?} in {holder}");
     }
-    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-desktop.service"));
+    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-desktop@ada.service"));
     // That directory, and those it is in, are made the person's and closed
     // at every start, as PersonsOwn makes every place of the person's own
     // (`the_compositor_s_state_is_hers_closed_and_written_by_its_unit_alone`).
@@ -442,6 +449,83 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
              pam_systemd.so\n"
         ),
         "{pam}"
+    );
+}
+
+/// Verifies: M22.16, M22.17. Technique: partition -- the one form a
+/// desktop's start takes (decisions-r110 R110-1: no field or setting
+/// selects it). Oracle: systemd.unit(5)'s `[Install]` and `OnSuccess=`,
+/// systemd.service(5)'s `Restart=`, systemd.exec(5)'s `TTYPath=`. The
+/// machine opens its one person's session as it starts, as it did before
+/// the login screen -- at boot, on the first console, started again
+/// whenever it ends -- until persons have their ways to sign in
+/// (ci/temporary-code.tsv, M22.16); the login screen is laid and not
+/// started, on the second console, and says the automatic sign-in failed
+/// where her session's failure starts it.
+#[test]
+fn the_machine_opens_its_person_s_session_as_it_starts_and_lays_the_login_screen() {
+    let wanted = |image: &atomos_modulekit::rootfs::Rootfs, unit: &str| {
+        image.exists(&format!(
+            "/etc/systemd/system/multi-user.target.wants/{unit}"
+        ))
+    };
+    let session = "atomos-desktop@ada.service";
+    let screen = "atomos-greeter-session.service";
+
+    let image = build(&desktop(""), &Recording::default());
+    let unit = text(&image, &format!("/etc/systemd/system/{session}"));
+    assert!(wanted(&image, session), "{unit}");
+    assert!(!wanted(&image, screen));
+    for line in ["TTYPath=/dev/tty1\n", "Restart=always\n"] {
+        assert!(unit.contains(line), "{line:?} in {unit}");
+    }
+    assert!(!unit.contains("OnSuccess="), "{unit}");
+    // The login screen is laid all the same, for her session's failure for
+    // good: on the second console, the first hers, and saying that the
+    // automatic sign-in failed.
+    let compositor = text(&image, &format!("/etc/systemd/system/{screen}"));
+    assert!(compositor.contains("TTYPath=/dev/tty2\n"), "{compositor}");
+    let greeter = text(&image, "/etc/systemd/system/atomos-greeter.service");
+    assert!(
+        greeter.contains(
+            "ExecStart=/usr/lib/atomos/atomos-greeter --login-socket \
+             /run/atomos-login/de.ts13.atomos.Login --automatic-login-failed\n"
+        ),
+        "{greeter}"
+    );
+}
+
+/// Verifies: REQ-LOGIN-35 (acts-r33). Technique: scenario -- a desktop
+/// built, and a breaker: the same image with the daemon's PAM service left
+/// out of its step. Oracle: the image's audit
+/// (`audit::the_login_daemon_s_pam_service_ends_in_pam_deny`). The step that
+/// installs the login daemon lays its PAM service beside its unit, the
+/// module's own stack, which the audit holds; an image that carried the
+/// daemon without it fails the build, as Linux-PAM would answer for the
+/// daemon by `other`.
+#[test]
+fn the_login_daemon_s_step_lays_its_pam_service_which_the_audit_holds() {
+    let mut image = build(&desktop(""), &Recording::default());
+    let service = "/etc/pam.d/atomos-login";
+    let [.., login] = atomos_modules::desktop::PAM_SERVICES;
+    assert_eq!(login.path(), service);
+    let laid = text(&image, service);
+    assert!(laid.ends_with(login.stack), "{laid}");
+    assert!(text(&image, "/etc/systemd/system/atomos-login.service").contains("serve"));
+    if let Err(open) = atomos_engine::audit::the_login_daemon_s_pam_service_ends_in_pam_deny(&image)
+    {
+        panic!("{}", atomos_error::said(&open));
+    }
+    image.remove(service).expect("taken away");
+    assert!(
+        matches!(
+            atomos_engine::audit::the_login_daemon_s_pam_service_ends_in_pam_deny(&image),
+            Err(atomos_engine::audit::Carries::DaemonPam {
+                why: atomos_engine::audit::PamFault::NoFile,
+                ..
+            })
+        ),
+        "the daemon without its PAM service passed the audit"
     );
 }
 
@@ -591,7 +675,6 @@ fn what_the_machine_draws_with_is_found_before_each_start_of_the_session_by_an_a
         "SupplementaryGroups=render\n",
         "RuntimeDirectory=atomos-drawing\n",
         "RuntimeDirectoryPreserve=yes\n",
-        "Before=atomos-desktop.service\n",
         // Run by every start of the session, however often: the session's
         // own start limit ends a crash loop, its unit failed for good
         // (decision 0269), never this one's first.
@@ -702,7 +785,7 @@ fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_us
     }
     // The compositor starts the session's target once it serves, as its
     // session's display server (roadmap M0.203): its unit tells it which.
-    let session = text(&image, "/etc/systemd/system/atomos-desktop.service");
+    let session = text(&image, "/etc/systemd/system/atomos-desktop@ada.service");
     assert!(
         session.contains(" --session-target atomos-desktop.target "),
         "{session}"
@@ -902,7 +985,7 @@ fn the_compositor_s_state_is_hers_closed_and_written_by_its_unit_alone() {
         let rule = format!("d {made} :0700 - - -");
         assert!(rules.lines().any(|line| line == rule), "{rule} in {rules}");
     }
-    let session = text(&image, "/etc/systemd/system/atomos-desktop.service");
+    let session = text(&image, "/etc/systemd/system/atomos-desktop@ada.service");
     let bind = format!("BindPaths=-{path}:/run/atomos-desktop/state/atomos-compositor");
     assert!(session.lines().any(|line| line == bind), "{session}");
     assert!(
@@ -915,7 +998,7 @@ fn the_compositor_s_state_is_hers_closed_and_written_by_its_unit_alone() {
         .under("/etc/systemd")
         .into_iter()
         .map(|(unit, _)| format!("/{unit}"))
-        .filter(|unit| unit != "/etc/systemd/system/atomos-desktop.service")
+        .filter(|unit| unit != "/etc/systemd/system/atomos-desktop@ada.service")
         .collect();
     assert!(
         units.len() > atomos_programs::SHELL_PARTS.len(),
@@ -938,7 +1021,7 @@ fn the_compositor_s_state_is_hers_closed_and_written_by_its_unit_alone() {
 #[test]
 fn the_session_s_own_processes_are_weighed_below_her_apps_for_memory() {
     let image = build(&desktop(""), &Recording::default());
-    let units = std::iter::once("atomos-desktop".to_owned()).chain(
+    let units = std::iter::once("atomos-desktop@ada".to_owned()).chain(
         atomos_programs::SHELL_PARTS
             .iter()
             .map(|part| format!("{}-{part}", atomos_programs::SHELL.name)),
@@ -983,8 +1066,9 @@ fn a_desktop_machine_starts_its_login_screen_without_gtk_s_accessibility() {
 /// Requirement: a desktop machine lays the login screen as a unit of the
 /// system manager beside its compositor's (roadmap M22.366, Q-652): the
 /// compositor in greeter mode leading a session of the greeter class on
-/// the first console through the PAM service `atomos-greeter`, as that
-/// account; the login screen as the same account in the session slice of
+/// the second console -- the first is the session's the machine opens as
+/// it starts (decisions-r110 R110-1) -- through the PAM service
+/// `atomos-greeter`, as that account; the login screen as the same account in the session slice of
 /// the account's id as the image has it, three starts in a minute at most
 /// (DQ-18); each wanted or bound by the other.
 /// Technique: scenario over the image a desktop's file builds. Oracle:
@@ -1010,7 +1094,7 @@ fn a_desktop_machine_lays_its_login_screen_as_a_unit_bound_to_its_compositor_s()
         "Type=notify\n".to_owned(),
         format!("User={GREETER}\n"),
         format!("PAMName={GREETER}\n"),
-        "TTYPath=/dev/tty1\n".to_owned(),
+        "TTYPath=/dev/tty2\n".to_owned(),
         "Environment=XDG_SESSION_CLASS=greeter\n".to_owned(),
         format!("RuntimeDirectory={GREETER_SESSION}\n"),
         "Restart=on-failure\n".to_owned(),
@@ -1028,8 +1112,11 @@ fn a_desktop_machine_lays_its_login_screen_as_a_unit_bound_to_its_compositor_s()
     );
     let screen = text(&image, &format!("/etc/systemd/system/{GREETER}.service"));
     for line in [
+        // Told that the automatic sign-in failed: it starts only where the
+        // session the machine opened as it started failed for good
+        // (decisions-r110 R110-1, D-20270102-0530-24).
         "ExecStart=/usr/lib/atomos/atomos-greeter --login-socket \
-         /run/atomos-login/de.ts13.atomos.Login\n"
+         /run/atomos-login/de.ts13.atomos.Login --automatic-login-failed\n"
             .to_owned(),
         format!("User={GREETER}\n"),
         format!("Slice=user-{uid}-session.slice\n"),
@@ -1038,6 +1125,7 @@ fn a_desktop_machine_lays_its_login_screen_as_a_unit_bound_to_its_compositor_s()
         "RestartSec=1s\n".to_owned(),
         "StartLimitIntervalSec=60\n".to_owned(),
         "StartLimitBurst=3\n".to_owned(),
+        "OnFailure=atomos-consoles.service\n".to_owned(),
         format!("BindsTo={GREETER_SESSION}.service\n"),
         format!("Environment=WAYLAND_DISPLAY={GREETER_SOCKET}\n"),
         "RestrictAddressFamilies=AF_UNIX\n".to_owned(),
@@ -1370,7 +1458,7 @@ fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused(
         .expect("its steps");
     let opened = steps
         .iter()
-        .find(|step| step.summary == "Open ada's session of the atomos Desktop at boot")
+        .find(|step| step.summary == "Install ada's session of the atomos Desktop")
         .expect("the session's step");
     // After every install, with the account's bound: each reads the account
     // database, which the accounts' composer writes once the installs are
@@ -1379,7 +1467,7 @@ fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused(
     assert_eq!(
         summaries[summaries.len() - 2..],
         [
-            "Open ada's session of the atomos Desktop at boot",
+            "Install ada's session of the atomos Desktop",
             "Hold ada's account to what the logins of a seat session may hold",
         ],
         "{summaries:?}"
@@ -1403,7 +1491,7 @@ fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused(
         "desktop: a session for \"ada\", and the image has no such account: the accounts' \
          composer makes it before its session"
     );
-    assert!(!image.exists("/etc/systemd/system/atomos-desktop.service"));
+    assert!(!image.exists("/etc/systemd/system/atomos-desktop@ada.service"));
 }
 
 #[test]
@@ -1521,6 +1609,7 @@ fn accounts_of_steps(steps: &[atomos_modulekit::step::Step]) -> BTreeSet<String>
             Some("realtime") => Some(atomos_config::accounts::REALTIME.name),
             Some("scans") => Some(atomos_config::accounts::SCANNER.name),
             Some("greeter") => Some(atomos_config::accounts::GREETER.name),
+            Some("login") => Some(atomos_config::accounts::LOGIN.name),
             Some("search") => Some(atomos_config::accounts::SEARCH_FEED.name),
             _ => None,
         })
@@ -1530,8 +1619,9 @@ fn accounts_of_steps(steps: &[atomos_modulekit::step::Step]) -> BTreeSet<String>
 
 /// Requirement: the desktop module declares the account of each service
 /// of its own that runs as one -- the drawing unit's, and the grant of
-/// realtime scheduling's, the scan service's, the login screen's and the
-/// search feed's where the Desktop root takes their program -- exactly
+/// realtime scheduling's, the scan service's, the login screen's, the
+/// login daemon's and the search feed's where the Desktop root takes their
+/// program -- exactly
 /// where it plans the step that lays the service, and none on a machine
 /// without a desktop; and the build makes each, a service's account with
 /// no home and no way in (roadmap M3.207). Technique: equivalence
@@ -2638,7 +2728,7 @@ fn every_start_of_a_person_s_program_the_image_lays_gives_it_the_person_s_mask()
     assert_eq!(missing, Vec::<String>::new());
     // The session's own unit and the Console's host service among them.
     for path in [
-        "/etc/systemd/system/atomos-desktop.service",
+        "/etc/systemd/system/atomos-desktop@ada.service",
         "/usr/lib/systemd/user/atomos-console-host.service",
     ] {
         assert!(laid.contains_key(path), "{path}");
@@ -2654,8 +2744,8 @@ fn every_start_of_a_person_s_program_the_image_lays_gives_it_the_person_s_mask()
     };
     let mask = format!("UMask={}\n", atomos_program_manifest::PERSON_UMASK);
     assert_eq!(
-        without("/etc/systemd/system/atomos-desktop.service", &mask),
-        ["/etc/systemd/system/atomos-desktop.service"]
+        without("/etc/systemd/system/atomos-desktop@ada.service", &mask),
+        ["/etc/systemd/system/atomos-desktop@ada.service"]
     );
     assert_eq!(
         without(

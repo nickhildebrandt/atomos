@@ -15,8 +15,9 @@
 //! REQ-VAULT-356).
 //!
 //! What stands in, and why: the login daemon runs as a transient unit of
-//! root's, as in the login screen's claim (`greeter.rs`) -- its own unit is
-//! the wiring's (greeter2, M22.16) --, with a PAM stack of the test's whose
+//! root's, in place of the image's own (`atomos-login.service`, which the
+//! test stops; the login screen's claims in `greeter.rs` run the image's),
+//! with a PAM stack of the test's whose
 //! password is a file of each person's the test changes, as a password
 //! changed elsewhere is, and whose accounts are the machine's and one more
 //! person's, bound over `/etc/passwd` for the daemon alone; the login screen is the guest's program of this test
@@ -43,8 +44,11 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::desktop;
 use crate::acceptance::realtime::{Seated, a_seated_desktop};
 
-/// The login daemon's transient unit, as the wiring will name its own.
-const LOGIN_UNIT: &str = "atomos-login.service";
+/// The login daemon's transient unit, beside the image's own
+/// (`atomos_config::expectations::LOGIN_UNIT`), which the test stops: this
+/// claim's daemon reads the test's PAM stack and accounts, bound for it
+/// alone, which the image's daemon under its enforced profile does not.
+const LOGIN_UNIT: &str = "store-handed-login.service";
 
 /// The login screen's unit, where the guest's program stands in for it.
 const SCREEN_UNIT: &str = "atomos-greeter.service";
@@ -96,7 +100,7 @@ const REFUSED: &str = "store claim 2Lp third";
 
 /// The guest's program, built from its one file with the standard library
 /// alone, linked statically: the machine has no Rust of its own.
-fn store_guest_built(at: &Path) -> Vec<u8> {
+pub(crate) fn store_guest_built(at: &Path) -> Vec<u8> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/store_handed_guest.rs");
     let program = at.join("store-handed-guest");
     let built = atomos_testkit::run::command("rustc")
@@ -123,6 +127,41 @@ fn store_guest_built(at: &Path) -> Vec<u8> {
         String::from_utf8_lossy(&built.stderr)
     );
     std::fs::read(&program).expect("the guest's program")
+}
+
+/// The guest's program `guest` written to [`GUEST`] on the machine at
+/// `port`, reached with root's `key`, and made executable.
+pub(crate) fn the_guest_laid(port: u16, key: &Path, guest: &[u8]) {
+    let root = |script: &str| crate::acceptance::pooled::as_root(port, key, script);
+    root(&format!("mkdir -p {HERE}"));
+    crate::acceptance::login::written_as("root", port, key, GUEST, guest);
+    root(&format!("chmod 0755 {GUEST}"));
+}
+
+/// A person's store on the machine at `port`, reached with root's `key`,
+/// which no image carries before M6.29: the store's template laid where
+/// systemd reads runtime units, running the guest's program
+/// ([`the_guest_laid`]) -- ready once it listens at the store's socket,
+/// and saying each key it takes. Its socket is one the login daemon may
+/// connect to (`UMask=0000`), as the daemon, no root, connects to a
+/// person's store and judges the process at the other end itself
+/// (docs/desktop/login.md). Its instance is started by the login
+/// daemon as a person signs in, and handed her key.
+pub(crate) fn a_store_stood_in(port: u16, key: &Path) {
+    let root = |script: &str| crate::acceptance::pooled::as_root(port, key, script);
+    crate::acceptance::login::written_as(
+        "root",
+        port,
+        key,
+        "/run/systemd/system/atomos-credentials-store@.service",
+        format!(
+            "[Unit]\nDescription=The store-key claim's stand-in for a person's store\n\
+             [Service]\nType=notify\nExecStart={GUEST} store %i\n\
+             RuntimeDirectory=atomos-credentials-store/%i\nUMask=0000\n"
+        )
+        .as_bytes(),
+    );
+    root("systemctl daemon-reload");
 }
 
 /// The machine readied: the guest's program on it; the person's session
@@ -170,8 +209,20 @@ fn store_claim_readied(seated: &Seated, guest: &[u8]) -> u32 {
         .as_bytes(),
     );
     seated.as_root(&format!("chmod 0755 {GUEST} && chmod 0644 {PASSWD}"));
-    seated.as_root("systemctl daemon-reload && systemctl stop atomos-desktop.service");
+    // The image's own daemon stopped and the test's started before the
+    // person's session, which the machine opened as it started, stops, and
+    // root starts the login screen's compositor, and with it the login
+    // screen's unit (decisions-r110 R110-1: the machine starts to its login
+    // screen only once persons have their ways to sign in).
+    seated.as_root(&format!(
+        "systemctl daemon-reload && systemctl stop {}",
+        atomos_config::expectations::LOGIN_UNIT
+    ));
     store_daemon_started(seated);
+    seated.as_root(&format!(
+        "systemctl stop {}",
+        atomos_config::schema::desktop::session_unit(PERSON)
+    ));
     seated.as_root(&format!("systemctl start {SCREEN_UNIT}"));
     uid
 }
@@ -186,15 +237,21 @@ fn password_set(seated: &Seated, person: &str, text: &str) {
 /// The login daemon started as its transient unit, on the test's PAM
 /// stack and accounts: the persons' records in their place,
 /// `/var/lib/atomos-persons`, and its failed attempts and each account's
-/// tries at the TPM in its own state directory, as its unit will keep them
-/// (`atomos_config::state::ATTEMPTS`) -- both on the machine's disk, which
-/// no start of the daemon or of the machine clears.
+/// tries at the TPM in theirs, `/var/lib/atomos-login`
+/// (`atomos_config::state::ATTEMPTS`), each required by its mount as the
+/// daemon's own unit requires it, and neither given another owner by the
+/// stand-in -- both on the machine's disk, which no start of the daemon or
+/// of the machine clears.
 fn store_daemon_started(seated: &Seated) {
     seated.as_root(&format!(
         "systemd-run --unit={LOGIN_UNIT} --service-type=notify -p RuntimeDirectory=atomos-login \
-         -p StateDirectory=atomos-login -p StateDirectory=atomos-persons \
+         -p RequiresMountsFor=/var/lib/atomos-login -p RequiresMountsFor=/var/lib/atomos-persons \
          -p BindReadOnlyPaths={STACKS}:/etc/pam.d -p BindReadOnlyPaths={PASSWD}:/etc/passwd {}",
-        super::greeter::login_served("/var/lib/atomos-login/attempts", OFFLINE)
+        super::greeter::login_served(
+            atomos_login::protocol::SOCKET,
+            "/var/lib/atomos-login/attempts",
+            OFFLINE
+        )
     ));
 }
 

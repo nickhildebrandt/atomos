@@ -92,6 +92,16 @@ impl Seated {
         self.run("ada", script)
     }
 
+    /// The port its SSH is reached at.
+    pub(crate) fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// root's key.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// What `script` says, run by root over SSH.
     pub(crate) fn as_root(&self, script: &str) -> String {
         self.run("root", script)
@@ -763,7 +773,7 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
         .trim()
         .to_owned();
     assert!(!desktop.is_empty(), "seat0 has no session in front");
-    seated.as_root("systemctl stop atomos-desktop.service");
+    seated.as_root("systemctl stop atomos-desktop@ada.service");
     let (_held, turn) = HeldOpen::of("ada", seated.port, &seated.key);
     // The desktop's session removed: logind finalizes it, and takes it off
     // the seat, once its scope is empty.

@@ -772,7 +772,7 @@ fn every_unit_a_server_may_run_unconfined_is_a_debt_row_of_its_own() {
     };
     let session = [
         "user@*.service",
-        "atomos-desktop.service",
+        "atomos-desktop@*.service",
         "atomos-wake.service",
         "atomos-kiosk.service",
         "atomos-kiosk-program.service",

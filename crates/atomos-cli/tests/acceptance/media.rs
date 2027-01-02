@@ -914,7 +914,7 @@ pub(crate) fn ada_s_sound_units(desktop: &Desktop) -> Vec<String> {
 /// The socket is bound before the first of them starts.
 pub(crate) fn her_pulse_server_listens_before_her_session_s_first_client(desktop: &Desktop) {
     let units = ada_s_sound_units(desktop);
-    let session = format!("{}.service", atomos_modules::desktop::SESSION);
+    let session = atomos_config::schema::desktop::session_unit("ada");
     let read = desktop.as_root(&format!(
         "uid=$(id -u ada)\n\
          stamps() {{ path=$(busctl call org.freedesktop.systemd1 /org/freedesktop/systemd1 \
@@ -1521,10 +1521,10 @@ pub(crate) fn her_shared_memory_outlives_a_crashed_sound_server(desktop: &Deskto
     let kept = "/dev/shm/atomos-ipc-kept";
     let stopped = desktop.as_root(&format!(
         "systemd-analyze log-level debug; systemctl service-log-level systemd-logind debug\n\
-         systemctl stop {session}.service {manager}.service\n\
+         systemctl stop {session} {manager}.service\n\
          systemctl show {} -p Id -p ActiveState",
         units.join(" "),
-        session = atomos_modules::desktop::SESSION,
+        session = atomos_config::schema::desktop::session_unit("ada"),
         manager = atomos_modules::desktop::SESSION_MANAGER,
     ));
     assert_eq!(
@@ -1590,7 +1590,7 @@ pub(crate) fn the_person_s_processes_end_with_her_session(desktop: &mut Desktop)
     // ([`until_running`]).
     let script = format!(
         "started=$(date +%s%N)\n\
-         systemctl stop {session}.service\n\
+         systemctl stop {session}\n\
          echo sessions; loginctl list-sessions --no-legend\n\
          for _ in $(seq {tenths}); do \
          test \"$(systemctl show -p ActiveState --value {runtime})\" = inactive \
@@ -1599,7 +1599,7 @@ pub(crate) fn the_person_s_processes_end_with_her_session(desktop: &mut Desktop)
          echo left; ps -o pid=,user=,comm= -u {person} || true\n\
          systemctl show {} -p Id -p ActiveState",
         units.join(" "),
-        session = atomos_modules::desktop::SESSION,
+        session = atomos_config::schema::desktop::session_unit("ada"),
     );
     desktop.ended_her_held_login();
     let ended = desktop.as_root(&script);

@@ -1149,7 +1149,7 @@ desktop:
   users: [ben]
 acknowledge:
   - warning: state-in-memory
-    digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+    digest: 0d3b569b9a9f52d5278aebfc806052fbbf937c31d9f310c18123516d2d522725
     because: a desk that starts clean at every start, for whoever sits at it next
   - warning: session-opens-unasked
     digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e
@@ -1161,18 +1161,23 @@ sits at the machine**, `users`, persons' accounts `users` declares, each
 once. A service's account is refused there, as is a name `users` does not
 declare, and so is a session for nobody: a machine whose screen is for
 nobody writes no `desktop` (Q-465: what a configuration has decides what a
-machine is, never a label). Until the login screen exists (roadmap M22.17)
-the session opens at boot for its **one** person; a second is refused until
-the walls between persons stand (REQ-LOGIN-175), which the login screen
-alone does not build. A session that opens with nothing asked is a finding
-of its own, [`session-opens-unasked`](../warnings/session-opens-unasked.md),
-held until the machine's file acknowledges it.
+machine is, never a label). The login screen (roadmap M22.17) and its
+daemon are laid, but until persons have their ways to sign in the session
+opens at boot for its **one** person, with nothing asked; a second is
+refused until the walls between persons stand (REQ-LOGIN-175), which the
+login screen alone does not build. A session that opens with nothing asked
+is a finding of its own,
+[`session-opens-unasked`](../warnings/session-opens-unasked.md), held until
+the machine's file acknowledges it.
 
 Everything else follows from the block and is not written ([the desktop
 module](../modules/desktop.md)):
 
-- **The atomos Desktop**: the person's session at boot, on the first
-  console -- the compositor under the baseline every unit carries, its
+- **The atomos Desktop**: the person's session, opened at boot on the
+  first console until 07-setuppersons turns the boot to the login screen,
+  which is laid on the second and takes the screen where her session fails
+  for good -- the
+  compositor under the baseline every unit carries, its
   devices handed over by logind alone, and the Settings -- and its
   applications there to be opened, none started before it is used, with
   their libraries, entries, icons, catalogues and settings schemas.

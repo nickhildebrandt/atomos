@@ -84,7 +84,7 @@ pub use walls::{
     A_BROWSER, A_BROWSER_BEARS, A_NODE_SERVICE_BEARS, AN_ACCOUNT_LOOK_UP_BEARS,
     AN_EGL_PROGRAM_BEARS, AN_SSH_SERVER_BEARS, AddressFamily, BORNE, BROWSER_PROGRAM, Borne,
     Capability, ClockAccess, Departure, Device, Exception, Executes, Mounting, NODE_PROGRAM,
-    Network, RUNS, Runs, SystemCalls, borne, run_by,
+    Network, RUNS, Runs, SystemCalls, THE_LOGIN_DAEMON_BEARS, borne, run_by,
 };
 
 /// Whether a program starts helpers that confine themselves (decision

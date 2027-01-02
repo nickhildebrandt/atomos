@@ -27,12 +27,11 @@ use atomos_login::offline::{OFFLINE, Offline};
 use atomos_login::places::Places;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
-use atomos_login::session::Sessions;
+use atomos_login::session::{Error, Sessions};
 use atomos_login::store_key::{self, Hand, Keys, Unhanded};
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::Throttle;
 use atomos_secret::{KEY, Key, SecretBox, SecretString};
-use atomos_systemd_client::Error;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::message::{self, Message};
 
@@ -96,9 +95,9 @@ pub(crate) struct Shared(pub Arc<Started>);
 impl Sessions for Shared {
     fn start(&self, account: &str) -> Result<(), Error> {
         if self.0.refuse {
-            return Err(Error::AccessDenied {
+            return Err(Error::Systemd(atomos_systemd_client::Error::AccessDenied {
                 text: "refused by the test".to_owned(),
-            });
+            }));
         }
         self.0
             .accounts

@@ -60,9 +60,12 @@ pub const POWER_OFF_BUTTON: Message = Message::in_context("button", "Power Off")
 /// The confirmation's button that restarts the machine.
 pub const RESTART_BUTTON: Message = Message::in_context("button", "Restart");
 
-/// The top bar's power menu, named for a screen reader
-/// (`js/ui/status/system.js`'s indicator).
-pub const POWER_OFF_MENU: Message = Message::new("Power Off Menu");
+/// The top bar's power menu, named for a screen reader: "Power Menu", for
+/// the menu holds Restart beside Power Off (the coordinator's addendum of
+/// 2026-12-28 and ruling D-20261231-1832, in place of gnome-shell's "Power
+/// Off Menu", `js/ui/status/system.js`'s indicator); new in the port, its
+/// languages English until the translation lane fills them.
+pub const POWER_MENU: Message = Message::new("Power Menu");
 
 /// The top bar's clock: gnome-desktop's format of the date and the time in
 /// 24-hour mode, the greeter showing gnome-desktop's defaults (the date,
@@ -75,9 +78,27 @@ pub const CLOCK: Message = Message::new("%b %-e_%R");
 /// leaves a wait to the words of `pam_faillock`.
 pub const WAITING: Message = Message::new("Too many failed attempts. Try again in %s.");
 
+/// What the greeter says where logind refused to power the machine off
+/// that the person confirmed (the coordinator's addendum of 2026-12-28;
+/// 04-sessionends Do 3: a refused end is said where it was asked). New in
+/// the port: gnome-shell says nothing.
+pub const POWER_OFF_REFUSED: Message = Message::new("The computer could not be powered off.");
+
+/// What the greeter says where logind refused to restart the machine, as
+/// [`POWER_OFF_REFUSED`]. New in the port.
+pub const RESTART_REFUSED: Message = Message::new("The computer could not be restarted.");
+
 /// What the greeter says where systemd did not start the person's session.
 /// New in the port: GDM's worker starts the session itself.
 pub(crate) const SESSION_FAILED: Message = Message::new("The session could not be started.");
+
+/// What the list of people says where the machine's automatic login
+/// failed for good: where the machine opens its person's session as it
+/// starts, the login screen is started only then (the coordinator's note
+/// of 2027-01-01 08:3x: a person at the seat can sign in, and is told in
+/// one plain sentence). New in the port, its languages English until the
+/// translation lane fills them: GDM says nothing.
+pub const AUTOMATIC_LOGIN_FAILED: Message = Message::new("The automatic login failed.");
 
 /// Every message the model and the program can show.
 #[must_use]
@@ -96,10 +117,13 @@ pub fn messages() -> Vec<Message> {
         RESTART_TITLE,
         POWER_OFF_BUTTON,
         RESTART_BUTTON,
-        POWER_OFF_MENU,
+        POWER_MENU,
         CLOCK,
         WAITING,
         SESSION_FAILED,
+        POWER_OFF_REFUSED,
+        RESTART_REFUSED,
+        AUTOMATIC_LOGIN_FAILED,
     ]
 }
 

@@ -41,9 +41,9 @@ What is built and what still waits is said at the end, plainly.
   0270), counts every failed attempt against its account's run, and
   asks systemd to start the session of the person it authenticated. It
   starts no process of its own as anybody. Its unit starts it as
-  `atomos-login serve --socket=PATH --attempts=PATH`, and PAM runs
-  `atomos-login verify --socket=PATH` (below); it answers `--help` and
-  `--version` as every program does.
+  `atomos-login serve --socket=PATH --attempts=PATH --offline=PATH`, and
+  PAM runs `atomos-login verify --socket=PATH` (below); it answers
+  `--help` and `--version` as every program does.
 - **The greeter**, the login screen: GNOME's login screen in look and
   behaviour, a GTK 4 program the system manager starts as a unit of its
   own, `atomos-greeter.service`, as the greeter's account, in that
@@ -105,6 +105,11 @@ person:
 
 Not `Conflicts=` with the greeter ended first: that closes the device
 before the next holder opens it.
+
+Measured at a sign-in by keys on the desktop image (`qemu::greeter`,
+block greeter2, 2026-12-31): the person's unit was up 283 ms before the
+login screen's compositor ended (345 ms in a second run) -- the device
+held by one of the two all the while.
 
 Step 4 for a session that was in front before -- switching back to a
 person -- waits for the wiring: until every switch runs through these
@@ -215,8 +220,18 @@ greeter starts again -- after the next session, or the next boot.
 
 ## PAM
 
-The service is `/etc/pam.d/atomos-login`: `pam_unix` for `auth` and
-`account`. The transaction authenticates and checks the account. A
+The service is `/etc/pam.d/atomos-login`, which the desktop module lays
+in the step that installs the daemon: `pam_unix` for `auth` and
+`account`, without `nullok`, so that an account whose password field is
+empty signs nobody in, each then ended by `pam_deny` -- `pam_unix`'s
+answer ends the facility (`[success=done default=die]`), so `pam_deny`
+is reached only where a line is lost or a module does not load, and
+that ends in a refusal, never a pass. `password` and `session`, which
+the daemon never calls, are `pam_deny` alone: Linux-PAM takes a
+facility a service's file lacks from `other`. Nothing is `@include`d.
+Every image that starts the daemon holds this, by the build's audit
+(`atomos-engine`'s `the_login_daemon_s_pam_service_ends_in_pam_deny`).
+The transaction authenticates and checks the account. A
 password that has expired is refused, with what the module says of it,
 and is not changed here: `pam_unix` writes the shadow file only as root,
 which the daemon is not, so a change it began would always fail. Such a
@@ -373,9 +388,11 @@ never ended by a sign-in.
 - Answers handed at once each take their place first, so parallel
   connections buy no extra guesses. A caller that begins and never answers
   spends none.
-- The runs are kept in `/var/lib/atomos-login/attempts`, one line per
-  account, written whole by a rename: a restart of the daemon or of the
-  machine buys no attempt. A file that cannot be read makes **every
+- The runs are kept in `/var/lib/atomos-login/attempts` -- the login
+  daemon's own file, in a kept place of its own under the early key, not
+  among the persons' records (the coordinator's ruling of 2026-12-31 on
+  coretech-r121) -- one line per account, written whole by a rename: a
+  restart of the daemon or of the machine buys no attempt. A file that cannot be read makes **every
   account wait an hour** from when it is read -- the throttle fails closed
   -- and is written anew so: the machine is free again an hour later,
   rather than at every start.
@@ -654,14 +671,19 @@ sets (below, what it does not hold).
 ## The daemon's unit, at the baseline
 
 The daemon runs as a **service account of its own**, `atomos-login`
-(CONTRIBUTING §12b), a member of `shadow` so that `pam_unix`'s helper,
-`unix_chkpwd`, which it starts for the account asked, reads the hashes
-through the daemon's own group: no root, no capability, and no
+(CONTRIBUTING §12b), its unit in `shadow` (`SupplementaryGroups=`; the
+account itself is a member of no group, as no account atomos makes is but
+where `users.groups` says so) so that `pam_unix`'s helper, `unix_chkpwd`,
+which it starts for the account asked, reads the hashes through the
+daemon's own group: no root, no capability, and no
 set-group-ID bit, which no file of an image carries ([decision
 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)) and
 `NoNewPrivileges` would void anyway. It reaches only
 Unix sockets (`RestrictAddressFamilies=AF_UNIX`, no network), keeps its
-attempts in its state directory and its socket in its runtime directory,
+attempts and the persons' records each in a kept place of its own, reached
+by its path, whose mount it requires (`ReadWritePaths=`,
+`RequiresMountsFor=`, no state directory), and its socket in its runtime
+directory,
 and starts a session only where polkit allows it:
 `org.freedesktop.systemd1.manage-units` for `atomos-desktop@*.service`,
 `start` alone, for the account `atomos-login` alone.
@@ -675,6 +697,27 @@ outside the daemon's PID namespace has no process ID it can name, and is
 refused. The baseline does not set it. The unit is `Type=notify`: the
 daemon says `READY=1` once its socket is bound and served, and the
 greeter's unit is ordered after it.
+
+A password the daemon holds is in its memory for a moment, and none of it
+reaches the disk: no swap device and no compressed swap take its pages
+(`MemorySwapMax=0`, `MemoryZSwapMax=0`), and no core of it is written
+(`LimitCORE=0`). Its attempts' file, `/var/lib/atomos-login/attempts`,
+is the login daemon's own file, in a kept place of its own: mode 0600 and
+the daemon's account's -- it writes it as `atomos-login`, which no other
+program runs as -- in a directory of mode 0700 that is the daemon's alone,
+the dataset `atomos-login` where the machine has a pool, under the early
+key as every kept place is, so that a start of the machine gives no
+guesser fresh tries.
+
+**Its own `AppArmor` profile, enforced.** The daemon judges every
+password on the machine, so its unit names its profile by
+`AppArmorProfile=` without `-`, and the one loader of every enforced
+profile, `atomos-apparmor-profiles.service`, loads it before the daemon
+starts: it never runs unconfined. The profile is compiled from the daemon's manifest
+and the trace of a person signing in at the login screen, once with a wrong
+password and once with the right one. It covers PAM's reads, `pam_unix`'s
+helper and the shadow file, and the system bus for `StartUnit` and
+`Activate`. It reads nothing of a person's home.
 
 ## Recovery and the kiosk
 
@@ -767,31 +810,45 @@ oldest first, a rise it did not charge entered as nobody's and forgiven
 in its turn; a person's try held while five of theirs stand there --
 within one start until the place of attempts outlives it (M22.16, M6.44).
 
+Built (2026-12-31, block greeter2; roadmap M22.17 and M22.16's wiring;
+amended 2027-01-02, decisions-r110 R110-1): the login screen and its
+daemon are laid, but the machine opens its one person's session as it
+starts, with nothing asked, until persons have their ways to sign in -- a
+stopgap with its last day (`ci/temporary-code.tsv`, M22.16, Q-712), which
+07-setuppersons turns to the login screen and takes out; no field or
+setting selects it. Her session that fails for good gives the screen to
+the login screen, on the second console. The desktop module lays the
+daemon's unit, `atomos-login.service` -- at the baseline with no exception,
+`Type=notify`, its memory and cores kept off the disk ([the daemon's
+unit](#the-daemons-unit-at-the-baseline)) -- its account `atomos-login` (declared by the module, made by the
+accounts' composer), the unit in `shadow` and, for the persons' records,
+`tss` with the TPM, and the PAM services `atomos-desktop`, `atomos-greeter` and
+`atomos-login` from one table, each unit's `PAMName=` from the same row
+([desktop](../modules/desktop.md)). A person's session is the unit
+`atomos-desktop@<account>.service`: at a sign-in the daemon starts it once
+the password is right, while the login screen holds the screen, waits for
+systemd's job to end, asks logind to bring her session in front, and
+answers the greeter once logind says it is; the greeter then ends, its
+compositor with it. No unit conflicts with another. Once the machine
+starts to its login screen, her session is on the second console, never
+started at boot, and her unit's clean end, a logout, starts the login
+screen again.
+
 Waiting, each its own block:
 
-1. **The wiring** into the desktop module, once the desktop session's
-   unit is on develop: the template `atomos-desktop@.service`, the
-   daemon's unit and its account, the PAM services `atomos-desktop` and
-   `atomos-login`, the getty that follows the login screen's failure, the
-   boot to the login screen (the greeter's units, account and PAM service
-   are built, item 3), the polkit rule and polkit itself with its
-   hardening drop-in, and the QEMU cases (a wrong password, the wait, the
-   session starting as the right person only); the console's and polkit's
-   stacks handed to `verify`; a password stack that refuses every program
-   setting a password, so that a password is changed through the daemon
-   alone; and, as this wiring's acceptance, the QEMU claims that a weak
-   password is refused at the console and in the greeter alike and that
-   their count is one (M6.29), and the greeter-mode QEMU case carried on to
-   the session handed over (`crates/atomos-cli/tests/qemu/greeter.rs`,
-   which stops at the login connection answered; roadmap M22.366,
-   2026-12-26).
+1. **The rest of the wiring**: `desktop:` for more than one person
+   (REQ-LOGIN-175, 03-secondpersonwalls); the console's and polkit's stacks handed to
+   `verify`; a password stack that refuses every program setting a
+   password, so that a password is changed through the daemon alone; the
+   QEMU claims that a weak password is refused at the console and in the
+   greeter alike and that their count is one (M6.29).
 2. **The greeter**: the program is built (2026-12-22, `atomos-greeter`
    and its model; [its port](ports/greeter.md)) on the login client,
    `atomos-login-client` -- the connection, the prompt and its password
    buffer, which the lock screen shares -- and held to the real daemon by
    its window tests, and started by its own unit beside the compositor's
-   greeter mode (item 3); what waits is the hand-over to the person's
-   session.
+   greeter mode (item 3); it ends once the daemon said the person's
+   session is in front (block greeter2).
 3. **The compositor's greeter mode** -- built (2026-12-23, block
    greetermode; 2026-12-25, block greeterunit, roadmap M22.366;
    [the compositor's map](ports/compositor.md)): `--greeter` binds its
@@ -807,12 +864,14 @@ Waiting, each its own block:
    of either stops the other; the login screen started again alone on a
    failure, three times in a minute at most, then failed, which stops its
    compositor (DQ-18); a compositor that crashed is started again, and the
-   login screen, its display gone, ends and is started again after it. Installed, not started at boot: what boots to the login
-   screen, the daemon's unit and the getty that follows the login
-   screen's failure are the wiring's (item 1). The greeter's keys and role
+   login screen, its display gone, ends and is started again after it. The
+   compositor's unit starts where the session the machine opens at boot
+   failed for good (block greeter2; decisions-r110 R110-1), and at boot
+   once 07-setuppersons turns it. The greeter's keys and role
    carry over from block greetermode. The handover frame each compositor
    takes and gives the screen up through is built (decision 0269,
-   M22.166); the order of [the handover](#the-handover) is the wiring's.
+   M22.166); the order of [the handover](#the-handover) is built (block
+   greeter2), its baton and fade are 47-greeter's.
    Built with it: **a compositor that restarts -- a crash, a restart asked
    for -- starts locked** where its session was not known to be unlocked
    (locked, or its lock changing), before it accepts input or draws a
@@ -829,10 +888,13 @@ Waiting, each its own block:
    arrives in 1.1, trixie has 1.0.4); the lock role's toplevel is placed by
    the compositor as the lock surface instead, while the lock itself is
    taken and released by the protocol.
-5. **The store key's unit settings** (roadmap M6.36): the daemon's
-   unit, when the wiring lays it, needs the TPM (`DeviceAllow=/dev/tpmrm0
-   rw` and the device's group) and names `atomos-persons` and
-   `atomos-login` in `StateDirectory=` -- the records and the attempts.
+5. **The store key's unit settings** (roadmap M6.36): laid 2026-12-31
+   (greeter2): the daemon's unit has the TPM (`DeviceAllow=/dev/tpmrm0 rw`
+   and the device's group, `TpmRole::PersonsRecords`) and reaches its two
+   kept places by path -- the records in `/var/lib/atomos-persons`, the
+   attempts in `/var/lib/atomos-login` -- in `ReadWritePaths=` and
+   `RequiresMountsFor=`, with no `StateDirectory=` (the coordinator's note
+   of 2027-01-02 09:24).
    Until then the
    QEMU claim `store_handed`
    (`crates/atomos-cli/tests/qemu/store_handed.rs`) starts the daemon as

@@ -40,7 +40,9 @@ use adw::prelude::*;
 use atomos_arguments::Invocation;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::translation;
+use atomos_gettext::Message;
 use atomos_greeter_model::conversation::Finish;
+use atomos_greeter_model::text;
 use atomos_journal::Priority;
 use atomos_journal::message::greeter::{GREETER_NOT_CONNECTED, GREETER_POWER_MENU_NOT_OFFERED};
 use atomos_login_client::connection::{self, REPLY_WITHIN};
@@ -117,6 +119,10 @@ pub struct Settings {
     pub bus: Bus,
     /// Whether the window fills the screen, as on a machine.
     pub fullscreen: bool,
+    /// What the list of people says each time it is shown, where anything:
+    /// the automatic login that failed for good
+    /// ([`command_line::AUTOMATIC_LOGIN_FAILED`]).
+    pub told: Option<Message>,
 }
 
 impl std::fmt::Debug for Settings {
@@ -138,7 +144,18 @@ pub fn machine() -> Settings {
         now: clock::system(),
         bus: Box::pin(gio::bus_get_future(gio::BusType::System)),
         fullscreen: true,
+        told: None,
     }
+}
+
+/// What the list of people says as `invocation` asks: that the machine's
+/// automatic login failed, where it names
+/// [`command_line::AUTOMATIC_LOGIN_FAILED`].
+#[must_use]
+pub fn told(invocation: &Invocation) -> Option<Message> {
+    invocation
+        .flag(&command_line::AUTOMATIC_LOGIN_FAILED)
+        .then_some(text::AUTOMATIC_LOGIN_FAILED)
 }
 
 /// Runs the greeter on the machine, its command line read before
@@ -147,9 +164,10 @@ pub fn run(invocation: &Invocation) -> ExitCode {
     // The daemon is connected to once, before GTK opens anything: a
     // greeter that cannot reach it ends before it shows a screen.
     let socket = connected(invocation);
+    let told = told(invocation);
     translation::bind_or_warn(DOMAIN, Path::new(LOCALE_DIRECTORY));
     match socket {
-        Ok(socket) => serve(machine(), socket, ended_by_signal()),
+        Ok(socket) => serve(Settings { told, ..machine() }, socket, ended_by_signal()),
         Err(error) => {
             atomos_journal::say(
                 Priority::Error,
@@ -226,10 +244,15 @@ pub fn serve(
             #[strong]
             main_loop,
             move |finish| {
+                // Started: the person's session is in front, the daemon's
+                // word; the greeter ends with success, its unit stays
+                // stopped and its compositor, bound to it, follows
+                // (decision 0269: the greeter's unit ends after the
+                // person's session is in front).
                 if finish == Finish::Unavailable {
                     code.set(ExitCode::from(UNAVAILABLE));
-                    main_loop.quit();
                 }
+                main_loop.quit();
             }
         ),
     );
@@ -267,6 +290,7 @@ pub fn serve(
         window.fullscreen();
     }
     window.present();
+    greeter.tell(settings.told);
     greeter.start();
     main_loop.run();
     window.destroy();

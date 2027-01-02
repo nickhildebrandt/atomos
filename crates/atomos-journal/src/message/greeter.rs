@@ -23,9 +23,10 @@ messages! {
                       descriptor was no connection -- the entry says which -- \
                       and the login screen ended with status 69 \
                       (EX_UNAVAILABLE) before it showed anything. Its unit \
-                      starts it again with a new connection, and after three \
-                      failures in a minute starts the recovery console \
-                      instead.",
+                      starts it again with a new connection; after three \
+                      failures in a minute it fails, and the consoles take \
+                      the screen, where nobody signs in: atomos Setup is the \
+                      one way out.",
         remedy: "Where a person started atomos-greeter by hand, nothing: \
                  only the compositor starts it. Otherwise read the \
                  compositor's and the login daemon's entries before this \
@@ -50,8 +51,9 @@ messages! {
                       the entry says which. The login screen showed \
                       \"Authentication error\", started no session, and ended \
                       with status 69 (EX_UNAVAILABLE); its unit starts it \
-                      again with a new connection, and after three failures \
-                      in a minute starts the recovery console instead.",
+                      again with a new connection; after three failures in a \
+                      minute it fails, and the consoles take the screen, where \
+                      nobody signs in: atomos Setup is the one way out.",
         remedy: "Read the login daemon's entries (atomos-login) just before \
                  this one: where it ended, it is started again. A reply that \
                  could not be read is a defect of atomos: report the entry.",

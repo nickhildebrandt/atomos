@@ -15,8 +15,8 @@ use crate::account;
 /// The accounts the services of the person's session run as, where a
 /// desktop is laid for a person ([`seated`]): the drawing unit's always,
 /// and the grant of realtime scheduling's, the scan service's, the login
-/// screen's and the search feed's each where the Desktop root takes its
-/// program ([`taken`]) -- the conditions their steps are planned on.
+/// screen's, the login daemon's and the search feed's each where the Desktop root takes its program ([`taken`]) -- the
+/// conditions their steps are planned on.
 ///
 /// # Errors
 ///
@@ -37,6 +37,8 @@ pub(super) fn declared(config: &Config, out: &mut Accounts<'_, '_>) -> Result<()
             &atomos_programs::SEARCH,
             &atomos_config::accounts::SEARCH_FEED,
         ),
+        // The login daemon's (decision 0270).
+        (&atomos_programs::LOGIN, &atomos_config::accounts::LOGIN),
     ] {
         if taken(&programs, program) {
             account::service(out, own)?;

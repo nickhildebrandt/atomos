@@ -87,7 +87,8 @@ pub enum SessionKind {
     /// A kiosk's, on the console or as its compositor
     /// (`atomos_config::schema::kiosk::UNIT`).
     Kiosk,
-    /// The desktop's person's session.
+    /// A person's session of the desktop, each person's an instance of one
+    /// template's.
     Desktop,
     /// The login screen's compositor's (roadmap M22.366), which logs nobody
     /// in: held to [`GREETER_SESSION_CLASS`], [`GREETER_SESSION_RUNS`], an
@@ -100,7 +101,8 @@ pub enum SessionKind {
 /// its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConsoleSession {
-    /// The unit, as systemd names it.
+    /// The unit, as systemd names it: a template's name,
+    /// `<stem>@.service`, for each of its instances ([`console_session`]).
     pub unit: &'static str,
     /// What it is for.
     pub kind: SessionKind,
@@ -118,7 +120,7 @@ pub const CONSOLE_SESSIONS: &[ConsoleSession] = &[
         kind: SessionKind::Kiosk,
     },
     ConsoleSession {
-        unit: "atomos-desktop.service",
+        unit: "atomos-desktop@.service",
         kind: SessionKind::Desktop,
     },
     ConsoleSession {
@@ -127,10 +129,50 @@ pub const CONSOLE_SESSIONS: &[ConsoleSession] = &[
     },
 ];
 
-/// The one of [`CONSOLE_SESSIONS`] named `unit`, if it is one.
+/// The one of [`CONSOLE_SESSIONS`] named `unit`, or whose template `unit`
+/// is an instance of ([`template_of`]), if it is one.
 #[must_use]
 pub fn console_session(unit: &str) -> Option<&'static ConsoleSession> {
-    CONSOLE_SESSIONS.iter().find(|session| session.unit == unit)
+    let template = template_of(unit);
+    CONSOLE_SESSIONS
+        .iter()
+        .find(|session| session.unit == unit || template.as_deref() == Some(session.unit))
+}
+
+/// The one of [`CONSOLES`] named `unit`, or whose template `unit` is an
+/// instance of ([`template_of`]), if it is one.
+#[must_use]
+pub fn console(unit: &str) -> Option<&'static Console> {
+    let template = template_of(unit);
+    CONSOLES
+        .iter()
+        .find(|console| console.unit == unit || template.as_deref() == Some(console.unit))
+}
+
+/// The template `unit` is an instance of, as systemd.unit(5) names it:
+/// `<stem>@.<type>` of `<stem>@<instance>.<type>`, its instance not empty;
+/// `None` for a unit that is no instance.
+#[must_use]
+pub fn template_of(unit: &str) -> Option<String> {
+    let (stem, rest) = unit.split_once('@')?;
+    let (instance, kind) = rest.rsplit_once('.')?;
+    (!stem.is_empty() && !instance.is_empty() && !kind.is_empty())
+        .then(|| format!("{stem}@.{kind}"))
+}
+
+/// The unit that holds the console of the compositor's session `session`,
+/// named without its type (decision 0293, rule 2): `<session>-console`,
+/// and for an instance of a template, `<stem>@<instance>`, the same
+/// instance of the holders' own template, `<stem>-console@<instance>` --
+/// a name of the session's template would be one of its instances. The
+/// one writer of the name, which the unit builder lays the holder by and
+/// the image's audit finds it by.
+#[must_use]
+pub fn holder_of(session: &str) -> String {
+    match session.split_once('@') {
+        Some((stem, instance)) => format!("{stem}-console@{instance}"),
+        None => format!("{session}-console"),
+    }
 }
 
 /// The login session class (`XDG_SESSION_CLASS=`, `pam_systemd(8)`) the
@@ -166,6 +208,14 @@ pub struct Console {
 /// terminal of a session of its own for as long as the session lives, and
 /// nothing else on it.
 pub const CONSOLE_HOLDER_RUNS: &[&str] = &[atomos_programs::INIT.path, "hold-the-console"];
+
+/// What the holder of the login screen's console runs: as
+/// [`CONSOLE_HOLDER_RUNS`], and the console brought to the front once it
+/// is held -- the login screen starts while another session's console is
+/// still in front, the one the machine opened as it started and that
+/// failed for good (D-20270102-0530-24), and nothing else switches to it
+/// (decision 0269).
+pub const GREETER_HOLDER_RUNS: &[&str] = &[atomos_programs::INIT.path, "hold-the-console-in-front"];
 
 /// What emergency mode runs in place of systemd's `systemd-sulogin-shell`,
 /// whose words invite a login no console has and whose `sulogin` opens
@@ -227,7 +277,7 @@ pub const CONSOLES: &[Console] = &[
         every_image: false,
     },
     Console {
-        unit: "atomos-desktop-console.service",
+        unit: "atomos-desktop-console@.service",
         carries: HELD_FOR_ITS_SESSION,
         runs: CONSOLE_HOLDER_RUNS,
         every_image: false,
@@ -235,7 +285,7 @@ pub const CONSOLES: &[Console] = &[
     Console {
         unit: "atomos-greeter-session-console.service",
         carries: HELD_FOR_ITS_SESSION,
-        runs: CONSOLE_HOLDER_RUNS,
+        runs: GREETER_HOLDER_RUNS,
         every_image: false,
     },
     Console {

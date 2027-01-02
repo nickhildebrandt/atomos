@@ -1388,6 +1388,70 @@ fn a_seat_switches_to_its_terminals_alone() {
     assert_eq!(logind.bodies("SwitchTo").len(), 7);
 }
 
+/// Verifies: `Activate` brings its session to the front of its seat and
+/// the seat's other session behind, each change announced; a session in
+/// front already, or on no seat, changes nothing; polkit is asked of the
+/// session's owner too. Technique: state transition (behind, in front, in
+/// front again) and partition (a seat, none; denied). Oracle:
+/// `method_activate`'s `check_polkit_chvt`, `session_activate`,
+/// `seat_set_active`.
+#[test]
+fn a_session_activated_is_its_seat_s_one_in_front_and_each_change_is_announced() {
+    let bus = logind_bus();
+    let mut state = machine();
+    state.sessions[0].active = false;
+    state.sessions.push(Session::graphical("32", 1000));
+    let mut seatless = Session::graphical("33", 1000);
+    seatless.seat = None;
+    seatless.active = false;
+    state.sessions.push(seatless);
+    let logind = Logind::start(&bus, state);
+    let mut client = listener(&bus);
+    assert_eq!(of_session(&mut client, "Activate", Vec::new()), Ok(()));
+    // In the seat's order: 31 to the front, then 32 behind.
+    for active in [true, false] {
+        let (member, body) = next_signal(&mut client);
+        assert_eq!(member, "PropertiesChanged");
+        assert_eq!(changed(&body), [("Active".to_owned(), active.into())]);
+    }
+    let actives = |logind: &Logind| -> Vec<bool> {
+        logind
+            .state()
+            .sessions
+            .iter()
+            .map(|session| session.active)
+            .collect()
+    };
+    assert_eq!(actives(&logind), [true, false, false]);
+    // In front again, and on no seat: nothing changed, nothing announced,
+    // so the next signal is the test's own.
+    assert_eq!(of_session(&mut client, "Activate", Vec::new()), Ok(()));
+    assert_eq!(
+        outcome_of(
+            &mut client,
+            "/org/freedesktop/login1/session/_333",
+            SESSION,
+            "Activate",
+            Vec::new()
+        ),
+        Ok(())
+    );
+    logind.send(atomos_testkit::logind::session_new(
+        "34",
+        "/org/freedesktop/login1/session/_334",
+    ));
+    assert_eq!(next_signal(&mut client).0, "SessionNew");
+    assert_eq!(actives(&logind), [true, false, false]);
+    logind.change(|state| state.denied = vec!["Activate".to_owned()]);
+    assert_eq!(
+        of_session(&mut client, "Activate", Vec::new()),
+        refusal(
+            "org.freedesktop.DBus.Error.AccessDenied",
+            "Permission denied"
+        )
+    );
+}
+
 /// Verifies: a fault departs from logind's answer -- instead of it, or
 /// before it, to the state the fault left -- and leaves every other call
 /// to logind. Technique: partition (instead, before, none). Oracle: the
@@ -1523,6 +1587,7 @@ fn every_listed_method_answers_with_its_listed_signature() {
         (PATH, MANAGER, "Inhibit", inhibit("idle", "block")),
         (PATH, MANAGER, "Suspend", vec![false.into()]),
         (seat0, SEAT, "SwitchTo", vec![2_u32.into()]),
+        (SESSION_31, SESSION, "Activate", Vec::new()),
         (SESSION_31, SESSION, "Lock", Vec::new()),
         (SESSION_31, SESSION, "Unlock", Vec::new()),
         (SESSION_31, SESSION, "SetIdleHint", vec![true.into()]),

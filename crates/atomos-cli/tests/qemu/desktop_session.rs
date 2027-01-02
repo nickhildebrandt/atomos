@@ -111,24 +111,24 @@ fn desktops(count: u64, display: Display) -> Machines {
 #[test]
 fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it() {
     let _machines = qemu::declared(desktops(1, Display::Vga));
-    // Decision 0269, from power-on, on QEMU's standard VGA: the firmware's
-    // logo stays on the screen through the kernel -- no virtual console
-    // takes it, the claim `desktop:screen/console` says so on the machine
-    // -- until the compositor takes the screen with the same picture, its
-    // handover frame, and reveals the session through it; no picture between
-    // is black but at the mode set, which this card clears, until the flip
-    // of the compositor's first frame since, within the bound by QEMU's
-    // trace of its card's registers, from the clear to that flip. The screen
-    // is read as fast as QEMU answers, and the times and the compositor's
-    // cost are said for measurement 0187. Then its compositor is killed
-    // once, and comes back as its lock's record kept by systemd says (S3);
-    // ada, whose process it is, then tries every way to the record the
-    // compositor holds at 3 and to the session's seat (decision 0365). Its
-    // starts are bounded: one only slow still comes, one that never serves
-    // is given up to the consoles with systemd's word, and a crash at every
-    // start gives them the screen too -- no failure leaves the logo standing
-    // -- as does, started anew, a drawing unit that fails as a GPU's driver
-    // crashing in it would, the compositor never run.
+    // Decision 0269, from power-on to ada's session, which the machine logs
+    // her in to as it starts, on QEMU's standard VGA: the firmware's logo
+    // stays on the screen through the kernel -- no virtual console takes
+    // it, the claim `desktop:screen/console` says so on the machine -- until
+    // the compositor takes the screen with the same picture, its handover
+    // frame, and reveals the session through it; no picture between is
+    // black but at the mode set, which this card clears, until the flip of
+    // the compositor's first frame since, within the bound by QEMU's trace
+    // of its card's registers, from the clear to that flip. The screen is
+    // read as fast as QEMU answers, and the times and the compositor's cost
+    // are said for measurement 0187. Then its compositor is killed once, and
+    // comes back as its lock's record kept by systemd says (S3); ada then
+    // tries every way to the record it holds at 3 and to the seat (0365).
+    // Its starts are bounded: one only slow still comes, one that never
+    // serves is given up to the login screen with systemd's word, and a
+    // crash at every start gives it the screen too, where she signs in --
+    // no failure leaves the logo standing -- and a drawing unit that fails
+    // as a GPU's driver would gives the consoles the screen, no compositor run.
     let at = workspace();
     let powered_on = a_desktop_machine(&at);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
@@ -145,7 +145,7 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     a_killed_compositor_takes_its_lock_s_record_back(&machine, port, (&key, &root));
     no_program_of_hers_reaches_the_lock_s_record(port, &key);
     acceptance::desktop_start::its_starts_are_bounded(&machine, port, (&key, &root));
-    acceptance::desktop_shell::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
+    acceptance::desktop_start::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
         &machine, port, &root,
     );
     // Its power-off, the last stop, judged as every stop before it.
@@ -1700,8 +1700,8 @@ fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
     // blocks): the desktop alone -- `applications: []`, the session with
     // the Settings and no application -- and the desktop with one
     // application, `applications: [calculator]`, each built and started
-    // under Secure Boot. Each claims its session and each app it carries,
-    // and no other (`desktop:session`, `desktop:app/<application>`): every
+    // under Secure Boot. Each claims its login screen and each app it
+    // carries, and no other (`desktop:login_screen`, `desktop:app/<application>`): every
     // claim it makes about itself holds, no unit failed to start -- the
     // libraries of the one application chosen are there, its program held
     // to them by the build first (decision 0039) -- and booted once more,
@@ -1733,8 +1733,8 @@ fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
         assert!(
             reported(&said)
                 .iter()
-                .any(|line| line.starts_with("TESTD ok desktop:session ")),
-            "{name}: desktop:session was not held:\n{}",
+                .any(|line| line.starts_with("TESTD ok desktop:login_screen ")),
+            "{name}: desktop:login_screen was not held:\n{}",
             tail(said.transcript())
         );
         every_claim_it_makes_about_itself(&said, &[], 30);

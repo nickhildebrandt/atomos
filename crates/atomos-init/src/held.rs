@@ -121,6 +121,61 @@ pub(crate) fn held(console: BorrowedFd<'_>) -> Result<Held, Error> {
     Ok(Held { session, terminal })
 }
 
+/// The virtual console `terminal` is, as the kernel writes `tty_nr`, by
+/// its number counted from 1: a device of the consoles' major, 4, whose
+/// minor is 1 to 63 (devices.txt; 0 is the console in front, and 64 on
+/// the serial lines). `None` for any other terminal.
+pub(crate) const fn console_number(terminal: u64) -> Option<u32> {
+    let major = (terminal >> 8) & 0xfff;
+    let minor = (terminal & 0xff) | ((terminal >> 12) & !0xff);
+    if major == 4 && minor >= 1 && minor <= 63 {
+        // At most 63: no bit is lost.
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a minor of 1 to 63, checked above"
+        )]
+        Some(minor as u32)
+    } else {
+        None
+    }
+}
+
+/// `console`, held as `held` says, brought to the front -- the switch
+/// asked of the kernel, which lets the process whose controlling terminal
+/// the console is ask it --, and the line that says how that went. A
+/// terminal that is no virtual console has no front to come to, which is
+/// said; a refusal is said, and the console held all the same.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the login screen's console brought to the front by its holder as the login screen starts after a session that opened at boot failed for good (ci/owners.tsv)"
+)]
+pub(crate) fn brought_to_the_front(console: BorrowedFd<'_>, held: &Held) -> String {
+    match console_number(held.terminal) {
+        None => format!(
+            "atomos-init: the console (terminal {:#x}) is no virtual console, and is brought to \
+             no front\n",
+            held.terminal
+        ),
+        Some(number) => switched(
+            number,
+            atomos_syscall::fs::TerminalFd::of(console)
+                .and_then(|terminal| atomos_syscall::fs::ioctl_vt_activate(terminal, number)),
+        ),
+    }
+}
+
+/// The line that says how the switch to `tty<number>` went, `asked` the
+/// kernel's answer to it.
+fn switched(number: u32, asked: Result<(), Errno>) -> String {
+    match asked {
+        Ok(()) => format!("atomos-init: tty{number} is asked to the front\n"),
+        Err(errno) => format!(
+            "atomos-init: tty{number} is not brought to the front: {}\n",
+            atomos_error::said(&errno)
+        ),
+    }
+}
+
 /// The process's ID, its session and its controlling terminal (`tty_nr`),
 /// read from its `/proc/<pid>/stat`: the first field, and the sixth and
 /// seventh, counted after the command's name, which is in brackets and may
@@ -193,8 +248,65 @@ mod tests {
     use std::os::fd::AsFd as _;
 
     use atomos_syscall::fs::{Mode, OFlags};
+    use atomos_syscall_process::Errno;
 
-    use super::{Error, encoded, read_state};
+    use super::{Error, Held, brought_to_the_front, console_number, encoded, read_state, switched};
+
+    /// Verifies: REQ-LOGIN-169. Technique: partition -- a terminal that is
+    /// no virtual console, one that is and a descriptor the kernel refuses
+    /// the switch on, and the kernel's two answers. Oracle: `console_ioctl(2)`
+    /// -- `VT_ACTIVATE` answers `ENOTTY` on what is no console -- and the
+    /// lines the start says. Each way the switch goes is said, a refusal
+    /// among them; a terminal that is no virtual console is asked nothing.
+    #[test]
+    fn each_way_the_switch_to_the_front_goes_is_said() {
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
+        let serial = Held {
+            session: 1,
+            terminal: encoded((4 << 8) | 64),
+        };
+        assert_eq!(
+            brought_to_the_front(null.as_fd(), &serial),
+            format!(
+                "atomos-init: the console (terminal {:#x}) is no virtual console, and is brought \
+                 to no front\n",
+                serial.terminal
+            )
+        );
+        let second = Held {
+            session: 1,
+            terminal: encoded((4 << 8) | 2),
+        };
+        assert_eq!(
+            brought_to_the_front(null.as_fd(), &second),
+            switched(2, Err(Errno::NOTTY))
+        );
+        assert_eq!(
+            switched(2, Ok(())),
+            "atomos-init: tty2 is asked to the front\n"
+        );
+        assert!(
+            switched(2, Err(Errno::PERM))
+                .starts_with("atomos-init: tty2 is not brought to the front: "),
+        );
+    }
+
+    /// Verifies: REQ-LOGIN-169. Technique: boundary values of the minor, and
+    /// another major. Oracle: devices.txt -- major 4, minors 1 to 63 the
+    /// virtual consoles, 0 the one in front, 64 on the serial lines --, and
+    /// [`encoded`] for the numbers as the kernel writes them. Only a virtual
+    /// console of the consoles' own numbers is brought to the front.
+    #[test]
+    fn only_a_virtual_console_has_a_number_to_come_to_the_front_by() {
+        let tty = |major: u64, minor: u64| encoded((major << 8) | minor);
+        assert_eq!(console_number(tty(4, 1)), Some(1));
+        assert_eq!(console_number(tty(4, 2)), Some(2));
+        assert_eq!(console_number(tty(4, 63)), Some(63));
+        assert_eq!(console_number(tty(4, 0)), None);
+        assert_eq!(console_number(tty(4, 64)), None);
+        assert_eq!(console_number(tty(136, 1)), None);
+        assert_eq!(console_number(0), None);
+    }
 
     #[test]
     fn a_process_s_state_is_read_past_a_name_with_brackets_and_spaces() {

@@ -40,13 +40,14 @@ pub(super) fn consoles_first() -> Vec<String> {
 /// machine, whose kernel line keeps them off it until the compositor shows
 /// the session (decision 0269): `atomos-init`'s one word, run once as root
 /// with no capability and the first framebuffer alone of the devices, by
-/// its number ([`Root::Consoles`]), what it says on the console as well,
-/// and none of systemd's default dependencies -- emergency mode, which runs
-/// where the boot's own units failed, starts it all the same. What starts
-/// it is a failure -- emergency and rescue mode ([`RESCUE_UNITS`]) and the
-/// session once it failed for good -- and atomos Setup's start, by the
-/// drop-in [`CONSOLES_DROP_IN`]. A shutdown ends it, as it ends every unit
-/// of the boot's: a session that fails as an ordinary power-off stops it
+/// its number ([`Root::Consoles`]), what it says on the console as well, and none of
+/// systemd's default dependencies -- emergency mode, which runs where the
+/// boot's own units failed, starts it all the same. What starts it is a
+/// failure -- emergency and rescue mode ([`RESCUE_UNITS`]) and the login
+/// screen's compositor once it failed for good, a session's giving the
+/// screen to the login screen -- and atomos Setup's start, by the drop-in
+/// [`CONSOLES_DROP_IN`]. A shutdown ends it, as it ends every unit of the
+/// boot's: a login screen that fails as an ordinary power-off stops it
 /// queues a start the shutdown cancels, and nothing is put on the screen.
 #[must_use]
 pub fn consoles() -> Service {

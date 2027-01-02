@@ -27,6 +27,7 @@
 //! fault whoever put it there, and a machine that has to look for it is worth
 //! more than a rule that says nobody should.
 
+mod after_boot;
 mod bluetooth;
 mod command_line;
 mod consoles;
@@ -55,6 +56,7 @@ use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::hardware::SUPPLICANT_UNIT;
 use crate::schema::networks::{BACKEND_UNIT, Served};
 use crate::schema::storage::Upkeep;
+use after_boot::after_boot;
 use bluetooth::no_bluetooth;
 use command_line::command_line;
 use consoles::consoles;
@@ -70,9 +72,9 @@ use write_xor_execute::{
 pub use bluetooth::{BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY};
 pub use consoles::{
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
-    Console, ConsoleSession, EMERGENCY_RUNS, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS,
-    LOGIN_PROMPTS, MESSAGE_DROP_IN, RESCUE_RUNS, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
-    SessionKind, console_session,
+    Console, ConsoleSession, EMERGENCY_RUNS, GREETER_HOLDER_RUNS, GREETER_SESSION_CLASS,
+    GREETER_SESSION_RUNS, LOGIN_PROMPTS, MESSAGE_DROP_IN, RESCUE_RUNS, SERIAL_PASSWORD_AGENT,
+    SERIAL_PASSWORD_AGENT_RUNS, SessionKind, console, console_session, holder_of, template_of,
 };
 pub use enforced::{ENFORCED, Enforced, PARSER_RUN_BY_THE_LOADER_ALONE, is_enforced};
 pub use media::{
@@ -248,9 +250,14 @@ pub const AUTHORITY_UNIT: &str = super::authority::AUTHORITY_UNIT;
 pub const DRAWING_UNIT: &str = "atomos-drawing.service";
 
 /// The login screen's compositor's unit (roadmap M22.366, Q-652), which
-/// the desktop module lays wherever a desktop opens a session: installed,
-/// started by the wiring's boot to the login screen.
+/// the desktop module lays wherever a desktop opens a session: started
+/// where the session that opens at boot fails for good, and at boot once
+/// the machine starts to its login screen (M22.17, 07-setuppersons).
 pub const GREETER_SESSION_UNIT: &str = "atomos-greeter-session.service";
+
+/// The login daemon's unit (roadmap M22.16, decision 0270), which the
+/// desktop module lays beside the login screen, and which starts at boot.
+pub const LOGIN_UNIT: &str = "atomos-login.service";
 
 /// The login screen's unit (roadmap M22.366, Q-652), which the desktop
 /// module lays beside its compositor's.
@@ -288,12 +295,12 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// shipper of the security events, the observer of overlaps, the watch of
 /// the pods' tasks, what owns the links, the consoles' unit of a halting
 /// desktop, the resolver's front over TLS, the units that give the kernel a
-/// parameter and the restart's wait -- and not the whole list, which every
-/// machine's claims and its hardening module's packages ask this of; and of
-/// the pools' units of their upkeep ([`Upkeep`]), which no claim of a
-/// ceiling of its own holds. On a cluster's member, also the unit of the
-/// founding's answers, started by a connection k3s's unit makes, which no
-/// daemon's claim asks.
+/// parameter, the restart's wait and the login daemon -- and not the whole
+/// list, which every machine's claims and its hardening module's packages
+/// ask this of; and of the pools' units of their upkeep ([`Upkeep`]), which
+/// no claim of a ceiling of its own holds. On a cluster's member, also the
+/// unit of the founding's answers, started by a connection k3s's unit
+/// makes, which no daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = timekeeping(config);
@@ -310,6 +317,8 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     units.extend(resolver_front(config));
     units.extend(kernel_parameters(config));
     units.extend(restart_wait(config));
+    // The login daemon, wherever a desktop is (decision 0270).
+    units.extend(config.desktop.is_some().then(|| LOGIN_UNIT.to_owned()));
     units.extend(pool_upkeep(config));
     let mut enforced = enforced_among(&units);
     if config.cluster.is_some() {
@@ -1837,7 +1846,9 @@ fn manager_out_of_reach(config: &Config) -> Expectation {
 /// say (Q-091); or, for one its socket starts, its socket listening, which
 /// starts it at the first connection.
 fn confinement(config: &Config) -> Vec<Expectation> {
-    confinement_of(confined(config), &sound(config))
+    let mut later = sound(config);
+    later.extend(after_boot(config));
+    confinement_of(confined(config), &later)
 }
 
 /// What is claimed of each of `units`, a unit and its ceiling, as
@@ -1862,23 +1873,20 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
         // started by the bus for its name's first call, whenever that comes,
         // and serves the calls its own tests make, and so is the authority,
         // whose claim asks it over the bus (`authority:answers`); the time
-        // service's
-        // steerer starts once a boot, by its socket, which a stop would end
-        // for the boot -- whether it runs is `time:steerer_alone`'s; the
-        // login screen and its compositor are laid, and started only by
-        // the boot to the login screen, which is the wiring's (M22.16);
-        // the sound stack of a person runs while the person is logged in,
-        // which the media stack's QEMU test asks; and the consoles' unit a
-        // halting unit's failure starts runs only as such a failure halts
-        // the machine, so no running claim of it exists.
+        // service's steerer starts once a boot, by its socket, which a stop
+        // would end for the boot -- whether it runs is
+        // `time:steerer_alone`'s; a desktop's units that do not run at boot
+        // do not ([`after_boot`]); the sound stack of a person runs while
+        // the person is logged in, which the media stack's QEMU test asks;
+        // and the consoles' unit a halting unit's failure starts runs only
+        // as such a failure halts the machine, so no running claim of it
+        // exists.
         if unit == super::health::UNIT
             || unit == REALTIME_UNIT
             || unit == AUTHORITY_UNIT
             || once(unit)
             || unit == crate::schema::time::STEERER_UNIT
-            || unit == GREETER_SESSION_UNIT
-            || unit == GREETER_UNIT
-            || logged_in.iter().any(|sound| sound == unit)
+            || logged_in.iter().any(|later| later == unit)
             || unit == CONSOLES_HALTED_UNIT
         {
             continue;
@@ -2191,10 +2199,11 @@ fn confined_daemons(config: &Config) -> Vec<String> {
         daemons.push(REALTIME_UNIT.to_owned());
         daemons.push(DRAWING_UNIT.to_owned());
         daemons.push(SESSION_MANAGER_UNIT.to_owned());
-        // And the login screen and its compositor, laid there and started
-        // by the boot to the login screen (M22.366).
+        // And the login screen and its compositor, laid there (M22.366,
+        // M22.17), and the login daemon beside them.
         daemons.push(GREETER_SESSION_UNIT.to_owned());
         daemons.push(GREETER_UNIT.to_owned());
+        daemons.push(LOGIN_UNIT.to_owned());
         // And the consoles' unit a unit whose failure halts the machine
         // starts (decision 0269 point 3 as amended 2026-12-28).
         daemons.extend(consoles_halted(config));

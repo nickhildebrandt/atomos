@@ -63,14 +63,20 @@ pub(super) fn console_holder(service: &Service) -> Option<Service> {
         .session
         .as_ref()
         .filter(|session| session.screen == Screen::NodesFromLogind)?;
+    let name = holder_name(&service.program.name);
+    // Its words as the audit's table declares them for it: the login
+    // screen's holder brings its console to the front as well.
+    let words: Vec<&str> = atomos_config::expectations::console(&format!("{name}.service"))
+        .and_then(|declared| declared.runs.get(1..))
+        .map_or_else(|| vec![HOLD_THE_CONSOLE], <[&str]>::to_vec);
     let mut program = ProgramManifest::new(
-        holder_name(&service.program.name),
+        name,
         format!(
             "Hold tty{} for the session of {}",
             session.console, service.program.name
         ),
     )
-    .program(&atomos_programs::INIT, &[HOLD_THE_CONSOLE]);
+    .program(&atomos_programs::INIT, &words);
     // Started once its terminal is its own: before that, systemd's child
     // has taken it.
     program.kind = Kind::Exec;
@@ -117,16 +123,40 @@ pub(super) fn after_the_consoles_are_set_up(
     after
 }
 
-/// The name of the unit that holds the console of `session`'s unit.
+/// The name of the unit that holds the console of `session`'s unit, as
+/// the image's audit finds it
+/// ([`atomos_config::expectations::holder_of`]).
 pub(super) fn holder_name(session: &str) -> String {
-    format!("{session}-console")
+    atomos_config::expectations::holder_of(session)
 }
 
 #[cfg(test)]
 mod tests {
-    /// The word the holder's unit runs the init with is the init's own.
+    /// The word the holder's unit runs the init with is the init's own, and
+    /// so is the login screen's holder's.
     #[test]
     fn the_holder_s_word_is_the_init_s() {
         assert_eq!(super::HOLD_THE_CONSOLE, atomos_init::boot::HOLD_THE_CONSOLE);
+        assert_eq!(
+            atomos_config::expectations::GREETER_HOLDER_RUNS,
+            [
+                atomos_programs::INIT.path,
+                atomos_init::boot::HOLD_THE_CONSOLE_IN_FRONT
+            ]
+        );
+    }
+
+    /// Verifies: REQ-LOGIN-169. Technique: equivalence partitioning, a
+    /// plain name and an instance's. Oracle: systemd.unit(5)'s instance
+    /// names. The holder of an instance's console is the same instance of a
+    /// template of its own, never an instance of the session's template,
+    /// and a plain unit's holder its name and `-console`.
+    #[test]
+    fn an_instance_s_holder_is_the_same_instance_of_the_holders_template() {
+        assert_eq!(super::holder_name("atomos-kiosk"), "atomos-kiosk-console");
+        assert_eq!(
+            super::holder_name("atomos-desktop@ada"),
+            "atomos-desktop-console@ada"
+        );
     }
 }

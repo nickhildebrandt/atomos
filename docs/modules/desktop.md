@@ -95,10 +95,15 @@ opens, and **the browser** it opens in, offline.
   Weston. GStreamer's plugins and
   PipeWire with WirePlumber and its PulseAudio server are the
   [`media`](media.md) module's, which a desktop session brings.
-- **The session**, `atomos-desktop.service`: a unit of atomos's that opens a
-  login session for the person on the first console through PAM
-  (`/etc/pam.d/atomos-desktop`), as logind keeps every session, and runs
-  `atomos-compositor` in it, as the person. logind starts the person's own
+- **The session**, `atomos-desktop@<account>.service`: a unit of atomos's
+  for each person -- started at boot for the machine's one person until
+  07-setuppersons turns the boot to the login screen, and by the login
+  daemon once a person signed in (below) -- that opens a login session for
+  the person on the first console through PAM (`/etc/pam.d/atomos-desktop`),
+  as logind keeps every session, and runs `atomos-compositor` in it, as
+  the person. The login screen's session is on the second console, so
+  that both stand on the seat while one hands over to the other
+  (decision 0269, point 5). logind starts the person's own
   service manager beside the session, and the session bus in it. The
   baseline hides the person's runtime directory, `/run/user/<uid>`, from
   the session; of it, the session has the bus's socket alone, bound in
@@ -192,37 +197,96 @@ opens, and **the browser** it opens in, offline.
   the environment would withhold, a call Rust 2024 makes `unsafe`; and
   judged as the part starts, the socket her service manager has not made
   yet would count as foreign.
-- **The login screen** (roadmap M22.366; Q-652, answered 2026-12-25):
-  two units, installed and not started at boot -- what boots to the login
-  screen, the login daemon's unit and the getty that follows the login
-  screen's failure are the login's wiring's (M22.16). Its compositor's,
-  `atomos-greeter-session.service`, opens a logind session of the
-  greeter class on the first console as the account `atomos-greeter`,
-  through its PAM service `/etc/pam.d/atomos-greeter` (the session's three
-  lines), and runs `atomos-compositor --greeter` in it, which binds
-  `/run/atomos-greeter-session/wayland-1` and serves the login screen's
-  unit alone. The login screen's, `atomos-greeter.service`, runs
-  `atomos-greeter --login-socket /run/atomos-login/de.ts13.atomos.Login`
+- **The login screen** (roadmap M22.366; Q-652, answered 2026-12-25;
+  M22.17): laid on every desktop, and started where the session the
+  machine opens as it starts failed for good, until 07-setuppersons turns
+  the boot to it. Its compositor's unit,
+  `atomos-greeter-session.service`, opens a logind
+  session of the greeter class on the second console as the account
+  `atomos-greeter`, through its PAM service `/etc/pam.d/atomos-greeter`
+  (the session's three lines), and runs `atomos-compositor --greeter` in
+  it, which binds `/run/atomos-greeter-session/wayland-1` and serves the
+  login screen's unit alone. The login screen's, `atomos-greeter.service`,
+  runs `atomos-greeter --login-socket /run/atomos-login/de.ts13.atomos.Login`
   as the same account in that account's session slice,
   `user-<uid>-session.slice` -- the place by which its compositor and the
   login daemon know it. The compositor's unit wants the login screen's, and
   each is bound to the other (`BindsTo=`): a stop of either stops the
   other. The login screen is ordered after its compositor and after the
-  login daemon's unit, `atomos-login.service` (an order alone: started
-  together, it finds the daemon's socket bound). It is started again alone a second after a failure
+  login daemon's unit (an order alone: started together, it finds the
+  daemon's socket bound). It is started again alone a second after a failure
   (`RestartMode=direct`, its compositor kept), three times in a minute at
   most (`StartLimitBurst=3`, `StartLimitIntervalSec=60`, DQ-18), and is
-  failed then, which stops its compositor. The compositor is started again
+  failed then, which stops its compositor and puts the consoles back on
+  the screen (its `OnFailure=`): nobody signs in there
+  (D-20261226-1715), and atomos Setup is the one way out. The compositor is started again
   directly on a failure, which systemd passes to no unit bound to it: the
   login screen ends of itself as its display goes -- GTK exits at a lost
   connection -- and is started again behind the new compositor, whose
   start, 100 ms after its crash, comes before the login screen's second:
-  one start of its three. A compositor that cannot start puts the consoles back on the
-  screen, as the person's session does. The greeter's program and the
+  one start of its three. A compositor that cannot start puts the consoles
+  back on the screen too -- the login screen's failures are the one way
+  there: a person's session that cannot start gives the screen to the
+  login screen --; no getty follows a failed login screen
+  (D-20261226-1715). The greeter's program and the
   login daemon's are the Desktop root's. The module declares the
   account, which the accounts' composer makes; a step of its own, after
   it, writes the PAM service and the units, the login screen's by the
   account's id as the image has it.
+- **The login daemon**, `atomos-login.service` (roadmap M22.16): the one
+  program that asks a person's password, through PAM's service
+  `/etc/pam.d/atomos-login` (`pam_unix`'s `auth` and `account` lines
+  without `nullok`, each ended by `pam_deny`, and `password` and
+  `session` `pam_deny` alone: it calls neither, and a facility the file
+  lacked would be `other`'s), laid in the step that installs the daemon.
+  It runs as its own account,
+  `atomos-login`, its unit in `shadow` and `tss` alone
+  (`SupplementaryGroups=`), as which `pam_unix`'s helper reads the
+  password's hash and the daemon reaches the TPM for the persons' records
+  (`/var/lib/atomos-persons`, a kept place of its own alone); it binds its socket in its runtime
+  directory, `/run/atomos-login`, says it is ready once it serves
+  (`Type=notify`), and is started at boot. Its failures' record, the
+  waits after a wrong password, is the file
+  `/var/lib/atomos-login/attempts`, the login daemon's own file in a kept
+  place of its own (`/var/lib/atomos-login`, its other kept place, its
+  own alone, under the early key), mode 0600 and the daemon's
+  account's, so that a start of the machine buys no attempt. Both of its
+  places are [state model](../decisions/0094-one-state-model.md) places
+  (roadmap M6.44): on a machine with a pool, the datasets
+  `<pool>/atomos-persons` and `<pool>/atomos-login`, which outlive every
+  start; without a pool, in memory and lost at every start -- every
+  guesser's tries fresh again, every person's record made anew -- which
+  the build says and holds until it is acknowledged
+  ([`state-in-memory`](../warnings/state-in-memory.md)). Its unit reaches
+  both by their paths (`ReadWritePaths=`) and requires their mounts
+  (`RequiresMountsFor=`), so that it stops before they are unmounted, with
+  no `StateDirectory=` to give them their owner and mode again at each
+  start: the image carries both directories, the daemon's, 0700, and the
+  storage module gives a pool's datasets the same. Neither its memory nor a core of
+  it reaches the disk: no swap, no compressed swap (`MemorySwapMax=0`,
+  `MemoryZSwapMax=0`) and no core (`LimitCORE=0`). It is started again a
+  second after a failure, then with growing waits up to a minute.
+  Every PAM service the Desktop opens -- `atomos-desktop`, `atomos-greeter`
+  and `atomos-login` -- is a row of one table of the module's
+  (`atomos_modules::desktop::PAM_SERVICES`), each unit's `PAMName=` from
+  the same row.
+- **From the login to the session** (decision 0269): once the password is
+  right, the daemon asks systemd to start the person's session's unit,
+  `atomos-desktop@<account>.service`, while the login screen still holds
+  the screen; it waits for the start job's end, asks logind for the
+  session of the unit's main process and asks logind to bring it in front
+  (`Activate`), and waits until logind says it is (`Active`) -- the whole
+  start within 45 seconds, before the login screen's own minute is out. Then it answers the login screen, which ends: its unit stays
+  stopped, and its compositor, bound to it, ends with it. No unit
+  conflicts with another (`Conflicts=`): once the machine starts to its
+  login screen (07-setuppersons), the person's unit, at its clean end -- a
+  logout -- starts the login screen's compositor again (`OnSuccess=`),
+  whose unit wants the login screen's; until then the session that opens
+  at boot is started again whenever it ends, as before the login
+  screen. systemd starts the
+  person's unit for the daemon's account and logind brings its session in
+  front for it by the authority's rules (`LOGIN_DAEMON`), which the image
+  carries once the authority's daemon does (01-authority).
 - **The session's end** (roadmap M0.200): the person logs out as logind
   ends every session -- logind's `TerminateSession` for her own session,
   which logind grants its own account. The machine's shutdown ends it
@@ -243,9 +307,8 @@ opens, and **the browser** it opens in, offline.
   compositor started headless in a terminal of her session and told her
   session's bus (`--bus`) is not its display server: it leaves her graphical
   session as it is, as a nested Mutter does. The session's unit then
-  starts the session again: the automatic login's stand-in for the
-  greeter (below), whose new compositor starts the apps anew once it
-  serves. Two parts wait:
+  ends, and starts again (`Restart=always`) until 07-setuppersons has
+  its clean end start the login screen for whoever comes next. Two parts wait:
   - The apps are stopped without being asked: decision 0209's inhibitors
     -- `Writing` and `Unsaved` hold the logout off, and the session asks
     before a window with such work closes -- need a session manager the
@@ -645,18 +708,33 @@ the browse's window, and nothing else of multicast DNS.
 ### What stands in for what is not built yet
 
 - **The login** (roadmap M22.16, the login daemon; M22.17, the greeter):
-  the login screen's units are laid but not started -- the boot to them
-  and the login daemon's unit are the wiring's --, so the session opens at
-  boot for the machine's one person with nothing asked -- an automatic
-  login. A desktop for more than one person is refused until the walls
-  between persons stand (REQ-LOGIN-175), which the wiring alone does not
-  build. Whoever holds the machine is that person, and the risk analysis
-  says so on every machine where a session opens so, read from no physical
-  fact, which atomos keeps none of (D-20261230-0028-4; decision
+  the login screen and its daemon are laid, and the login screen asks
+  every person's password, but no image gives a person a password yet, so
+  the session opens at boot for the machine's one person with nothing
+  asked -- an automatic login, a stopgap with its last day
+  (`ci/temporary-code.tsv`, M22.16, Q-712), which 07-setuppersons turns to
+  the login screen and takes out. The module selects that start itself: no
+  field or setting does. A session of hers that fails for good -- past its
+  start limit -- gives the screen to the login screen, so that a person at
+  the seat can sign in (the coordinator, 2027-01-01; D-20270102-0530-24):
+  it comes on the second console, the first being hers, and its list says
+  in one sentence that the automatic login failed (its unit starts it with
+  `--automatic-login-failed`). Nothing starts her session again by itself
+  -- systemd starts a failed unit only when asked, as the login daemon asks
+  it once she signed in --, so no loop starts; the consoles take the
+  screen only where the login screen itself fails. A desktop for more than
+  one person is refused until the walls between persons stand
+  (REQ-LOGIN-175) -- the lock, no device kept by a session at the back,
+  each person's bus and network profiles their own, the lock before a
+  switch --, which the login screen alone does not build; the session's
+  units are laid for the first person alone. Whoever holds the machine is
+  that person, and the risk analysis says so on every machine where a
+  session opens so, read from no physical fact, which atomos keeps none of
+  (D-20261230-0028-4; decision
   [0080](../decisions/0080-physical-access-and-the-pin.md), amended
-  2026-12-30):
-  [`session-opens-unasked`](../warnings/session-opens-unasked.md), held
-  until the machine's file acknowledges it (Q-338 as confirmed by Q-479).
+  2026-12-30): [`session-opens-unasked`](../warnings/session-opens-unasked.md),
+  held until the machine's file acknowledges it (Q-338 as confirmed by
+  Q-479).
 - **Apps on use** (roadmap M22.430, rulebook R22.63): no app starts at
   login. The session's target, `atomos-desktop.target`, wants no unit; an
   app's unit is started by the session bus when the app is used -- the
@@ -833,7 +911,8 @@ at most, on udev's word that a DRM device came, so that a GPU whose driver
 binds late does not leave its machine in software; during the boot alone,
 the kernel's first thirty seconds, so that a later start and a machine
 with no card at all -- whose session fails at every start until systemd's
-start limit gives the screen to the consoles -- wait for nothing. It writes one file,
+start limit gives the screen to the login screen, whose own failure gives
+it to the consoles -- wait for nothing. It writes one file,
 `/run/atomos-drawing/drawing.env`, whole and renamed, which systemd reads
 into the compositor's unit and each of the desktop shell's parts'
 (`EnvironmentFile=`): empty for the GPU, or exactly `GALLIUM_DRIVER=softpipe`
@@ -869,14 +948,15 @@ both as the unit then finds it. Where it fails -- a GPU's driver
 that crashes or hangs as the renderer is made, past its thirty seconds --
 the session's start job fails by dependency, which systemd answers with
 the session's own `OnFailure=` as it answers a failure of the session's
-own, so the consoles take the screen rather than the firmware's logo left
-standing (decision 0269). The drawing unit has no start limit of its own
+own: the login screen is started again, its start fails the same way, and
+its `OnFailure=` gives the consoles the screen rather than the firmware's
+logo left standing (decision 0269). The drawing unit has no start limit of its own
 (`StartLimitIntervalSec=0`): it runs once for each start of the session,
 and the session's start limit is the one that ends a crash loop, the
 session's unit then failed for good -- a limit of the drawing unit's would
 end the loop first and leave the session's unit waiting to restart. The
 desktop's QEMU test makes it fail and reads the consoles' unit run again,
-the compositor never started.
+neither compositor started.
 
 **No shader cache on disk.** Mesa keeps the shaders a card's driver
 compiled in a cache under the home, which the unit hides (`ProtectHome`);
@@ -1144,7 +1224,10 @@ not shown, which the compositor says as it opens the screen. It holds no termina
 lets the process whose terminal a console is switch the consoles, and gives
 a console no session holds to the next leader of a session that opens it --
 any process of the person's, whose file logind made the console. So the
-console is held for the session's life by `atomos-desktop-console.service`,
+console is held for the session's life by
+`atomos-desktop-console@<account>.service` (the login screen's by
+`atomos-greeter-session-console.service`, which also asks its console to
+the front as it starts: `atomos-init hold-the-console-in-front`),
 `atomos-init hold-the-console` in root's name, the leader of a session of
 its own that holds the console's descriptor and nothing else; the session's
 unit is bound to it, and ends with it (rule 2). The first thing the
@@ -1290,9 +1373,13 @@ half a second after the kernel starts (measurement 0187). A boot that
 cannot go on puts the consoles back on the screen before `atomos-init`
 says why ([atomos-init](../boot/atomos-init.md)), and so does every
 failure after it: emergency and rescue mode, by a drop-in that starts
-`atomos-consoles.service` before what they say, and a session that cannot
-start -- its compositor's restarts past systemd's start limit -- by the
-session's `OnFailure=`. atomos Setup, which is no failure, puts them there
+`atomos-consoles.service` before what they say, and a login screen that
+cannot start -- its compositor's restarts past systemd's start limit, or
+its own past its own -- by their `OnFailure=`. A person's session that
+cannot start gives the screen back to the login screen instead (its
+`OnFailure=`; the coordinator's ruling 1 on greeter2's review, decision 3,
+and his note of 2027-01-01 on a machine that signs its person in as it
+starts): no console logs anybody in. atomos Setup, which is no failure, puts them there
 too, by the same drop-in over its install program's
 `atomos-setup.service`: every disk it writes over, why it stops and the
 way out are read on the screen (decision 0269 point 3 as amended
@@ -1323,10 +1410,11 @@ journal keep every line the kernel and systemd say.
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `desktop:session` | L3 | its manager says `atomos-desktop.service` `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)) | The person is logged in on the first console with the compositor in the session. The breaker stops the session's unit, and starts it again |
+| `desktop:session` | L3 | its manager says `atomos-desktop@<person>.service` `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)) | The person whose session opens as the machine starts (`Desktop::opened_at_boot`, until persons have their ways to sign in; `ci/temporary-code.tsv`, M22.16) is logged in on the first console with the compositor in the session. The breaker stops the session's unit, and starts it again |
+| `desktop:login_screen` | L3 | its manager says `atomos-greeter-session.service` `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)) | Once the machine starts to its login screen (07-setuppersons; claimed where no session opens at boot, which no configuration reaches until then): the greeter's compositor's unit runs once the machine has started (roadmap M22.17); that no person's session is started at boot is the module's tests' (her unit is wanted by nothing). The breaker stops the unit, and starts it again |
 | `desktop:cgroup/favordynmods` | L2 | `mount-option /sys/fs/cgroup cgroup2 favordynmods`: the own options of the cgroup2 hierarchy seen at its place, as the kernel's mount table shows them to the process that asks -- not a word anywhere in the table | Every start of an app changes the control group hierarchy, and the kernel's line of a desktop machine has it favour such changes (`cgroup_favordynmods=true`, rule R22.51, [measurement 0216](../measurements/0216-the-start-of-an-app-stage-by-stage.md)): what an app's start gains against what forks and exits pay, measured on one guest. Unbreakable: a word of the kernel's line, the default of every later mount and remount of the hierarchy, which no option of it takes away |
-| `desktop:app/<application>` | L3 | `systemctl --user --machine=<person>@.host show --property=LoadState app-<identifier>.service` says `LoadState=loaded` | One claim for each app the image carries -- the Settings and each application chosen, `desktop:app/system_settings`, `desktop:app/files` -- of the person's own service manager, asked the way systemd's manual has root ask it: the app is there to be opened, its unit loaded for the session bus to start when it is used, as no app runs before (rulebook R22.63); whether it runs is the person's. The breaker masks its unit for as long as the machine runs, stopping it where it runs, so that it cannot be opened, and takes the mask away |
-| `desktop:compositor/as-shipped` | L2 | `systemctl show --property=ExecStart atomos-desktop.service` says no `--check-every-frame` | The compositor of a machine in use starts as it ships: the check of every frame is asked for only by `--check-every-frame`, the compositor's word of a test, which only a test image's drop-in gives (the image's own units are held to it at its build; the coordinator's ruling Q1, 2026-12-27: no signal, and no argument but a test's, changes what a shipped program does). Its debug detail -- each frame's record, the diagnosis of ends and frames, the attribution of frames -- is no argument: it follows the image's `diagnostics` block (decision 0352). The breaker lays a drop-in that starts it with `--check-every-frame`, read by systemd as it is laid; the running compositor is left as it is |
+| `desktop:app/<application>` | L3 | `systemctl --global is-enabled app-<identifier>.service` says `static` | One claim for each app the image carries -- the Settings and each application chosen, `desktop.applications`, or every one but those `desktop.without` names -- each a unit every person's service manager reads, there to be opened, with no `[Install]` of its own: nothing starts an app before it is used (rulebook R22.63). Asked of the files every person's manager reads, as no person's manager runs before somebody signed in. The breaker masks the unit for every person for as long as the machine runs (`--global mask --runtime`), and takes the mask away |
+| `desktop:compositor/as-shipped` | L2 | `systemctl show --property=ExecStart atomos-desktop@<person>.service` says no `--check-every-frame` | The compositor of a machine in use starts as it ships: the check of every frame is asked for only by `--check-every-frame`, the compositor's word of a test, which only a test image's drop-in gives (the image's own units are held to it at its build; the coordinator's ruling Q1, 2026-12-27: no signal, and no argument but a test's, changes what a shipped program does). Its debug detail -- each frame's record, the diagnosis of ends and frames, the attribution of frames -- is no argument: it follows the image's `diagnostics` block (decision 0352). The breaker lays a drop-in that starts it with `--check-every-frame`, read by systemd as it is laid; the running compositor is left as it is |
 | `desktop:compositor/undumpable` | L2 | `file-mode`: `/usr/lib/atomos/atomos-compositor` is `0711` | The compositor's program is executable and not readable by the person it runs as, so that the kernel starts it undumpable from its `execve(2)` on, and no other process of the person's reaches the lock's record it is handed at its start (decision 0365). PID 1 executes it in the machine's user namespace, and a program its person cannot read stays the machine's even where she starts it in a namespace of her own ([who may trace a process](hardening.md#who-may-trace-a-process)). The breaker binds a readable copy over it |
 | `desktop:compositor/owner` | L2 | `file-owner`: `/usr/lib/atomos/atomos-compositor` is `root`'s | The compositor's program is owned by root: its mode keeps it from its person's reading only where the person is not its owner, for an owner reads by the owner's bits (decision 0365). The breaker binds a copy of the same mode owned by another user over it, under which the mode's claim still holds |
 | `desktop:fonts/mapped` | L3 | `command-succeeds`: `atomos-testd mapping /usr/share/fonts /run/systemd/volatile-root` | The image's fonts are mapped as the user interface library maps them, and a file another than root may write or a squashfs reached another way is read (decision 0393, SC-20; decision 0061, amended 2026-12-27): the record of the verified layer's device atomos-init writes before the first unit starts, `/run/atomos/verified-layer`, and its directory are root's and written by no one else; the first face is a file of the verified layer, and its mapping is the bytes a read gives; the last face, its times set to their own values by root -- which copies it up into the root's layer in memory, keeping the layer's device -- is mapped still, its bytes as before, and once given to another user (`nobody`) is refused a mapping and read, then given back to root; the partition the system was read from, mounted as squashfs through a loop device as a person's image is -- the same bytes, past dm-verity -- holds the first face, which is refused a mapping and read whole, its bytes the face's. The breaker lays a face of a file system in memory over the fonts |
@@ -1334,7 +1422,7 @@ journal keep every line the kernel and systemd say.
 | `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
 | `desktop:screen/console` | L2 | `command-succeeds`: no virtual console in `/sys/class/vtconsole` is drawn by the framebuffer console (`(M) frame buffer device` with `bind` 1) | The firmware's logo stays on the screen from power-on until the compositor takes it with the same picture (decision 0269): the kernel's line maps every virtual console to a framebuffer no driver registers (`fbcon=map:9`), as Debian's kernel has no deferred takeover. Unbreakable: a word of the kernel's line, read once as it boots |
-| `desktop:watched` | L3 | `run-watched atomos-desktop.service 10000000`: the unit's main process was started with `WATCHDOG_USEC=10000000` (`/proc/<MainPID>/environ`), the time systemd watches each of its wakes by -- `WatchdogUSec` says `0` while the compositor rests | The session's compositor is watched as the kiosk's is: while it works its loop tells systemd it is alive every five seconds, and one silent for ten -- stopped by a signal, or caught in a turn -- is ended by systemd, whose `Restart=` of the unit decides what follows. The breaker lays a drop-in with `WatchdogSec=0`, reloads and restarts the unit -- systemd fixes a run's watchdog time as it starts --, and its mend restarts it again without the drop-in |
+| `desktop:watched` | L3 | `run-watched atomos-desktop@<person>.service 10000000`: the unit's main process was started with `WATCHDOG_USEC=10000000` (`/proc/<MainPID>/environ`), the time systemd watches each of its wakes by -- `WatchdogUSec` says `0` while the compositor rests | The compositor of the session that opens as the machine starts is watched as the kiosk's is: while it works its loop tells systemd it is alive every five seconds, and one silent for ten -- stopped by a signal, or caught in a turn -- is ended by systemd, whose `Restart=` of the unit decides what follows. The breaker lays a drop-in with `WatchdogSec=0`, reloads and restarts the unit -- systemd fixes a run's watchdog time as it starts --, and its mend restarts it again without the drop-in |
 | `desktop:translated/<domain>` | L2 | `translated <domain> <release> <locale> ...`: each message asked of the catalogue, looked up as the C library looks it up for the machine's `locale` -- `/usr/share/locale/<language>/LC_MESSAGES/<domain>.mo` in the locale's lookup order, `de_AT.UTF-8` down to `de` -- is the translation its upstream release gives it | The desktop's toolkit speaks its person's language (roadmap M12.36, decision 0105): GTK's (`gtk40`: the file dialog's title "Pick a File" and the key `Ctrl` as a shortcut's name writes it), libadwaita's (the About page's sections "Credits" and "Legal") and GLib's on every desktop, and where an application the desktop carries lays them, GtkSourceView's (the Text Editor's and the Calculator's package) and libgweather's two (its conditions, its places' names: the Clocks' and the Weather's package) -- the desktop of the Settings alone claims neither (`atomos_config::expectations::toolkit::APPLICATION_CATALOGUES`). One claim a catalogue, where the locale's lookup order reaches a language the release translates the message into -- none for `C` and POSIX, which look nowhere, or `en_US`, whose `en` catalogue -- GTK's alone -- translates none of the messages asked; `en_GB` has its own. The translation expected is the release's (GTK 4.18.6, libadwaita 1.7.6, GLib 2.84.4, GtkSourceView 5.16.0, libgweather 4.4.4), named by its SHA-256 in `atomos-config`'s `data/toolkit-translations.tsv`, which an oracle test makes from the catalogues the releases install. The breaker moves every catalogue of the domain on the locale's way aside, to `/run/atomos-broken-<language>-<domain>.mo` -- the first alone would leave a fallback that may translate alike (GLib's `pt_BR` and `pt` say "Unnamed" the same) |
 
 | `hardening:confined/atomos-scand.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat atomos-scand.service` shows, which the unit builder derives from its walls -- for `atomos-scand.service` | The scan service's unit is held under the ceiling it says, which SC-18's 2.0 bounds, though nothing started it: systemd measures a unit it loaded. The breaker lays a drop-in that lifts its confinement |
@@ -1558,6 +1646,9 @@ in QEMU).
 
 ## Example
 
+A workstation without a pool keeps the login daemon's places in memory,
+which each example acknowledges (`state-in-memory`).
+
 ```yaml
 # workstation.atomos.yaml
 users:
@@ -1568,7 +1659,7 @@ desktop:
   users: [ben]
 acknowledge:
   - warning: state-in-memory
-    digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+    digest: 0d3b569b9a9f52d5278aebfc806052fbbf937c31d9f310c18123516d2d522725
     because: a desk that starts clean at every start, for whoever sits at it next
   - warning: session-opens-unasked
     digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e
@@ -1589,7 +1680,7 @@ desktop:
   without: [text_editor]
 acknowledge:
   - warning: state-in-memory
-    digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+    digest: 0d3b569b9a9f52d5278aebfc806052fbbf937c31d9f310c18123516d2d522725
     because: a desk that starts clean at every start, for whoever sits at it next
   - warning: session-opens-unasked
     digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e
@@ -1609,7 +1700,7 @@ desktop:
   applications: [files, calculator]
 acknowledge:
   - warning: state-in-memory
-    digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
+    digest: 0d3b569b9a9f52d5278aebfc806052fbbf937c31d9f310c18123516d2d522725
     because: a desk that starts clean at every start, for whoever sits at it next
   - warning: session-opens-unasked
     digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e

@@ -54,7 +54,10 @@ use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::received::Received;
 
 use crate::acceptance::building::{laying, output};
-use crate::acceptance::desktop;
+use crate::acceptance::desktop::{
+    self, DesktopMachine, PROCESSORS, a_desktop_built, a_desktop_started,
+};
+use crate::acceptance::desktop_keys::signed_in_by_her_keys;
 use crate::acceptance::pooled::{ORDINARY, as_root, pooled_built_laying_as, pooled_started_as};
 use crate::acceptance::shipped::{
     another_project_s_root, certified_by_the_world, securing_built, shipping_started, taken_until,
@@ -136,6 +139,90 @@ const ROUTER: &str = "router";
 /// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: the record of
 /// observed reach checked in.
 ///
+/// A desktop -- the bounded machine with a person's desktop session --
+/// started as the router is, with every enforced service's profile loaded
+/// in complain mode, each without the rules its record gives it -- the
+/// login daemon's (coretech-r116 B116-1) among them: every profile the
+/// image carries compiled and loaded, what each run took said; every
+/// enforced service's access beyond its manifest one the record checked in
+/// or the reach kept by hand holds, and every row the record holds of the
+/// desktop one its trace saw again -- the login daemon's as a person signs
+/// in at the login screen, which root starts, by her keys, a wrong
+/// password and then hers
+/// (`acceptance::desktop_keys::signed_in_by_her_keys`), and as it refuses
+/// a caller of the login screen's account outside its unit, which no boot
+/// alone does: PAM's reads, its helper's, the person's session started,
+/// her key handed to her store -- a stand-in of it, which no image carries
+/// before M6.29 (`store_handed::a_store_stood_in`) -- and logind's records
+/// read.
+#[test]
+fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
+    let at = workspace();
+    let key = a_desktop_built(&at);
+    let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
+    assert!(!profiles.is_empty(), "the image lays no profile");
+    laying(
+        &at,
+        &at.join("bounded.atomos.yaml"),
+        &laid_for_the_trace(&at, &profiles),
+    );
+    let DesktopMachine {
+        mut machine,
+        told,
+        port,
+        ..
+    } = a_desktop_started(&at, &at, &key, PROCESSORS).session();
+    machine.judged_by_its_journal(BY_THE_JOURNAL);
+    // A person's store for the daemon to hand her key to as she signs in,
+    // which no image carries before M6.29: the store-key claim's stand-in
+    // (`store_handed`), so that the daemon's connection to the store's
+    // socket, and its judgement of the store's process, are traced.
+    crate::store_handed::the_guest_laid(
+        port,
+        &at.join("keys/ssh-root"),
+        &crate::store_handed::store_guest_built(&at),
+    );
+    crate::store_handed::a_store_stood_in(port, &at.join("keys/ssh-root"));
+    signed_in_by_her_keys(&machine, port, &at.join("keys/ssh-root"));
+    // The daemon's word of her store, which says whether the hand-over the
+    // trace is to hold came at all.
+    let store = crate::acceptance::pooled::as_root(
+        port,
+        &at.join("keys/ssh-root"),
+        &format!(
+            "journalctl -b -q --no-pager -o cat _SYSTEMD_UNIT={} | grep -F -e store -e TPM || true",
+            atomos_config::expectations::LOGIN_UNIT
+        ),
+    );
+    println!("READ apparmor: the login daemon's word of her store\n{store}");
+    // And a caller of the login screen's account outside its unit, which
+    // the daemon judges by logind's records and refuses: its reads of
+    // them, which no sign-in makes.
+    crate::acceptance::pooled::as_root(
+        port,
+        &at.join("keys/ssh-root"),
+        &format!(
+            "systemd-run --uid={account} --wait --pipe --collect \
+             --unit=atomos-greeter-elsewhere varlinkctl call {daemon} \
+             de.ts13.atomos.Login.ListPeople '{{}}' 2>&1 || true",
+            account = atomos_login::caller::GREETER_ACCOUNT,
+            daemon = atomos_login::protocol::SOCKET,
+        ),
+    );
+    let said = plain(told.said());
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    held_to_the_trace(&at, DESKTOP, &profiles, &said);
+}
+
+/// The desktop's name in the record's rows.
+const DESKTOP: &str = "desktop";
+
+/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: the record of
+/// observed reach checked in.
+///
 /// A desktop whose barrier at sysinit fails and halts it (decision 0269
 /// point 3; the early key halts nothing since decision 0152 §7 as amended
 /// 2026-12-30) -- one that seals its SSH host key, the barrier made to fail
@@ -148,9 +235,10 @@ const ROUTER: &str = "router";
 /// and every row the record holds of the halting desktop one its trace saw
 /// again. Its machine halts in its start, before its journal leaves it,
 /// and the one profile in complain mode prints few records, each on a line
-/// of its own. A desktop's trace is this one: the bounded desktop's image
-/// lays this profile alone, whose unit runs only as the machine halts, so
-/// that its start traces nothing (the block enforcedonly).
+/// of its own. Its unit runs only as the machine halts, so that a desktop's
+/// start traces it never (the block enforcedonly): the bounded desktop's
+/// start traces the login daemon's
+/// ([`a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace`]).
 #[test]
 fn a_halting_desktop_s_consoles_keep_to_the_trace() {
     use crate::acceptance::halted::{a_desktop_sealing_its_host_key, halted_by_its_barrier};
@@ -982,15 +1070,16 @@ fn row(fields: &Fields) -> (String, Access, String) {
     (profile, access, reached)
 }
 
-/// `path` with each step that names a person or a login session said by
-/// its token, which the unit builder compiles to a pattern
-/// (`atomos_program_manifest::apparmor`'s traced steps): a person's user ID
-/// as `%U` -- `user-<uid>.slice`, `user@<uid>.service`, their session
-/// slice `user-<uid>-session.slice` and a service's instance of theirs in
-/// it, `<name>@<uid>.service` (decision 0220), the step after
-/// `/run/systemd/users/` and after `/run/user/` -- and a session's ID as `%L`
-/// -- `session-<id>.scope` and the step after `/run/systemd/sessions/`. The
-/// test guest's person and session are no machine's: a profile that named
+/// `path` with each step that names a person or a login session said by its
+/// token, which the unit builder compiles to a pattern
+/// (`atomos_program_manifest::apparmor`'s traced steps): a person's user ID as
+/// `%U` -- `user-<uid>.slice`, `user@<uid>.service`, their session slice
+/// `user-<uid>-session.slice` and a service's instance of theirs in it,
+/// `<name>@<uid>.service` (decision 0220), or in its template's slice of the
+/// system's, `system-<name>.slice` (a person's credentials store), the step
+/// after `/run/systemd/users/` and after `/run/user/` -- and a session's ID as
+/// `%L` -- `session-<id>.scope` and the step after `/run/systemd/sessions/`.
+/// The test guest's person and session are no machine's: a profile that named
 /// them would refuse everyone else (archreview-r144-9 (b)).
 fn unpersonal(path: &str) -> String {
     let number = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
@@ -1012,7 +1101,12 @@ fn unpersonal(path: &str) -> String {
         } else if let Some((stem, _)) = step
             .strip_suffix(".service")
             .and_then(|name| name.rsplit_once('@'))
-            .filter(|(_, uid)| number(uid) && parent.ends_with("-session.slice"))
+            .filter(|(stem, uid)| {
+                number(uid)
+                    && (parent.ends_with("-session.slice")
+                        || parent
+                            .ends_with(&format!("/system-{}.slice", stem.replace('-', "\\x2d"))))
+            })
         {
             format!("{stem}@%U.service")
         } else if between(step, "user@", ".service").is_some_and(|uid| number(&uid)) {
@@ -1062,7 +1156,7 @@ mod tests {
     //! in it, and how a profile is laid without the rules its record gives
     //! it, judged without a machine.
 
-    use super::{fault, rooted, untraced, untraced_said};
+    use super::{fault, rooted, unpersonal, untraced, untraced_said};
 
     /// Verifies: STD-SEC-38, M4.9. Technique: partition over the rows a
     /// run found: none, one, more. Oracle: specification (the coordinator,
@@ -1093,6 +1187,41 @@ mod tests {
             ),
             "{two}"
         );
+    }
+
+    /// Verifies: STD-SEC-38, M4.9 (archreview-r144-9 (b)). Technique:
+    /// partition over where a service's instance named by a user ID stands:
+    /// in a person's session slice, in its own template's slice of the
+    /// system's, in another template's, and an instance named otherwise.
+    /// Oracle: specification (systemd.unit(5): a template's instances
+    /// stand in `system-<escaped name>.slice`; decision 0220).
+    #[test]
+    fn a_person_s_instance_is_said_by_its_token_in_its_template_s_slice_alone() {
+        let store = "atomos-credentials-store";
+        let escaped = "system-atomos\\x2dcredentials\\x2dstore.slice";
+        let system = "/sys/fs/cgroup/system.slice";
+        let session = "/sys/fs/cgroup/user.slice/user-1000.slice/user-1000-session.slice";
+        for (path, said) in [
+            (
+                format!("{session}/a@1000.service"),
+                "/sys/fs/cgroup/user.slice/user-%U.slice/user-%U-session.slice/a@%U.service"
+                    .to_owned(),
+            ),
+            (
+                format!("{system}/{escaped}/{store}@36398.service/cgroup.procs"),
+                format!("{system}/{escaped}/{store}@%U.service/cgroup.procs"),
+            ),
+            (
+                format!("{system}/system-getty.slice/{store}@36398.service"),
+                format!("{system}/system-getty.slice/{store}@36398.service"),
+            ),
+            (
+                format!("{system}/{escaped}/{store}@tty1.service"),
+                format!("{system}/{escaped}/{store}@tty1.service"),
+            ),
+        ] {
+            assert_eq!(unpersonal(&path), said, "{path}");
+        }
     }
 
     /// Verifies: STD-SEC-38, M4.9 (the coordinator, 2027-01-01, finding

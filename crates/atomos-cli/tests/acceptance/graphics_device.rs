@@ -231,7 +231,7 @@ fn cards_refused_in_the_compositor_s_namespace(port: u16, root: &Path) {
         port,
         root,
         &format!(
-            "pid=$(systemctl show --value -p MainPID atomos-desktop.service) && \
+            "pid=$(systemctl show --value -p MainPID atomos-desktop@ada.service) && \
              uid=$(awk '/^Uid:/ {{ print $2 }}' /proc/$pid/status) && \
              gid=$(awk '/^Gid:/ {{ print $2 }}' /proc/$pid/status) && \
              groups=$(awk '/^Groups:/ {{ $1 = \"\"; print }}' /proc/$pid/status | xargs | \
@@ -333,8 +333,8 @@ fn the_console_is_its_holder_s(port: u16, root: &Path) -> String {
         port,
         root,
         &format!(
-            "pid=$(systemctl show --value -p MainPID atomos-desktop.service) && \
-         holder=$(systemctl show --value -p MainPID atomos-desktop-console.service) && \
+            "pid=$(systemctl show --value -p MainPID atomos-desktop@ada.service) && \
+         holder=$(systemctl show --value -p MainPID atomos-desktop-console@ada.service) && \
          echo \"exe $(readlink /proc/$pid/exe)\" && \
          echo \"comm $(cat /proc/$pid/comm)\" && \
          echo \"tty $(cut -d' ' -f7 /proc/$pid/stat)\" && \
@@ -344,7 +344,7 @@ fn the_console_is_its_holder_s(port: u16, root: &Path) -> String {
          echo \"holder's $(grep ^Uid: /proc/$holder/status)\" && \
          echo \"holder's $(grep ^CapEff: /proc/$holder/status)\" && \
          echo \"holder's unit's OOMScoreAdjust $(systemctl show --value -p OOMScoreAdjust \
-           atomos-desktop-console.service)\" && \
+           atomos-desktop-console@ada.service)\" && \
          echo \"holder's oom_score_adj $(cat /proc/$holder/oom_score_adj)\" && \
          echo \"holder said $(journalctl -b -o cat _PID=$holder --grep '^atomos-init: the console' | head -n 1)\" && \
          grep -E '^(Cap(Eff|Prm|Bnd|Amb)|NoNewPrivs|Seccomp(_filters)?):' /proc/$pid/status && \
@@ -764,7 +764,7 @@ fn an_inactive_session_s_switch_is_refused(port: u16, root: &Path) {
 }
 
 /// The holder's unit, and the console it holds for ada's session.
-const HOLDER: &str = "atomos-desktop-console.service";
+const HOLDER: &str = "atomos-desktop-console@ada.service";
 
 /// The racer's console switch, refused by the kernel: the console is no
 /// controlling terminal of its.
@@ -933,7 +933,7 @@ fn her_compositor_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path
 }
 
 /// The drop-in that runs [`PROGRAM`]'s stand-in in the compositor's place.
-const STAND_IN_DROP_IN: &str = "/run/systemd/system/atomos-desktop.service.d/50-stand-in.conf";
+const STAND_IN_DROP_IN: &str = "/run/systemd/system/atomos-desktop@ada.service.d/50-stand-in.conf";
 
 /// What [`STAND_IN_DROP_IN`] says for the stand-in's `way`: the unit's
 /// command replaced, all else of the unit as it ships.
@@ -959,7 +959,7 @@ fn a_compositor_taken_over(
         root,
         &format!(
             "install -D -m 0644 /dev/stdin {STAND_IN_DROP_IN} && systemctl daemon-reload && \
-             systemctl restart atomos-desktop.service"
+             systemctl restart atomos-desktop@ada.service"
         ),
         stand_in_drop_in(way).as_bytes(),
     );
@@ -998,7 +998,7 @@ fn a_compositor_taken_over(
         root,
         &format!(
             "rm {STAND_IN_DROP_IN} && systemctl daemon-reload && \
-             systemctl restart atomos-desktop.service"
+             systemctl restart atomos-desktop@ada.service"
         ),
     );
     assert!(restored, "the compositor was not put back: {said}");
@@ -1071,7 +1071,7 @@ fn the_holder_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
     // with it: its unit bound to the holder's, and the consoles put back on
     // the screen, as for a session failed for good.
     let stopped = plain(&machine.said())
-        .matches("Stopped atomos-desktop.service")
+        .matches("Stopped atomos-desktop@ada.service")
         .count();
     let holder_ended = racing(port, key, 8, false);
     let (ended, said) = logged_in_as(
@@ -1082,17 +1082,20 @@ fn the_holder_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
     );
     assert!(ended, "the holder could not be ended: {said}");
     let console = plain(&machine.waiting_for(
-        &format!("\"Stopped atomos-desktop.service\" more than {stopped} times"),
+        &format!("\"Stopped atomos-desktop@ada.service\" more than {stopped} times"),
         Timeout::Boot.duration(),
         |said| {
             plain(said)
-                .matches("Stopped atomos-desktop.service")
+                .matches("Stopped atomos-desktop@ada.service")
                 .count()
                 > stopped
         },
     ));
     assert!(
-        console.matches("Stopped atomos-desktop.service").count() > stopped,
+        console
+            .matches("Stopped atomos-desktop@ada.service")
+            .count()
+            > stopped,
         "the session outlived its console's holder:\n{}",
         tail(&console)
     );
@@ -1109,11 +1112,11 @@ fn the_holder_ended(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
         &format!(
             "echo \"holder $(systemctl show -P ActiveState {HOLDER}) \
              $(systemctl show -P Result {HOLDER})\" && \
-             echo \"session $(systemctl show -P ActiveState atomos-desktop.service)\" && \
+             echo \"session $(systemctl show -P ActiveState atomos-desktop@ada.service)\" && \
              echo \"consoles $(systemctl show -P Result atomos-consoles.service) \
              $(systemctl show -P ExecMainStartTimestampMonotonic atomos-consoles.service)\" && \
              echo \"console $(stat -c '%U %a' /dev/tty1)\" && \
-             journalctl -b -o short-monotonic --no-pager -u {HOLDER} -u atomos-desktop.service \
+             journalctl -b -o short-monotonic --no-pager -u {HOLDER} -u atomos-desktop@ada.service \
              -u atomos-consoles.service | tail -n 30"
         ),
     );
@@ -1240,7 +1243,7 @@ pub(crate) fn the_holder_followed_the_session_s_asked_stop(port: u16, root: &Pat
 }
 
 /// The desktop's session, which binds to [`HOLDER`].
-const SESSION: &str = "atomos-desktop.service";
+const SESSION: &str = "atomos-desktop@ada.service";
 
 /// The service manager's own entries about `unit` of this boot, each a
 /// JSON object of the journal's fields, as root reads them.

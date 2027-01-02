@@ -443,6 +443,7 @@ account atomos-authority 322 322 /nonexistent /usr/sbin/nologin
 account atomos-drawing 702 702 /nonexistent /usr/sbin/nologin
 account atomos-greeter 566 566 /nonexistent /usr/sbin/nologin
 account atomos-ingress 487 487 /nonexistent /usr/sbin/nologin
+account atomos-login 494 494 /nonexistent /usr/sbin/nologin
 account atomos-realtime 513 513 /nonexistent /usr/sbin/nologin
 account atomos-search-feed 646 646 /nonexistent /usr/sbin/nologin
 account atomos-time 823 823 /nonexistent /usr/sbin/nologin
@@ -454,6 +455,7 @@ group atomos-authority 322
 group atomos-drawing 702 
 group atomos-greeter 566 
 group atomos-ingress 487 
+group atomos-login 494 
 group atomos-realtime 513 
 group atomos-search-feed 646 
 group atomos-time 823 

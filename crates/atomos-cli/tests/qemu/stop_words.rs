@@ -116,8 +116,9 @@ const ACTIVE_DEPENDENTS: &str = "dependents=''\n\
      done\n";
 
 /// The services of atomos's that run under `manager` and that it may stop
-/// and start by request -- an instance for one connection, which ends of
-/// itself and is started by its socket alone, aside, and a service whose
+/// and start by request, a person's session's instances among them -- an
+/// instance for one connection, which ends of itself and is started by its
+/// socket alone (an instance a socket triggers), aside, and a service whose
 /// stop takes the test's own way in with it (`ssh.service`), spared and
 /// said.
 fn stoppable_services(port: u16, root: &Path, manager: Manager) -> Vec<String> {
@@ -130,6 +131,8 @@ fn stoppable_services(port: u16, root: &Path, manager: Manager) -> Vec<String> {
              --no-pager 'atomos-*' | while read -r unit rest; do\n\
              [ \"$($systemctl show -p CanStop --value \"$unit\")\" = yes ] || continue\n\
              [ \"$($systemctl show -p CanStart --value \"$unit\")\" = yes ] || continue\n\
+             case \"$unit\" in *@*) [ -z \"$($systemctl show -p TriggeredBy --value \"$unit\")\" ] \
+             || continue;; esac\n\
              {ACTIVE_DEPENDENTS}\
              case \" $dependents \" in *' ssh.service '*) echo \"SPARED $unit:$dependents\";; \
              *) echo \"STOPPABLE $unit\";; esac\n\
@@ -141,7 +144,6 @@ fn stoppable_services(port: u16, root: &Path, manager: Manager) -> Vec<String> {
     listed
         .lines()
         .filter_map(|line| line.strip_prefix("STOPPABLE "))
-        .filter(|unit| !unit.contains('@'))
         .map(str::to_owned)
         .collect()
 }
@@ -565,8 +567,8 @@ const PERSON: &str = "ada";
 /// the compositor -- whose lines are under its login session's scope
 /// (`PAMName=`) -- the power service, and the person's search.
 const SPEAKING_ON_A_DESKTOP: &[&str] = &[
-    "atomos-desktop-console.service",
-    "atomos-desktop.service",
+    "atomos-desktop-console@ada.service",
+    "atomos-desktop@ada.service",
     "atomos-power.service",
     "ada's atomos-search.service",
 ];
@@ -601,10 +603,13 @@ fn a_desktop_machine_s_services_keep_their_last_words_under_their_unit() {
     let root = at.join("keys/ssh-root");
     the_old_way_loses_its_last_word(port, &root);
     a_start_that_fails_says_why_under_its_unit(port, &root);
+    // Her own services turned before the system's in every round: the
+    // system's turn stops her session's unit, whose end takes her service
+    // manager, and what it stops with it, down unasked.
     every_service_keeps_its_last_words(
         port,
         &root,
-        &[Manager::System, Manager::Person(PERSON)],
+        &[Manager::Person(PERSON), Manager::System],
         SPEAKING_ON_A_DESKTOP,
     );
     every_ending_service_keeps_its_last_words(port, &root, ENDING_ON_A_DESKTOP);

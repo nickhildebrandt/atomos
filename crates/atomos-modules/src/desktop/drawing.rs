@@ -12,7 +12,7 @@ use atomos_program_manifest::{
     Device, Kind, Network, ProgramManifest, Restart, SOFTWARE_RASTERISER, User,
 };
 
-use super::{DRAWING, DRAWING_FILE, DRAWING_PART, ID, PART, SESSION};
+use super::{DRAWING, DRAWING_FILE, DRAWING_PART, ID, PART};
 use crate::systemd::{self, Service, Starts};
 
 /// The step that lays the drawing unit, declared by the block at
@@ -59,7 +59,6 @@ pub(super) fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
 /// (`RuntimeDirectoryPreserve=`), which a user of the moment may not keep
 /// (§12b): it runs as an account of its own.
 pub(super) fn drawing_unit() -> Service {
-    let session = format!("{SESSION}.service");
     // No network: udev says over netlink that a card came, in the
     // machine's own network namespace alone; it tells systemd it is ready
     // over a local socket (`Kind::Holding`).
@@ -101,12 +100,13 @@ pub(super) fn drawing_unit() -> Service {
     // crashes or hangs as the renderer is made -- fails the session's start
     // job by dependency, which systemd answers with the session's
     // `OnFailure=` as it answers a failure of the session's own (src/core/job.c,
-    // `job_finish_and_invalidate`): the consoles, never the logo left
-    // standing.
+    // `job_finish_and_invalidate`): the login screen's, or the consoles'
+    // where the login screen's own fails, never the logo left standing.
     service.starts = Starts::Unlimited;
     service
         .after
         .push("systemd-user-sessions.service".to_owned());
-    service.before.push(session);
+    // Each session's compositor -- the login screen's and a person's -- is
+    // ordered after it by its own unit.
     service
 }

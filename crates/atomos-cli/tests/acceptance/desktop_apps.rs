@@ -110,7 +110,7 @@ fn apps_started() -> String {
     // an inactive unit nothing refers to.
     let starting = atomos_journal::message::id(&atomos_catalogue::journal::systemd::UNIT_STARTING);
     format!(
-        "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
+        "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop@ada.service && \
          journalctl --no-pager --quiet -b -o short-monotonic MESSAGE_ID={starting}"
     )
 }
@@ -150,7 +150,7 @@ pub(crate) fn the_session_started(port: u16, key: &Path) {
         port,
         key,
         &format!(
-            "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
+            "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop@ada.service && \
              systemctl --user show -p Id -p ActiveState -p ActiveEnterTimestampMonotonic \
              {SESSION_TARGET}"
         ),
@@ -239,7 +239,7 @@ pub(crate) fn the_session_s_own_units_run(port: u16, key: &Path) {
         "what the graphical session wants",
     );
     let parts = listed(
-        "systemctl show -p Upholds --value atomos-desktop.service",
+        "systemctl show -p Upholds --value atomos-desktop@ada.service",
         "the parts of the shell the session's unit upholds",
     );
     let mut person = vec![SESSION_TARGET.to_owned()];
@@ -515,7 +515,7 @@ fn the_apps_opened_run(port: u16, key: &Path, units: &[String]) {
         port,
         key,
         &format!(
-            "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop.service && \
+            "systemctl show -p ExecMainStartTimestampMonotonic atomos-desktop@ada.service && \
              systemctl --user show -p Id -p ActiveState -p ActiveEnterTimestampMonotonic {}",
             quoted(units)
         ),

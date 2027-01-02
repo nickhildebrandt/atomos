@@ -541,7 +541,7 @@ const WAKES_AT_REST: u64 = 600;
 fn at_rest_script() -> String {
     format!(
         "counts() {{ for pid in $(systemctl show --property=MainPID --value \
-         atomos-desktop.service) $(systemctl show --property=MainPID --value {}); do \
+         atomos-desktop@ada.service) $(systemctl show --property=MainPID --value {}); do \
            if [ \"$pid\" -gt 0 ] && [ -r /proc/$pid/stat ]; then \
              printf '%s %s %s ' $pid \
                $(awk '/ctxt_switches/ {{ n += $2 }} END {{ print n }}' /proc/$pid/status) \

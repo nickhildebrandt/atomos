@@ -31,6 +31,7 @@ pub(crate) mod desktop_apps;
 pub(crate) mod desktop_chromium;
 pub(crate) mod desktop_force_quit;
 pub(crate) mod desktop_hostile;
+pub(crate) mod desktop_keys;
 pub(crate) mod desktop_lock_record;
 pub(crate) mod desktop_logout;
 pub(crate) mod desktop_memory;

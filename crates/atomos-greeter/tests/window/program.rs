@@ -97,6 +97,7 @@ fn settings(said: &Said, bus: bool) -> Settings {
             Box::pin(async { Err(glib::Error::new(gio::IOErrorEnum::NotFound, "no bus here")) })
         },
         fullscreen: bus,
+        told: None,
     }
 }
 
@@ -500,6 +501,7 @@ fn the_machine_s_settings_are_the_greeter_s() {
     assert_eq!(machine.within, REPLY_WITHIN);
     assert!(machine.fullscreen);
     assert!((machine.now)().is_some());
+    assert_eq!(machine.told, None);
     assert_eq!(
         format!("{machine:?}"),
         "Settings { within: 60s, fullscreen: true, .. }"

@@ -339,13 +339,17 @@ fn every_unit_that_hangs_up_a_console_starts_after_the_consoles_font_is_set() {
         assert_eq!(hanging_up_a_console(&entries).1, hanging, "{machine}");
         found.extend(hanging);
     }
-    // Not vacuous: the examples have a desktop, a kiosk and a login screen.
+    // Not vacuous: the examples have a desktop, a kiosk and a login screen
+    // -- the desktop's holder an instance of its person's.
     for holder in [
-        "atomos-desktop-console.service",
+        "atomos-desktop-console@",
         "atomos-greeter-session-console.service",
         "atomos-kiosk-console.service",
     ] {
-        assert!(found.contains(holder), "{holder} in {found:?}");
+        assert!(
+            found.iter().any(|unit| unit.starts_with(holder)),
+            "{holder} in {found:?}"
+        );
     }
 }
 
@@ -494,7 +498,8 @@ fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
 #[test]
 fn a_session_is_written_only_for_the_units_the_audit_lets_hold_a_console() {
     let kiosk = format!("{}.service", atomos_config::schema::kiosk::UNIT);
-    let desktop = format!("{}.service", atomos_modules::desktop::SESSION);
+    // A person's session's is a template, each person's an instance of it.
+    let desktop = format!("{}@.service", atomos_modules::desktop::SESSION);
     let greeter = format!("{}.service", atomos_modules::desktop::GREETER_SESSION);
     assert_eq!(
         atomos_config::expectations::CONSOLE_SESSIONS
@@ -503,9 +508,10 @@ fn a_session_is_written_only_for_the_units_the_audit_lets_hold_a_console() {
             .collect::<Vec<_>>(),
         [kiosk.as_str(), desktop.as_str(), greeter.as_str()]
     );
+    let person = format!("{}@ada", atomos_modules::desktop::SESSION);
     for name in [
         atomos_config::schema::kiosk::UNIT,
-        atomos_modules::desktop::SESSION,
+        person.as_str(),
         atomos_modules::desktop::GREETER_SESSION,
     ] {
         let unit = unit_of(&Service::declared(ProgramManifest {

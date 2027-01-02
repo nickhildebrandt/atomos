@@ -465,8 +465,8 @@ pub(crate) fn started_at_rest(port: u16, root: &Path, rest: &Rest, said: &str) {
 /// same before and after a rest where systemd ended nothing of it.
 pub(crate) fn compositor_run(port: u16, root: &Path) -> String {
     let script = format!(
-        "systemctl show --value -p MainPID -p NRestarts -p InvocationID {}.service",
-        atomos_config::schema::desktop::SESSION
+        "systemctl show --value -p MainPID -p NRestarts -p InvocationID {}",
+        atomos_config::schema::desktop::session_unit(PERSON)
     );
     let (ran, run) = logged_in_as("root", port, root, &script);
     assert!(ran, "the compositor's run could not be read:\n{run}");

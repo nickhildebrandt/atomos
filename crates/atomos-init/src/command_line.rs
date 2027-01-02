@@ -20,8 +20,8 @@
 use atomos_arguments::{Command, Exit, FAILURE, Program, SUCCESS, USAGE};
 
 use crate::boot::{
-    CONSOLES_ONTO_THE_SCREEN, HOLD_THE_CONSOLE, HOST_KEY_OPENED, KEEP_THE_SEALED_HOST_KEY,
-    SEALING_ALLOWED,
+    CONSOLES_ONTO_THE_SCREEN, HOLD_THE_CONSOLE, HOLD_THE_CONSOLE_IN_FRONT, HOST_KEY_OPENED,
+    KEEP_THE_SEALED_HOST_KEY, SEALING_ALLOWED,
 };
 
 /// `atomos-init`'s command line as a program of the started system.
@@ -59,6 +59,23 @@ pub static HOLD: Command = Command {
                   hung up.",
     exits: &EXITS,
     ..Command::named(HOLD_THE_CONSOLE, "Hold a compositor's session's console")
+};
+
+/// `hold-the-console-in-front`: the login screen's console held as
+/// [`HOLD`] holds one, and brought to the front once held (decision 0269,
+/// decision 0293 rule 2).
+pub static HOLD_IN_FRONT: Command = Command {
+    description: "Holds the console systemd hands it on standard input as hold-the-console \
+                  does, and once it holds it, asks the kernel to bring it to the front \
+                  (VT_ACTIVATE), so that the login screen, started while another session's \
+                  console is in front, is the console shown. A terminal that is no virtual console \
+                  is held all the same, and said so. Exits 0 once let go, 1 where the console \
+                  could not be held or was hung up.",
+    exits: &EXITS,
+    ..Command::named(
+        HOLD_THE_CONSOLE_IN_FRONT,
+        "Hold the login screen's console, and bring it to the front",
+    )
 };
 
 /// `sealing-allowed`: whether the SSH host key made at this start may be
@@ -126,7 +143,14 @@ static ROOT: Command = Command {
                   first of a unit's own PID namespace, given one of its commands alone -- it \
                   is a program of the started system, which this tree reads.",
     commands: &[
-        &CONSOLES, &HOLD, &SEALING, &KEEP, &OPENED, &EMERGENCY, &RESCUE,
+        &CONSOLES,
+        &HOLD,
+        &HOLD_IN_FRONT,
+        &SEALING,
+        &KEEP,
+        &OPENED,
+        &EMERGENCY,
+        &RESCUE,
     ],
     exits: &EXITS,
     ..Command::named(

@@ -117,9 +117,6 @@ atomos-secret = { workspace = true }
 # The built program started with the test's channels, its end waited for
 # by its pidfd, and the kernel's word of who connected to a test's socket.
 atomos-syscall = { workspace = true }
-# The error a session's start fails with, which the real daemon's tests
-# play: the one client's of systemd's manager.
-atomos-systemd-client = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The TPM's error, which the daemon's stand-in TPM answers by.

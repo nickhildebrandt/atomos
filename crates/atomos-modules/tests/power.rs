@@ -212,30 +212,31 @@ fn every_image_carries_the_power_service_as_the_same_bytes() {
     }
 }
 
-/// Requirement: a desktop's session starts after the power service, so
-/// that the boot's row is written before its first frame (roadmap M5.27,
-/// M12.50) -- an order the session's unit states, since the power service
-/// knows no desktop. Technique: specification-based, the session's unit
-/// as the build writes it. Oracle: systemd.unit(5)'s `After=`.
+/// Verifies: M5.27, M12.50, M22.17. Technique: specification-based, the two
+/// units as the build writes them. Oracle: systemd.unit(5)'s `After=`. A
+/// desktop's login screen and each person's session start after the power
+/// service, so that the boot's row is written before the boot's first
+/// frame, whichever of the two draws it -- her session's until
+/// 07-setuppersons, the login screen's after -- an order each
+/// compositor's unit states, since the power service knows no desktop.
 #[test]
-fn a_desktop_s_session_starts_after_the_power_service() {
+fn a_desktop_s_login_screen_and_session_start_after_the_power_service() {
     let image = build(DESKTOP, &Recording::default());
-    let session = text(
-        &image,
-        &format!(
-            "/etc/systemd/system/{}.service",
-            atomos_modules::desktop::SESSION
-        ),
-    );
-    let after: Vec<&str> = session
-        .lines()
-        .filter_map(|line| line.strip_prefix("After="))
-        .flat_map(|units| units.split(' '))
-        .collect();
-    assert!(
-        after.contains(&format!("{}.service", atomos_modules::sleep::power::SERVICE).as_str()),
-        "{session}"
-    );
+    for unit in [
+        format!("{}.service", atomos_modules::desktop::GREETER_SESSION),
+        atomos_config::schema::desktop::session_unit("ada"),
+    ] {
+        let written = text(&image, &format!("/etc/systemd/system/{unit}"));
+        let after: Vec<&str> = written
+            .lines()
+            .filter_map(|line| line.strip_prefix("After="))
+            .flat_map(|units| units.split(' '))
+            .collect();
+        assert!(
+            after.contains(&format!("{}.service", atomos_modules::sleep::power::SERVICE).as_str()),
+            "{unit}: {written}"
+        );
+    }
 }
 
 /// Requirement: what every image carries of atomos's own programs

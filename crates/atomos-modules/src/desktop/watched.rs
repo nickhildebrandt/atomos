@@ -5,9 +5,9 @@
 //! roadmap M22.762).
 
 use super::drawing::drawing_unit;
+use super::login::{greeter_session, login_screen};
 use super::{
-    broker, consoles, greeter_session, login_screen, realtime, scans, search_feed, session_manager,
-    session_services, unit,
+    broker, consoles, realtime, scans, search_feed, session_manager, session_services, unit,
 };
 use crate::systemd;
 
@@ -19,15 +19,15 @@ use crate::systemd;
 #[must_use]
 pub fn watched_units(person: &str) -> Vec<(String, String)> {
     vec![
-        unit(person, None),
+        unit(person, None, false),
         session_manager(person, None),
         consoles(),
         broker(),
         realtime(),
         drawing_unit(),
         search_feed(),
-        greeter_session(),
-        login_screen(None),
+        greeter_session(false),
+        login_screen(None, false),
         scans::scan_service(),
     ]
     .into_iter()

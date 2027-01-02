@@ -29,7 +29,7 @@ translation there yet, and wait (D4).
 
 | | |
 |---|---|
-| Program | `atomos-greeter`, in `/usr/lib/atomos`; its command line is its tree's (`atomos_greeter::command_line`): `--login-socket=PATH`, the login daemon's socket, which its unit names; it answers `--help` and `--version`, and refuses any other command line with the usage status 2 |
+| Program | `atomos-greeter`, in `/usr/lib/atomos`; its command line is its tree's (`atomos_greeter::command_line`): `--login-socket=PATH`, the login daemon's socket, which its unit names, and `--automatic-login-failed`, which the unit of a machine that signs its person in as it starts adds -- the login screen starts there only once her session failed for good, and its list then says "The automatic login failed." as its warning; it answers `--help` and `--version`, and refuses any other command line with the usage status 2 |
 | Domain | `atomos-greeter` |
 | Upstream licence | GPL-2.0-or-later |
 | Port's licence | GPL-3.0-or-later (decision 0103) |

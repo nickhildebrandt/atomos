@@ -61,7 +61,7 @@ const UNITS: &str = "systemctl show --property=Id --property=After \
      --property=InactiveEnterTimestampMonotonic '*'";
 
 /// The session's unit, where its chain begins.
-const SESSION: &str = "atomos-desktop.service";
+const SESSION: &str = "atomos-desktop@ada.service";
 
 /// How many of the slowest units of a boot are said with it.
 const BLAMED: usize = 15;
@@ -586,7 +586,7 @@ fn signed_seconds(micros: i64, positive: &str) -> String {
 }
 
 /// What `systemctl show` says of the units of [`the_units`].
-const SHOWN: &str = "Id=atomos-desktop.service\n\
+const SHOWN: &str = "Id=atomos-desktop@ada.service\n\
                      After=multi-user.target systemd-user-sessions.service\n\
                      InactiveExitTimestampMonotonic=6550000\n\
                      ActiveEnterTimestampMonotonic=6551000\n\
@@ -696,13 +696,16 @@ fn a_stream_s_lines_are_read_as_the_blocks_systemctl_said() {
         .take_while(|line| *line != "Id=late.service")
         .collect();
     let text = blocks(&lines);
-    assert!(text.starts_with("Id=atomos-desktop.service\n"), "{text}");
+    assert!(
+        text.starts_with("Id=atomos-desktop@ada.service\n"),
+        "{text}"
+    );
     let units = units_of(&text);
     let shown = the_units();
     assert_eq!(
         units.keys().collect::<Vec<_>>(),
         [
-            "atomos-desktop.service",
+            "atomos-desktop@ada.service",
             "multi-user.target",
             "systemd-user-sessions.service"
         ]
@@ -723,10 +726,10 @@ fn the_chain_follows_the_latest_unit_active_before_each_start() {
     // catalogue active at once. Decided by: the rule of `chain_from`, by hand.
     let millis = Duration::from_millis;
     assert_eq!(
-        chain_from(&the_units(), "atomos-desktop.service"),
+        chain_from(&the_units(), "atomos-desktop@ada.service"),
         [
             Link {
-                unit: "atomos-desktop.service".to_owned(),
+                unit: "atomos-desktop@ada.service".to_owned(),
                 at: millis(6551),
                 took: Some(millis(1)),
             },
@@ -806,7 +809,7 @@ fn the_slowest_units_come_first() {
             ("ldconfig.service".to_owned(), millis(500)),
             ("catalog.service".to_owned(), millis(100)),
             ("systemd-user-sessions.service".to_owned(), millis(100)),
-            ("atomos-desktop.service".to_owned(), millis(1)),
+            ("atomos-desktop@ada.service".to_owned(), millis(1)),
         ]
     );
     let restarted = Unit {

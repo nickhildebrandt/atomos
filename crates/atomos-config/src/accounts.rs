@@ -319,6 +319,16 @@ pub const GREETER: Own = Own {
     module: "desktop",
 };
 
+/// The login daemon, on a machine with the desktop that carries it
+/// (roadmap M22.16, decision 0270): its unit in `shadow`, so that
+/// `pam_unix`'s helper reads the passwords' hashes through that group; the
+/// account the authority grants a person's session's start to
+/// (`atomos_authority_model::rights::LOGIN_DAEMON`).
+pub const LOGIN: Own = Own {
+    name: "atomos-login",
+    module: "desktop",
+};
+
 /// The resolver's service of DNS over TLS, on a machine that serves
 /// networks under certified names (Q-634): the one account the firewall
 /// lets reach Unbound's port of it.
@@ -375,6 +385,7 @@ pub const ATOMOS: &[Own] = &[
     SEARCH_FEED,
     DRAWING,
     GREETER,
+    LOGIN,
     SCANNER,
     SIGNER,
     NETWORK_MANAGER,

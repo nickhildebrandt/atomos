@@ -19,6 +19,8 @@ mod consoles;
 mod held;
 #[path = "audit/kiosk.rs"]
 mod kiosk;
+#[path = "audit/login.rs"]
+mod login;
 // The rule of a credential taken by its name (decision 0337, roadmap
 // M5.244): a seam of its own.
 #[path = "audit/taken_by_name.rs"]

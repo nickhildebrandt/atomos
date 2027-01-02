@@ -40,6 +40,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::label;
+use atomos_gettext::Message;
 use atomos_greeter_model::conversation::{Page, Screen};
 use atomos_greeter_model::people::Person;
 use atomos_greeter_model::text;
@@ -67,6 +68,9 @@ pub struct Handlers {
     pub not_listed: Rc<dyn Fn()>,
     /// The compositor told the window it is suspended: nobody sees it.
     pub suspended: Rc<dyn Fn()>,
+    /// logind refused what the person confirmed of the power menu: what
+    /// the message line is to say.
+    pub power_refused: Rc<dyn Fn(Message)>,
 }
 
 impl Default for Handlers {
@@ -75,6 +79,7 @@ impl Default for Handlers {
             chose: Rc::new(drop::<usize>),
             not_listed: Rc::new(|| ()),
             suspended: Rc::new(|| ()),
+            power_refused: Rc::new(drop::<Message>),
         }
     }
 }
@@ -194,7 +199,7 @@ impl Window {
             );
         }
         imp.power.set_menu_model(Some(&power));
-        let name = translated(text::POWER_OFF_MENU);
+        let name = translated(text::POWER_MENU);
         imp.power.set_tooltip_text(Some(&name));
         imp.power
             .update_property(&[gtk::accessible::Property::Label(&name)]);
@@ -203,7 +208,8 @@ impl Window {
 
     /// The power menu's items offered where logind on `bus` lets the
     /// greeter's session act, each confirmed before it is asked; a refusal
-    /// said to `journal`.
+    /// said to `journal`, and on the screen by the greeter's message line
+    /// ([`Handlers::power_refused`]).
     pub fn offer_power(&self, bus: &gio::DBusConnection, journal: &Journal) {
         for (act, action) in self.imp().acts.borrow().iter().cloned() {
             action.connect_activate(glib::clone!(
@@ -225,7 +231,8 @@ impl Window {
         }
     }
 
-    /// `act` confirmed by the person, then asked of logind.
+    /// `act` confirmed by the person, then asked of logind; a refusal said
+    /// to `journal` and given to the greeter for its message line.
     fn confirm(&self, act: Act, bus: &gio::DBusConnection, journal: &Journal) {
         let dialog = adw::AlertDialog::new(Some(&translated(act.title())), None);
         label::add_responses(
@@ -243,14 +250,20 @@ impl Window {
                 bus,
                 #[strong]
                 journal,
+                #[weak(rename_to = window)]
+                self,
                 move |_, _| {
                     glib::MainContext::default().spawn_local(glib::clone!(
                         #[strong]
                         bus,
                         #[strong]
                         journal,
+                        #[weak]
+                        window,
                         async move {
                             if let Err(error) = power::done(&bus, act).await {
+                                let refused = window.imp().handlers.borrow().power_refused.clone();
+                                refused(act.refused());
                                 journal.borrow_mut().say(
                                     Priority::Error,
                                     &GREETER_POWER_ACTION_REFUSED,
@@ -304,6 +317,29 @@ impl Window {
         imp.people.set_sensitive(screen.people_open);
         imp.not_listed.set_visible(screen.page == Page::People);
         imp.not_listed.set_sensitive(screen.people_open);
+        // The message line of the list's page, where the prompt's is not
+        // shown: a refusal of the power menu's, said once to a screen
+        // reader as the prompt's line is.
+        let line = screen
+            .line
+            .as_ref()
+            .filter(|_| screen.page == Page::People)
+            .map(|line| (line.warning, worded(&line.text)));
+        let said = line.as_ref().map_or("", |(_, text)| text.as_str());
+        let told = said != imp.people_line.label() && !said.is_empty();
+        imp.people_line.set_label(said);
+        imp.people_line.set_visible(!said.is_empty());
+        if told {
+            imp.people_line
+                .announce(said, gtk::AccessibleAnnouncementPriority::High);
+        }
+        if line.is_some_and(|(warning, _)| warning) {
+            imp.people_line
+                .add_css_class("login-dialog-message-warning");
+        } else {
+            imp.people_line
+                .remove_css_class("login-dialog-message-warning");
+        }
         let page = match screen.page {
             Page::Loading => "loading",
             Page::People => "people",
@@ -334,6 +370,12 @@ impl Window {
     #[must_use]
     pub fn not_listed_button(&self) -> gtk::Button {
         self.imp().not_listed.get()
+    }
+
+    /// The message line of the list's page.
+    #[must_use]
+    pub fn people_line(&self) -> gtk::Label {
+        self.imp().people_line.get()
     }
 
     /// The name of the page shown.

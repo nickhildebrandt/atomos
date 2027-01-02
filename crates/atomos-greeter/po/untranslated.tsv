@@ -1,3 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The messages new in the port that a language of LINGUAS does not translate yet: context, identifier, the release that translates them.
 # A working state, never an exemption: the list is empty at every release, and atomos-ci's release refuses one that is not (the rulebook, R9.5).
+	Power Menu	new in the port: the login screen's power menu named for a screen reader, renamed from gnome-shell's "Power Off Menu" since it holds Restart too (the coordinator's addendum of 2026-12-28, D-20261231-1832); translated by the next release
+	The computer could not be powered off.	new in the port: what the login screen says where logind refused the Power Off the person confirmed, gnome-shell saying nothing (the coordinator's addendum of 2026-12-28); translated by the next release
+	The computer could not be restarted.	new in the port: what the login screen says where logind refused the Restart the person confirmed, gnome-shell saying nothing (the coordinator's addendum of 2026-12-28); translated by the next release
+	The automatic login failed.	new in the port: what the login screen says on its list where the machine's automatic login failed for good, GDM saying nothing (the coordinator's note of 2027-01-01 08:3x); translated by the next release

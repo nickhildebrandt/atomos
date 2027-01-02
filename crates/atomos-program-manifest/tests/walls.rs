@@ -2021,7 +2021,7 @@ fn the_refusals_a_program_bears_are_the_browser_s_and_each_says_why() {
 fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
     use atomos_program_manifest::{
         A_BROWSER_BEARS, A_NODE_SERVICE_BEARS, AN_ACCOUNT_LOOK_UP_BEARS, AN_EGL_PROGRAM_BEARS,
-        AN_SSH_SERVER_BEARS, BORNE, borne,
+        AN_SSH_SERVER_BEARS, BORNE, THE_LOGIN_DAEMON_BEARS, borne,
     };
     assert_eq!(
         BORNE,
@@ -2030,7 +2030,8 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
             AN_EGL_PROGRAM_BEARS,
             AN_ACCOUNT_LOOK_UP_BEARS,
             AN_SSH_SERVER_BEARS,
-            A_NODE_SERVICE_BEARS
+            A_NODE_SERVICE_BEARS,
+            THE_LOGIN_DAEMON_BEARS
         ]
     );
     let declared: Vec<_> = borne()
@@ -2061,6 +2062,8 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
             ),
             ("/usr/lib/openssh/sshd-auth", "seccomp", "errno", "socket"),
             ("/usr/bin/node", "seccomp", "errno", "pkey_alloc"),
+            ("/usr/lib/atomos/atomos-login", "seccomp", "errno", "socket"),
+            ("/usr/sbin/unix_chkpwd", "seccomp", "errno", "socket"),
         ]
     );
     for (at, one) in declared.iter().enumerate() {
@@ -2115,14 +2118,37 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
     }
 }
 
+/// Requirement: M4.283 -- the login daemon's two refusals borne, its own
+/// and its helper's, each say the family it holds and where it was read.
+/// Technique: exhaustive over `THE_LOGIN_DAEMON_BEARS`. Oracle: Linux-PAM's
+/// `pam_unix` and `unix_chkpwd`, which open the kernel's audit
+/// (`NETLINK_AUDIT`) to write their record, and the record of the login
+/// daemon's guest.
+#[test]
+fn the_login_daemon_s_refusals_borne_say_the_audit_they_ask_for() {
+    use atomos_program_manifest::THE_LOGIN_DAEMON_BEARS;
+    // The login daemon's two, read from Linux-PAM's source and the record,
+    // each the kernel's audit it asks for.
+    for borne in THE_LOGIN_DAEMON_BEARS {
+        assert!(
+            borne.because.contains("NETLINK_AUDIT")
+                && borne.because.contains("the record, not traced"),
+            "{}",
+            borne.because
+        );
+    }
+}
+
 /// Verifies: row d5f9030a48 (a unit runs its command's program and what
 /// that starts of its own). Technique: exhaustive over [`RUNS`] and
-/// scenario -- OpenSSH's server, and a program that starts nothing.
-/// Oracle: OpenSSH 10.0p1 on Debian 13, whose server's three programs
-/// `AN_SSH_SERVER_BEARS` names alike.
+/// scenario -- OpenSSH's server, the login daemon, and a program that
+/// starts nothing. Oracle: OpenSSH 10.0p1 on Debian 13, whose server's
+/// three programs `AN_SSH_SERVER_BEARS` names alike; Linux-PAM's `pam_unix`,
+/// whose helper the login daemon starts, the two `THE_LOGIN_DAEMON_BEARS`
+/// names alike.
 #[test]
 fn a_unit_runs_its_command_s_program_and_what_it_starts_of_its_own() {
-    use atomos_program_manifest::{AN_SSH_SERVER_BEARS, RUNS, run_by};
+    use atomos_program_manifest::{AN_SSH_SERVER_BEARS, RUNS, THE_LOGIN_DAEMON_BEARS, run_by};
     for runs in RUNS {
         assert!(
             std::iter::once(runs.program)
@@ -2138,6 +2164,12 @@ fn a_unit_runs_its_command_s_program_and_what_it_starts_of_its_own() {
         .map(|borne| borne.program)
         .collect();
     assert_eq!(server, borne);
+    let login: Vec<&str> = run_by("/usr/lib/atomos/atomos-login").collect();
+    let borne: Vec<&str> = THE_LOGIN_DAEMON_BEARS
+        .iter()
+        .map(|borne| borne.program)
+        .collect();
+    assert_eq!(login, borne);
     assert_eq!(
         run_by("/usr/bin/other").collect::<Vec<_>>(),
         ["/usr/bin/other"]

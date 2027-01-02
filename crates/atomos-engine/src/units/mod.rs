@@ -336,7 +336,7 @@ impl Loaded {
     /// (`TTYPath=/dev/tty<n>`) -- either held as its controlling one
     /// (`StandardInput=tty-fail`), a program that draws in text, or held for
     /// it by its console's holder, which a compositor's session is bound to
-    /// (`BindsTo=<unit>-console.service`, decision 0293, rule 2), the
+    /// (`BindsTo=` its holder, decision 0293, rule 2), the
     /// compositor holding no terminal. A unit of another name shaped like
     /// one is none.
     pub(crate) fn is_a_builder_s_session(&self) -> bool {
@@ -357,9 +357,14 @@ impl Loaded {
     }
 
     /// Whether its console is held for it by its holder: a unit bound to
-    /// `<its name>-console.service` that holds no terminal as its own input.
+    /// its holder's (`atomos_config::expectations::holder_of`) that holds
+    /// no terminal as its own input.
     fn held_for_it(&self) -> bool {
-        let holder = self.name().replace(".service", "-console.service");
+        let name = self.name();
+        let holder = format!(
+            "{}.service",
+            atomos_config::expectations::holder_of(name.strip_suffix(".service").unwrap_or(name))
+        );
         self.unit.dependencies("BindsTo").contains(&holder)
             && !self
                 .service

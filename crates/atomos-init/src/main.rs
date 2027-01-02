@@ -158,8 +158,10 @@ fn answered(
     said_to: &mut impl std::io::Write,
 ) -> i32 {
     let arguments: Vec<std::ffi::OsString> = arguments.collect();
-    if matches!(arguments.as_slice(), [word] if *word == boot::HOLD_THE_CONSOLE) {
-        return the_console_held(said_to);
+    if let [word] = arguments.as_slice()
+        && (*word == boot::HOLD_THE_CONSOLE || *word == boot::HOLD_THE_CONSOLE_IN_FRONT)
+    {
+        return the_console_held(*word == boot::HOLD_THE_CONSOLE_IN_FRONT, said_to);
     }
     if let [word] = arguments.as_slice()
         && let Some(mode) = atomos_init::emergency::Mode::named(word)
@@ -288,24 +290,31 @@ fn as_a_program(
     }
 }
 
-/// [`boot::HOLD_THE_CONSOLE`]: the console on the standard input held,
+/// [`boot::HOLD_THE_CONSOLE`], or `in_front` [`boot::HOLD_THE_CONSOLE_IN_FRONT`]:
+/// the console on the standard input held -- and brought to the front --,
 /// what is said of it written to `said_to` as it happens, and the exit
 /// status answered -- 0 once the session's unit stopped it, 1 where the
 /// console is not this process's session's terminal or was hung up under
 /// it, which ends the session bound to it.
-fn the_console_held(said_to: &mut impl std::io::Write) -> i32 {
+fn the_console_held(in_front: bool, said_to: &mut impl std::io::Write) -> i32 {
     let mut said = |line: &str| {
         said_to.write_all(line.as_bytes()).ok();
         said_to.flush().ok();
     };
     let held = held::Ends::blocked().and_then(|ends| {
         let console = std::io::stdin();
-        let held = held::held(std::os::fd::AsFd::as_fd(&console))?;
+        let console = std::os::fd::AsFd::as_fd(&console);
+        let held = held::held(console)?;
         said(&format!(
             "atomos-init: the console (terminal {:#x}) is held, the controlling terminal of \
              session {}, until its session ends\n",
             held.terminal, held.session
         ));
+        if in_front {
+            // Asked, not waited for; a console left behind is said, and
+            // held all the same: its session runs, out of sight.
+            said(&held::brought_to_the_front(console, &held));
+        }
         ends.awaited()
     });
     match held {
@@ -1685,7 +1694,8 @@ mod tests {
                     Priority::Info,
                     "atomos-init: as a program of the started system, it is asked one of its \
                      words alone: atomos-init consoles-onto-the-screen, atomos-init \
-                     hold-the-console, atomos-init sealing-allowed, atomos-init \
+                     hold-the-console, atomos-init hold-the-console-in-front, atomos-init \
+                     sealing-allowed, atomos-init \
                      keep-the-sealed-host-key, atomos-init host-key-opened, atomos-init \
                      emergency, atomos-init rescue\n"
                         .to_owned()

@@ -235,7 +235,9 @@ started again 90 s apart: the hang the limit is there to end.
   at least: five such starts never fill the window.
 
 - **Seen on a machine.** The QEMU check of the hang
-  (`desktop_start::a_session_that_never_serves_is_given_up_to_the_consoles`,
+  (`desktop_start::a_session_that_never_serves_is_given_up_to_the_consoles`
+  as it was named then -- since its failure gives the screen to the login
+  screen, `a_session_that_never_serves_is_given_up_to_the_login_screen` --,
   2026-12-28, a build VM): five starts, each killed 30.2 s after it began
   and started again 0.29 to 0.30 s later, the sixth refused 152.5 s after
   the first ("Start request repeated too quickly."), the consoles' unit

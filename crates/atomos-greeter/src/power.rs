@@ -100,6 +100,15 @@ impl Act {
             Self::Restart => messages::RESTART_BUTTON,
         }
     }
+
+    /// What the message line says where logind refused it.
+    #[must_use]
+    pub const fn refused(self) -> Message {
+        match self {
+            Self::PowerOff => text::POWER_OFF_REFUSED,
+            Self::Restart => text::RESTART_REFUSED,
+        }
+    }
 }
 
 /// Whether logind lets the greeter's session do `act` without asking.

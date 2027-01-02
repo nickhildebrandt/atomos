@@ -532,6 +532,15 @@ pub const CONSOLES_ONTO_THE_SCREEN: &str = "consoles-onto-the-screen";
 /// else, until the session's unit, bound to it, is stopped with it.
 pub const HOLD_THE_CONSOLE: &str = "hold-the-console";
 
+/// [`HOLD_THE_CONSOLE`], and the console brought to the front once it is
+/// held (`VT_ACTIVATE`, which the kernel lets the process whose controlling
+/// terminal it is ask): the login screen's, which starts while another
+/// session's console is still in front -- the session the machine opened
+/// as it started, failed for good (D-20270102-0530-24), and once
+/// 07-setuppersons lays it, a person's ended one -- and which nothing else
+/// would switch to (decision 0269).
+pub const HOLD_THE_CONSOLE_IN_FRONT: &str = "hold-the-console-in-front";
+
 /// What `atomos-init` is asked, as a program of the started system, before
 /// the SSH host key made at this start is sealed to the TPM (decision
 /// 0065): whether a key may be sealed at this boot -- PCR 12 noughts -- said
@@ -555,9 +564,10 @@ pub const HOST_KEY_OPENED: &str = "host-key-opened";
 
 /// The words `atomos-init` is asked as a program of the started system,
 /// each alone.
-pub const AS_A_PROGRAM: [&str; 5] = [
+pub const AS_A_PROGRAM: [&str; 6] = [
     CONSOLES_ONTO_THE_SCREEN,
     HOLD_THE_CONSOLE,
+    HOLD_THE_CONSOLE_IN_FRONT,
     SEALING_ALLOWED,
     KEEP_THE_SEALED_HOST_KEY,
     HOST_KEY_OPENED,

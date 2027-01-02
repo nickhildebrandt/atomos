@@ -90,9 +90,9 @@ atomos-consoles-halted.service 1.1
     UserOrDynamicUser
 atomos-consoles.service 1.1
     UserOrDynamicUser
-atomos-desktop-console.service 0.9
+atomos-desktop-console@nick.service 0.9
     UserOrDynamicUser
-atomos-desktop.service 1.1
+atomos-desktop@nick.service 1.1
     PrivateNetwork
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
@@ -315,6 +315,9 @@ atomos-kiosk.service 1.1
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
 atomos-lease-names.service 0.8
+    SupplementaryGroups
+    RestrictAddressFamilies_AF_UNIX
+atomos-login.service 0.8
     SupplementaryGroups
     RestrictAddressFamilies_AF_UNIX
 atomos-node-health.service 0.8

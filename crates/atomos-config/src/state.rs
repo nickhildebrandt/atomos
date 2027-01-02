@@ -55,9 +55,15 @@
 //! scrub, a backup -- and nowhere else: what a service makes again at its
 //! next start is [`REBUILT`].
 //!
-//! A place is reached one of two ways ([`Reach`]). Most are a unit's
+//! A place is reached one of three ways ([`Reach`]). Most are a unit's
 //! `StateDirectory=`, whose mount systemd requires: a service whose place is
-//! not mounted does not start. The clock's ([`CLOCK`]) is reached by
+//! not mounted does not start. The login daemon's two ([`PERSONS`],
+//! [`ATTEMPTS`]) are the same requirement written out --
+//! `ReadWritePaths=` and `RequiresMountsFor=` of the place, no
+//! `StateDirectory=` -- so that nothing sets them again at the daemon's
+//! start: their owner and mode are the storage module's, where each place
+//! is made (the coordinator's ruling of 2027-01-02 09:24; the form
+//! 05-datasetsonce gives every place). The clock's ([`CLOCK`]) is reached by
 //! `ReadWritePaths=-` and no `StateDirectory=`, so that nothing waits for
 //! its mount: the floor's check, TLS and the updater stand on the clock, and
 //! a pool that did not import must not keep it from starting. It is kept
@@ -98,11 +104,11 @@ pub enum Keeper {
     /// 0245): the persons' profiles and what each learnt, and what its
     /// scheduled renewal learnt of each line it dials (roadmap M21.33).
     NetworkManager,
-    /// The login daemon, where it runs (roadmap M22.16, M6.36): each
-    /// person's one record on the machine and the machine's naming key
-    /// (decision 0316 point 4 as amended 2026-12-30), and every account's
-    /// failed attempts and line of tries at the TPM (decision 0270;
-    /// D-20261230-0939 as amended 2026-12-31).
+    /// The login daemon, where it runs -- wherever a desktop is (roadmap
+    /// M22.16, M6.36, M6.44): each person's one record on the machine and
+    /// the machine's naming key (decision 0316 point 4 as amended
+    /// 2026-12-30), and every account's failed attempts and line of tries at
+    /// the TPM (decision 0270; D-20261230-0939 as amended 2026-12-31).
     Login,
     /// The shipper of the machine's own metrics, where the journal's is
     /// kept and the machine runs a producer of them (roadmap M7.2): its
@@ -139,6 +145,24 @@ pub enum Reach {
     /// layer where it did not -- the image carrying the directory, its
     /// owner's. For a place a start is better with and no worse without.
     Optional,
+    /// By `ReadWritePaths=` and `RequiresMountsFor=` of its path, and no
+    /// `StateDirectory=`: the unit waits for the place's mount and requires
+    /// it, as [`Reach::Required`] has systemd add by itself -- so that it
+    /// stops before its file system goes -- and sets nothing of the place
+    /// as it starts, where a `StateDirectory=` gives it its owner and mode
+    /// again at every start. Its owner and mode are given where the place
+    /// is made (05-datasetsonce's item 2; the coordinator's ruling of
+    /// 2027-01-02 09:24 on the login daemon's places).
+    Mounted,
+}
+
+impl Reach {
+    /// Whether a unit that reaches a place so waits for the place's mount
+    /// and cannot start without it: every reach but [`Reach::Optional`].
+    #[must_use]
+    pub const fn requires_its_mount(self) -> bool {
+        !matches!(self, Self::Optional)
+    }
 }
 
 /// What losing a place at a start costs: whether it is what a pool is
@@ -187,8 +211,10 @@ pub struct Place {
     pub user: &'static str,
     /// Its group, as the unit's `Group=` -- or the user's own -- gives it.
     pub group: &'static str,
-    /// Its mode, as the unit's `StateDirectoryMode=` makes it: systemd's
-    /// own 0755 where the unit says none.
+    /// Its mode, as the unit's `StateDirectoryMode=` makes it -- systemd's
+    /// own 0755 where the unit says none -- or, for a place its unit
+    /// reaches by its path ([`Reach::Mounted`]), as the storage module's
+    /// rule of the place gives it.
     pub mode: u32,
     /// The room its dataset keeps of its own (Q-287), in bytes: at least
     /// [`room`] for its writers.
@@ -601,8 +627,8 @@ pub const PERSONS: Place = Place {
     dataset: "atomos-persons",
     unit: Some("atomos-login.service"),
     beside: &[],
-    // The login daemon's own account, as its unit's `User=` will name it
-    // once the wiring lays it (roadmap M22.16).
+    // The login daemon's own account, as its unit's `User=` names it
+    // (roadmap M22.16).
     user: "atomos-login",
     group: "atomos-login",
     // The daemon's alone: no person reads another's record, nor their own.
@@ -623,9 +649,9 @@ pub const PERSONS: Place = Place {
            is in reach, and their store's passwords and keys and their files stay locked until \
            their recovery code opens them -- every person's secrets out of reach at every \
            start",
-    // Its unit names it in `StateDirectory=`: the login daemon opens a
-    // person's store on their record or not at all.
-    reach: Reach::Required,
+    // Its unit names it in `ReadWritePaths=` and `RequiresMountsFor=`: the
+    // login daemon opens a person's store on their record or not at all.
+    reach: Reach::Mounted,
     // Every person's store locked at every start: everybody left
     // unprotected.
     loss: Loss::Holding,
@@ -685,8 +711,7 @@ pub const ATTEMPTS: Place = Place {
     dataset: "atomos-login",
     unit: Some("atomos-login.service"),
     beside: &[],
-    // The login daemon's own account, as its unit's `User=` will name it
-    // once the wiring lays it (roadmap M22.16).
+    // The login daemon's own account, as its unit's `User=` names it.
     user: "atomos-login",
     group: "atomos-login",
     // The daemon's alone: who failed to sign in, and when, is nobody
@@ -707,9 +732,9 @@ pub const ATTEMPTS: Place = Place {
            resets, so that starts between them bring one person's wrong tries to the machine's \
            gate, where every person's passwords and keys stay locked; a file that cannot be read \
            makes every account wait the longest wait, an hour",
-    // Its unit names it in `StateDirectory=`: the login daemon counts every
-    // attempt or makes none.
-    reach: Reach::Required,
+    // Its unit names it in `ReadWritePaths=` and `RequiresMountsFor=`: the
+    // login daemon counts every attempt or makes none.
+    reach: Reach::Mounted,
     // A start that forgets the waits hands every account its free tries
     // again: somebody left unprotected.
     loss: Loss::Holding,
@@ -1100,12 +1125,12 @@ impl Config {
             // tree -- its account and unit come with the preview that lays
             // it (roadmap M21.3, the units), whose choice of subsystem this
             // arm then reads, and the reconciler's kept state with it.
-            // Where the login daemon runs as a unit of its own: on no
-            // machine of this tree either -- its unit comes with the wiring
-            // that lays it (roadmap M22.16), whose arm here then reads the
-            // desktop that carries it, and the persons' records and the
-            // attempts with it.
-            Keeper::NetworkManager | Keeper::Login => false,
+            Keeper::NetworkManager => false,
+            // Where the login daemon runs, a unit of its own wherever a
+            // desktop is (decision 0270; roadmap M22.16): the persons'
+            // records and its attempts, which no start of the machine may
+            // give back (decision 0094 as amended 2027-01-01, roadmap M6.44).
+            Keeper::Login => self.desktop.is_some(),
             // The buffer where its shipper runs -- a producer of metrics
             // there -- and the journal is kept: both share its fate.
             Keeper::Metrics => {
@@ -1132,14 +1157,14 @@ impl Config {
     }
 
     /// The places this machine's services cannot start without
-    /// ([`Reach::Required`]): those `state-in-memory` names where a place of
+    /// ([`Reach::requires_its_mount`]): those `state-in-memory` names where a place of
     /// [`Loss::Holding`] raises it -- never the clock's, which nothing waits
     /// for.
     #[must_use]
     pub fn required_places(&self) -> Vec<&'static Place> {
         self.state_places()
             .into_iter()
-            .filter(|place| place.reach == Reach::Required)
+            .filter(|place| place.reach.requires_its_mount())
             .collect()
     }
 }
@@ -1236,7 +1261,7 @@ mod tests {
         );
         assert_eq!(
             (ATTEMPTS.reach, ATTEMPTS.loss),
-            (Reach::Required, Loss::Holding)
+            (Reach::Mounted, Loss::Holding)
         );
         assert_eq!(class("atomos-login"), Some(Class::Kept(&ATTEMPTS)));
         // The clock's saved time: systemd-timesyncd's directory, the
@@ -1248,6 +1273,14 @@ mod tests {
         for place in [LEASES, FEEDS, CURSOR, TIMERS] {
             assert_eq!(place.reach, Reach::Required, "{}", place.path);
         }
+        // The login daemon's two, by the paths its unit writes and whose
+        // mounts it requires, no `StateDirectory=` (the coordinator's ruling
+        // of 2027-01-02 09:24): required as a state directory is, and the
+        // clock's alone not.
+        assert_eq!(PERSONS.reach, Reach::Mounted);
+        assert!(Reach::Required.requires_its_mount());
+        assert!(Reach::Mounted.requires_its_mount());
+        assert!(!Reach::Optional.requires_its_mount());
         // systemd's own records, where systemd.timer(5) says it keeps them,
         // as PID 1 makes the directory: kept by no unit, which names none.
         assert_eq!(TIMERS.directory(), "systemd/timers");
@@ -1462,22 +1495,50 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-SECRETS-79. Technique: partition (a machine with a
-    /// pool, one without). Oracle: decision 0316 point 4 as amended
-    /// 2026-12-30 -- the persons' records are kept in their place on no
-    /// machine until the login daemon runs as a unit of its own (roadmap
-    /// M22.16): not one with a pool, nor one without.
+    /// Verifies: REQ-SECRETS-79, REQ-LOGIN-15. Technique: partition (a
+    /// machine with a desktop and one without, each with a pool and
+    /// without). Oracle: decision 0094 as amended 2027-01-01 -- the persons'
+    /// records and the login daemon's ledger are kept wherever the login
+    /// daemon runs, a unit of its own wherever a desktop is, and nowhere
+    /// else; on a desktop without a pool they are places held in memory,
+    /// which `state-in-memory` names.
     #[test]
-    fn the_persons_records_are_kept_on_no_machine_until_the_login_daemon_runs_as_a_unit() {
+    fn the_persons_records_and_the_ledger_are_kept_wherever_the_login_daemon_runs() {
         let pooled = "pools:\n  - name: data\n    disks: 1\n    \
                       datasets:\n      - name: srv\n        path: /srv\n";
-        for source in ["", pooled] {
-            let machine =
-                crate::recommended::on("networks:\n  - name: uplink\n    internet: none\n", source)
-                    .expect("the case reads");
-            assert!(!machine.keeps(super::Keeper::Login), "{source}");
-            assert!(!machine.state_places().contains(&&PERSONS), "{source}");
-            assert!(!machine.state_places().contains(&&ATTEMPTS), "{source}");
+        let desktop = "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\
+                       desktop:\n  users: [ada]\n";
+        for (source, runs) in [
+            (String::new(), false),
+            (pooled.to_owned(), false),
+            (desktop.to_owned(), true),
+            (format!("{desktop}{pooled}"), true),
+        ] {
+            let machine = crate::recommended::on(
+                "networks:\n  - name: uplink\n    internet: none\n",
+                &source,
+            )
+            .expect("the case reads");
+            assert_eq!(machine.keeps(super::Keeper::Login), runs, "{source}");
+            for place in [&PERSONS, &ATTEMPTS] {
+                assert_eq!(
+                    machine.state_places().contains(&place),
+                    runs,
+                    "{}: {source}",
+                    place.path
+                );
+                // Required by its mount, though by no state directory: the
+                // places `state-in-memory` names.
+                assert_eq!(
+                    machine.required_places().contains(&place),
+                    runs,
+                    "{}: {source}",
+                    place.path
+                );
+            }
+            if runs {
+                assert!(machine.keeps_holding_state(), "{source}");
+            }
         }
     }
 

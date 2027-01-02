@@ -920,7 +920,14 @@ leads (`StandardInput=tty-fail`). It makes sure of that -- its own session
 by `/proc/self/stat`, the console's number as the kernel writes it there
 (`tty_nr`) -- says so, and holds the descriptor until systemd stops it with
 the session, `0`, or the console is hung up under it, `1`; a console that
-is not its session's terminal is refused, `1`, before it is held. It does
+is not its session's terminal is refused, `1`, before it is held. The
+login screen's holder is run as `atomos-init hold-the-console-in-front`:
+once it holds the console it asks the kernel to bring it to the front
+(`VT_ACTIVATE`, which the process whose controlling terminal the console
+is may ask), so that the login screen is seen as it starts, rather than
+the console of the session that failed for good before it
+(D-20270102-0530-24; decision 0269); a console
+the kernel will not switch to is said, and held all the same. It does
 nothing else: no device of the seat, no input, no answer to anyone. The
 session's unit is bound to it (`BindsTo=`), and ends with it; a graphical
 kiosk's compositor's holder runs it alike.

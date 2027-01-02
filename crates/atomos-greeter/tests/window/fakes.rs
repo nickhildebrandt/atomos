@@ -313,23 +313,43 @@ impl Rig {
 
     /// The greeter started on `stream`, `peer` its daemon.
     pub(crate) fn on(peer: Peer, stream: UnixStream, within: Duration) -> Self {
-        Self::shown(peer, stream, within, None)
+        Self::shown(peer, stream, within, None, None)
+    }
+
+    /// The greeter started, told to say `message` on its list of people.
+    pub(crate) fn told(message: atomos_gettext::Message) -> Self {
+        let (peer, stream) = Peer::pair();
+        Self::shown(
+            peer,
+            stream,
+            Timeout::Answer.duration(),
+            None,
+            Some(message),
+        )
     }
 
     /// The greeter started, its daemon given an answer's timeout to reply,
     /// its window shown on `display` rather than the harness's.
     pub(crate) fn on_display(display: &gtk::gdk::Display) -> Self {
         let (peer, stream) = Peer::pair();
-        Self::shown(peer, stream, Timeout::Answer.duration(), Some(display))
+        Self::shown(
+            peer,
+            stream,
+            Timeout::Answer.duration(),
+            Some(display),
+            None,
+        )
     }
 
     /// The greeter started on `stream`, `peer` its daemon, its window on
-    /// `display` where one is named.
+    /// `display` where one is named, told to say `told` on its list where
+    /// anything.
     fn shown(
         peer: Peer,
         stream: UnixStream,
         within: Duration,
         display: Option<&gtk::gdk::Display>,
+        told: Option<atomos_gettext::Message>,
     ) -> Self {
         styled();
         let window = Window::new();
@@ -339,12 +359,13 @@ impl Rig {
         window.follow_clock(fixed_clock());
         let said = Said::default();
         let finished: Rc<RefCell<Vec<Finish>>> = Rc::default();
-        let told = finished.clone();
+        let ended = finished.clone();
         let greeter = Greeter::new(&window, stream, within, said.journal(), move |finish| {
-            told.borrow_mut().push(finish);
+            ended.borrow_mut().push(finish);
         });
         assert_eq!(format!("{greeter:?}"), "Greeter { .. }");
         window.present();
+        greeter.tell(told);
         greeter.start();
         Self {
             window,
@@ -523,7 +544,7 @@ pub(crate) struct Started(pub(crate) Mutex<Vec<String>>);
 struct Shared(Arc<Started>);
 
 impl Sessions for Shared {
-    fn start(&self, account: &str) -> Result<(), atomos_systemd_client::Error> {
+    fn start(&self, account: &str) -> Result<(), atomos_login::session::Error> {
         self.0
             .0
             .lock()

@@ -1800,39 +1800,50 @@ mod tests {
     }
 
     /// Verifies: REQ-CONFIG-730. Technique: partition. Oracle: specification. A desktop's home
-    /// in memory is said by its account: its facts name it, and its text says what its person
-    /// loses at every start, the writable layer's share of the memory it shares meanwhile, that
-    /// the person records lie in memory with the homes -- every sign-in after a start a first
-    /// one, a person of Identity's only while Identity is in reach -- and the remedy, held to
-    /// D-20261229-1348, decision 0094, D-20261231-0841-2 and D-20261231-0841-3.
+    /// in memory is said by its account: its facts name it beside the login daemon's two places
+    /// it requires, and its text says what its person loses at every start, the writable layer's
+    /// share of the memory it shares meanwhile, that the person records lie in memory -- every
+    /// sign-in after a start a first one, a person of Identity's only while Identity is in reach
+    /// -- and so do the failed attempts, and the remedy, held to D-20261229-1348, decision 0094,
+    /// D-20261231-0841-2, D-20261231-0841-3 and the login daemon's places (roadmap M22.16).
     #[test]
     fn a_desktop_s_home_is_said_by_its_account_with_what_its_person_loses() {
+        use crate::state::{ATTEMPTS, PERSONS, TIMERS};
         let raised = super::state_in_memory(&a_vm(ADA_AT_A_DESK)).expect("raised");
-        assert_eq!(raised.facts.as_deref(), Some("in memory: the home of ada"));
+        assert_eq!(
+            raised.facts.as_deref(),
+            Some(&*format!(
+                "in memory: {}, {}, the home of ada",
+                ATTEMPTS.holds, PERSONS.holds
+            ))
+        );
         assert_eq!(
             raised.text,
             format!(
                 "this machine has no pool, so it keeps in memory and loses at every reboot: \
-                 the timers' records ({}); the home of ada (everything ada saves in /home/ada, \
-                 from files to settings and the browser's profile, lost at every start and \
-                 meanwhile sharing the writable layer's 50% of the memory (`atomos.upper_size`) \
-                 with everything else the machine writes); and with the homes every person's \
-                 record (/var/lib/atomos-persons), so that every sign-in after a start is a \
-                 person's first on the machine: a person of Identity signs in only while \
-                 Identity is in reach, and a local person's record is made anew at their next \
-                 sign-in -- a pool keeps them, a person's home in a dataset of it at the home or \
-                 above it",
-                crate::state::TIMERS.lost
+                 the timers' records ({}); {} ({}); {} ({}); the home of ada (everything ada \
+                 saves in /home/ada, from files to settings and the browser's profile, lost at \
+                 every start and meanwhile sharing the writable layer's 50% of the memory \
+                 (`atomos.upper_size`) with everything else the machine writes) -- a pool keeps \
+                 them, a person's home in a dataset of it at the home or above it",
+                TIMERS.lost, PERSONS.holds, PERSONS.lost, ATTEMPTS.holds, ATTEMPTS.lost
             )
+        );
+        assert!(
+            PERSONS
+                .lost
+                .contains("a person of Identity signs in only while Identity is in reach"),
+            "{}",
+            PERSONS.lost
         );
     }
 
     /// Verifies: REQ-CONFIG-730. Technique: partition. Oracle: specification. A home is said beside
     /// the places a pool is declared for, once, and the finding's facts change with it: a machine
     /// that provides a network and keeps its threat feeds, given a desktop, held to decision 0094 (the facts are what
-    /// holds the build, sorted; the text names every place lost, in the model's order, the homes
-    /// after them and the person records after the homes, never without them) and
-    /// D-20261229-1348.
+    /// holds the build, sorted; the text names every place lost, in the model's order -- the
+    /// person records and the failed attempts among them, the login daemon's where a desktop is,
+    /// never without a home -- and the homes after them) and D-20261229-1348.
     #[test]
     fn a_home_is_named_beside_the_places_a_pool_is_declared_for() {
         let paired = GATEWAY;
@@ -1856,9 +1867,13 @@ mod tests {
             .text;
         assert!(!unpeopled.contains("person's record"), "{unpeopled}");
         let desk = config(&at_a_desk);
+        let (persons, attempts) = (crate::state::PERSONS.holds, crate::state::ATTEMPTS.holds);
         assert_eq!(
             facts(&desk),
-            format!("in memory: the home of ada, {}", crate::state::FEEDS.holds)
+            format!(
+                "in memory: {attempts}, {persons}, the home of ada, {}",
+                crate::state::FEEDS.holds
+            )
         );
         let text = super::state_in_memory(&desk).expect("raised").text;
         assert_eq!(text.matches("the home of ada (").count(), 1, "{text}");
@@ -1868,8 +1883,9 @@ mod tests {
         };
         assert!(
             at(&format!("{} (", crate::state::FEEDS.holds)) < at("the timers' records (")
-                && at("the timers' records (") < at("the home of ada (")
-                && at("the home of ada (") < at("every person's record ("),
+                && at("the timers' records (") < at(persons)
+                && at(persons) < at(attempts)
+                && at(attempts) < at("the home of ada ("),
             "{text}"
         );
     }

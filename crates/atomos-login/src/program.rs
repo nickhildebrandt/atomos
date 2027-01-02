@@ -205,6 +205,7 @@ fn daemon(
         list,
         sessions: Box::new(Sessions {
             address: SYSTEM_BUS.to_owned(),
+            within: crate::session::SESSION_WITHIN,
         }),
         clock: now,
         store_keys: store_key::Keys::new(

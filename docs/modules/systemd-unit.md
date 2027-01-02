@@ -446,8 +446,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-connection-table.service` | the machine's | firewall | at every boot, `sysinit.target` | the connection table is sized for this machine's memory before the kernel's settings and the ruleset load |
 | `atomos-consoles-halted.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-consoles.service` | the machine's | desktop | when another unit or a program asks for it |  |
-| `atomos-desktop-console.service` | the machine's | desktop | when another unit or a program asks for it |  |
-| `atomos-desktop.service` | the machine's | desktop | at every boot, `multi-user.target` | the machine's person is logged in on its first console as it starts |
+| `atomos-desktop-console@ada.service` | the machine's | desktop | when another unit or a program asks for it |  |
+| `atomos-desktop@ada.service` | the machine's | desktop | at every boot, `multi-user.target` | the machine's person is logged in on its first console as it starts, until persons have their ways to sign in (ci/temporary-code.tsv, M22.16) |
 | `atomos-device-errors-data.service` | the machine's | storage | by its timer |  |
 | `atomos-device-errors-system.service` | the machine's | storage | by its timer |  |
 | `atomos-device-vault-kept.service` | the machine's | keyring | at every boot, `multi-user.target` | what takes from the device vault is held back at every start until it is kept |
@@ -478,6 +478,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-kiosk-program.service` | the machine's | kiosk | when another unit or a program asks for it |  |
 | `atomos-kiosk.service` | the machine's | kiosk | at every boot, `multi-user.target` | the kiosk's screen is shown from the start |
 | `atomos-lease-names.service` | the machine's | networks | with `unbound.service` | the resolver forgets every name it was told when it stops, and is told them again |
+| `atomos-login.service` | the machine's | desktop | at every boot, `multi-user.target` | the login screen and every program that asks a person's password through PAM ask it |
 | `atomos-node-health.service` | the machine's | health | at every boot, `multi-user.target` | a temperature, a fan or a memory controller past its limit is said as it happens, which nothing asks for |
 | `atomos-node-journal.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
 | `atomos-node-security.service` | the machine's | telemetry | at every boot, `multi-user.target` | the journal is shipped as it is written, which nothing asks for |
@@ -507,7 +508,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-scrub-data.service` | the machine's | storage | by its timer |  |
 | `atomos-scrub-system.service` | the machine's | storage | by its timer |  |
 | `atomos-search-feed@.service` | the machine's | desktop | by its socket, an instance for each connection |  |
-| `atomos-session-manager.service` | the machine's | desktop | with `atomos-desktop.service` | the session's apps ask for its name as they start up |
+| `atomos-session-manager.service` | the machine's | desktop | with `atomos-desktop@ada.service` | the session's apps ask for its name as they start up |
 | `atomos-session-places-ada.service` | the machine's | storage | at every boot, `multi-user.target` | the places the session's parts bind are made, as their person, before the parts start |
 | `atomos-setup-restart.service` | the machine's | setup | with `atomos-setup-installed.target` | a machine atomos Setup installed starts again from the disks it wrote |
 | `atomos-setup.service` | the machine's | setup | with `atomos-setup.target` | a machine started from atomos Setup's medium is installed as it reaches its setup |

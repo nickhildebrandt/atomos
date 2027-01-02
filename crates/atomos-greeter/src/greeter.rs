@@ -34,6 +34,7 @@ use std::os::unix::net::UnixStream;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
+use atomos_gettext::Message;
 use atomos_greeter_model::conversation::{Conversation, Event, Finish, Page, Reaction};
 use atomos_greeter_model::reply::{self, Request};
 use atomos_login_client::connection::{Heard, Login, removed};
@@ -100,6 +101,7 @@ impl Greeter {
         let weak = Rc::downgrade(&inner);
         let choosing = weak.clone();
         let wiping = weak.clone();
+        let refusing = weak.clone();
         window.connect(window::Handlers {
             chose: Rc::new(move |index| {
                 choosing
@@ -112,6 +114,11 @@ impl Greeter {
                     .upgrade()
                     .inspect(|inner| inner.window.prompt().empty());
             }),
+            power_refused: Rc::new(move |message| {
+                refusing
+                    .upgrade()
+                    .inspect(|inner| inner.on(Event::PowerRefused(message)));
+            }),
         });
         let answering = weak.clone();
         window.prompt().connect(prompt::Handlers {
@@ -121,6 +128,14 @@ impl Greeter {
             back: giving(&weak, Event::Back),
         });
         Self { inner }
+    }
+
+    /// The greeter that says `message`, where there is one, on its list of
+    /// people each time the list is shown ([`Conversation::telling`]):
+    /// told before it starts.
+    pub fn tell(&self, message: Option<Message>) {
+        let mut model = self.inner.model.borrow_mut();
+        *model = std::mem::take(&mut *model).telling(message);
     }
 
     /// The greeter started: the people asked for.

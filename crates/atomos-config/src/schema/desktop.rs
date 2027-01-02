@@ -57,9 +57,9 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 /// opens a page under (`atomos_desktop_kit::help::DIRECTORY`).
 pub const MANUAL: &str = "/usr/share/doc/atomos/html";
 
-/// The session's unit, without `.service`: the person logged in on the
-/// first console, and the compositor in the session -- the `desktop`
-/// module's, named here for the claims that ask the machine about it.
+/// The stem of a person's session's unit: the person signed in on the
+/// seat, and the compositor in the session -- the `desktop` module's, each
+/// person's its instance ([`session_unit`]).
 pub const SESSION: &str = "atomos-desktop";
 
 /// What a places unit's name holds before its person.
@@ -67,6 +67,17 @@ const PLACES_UNIT_BEFORE: &str = "atomos-session-places-";
 
 /// What a places unit's name holds after its person.
 const PLACES_UNIT_AFTER: &str = ".service";
+
+/// The unit of `person`'s session, with `.service`: [`SESSION`]'s instance
+/// for the person's account, `atomos-desktop@<account>.service`, which the
+/// login daemon starts once it judged the person's password
+/// (`atomos_login::caller::session_unit`) and the authority lets it start
+/// alone (`atomos_authority_model::rights::DESKTOP`) -- named here for the
+/// module that writes it and the claims that ask the machine about it.
+#[must_use]
+pub fn session_unit(person: &str) -> String {
+    format!("{SESSION}@{person}.service")
+}
 
 /// The unit that makes the places of `person`'s home their session sees,
 /// as `person`, holding no right (D-20261226-1659) -- the `storage`
@@ -118,8 +129,8 @@ pub const CLOCKS: atomos_namespace::ReverseDomainName = atomos_namespace::name!(
 pub const CONSOLES_WORD: &str = "consoles-onto-the-screen";
 
 /// The unit that runs it, as root, where a failure starts it: emergency
-/// and rescue mode, and the desktop's session once it failed for good.
-/// `atomos_init::boot::CONSOLES_UNIT`, held equal to it alike.
+/// and rescue mode, and the desktop's login screen once its compositor
+/// failed for good. `atomos_init::boot::CONSOLES_UNIT`, held equal to it alike.
 pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
 
 /// The unit that runs it, as root, where a unit whose failure halts the
@@ -294,6 +305,16 @@ pub struct Desktop {
 }
 
 impl Desktop {
+    /// Whether the machine logs `person` in as it starts, with nothing
+    /// asked: the one person [`Desktop::opened_at_boot`] names.
+    #[must_use]
+    pub fn logs_in(&self, person: &str) -> bool {
+        self.opened_at_boot()
+            .is_some_and(|named| named.value == person)
+    }
+}
+
+impl Desktop {
     /// The applications the desktop takes, in the table's order: those
     /// `applications` names, or every one but those `without` names, or
     /// every one ([`atomos_programs::applications`]).
@@ -317,11 +338,14 @@ impl Desktop {
     }
 
     /// The person whose session opens at boot with nothing asked, where one
-    /// does: the block's one person, as every desktop opens until the login
-    /// screen exists (M22.17). The one place that says it -- what the
-    /// session's units are laid for, what its claims ask and what the
-    /// finding `session-opens-unasked` names each read it here, so that
-    /// they agree by construction.
+    /// does: the block's one person, as every desktop opens until persons
+    /// have their ways to sign in at the login screen -- a stopgap with its
+    /// last day (ci/temporary-code.tsv, M22.16, Q-712), which
+    /// 07-setuppersons turns to the login screen (decisions-r110 R110-1); no
+    /// field or setting selects it. The one place that says it -- what the
+    /// session's units are laid for, what its claims ask, the login screen's
+    /// console and what the finding `session-opens-unasked` names each read
+    /// it here, so that they agree by construction.
     #[must_use]
     pub fn opened_at_boot(&self) -> Option<&Spanned<String>> {
         self.users.first()

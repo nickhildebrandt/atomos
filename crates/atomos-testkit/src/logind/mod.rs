@@ -1230,6 +1230,14 @@ fn session(kept: &mut Kept, index: usize, member: &str, body: &[Value], sender: 
     ) {
         return devices(kept, index, member, body, sender);
     }
+    // polkit asked of every caller, the session's owner too
+    // (`check_polkit_chvt`, whose good user is none), then the session
+    // brought to the front of its seat (`session_activate`): it active, the
+    // seat's other sessions not, each change said (`seat_set_active`).
+    if member == "Activate" {
+        polkit(kept, member)?;
+        return Ok(bare(activated(&mut kept.state, index)));
+    }
     // polkit is asked only of another than the session's owner
     // (`bus_verify_polkit_async_full`'s good user).
     if matches!(member, "Lock" | "Unlock") && kept.state.sessions[index].foreign {
@@ -1324,6 +1332,37 @@ fn session(kept: &mut Kept, index: usize, member: &str, body: &[Value], sender: 
         }
         _ => brightness(kept, index, body),
     }
+}
+
+/// The session at `index` brought to the front of its seat, as logind's
+/// `seat_set_active` does: it active, every other session of its seat not,
+/// and logind's word of each session whose `Active` changed. A session on
+/// no seat, or in front already, changes nothing.
+fn activated(state: &mut State, index: usize) -> Vec<Message> {
+    let Some(seat) = state.sessions[index].seat.clone() else {
+        return Vec::new();
+    };
+    if state.sessions[index].active {
+        return Vec::new();
+    }
+    state
+        .sessions
+        .iter_mut()
+        .enumerate()
+        .filter(|(_, session)| session.seat.as_ref() == Some(&seat))
+        .filter_map(|(at, session)| {
+            let active = at == index;
+            (session.active != active).then(|| {
+                session.active = active;
+                properties_changed(
+                    &session.path(),
+                    SESSION,
+                    vec![("Active", active.into())],
+                    &[],
+                )
+            })
+        })
+        .collect()
 }
 
 /// A session's `TakeDevice`, `ReleaseDevice` or `PauseDeviceComplete` of

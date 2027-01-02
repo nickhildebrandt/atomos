@@ -59,15 +59,19 @@
 //! The power service the Settings and the settings daemon ask is every
 //! machine's, and so are its claims (`power`).
 //!
-//! **The session runs, and each app it carries** (19-sessioncompose's
-//! claims, written here first, roadmap M22.298): the session's
-//! unit is active -- the person logged in and the compositor in the
-//! session -- and each app the Desktop root takes with the applications
-//! the block chooses, the Settings among them, is an active unit of the
-//! person's service manager, `app-<identifier>.service`, asked of that
-//! manager by systemd's own way to it (`--user --machine=<person>@.host`).
-//! The apps a machine claims are the ones it carries, so that the desktop
-//! alone claims the Settings alone and an application chosen claims it.
+//! **The session runs, and each app it carries is there for its person**
+//! (19-sessioncompose's claims, written here first, roadmap M22.298; the
+//! login's wiring, M22.16, M22.17): the unit of the session that opens at
+//! boot (`Desktop::opened_at_boot`) is active -- the person logged in and
+//! the compositor in the session -- until persons have their ways to sign
+//! in, where the machine starts to its login screen instead and the login
+//! screen's compositor's unit is claimed active, nobody signed in; and each
+//! app the Desktop root takes with the applications the block chooses, the
+//! Settings among them, is a unit every person's service manager loads,
+//! `app-<identifier>.service`, unmasked, asked of the files every such
+//! manager reads (`--global`), whoever is signed in. The apps a machine
+//! claims are the ones it carries, so that the desktop alone claims the
+//! Settings alone and an application chosen claims it.
 //!
 //! **The compositor is undumpable from its exec on** (lane lockrecord): its
 //! program is executable and not readable by the person it runs as
@@ -84,14 +88,18 @@
 //! breaker lays a copy of the same mode another user owns -- who may read
 //! it, the mode's bits for others being no bits of the owner's.
 //!
-//! **The session's compositor is watched** (archreview-r73 R73-22): its
-//! unit has systemd's watchdog of
+//! **A person's session's compositor is watched** (archreview-r73
+//! R73-22): its unit has systemd's watchdog of
 //! [`COMPOSITOR_WATCHDOG`](crate::schema::desktop::COMPOSITOR_WATCHDOG), as the kiosk's
 //! compositor has, so that a compositor whose loop stands still while it
 //! works -- stopped by a signal, or caught in a turn -- is ended by systemd
 //! rather than leaving the person's screen frozen for good, and the unit's
 //! own restart policy acts on it; at rest it is not watched, and is again
-//! as it wakes (`atomos_journal::notify::Watch`).
+//! as it wakes (`atomos_journal::notify::Watch`). Claimed where her
+//! session runs as the machine starts (`desktop:watched`), as the kiosk's
+//! is (`kiosk:watched`): a person who signs in at the login screen does so
+//! after the claims at boot, and systemd hands a run its watchdog time
+//! only as it starts it; the module's tests hold the unit as laid.
 //!
 //! **Its toolkit speaks its person's language** (roadmap M12.36): the
 //! catalogues of GTK, libadwaita and GLib, and of GtkSourceView and
@@ -103,10 +111,12 @@
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
+use atomos_yaml::Spanned;
+
 use super::{
     AddedUnit, Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, Why,
 };
-use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
+use crate::schema::desktop::{BROWSER, Desktop, MANUAL, pages, session_unit};
 use crate::schema::{Config, FileCopy};
 
 /// What the kernel's command line of a machine with a desktop session says
@@ -220,6 +230,23 @@ fn lays_its_own_defaults(files: &[FileCopy]) -> bool {
     })
 }
 
+/// What the machine starts to: the person whose session opens as it
+/// starts ([`Desktop::opened_at_boot`]), her session running and watched;
+/// else the login screen.
+fn started_to(desktop: &Spanned<Desktop>) -> Vec<Expectation> {
+    let origin = || Origin::placed("desktop", desktop);
+    match desktop.value.opened_at_boot() {
+        Some(person) => {
+            let unit = session_unit(&person.value);
+            vec![
+                session_runs(&unit, origin()),
+                compositor_watched(&unit, "desktop:watched", origin()),
+            ]
+        }
+        None => vec![login_screen_runs(origin())],
+    }
+}
+
 /// What a desktop session's machine claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(desktop) = &config.desktop else {
@@ -279,20 +306,24 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .filter(|program| program.role == atomos_programs::Role::App)
         .map(|app| (app, if app.desktop { origin() } else { chosen() }))
         .collect();
-    let opened = desktop.value.opened_at_boot();
-    out.extend(opened.into_iter().flat_map(|person| {
+    out.extend(
         apps.iter()
-            .filter_map(move |(app, origin)| app_openable(&person.value, app, origin.clone()))
-    }));
-    out.push(session_runs(origin()));
-    out.push(compositor_as_shipped(
-        &format!("{SESSION}.service"),
-        "desktop",
-        origin(),
-    ));
+            .filter_map(|(app, origin)| app_openable(app, origin.clone())),
+    );
+    out.extend(started_to(desktop));
+    // The person's session's unit, laid for the block's first person, whom
+    // the check lets the machine's screen be for until a second person's
+    // walls are built (REQ-LOGIN-175). A validated block names one at
+    // least (`schema::desktop::validate`).
+    out.extend(
+        desktop
+            .value
+            .users
+            .first()
+            .map(|person| compositor_as_shipped(&session_unit(&person.value), "desktop", origin())),
+    );
     out.push(undumpable_compositor(origin()));
     out.push(root_s_compositor(origin()));
-    out.push(watched(origin()));
     out.extend(super::toolkit::claims(
         &config.locale.value,
         &carried,
@@ -363,11 +394,11 @@ fn opens_in_nothing(config: &Config, origin: Origin) -> Expectation {
     }
 }
 
-/// The session's unit is active: the person logged in on the first
-/// console, and the compositor in the session. Broken by stopping it, which
-/// logs the person out, and mended by starting it again.
-fn session_runs(origin: Origin) -> Expectation {
-    let unit = format!("{SESSION}.service");
+/// `unit`, a person's session's, is active: the person whose session opens
+/// as the machine starts ([`Desktop::opened_at_boot`]), and the compositor
+/// in her session. Broken by stopping it, which logs her out, and mended by
+/// starting it again.
+fn session_runs(unit: &str, origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("systemctl stop {unit}"),
@@ -377,45 +408,53 @@ fn session_runs(origin: Origin) -> Expectation {
         id: "desktop:session".to_owned(),
         level: Level::Three,
         origin,
-        check: Check::UnitActive { unit },
+        check: Check::UnitActive {
+            unit: unit.to_owned(),
+        },
     }
 }
 
-/// `app`, which the session carries, is a unit of `person`'s service
-/// manager that loads: there to be started by the session bus when it is
-/// opened, as no app runs before it is used (rulebook R22.63), asked of the
-/// manager as systemd's manual has root ask a person's
-/// (`--user --machine=<person>@.host`). Not whether it runs: the person may
-/// have opened it or not. Broken by masking the unit for as long as the
-/// machine runs, stopping it where it runs, so that it cannot be opened;
-/// mended by taking the mask away, nothing started. None for a program with
-/// no identifier, which no app is.
-fn app_openable(
-    person: &str,
-    app: &atomos_programs::Program,
-    origin: Origin,
-) -> Option<Expectation> {
+/// The machine shows its login screen as it starts: the login screen's
+/// compositor's unit is active, at boot, with nobody signed in (roadmap
+/// M22.17). Broken by holding it stopped, which ends the login screen
+/// with it, and mended by starting it again.
+fn login_screen_runs(origin: Origin) -> Expectation {
+    let unit = super::GREETER_SESSION_UNIT;
+    Expectation {
+        breaker: super::stopped(unit, Outcome::Otherwise),
+        id: "desktop:login_screen".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::UnitActive {
+            unit: unit.to_owned(),
+        },
+    }
+}
+
+/// `app`, which the session carries, is a unit every person's service
+/// manager loads, unmasked: there to be started by the session bus when it
+/// is opened, as no app runs before it is used (rulebook R22.63). Asked of
+/// the files every such manager reads (`systemctl --global`), as no
+/// person's manager runs before somebody signs in: an app's unit has no
+/// `[Install]` of its own, which systemd says as `static`. Not whether it
+/// runs: no person need be signed in. Broken by masking the unit for every
+/// person for as long as the machine runs, so that it cannot be opened;
+/// mended by taking the mask away. None for a program with no identifier,
+/// which no app is.
+fn app_openable(app: &atomos_programs::Program, origin: Origin) -> Option<Expectation> {
     let unit = format!("app-{}.service", app.identifier?);
-    let manager = format!("--machine={person}@.host");
     Some(Expectation {
         breaker: Breaker::Commands {
-            breaks: format!("systemctl --user {manager} mask --runtime --now {unit}"),
-            mends: format!("systemctl --user {manager} unmask --runtime {unit}"),
+            breaks: format!("systemctl --global mask --runtime {unit}"),
+            mends: format!("systemctl --global unmask --runtime {unit}"),
             outcome: Outcome::Otherwise,
         },
         id: format!("desktop:app/{}", crate::schema::desktop::name(app)),
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
-            argv: Argv::new([
-                "systemctl",
-                "--user",
-                manager.as_str(),
-                "show",
-                "--property=LoadState",
-                unit.as_str(),
-            ]),
-            needle: "LoadState=loaded".to_owned(),
+            argv: Argv::new(["systemctl", "--global", "is-enabled", unit.as_str()]),
+            needle: "static".to_owned(),
         },
     })
 }
@@ -602,8 +641,47 @@ fn no_kiosk_login(origin: Origin) -> Expectation {
     }
 }
 
-/// That the session's compositor is watched
-/// ([`compositor_watched`]).
-fn watched(origin: Origin) -> Expectation {
-    compositor_watched(&format!("{SESSION}.service"), "desktop:watched", origin)
+#[cfg(test)]
+mod tests {
+    //! What the machine starts to, where no person's session opens at boot:
+    //! the form 07-setuppersons turns the boot to, which no configuration
+    //! reaches until then ([`Desktop::opened_at_boot`]).
+
+    use atomos_text_location::Location;
+    use atomos_yaml::Spanned;
+
+    use super::{Check, Desktop, Outcome, started_to};
+    use crate::expectations::Breaker;
+
+    /// Verifies: M22.17. Technique: partition -- a block no person's
+    /// session opens at boot for. Oracle: specification: the login
+    /// screen's compositor's unit claimed active, no person's session and
+    /// no compositor watched; broken by holding it stopped.
+    #[test]
+    fn a_desktop_no_session_opens_at_boot_for_claims_its_login_screen() {
+        let desktop = Spanned::new(
+            Desktop {
+                users: Vec::new(),
+                applications: None,
+                without: None,
+            },
+            Location::UNKNOWN,
+        );
+        let claims = started_to(&desktop);
+        let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+        assert_eq!(ids, ["desktop:login_screen"]);
+        assert_eq!(
+            claims[0].check,
+            Check::UnitActive {
+                unit: "atomos-greeter-session.service".to_owned()
+            }
+        );
+        assert!(
+            matches!(&claims[0].breaker, Breaker::Stopped(stopped)
+                if stopped.units == ["atomos-greeter-session.service"]
+                    && stopped.outcome == Outcome::Otherwise),
+            "{:?}",
+            claims[0].breaker
+        );
+    }
 }

@@ -32,6 +32,9 @@ pub struct Window {
     /// "Not listed?".
     #[template_child]
     pub(super) not_listed: TemplateChild<gtk::Button>,
+    /// The message line of the list's page.
+    #[template_child]
+    pub(super) people_line: TemplateChild<gtk::Label>,
     /// The prompt.
     #[template_child]
     pub(super) prompt: TemplateChild<Prompt>,

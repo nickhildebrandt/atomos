@@ -214,8 +214,8 @@ fn measured_processes(parts: &[String], uid: &str) -> Vec<(String, String)> {
         .iter()
         .map(|unit| (unit.clone(), main(unit)))
         .chain([(
-            "atomos-desktop.service".to_owned(),
-            main("atomos-desktop.service"),
+            "atomos-desktop@ada.service".to_owned(),
+            main("atomos-desktop@ada.service"),
         )])
         .chain(APPS.iter().map(|app| {
             let unit = atomos_app_id::app_unit(app);
@@ -308,7 +308,7 @@ fn drawn_as(
         if drawing.executable {
             lines.push_str("MemoryDenyWriteExecute=no\\n");
         }
-        let session = "atomos-desktop.service".to_owned();
+        let session = "atomos-desktop@ada.service".to_owned();
         let units: Vec<&String> = parts
             .iter()
             .chain(drawing.compositor.then_some(&session))

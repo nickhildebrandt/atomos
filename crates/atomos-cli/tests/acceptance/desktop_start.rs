@@ -3,10 +3,14 @@
 //! A desktop session's start as its unit bounds it (the brief sessionhang,
 //! decision 0269): a start that is only slow still comes, and one whose
 //! compositor never says it serves is ended at its timeout, tried its count
-//! of times, and given up -- its failure putting the consoles on the
-//! screen, with systemd's word of what failed on them, rather than a black
-//! screen started again for ever. Its tries are the unit's
-//! ([`atomos_modules::tries::TRIED`]).
+//! of times, and given up -- its failure giving the screen back to the
+//! login screen (the coordinator's ruling 1 on greeter2's review, decision
+//! 3), with systemd's word of what failed said on the machine's console,
+//! rather than a black screen started again for ever; the consoles come
+//! only at the login screen's own failure. Its tries are the unit's
+//! ([`atomos_modules::tries::TRIED`]). A drawing unit that fails, as a
+//! GPU's driver crashing in it would, fails both starts by dependency and
+//! gives the screen to the consoles, no compositor run.
 
 #![expect(
     clippy::print_stdout,
@@ -22,20 +26,25 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::console_lines::asked_as_said;
-use super::desktop::{as_ada, console_end};
-use super::desktop_shell::{READ, property, said_in_the_journal_of};
+use super::desktop::{PERSON, as_ada, console_end};
+use super::desktop_shell::{READ, property, said_in_the_journal, said_in_the_journal_of};
 use super::login::logged_in;
 use super::pooled::as_root;
 
-/// The session's unit.
-const SESSION: &str = "atomos-desktop.service";
+/// The session's unit, ada's.
+const SESSION: &str = "atomos-desktop@ada.service";
 
-/// The unit its failure starts, which puts the consoles on the screen.
+/// The unit its failure starts: the login screen's compositor's, with the
+/// login screen bound to it.
+const SCREEN: &str = "atomos-greeter-session.service";
+
+/// The unit that puts the consoles on the screen, which the login screen's
+/// own failure starts, never the session's.
 const CONSOLES: &str = "atomos-consoles.service";
 
 /// Where the runtime drop-ins over the session's unit lie: gone at the
 /// next start of the machine.
-const DROP_INS: &str = "/run/systemd/system/atomos-desktop.service.d";
+const DROP_INS: &str = "/run/systemd/system/atomos-desktop@ada.service.d";
 
 /// The drop-in that holds each start of the session back within its main
 /// process, before it becomes the compositor.
@@ -99,13 +108,13 @@ fn lines_since(port: u16, root: &Path, since: f64, words: &str) -> u32 {
 
 /// A session's starts as its unit bounds them, on one session in this
 /// order: [`a_session_slow_to_start_still_comes`],
-/// [`a_session_that_never_serves_is_given_up_to_the_consoles`] and
-/// [`a_session_that_cannot_start_gives_the_screen_to_the_consoles`]; `key`
-/// is ada's, `root` the administrator's.
+/// [`a_session_that_never_serves_is_given_up_to_the_login_screen`] and
+/// [`a_session_that_cannot_start_gives_the_screen_to_the_login_screen`];
+/// `key` is ada's, `root` the administrator's.
 pub(crate) fn its_starts_are_bounded(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
     a_session_slow_to_start_still_comes(port, root);
-    a_session_that_never_serves_is_given_up_to_the_consoles(machine, port, root);
-    a_session_that_cannot_start_gives_the_screen_to_the_consoles(machine, port, key);
+    a_session_that_never_serves_is_given_up_to_the_login_screen(machine, port, root);
+    a_session_that_cannot_start_gives_the_screen_to_the_login_screen(machine, port, (key, root));
 }
 
 /// A session whose start is slow still comes: each start of its unit held
@@ -186,7 +195,8 @@ fn the_failure_on_the_console(machine: &Machine, from: usize) -> (Option<String>
     (status, words)
 }
 
-/// The session's compositor put back -- the stand-in's drop-in gone, its
+/// The session's compositor put back -- the stand-in's drop-in gone, the
+/// login screen its failure started stopped, as a sign-in stops it, its
 /// start limit lifted -- and its unit started: the time, a `short-unix`
 /// stamp, it serves again, waited for from `since`.
 fn compositor_put_back(port: u16, root: &Path, since: f64) -> f64 {
@@ -194,8 +204,8 @@ fn compositor_put_back(port: u16, root: &Path, since: f64) -> f64 {
         port,
         root,
         &format!(
-            "rm {DROP_INS}/{HUNG} && systemctl daemon-reload && systemctl reset-failed {SESSION} \
-             && systemctl start --no-block {SESSION}"
+            "rm {DROP_INS}/{HUNG} && systemctl daemon-reload && systemctl stop {SCREEN} && \
+             systemctl reset-failed {SESSION} && systemctl start --no-block {SESSION}"
         ),
     );
     journal_line_at(
@@ -211,16 +221,17 @@ fn compositor_put_back(port: u16, root: &Path, since: f64) -> f64 {
 /// place that waits for ever -- is ended at each try's timeout and started
 /// again, [`TRIED`]'s count of times, then given up by its start limit
 /// within the window its tries make, measured from its first start; its
-/// failure starts the consoles' unit, which runs again, the screen shows a
-/// console, and systemd's word of what failed -- its unit's description --
-/// is said on the machine's console. Then the compositor is put back and
-/// serves again.
-pub(crate) fn a_session_that_never_serves_is_given_up_to_the_consoles(
+/// failure starts the login screen's compositor, which comes up, the
+/// consoles' unit not run, and systemd's word of what failed -- its unit's
+/// description -- is said on the machine's console. Then the compositor is
+/// put back and serves again.
+pub(crate) fn a_session_that_never_serves_is_given_up_to_the_login_screen(
     machine: &Machine,
     port: u16,
     root: &Path,
 ) {
     let before = whole_property(port, root, CONSOLES, "ExecMainExitTimestampMonotonic");
+    let screen_before = whole_property(port, root, SCREEN, "ActiveEnterTimestampMonotonic");
     let from = console_end(machine);
     let since = started_anew(
         port,
@@ -247,12 +258,12 @@ pub(crate) fn a_session_that_never_serves_is_given_up_to_the_consoles(
         &format!("{SESSION}: Start request repeated too quickly."),
         window() + Timeout::Start.duration(),
     );
-    let finished = journal_line_at(
+    let screen_up = journal_line_at(
         port,
         root,
         given_up,
-        &format!("Finished {CONSOLES}"),
-        Timeout::Start.duration(),
+        &format!("Started {SCREEN}"),
+        TRIED.each + Timeout::Start.duration(),
     );
     let timed_out = lines_since(port, root, since, "start operation timed out");
     let starts = lines_since(port, root, since, &format!("Starting {SESSION}"));
@@ -270,27 +281,30 @@ pub(crate) fn a_session_that_never_serves_is_given_up_to_the_consoles(
         property(port, root, SESSION, "Result"),
     );
     let after = whole_property(port, root, CONSOLES, "ExecMainExitTimestampMonotonic");
-    let consoles_result = property(port, root, CONSOLES, "Result");
+    let screen_state = property(port, root, SCREEN, "ActiveState");
+    let screen_after = whole_property(port, root, SCREEN, "ActiveEnterTimestampMonotonic");
     let elapsed = given_up - first;
     println!(
         "{READ} {SESSION} that never serves: {starts} starts, {timed_out} of them timed out \
          after {:?}, given up {elapsed:.3} s after its first start (its window {:?}), said \
-         {:.3} s after, {state} ({result}); {CONSOLES} finished {:.3} s after ({consoles_result}, \
-         {before} -> {after})",
+         {:.3} s after, {state} ({result}); {SCREEN} up {:.3} s after ({screen_state}, \
+         {screen_before} -> {screen_after}); {CONSOLES} {before} -> {after}",
         TRIED.each,
         window(),
         failed_to_start - given_up,
-        finished - given_up
+        screen_up - given_up
     );
-    let console = machine
+    let screen = machine
         .screen()
         .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
-    let black = console.share_of([0, 0, 0], 0);
+    machine
+        .keep(&screen, "a-session-that-never-serves-login-screen.ppm")
+        .unwrap_or_else(|why| panic!("the picture of the login screen: {why}"));
     let (status, words) = the_failure_on_the_console(machine, from);
-    let served_again = compositor_put_back(port, root, finished);
+    let served_again = compositor_put_back(port, root, screen_up);
     println!(
         "{READ} systemd's word on the console: {status:?}; {SESSION} serves again {:.3} s \
-         after its failure, the screen {black:.3} black",
+         after its failure",
         served_again - given_up
     );
     assert_eq!((starts, timed_out), (TRIED.count, TRIED.count));
@@ -306,58 +320,58 @@ pub(crate) fn a_session_that_never_serves_is_given_up_to_the_consoles(
         window()
     );
     assert_eq!((state.as_str(), result.as_str()), ("failed", "timeout"));
-    assert_eq!(consoles_result, "success");
     assert!(
-        after > before,
-        "{CONSOLES} did not run again: {before} -> {after}"
+        screen_state == "active" && screen_after > screen_before,
+        "{SCREEN} did not come again: {screen_state}, {screen_before} -> {screen_after}"
     );
-    assert!(
-        black > 0.5,
-        "the screen shows no console: {black:.3} of it black, the commonest colour {:?}",
-        console.commonest()
-    );
+    assert_eq!(after, before, "{CONSOLES} ran: {before} -> {after}");
     assert!(
         status.is_some(),
         "systemd said no failure on the console:\n{words}"
     );
 }
 
-/// What `ada` reads of a session that cannot start, and of the unit its
-/// failure starts: the session's unit's state and its result, the consoles'
-/// unit's result, and the framebuffer console's name and whether it is
-/// bound to the virtual consoles.
-const AFTER_THE_FAILURE: &str = "systemctl show -p ActiveState -p Result atomos-desktop.service; \
-     systemctl show -p Result -p ExecMainStatus -p ExecMainExitTimestampMonotonic \
-     atomos-consoles.service | sed 's/^/consoles /'; \
-     for console in /sys/class/vtconsole/vtcon*; do \
-     echo \"vtconsole $(cat $console/bind) $(cat $console/name)\"; done";
+/// What `ada` reads of a session that cannot start, and of the units its
+/// failure starts or must not: the session's unit's state and its result,
+/// the login screen's compositor's state and when it last became active,
+/// when the consoles' unit last ended, and the console in front.
+const AFTER_THE_FAILURE: &str = "systemctl show -p ActiveState -p Result atomos-desktop@ada.service; \
+     systemctl show -p ActiveState -p ActiveEnterTimestampMonotonic atomos-greeter-session.service \
+     | sed 's/^/screen /'; \
+     systemctl show -p ExecMainExitTimestampMonotonic atomos-consoles.service \
+     | sed 's/^/consoles /'; \
+     printf 'front %s\\n' \"$(cat /sys/class/tty/tty0/active)\"";
 
-/// A session that cannot start leaves no logo standing (decision 0269):
-/// its compositor killed, by `ada` whose it is, each time systemd starts it
-/// again, until the restarts pass its start limit and the session's unit
-/// fails for good; its failure starts the unit that puts every console
-/// back on the screen -- a run of it that ends after the check began --,
-/// which the framebuffer console then holds bound, and the screen shows a
-/// console rather than the logo or the session's last frame.
-pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
+/// The number after `prefix` on a line of `said`, `0` where none is.
+fn systemd_s_micros(said: &str, prefix: &str) -> u64 {
+    said.lines()
+        .find_map(|line| line.strip_prefix(prefix))
+        .and_then(|at| at.trim().parse().ok())
+        .unwrap_or(0)
+}
+
+/// A session that cannot start gives the screen back to the login screen
+/// (the coordinator's ruling 1 on greeter2's review, decision 3): its
+/// compositor killed, by `ada` whose it is, each time systemd starts it
+/// again, until the restarts pass systemd's start limit and the session's
+/// unit fails for good; its failure starts the login screen's compositor
+/// again, whose own start limit bounds any loop, and the consoles' unit
+/// does not run -- no console logs anybody in (D-20261226-1715). Read as
+/// `ada`, whose session it was, with `keys`' first, and `root` with their
+/// second. On a machine that signs her in as it starts, the login screen
+/// comes on the second console, in front, her session's failed and not
+/// started again, and she signs in there by her keys (the coordinator's
+/// note of 2027-01-01 08:3x,
+/// [`super::desktop_keys::signed_in_after_the_automatic_login_failed`]).
+pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_login_screen(
     machine: &Machine,
     port: u16,
-    key: &Path,
+    (key, root): (&Path, &Path),
 ) {
-    // When the consoles' unit last ended, if it ran before in this boot --
-    // an earlier check's failure may have started it: its run for this
-    // failure is one that ends after.
-    let before = as_ada(
-        port,
-        key,
-        "systemctl show -p ExecMainExitTimestampMonotonic --value atomos-consoles.service",
-        "the consoles' last run",
-    )
-    .trim()
-    .to_owned();
+    let until = Instant::now() + Timeout::Boot.duration();
+    let before = as_ada(port, key, AFTER_THE_FAILURE, "the state before the failure");
     // Its compositor killed, and killed again as the service manager says
     // it started the session anew, until it says it failed to start it.
-    let until = Instant::now() + Timeout::Boot.duration();
     let mut said = String::new();
     let failed = asked_as_said(
         machine,
@@ -367,7 +381,7 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
                 port,
                 key,
                 &format!(
-                    "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
+                    "pid=$(systemctl show -p MainPID --value {SESSION}); \
                      [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
                 ),
             )
@@ -375,8 +389,8 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
             said.contains("ActiveState=failed").then_some(())
         },
         |line| {
-            line.contains("]: Started atomos-desktop.service")
-                || line.contains("]: Failed to start atomos-desktop.service")
+            line.contains(&format!("]: Started {SESSION}"))
+                || line.contains(&format!("]: Failed to start {SESSION}"))
         },
     );
     assert!(
@@ -384,46 +398,170 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
         "the session never failed for good:\n{said}\n{}",
         tail(&plain(&machine.said()))
     );
-    // The consoles' unit runs once the session's has failed: read again as
-    // the service manager says something of it, until it ran anew, within
-    // the bound.
-    let ran = |said: &str| {
-        said.lines().any(|line| {
-            line.strip_prefix("consoles ExecMainExitTimestampMonotonic=")
-                .is_some_and(|at| at.trim() != "0" && at.trim() != before)
-        })
+    // The login screen's compositor active again once the session's unit
+    // failed: read again as the service manager says something of it,
+    // until it is, within the bound.
+    let failed_at = systemd_s_micros(&before, "screen ActiveEnterTimestampMonotonic=");
+    let back = |said: &str| {
+        said.lines()
+            .any(|line| line.trim() == "screen ActiveState=active")
+            && systemd_s_micros(said, "screen ActiveEnterTimestampMonotonic=") > failed_at
     };
-    if !ran(&said) {
-        let consoles = asked_as_said(
+    if !back(&said) {
+        let screen = asked_as_said(
             machine,
             until,
             || {
                 said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
-                ran(&said).then_some(())
+                back(&said).then_some(())
             },
-            |line| line.contains(" atomos-consoles.service"),
+            |line| line.contains(&format!(" {SCREEN}")),
         );
         assert!(
-            consoles.is_some(),
-            "the consoles' unit never ran:\n{said}\n{}",
+            screen.is_some(),
+            "the login screen never came back:\n{said}\n{}",
             tail(&plain(&machine.said()))
         );
     }
-    println!("after the session failed for good:\n{said}");
-    for line in [
-        "ActiveState=failed",
-        "consoles Result=success",
-        "consoles ExecMainStatus=0",
-    ] {
-        assert!(
-            said.lines().any(|said| said.trim() == line),
-            "{line:?} in\n{said}"
-        );
-    }
+    println!("after the session failed for good:\n{before}\n--\n{said}");
     assert!(
-        said.lines()
-            .any(|line| line.starts_with("vtconsole 1 ") && line.contains("frame buffer device")),
-        "the framebuffer console is not bound to the consoles:\n{said}"
+        said.lines().any(|line| line.trim() == "ActiveState=failed"),
+        "{said}"
+    );
+    // The consoles were not put on the screen: their unit ended no later
+    // than before the failure.
+    assert_eq!(
+        systemd_s_micros(&said, "consoles ExecMainExitTimestampMonotonic="),
+        systemd_s_micros(&before, "consoles ExecMainExitTimestampMonotonic="),
+        "the consoles' unit ran:\n{before}\n--\n{said}"
+    );
+    // The login screen on the second console, brought to the front: the
+    // first is her session's, whose holder still holds it.
+    assert!(
+        said.lines().any(|line| line.trim() == "front tty2"),
+        "{said}"
+    );
+    let screen = machine
+        .screen()
+        .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
+    machine
+        .keep(&screen, "a-session-that-cannot-start-login-screen.ppm")
+        .unwrap_or_else(|why| panic!("the picture of the login screen: {why}"));
+    let signed =
+        super::desktop_keys::signed_in_after_the_automatic_login_failed(machine, port, root);
+    assert!(
+        signed
+            .authenticated
+            .contains(&format!("asked to authenticate {PERSON}: authenticated")),
+        "{signed:#?}"
+    );
+    let lines: Vec<&str> = signed.session.lines().collect();
+    for line in [
+        "ActiveState=active",
+        "Name=ada",
+        "Active=yes",
+        "TTY=tty1",
+        "front tty1",
+    ] {
+        assert!(lines.contains(&line), "{line}: {signed:#?}");
+    }
+}
+
+/// A drawing unit that fails -- a GPU's driver that crashes or hangs as the
+/// unit makes its renderer -- gives the screen to the consoles (decision
+/// 0269), never leaves the firmware's logo standing: the session's start
+/// job fails by dependency, which systemd answers with the session's own
+/// `OnFailure=` (src/core/job.c, `job_finish_and_invalidate`), read here
+/// from its journal line, which starts the login screen's compositor
+/// again; its start fails the same way, and its own `OnFailure=` starts
+/// the consoles' unit; neither compositor runs. Here the unit's program is
+/// made to fail as the session is started anew after it failed for good
+/// and the login screen it gave the screen to is stopped, as a sign-in
+/// stops it
+/// ([`a_session_that_cannot_start_gives_the_screen_to_the_login_screen`]):
+/// the compositor's own program asked to write its file where no directory
+/// is, which ends it with status 1.
+pub(crate) fn a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
+    machine: &Machine,
+    port: u16,
+    root: &Path,
+) {
+    use atomos_modules::desktop::DRAWING;
+    let drawing = format!("{DRAWING}.service");
+    let session = "atomos-desktop@ada.service";
+    let screen = format!("{}.service", atomos_modules::desktop::GREETER_SESSION);
+    let consoles = "atomos-consoles.service";
+    let path = format!("/run/systemd/system/{drawing}.d");
+    let ran = |port, root| -> u64 {
+        let at = property(port, root, consoles, "ExecMainExitTimestampMonotonic");
+        at.parse()
+            .unwrap_or_else(|_| panic!("ExecMainExitTimestampMonotonic of {consoles}: {at}"))
+    };
+    let before = ran(port, root);
+    let now = as_root(
+        port,
+        root,
+        &format!(
+            "mkdir -p {path} && printf '[Service]\\nExecStart=\\nExecStart={} --drawing \
+             /nonexistent/atomos-drawing/drawing.env\\n' > {path}/{failing} && systemctl \
+             daemon-reload && systemctl stop {screen} && systemctl reset-failed {session} && \
+             date +%s.%N && systemctl start --no-block {session}",
+            atomos_programs::COMPOSITOR.path,
+            failing = super::desktop_shell::FAILING,
+        ),
+    );
+    let since: f64 = now
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {now}"));
+    let failed = said_in_the_journal(
+        port,
+        root,
+        since,
+        &format!("{drawing}: Failed with result 'exit-code'"),
+        Timeout::Start.duration(),
+    );
+    let answered = said_in_the_journal(
+        port,
+        root,
+        failed,
+        &format!("{session}: Triggering OnFailure= dependencies."),
+        Timeout::Start.duration(),
+    );
+    let screen_answered = said_in_the_journal(
+        port,
+        root,
+        answered,
+        &format!("{screen}: Triggering OnFailure= dependencies."),
+        Timeout::Start.duration(),
+    );
+    let finished = said_in_the_journal(
+        port,
+        root,
+        screen_answered,
+        &format!("Finished {consoles}"),
+        Timeout::Start.duration(),
+    );
+    let after = ran(port, root);
+    let state = property(port, root, session, "ActiveState");
+    let compositor = property(port, root, session, "MainPID");
+    let screen_compositor = property(port, root, &screen, "MainPID");
+    let result = property(port, root, &drawing, "Result");
+    let put_back = property(port, root, consoles, "Result");
+    println!(
+        "{READ} {drawing} failed ({result}): {consoles} ran {:.3} s after ({put_back}, \
+         {before} -> {after}); {session} {state}, its main process {compositor}",
+        finished - failed
+    );
+    assert_eq!(result, "exit-code");
+    assert_eq!(put_back, "success");
+    assert!(
+        after > before,
+        "{consoles} did not run again: {before} -> {after}"
+    );
+    assert!(
+        state != "active" && compositor == "0" && screen_compositor == "0",
+        "a compositor ran: {session} {state}, {compositor}; {screen} {screen_compositor}"
     );
     let screen = machine
         .screen()
@@ -433,5 +571,10 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
         console > 0.5,
         "the screen shows no console: {console:.3} of it black, the commonest colour {:?}",
         screen.commonest()
+    );
+    as_root(
+        port,
+        root,
+        &format!("rm -r {path} && systemctl daemon-reload"),
     );
 }

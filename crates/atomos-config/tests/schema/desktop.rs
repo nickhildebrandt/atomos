@@ -46,6 +46,26 @@ fn a_person_is_named_once_and_the_block_says_nothing_else() {
     assert!(missing.contains("users"), "{missing}");
 }
 
+/// Verifies: M22.16. Technique: equivalence partitioning -- the block's
+/// one person, a person it does not name. Oracle: decisions-r110 R110-1:
+/// the session opens at boot for the block's one person, no field or
+/// setting selecting it.
+#[test]
+fn the_session_opens_at_boot_for_the_block_s_one_person() {
+    let config = alone(&person("desktop:\n  users: [ada]\n"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let desktop = config.desktop.expect("a desktop session");
+    assert_eq!(
+        desktop
+            .value
+            .opened_at_boot()
+            .map(|person| person.value.as_str()),
+        Some("ada")
+    );
+    assert!(desktop.value.logs_in("ada"));
+    assert!(!desktop.value.logs_in("ben"));
+}
+
 /// Verifies: R23.11. Technique: exhaustive. Oracle: specification.
 #[test]
 fn the_manual_s_own_desktop_part_lists_every_page_of_its_directory_once() {

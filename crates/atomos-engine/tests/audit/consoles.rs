@@ -184,7 +184,7 @@ fn a_session_on_a_console_is_one_of_the_builder_s_by_name_and_by_shape() {
         // a session's marks in turn: no PAM, its terminal taken by force,
         // outside the machine's own directory, on a serial line.
         (
-            format!("{WRITTEN}/atomos-desktop.service"),
+            format!("{WRITTEN}/atomos-desktop@ada.service"),
             "[Service]\nTTYPath=/dev/tty2\nStandardInput=tty-fail\n",
         ),
         (
@@ -196,24 +196,24 @@ fn a_session_on_a_console_is_one_of_the_builder_s_by_name_and_by_shape() {
             "[Service]\nPAMName=login\nTTYPath=/dev/tty2\nStandardInput=tty-fail\n",
         ),
         (
-            format!("{WRITTEN}/atomos-desktop.service"),
+            format!("{WRITTEN}/atomos-desktop@ada.service"),
             "[Service]\nPAMName=login\nTTYPath=/dev/ttyS0\nStandardInput=tty-fail\n",
         ),
         // A compositor's session, whose console no holder holds for it: bound
         // to none, or to another unit's holder.
         (
-            format!("{WRITTEN}/atomos-desktop.service"),
+            format!("{WRITTEN}/atomos-desktop@ada.service"),
             "[Service]\nPAMName=login\nTTYPath=/dev/tty1\n",
         ),
         (
-            format!("{WRITTEN}/atomos-desktop.service"),
+            format!("{WRITTEN}/atomos-desktop@ada.service"),
             "[Unit]\nBindsTo=atomos-kiosk-console.service\n\
              [Service]\nPAMName=login\nTTYPath=/dev/tty1\n",
         ),
         // Bound to its own holder, and still taking the terminal itself.
         (
-            format!("{WRITTEN}/atomos-desktop.service"),
-            "[Unit]\nBindsTo=atomos-desktop-console.service\n\
+            format!("{WRITTEN}/atomos-desktop@ada.service"),
+            "[Unit]\nBindsTo=atomos-desktop-console@ada.service\n\
              [Service]\nPAMName=login\nTTYPath=/dev/tty1\nStandardInput=tty\n",
         ),
     ] {
@@ -227,10 +227,11 @@ fn a_session_on_a_console_is_one_of_the_builder_s_by_name_and_by_shape() {
     // session that holds its console, and a compositor's whose console its
     // holder holds for it (decision 0293, rule 2).
     // The login screen's is held to more, below.
+    // A template's is written as an instance of it, a person's account's.
     for unit in atomos_config::expectations::CONSOLE_SESSIONS
         .iter()
         .filter(|session| session.kind != atomos_config::expectations::SessionKind::Greeter)
-        .map(|session| session.unit)
+        .map(|session| session.unit.replace("@.", "@ada."))
     {
         let path = format!("{WRITTEN}/{unit}");
         assert_eq!(
@@ -242,9 +243,9 @@ fn a_session_on_a_console_is_one_of_the_builder_s_by_name_and_by_shape() {
             "{path}"
         );
         let held = format!(
-            "[Unit]\nBindsTo={}\n[Service]\nPAMName=atomos-kiosk\nTTYPath=/dev/tty1\n\
+            "[Unit]\nBindsTo={}.service\n[Service]\nPAMName=atomos-kiosk\nTTYPath=/dev/tty1\n\
              StandardOutput=journal\n",
-            unit.replace(".service", "-console.service")
+            atomos_config::expectations::holder_of(unit.trim_end_matches(".service"))
         );
         assert_eq!(console_beside(&[(&path, held.as_str())]), None, "{path}");
     }
@@ -355,12 +356,17 @@ fn the_login_screen_s_session_holds_its_console_only_while_it_logs_nobody_in() {
 /// declares each holder and what it runs (decision 0293, rule 2).
 #[test]
 fn a_session_s_console_holder_is_declared_by_what_it_runs() {
-    let runs = atomos_config::expectations::CONSOLE_HOLDER_RUNS.join(" ");
-    for unit in [
-        "atomos-kiosk-console.service",
-        "atomos-desktop-console.service",
-        "atomos-greeter-session-console.service",
+    use atomos_config::expectations::{CONSOLE_HOLDER_RUNS, GREETER_HOLDER_RUNS};
+    for (unit, runs) in [
+        ("atomos-kiosk-console.service", CONSOLE_HOLDER_RUNS),
+        ("atomos-desktop-console@ada.service", CONSOLE_HOLDER_RUNS),
+        // The login screen's, which brings its console to the front.
+        (
+            "atomos-greeter-session-console.service",
+            GREETER_HOLDER_RUNS,
+        ),
     ] {
+        let runs = runs.join(" ");
         let path = format!("{WRITTEN}/{unit}");
         let held = format!(
             "[Service]\nExecStart={runs}\nUser=root\nTTYPath=/dev/tty1\nStandardInput=tty-fail\n"

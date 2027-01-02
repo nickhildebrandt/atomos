@@ -48,7 +48,7 @@ fn it_is_for_one_person_until_the_walls_between_persons_stand(
             file: None,
             location: location(second),
             field: "desktop.users".to_owned(),
-            note: "a second person: the session opens at boot, for one".to_owned(),
+            note: "a second person: the desktop is for one".to_owned(),
         },
         related: Vec::new(),
         remedy: "name the one person the machine's screen is for; a second person is admitted \

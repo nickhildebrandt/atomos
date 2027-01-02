@@ -1306,7 +1306,7 @@ fn every_unit_the_desktop_watches_is_named_with_its_time_and_counted() {
     assert_eq!(
         named,
         [
-            ("atomos-desktop.service".to_owned(), "10s".to_owned()),
+            ("atomos-desktop@ada.service".to_owned(), "10s".to_owned()),
             (
                 "atomos-session-manager.service".to_owned(),
                 "120s".to_owned()
@@ -1340,7 +1340,8 @@ fn every_service_a_raised_component_s_module_writes_is_given_the_signal() {
         .map(str::to_owned)
         .collect();
     for unit in [
-        "atomos-desktop.service",
+        "atomos-desktop@ada.service",
+        "atomos-login.service",
         "atomos-session-manager.service",
         "atomos-shell-panel.service",
         "atomos-search-feed@.service",
@@ -1369,18 +1370,30 @@ fn every_service_a_raised_component_s_module_writes_is_given_the_signal() {
 /// modules write.
 #[test]
 fn the_consoles_the_kiosk_and_the_desktop_write_are_the_audit_s_declared_ones() {
-    // Each case built as its turn comes: two built machines at once are
-    // more than a stack holds.
-    for case in ["kiosk/example", "desktop/a-person"] {
+    // A person's session's holder is the same instance of the holder's
+    // template, the login screen's compositor's a unit of its own. Each
+    // case built as its turn comes: two built machines at once are more
+    // than a stack holds.
+    for (case, holders) in [
+        ("kiosk/example", &["atomos-kiosk-console.service"][..]),
+        (
+            "desktop/a-person",
+            &[
+                "atomos-desktop-console@ada.service",
+                "atomos-greeter-session-console.service",
+            ][..],
+        ),
+    ] {
         let built = if case == "kiosk/example" {
             built_example("lobby/kiosk01.atomos.yaml")
         } else {
             built(A_PERSON)
         };
         // The case holds a console at all: its session and its holder.
-        let module = case.split('/').next().unwrap_or(case);
-        let holder = format!("/etc/systemd/system/atomos-{module}-console.service");
-        assert!(built.image.exists(&holder), "{case}: {holder}");
+        for holder in holders {
+            let holder = format!("/etc/systemd/system/{holder}");
+            assert!(built.image.exists(&holder), "{case}: {holder}");
+        }
         if let Err(refused) = atomos_engine::audit::every_console_is_declared(&built.image) {
             panic!("{case}: {}", atomos_error::said(&refused));
         }

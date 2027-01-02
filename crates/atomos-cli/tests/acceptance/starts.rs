@@ -512,7 +512,7 @@ fn compositor_held(port: u16, (key, root): (&Path, &Path), at: &Path) -> Held {
     let said = as_root(
         port,
         root,
-        "pid=$(systemctl show -p MainPID --value atomos-desktop.service) && \
+        "pid=$(systemctl show -p MainPID --value atomos-desktop@ada.service) && \
          echo \"descriptors $(ls /proc/$pid/fd | wc -l)\" && grep '^Pss:' /proc/$pid/smaps_rollup",
     );
     answered.hang_up();

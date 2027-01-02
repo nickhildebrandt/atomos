@@ -11,10 +11,11 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_program_manifest::{Kind, PersonsOwn, Preserved, Restart, Slice, User};
 
+use super::login::greeter_session;
 use super::{
-    BUS, BUS_ADDRESS, ENVIRONMENT, SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, app_unit,
-    clipboard_history_unit, entry_of, files, greeter_session, persons_steps, scans_step,
-    session_manager, shell_units, unit, units,
+    BUS, BUS_ADDRESS, ENVIRONMENT, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, app_unit,
+    clipboard_history_unit, entry_of, files, persons_steps, scans_step, session_manager,
+    shell_units, unit, units,
 };
 use crate::systemd::person::{self, Unit};
 
@@ -69,6 +70,7 @@ fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() 
             programs,
             Vec::new(),
             &crate::systemd::Keyed::default(),
+            false,
         )
         .expect("its steps")
         .into_iter()
@@ -88,7 +90,7 @@ fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
     // bound in for the person's id, by its address, and the session's
     // target it starts there.
     assert_eq!(
-        unit("ada", Some(1000)).program.start,
+        unit("ada", Some(1000), false).program.start,
         [
             atomos_programs::COMPOSITOR.path,
             "--bus",
@@ -110,7 +112,7 @@ fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
     // As the plan writes it, before the account's id is known: no bus
     // bound, and none told.
     assert_eq!(
-        unit("ada", None).program.start,
+        unit("ada", None, false).program.start,
         [
             atomos_programs::COMPOSITOR.path,
             "--state",
@@ -127,7 +129,7 @@ fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
 /// own). Technique: the unit's model read back. Oracle: the list.
 #[test]
 fn the_person_s_directory_of_the_compositor_s_state_is_bound_in_once_the_home_is_mounted() {
-    let service = unit("ada", Some(1000));
+    let service = unit("ada", Some(1000), false);
     assert_eq!(
         service.program.persons_own,
         Some(PersonsOwn {
@@ -145,7 +147,7 @@ fn the_person_s_directory_of_the_compositor_s_state_is_bound_in_once_the_home_is
     assert_eq!(service.mounts, ["/home/ada"]);
     // As the plan writes it, before the account's id is known: no
     // person's own seen.
-    assert_eq!(unit("ada", None).program.persons_own, None);
+    assert_eq!(unit("ada", None, false).program.persons_own, None);
 }
 
 /// Requirement: the compositor may end an app's unit by its group's
@@ -158,10 +160,13 @@ fn the_person_s_directory_of_the_compositor_s_state_is_bound_in_once_the_home_is
 #[test]
 fn the_session_s_unit_writes_the_groups_of_the_person_s_own_manager_alone() {
     assert_eq!(
-        unit("ada", Some(1000)).program.writable,
+        unit("ada", Some(1000), false).program.writable,
         ["-/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service"]
     );
-    assert_eq!(unit("ada", None).program.writable, Vec::<String>::new());
+    assert_eq!(
+        unit("ada", None, false).program.writable,
+        Vec::<String>::new()
+    );
 }
 
 /// Requirement: each of the shell's components is a system unit of its
@@ -174,7 +179,7 @@ fn the_session_s_unit_writes_the_groups_of_the_person_s_own_manager_alone() {
 /// and slice atomos-peer writes, which the compositor grants by.
 #[test]
 fn each_component_of_the_shell_is_a_unit_of_the_person_s_session_bound_to_it() {
-    let session = unit("ada", Some(1000));
+    let session = unit("ada", Some(1000), false);
     // Up once it serves, which each part is ordered after.
     assert_eq!(session.program.kind, Kind::Notify);
     let parts = shell_units("ada", Some(1000));
@@ -218,7 +223,10 @@ fn each_component_of_the_shell_is_a_unit_of_the_person_s_session_bound_to_it() {
         }
         assert_eq!(
             part.bound_to,
-            ["atomos-desktop.service", "user-runtime-dir@1000.service"]
+            [
+                "atomos-desktop@ada.service",
+                "user-runtime-dir@1000.service"
+            ]
         );
         // And after the drawing unit, whose file it reads as it stands,
         // and the person's unit that makes the places it binds, which it
@@ -226,7 +234,7 @@ fn each_component_of_the_shell_is_a_unit_of_the_person_s_session_bound_to_it() {
         assert_eq!(
             part.after,
             [
-                "atomos-desktop.service",
+                "atomos-desktop@ada.service",
                 "atomos-drawing.service",
                 "atomos-session-places-ada.service",
                 "user-runtime-dir@1000.service"
@@ -376,9 +384,9 @@ fn a_second_person_s_overview_is_given_nothing_of_the_first_s_shaders() {
 #[test]
 fn every_unit_the_compositor_serves_clients_in_is_handed_the_processors_times() {
     for service in [
-        unit("ada", Some(1000)),
-        unit("ada", None),
-        greeter_session(),
+        unit("ada", Some(1000), false),
+        unit("ada", None, false),
+        greeter_session(false),
     ] {
         assert_eq!(service.program.proc_reads, ["/proc/stat"]);
         let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
@@ -391,6 +399,65 @@ fn every_unit_the_compositor_serves_clients_in_is_handed_the_processors_times() 
     }
 }
 
+/// Verifies: M22.17. Technique: partition -- a machine that starts to its
+/// login screen and one that logs its person in. Oracle: the coordinator's
+/// ruling 1 on greeter2's review, decision 3, his note of 2027-01-01
+/// 08:3x, and `systemd.unit(5)` (`OnFailure=` starts its units as the unit
+/// enters the failed state): a person's session that cannot start -- past
+/// its start limit -- starts the login screen's compositor, never leaves
+/// the machine on its consoles, where nobody can sign in; on a console
+/// other than the session's, whose holder would hang the session's up;
+/// and where the machine opens its person's session as it starts, the
+/// login screen says the automatic sign-in failed.
+#[test]
+fn a_session_that_cannot_start_gives_the_screen_back_to_the_login_screen() {
+    let screen = format!("{}.service", super::GREETER_SESSION);
+    for automatic in [false, true] {
+        let session = unit("ada", Some(1000), automatic);
+        assert_eq!(
+            session.on_failure,
+            std::slice::from_ref(&screen),
+            "{automatic}"
+        );
+        let greeter = greeter_session(automatic);
+        let console = |service: &crate::systemd::Service| {
+            service
+                .program
+                .session
+                .as_ref()
+                .map(|session| session.console)
+        };
+        assert_ne!(console(&session), console(&greeter), "{automatic}");
+        // The one the machine starts to is on the first, which it starts
+        // on.
+        let first = if automatic { &session } else { &greeter };
+        assert_eq!(console(first), Some(1), "{automatic}");
+        assert!(first.activation.at_boot.is_some(), "{automatic}");
+        let told = super::login::login_screen(Some(1001), automatic)
+            .program
+            .argv()
+            .iter()
+            .any(|word| word == super::login::AUTOMATIC_LOGIN_FAILED);
+        assert_eq!(told, automatic);
+    }
+    // The login screen's own failure is the one that puts the consoles on
+    // the screen: its compositor's, and its own, which stops its
+    // compositor rather than failing it.
+    for automatic in [false, true] {
+        for service in [
+            greeter_session(automatic),
+            super::login::login_screen(None, automatic),
+        ] {
+            assert_eq!(
+                service.on_failure,
+                [atomos_config::schema::desktop::CONSOLES_UNIT],
+                "{}",
+                service.program.name
+            );
+        }
+    }
+}
+
 /// Verifies: M22.634. Technique: partition. Oracle: specification,
 /// `systemd.service(5)` (`WatchdogSec=` watches a unit of
 /// `Type=notify` whose main process notifies). A hung compositor of a
@@ -399,13 +466,16 @@ fn every_unit_the_compositor_serves_clients_in_is_handed_the_processors_times() 
 /// unit's own restart policy acts on it.
 #[test]
 fn the_session_s_compositor_is_watched_as_the_kiosk_s_is() {
-    let session = unit("ada", Some(1000));
+    let session = unit("ada", Some(1000), true);
     assert_eq!(session.program.kind, Kind::Notify);
     assert_eq!(session.program.watchdog.as_deref(), Some("10s"));
     assert_eq!(session.program.restart, Restart::Always);
     // As the plan writes it, before the account's id is known: watched
     // alike.
-    assert_eq!(unit("ada", None).program.watchdog, session.program.watchdog);
+    assert_eq!(
+        unit("ada", None, true).program.watchdog,
+        session.program.watchdog
+    );
 }
 
 /// Verifies: D-20261224-1413-13 (copied text stays after its program
@@ -416,7 +486,7 @@ fn the_session_s_compositor_is_watched_as_the_kiosk_s_is() {
 /// decision's "held in memory".
 #[test]
 fn the_clipboard_history_is_a_unit_of_the_person_s_session_whose_memory_never_leaves_it() {
-    let session = unit("ada", Some(1000));
+    let session = unit("ada", Some(1000), false);
     let history = clipboard_history_unit("ada", Some(1000));
     assert_eq!(
         format!("{}.service", history.program.name),
@@ -436,7 +506,10 @@ fn the_clipboard_history_is_a_unit_of_the_person_s_session_whose_memory_never_le
     assert_eq!(history.program.restart, Restart::Recovering(SHELL_RECOVERY));
     assert_eq!(
         history.bound_to,
-        ["atomos-desktop.service", "user-runtime-dir@1000.service"]
+        [
+            "atomos-desktop@ada.service",
+            "user-runtime-dir@1000.service"
+        ]
     );
     assert_eq!(history.program.environment["WAYLAND_DISPLAY"], SOCKET);
     // Told the session's environment, and nothing else.
@@ -501,7 +574,7 @@ fn the_session_s_target_starts_the_graphical_session_and_no_app() {
     // The target the compositor is told to start.
     assert_eq!(session.file(), format!("{UNITS}.target"));
     assert!(
-        unit("ada", Some(1000))
+        unit("ada", Some(1000), false)
             .program
             .start
             .windows(2)
@@ -804,11 +877,11 @@ fn the_session_manager_holds_its_name_before_the_session_starts_in_the_person_s_
     // their runtime directory.
     let service = session_manager("ada", Some(1000));
     assert_eq!(service.program.kind, Kind::Notify);
-    assert_eq!(service.before, [format!("{SESSION}.service")]);
+    assert_eq!(service.before, ["atomos-desktop@ada.service"]);
     assert_eq!(service.activation.at_boot, None);
     assert_eq!(
         service.activation.wanted_by(),
-        [format!("{SESSION}.service")]
+        ["atomos-desktop@ada.service"]
     );
     assert_eq!(
         service.activation.reasons(),
@@ -873,7 +946,8 @@ fn the_person_s_manager_is_told_the_session_s_environment_and_nothing_else() {
 /// each service of the desktop systemd waits to hear is up and starts
 /// again is tried [`TRIED`] -- its unit ending each start at its
 /// timeout, refusing the start after its tries, and the session's
-/// failure putting the consoles on the screen. Technique: one case per
+/// failure giving the screen to the login screen, whose own failure puts
+/// the consoles on it. Technique: one case per
 /// such service, and the boundaries of the tries against the
 /// measurement. Oracle: measurement 0477 (the slowest of 1,933
 /// starts, 2.32 s) and the units as written, read by
@@ -882,17 +956,18 @@ fn the_person_s_manager_is_told_the_session_s_environment_and_nothing_else() {
 fn each_service_of_the_desktop_that_says_it_is_up_is_given_up_after_its_tries() {
     use std::time::Duration;
 
+    use atomos_config::schema::desktop::CONSOLES_UNIT;
     use atomos_program_manifest::{Patience, Tries};
 
-    use super::{CONSOLES_UNIT, SESSION_STOPPED, TRIED, greeter_session, scan_service};
+    use super::{GREETER_SESSION, SESSION_STOPPED, TRIED, scan_service};
 
-    let session = unit("ada", Some(1000));
-    assert_eq!(session.on_failure, [CONSOLES_UNIT]);
-    assert_eq!(greeter_session().on_failure, [CONSOLES_UNIT]);
+    let session = unit("ada", Some(1000), true);
+    assert_eq!(session.on_failure, [format!("{GREETER_SESSION}.service")]);
+    assert_eq!(greeter_session(true).on_failure, [CONSOLES_UNIT]);
     for (service, stop, window) in [
         (session, "15s", "385s"),
         (session_manager("ada", Some(1000)), "5s", "235s"),
-        (greeter_session(), "15s", "385s"),
+        (greeter_session(true), "15s", "385s"),
         (scan_service(), "5s", "235s"),
     ] {
         let name = service.program.name.clone();

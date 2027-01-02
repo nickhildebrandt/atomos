@@ -334,14 +334,13 @@
 
 mod cards;
 mod firmware;
+mod login;
 mod needs;
 mod pam;
 
 use atomos_accounts::tables::Tables;
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED, WHOLE_PROC};
-use atomos_config::expectations::{
-    CONSOLES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, SessionKind, console_session,
-};
+use atomos_config::expectations::{CONSOLES, SessionKind, console_session};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::RULESET_UNIT as RULESET;
 use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, OPENED_UNIT};
@@ -356,6 +355,7 @@ use crate::units::{Input, Loaded, Manager, Output, SHIPPED, WRITTEN, services, s
 
 pub use cards::{every_card_waits_for_the_firewall, no_boot_target_waits_for_a_card};
 pub use firmware::every_firmware_file_has_one_owner;
+pub use login::{PamFault, the_login_daemon_s_pam_service_ends_in_pam_deny};
 pub use needs::{every_hard_need_is_held, unheld_needs};
 pub use pam::{PamStack, every_session_s_service_has_its_stack, the_fallback_refuses};
 
@@ -1054,6 +1054,15 @@ pub enum Carries {
         why: String,
     },
 
+    /// The login daemon's PAM service, missing or open past its stack.
+    #[error("{service:?} in the finished image, the login daemon's PAM service, {why}")]
+    DaemonPam {
+        /// The service's file, as the image keys it.
+        service: String,
+        /// What of it is missing or wrong.
+        why: PamFault,
+    },
+
     /// One of systemd's own consoles every image has, not in it.
     #[error(
         "the finished image has no {unit} holding a terminal, which every image has from systemd \
@@ -1173,6 +1182,7 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     every_console_is_declared(image)?;
     the_fallback_refuses(image)?;
     every_session_s_service_has_its_stack(image)?;
+    the_login_daemon_s_pam_service_ends_in_pam_deny(image)?;
     every_firmware_file_has_one_owner(image)?;
     every_state_is_classified(image)?;
     every_credential_after_its_giver(image)?;
@@ -1973,11 +1983,11 @@ pub fn every_console_is_declared(image: &Rootfs) -> Result<(), Carries> {
             if console_session(unit.name())
                 .is_some_and(|session| session.kind == SessionKind::Greeter)
             {
-                the_login_screen_s_logs_nobody_in(image, unit)?;
+                login::the_login_screen_s_logs_nobody_in(image, unit)?;
             }
             continue;
         }
-        let Some(console) = CONSOLES.iter().find(|console| console.unit == unit.name()) else {
+        let Some(console) = atomos_config::expectations::console(unit.name()) else {
             return Err(Carries::Undeclared {
                 unit: unit.path.clone(),
             });
@@ -2005,74 +2015,6 @@ pub fn every_console_is_declared(image: &Rootfs) -> Result<(), Carries> {
         }),
         None => Ok(()),
     }
-}
-
-/// What a shell of no login is: an account whose shell is one of these
-/// runs no command a person types (nologin(8), false(1)).
-const NO_SHELL: &[&str] = &[
-    "/usr/sbin/nologin",
-    "/sbin/nologin",
-    "/bin/false",
-    "/usr/bin/false",
-];
-
-/// The login screen's session, held to what makes it log nobody in (the
-/// coordinator's ruling of 2026-12-27 on D-20261226-1715): a session of
-/// logind's greeter class ([`GREETER_SESSION_CLASS`]); running the
-/// compositor in greeter mode and nothing else ([`GREETER_SESSION_RUNS`]),
-/// which serves the login screen's unit alone; as an account of its own,
-/// not root's, whose shell is none ([`NO_SHELL`]); through a PAM service
-/// that authenticates nobody -- no `auth` line and nothing included, so
-/// the login daemon alone authenticates. That no getty or login holds a
-/// console beside it is [`every_console_is_declared`]'s own rule.
-fn the_login_screen_s_logs_nobody_in(image: &Rootfs, unit: &Loaded) -> Result<(), Carries> {
-    let refused = |why: String| {
-        Err(Carries::GreeterLogsIn {
-            unit: unit.path.clone(),
-            why,
-        })
-    };
-    let class = format!("XDG_SESSION_CLASS={GREETER_SESSION_CLASS}");
-    if !unit.service.listed("Environment").contains(&class) {
-        return refused(format!(
-            "its session is not said to be of the class {class}"
-        ));
-    }
-    let runs = unit.service.listed("ExecStart");
-    if runs != GREETER_SESSION_RUNS {
-        return refused(format!(
-            "it runs {runs:?}, not {GREETER_SESSION_RUNS:?} alone"
-        ));
-    }
-    let user = unit.service.last("User").unwrap_or("root").trim();
-    let accounts = accounts(image)?;
-    match accounts.user(user).map(|entry| (entry.uid, entry.shell)) {
-        Some((uid, shell)) if uid != 0 && NO_SHELL.contains(&shell) => {}
-        Some((uid, shell)) => {
-            return refused(format!(
-                "its account {user}, id {uid}, has the shell {shell:?}: it must be an account of \
-                 its own, not root's, with none"
-            ));
-        }
-        None => return refused(format!("its account {user} is not in /etc/passwd")),
-    }
-    let service = unit.service.last("PAMName").unwrap_or_default().trim();
-    let path = format!("etc/pam.d/{service}");
-    let Some(Content::File(contents)) = image.entries().get(&path).map(|entry| &entry.content)
-    else {
-        return refused(format!("its PAM service /{path} is no file"));
-    };
-    let text = String::from_utf8_lossy(contents);
-    if let Some(line) = text.lines().map(str::trim).find(|line| {
-        let first = line.split_whitespace().next().unwrap_or_default();
-        first.trim_start_matches('-') == "auth" || first.starts_with('@')
-    }) {
-        return refused(format!(
-            "its PAM service /{path} says {line:?}: it may authenticate nobody, the login \
-             daemon alone does"
-        ));
-    }
-    Ok(())
 }
 
 /// The rule of a file that raises a privilege, alone: no file of `image`
@@ -2267,7 +2209,7 @@ impl atomos_bus_policy::Sources for BusPolicyFiles<'_> {
 /// unit in the order of their names; [`Carries::Accounts`] where the
 /// image's account databases do not read.
 pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
-    use atomos_config::state::{OPERATOR_SERVICE, PLACES, Reach, class_in};
+    use atomos_config::state::{OPERATOR_SERVICE, PLACES, class_in};
     for unit in &services(image) {
         let named = unit.service.listed("StateDirectory");
         let file = unit.path.rsplit('/').next().unwrap_or_default();
@@ -2281,60 +2223,100 @@ pub fn every_state_is_classified(image: &Rootfs) -> Result<(), Carries> {
                 directory: directory.clone(),
             });
         }
-        let Some(place) = PLACES.iter().find(|place| place.kept_by(file)) else {
-            continue;
-        };
-        // Named as the model says the unit reaches it: by its state
-        // directory, or -- never waited for -- by a path it may write where
-        // it is there, and no state directory of it.
-        let directory = named
-            .iter()
-            .any(|directory| directory.split(':').next() == Some(place.directory()));
-        let keeps = match place.reach {
-            Reach::Required => directory,
-            Reach::Optional => {
-                !directory
-                    && unit
-                        .service
-                        .listed("ReadWritePaths")
-                        .iter()
-                        .any(|path| path.strip_prefix('-') == Some(place.path))
-            }
-        };
-        let user = unit
-            .service
-            .last("User")
-            .filter(|user| !user.is_empty())
-            .unwrap_or("root");
-        // No group said: the user's own, as systemd takes it.
-        let group = match unit.service.last("Group").filter(|group| !group.is_empty()) {
-            Some(group) => group.to_owned(),
-            None => primary_group(&accounts(image)?, user).unwrap_or_default(),
-        };
-        let mode = unit
-            .service
-            .last("StateDirectoryMode")
-            .and_then(|mode| u32::from_str_radix(mode, 8).ok())
-            .unwrap_or(0o755);
-        if !keeps || user != place.user || group != place.group || mode != place.mode {
-            return Err(Carries::Unkept {
-                unit: unit.path.clone(),
-                place: place.path,
-                found: format!(
-                    "{}User={user}, its group {group}, StateDirectoryMode={mode:04o}",
-                    match (keeps, place.reach) {
-                        (true, _) => "",
-                        (false, Reach::Required) => "no StateDirectory= of it, ",
-                        (false, Reach::Optional) => {
-                            "no ReadWritePaths=- of it beside no StateDirectory= of it, "
-                        }
-                    }
-                ),
-                written: format!("{}:{} {:04o}", place.user, place.group, place.mode),
-            });
+        // Each place the unit keeps -- the login daemon's keeps two.
+        for place in PLACES.iter().filter(|place| place.kept_by(file)) {
+            unit_keeps(image, unit, &named, place)?;
         }
     }
     Ok(())
+}
+
+/// Whether `unit`, which names the state directories `named`, keeps
+/// `place` as the state model writes it: named as the model says the unit
+/// reaches it -- by its state directory; never waited for, by a path it
+/// may write where it is there and no state directory of it; or by its
+/// path written out, which it may write and whose mount it requires, and
+/// no state directory of it -- as the place's owner, and in the place's
+/// mode where the unit makes the directory ([`every_state_is_classified`]).
+fn unit_keeps(
+    image: &Rootfs,
+    unit: &Loaded,
+    named: &[String],
+    place: &atomos_config::state::Place,
+) -> Result<(), Carries> {
+    use atomos_config::state::Reach;
+    let directory = named
+        .iter()
+        .any(|directory| directory.split(':').next() == Some(place.directory()));
+    let writes = |bare: bool| {
+        unit.service.listed("ReadWritePaths").iter().any(|path| {
+            let path = if bare {
+                Some(path.as_str())
+            } else {
+                path.strip_prefix('-')
+            };
+            path == Some(place.path)
+        })
+    };
+    let keeps = match place.reach {
+        Reach::Required => directory,
+        Reach::Optional => !directory && writes(false),
+        Reach::Mounted => {
+            !directory
+                && writes(true)
+                && unit
+                    .unit
+                    .listed("RequiresMountsFor")
+                    .iter()
+                    .any(|path| path == place.path)
+        }
+    };
+    let user = unit
+        .service
+        .last("User")
+        .filter(|user| !user.is_empty())
+        .unwrap_or("root");
+    // No group said: the user's own, as systemd takes it.
+    let group = match unit.service.last("Group").filter(|group| !group.is_empty()) {
+        Some(group) => group.to_owned(),
+        None => primary_group(&accounts(image)?, user).unwrap_or_default(),
+    };
+    // The mode where the unit makes the directory; one it reaches by its
+    // path it makes nothing of, the storage module's rule of the place
+    // giving it its mode.
+    let mode = unit
+        .service
+        .last("StateDirectoryMode")
+        .and_then(|mode| u32::from_str_radix(mode, 8).ok())
+        .unwrap_or(0o755);
+    let moded = place.reach == Reach::Mounted || mode == place.mode;
+    if keeps && user == place.user && group == place.group && moded {
+        return Ok(());
+    }
+    Err(Carries::Unkept {
+        unit: unit.path.clone(),
+        place: place.path,
+        found: format!(
+            "{}User={user}, its group {group}{}",
+            match (keeps, place.reach) {
+                (true, _) => "",
+                (false, Reach::Required) => "no StateDirectory= of it, ",
+                (false, Reach::Optional) => {
+                    "no ReadWritePaths=- of it beside no StateDirectory= of it, "
+                }
+                (false, Reach::Mounted) => {
+                    "not both ReadWritePaths= and RequiresMountsFor= of it beside no \
+                     StateDirectory= of it, "
+                }
+            },
+            if place.reach == Reach::Mounted {
+                String::new()
+            } else {
+                format!(", StateDirectoryMode={mode:04o}")
+            }
+        ),
+        written: format!("{}:{} {:04o}", place.user, place.group, place.mode),
+    })
 }
 
 /// The rule of a stop, alone: every service unit of `image` -- of any

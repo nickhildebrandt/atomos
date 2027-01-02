@@ -104,6 +104,11 @@ pub enum Event {
     Back,
     /// Time passed: a deadline the model gave ([`Conversation::deadline`]).
     Elapsed,
+    /// logind refused what the person confirmed of the power menu: said on
+    /// the message line as a warning ([`text::POWER_OFF_REFUSED`],
+    /// [`text::RESTART_REFUSED`]), whatever page is shown, until the next
+    /// line takes its place (the coordinator's addendum of 2026-12-28).
+    PowerRefused(Message),
 }
 
 /// Which page the screen shows.
@@ -182,8 +187,8 @@ pub struct Reaction {
 /// How the greeter ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Finish {
-    /// The person's session is started: the greeter waits to be ended by
-    /// its start.
+    /// The person's session is started and in front, the daemon's word:
+    /// the greeter ends, and its unit with it.
     Started,
     /// The connection is gone and its message read: the greeter ends, for
     /// its unit to start it again with a new one.
@@ -265,6 +270,9 @@ pub struct Conversation {
     awaited: Option<Asked>,
     /// The message line.
     line: Option<Line>,
+    /// What the list of people says each time it is shown, where the
+    /// greeter was told one ([`Conversation::telling`]).
+    standing: Option<Message>,
     /// The person's failures in a row.
     failures: u32,
     /// Whether what is shown changed since the last reaction.
@@ -344,9 +352,22 @@ impl Conversation {
             people: Vec::new(),
             awaited: None,
             line: None,
+            standing: None,
             failures: 0,
             changed: true,
         }
+    }
+
+    /// The login screen that says `message`, where there is one, as a
+    /// warning on its list of people each time the list is shown -- the
+    /// people first listed, and again after a person went back --, until a
+    /// line of its own takes its place: the automatic login that failed for
+    /// good, which the login screen is started after (the coordinator's
+    /// note of 2027-01-01 08:3x, [`text::AUTOMATIC_LOGIN_FAILED`]).
+    #[must_use]
+    pub const fn telling(mut self, message: Option<Message>) -> Self {
+        self.standing = message;
+        self
     }
 
     /// The first reaction: the people asked for, and the loading page.
@@ -433,6 +454,11 @@ impl Conversation {
             Event::Named(account) => self.named(&account),
             Event::Answered => self.answered(),
             Event::Back => self.back(),
+            Event::PowerRefused(message) => {
+                self.line = Some(warning(message));
+                self.changed = true;
+                None
+            }
         };
         self.reacted(request, now)
     }
@@ -454,9 +480,10 @@ impl Conversation {
         self.changed = true;
     }
 
-    /// The list shown again: no person, no line, no failures.
+    /// The list shown again: no person, no failures, and no line but the
+    /// one the greeter was told to say there.
     fn listed(&mut self) {
-        self.line = None;
+        self.line = self.standing.map(warning);
         self.failures = 0;
         self.enter(Phase::People);
     }
@@ -593,6 +620,7 @@ impl Conversation {
             (Asked::ListPeople, Reply::People(people), _) => {
                 self.people = people::ordered(people);
                 if self.people.is_empty() {
+                    self.line = self.standing.map(warning);
                     self.enter(Phase::Naming);
                 } else {
                     self.listed();
@@ -832,7 +860,7 @@ mod tests {
 
     use super::{
         ALLOWED_FAILURES, ANSWER_WITHIN, Conversation, Entry, Event, Finish, LONGEST_READING, Line,
-        Page, Phase, Reaction, SHORTEST_READING, Screen, Shown, hint, reading,
+        Page, Phase, Reaction, SHORTEST_READING, Screen, Shown, hint, reading, warning,
     };
     use crate::people::Person;
     use crate::reply::{Asked, Note, NoteKind, Prompt, PromptStyle, Refusal, Reply, Request, Step};
@@ -928,6 +956,73 @@ mod tests {
 
         fn shown(&self) -> Screen {
             self.screen.screen(self.now)
+        }
+    }
+
+    /// Verifies: M22.17. Technique: partition -- the list first shown, a
+    /// person's prompt, the list again after she went back, no one listed,
+    /// and a login screen told nothing. Oracle: the coordinator's note of
+    /// 2027-01-01 08:3x (the login screen after an automatic login that
+    /// failed for good says so in one plain sentence). A login screen told
+    /// the automatic login failed says it as the list's warning each time
+    /// the list is shown, and on the page that names an account where no
+    /// one is listed; a person's prompt keeps it until a line of its own
+    /// takes its place, as every line is kept.
+    #[test]
+    fn a_login_screen_told_the_automatic_login_failed_says_so_on_its_list() {
+        let told = Some(warning(text::AUTOMATIC_LOGIN_FAILED));
+        let mut bed = Bed {
+            screen: Conversation::new().telling(Some(text::AUTOMATIC_LOGIN_FAILED)),
+            now: Instant::now(),
+        };
+        bed.screen.start(bed.now);
+        let listed = bed
+            .on(Event::Replied(Reply::People(people())))
+            .screen
+            .expect("shown");
+        assert_eq!((listed.page, listed.line), (Page::People, told.clone()));
+        bed.on(Event::Chose(0));
+        bed.on(Event::Replied(password()));
+        let asking = bed.shown();
+        assert_eq!((asking.page, asking.line), (Page::Prompt, told.clone()));
+        assert_eq!(bed.on(Event::Back).request, Some(Request::Cancel));
+        bed.on(Event::Replied(Reply::Done));
+        assert_eq!(bed.shown().line, told);
+
+        let mut nobody = Conversation::new().telling(Some(text::AUTOMATIC_LOGIN_FAILED));
+        let now = Instant::now();
+        nobody.start(now);
+        let naming = nobody
+            .on(Event::Replied(Reply::People(Vec::new())), now)
+            .screen
+            .expect("shown");
+        assert!(nobody.naming());
+        assert_eq!(naming.line, told);
+
+        assert_eq!(Bed::listed().shown().line, None);
+    }
+
+    /// Verifies: M22.17. Technique: partition -- the list shown, a person's
+    /// prompt. Oracle: the coordinator's addendum of 2026-12-28 (the
+    /// power items say on the screen when logind refuses them, as the
+    /// message line). The refusal is the message line's warning on
+    /// whatever page is shown, asks the daemon nothing and changes the
+    /// page not at all.
+    #[test]
+    fn a_refused_power_act_is_said_on_the_message_line_of_any_page() {
+        for mut bed in [Bed::listed(), Bed::asking()] {
+            let before = bed.shown();
+            let refused = bed.on(Event::PowerRefused(text::POWER_OFF_REFUSED));
+            assert_eq!(refused.request, None);
+            let shown = refused.screen.expect("shown");
+            assert_eq!(
+                shown.line,
+                Some(Line {
+                    warning: true,
+                    text: Shown::Message(text::POWER_OFF_REFUSED),
+                })
+            );
+            assert_eq!((shown.page, shown.person), (before.page, before.person));
         }
     }
 

@@ -5613,7 +5613,7 @@ Update the machine: the forecasts service is to move to the product's successor.
 
 ### What it says
 
-The compositor in greeter mode connects to the login daemon and hands the connection to the login screen it starts, as the descriptor ATOMOS_LOGIN_SOCKET names. The variable was not set, named another descriptor, or the descriptor was no connection -- the entry says which -- and the login screen ended with status 69 (EX_UNAVAILABLE) before it showed anything. Its unit starts it again with a new connection, and after three failures in a minute starts the recovery console instead.
+The compositor in greeter mode connects to the login daemon and hands the connection to the login screen it starts, as the descriptor ATOMOS_LOGIN_SOCKET names. The variable was not set, named another descriptor, or the descriptor was no connection -- the entry says which -- and the login screen ended with status 69 (EX_UNAVAILABLE) before it showed anything. Its unit starts it again with a new connection; after three failures in a minute it fails, and the consoles take the screen, where nobody signs in: atomos Setup is the one way out.
 
 ### What to do
 
@@ -5625,7 +5625,7 @@ Where a person started atomos-greeter by hand, nothing: only the compositor star
 
 ### What it says
 
-The login screen asks the login daemon for the people to list and the steps of a login, over the connection the compositor handed it. The connection failed, the daemon did not answer in time, or it answered what ends the connection -- a reply that could not be read, one to no call, or an error no such call is answered with; the entry says which. The login screen showed "Authentication error", started no session, and ended with status 69 (EX_UNAVAILABLE); its unit starts it again with a new connection, and after three failures in a minute starts the recovery console instead.
+The login screen asks the login daemon for the people to list and the steps of a login, over the connection the compositor handed it. The connection failed, the daemon did not answer in time, or it answered what ends the connection -- a reply that could not be read, one to no call, or an error no such call is answered with; the entry says which. The login screen showed "Authentication error", started no session, and ended with status 69 (EX_UNAVAILABLE); its unit starts it again with a new connection; after three failures in a minute it fails, and the consoles take the screen, where nobody signs in: atomos Setup is the one way out.
 
 ### What to do
 

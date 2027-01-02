@@ -34,6 +34,58 @@ profile "atomos-consoles-halted" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
 }
+== /etc/apparmor.d/atomos-login  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-login service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-login service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-login" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-login mr,
+  # RuntimeDirectory=atomos-login
+  /run/atomos-login/ rwkl,
+  /run/atomos-login/** rwkl,
+  # ReadWritePaths=/var/lib/atomos-persons /var/lib/atomos-login
+  /var/lib/atomos-persons rwkl,
+  /var/lib/atomos-persons/ rwkl,
+  /var/lib/atomos-persons/** rwkl,
+  /var/lib/atomos-login rwkl,
+  /var/lib/atomos-login/ rwkl,
+  /var/lib/atomos-login/** rwkl,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-login",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/chromium/policies/managed/atomos.json  file, 0644, 0:0
 {
   "AuthSchemes": "basic,digest"
@@ -471,7 +523,7 @@ ACCESSIBILITY_ENABLED=0
   </match>
 </fontconfig>
 == /etc/pam.d/atomos-desktop  file, 0644, 0:0
-# Written by atomos: the desktop's session, opened at boot for its person (desktop.users).
+# Written by atomos: a person's session of the desktop, opened by its unit once the login daemon judged the person's password (desktop).
 # Changes here are replaced on the next build; change the configuration instead.
 account  required  pam_unix.so
 session  required  pam_unix.so
@@ -482,14 +534,23 @@ session  required  pam_systemd.so
 account  required  pam_unix.so
 session  required  pam_unix.so
 session  required  pam_systemd.so
+== /etc/pam.d/atomos-login  file, 0644, 0:0
+# Written by atomos: the login daemon's judgement of a person's password (desktop, decision 0270).
+# Changes here are replaced on the next build; change the configuration instead.
+auth      [success=done default=die]  pam_unix.so
+auth      required                    pam_deny.so
+account   [success=done default=die]  pam_unix.so
+account   required                    pam_deny.so
+password  required                    pam_deny.so
+session   required                    pam_deny.so
 == /etc/systemd/system/atomos-clipboard-history.service  file, 0644, 0:0
 # Written by atomos: the atomos-clipboard-history service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The atomos Desktop's clipboard history: what was copied kept after its program closed
 StartLimitIntervalSec=0
-BindsTo=atomos-desktop.service user-runtime-dir@36398.service
-After=atomos-desktop.service user-runtime-dir@36398.service
+BindsTo=atomos-desktop@ada.service user-runtime-dir@36398.service
+After=atomos-desktop@ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -665,14 +726,14 @@ ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.1
-== /etc/systemd/system/atomos-desktop-console.service  file, 0644, 0:0
-# Written by atomos: the atomos-desktop-console service.
+== /etc/systemd/system/atomos-desktop-console@ada.service  file, 0644, 0:0
+# Written by atomos: the atomos-desktop-console@ada service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Hold tty1 for the session of atomos-desktop
-PartOf=atomos-desktop.service
+Description=Hold tty1 for the session of atomos-desktop@ada
+PartOf=atomos-desktop@ada.service
 After=console-setup.service
-OnFailure=atomos-consoles.service
+OnFailure=atomos-greeter-session.service
 
 [Service]
 Type=exec
@@ -730,8 +791,8 @@ UMask=0077
 DevicePolicy=closed
 NoExecPaths=/dev/tty1
 X-AtomosExposure=0.9
-== /etc/systemd/system/atomos-desktop.service  file, 0644, 0:0
-# Written by atomos: the atomos-desktop service.
+== /etc/systemd/system/atomos-desktop@ada.service  file, 0644, 0:0
+# Written by atomos: the atomos-desktop@ada service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The atomos Desktop, ada's session
@@ -742,10 +803,10 @@ Wants=atomos-session-places-ada.service pipewire-pulse@36398.service
 Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service atomos-shell-close-dialog.service atomos-clipboard-history.service
 After=atomos-drawing.service atomos-session-places-ada.service atomos-power.service pipewire-pulse@36398.service
 RequiresMountsFor=/home/ada
-OnFailure=atomos-consoles.service
+OnFailure=atomos-greeter-session.service
 After=systemd-user-sessions.service
-BindsTo=atomos-desktop-console.service
-After=atomos-desktop-console.service
+BindsTo=atomos-desktop-console@ada.service
+After=atomos-desktop-console@ada.service
 
 [Service]
 Type=notify
@@ -823,8 +884,8 @@ X-AtomosExposure=1.1
 
 [Install]
 WantedBy=multi-user.target
-X-AtomosStartedBecause=the machine's person is logged in on its first console as it starts
-== /etc/systemd/system/atomos-desktop.service.wants/atomos-session-manager.service  link to ../atomos-session-manager.service, 0777, 0:0
+X-AtomosStartedBecause=the machine's person is logged in on its first console as it starts, until persons have their ways to sign in (ci/temporary-code.tsv, M22.16)
+== /etc/systemd/system/atomos-desktop@ada.service.wants/atomos-session-manager.service  link to ../atomos-session-manager.service, 0777, 0:0
 == /etc/systemd/system/atomos-drawing.service  file, 0644, 0:0
 # Written by atomos: the atomos-drawing service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -833,7 +894,6 @@ Description=What the atomos Desktop draws with: its GPU, or Mesa's software rast
 StopWhenUnneeded=yes
 StartLimitIntervalSec=0
 After=systemd-user-sessions.service
-Before=atomos-desktop.service
 
 [Service]
 Type=notify
@@ -888,7 +948,7 @@ X-AtomosExposure=1.3
 # Written by atomos: the atomos-greeter-session-console service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Hold tty1 for the session of atomos-greeter-session
+Description=Hold tty2 for the session of atomos-greeter-session
 PartOf=atomos-greeter-session.service
 After=console-setup.service
 OnFailure=atomos-consoles.service
@@ -896,7 +956,7 @@ OnFailure=atomos-consoles.service
 [Service]
 Type=exec
 Slice=base-agent.slice
-ExecStart=/usr/lib/atomos/atomos-init hold-the-console
+ExecStart=/usr/lib/atomos/atomos-init hold-the-console-in-front
 Restart=no
 # As root (§12b): this unit holds the session's console as the leader of its own session, which no process of the person's may end: a process in the person's name, as the compositor is, would let the console go to the person's processes as it ended (decision 0293).
 User=root
@@ -904,7 +964,7 @@ Group=root
 X-AtomosMachinePIDs=it leads the session whose controlling terminal the console is itself, the process its unit's stop ends: never one of a PID namespace's that systemd's process outside it would lead. It reads no process but its own
 # Out of the out-of-memory killer's reach (decision 0293): the holder's end leaves the console free for a moment before its session ends, which root alone may then cause; it holds one descriptor and no data, so its end would free nothing.
 OOMScoreAdjust=-1000
-TTYPath=/dev/tty1
+TTYPath=/dev/tty2
 TTYReset=yes
 TTYVHangup=yes
 TTYVTDisallocate=yes
@@ -917,9 +977,9 @@ PrivateNetwork=yes
 IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
-DeviceAllow=/dev/tty1 rw
+DeviceAllow=/dev/tty2 rw
 PrivateDevices=yes
-BindPaths=/dev/tty1
+BindPaths=/dev/tty2
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -947,7 +1007,7 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=/dev/tty1
+NoExecPaths=/dev/tty2
 X-AtomosExposure=0.9
 == /etc/systemd/system/atomos-greeter-session.service  file, 0644, 0:0
 # Written by atomos: the atomos-greeter-session service.
@@ -959,7 +1019,7 @@ StartLimitBurst=5
 Requires=atomos-drawing.service
 BindsTo=atomos-greeter.service
 Wants=atomos-greeter.service
-After=atomos-drawing.service
+After=atomos-drawing.service atomos-power.service
 OnFailure=atomos-consoles.service
 After=systemd-user-sessions.service
 BindsTo=atomos-greeter-session-console.service
@@ -979,11 +1039,11 @@ User=atomos-greeter
 Group=atomos-greeter
 OOMScoreAdjust=0
 PAMName=atomos-greeter
-TTYPath=/dev/tty1
+TTYPath=/dev/tty2
 RuntimeDirectoryMode=0700
 StandardOutput=journal
 StandardError=journal
-UtmpIdentifier=tty1
+UtmpIdentifier=tty2
 UtmpMode=user
 UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS HOME
 LimitCORE=0
@@ -1040,11 +1100,12 @@ StartLimitIntervalSec=60
 StartLimitBurst=3
 BindsTo=atomos-greeter-session.service
 After=atomos-greeter-session.service atomos-login.service atomos-drawing.service
+OnFailure=atomos-consoles.service
 
 [Service]
 Type=exec
 Slice=user-566-session.slice
-ExecStart=/usr/lib/atomos/atomos-greeter --login-socket /run/atomos-login/de.ts13.atomos.Login
+ExecStart=/usr/lib/atomos/atomos-greeter --login-socket /run/atomos-login/de.ts13.atomos.Login --automatic-login-failed
 Restart=on-failure
 RestartMode=direct
 RestartSec=1s
@@ -1095,6 +1156,75 @@ UMask=0077
 DevicePolicy=closed
 NoExecPaths=%t/atomos-greeter
 X-AtomosExposure=0.8
+== /etc/systemd/system/atomos-login.service  file, 0644, 0:0
+# Written by atomos: the atomos-login service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's login daemon: a person's password judged, and their session started
+StartLimitIntervalSec=0
+RequiresMountsFor=/var/lib/atomos-persons /var/lib/atomos-login
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=notify
+Slice=workload.slice
+CPUWeight=100
+OOMScoreAdjust=500
+ExecStart=/usr/lib/atomos/atomos-login serve --socket /run/atomos-login/de.ts13.atomos.Login --attempts /var/lib/atomos-login/attempts --offline /var/lib/atomos-login/offline
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+User=atomos-login
+Group=atomos-login
+SupplementaryGroups=shadow tss
+RuntimeDirectory=atomos-login
+ReadWritePaths=/var/lib/atomos-persons /var/lib/atomos-login
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/tpmrm0 rw
+AppArmorProfile=atomos-login
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
+UMask=0077
+DevicePolicy=closed
+NoExecPaths=%t/atomos-login /var/lib/atomos-persons /var/lib/atomos-login
+X-AtomosExposure=0.8
+
+[Install]
+WantedBy=multi-user.target
+X-AtomosStartedBecause=the login screen and every program that asks a person's password through PAM ask it
 == /etc/systemd/system/atomos-realtime.service  file, 0644, 0:0
 # Written by atomos: the atomos-realtime service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1236,7 +1366,7 @@ StartLimitBurst=5
 BindsTo=user-runtime-dir@36398.service
 Wants=user@36398.service
 After=user-runtime-dir@36398.service user@36398.service
-Before=atomos-desktop.service
+Before=atomos-desktop@ada.service
 
 [Service]
 Type=notify
@@ -1296,7 +1426,7 @@ NoExecPaths=%t/atomos-session-manager
 X-AtomosExposure=0.8
 
 [Install]
-WantedBy=atomos-desktop.service
+WantedBy=atomos-desktop@ada.service
 X-AtomosStartedBecause=the session's apps ask for its name as they start up
 == /etc/systemd/system/atomos-setup.service.d/20-atomos-consoles.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of atomos-setup.service.
@@ -1312,9 +1442,9 @@ After=atomos-consoles.service
 [Unit]
 Description=The desktop shell, its close-dialog
 StartLimitIntervalSec=0
-BindsTo=atomos-desktop.service user-runtime-dir@36398.service
+BindsTo=atomos-desktop@ada.service user-runtime-dir@36398.service
 Wants=atomos-session-places-ada.service
-After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
+After=atomos-desktop@ada.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -1384,9 +1514,9 @@ X-AtomosExposure=0.8
 [Unit]
 Description=The desktop shell, its overview
 StartLimitIntervalSec=0
-BindsTo=atomos-desktop.service user-runtime-dir@36398.service
+BindsTo=atomos-desktop@ada.service user-runtime-dir@36398.service
 Wants=atomos-session-places-ada.service
-After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
+After=atomos-desktop@ada.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -1460,9 +1590,9 @@ X-AtomosExposure=0.8
 [Unit]
 Description=The desktop shell, its panel
 StartLimitIntervalSec=0
-BindsTo=atomos-desktop.service user-runtime-dir@36398.service
+BindsTo=atomos-desktop@ada.service user-runtime-dir@36398.service
 Wants=atomos-session-places-ada.service
-After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
+After=atomos-desktop@ada.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -1532,9 +1662,9 @@ X-AtomosExposure=0.8
 [Unit]
 Description=The desktop shell, its switcher
 StartLimitIntervalSec=0
-BindsTo=atomos-desktop.service user-runtime-dir@36398.service
+BindsTo=atomos-desktop@ada.service user-runtime-dir@36398.service
 Wants=atomos-session-places-ada.service
-After=atomos-desktop.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
+After=atomos-desktop@ada.service atomos-drawing.service atomos-session-places-ada.service user-runtime-dir@36398.service
 
 [Service]
 Type=exec
@@ -1677,7 +1807,8 @@ WantedBy=sockets.target
 [Unit]
 Wants=atomos-consoles.service
 After=atomos-consoles.service
-== /etc/systemd/system/multi-user.target.wants/atomos-desktop.service  link to ../atomos-desktop.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-desktop@ada.service  link to ../atomos-desktop@ada.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-login.service  link to ../atomos-login.service, 0777, 0:0
 == /etc/systemd/system/rescue.service.d/20-atomos-consoles.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of rescue.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1721,7 +1852,8 @@ MemoryLow=30%
 enable fstrim.timer
 
 # The units the desktop module runs:
-enable atomos-desktop.service
+enable atomos-desktop@.service ada
+enable atomos-login.service
 enable atomos-search-feed.socket
 enable atomos-session-manager.service
 enable atomos-wake.socket
@@ -2660,3 +2792,5 @@ License: OFL-1.1
 == /usr/share/fonts/noto/NotoSerifTibetan[wght].ttf  file, 0644, 0:0
          name          6      	  $   N o t o   S e r i f   T i b e t a n
 (no newline at the end)
+== /var/lib/atomos-login  directory, 0700, 494:494
+== /var/lib/atomos-persons  directory, 0700, 494:494

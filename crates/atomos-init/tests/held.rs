@@ -110,6 +110,44 @@ fn the_console_is_held_until_its_session_s_unit_stops_it() {
     );
 }
 
+/// Verifies: REQ-LOGIN-169. Technique: the program run as the login
+/// screen's holder's unit runs it (`hold-the-console-in-front`), on a
+/// terminal that is no virtual console, and stopped as systemd stops it.
+/// Oracle: its words -- held, then the terminal said to have no front to
+/// come to (devices.txt: virtual consoles are major 4) -- and its exit
+/// status: the console held all the same, and let go with success.
+#[test]
+fn a_console_asked_to_the_front_is_held_and_a_terminal_with_no_front_said() {
+    let (_controller, side) = a_terminal();
+    let mut child = atomos_testkit::run::command("setsid")
+        .args([
+            "--ctty",
+            PROGRAM,
+            atomos_init::boot::HOLD_THE_CONSOLE_IN_FRONT,
+        ])
+        .stdin(Stdio::from(side))
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("setsid starts the program");
+    let (first, mut said) = first_said(&mut child);
+    assert!(first.starts_with(HELD), "{first}");
+    let mut second = String::new();
+    said.read_line(&mut second).expect("its second line");
+    assert!(
+        second.starts_with("atomos-init: the console (terminal ")
+            && second.ends_with(") is no virtual console, and is brought to no front\n"),
+        "{second}"
+    );
+    kill_process(process_of(&child), Signal::TERM).expect("stopped as systemd stops it");
+    let (status, rest) = ended(child, said);
+    assert_eq!(status, Some(0), "{rest}");
+    assert_eq!(
+        rest,
+        "atomos-init: the console is let go: its session ended\n"
+    );
+}
+
 /// Requirement: decision 0293, rule 2 -- a holder that holds the console
 /// no longer ends with a failure, which ends the session bound to it.
 /// Technique: the terminal hung up under the program. Oracle: its exit

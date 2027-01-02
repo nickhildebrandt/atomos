@@ -79,6 +79,10 @@ pub(crate) fn conversation_tests() -> Vec<Test> {
             a_session_refused_is_said,
         ),
         Test::new(
+            "conversation::the_list_shows_that_the_automatic_login_failed",
+            the_list_shows_that_the_automatic_login_failed,
+        ),
+        Test::new(
             "conversation::an_unavailable_service_is_said",
             an_unavailable_service_is_said,
         ),
@@ -131,6 +135,23 @@ fn the_people_are_listed_by_their_names() {
         Some("Not listed?")
     );
     assert!(rig.peer.quiet());
+}
+
+/// Verifies: M22.17. Technique: a worked example -- the greeter told the
+/// automatic login failed, as the unit of a machine that logs its person
+/// in starts it. Oracle: the coordinator's note of 2027-01-01 08:3x (one
+/// plain sentence on the login screen that the automatic login failed):
+/// the list shows it, as its message line's warning, with the people to
+/// sign in.
+fn the_list_shows_that_the_automatic_login_failed() {
+    let mut rig = Rig::told(atomos_greeter_model::text::AUTOMATIC_LOGIN_FAILED);
+    rig.list(&crate::fakes::people());
+    rig.until_page("people");
+    let line = rig.window.people_line();
+    assert!(line.is_visible());
+    assert_eq!(line.label(), "The automatic login failed.");
+    assert!(line.has_css_class("login-dialog-message-warning"));
+    assert_eq!(names(&rig), ["Alice Example", "bob"]);
 }
 
 fn the_right_password_starts_the_person_s_session() {

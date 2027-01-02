@@ -12,7 +12,8 @@ use proptest::prelude::*;
 use super::{
     A_32_BIT_PROGRAM, AUTHORITY_UNIT, Argv, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT,
     KernelSetting, Origin, Outcome, UNPROFILED, claimed_under_its_ceiling, confined_daemons,
-    confinement_of, enforced_among, enforced_on, pattern_matches, scan_service, setting_claimed,
+    confinement_of, console, enforced_among, enforced_on, holder_of, pattern_matches, scan_service,
+    setting_claimed,
 };
 use crate::expectations::Scripted;
 use crate::expectations::kernel_settings::{PtraceScope, kernel_settings};
@@ -311,14 +312,14 @@ fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
     assert_eq!(&bytes[84..], &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80]);
 }
 
-/// Requirement: the login screen's units are each held under the ceiling
-/// each says, and claimed nothing more: laid, they run only once the boot
-/// to the login screen starts them (roadmap M22.366, M22.16). Technique:
-/// equivalence partitioning -- the two units, each under its own.
-/// Oracle: the one check of a unit's written ceiling
-/// ([`claimed_under_its_ceiling`]).
+/// Verifies: M22.17, M22.366. Technique: equivalence partitioning -- the
+/// two units, each under its own. Oracle: the one check of a unit's written
+/// ceiling ([`claimed_under_its_ceiling`]) and of a unit running
+/// ([`Check::unit_active`]). The login screen's units, where a machine
+/// starts them, are each held under the ceiling each says, and claimed
+/// running.
 #[test]
-fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
+fn the_login_screen_s_units_are_claimed_under_their_ceilings_and_running() {
     let claims = confinement_of(
         vec![GREETER_SESSION_UNIT.to_owned(), GREETER_UNIT.to_owned()],
         &[],
@@ -335,8 +336,16 @@ fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
                 &ceiling(GREETER_SESSION_UNIT)
             ),
             (
+                "hardening:running/atomos-greeter-session.service",
+                &Check::unit_active(GREETER_SESSION_UNIT)
+            ),
+            (
                 "hardening:confined/atomos-greeter.service",
                 &ceiling(GREETER_UNIT)
+            ),
+            (
+                "hardening:running/atomos-greeter.service",
+                &Check::unit_active(GREETER_UNIT)
             ),
         ]
     );
@@ -648,6 +657,26 @@ fn each_confinement_a_claim_asks_is_started_as_held_for_the_daemon_s_tree() {
         starts.extend(read);
     }
     held_by_the_daemon("confinement", &starts);
+}
+
+/// Verifies: M22.17 (each person's session an instance of one template,
+/// its console's holder an instance of the holders' template).
+/// Technique: partition (a console by its own name, a template's name, an
+/// instance of it, an instance of another type, an instance of a unit
+/// that is no template, a unit that is no console). Oracle: systemd.unit(5)'s
+/// instance names and the list's rows.
+#[test]
+fn a_console_is_found_by_its_name_or_as_an_instance_of_its_template() {
+    let unit = |name: &str| console(name).map(|console| console.unit);
+    let template = "atomos-desktop-console@.service";
+    assert_eq!(unit("emergency.service"), Some("emergency.service"));
+    assert_eq!(unit(template), Some(template));
+    assert_eq!(unit("atomos-desktop-console@ada.service"), Some(template));
+    let held = format!("{}.service", holder_of("atomos-desktop@ada"));
+    assert_eq!(unit(&held), Some(template));
+    assert_eq!(unit("atomos-desktop-console@ada.socket"), None);
+    assert_eq!(unit("emergency@ada.service"), None);
+    assert_eq!(unit("sshd.service"), None);
 }
 
 /// Where [`UNPROFILED`]'s list lies: `ci/hardening-unprofiled.tsv`.

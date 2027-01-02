@@ -64,7 +64,26 @@ pub(crate) fn daemon_tests() -> Vec<Test> {
             "daemon::the_connection_ended_mid_conversation_fails_closed",
             the_connection_ended_mid_conversation_fails_closed,
         ),
+        Test::new(
+            "daemon::the_daemon_answers_a_start_before_the_greeter_gives_up",
+            the_daemon_answers_a_start_before_the_greeter_gives_up,
+        ),
     ]
+}
+
+/// Verifies: REQ-LOGIN-40. Technique: boundary, the two waits side by side.
+/// Oracle: the daemon's whole wait for a session's start, which bounds
+/// every call and wait of it, and the greeter's for any reply. The daemon
+/// answers a session's start, whatever its end, before the greeter gives
+/// the connection up: the greeter hears why, and spends no start of its
+/// own (DQ-18) on a daemon that was still waiting.
+fn the_daemon_answers_a_start_before_the_greeter_gives_up() {
+    assert!(
+        atomos_login::session::SESSION_WITHIN < atomos_login_client::connection::REPLY_WITHIN,
+        "{:?} against {:?}",
+        atomos_login::session::SESSION_WITHIN,
+        atomos_login_client::connection::REPLY_WITHIN
+    );
 }
 
 /// The greeter on a connection to `daemon`, the people listed.

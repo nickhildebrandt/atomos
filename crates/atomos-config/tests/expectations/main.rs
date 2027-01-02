@@ -12,6 +12,7 @@ mod common;
 
 mod blocklist;
 mod checks;
+mod consoles;
 mod delivery;
 mod desktop;
 mod dns;
