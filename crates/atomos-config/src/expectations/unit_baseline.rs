@@ -66,13 +66,16 @@ pub fn baseline_as_systemd_shows(
 /// 257.13).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ClosureShown {
-    /// A list of paths whose first are the closure's: `NoExecPaths=` and
-    /// `ExecPaths=`, which systemd shows with every place a unit says after
-    /// them, its specifiers resolved.
-    Begins {
+    /// A list of paths that holds the closure's, each a whole word, in
+    /// any place and number: `NoExecPaths=` and `ExecPaths=`, which systemd
+    /// adds up from every line of a unit that says them, its specifiers
+    /// resolved -- a project service's walls say `NoExecPaths=/` before the
+    /// closure, so `/` stands twice -- and in whose order systemd reads
+    /// nothing.
+    Holds {
         /// The property.
         property: &'static str,
-        /// Its first words.
+        /// The closure's words.
         words: &'static str,
     },
     /// The allow list systemd shows of a filter, without the calls the
@@ -92,7 +95,7 @@ pub(crate) fn write_xor_execute_as_systemd_shows() -> impl Iterator<Item = Closu
         .iter()
         .map(|&(property, value)| match value.strip_prefix('~') {
             Some(calls) => ClosureShown::Without { property, calls },
-            None => ClosureShown::Begins {
+            None => ClosureShown::Holds {
                 property,
                 words: value,
             },
@@ -101,7 +104,7 @@ pub(crate) fn write_xor_execute_as_systemd_shows() -> impl Iterator<Item = Closu
 
 /// A test for `sh` that `unit`, of the system's manager, holds every
 /// closure of [`WRITE_XOR_EXECUTE`] as `systemctl show` reports it: each
-/// list beginning with the closure's words, and the allow list of its
+/// list holding every word of the closure's, and the allow list of its
 /// filter without a call the closure refuses -- and a filter there.
 #[must_use]
 pub(crate) fn write_xor_execute_shown_by(unit: &str) -> String {
@@ -114,25 +117,29 @@ pub(crate) fn write_xor_execute_shown_by(unit: &str) -> String {
 
 /// A test for `sh` that `unit`, of the system's manager, holds the path
 /// lists of [`WRITE_XOR_EXECUTE`] as `systemctl show` reports them, each
-/// beginning with the closure's words, as [`write_xor_execute_shown_by`]
+/// holding every word of the closure's, as [`write_xor_execute_shown_by`]
 /// asks them: that it runs no code from `/` but from the image's trees.
+/// A place a unit lets run code beside them is not asked.
 #[must_use]
 pub(crate) fn execute_paths_shown_by(unit: &str) -> String {
     let unit = quoted(unit);
     write_xor_execute_as_systemd_shows()
-        .filter(|shown| matches!(shown, ClosureShown::Begins { .. }))
+        .filter(|shown| matches!(shown, ClosureShown::Holds { .. }))
         .map(|shown| closure_shown_by(shown, &unit))
         .collect::<Vec<_>>()
         .join(" && ")
 }
 
 /// The test for `sh` that the unit `unit`, quoted, holds the closure
-/// `shown` as `systemctl show` reports it.
+/// `shown` as `systemctl show` reports it: for a path list, every word of
+/// the closure's a whole word of the list, the words missing said and
+/// failing it.
 fn closure_shown_by(shown: ClosureShown, unit: &str) -> String {
     match shown {
-        ClosureShown::Begins { property, words } => format!(
-            "case \"$(systemctl show -P {property} {unit}) \" in {}*) ;; *) false ;; esac",
-            quoted(&format!("{words} "))
+        ClosureShown::Holds { property, words } => format!(
+            "f=$(systemctl show -P {property} {unit}) && ! for w in {}; do printf '%s\\n' $f \
+             | grep -qxF -- \"$w\" || echo \"{property} lacks $w\"; done | grep .",
+            words.split(' ').map(quoted).collect::<Vec<_>>().join(" ")
         ),
         ClosureShown::Without { property, calls } => format!(
             "f=$(systemctl show -P {property} {unit}) && [ -n \"$f\" ] && ! printf '%s\\n' $f \
@@ -224,28 +231,32 @@ mod tests {
                     property: "SystemCallFilter",
                     calls: "shmat shmget"
                 },
-                ClosureShown::Begins {
+                ClosureShown::Holds {
                     property: "NoExecPaths",
                     words: "/ /dev /tmp /var/tmp"
                 },
-                ClosureShown::Begins {
+                ClosureShown::Holds {
                     property: "ExecPaths",
                     words: "/usr"
                 },
             ]
         );
+        let noexec = "f=$(systemctl show -P NoExecPaths 'a.service') && ! for w in '/' '/dev' \
+                      '/tmp' '/var/tmp'; do printf '%s\\n' $f | grep -qxF -- \"$w\" || echo \
+                      \"NoExecPaths lacks $w\"; done | grep .";
+        let exec = "f=$(systemctl show -P ExecPaths 'a.service') && ! for w in '/usr'; do \
+                    printf '%s\\n' $f | grep -qxF -- \"$w\" || echo \"ExecPaths lacks $w\"; \
+                    done | grep .";
         assert_eq!(
             write_xor_execute_shown_by("a.service"),
-            "f=$(systemctl show -P SystemCallFilter 'a.service') && [ -n \"$f\" ] && ! printf \
-             '%s\\n' $f | grep -qxE 'shmat|shmget' && case \"$(systemctl show -P NoExecPaths \
-             'a.service') \" in '/ /dev /tmp /var/tmp '*) ;; *) false ;; esac && case \
-             \"$(systemctl show -P ExecPaths 'a.service') \" in '/usr '*) ;; *) false ;; esac"
+            format!(
+                "f=$(systemctl show -P SystemCallFilter 'a.service') && [ -n \"$f\" ] && ! \
+                 printf '%s\\n' $f | grep -qxE 'shmat|shmget' && {noexec} && {exec}"
+            )
         );
         assert_eq!(
             execute_paths_shown_by("a.service"),
-            "case \"$(systemctl show -P NoExecPaths 'a.service') \" in '/ /dev /tmp /var/tmp '*) \
-             ;; *) false ;; esac && case \"$(systemctl show -P ExecPaths 'a.service') \" in \
-             '/usr '*) ;; *) false ;; esac"
+            format!("{noexec} && {exec}")
         );
     }
 }

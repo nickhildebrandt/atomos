@@ -328,8 +328,9 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
     for closure in [
         "systemctl show -P SystemCallFilter 'atomos-kiosk.service'",
         "grep -qxE 'shmat|shmget'",
-        "in '/ /dev /tmp /var/tmp '*)",
-        "in '/usr '*)",
+        "systemctl show -P NoExecPaths 'atomos-kiosk.service') && ! for w in '/' '/dev' '/tmp' \
+         '/var/tmp';",
+        "systemctl show -P ExecPaths 'atomos-kiosk.service') && ! for w in '/usr';",
     ] {
         assert!(
             said("kiosk:hardened").contains(closure),

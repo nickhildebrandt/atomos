@@ -2497,23 +2497,12 @@ fn its_grants_and_state_are_claimed_on_the_running_machine() {
     let Check::CommandSucceeds { argv } = &claim(&claims, "services:executes/tunnel").check else {
         panic!("a command")
     };
-    // Each path list of write-xor-execute as systemd shows it, beginning
-    // with the closure's words: never `/` alone (services.rs's own
-    // spelling before, which the closure's places after it broke).
-    assert!(
-        argv[2].starts_with(
-            "case \"$(systemctl show -P NoExecPaths 'tunnel.service') \" in \
-             '/ /dev /tmp /var/tmp '*)"
-        ),
-        "{argv:?}"
-    );
-    assert!(
-        argv[2].ends_with(
-            "case \"$(systemctl show -P ExecPaths 'tunnel.service') \" in '/usr '*) ;; \
-             *) false ;; esac"
-        ),
-        "{argv:?}"
-    );
+    // Each path list of write-xor-execute as systemd shows it, holding
+    // the closure's words wherever and however often they stand: never `/`
+    // alone (services.rs's own spelling before), nor the closure's words
+    // first (d7c40979d5f7's), which a project service's walls, saying
+    // `NoExecPaths=/` before the closure, broke.
+    code_places_judged(argv);
     // A service granted nothing, handed nothing and keeping nothing outside
     // its state directory is claimed none of them, but its code's place.
     let plain = claims_at_home(&tunnel(""));
@@ -2535,6 +2524,75 @@ fn its_grants_and_state_are_claimed_on_the_running_machine() {
         assert!(
             !ids.iter().any(|id| id.starts_with(prefix)),
             "{prefix} in {ids:?}"
+        );
+    }
+}
+
+/// That `argv`, the claim of a service's code places, holds against what
+/// `systemctl show` says of the two path lists where the closure's words
+/// stand in them whole, in any place and number, and fails where one is
+/// missing. Oracle: systemd 257's shown value of a project service's unit,
+/// the walls' `NoExecPaths=/` and `ExecPaths=/usr -/opt` before the
+/// closure's lines (atomos-build2, 2027-01-02), and the breaker's emptied
+/// list.
+fn code_places_judged(argv: &Argv) {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-systemctl-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let stand_in = temporary.path();
+    atomos_testkit::executable::write(
+        stand_in.join("systemctl"),
+        "#!/bin/sh\ncase \"$1 $2 $3\" in\n  'show -P NoExecPaths') printf '%s\\n' \"$NOEXEC\" \
+         ;;\n  'show -P ExecPaths') printf '%s\\n' \"$EXEC\" ;;\n  *) exit 9 ;;\nesac\n",
+        0o755,
+    );
+    for (no_exec, exec, holds, what) in [
+        (
+            "/ / /dev /tmp /var/tmp /var/lib/tunnel /run/tunnel",
+            "/usr -/opt /usr",
+            true,
+            "the walls' lists before the closure's",
+        ),
+        (
+            "/ /dev /tmp /var/tmp",
+            "/usr",
+            true,
+            "the closure's lists alone",
+        ),
+        (
+            "/var/tmp /tmp /dev /",
+            "-/opt /usr",
+            true,
+            "the words in another order",
+        ),
+        ("", "/usr -/opt /usr", false, "the breaker's emptied list"),
+        ("/ /tmp /var/tmp", "/usr", false, "a list without /dev"),
+        (
+            "/ /dev /tmp /var/tmp",
+            "/usr/bin -/opt",
+            false,
+            "no /usr among the places",
+        ),
+        (
+            "/devices /tmp /var/tmp /",
+            "/usr",
+            false,
+            "a word that only begins with one of the closure's",
+        ),
+    ] {
+        let ran = atomos_testkit::run::command(&argv[0])
+            .args(&argv[1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
+            .env("NOEXEC", no_exec)
+            .env("EXEC", exec)
+            .output()
+            .expect("sh runs");
+        assert_eq!(
+            ran.status.success(),
+            holds,
+            "{what}: {}",
+            String::from_utf8_lossy(&ran.stdout)
         );
     }
 }
