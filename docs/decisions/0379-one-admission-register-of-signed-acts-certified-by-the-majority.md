@@ -398,6 +398,32 @@ by `cgroup.kill` on its scope; a plane instance is dropped from the trust
 store on revoke; the updater counts only unrevoked signers; dbx is appended
 only when both slots boot without the revoked leaf.
 
+> **Amended 2027-01-01** (attack-r4-1, high; the coordinator's ruling of
+> 2026-12-29 13:53 item 8; realuse-r13-1 (2), the coordinator's ruling of
+> 2026-12-30 12:05; [decision 0065](0065-the-signed-pcr-policy.md) as
+> amended the same day; the block sealroot, roadmap M4.27): **a signer's
+> revoke is a TPM term too, in every project.** A logged revoke of an image
+> signer -- a signer's leaf, a plane instance -- raises the signer epoch
+> (`0x01A70008`) of every machine it was admitted to by one: the machine's
+> authorising key signs the raise and the remaining signers' delegations at
+> the new epoch, the entry reaches the machine as every logged entry does
+> (item 6), and from then on the revoked signer's delegation opens no seal
+> there in any boot, an image it built and laid on the ESP itself -- which
+> never asks the register -- included. **A person's departure is such a
+> revoke:** the register's removal of a person who could read a signer's
+> key (an administrator holding `full`, by `atomos admin remove` or the act
+> made in place of hers) removes each such signer, and the epoch is raised
+> for every machine whose signer's key she could read, a new signer
+> admitted at the new epoch. One raise, whichever removal it answers; the
+> removal is recorded beside it. Until the raise has reached a machine
+> (off, cut off, stolen before it heard) the delegation still opens there;
+> dbx and this item's other enforcing points stay, and staleness is
+> reported, never enforced (item 8). When the raise reaches the chip, and
+> the dbx entry's conditions, are 00-sealrootwrite's. A raise closing the
+> removed signer, for a removal and a departure alike, is played on a TPM
+> through atomos's own binding (`atomos-tpm`'s `tests/seal.rs`, T06a to
+> T06d); no machine takes one before 06-setupseals defines its seal.
+
 **10. Acknowledgements.** Every relying party signs an acknowledgement of
 each restriction once its enforcing point has changed (its TPM usage key
 over the checkpoint's size and root and the act's id). The revoking
@@ -451,6 +477,15 @@ as many as its owners admit, each acting alone on their own permission
 from the image's administrator list; a change of that list reaches the
 devices with the next image, [0078](0078-the-tpm-anchored-minimum-version.md)'s
 minimum version holding older images.
+
+> **Amended 2027-01-01** (decision 0065 as amended the same day; the block
+> sealroot, roadmap M4.27): without a plane, the command line is to raise
+> the signer epoch with the machine's authorising key at a signer's
+> removal and at a person's departure alike (item 9 as amended), and to
+> carry the raise and the remaining signers' new delegations with the next
+> push or stick. None of it is built yet: the departure act is
+> 47-leaverrotation2's, the write on the machine 00-sealrootwrite's, and
+> nothing raises the epoch before 06-setupseals defines the seal.
 
 **16. Setup** writes into the bundle encrypted to the administrators
 (Q-484) the newest certified checkpoint, the restrictions in force with

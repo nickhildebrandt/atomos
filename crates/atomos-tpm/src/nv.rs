@@ -21,9 +21,10 @@
 
 use std::collections::BTreeMap;
 
-use atomos_cryptography::tpm::{self as binding, NvWriter, Step, Tpm};
+use atomos_cryptography::tpm::{self as binding, NvData, NvWriter, Step, Tpm};
 use atomos_cryptography::tpm_policy::nv::attribute::WRITTEN;
 use atomos_cryptography::tpm_policy::nv::{Counter, NvIndex, Record};
+use atomos_cryptography::tpm_policy::root::{self, Epoch, Machine, Reading};
 use atomos_cryptography::tpm_policy::{self, Pcr};
 
 use crate::Error;
@@ -159,7 +160,13 @@ pub fn write(
 ) -> Result<(), Error> {
     let index = record.index();
     let name = present(tpm, index, policy)?;
-    tpm.nv_write(parent.handle(), index, &name, &count.to_be_bytes(), writer)?;
+    tpm.nv_write(
+        parent.handle(),
+        index,
+        &name,
+        NvData::Open(&count.to_be_bytes()),
+        writer,
+    )?;
     Ok(())
 }
 
@@ -487,6 +494,59 @@ pub fn seated(tpm: &mut Tpm, parent: &StorageParent) -> Result<(), Error> {
         define(tpm, parent, index, &[])?;
     }
     Ok(())
+}
+
+/// What the TPM holds at the seal's indices and the minimum, each read by
+/// its own empty authorization value in a session salted by `parent`, for
+/// Setup again to set beside the machine's record (decision 0065 as
+/// amended 2027-01-01; sealrootattack SRA-6 (b); 07-setupagain adopts by
+/// `Record::adopts`): each held to the Name `machine` gives it written,
+/// with the state's one-time key `S_s` as the machine's `record` names it.
+/// An index reads as none where
+/// nothing is at its handle, it was never written, or the one there is
+/// named otherwise -- another definition, whose content nothing trusts --
+/// and the root and the state where they hold no SHA-256 policy: each a
+/// reading the record refuses, naming the index. What the none was --
+/// nothing there, as after a firmware clear (Setup again's case (a)), or
+/// another definition -- [`held`] and `Tpm::nv_found` tell. Until
+/// 00-floorwriter defines the minimum as the seal names it, the minimum
+/// `provision` defines reads as none.
+///
+/// # Errors
+///
+/// [`Error::Tpm`] where the TPM refused a read -- among it an index taken
+/// away and defined anew between its Name's reading and the read
+/// (`atomos_cryptography::tpm::Error::Renamed`).
+pub fn sealed(
+    tpm: &mut Tpm,
+    parent: &StorageParent,
+    machine: &Machine,
+    record: &root::Record,
+) -> Result<Reading, Error> {
+    let mut read = |index| -> Result<Option<Vec<u8>>, Error> {
+        match (
+            machine.name(index, &record.setup, true),
+            tpm.nv_found(index)?,
+        ) {
+            (Some(name), Some(found)) if found.name == name => {
+                Ok(Some(tpm.nv_read(parent.handle(), index, &name)?))
+            }
+            _ => Ok(None),
+        }
+    };
+    let count = |bytes: Option<Vec<u8>>| {
+        bytes
+            .and_then(|bytes| <[u8; 8]>::try_from(bytes.as_slice()).ok())
+            .map(u64::from_be_bytes)
+    };
+    let held = |bytes: Option<Vec<u8>>| bytes.and_then(|bytes| root::Held::read(&bytes).ok());
+    Ok(Reading {
+        root: held(read(NvIndex::Root)?),
+        epoch: count(read(NvIndex::SignerEpoch)?).map(Epoch::held),
+        state: held(read(NvIndex::State)?),
+        minimum: count(read(NvIndex::Minimum)?),
+        gate: count(read(NvIndex::Gate)?),
+    })
 }
 
 /// What the TPM holds at each index of [`NvIndex::ALL`], the record held

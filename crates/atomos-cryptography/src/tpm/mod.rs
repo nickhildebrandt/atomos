@@ -57,9 +57,9 @@ use atomos_tss2::response;
 
 pub use attestation::{Attestation, Endorsement, EndorsementRole};
 pub use context::{Clock, Device, RANDOM, Tpm};
-pub use nv::{COUNT_SIZE, Lockout, NvFound, NvWriter};
+pub use nv::{COUNT_SIZE, Lockout, NvData, NvFound, NvWriter};
 pub use object::{KeyPair, Kind, ObjectPublic, Template};
-pub use policy::{Authorization, Step, Trial};
+pub use policy::{Authorization, Signed, Step, Trial};
 pub use sealed::{LARGEST_AUTHORIZATION, LARGEST_SECRET, Sealing};
 
 /// The bits of `TPMA_OBJECT` (TPM 2.0 Part 2, §8.3), by their names there.
@@ -99,9 +99,11 @@ pub enum Error {
     },
     /// A policy the command's session was walked through does not hold
     /// for the TPM's state: a PCR holds another value than the one bound,
-    /// or the signature of an approved policy is not the key's
-    /// (`TPM_RC_POLICY_FAIL`, `TPM_RC_VALUE`, `TPM_RC_SIGNATURE`).
-    #[error("the TPM refused the policy, {0}: the moment it is bound to is not this one")]
+    /// the signature of an approved policy is not the key's, or an NV
+    /// index holds another value than the one compared, or another policy
+    /// than the session's (`TPM_RC_POLICY_FAIL`, `TPM_RC_VALUE`,
+    /// `TPM_RC_SIGNATURE`, `TPM_RC_POLICY`).
+    #[error("the TPM refused the policy, {0}: the TPM's state is not what the policy binds")]
     PolicyRefused(String),
     /// The authorization value given is not the object's
     /// (`TPM_RC_AUTH_FAIL`, `TPM_RC_BAD_AUTH`): a failure the TPM counts
@@ -212,7 +214,7 @@ fn refused_to_load(error: &atomos_tss2::Error) -> Error {
 /// object's policy -- [`Error::PolicyRefused`].
 fn refused_in_policy(command: &'static str, error: &atomos_tss2::Error) -> Error {
     match error.response() {
-        Some(response::POLICY_FAIL | response::VALUE | response::SIGNATURE) => {
+        Some(response::POLICY_FAIL | response::VALUE | response::SIGNATURE | response::POLICY) => {
             Error::PolicyRefused(format!("{command}: {}", atomos_error::said(error)))
         }
         Some(response::PCR_CHANGED) => Error::PcrsChanged(command, 1),
@@ -239,8 +241,9 @@ mod tests {
     /// Verifies: REQ-TPM-6. Technique: partition. Oracle: specification.
     #[test]
     fn a_policy_s_refusal_is_told_from_a_measured_pcr_and_from_any_other_answer() {
-        // TPM_RC_POLICY_FAIL, TPM_RC_VALUE of parameter 1, TPM_RC_SIGNATURE.
-        for code in [0x09d, 0x1c4, 0x09b] {
+        // TPM_RC_POLICY_FAIL, TPM_RC_VALUE of parameter 1, TPM_RC_SIGNATURE,
+        // TPM_RC_POLICY: an index compared holds another value.
+        for code in [0x09d, 0x1c4, 0x09b, 0x126] {
             assert!(
                 matches!(
                     refused_in_policy("TPM2_PolicyAuthorize", &answered(code)),
@@ -267,10 +270,13 @@ mod tests {
             refused_in_policy("TPM2_Unseal", &answered(0x921)),
             Error::LockedOut("TPM2_Unseal")
         );
-        // TPM_RC_HANDLE of handle 1, and an error of the binding's own.
-        // (TPM_RC_INTEGRITY is no policy's answer: the command's refusal.)
+        // TPM_RC_HANDLE of handle 1, TPM_RC_NV_UNINITIALIZED -- an index
+        // compared before it was written --, and an error of the binding's
+        // own. (TPM_RC_INTEGRITY is no policy's answer: the command's
+        // refusal.)
         for error in [
             answered(0x08b),
+            answered(0x14a),
             atomos_tss2::Error::Transport {
                 call: "Esys_Sign",
                 fault: atomos_tss2::transport::Fault::Answer(

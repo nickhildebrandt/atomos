@@ -19,7 +19,7 @@
 use atomos_tss2::{Auth, Capability, Context, Entity, Hierarchy, Object, SessionKind, response};
 
 use super::context::{kept, salted};
-use super::policy::{attempted, walked};
+use super::policy::{attempted, parameters_bound, walked};
 use super::{Error, Step, Tpm, refused, refused_in_policy};
 use crate::tpm_policy::nv::{NvIndex, owners};
 
@@ -45,7 +45,55 @@ pub enum NvWriter<'a> {
     /// with empty (`TPMA_NV_AUTHWRITE`).
     Own,
     /// A policy session walked through these steps (`TPMA_NV_POLICYWRITE`).
+    /// Where they bind the command's parameters ([`Step::CpHash`]), the
+    /// data crosses unencrypted, and a [`NvData::Secret`] is refused.
     Policy(&'a [Step]),
+}
+
+/// What an NV write carries, as its caller types it: whether it may cross
+/// the bus between the processor and the TPM in the clear.
+///
+/// A session walked through a policy that binds the command's parameters
+/// ([`Step::CpHash`]) sends them unencrypted, as the TPM takes the `cpHash`
+/// over them as they cross (TPM 2.0 Part 1, §18.7 and §21). So a secret is
+/// refused under such a policy before anything is asked of the TPM
+/// ([`Error::Unfit`]), never sent in the clear: it is written by the
+/// index's own authorization value, or, where an approval must name it, an
+/// object is sealed to it first and the object's public result written
+/// under the approval. What the TPM answers stays encrypted either way.
+#[derive(Clone, Copy)]
+pub enum NvData<'a> {
+    /// No secret: what an approval names, anyone may read and the seal's
+    /// policies hold -- a policy's digest, an epoch, a count.
+    Open(&'a [u8]),
+    /// A secret: it crosses encrypted, or not at all.
+    Secret(&'a [u8]),
+}
+
+impl std::fmt::Debug for NvData<'_> {
+    /// An open write's bytes; a secret's length alone.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Open(bytes) => formatter.debug_tuple("Open").field(bytes).finish(),
+            Self::Secret(bytes) => write!(formatter, "Secret({} bytes)", bytes.len()),
+        }
+    }
+}
+
+/// `data`'s bytes, where `writer` sends them as their kind allows: a
+/// secret under a policy that binds the command's parameters, which would
+/// cross in the clear, refused.
+fn sendable<'a>(data: NvData<'a>, writer: &NvWriter<'_>) -> Result<&'a [u8], Error> {
+    match (data, writer) {
+        (NvData::Secret(_), NvWriter::Policy(steps)) if parameters_bound(steps) => {
+            Err(Error::Unfit(
+                "a secret written under a policy that binds the command's parameters, which \
+                 would cross to the TPM in the clear"
+                    .to_owned(),
+            ))
+        }
+        (NvData::Open(bytes) | NvData::Secret(bytes), _) => Ok(bytes),
+    }
 }
 
 /// An index's public area as the TPM answers it, and its Name.
@@ -210,10 +258,11 @@ impl Tpm {
     }
 
     /// `data` written at the start of atomos's index `index`, named `name`,
-    /// authorised as `writer` says, in a session salted by `parent`. A PCR
-    /// measured while a policy session is open fails it, and a new session
-    /// is started and walked through the policy again, as [`Self::sign`]
-    /// does.
+    /// authorised as `writer` says, in a session salted by `parent`: a
+    /// secret encrypted as it crosses, or refused where it would not be
+    /// ([`NvData`]). A PCR measured while a policy session is open fails
+    /// it, and a new session is started and walked through the policy
+    /// again, as [`Self::sign`] does.
     ///
     /// # Errors
     ///
@@ -221,26 +270,24 @@ impl Tpm {
     /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::PolicyRefused`] where a policy does not hold;
     /// [`Error::PcrsChanged`] where a PCR was measured during each of the
-    /// sessions; [`Error::Unfit`] for more data than one write takes;
+    /// sessions; [`Error::Unfit`] for more data than one write takes, or a
+    /// secret under a policy that binds the command's parameters;
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
     pub fn nv_write(
         &mut self,
         parent: u32,
         index: NvIndex,
         name: &[u8],
-        data: &[u8],
+        data: NvData<'_>,
         writer: &NvWriter<'_>,
     ) -> Result<(), Error> {
+        let data = sendable(data, writer)?;
         if data.len() > MOST_WRITTEN {
             return Err(Error::Unfit(format!(
                 "{} bytes are more than an NV write takes",
                 data.len()
             )));
         }
-        let kind = match writer {
-            NvWriter::Own => SessionKind::Hmac,
-            NvWriter::Policy(_) => SessionKind::Policy,
-        };
         let context = &self.context;
         attempted(&mut (), |()| {
             nv_act(
@@ -248,7 +295,7 @@ impl Tpm {
                 parent,
                 index.handle(),
                 name,
-                kind,
+                session_of(writer),
                 |context, index, session| {
                     if let NvWriter::Policy(steps) = writer {
                         walked(context, session, steps)?;
@@ -260,13 +307,7 @@ impl Tpm {
                         data,
                         0,
                     );
-                    match (writer, written) {
-                        // Under a policy, a refusal says whether the policy held.
-                        (NvWriter::Policy(_), Err(why)) if !busy(&why) => {
-                            Err(refused_in_policy("TPM2_NV_Write", &why))
-                        }
-                        (_, written) => esys("TPM2_NV_Write", written),
-                    }
+                    answered_as(writer, "TPM2_NV_Write", written)
                 },
             )
         })
@@ -288,6 +329,70 @@ impl Tpm {
     /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
     pub fn nv_increment(&mut self, parent: u32, index: NvIndex, name: &[u8]) -> Result<(), Error> {
+        self.nv_increment_by(parent, index, name, &NvWriter::Own)
+    }
+
+    /// atomos's counter `index`, named `name`, counted once, authorised as
+    /// `writer` says, in a session salted by `parent`: the gate of Setup's
+    /// first writes, which its policy alone counts
+    /// (`crate::tpm_policy::root`). A PCR measured while a policy session
+    /// is open fails it, and a new session is started and walked through
+    /// the policy again, as [`Self::nv_write`] does.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Empty`] where the TPM holds no index there;
+    /// [`Error::Renamed`] where the one there is named otherwise;
+    /// [`Error::PolicyRefused`] where a policy does not hold;
+    /// [`Error::PcrsChanged`] where a PCR was measured during each of the
+    /// sessions; [`Error::Unfit`] for a step the TPM takes in no form -- a
+    /// reference longer than a digest, a `PolicyOR` of fewer than two or
+    /// more than eight branches; [`Error::Refused`] or [`Error::Busy`]
+    /// where the TPM refused.
+    pub fn nv_increment_by(
+        &mut self,
+        parent: u32,
+        index: NvIndex,
+        name: &[u8],
+        writer: &NvWriter<'_>,
+    ) -> Result<(), Error> {
+        let context = &self.context;
+        attempted(&mut (), |()| {
+            nv_act(
+                context,
+                parent,
+                index.handle(),
+                name,
+                session_of(writer),
+                |context, index, session| {
+                    if let NvWriter::Policy(steps) = writer {
+                        walked(context, session, steps)?;
+                    }
+                    let counted = context.nv_increment(
+                        Entity::Object(index),
+                        index,
+                        &[Auth::Session(session)],
+                    );
+                    answered_as(writer, "TPM2_NV_Increment", counted)
+                },
+            )
+        })
+    }
+
+    /// What atomos's index `index`, named `name`, holds -- its
+    /// [`NvIndex::size`] bytes from the start -- read by its own
+    /// authorization value in a session salted by `parent`: the seal's root
+    /// and state as `crate::tpm_policy::root::Held::read` reads them, the
+    /// signer epoch's count.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Empty`] where the TPM holds no index there;
+    /// [`Error::Renamed`] where the one there is named otherwise;
+    /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused, among it
+    /// an index never written (`TPM_RC_NV_UNINITIALIZED`).
+    pub fn nv_read(&mut self, parent: u32, index: NvIndex, name: &[u8]) -> Result<Vec<u8>, Error> {
+        let size = index.size();
         nv_act(
             &self.context,
             parent,
@@ -296,8 +401,14 @@ impl Tpm {
             SessionKind::Hmac,
             |context, index, session| {
                 esys(
-                    "TPM2_NV_Increment",
-                    context.nv_increment(Entity::Object(index), index, &[Auth::Session(session)]),
+                    "TPM2_NV_Read",
+                    context.nv_read(
+                        Entity::Object(index),
+                        index,
+                        &[Auth::Session(session)],
+                        size,
+                        0,
+                    ),
                 )
             },
         )
@@ -452,6 +563,29 @@ fn nv_act<T>(
     let index = nv_named(context, handle, name)?;
     let session = salted(context, &parent, kind)?;
     act(context, &index, &session)
+}
+
+/// The session a write by `writer` is authorised in: an HMAC session for
+/// the index's own authorization value, a policy session for its policy.
+fn session_of(writer: &NvWriter<'_>) -> SessionKind {
+    match writer {
+        NvWriter::Own => SessionKind::Hmac,
+        NvWriter::Policy(_) => SessionKind::Policy,
+    }
+}
+
+/// What the TPM answered `command`, a write authorised by `writer`: under
+/// a policy, a refusal says whether the policy held ([`refused_in_policy`]);
+/// a busy TPM, or a write by the index's own value, as any command's.
+fn answered_as(
+    writer: &NvWriter<'_>,
+    command: &'static str,
+    answered: Result<(), atomos_tss2::Error>,
+) -> Result<(), Error> {
+    match (writer, answered) {
+        (NvWriter::Policy(_), Err(why)) if !busy(&why) => Err(refused_in_policy(command, &why)),
+        (_, answered) => esys(command, answered),
+    }
 }
 
 /// The count `index` holds, read by its own authorization value in
@@ -649,7 +783,10 @@ pub(super) fn property(answered: &Capability, tag: u32) -> Option<u32> {
 /// a write under a policy's [`refused_in_policy`]. Every call of the
 /// module to the stack goes through it, so that one arm says every
 /// refusal, proven by each refusal its oracles ask of a TPM.
-fn esys<T>(call: &'static str, answer: Result<T, atomos_tss2::Error>) -> Result<T, Error> {
+pub(super) fn esys<T>(
+    call: &'static str,
+    answer: Result<T, atomos_tss2::Error>,
+) -> Result<T, Error> {
     answer.map_err(|error| {
         if busy(&error) {
             Error::Busy {
@@ -686,9 +823,10 @@ mod tests {
     use atomos_tss2::Capability;
 
     use super::{
-        LOCKOUT_COUNTER, LOCKOUT_INTERVAL, Lockout, MAX_AUTH_FAIL, PERMANENT, STARTUP_CLEAR,
-        WRITE_RECOVERY, count_of, lockout, owner_set, write_recovery,
+        LOCKOUT_COUNTER, LOCKOUT_INTERVAL, Lockout, MAX_AUTH_FAIL, NvData, NvWriter, PERMANENT,
+        STARTUP_CLEAR, WRITE_RECOVERY, count_of, lockout, owner_set, sendable, write_recovery,
     };
+    use crate::tpm::{Error, Step};
 
     /// `TPM_PT_AUDIT_COUNTER_0`, a property after the write recovery.
     const AUDIT_COUNTER_0: u32 = 0x0000_0213;
@@ -837,5 +975,38 @@ mod tests {
             let read = lockout(&variable(0, startup)).expect("read");
             assert_eq!(read.orderly, orderly, "{startup:#b}");
         }
+    }
+
+    /// Verifies: REQ-TPM-38. Technique: decision-table. Oracle:
+    /// specification (TPM 2.0 Part 1, §18.7 and §21: the `cpHash` is taken
+    /// over the parameters as the command carries them, so a session bound
+    /// to one sends them unencrypted).
+    ///
+    /// Each kind of data by each writer: sent, but a secret under a policy
+    /// that binds the command's parameters, refused before the TPM is
+    /// asked. A secret's bytes are said by their length alone.
+    #[test]
+    fn a_secret_is_refused_exactly_where_its_write_would_cross_in_the_clear() {
+        let bound = [Step::CommandCode(0x137), Step::CpHash([7; 32])];
+        let unbound = [Step::CommandCode(0x137), Step::Pcrs(vec![7])];
+        let (open, secret) = (NvData::Open(b"epoch"), NvData::Secret(b"key!"));
+        for writer in [
+            NvWriter::Own,
+            NvWriter::Policy(&unbound),
+            NvWriter::Policy(&bound),
+        ] {
+            assert_eq!(sendable(open, &writer).ok(), Some(&b"epoch"[..]));
+            let sent = sendable(secret, &writer);
+            if writer == NvWriter::Policy(&bound) {
+                assert!(
+                    matches!(&sent, Err(Error::Unfit(said)) if said.contains("in the clear")),
+                    "{sent:?}"
+                );
+            } else {
+                assert_eq!(sent.ok(), Some(&b"key!"[..]));
+            }
+        }
+        assert_eq!(format!("{secret:?}"), "Secret(4 bytes)");
+        assert_eq!(format!("{open:?}"), format!("Open({:?})", b"epoch"));
     }
 }

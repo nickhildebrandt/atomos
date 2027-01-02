@@ -360,8 +360,11 @@ machine without one has no minimum, and its floor unit fails. And the ESP
 is what an attacker who can take the record away can rewrite as well.
 
 **The TPM's indices of atomos**, each defined by atomos Setup as it
-installs the machine (amended 2026-12-26, below), none `TPMA_NV_ORDERLY` -- an orderly index may lose what was written
-since the last orderly shutdown, which a power cut is not:
+installs the machine (amended 2026-12-26, below) -- the seal's four,
+`0x01A70006` to `0x01A70008` and `0x01A7000C`, once 06-setupseals lands
+(amended 2027-01-01, below) --, none `TPMA_NV_ORDERLY` -- an orderly index
+may lose what was written since the last orderly shutdown, which a power
+cut is not:
 
 | Index | In the code | Kind, attributes | What it keeps | Decision |
 |---|---|---|---|---|
@@ -369,22 +372,35 @@ since the last orderly shutdown, which a power cut is not:
 | `0x01A70002` | `NvIndex::Proven` | ordinary, eight bytes, `POLICYWRITE\|AUTHREAD\|NO_DA`, written under PCR 7 | the last version marked good | this record |
 | `0x01A70003` | `NvIndex::LedgerAnchor` | counter, as `0x01A70001` | the brake ledger's anchor | [0097](0097-the-velocity-brake.md) |
 | `0x01A70004` | `NvIndex::AnchorBegun` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the brake's ledger was begun at | [0097](0097-the-velocity-brake.md) |
+| `0x01A70006` | `NvIndex::State` | ordinary, 42 bytes, `POLICYWRITE\|AUTHREAD\|NO_DA`, written under the seal's root | the seal's state: the root, then PCR 7 at the approved Secure Boot state, with its generation | [0065](0065-the-signed-pcr-policy.md), amended 2027-01-01 |
+| `0x01A70007` | `NvIndex::Root` | ordinary, 42 bytes, as `0x01A70006`, written by the project's top key's TPM form | the seal's root: the policy naming the machine's authorising key, with its generation | [0065](0065-the-signed-pcr-policy.md), amended 2027-01-01 |
+| `0x01A70008` | `NvIndex::SignerEpoch` | ordinary, eight bytes, as `0x01A70006` | the signer epoch every image signer's delegation names | [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md), amended 2027-01-01 |
 | `0x01A70009` | `NvIndex::Vouched` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the latest time the machine vouches for, in seconds since 1970 | [0207](0207-the-time-service.md) |
 | `0x01A7000A` | `NvIndex::RecordAnchor` | counter, as `0x01A70001` | the machine record's anchor | [0304](0304-the-boot-side-heals-itself.md) |
 | `0x01A7000B` | `NvIndex::RecordBegun` | ordinary, as `0x01A70004` | the count the machine record's anchor was begun at | [0304](0304-the-boot-side-heals-itself.md) |
+| `0x01A7000C` | `NvIndex::Gate` | counter, `POLICYWRITE\|COUNTER\|AUTHREAD\|NO_DA`, counted by the bundle's one-time key alone | the gate of Setup's first writes, past the machine's base once they stand | [0065](0065-the-signed-pcr-policy.md), amended 2027-01-01 |
 | `0x01A7000E` | `NvIndex::MemberAnchor` | counter, as `0x01A70001` | the sites' agreement member's anchor: how often its etcd state was kept past a start | [0081](0081-the-site-switch-by-majority.md) |
 | `0x01A7000F` | `NvIndex::MemberBegun` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the member's anchor was begun at | [0081](0081-the-site-switch-by-majority.md) |
 
-No index takes `0x01A70005` to `0x01A70008`, `0x01A7000C` or
-`0x01A7000D`: the vault's former mark (below), which a TPM laid before may
-still hold, and the handles the blocks sealermoment (`0x01A70006`,
-coretech-r61 P3), sealroot (`0x01A70007` and `0x01A70008`, coretech-r64,
-and its gate `0x01A7000C`, the coordinator's reservation of 2026-12-29
-23:04) and tpmservicecore (`0x01A7000D`, D-20261230-0516-8) claim before
-they land. The code names them, with whose each is, as
+No index takes `0x01A70005` or `0x01A7000D`: the vault's former mark
+(below), which a TPM laid before may still hold, and the handle the block
+tpmservicecore (`0x01A7000D`, D-20261230-0516-8) claims before it lands.
+The code names them, with whose each is, as
 `atomos_cryptography::tpm_policy::nv::Reserved`; an index at one reds the
 test of `NvIndex::ALL`, and a block that lands its index moves the handle
 from there into `NvIndex`.
+
+Amended 2027-01-01 ([decision 0065](0065-the-signed-pcr-policy.md) as
+amended that day; the block sealroot, roadmap M4.27): the seal's four --
+the state `0x01A70006` (sealermoment's handle), the root `0x01A70007`, the
+signer epoch `0x01A70008` and the gate `0x01A7000C` -- leave the reserved
+handles for `NvIndex`, as a group of their own, `NvIndex::SEAL`. Their
+write policies name keys of the machine's own and its base, so Setup
+defines them in its order of the seal's first writes (06-setupseals,
+05-sealrootbundle), which moves them into `NvIndex::ALL`; until then
+`provision` defines none of them, and nothing of the product seals or
+writes under them. Each is played on a TPM through atomos's own binding
+as the seal defines it (`atomos-tpm`'s `tests/seal.rs`).
 
 Amended 2026-12-26 (roadmap M18.4, the block tpmnv; archreview-r8 R8-6,
 archreview-r35 R35-2): the table is one type in the code,
@@ -471,7 +487,8 @@ before they land are two more: `0x01A7000C`, sealroot's gate, and
 `0x01A7000D`, tpmservicecore's mark of an installation (the coordinator's
 reservation of 2026-12-29 23:04 and D-20261230-0516-8), among
 `atomos_cryptography::tpm_policy::nv::Reserved`, the one list of them,
-which no index takes.
+which no index takes (the gate left it for `NvIndex::SEAL` by the
+amendment of 2027-01-01, above).
 
 Amended 2026-12-23 (D-20261223-0242): `0x01A70005`, the mark that the
 vault was sealed in full, is no index of atomos's any more. It ended the

@@ -16,9 +16,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::tpm::{self as binding, Device, NvWriter, Step, Tpm, Trial};
-use atomos_cryptography::tpm_policy::Pcr;
+use atomos_cryptography::tpm::{self as binding, Device, NvData, NvWriter, Step, Tpm, Trial};
 use atomos_cryptography::tpm_policy::nv::{Counter, NvIndex, Record};
+use atomos_cryptography::tpm_policy::{POLICY_PCR, Pcr};
 use atomos_monotonic::{Clock, Moved, Now};
 use atomos_syscall_process::Errno;
 use atomos_testkit::tpm::{
@@ -527,7 +527,7 @@ fn what_no_tpm_takes_is_refused_before_it_is_asked() {
             parent.handle(),
             index,
             &index.name(&[], false),
-            &[0; 4096],
+            NvData::Open(&[0; 4096]),
             &NvWriter::Own
         ),
         Err(binding::Error::Unfit(_))
@@ -858,9 +858,6 @@ fn a_tpm_busy_whose_progress_or_time_does_not_read_is_said_busy() {
     assert!(!tpm.owner_authorization_set().expect("read"));
 }
 
-/// `TPM_CC_PolicyPCR` (TPM 2.0 Part 2, §6.5.2).
-const TPM_CC_POLICY_PCR: u32 = 0x0000_017f;
-
 /// `TPM_RC_POLICY_FAIL`: a policy check failed (TPM 2.0 Part 2, §6.6.3).
 const TPM_RC_POLICY_FAIL: u32 = 0x0000_009d;
 
@@ -914,10 +911,7 @@ fn a_record_s_write_a_pcr_measured_beside_fails_is_asked_again_in_a_new_session(
     });
     let _forgotten = interposed.asked(TPM_CC_NV_WRITE);
     nv::proven_written(&mut tpm, &parent, &pcr_7, 5).expect("written in the next session");
-    assert_eq!(
-        interposed.asked_each([TPM_CC_NV_WRITE, TPM_CC_POLICY_PCR]),
-        [2, 2]
-    );
+    assert_eq!(interposed.asked_each([TPM_CC_NV_WRITE, POLICY_PCR]), [2, 2]);
     assert_eq!(extended_beside(&interposed), 1);
     assert_ne!(tpm.pcrs(&[10]).expect("PCR 10")[0], pcr_10, "measured");
     assert_eq!(
@@ -929,7 +923,7 @@ fn a_record_s_write_a_pcr_measured_beside_fails_is_asked_again_in_a_new_session(
     let refused = nv::proven_written(&mut tpm, &parent, &pcr_7, 6);
     interposed.measuring(|_| None);
     assert_eq!(
-        interposed.asked_each([TPM_CC_NV_WRITE, TPM_CC_POLICY_PCR]),
+        interposed.asked_each([TPM_CC_NV_WRITE, POLICY_PCR]),
         [30, 30]
     );
     assert_eq!(extended_beside(&interposed), 31);
@@ -996,16 +990,13 @@ fn a_pcr_7_measured_during_the_record_s_write_is_refused_and_never_followed() {
     );
     // Asked twice: the first session failed by the measurement, the
     // second, which read PCR 7 anew, refused by the record's policy.
-    assert_eq!(
-        interposed.asked_each([TPM_CC_NV_WRITE, TPM_CC_POLICY_PCR]),
-        [2, 2]
-    );
+    assert_eq!(interposed.asked_each([TPM_CC_NV_WRITE, POLICY_PCR]), [2, 2]);
     assert_eq!(extended_beside(&interposed), 1);
     match tpm.nv_write(
         parent.handle(),
         NvIndex::Proven,
         &NvIndex::Proven.name(&policy, false),
-        &5_u64.to_be_bytes(),
+        NvData::Open(&5_u64.to_be_bytes()),
         &NvWriter::Policy(&nv::proven_by_the_machine()),
     ) {
         Err(binding::Error::PolicyRefused(said)) => {

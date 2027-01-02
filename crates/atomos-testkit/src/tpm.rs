@@ -5,7 +5,8 @@
 //! `swtpm` on the loopback address -- the TPM Software Stack's swtpm TCTI
 //! reaches an emulator over TCP alone, its control channel on the port after
 //! the commands' --, `tpm2-tools` to give it a state, OpenSSL to make and
-//! sign with a key of the run's own. The programs are the test's oracles'
+//! sign with a key of the run's own -- RSA for the image's PCR-policy key,
+//! ECDSA P-256 for the seal's root's approvals. The programs are the test's oracles'
 //! (§3): a test that starts one runs in the mechanism stage.
 
 use std::io::Write as _;
@@ -380,6 +381,73 @@ impl PolicyKey {
             &self.private.display().to_string(),
             &policy.display().to_string(),
         ])
+    }
+}
+
+/// An ECDSA key of NIST P-256 made for the run by OpenSSL: a key that
+/// approves a policy of the seal's root (`atomos_cryptography::tpm_policy::
+/// root`) -- the project's top key's TPM form, a machine's authorising
+/// key, an image signer or a one-time key -- as `TPM2_VerifySignature`
+/// checks it.
+#[derive(Debug)]
+pub struct ApprovingKey {
+    /// The private key's file, PEM.
+    private: PathBuf,
+    /// The public half, a `SubjectPublicKeyInfo` in DER.
+    public: Vec<u8>,
+}
+
+impl ApprovingKey {
+    /// A key made in `directory` under `name`.
+    ///
+    /// # Panics
+    ///
+    /// Where OpenSSL does not make it.
+    #[must_use]
+    pub fn made(directory: &Path, name: &str) -> Self {
+        let private = directory.join(format!("{name}.pem"));
+        let path = private.display().to_string();
+        let _private = openssl(&[
+            "genpkey",
+            "-algorithm",
+            "EC",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-out",
+            &path,
+        ]);
+        let public = openssl(&["pkey", "-in", &path, "-pubout", "-outform", "DER"]);
+        Self { private, public }
+    }
+
+    /// The public half, a `SubjectPublicKeyInfo` in DER.
+    #[must_use]
+    pub fn public(&self) -> &[u8] {
+        &self.public
+    }
+
+    /// `digest` signed as it stands -- ECDSA over the digest given, no
+    /// hash of it taken again, as `TPM2_VerifySignature` checks an
+    /// approval's `aHash` --, laid in `directory`: the signature's `r`
+    /// and `s`, big-endian.
+    ///
+    /// # Panics
+    ///
+    /// Where `directory` cannot be written, OpenSSL does not sign, or its
+    /// signature is no DER `ECDSA-Sig-Value`.
+    #[must_use]
+    pub fn signed(&self, digest: &[u8; 32], directory: &Path) -> (Vec<u8>, Vec<u8>) {
+        let input = directory.join("approval.digest");
+        std::fs::write(&input, digest).expect("written");
+        let signature = openssl(&[
+            "pkeyutl",
+            "-sign",
+            "-inkey",
+            &self.private.display().to_string(),
+            "-in",
+            &input.display().to_string(),
+        ]);
+        atomos_cryptography::public_key::ecdsa_integers(&signature).expect("an ECDSA signature")
     }
 }
 
@@ -815,5 +883,21 @@ mod tests {
             served_on(Path::new("/nonexistent"), u16::MAX, Startup::Sent).expect_err("refused");
         assert_eq!(refused.kind(), std::io::ErrorKind::AddrNotAvailable);
         assert_eq!(refused.to_string(), "no port after it");
+    }
+
+    /// Requirement: REQ-TPM-38 -- one policy module holds every policy's
+    /// numbers (the coordinator's ruling of 2027-01-01 12:26 on
+    /// archreview-r184 R184-8 (a)). Technique: differential. Oracle: the
+    /// one policy module, `atomos_cryptography::tpm_policy`.
+    ///
+    /// The command code the QEMU claims find a policy session's opening by
+    /// is the one the policies are worked out with; the emulator's
+    /// constant changed alone, the test is red (its breaker).
+    #[test]
+    fn the_claims_find_the_policy_pcr_command_by_the_policy_module_s_code() {
+        assert_eq!(
+            atomos_qemu::tpm_commands::POLICY_PCR,
+            atomos_cryptography::tpm_policy::POLICY_PCR
+        );
     }
 }

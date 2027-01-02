@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A policy session walked step by step, a digest signed under it, and a
-//! policy's digest as the TPM works it out in a trial session.
+//! policy's digest as the TPM works it out in a trial session. The steps
+//! of the seal's root (`crate::tpm_policy::root`) are walked here as its
+//! reckoner works them out: an approval by an ECDSA P-256 key, an NV
+//! index compared, the policy an index holds, whether it was written, the
+//! command and its parameters.
 
 use std::collections::BTreeMap;
 
@@ -11,10 +15,13 @@ use atomos_tss2::{
 };
 
 use super::context::{kept, salted};
+use super::nv::{esys, nv_named};
 use super::object::load;
 use super::{Error, KeyPair, Tpm, refused, refused_in_policy};
 use crate::public_key::Curve;
-use crate::tpm_policy::{Pcr, SHA256};
+use crate::tpm_policy::nv::NvIndex;
+use crate::tpm_policy::root::CheckingKey;
+use crate::tpm_policy::{Operand, Operation, Pcr, SHA256};
 
 /// An approved policy's authorization: the policy, the reference it is
 /// approved under, and a signature over both by an RSA key outside the TPM,
@@ -32,6 +39,27 @@ pub struct Authorization {
     /// RSASSA-PKCS1-v1_5 over SHA-256 of the approved policy followed by
     /// the reference (TPM 2.0 Part 3, §23.16's `aHash`), by that key.
     pub signature: Vec<u8>,
+}
+
+/// An approval by an ECDSA P-256 key outside the TPM, as the TPM takes it:
+/// the policy and reference the key approved -- an approval of the seal's
+/// root (`crate::tpm_policy::root::Approval`), or an image signer's of an
+/// image's policy --, the key's public half, and its signature over the
+/// approval's `aHash` (`crate::tpm_policy::approval`), which the TPM
+/// checks (`TPM2_VerifySignature`) before it takes the approval
+/// (`TPM2_PolicyAuthorize`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signed {
+    /// The approved policy digest, SHA-256.
+    pub approved: [u8; 32],
+    /// The `policyRef` it is approved under.
+    pub reference: Vec<u8>,
+    /// The key that approved it, its public half.
+    pub signer: CheckingKey,
+    /// The signature's `r`, big-endian.
+    pub r: Vec<u8>,
+    /// The signature's `s`, big-endian.
+    pub s: Vec<u8>,
 }
 
 /// One step of a policy as a trial session takes it ([`Tpm::trial`]): each
@@ -75,6 +103,49 @@ pub enum Step {
     /// never sent -- and a wrong one counted against the TPM's
     /// dictionary-attack protection where the object is not `noDA`.
     AuthValue,
+    /// `TPM2_PolicyAuthorize` of an approval by an ECDSA P-256 key: the
+    /// session's digest so far replaced by the key's Name and the
+    /// reference, where it is the policy the key approved. The key is
+    /// loaded as [`CheckingKey::loaded`] says.
+    Signed(Signed),
+    /// `TPM2_PolicyNV`: atomos's index `index`, held to its Name `name`
+    /// and read by its own empty authorization value, compared from
+    /// `offset` with `operand` by `operation`.
+    Nv {
+        /// The index.
+        index: NvIndex,
+        /// Its Name.
+        name: [u8; 34],
+        /// What it is compared with.
+        operand: Operand,
+        /// The byte it is compared from.
+        offset: u16,
+        /// How.
+        operation: Operation,
+    },
+    /// `TPM2_PolicyAuthorizeNV`: the session's digest so far, where it is
+    /// the policy atomos's index `index` holds -- held to its Name `name`
+    /// and read by its own empty authorization value --, replaced by the
+    /// digest naming the index.
+    AuthoriseNv {
+        /// The index.
+        index: NvIndex,
+        /// Its Name.
+        name: [u8; 34],
+    },
+    /// `TPM2_PolicyNvWritten`: the index the command names written, or
+    /// never written.
+    NvWritten(bool),
+    /// `TPM2_PolicyCommandCode`: the one command the session authorises.
+    CommandCode(u32),
+    /// `TPM2_PolicyCpHash`: the one set of parameters -- the handles'
+    /// Names among them -- the command is authorised with
+    /// (`crate::tpm_policy::nv_write_hash`, `nv_increment_hash`). A
+    /// session walked through it sends the command's first parameter
+    /// unencrypted, as the TPM takes the `cpHash` over it as it crosses
+    /// (TPM 2.0 Part 1, §18.7 and §21): never a secret's command, only one
+    /// whose parameters its approval names, signed before it is sent.
+    CpHash([u8; 32]),
 }
 
 /// The public area an RSA key outside the TPM is loaded as to check a
@@ -252,21 +323,110 @@ fn signed_once(
     signed(context, key, &session, curve, digest, refused_in_policy)
 }
 
-/// `session` walked through `policy`.
+/// `session` walked through `policy`. A policy that binds the command's
+/// parameters ([`Step::CpHash`]) has the command's first parameter cross
+/// unencrypted: the TPM takes the `cpHash` over the parameters as the
+/// command carries them, an encrypted one encrypted (TPM 2.0 Part 1,
+/// §18.7 and §21), so an encrypted one matches no approval. What such a command
+/// carries is what its approval names, signed before it is sent -- the
+/// seal's contents and counts, no secret.
 pub(super) fn walked(
     context: &Context,
     session: &Object<'_>,
     policy: &[Step],
 ) -> Result<(), Error> {
+    if parameters_bound(policy) {
+        esys(
+            "Esys_TRSess_SetAttributes",
+            context.trsess_set_attributes(session, 0, atomos_tss2::session::DECRYPT),
+        )?;
+    }
     for step in policy {
         match step {
             Step::Pcrs(pcrs) => policy_pcrs(context, session, pcrs, &[])?,
             Step::Authorise(authorization) => authorised(context, session, authorization)?,
             Step::Or(branches) => policy_or(context, session, branches)?,
             Step::AuthValue => auth_value(context, session)?,
+            Step::Signed(signed) => approved(context, session, signed)?,
+            Step::Nv {
+                index,
+                name,
+                operand,
+                offset,
+                operation,
+            } => {
+                let held = nv_named(context, index.handle(), name)?;
+                context
+                    .policy_nv(
+                        Entity::Object(&held),
+                        &held,
+                        session,
+                        &[Auth::Password],
+                        operand.bytes(),
+                        *offset,
+                        operation.code(),
+                    )
+                    .map_err(|why| refused_in_policy("TPM2_PolicyNV", &why))?;
+            }
+            Step::AuthoriseNv { index, name } => {
+                let held = nv_named(context, index.handle(), name)?;
+                context
+                    .policy_authorize_nv(Entity::Object(&held), &held, session, &[Auth::Password])
+                    .map_err(|why| refused_in_policy("TPM2_PolicyAuthorizeNV", &why))?;
+            }
+            Step::NvWritten(written) => context
+                .policy_nv_written(session, *written)
+                .map_err(|why| refused_in_policy("TPM2_PolicyNvWritten", &why))?,
+            Step::CommandCode(code) => context
+                .policy_command_code(session, *code)
+                .map_err(|why| refused_in_policy("TPM2_PolicyCommandCode", &why))?,
+            Step::CpHash(digest) => context
+                .policy_cp_hash(session, digest)
+                .map_err(|why| refused_in_policy("TPM2_PolicyCpHash", &why))?,
         }
     }
     Ok(())
+}
+
+/// Whether `policy` binds the command's parameters ([`Step::CpHash`]), so
+/// that they cross unencrypted.
+pub(super) fn parameters_bound(policy: &[Step]) -> bool {
+    policy.iter().any(|step| matches!(step, Step::CpHash(_)))
+}
+
+/// `TPM2_PolicyAuthorize` of `signed` in `session`: its key loaded as a
+/// public key of the owner's hierarchy, as [`CheckingKey::loaded`] says;
+/// its signature checked over the approval's `aHash`; the approval taken
+/// under the Name the TPM gives the key -- which the seal's policies,
+/// worked out by [`CheckingKey::name`], name only where the two are one,
+/// as the plays on a TPM hold them (`atomos-tpm`'s `tests/seal.rs`); the
+/// key let go of.
+fn approved(context: &Context, session: &Object<'_>, signed: &Signed) -> Result<(), Error> {
+    let reference = policy_reference(&signed.reference)?;
+    let key = esys(
+        "TPM2_LoadExternal",
+        context.load_external(&signed.signer.loaded(), Entity::Hierarchy(Hierarchy::Owner)),
+    )?;
+    let name = esys("Esys_TR_GetName", context.tr_get_name(&key))?;
+    let ticket = context
+        .verify_signature(
+            &key,
+            &crate::tpm_policy::approval(&signed.approved, reference),
+            &Signature::Ecdsa {
+                hash: SHA256,
+                r: signed.r.clone(),
+                s: signed.s.clone(),
+            },
+        )
+        .map_err(|why| refused_in_policy("TPM2_VerifySignature", &why))?;
+    policy_authorised(
+        context,
+        session,
+        &signed.approved,
+        reference,
+        &name,
+        Some(&ticket),
+    )
 }
 
 /// `TPM2_PolicyPCR` over `pcrs` in the SHA-256 bank in `session`, `held`

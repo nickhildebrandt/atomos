@@ -72,9 +72,17 @@ pub mod attribute {
     pub const READ_STCLEAR: u32 = 1 << 31;
 }
 
-/// Every index's size: eight bytes, most significant first -- a counter's,
-/// and a count's where an ordinary index records one.
+/// The size of an index that holds a count: eight bytes, most significant
+/// first -- a counter's, and a count's where an ordinary index records
+/// one, the signer epoch among them.
 pub const SIZE: u16 = 8;
+
+/// The size of an index that holds a policy ([`NvIndex::Root`],
+/// [`NvIndex::State`]): a `TPMT_HA` of SHA-256, 34 bytes, which
+/// `TPM2_PolicyAuthorizeNV` compares with the session's digest, then a
+/// generation of eight bytes, which it passes over (TPM 2.0 Part 3, §23.22,
+/// NOTE 6), so that no content recurs (`super::root::Held`).
+pub const POLICY_HELD: u16 = 42;
 
 /// The first handle of the owner's range of NV indices.
 const OWNER_FIRST: u32 = 0x0180_0000;
@@ -109,6 +117,24 @@ pub enum NvIndex {
     /// The count the ledger anchor was begun at (decision 0097, amended
     /// 2026-12-22), recorded beside it.
     AnchorBegun = 0x01A7_0004,
+    /// The seal's state (decision 0065 as amended 2027-01-01; the block
+    /// sealermoment's handle, coretech-r61 P3): the policy the vault's
+    /// seal is authorised by -- the root ([`Self::Root`]), then PCR 7 at
+    /// the approved Secure Boot state -- as a `TPMT_HA` and a generation
+    /// ([`POLICY_HELD`] bytes), written by the root's authority, and once,
+    /// at Setup, by Setup's one-time key (`super::root`).
+    State = 0x01A7_0006,
+    /// The seal's root (decision 0065 as amended 2027-01-01): the policy
+    /// that names the machine's authorising key, as a `TPMT_HA` and a
+    /// generation ([`POLICY_HELD`] bytes), written by the project's top
+    /// key's TPM form, and once, at Setup, by the bundle's one-time key
+    /// (`super::root`).
+    Root = 0x01A7_0007,
+    /// The signer epoch (decision 0379 as amended 2027-01-01): the epoch
+    /// every image signer's delegation names, eight bytes, raised by the
+    /// machine's authorising key at each removal of a signer, or of a
+    /// person who could read a signer's key (`super::root`).
+    SignerEpoch = 0x01A7_0008,
     /// The latest time the machine vouches for (decision 0207, amended
     /// 2026-12-29): the time, in seconds since 1970, its clock read once it
     /// was set and the quorum of its servers held -- the floor no step of
@@ -121,6 +147,11 @@ pub enum NvIndex {
     RecordAnchor = 0x01A7_000A,
     /// The count the record's anchor was begun at, recorded beside it.
     RecordBegun = 0x01A7_000B,
+    /// The gate of Setup's first writes (sealrootattack, SRA-4; the
+    /// coordinator's reservation of 2026-12-29 23:04): a counter Setup
+    /// counts past the machine's base once its first writes stand, after
+    /// which no one-time key's first write holds (`super::root`).
+    Gate = 0x01A7_000C,
     /// The sites' agreement member's anchor (decision 0081, amended
     /// 2026-12-31; D-20261229-2152-7): how often the member's etcd state was
     /// kept past a start, a counter -- a member whose state is behind it
@@ -144,16 +175,6 @@ pub enum Reserved {
     /// atomos's since decision 0094's amendment of 2026-12-23, which a TPM
     /// laid under the staged seal may still hold.
     FormerVaultMark = 0x01A7_0005,
-    /// The sealer's state of the moment, the block sealermoment's
-    /// (coretech-r61 P3).
-    SealerState = 0x01A7_0006,
-    /// The first of the block sealroot's (coretech-r64).
-    SealRootFirst = 0x01A7_0007,
-    /// The second of the block sealroot's (coretech-r64).
-    SealRootSecond = 0x01A7_0008,
-    /// The block sealroot's gate, a counter (the coordinator's reservation
-    /// of 2026-12-29 23:04).
-    SealRootGate = 0x01A7_000C,
     /// The block tpmservicecore's mark of an installation
     /// (D-20261230-0516-8).
     ServiceInstalled = 0x01A7_000D,
@@ -161,14 +182,7 @@ pub enum Reserved {
 
 impl Reserved {
     /// Every reserved handle, in their order.
-    pub const ALL: [Self; 6] = [
-        Self::FormerVaultMark,
-        Self::SealerState,
-        Self::SealRootFirst,
-        Self::SealRootSecond,
-        Self::SealRootGate,
-        Self::ServiceInstalled,
-    ];
+    pub const ALL: [Self; 2] = [Self::FormerVaultMark, Self::ServiceInstalled];
 
     /// Its handle.
     #[must_use]
@@ -181,17 +195,15 @@ impl Reserved {
     pub const fn whose(self) -> &'static str {
         match self {
             Self::FormerVaultMark => "the vault's former mark (decision 0094, amended 2026-12-23)",
-            Self::SealerState => "the block sealermoment (coretech-r61 P3)",
-            Self::SealRootFirst | Self::SealRootSecond => "the block sealroot (coretech-r64)",
-            Self::SealRootGate => "the block sealroot's gate (reserved 2026-12-29 23:04)",
             Self::ServiceInstalled => "the block tpmservicecore (D-20261230-0516-8)",
         }
     }
 }
 
 impl NvIndex {
-    /// Every index atomos Setup defines on every machine, in the order of
-    /// their handles: not the [`Self::SEAT`]'s.
+    /// Every index atomos Setup defines on every machine today
+    /// (`atomos_tpm::nv::provision`), in the order of their handles: not
+    /// the [`Self::SEAL`]'s, nor the [`Self::SEAT`]'s.
     pub const ALL: [Self; 7] = [
         Self::Minimum,
         Self::Proven,
@@ -208,6 +220,17 @@ impl NvIndex {
     /// group it is no member of.
     pub const SEAT: [Self; 2] = [Self::MemberAnchor, Self::MemberBegun];
 
+    /// The seal's four (decision 0065 as amended 2027-01-01), in the order
+    /// of their handles: the state, the root, the signer epoch and the
+    /// gate of Setup's first writes. Their write policies name keys of the
+    /// machine's own -- the project's top key's TPM form, the bundle's and
+    /// Setup's one-time keys -- and its base (`super::root::Machine`), so
+    /// they are defined in Setup's order of the seal's first writes
+    /// (06-setupseals, 05-sealrootbundle), which moves them into
+    /// [`Self::ALL`]; until then no machine holds them and nothing seals
+    /// under them.
+    pub const SEAL: [Self; 4] = [Self::State, Self::Root, Self::SignerEpoch, Self::Gate];
+
     /// Its handle.
     #[must_use]
     pub const fn handle(self) -> u32 {
@@ -219,6 +242,7 @@ impl NvIndex {
     pub fn at(handle: u32) -> Option<Self> {
         Self::ALL
             .into_iter()
+            .chain(Self::SEAL)
             .chain(Self::SEAT)
             .find(|index| index.handle() == handle)
     }
@@ -231,6 +255,10 @@ impl NvIndex {
             Self::Proven => "the record of the last version proven",
             Self::LedgerAnchor => "the velocity brake's ledger anchor",
             Self::AnchorBegun => "the record of the count the ledger anchor was begun at",
+            Self::State => "the seal's state",
+            Self::Root => "the seal's root",
+            Self::SignerEpoch => "the signer epoch",
+            Self::Gate => "the gate of Setup's first writes",
             Self::Vouched => "the record of the latest time the machine vouches for",
             Self::RecordAnchor => "the machine record's anchor",
             Self::RecordBegun => "the record of the count the machine record's anchor was begun at",
@@ -254,6 +282,12 @@ impl NvIndex {
     /// - The record of the count the anchor was begun at, and the record
     ///   of the latest time the machine vouches for: written and read by
     ///   their own empty authorization value.
+    /// - The seal's state, root and signer epoch: ordinary, written by
+    ///   their policy alone and read by their own empty authorization
+    ///   value; the gate a counter of the same, counted by its policy alone.
+    ///   None is written by the owner or by its own authorization value, so
+    ///   that a state of the machine never permits a write: a signature does
+    ///   (sealrootdesign §3.2).
     #[must_use]
     pub const fn attributes(self) -> u32 {
         use attribute::{AUTHREAD, AUTHWRITE, COUNTER, NO_DA, POLICYWRITE};
@@ -261,10 +295,34 @@ impl NvIndex {
             Self::Minimum | Self::LedgerAnchor | Self::RecordAnchor | Self::MemberAnchor => {
                 AUTHWRITE | COUNTER | AUTHREAD | NO_DA
             }
-            Self::Proven => POLICYWRITE | AUTHREAD | NO_DA,
+            Self::Proven | Self::State | Self::Root | Self::SignerEpoch => {
+                POLICYWRITE | AUTHREAD | NO_DA
+            }
+            Self::Gate => POLICYWRITE | COUNTER | AUTHREAD | NO_DA,
             Self::AnchorBegun | Self::Vouched | Self::RecordBegun | Self::MemberBegun => {
                 AUTHWRITE | AUTHREAD | NO_DA
             }
+        }
+    }
+
+    /// Its size in bytes: [`POLICY_HELD`] for the seal's state and root,
+    /// which hold a policy, and [`SIZE`] for every other, which holds a
+    /// count.
+    #[must_use]
+    pub const fn size(self) -> u16 {
+        match self {
+            Self::State | Self::Root => POLICY_HELD,
+            Self::Minimum
+            | Self::Proven
+            | Self::LedgerAnchor
+            | Self::AnchorBegun
+            | Self::SignerEpoch
+            | Self::Vouched
+            | Self::RecordAnchor
+            | Self::RecordBegun
+            | Self::Gate
+            | Self::MemberAnchor
+            | Self::MemberBegun => SIZE,
         }
     }
 
@@ -276,7 +334,8 @@ impl NvIndex {
     }
 
     /// Whether it is written under a policy alone, whose digest is part of
-    /// its Name: the record of the last version proven.
+    /// its Name: the record of the last version proven, and the seal's
+    /// four ([`Self::SEAL`]).
     #[must_use]
     pub const fn policed(self) -> bool {
         self.attributes() & attribute::POLICYWRITE != 0
@@ -296,7 +355,7 @@ impl NvIndex {
                 self.attributes()
             },
             policy: policy.to_vec(),
-            size: SIZE,
+            size: self.size(),
         }
     }
 
@@ -308,9 +367,11 @@ impl NvIndex {
     }
 }
 
-/// A counter of atomos's (`TPM_NT_COUNTER`): the indices that
-/// `TPM2_NV_Increment` alone writes, so that nothing can be asked to write
-/// one otherwise.
+/// A counter of atomos's (`TPM_NT_COUNTER`) counted by its own
+/// authorization value: the indices that `TPM2_NV_Increment` alone writes,
+/// so that nothing can be asked to write one otherwise. The gate of
+/// Setup's first writes ([`NvIndex::Gate`]) is none: it is counted under its
+/// policy alone (`super::root`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Counter {
     /// [`NvIndex::Minimum`].
@@ -337,7 +398,9 @@ impl Counter {
 }
 
 /// An ordinary index of atomos's that records a count (`TPM_NT_ORDINARY`),
-/// written whole, so that nothing can be asked to count one.
+/// written whole, so that nothing can be asked to count one. The signer
+/// epoch ([`NvIndex::SignerEpoch`]) is none: it is written under the
+/// seal's root alone (`super::root`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Record {
     /// [`NvIndex::Proven`].
@@ -432,34 +495,34 @@ impl NvPublic {
 #[cfg(test)]
 mod tests {
     use super::super::SHA256;
-    use super::{Counter, NvIndex, NvPublic, Record, Reserved, SIZE, attribute};
+    use super::{Counter, NvIndex, NvPublic, POLICY_HELD, Record, Reserved, SIZE, attribute};
 
     /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
     #[test]
     fn every_index_is_at_its_own_handle_in_the_owner_s_range_and_found_there() {
-        for index in NvIndex::ALL.into_iter().chain(NvIndex::SEAT) {
+        let every = || {
+            NvIndex::ALL
+                .into_iter()
+                .chain(NvIndex::SEAL)
+                .chain(NvIndex::SEAT)
+        };
+        for index in every() {
             assert!(index.public(&[], false).owners(), "{index}");
             assert_eq!(NvIndex::at(index.handle()), Some(index));
             assert_eq!(index.handle() & 0xFFFF_0000, 0x01A7_0000, "{index}");
         }
-        let mut handles: Vec<u32> = NvIndex::ALL
-            .iter()
-            .chain(&NvIndex::SEAT)
-            .map(|index| index.handle())
-            .collect();
+        // Each group in the order of its handles, and no index in two.
+        for group in [&NvIndex::ALL[..], &NvIndex::SEAL, &NvIndex::SEAT] {
+            assert!(group.is_sorted(), "{group:?}");
+        }
+        let mut handles: Vec<u32> = every().map(NvIndex::handle).collect();
+        handles.sort_unstable();
         handles.dedup();
         assert_eq!(
             handles.len(),
-            NvIndex::ALL.len() + NvIndex::SEAT.len(),
-            "ALL and SEAT hold each once, in order"
+            NvIndex::ALL.len() + NvIndex::SEAL.len() + NvIndex::SEAT.len(),
+            "ALL, SEAL and SEAT hold each index once"
         );
-        // The seat's are none of every machine's.
-        assert!(
-            NvIndex::SEAT
-                .iter()
-                .all(|seat| !NvIndex::ALL.contains(seat))
-        );
-        assert!(handles.is_sorted());
         // A handle atomos does not define is none of its indices.
         assert_eq!(NvIndex::at(0x01A7_0000), None);
         assert_eq!(NvIndex::at(0x0180_0101), None);
@@ -550,10 +613,57 @@ mod tests {
             4,
             "every counter is a Counter"
         );
-        // None is orderly (bit 26) or deleted by policy (bit 10).
-        for index in NvIndex::ALL.into_iter().chain(NvIndex::SEAT) {
-            assert_eq!(index.attributes() & ((1 << 26) | (1 << 10)), 0, "{index}");
+        // The seal's: policywrite|authread|no_da, the gate a counter of
+        // them -- none written by the owner or by its own authorization
+        // value, the plays' attributes (sealrootattack, play.py's
+        // ORD_ATTRS and CTR_ATTRS), held to swtpm's Names there.
+        for index in [NvIndex::State, NvIndex::Root, NvIndex::SignerEpoch] {
+            assert_eq!(index.attributes(), 0x0204_0008, "{index}");
+            assert!(!index.counter() && index.policed(), "{index}");
         }
+        assert_eq!(NvIndex::Gate.attributes(), 0x0204_0018);
+        assert!(NvIndex::Gate.counter() && NvIndex::Gate.policed());
+        for index in NvIndex::SEAL {
+            assert_eq!(
+                index.attributes() & (attribute::OWNERWRITE | attribute::AUTHWRITE),
+                0,
+                "{index}"
+            );
+        }
+        // None is orderly (bit 26), deleted by policy (bit 10), made by the
+        // platform (bit 30) or cleared at a start (bits 27, 31).
+        for index in NvIndex::ALL
+            .into_iter()
+            .chain(NvIndex::SEAL)
+            .chain(NvIndex::SEAT)
+        {
+            assert_eq!(
+                index.attributes() & ((1 << 26) | (1 << 10) | (1 << 30) | (1 << 27) | (1 << 31)),
+                0,
+                "{index}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification
+    /// (sealrootdesign §3.2: the state and the root a `TPMT_HA` and a
+    /// generation, 42 bytes; TPM 2.0 Part 3, §23.22, NOTE 6).
+    #[test]
+    fn the_state_and_the_root_hold_a_policy_and_every_other_index_a_count() {
+        for index in NvIndex::ALL
+            .into_iter()
+            .chain(NvIndex::SEAL)
+            .chain(NvIndex::SEAT)
+        {
+            let size = if matches!(index, NvIndex::State | NvIndex::Root) {
+                POLICY_HELD
+            } else {
+                SIZE
+            };
+            assert_eq!(index.size(), size, "{index}");
+            assert_eq!(index.public(&[], false).size, size, "{index}");
+        }
+        assert_eq!(POLICY_HELD, 2 + 32 + 8);
     }
 
     /// Verifies: REQ-TPM-21. Technique: differential. Oracle: reference.
@@ -609,7 +719,11 @@ mod tests {
             NvIndex::Minimum.to_string(),
             "the minimum version's counter, 0x01a70001"
         );
-        for index in NvIndex::ALL.into_iter().chain(NvIndex::SEAT) {
+        for index in NvIndex::ALL
+            .into_iter()
+            .chain(NvIndex::SEAL)
+            .chain(NvIndex::SEAT)
+        {
             assert!(
                 index
                     .to_string()
@@ -645,11 +759,14 @@ mod tests {
                 )
             })
             .collect();
-        let typed: Vec<(u32, String)> = NvIndex::ALL
+        // The table in the order of the handles, every group's among them.
+        let mut typed: Vec<(u32, String)> = NvIndex::ALL
             .iter()
+            .chain(&NvIndex::SEAL)
             .chain(&NvIndex::SEAT)
             .map(|index| (index.handle(), format!("{index:?}")))
             .collect();
+        typed.sort_unstable();
         assert_eq!(rows, typed);
     }
 

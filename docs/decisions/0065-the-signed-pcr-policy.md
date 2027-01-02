@@ -479,6 +479,190 @@ installs: `src/boot/stub.c`, `src/boot/pe.c`, `src/boot/measure.c`,
   is refused; a key is never replaced. The build cannot tell a machine
   never built from one whose keys directory was made again from the db
   pair alone, so it does not try.
+
+  > **Amended 2027-01-01** (attack-r4-1, high; the coordinator's ruling of
+  > 2026-12-29 13:53, dispatch/notes/acts-r3-rulings-1353.md item 8; the
+  > design sealrootdesign, §3, as the attack line's review sealrootattack
+  > changed it, SRA-1 to SRA-8, and the coordinator ruled it at 21:10,
+  > 22:24 and 23:04; realuse-r13-1 (2); the block sealroot, roadmap M4.27):
+  > **"a key is never replaced" no longer describes what the seal trusts.**
+  > D-20261223-0242 fixes the sealed object, never the key that authorises
+  > it.
+  >
+  > - **The layers.** The seal's `authPolicy` is to name no key: it is
+  >   `PolicyAuthorizeNV` over the state index (`0x01A70006`), whose
+  >   content names the root index (`0x01A70007`) and then PCR 7 at the
+  >   approved Secure Boot state. The root's content names the machine's
+  >   authorising key A(m): `PolicyAuthorize(A(m), "atomos-authority")`.
+  >   Both hold a `TPMT_HA` and a generation after it, 42 bytes, so that no
+  >   content recurs (`atomos_cryptography::tpm_policy::root`).
+  > - **The authorising key is replaced by one write of the root**, signed
+  >   by the project's top key's TPM form W -- ECDSA on NIST P-256, the
+  >   key above the administrators' keys as the TPM checks it (the owner,
+  >   2027-01-02, D-20270102-1042-7; how W follows from the top key is
+  >   02-topkeystudy's) -- by compare-and-swap: two `PolicyNV` terms of
+  >   equality over the whole content, 32 and 10 bytes, each within what
+  >   every chip takes as an operand (SRA-7), then `PolicyCpHash` of the
+  >   one write. Nothing is sealed again. Within one authority every write
+  >   takes the next generation; the state's first write after a
+  >   replacement a generation the new authority chooses above the one
+  >   held, never at or below it, so that no content the state held comes
+  >   back and no former authority's approval replays once W writes the
+  >   root back to it (SRA-8, T09; `Error::Recurring`; the review of
+  >   2027-01-02, finding 1). What either index is to hold is made inside
+  >   the types -- the root's of an authorising key, the state's of a PCR 7
+  >   value through the root --, so that no approval names another policy
+  >   (finding 2).
+  > - **A state of the machine never permits a write.** The root, the
+  >   state, the signer epoch and the gate are written under their policy
+  >   alone, none by the owner (no `OWNERWRITE`) or by their own
+  >   authorization value -- the latter refused on swtpm (finding 3) --,
+  >   and every branch of every policy begins with a signature. A term that
+  >   names the machine's state -- the PCR of 00-sealrootwrite's write
+  >   phase -- only narrows when a signed write can happen. The minimum is
+  >   written so once 00-floorwriter defines it as the seal names it, a
+  >   counter under its policy as the gate is; until then its own
+  >   authorization value counts it.
+  > - **Image signers** -- the PCR-policy keys of the command line and of
+  >   each plane instance -- are admitted by A(m)'s delegation bound to
+  >   the signer epoch (`0x01A70008`, [decision
+  >   0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
+  >   as amended 2027-01-01), pinned to `TPM2_Unseal` and `TPM2_Sign`,
+  >   never to a write. A signer is removed by raising the epoch by one
+  >   and delegating the remaining signers anew; from then on its
+  >   delegation opens nothing in any boot, an image it laid on the ESP
+  >   itself included. **A person's departure is such a removal**: the
+  >   register's removal of a person who could read a signer's key -- an
+  >   administrator holding `full`, by `atomos admin remove` or the act
+  >   made in place of hers -- removes each such signer, and the epoch is
+  >   raised for every machine whose signer's key she could read, a new
+  >   one admitted at the new epoch by A(m)'s delegation. A PCR-policy key
+  >   lost or exposed is replaced so too: a new key admitted, the old one
+  >   removed by the epoch. The epoch only goes up: a new authority's
+  >   first write after the root is replaced chooses a value above the one
+  >   held, never at or below it, so that a root W writes back to a former
+  >   authority (T09) reopens none of that authority's delegations
+  >   (`Machine::epoch_rewritten`; the review of 2027-01-01, finding 3).
+  > - **The one-time branches** of Setup's first writes hold for the first
+  >   write alone: the root's and the minimum's are
+  >   `PolicyAuthorize(S_r, "atomos-first")`, the gate below the machine's
+  >   base plus one (`PolicyNV(G, <, b+1)`), `PolicyNvWritten(NO)`, the
+  >   command; the state's, by Setup's own one-time key S_s,
+  >   `PolicyAuthorize(S_s, "atomos-first")`, `PolicyNvWritten(NO)`,
+  >   `TPM2_NV_Write` -- no gate, as S_s is made in Setup after the bundle is
+  >   signed (SRA-1, SRA-4; the coordinator, 23:04 point 1). Without
+  >   `PolicyNvWritten(NO)` a leaked one-time key writes the written root or
+  >   state again after every replacement (measured, T05, T05d).
+  > - **The gate** (`0x01A7000C`) is a counter the bundle's one-time key
+  >   alone counts (`PolicyAuthorize(S_r, "atomos-gate")`,
+  >   `PolicyCommandCode(NV_Increment)`); Setup counts it past the machine's
+  >   base b once the signer epoch stands, and no first write holds after,
+  >   on a TPM whose owner stays open too (G02, G03, G05, G07). The base is
+  >   a constant of the machine's signed statement, never in the root
+  >   (SRA-3; 00-floorwriter).
+  > - **Setup again** (SRA-6): on a TPM atomos closed, no index is defined
+  >   anew, so Setup again is (a) after a firmware clear, with a bundle
+  >   whose base lies above the chip's largest count, or (b) adopting the
+  >   indices intact, each read by its own empty authorization and held to
+  >   the machine's record -- the root, the epoch and the state equal to the
+  >   record's, the minimum and the gate at or above it -- refused, naming
+  >   the index, where one differs (07-setupagain). The move of the root to
+  >   a new writer signed by the former top key is not built (SRA-5): a
+  >   replaced top key reaches an installed machine through Setup again.
+  > - **What remains, said plainly:** a leak of S_r during Setup -- the
+  >   bundle maker's trust, a denial of service too; a key leaked out of
+  >   Setup's own memory, S_s, writing a state defined anew on a TPM whose
+  >   owner stays open (G04); the former top key after an exchange, until
+  >   Setup again (SRA-5); a machine that has not heard of a removal, until
+  >   it hears; and "root on the running machine gains nothing beyond the
+  >   moment" holds for root without a current signer's key (SRA-9). The
+  >   residuals of the write phase and of the dbx entry are
+  >   00-sealrootwrite's.
+  > - **Proven so far, and not:** every policy, every Name of the seal's
+  >   indices and every approval is worked out by the one reckoner and held
+  >   to TPM 2.0 Part 3 by known answers worked out apart and by
+  >   properties. The attack line's plays (sealrootattack-runall.log,
+  >   `gate2` with `PolicyNvWritten(NO)`) are made again through atomos's
+  >   own binding against swtpm, every digest from the reckoner, each
+  >   refusal at the play's command and response code (`atomos-tpm`'s
+  >   `tests/seal.rs`): Setup's first writes in its order and the gate
+  >   closed past the base; T04, refused by its cpHash, which names the
+  >   root unwritten, and T05 and T05d, their cpHash over the written Name,
+  >   by `PolicyNvWritten(NO)`, each beside its positive control; T03 -- an
+  >   admitted signer's approval of the empty image policy -- and T02a, T02b
+  >   and T07's form on the epoch and the state; the root's
+  >   `PolicyAuthorizeNV` and the epoch's and the gate's `PolicyNV` -- T06a
+  >   to T06d for a removal and for a departure, T08a to T08d with the
+  >   former authority's raise refused and the successor's taken, T09, G01
+  >   to G07, and G09 in O01's form; the PCR 7 form of 05-dbxappend's ruling
+  >   (b), a changed Secure Boot state opening nothing until the authority
+  >   rewrites the state; and Setup again's reading of each index by its own
+  >   empty authorization, set beside the record. Two forms differ from the
+  >   plays': the approval of the root's first write carries no gate term,
+  >   the branch does; and the minimum is the seal's, which 00-floorwriter
+  >   defines, so the plays on it -- T07's own, T10, T11, the heal's H01 to
+  >   H09 -- are 00-floorwriter's and 00-floorseal's, and the closing
+  >   variant's C01 to C06 are gate2's G. T01, whose image policy carries
+  >   the floor term, is 00-floorseal's; X01 to X18 and the toctou plays
+  >   are 00-sealrootwrite's. **A command whose approval binds its
+  >   parameters (`PolicyCpHash`) carries them unencrypted**: the TPM
+  >   takes the `cpHash` over the parameters as they cross (TPM 2.0 Part
+  >   1, §18.7 and §21), so an encrypted one matches no approval -- sent
+  >   encrypted, every such write of the plays is refused with `0x99D` at
+  >   Setup's first. So such a write may carry no secret -- only what its
+  >   approval names, a policy's digest, an epoch, a count --, and the
+  >   binding holds that by type: an NV write is typed open or secret
+  >   (`NvData`), and a secret under a policy that binds the parameters is
+  >   refused before anything is asked of the TPM (the coordinator's
+  >   condition, 2027-01-01; the wire read by `atomos-tpm`'s
+  >   `tests/seal.rs`). A secret written under approval is sealed into an
+  >   object first, and the object's public result written under the
+  >   cpHash approval: the one way. `PolicyNameHash`, which would keep the
+  >   parameters encrypted, is not used, since it names the handles alone
+  >   and so approves any value written, which is no approval (the
+  >   coordinator, 2027-01-01). What the TPM answers stays encrypted.
+  >   Nothing of the product seals or writes under these policies before
+  >   06-setupseals defines the seal in Setup's order, and the block that
+  >   first seals under them (00-floorseal, 06-setupseals) states that
+  >   condition. Until then the seal is as this record's text above says,
+  >   and `atomos build` still refuses to replace a PCR-policy key.
+  > - **The chip's handles** (`atomos_cryptography::tpm_policy::nv`, one
+  >   type; the coordinator's R133-4 and his rulings of 2026-12-30 08:31 and
+  >   2026-12-31 11:08 to 12:00):
+  >
+  >   | Handle | Index | Kind | Block | Written |
+  >   | --- | --- | --- | --- | --- |
+  >   | 0x01A7_0001 | `Minimum` | counter | develop; 00-floorwriter's writers | at the start |
+  >   | 0x01A7_0002 | `Proven` | ordinary | develop; 00-floorwriter's writers | at the start |
+  >   | 0x01A7_0003 | `LedgerAnchor` | counter | develop; goes in 61-machinerecord2's commit (D-20261230-0917-7) | while running |
+  >   | 0x01A7_0004 | `AnchorBegun` | ordinary | develop; goes with `LedgerAnchor` | at the start |
+  >   | 0x01A7_0005 | retired | - | - | - |
+  >   | 0x01A7_0006 | `State` | ordinary, 42 bytes | sealermoment's handle; laid by sealroot | at the start |
+  >   | 0x01A7_0007 | `Root` | ordinary, 42 bytes | sealroot | at the start |
+  >   | 0x01A7_0008 | `SignerEpoch` | ordinary, 8 bytes | sealroot | at the start |
+  >   | 0x01A7_0009 | `Vouched` | ordinary | clockfloor | while running |
+  >   | 0x01A7_000A | `RecordAnchor` | counter | machinerecord | while running |
+  >   | 0x01A7_000B | `RecordBegun` | ordinary | machinerecord | while running |
+  >   | 0x01A7_000C | `Gate` | counter | sealroot | in Setup alone |
+  >   | 0x01A7_000D | `Installed` (reserved) | - | 01-tpmservicecore | - |
+  >   | 0x01A7_000E/0F | `MemberAnchor`, `MemberBegun` (a seat's alone) | counter, ordinary | sitesgroup; a line of 04-poolsgeneration's list, laid by 48-sitescertificates | - |
+  >   | 0x01A7_0010/11 | the persons' records' counter and begin | counter, ordinary | 03-ledgergeneration | - |
+  >   | 0x01A7_0012/13 | `DeviceVaultAnchor` and its begin | counter, ordinary | 03-ledgergeneration (D-20270101-0033) | - |
+  >
+  >   The last column is information; each index's write phase is declared
+  >   in the type by 00-sealrootwrite. 04-poolsgeneration's one list counter
+  >   and its begin, and 06-setuprescue's counter of Setup's starts, take
+  >   the handles their blocks claim. **The counters per machine**, against
+  >   the six the PC Client platform profile guarantees: on this tree every
+  >   machine has three (`Minimum`, `LedgerAnchor`, `RecordAnchor`), four
+  >   once 06-setupseals defines the gate.
+  >   As ruled, a machine with a state pool has six -- `Minimum`, `Gate`,
+  >   `RecordAnchor`, the list counter, the counter of Setup's starts while
+  >   it stands, and `DeviceVaultAnchor`, which is added in the release in
+  >   which `LedgerAnchor` leaves (61-machinerecord2's commit), never later
+  >   -- and one without a state pool, which keeps its lines in the machine
+  >   record, five; no block adds a seventh, and a seat's member adds none
+  >   (the coordinator's ruling of 2027-01-01 02:17).
 - **RSA-2048 with the exponent 65537, PKCS #1 v1.5 over SHA-256** -- Q-202's
   exception to the strongest choice, forced twice. systemd 257 hands the TPM
   an RSASSA signature over SHA-256 and no other kind in `PolicyAuthorize`
