@@ -10,6 +10,9 @@ description = "The Wayland protocols the atomos Desktop speaks: each interface's
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
+# The features any build may turn on (C-CRYPTO-3: every feature in exactly
+# one list): a client's side and a compositor's.
+shipped = ["client", "server"]
 
 [package.metadata.atomos.origin]
 kind = "generated"

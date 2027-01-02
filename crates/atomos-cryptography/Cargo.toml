@@ -14,11 +14,16 @@ domain = "foundation"
 # for them: no build of the workspace turns one on, which the `deps`
 # stage's rule C-CRYPTO-3 holds over what cargo resolves.
 fuzzing-only = ["harness"]
+# The features any build may turn on (C-CRYPTO-3: every feature in exactly
+# one list): the TPM, which the programs that reach the machine's TPM ask,
+# and the TLS checker's handshake, the test daemon's alone by C-CRYPTO-2.
+shipped = ["audit", "tpm"]
 # The features only a test's build turns on, never a program's: gates of
 # tests on what is outside the machine (§5d rule 33), and the tests' own
 # TPM on the loopback, so that a shipped program reaches the machine's TPM
 # through the kernel's device alone (roadmap M4.302); the `deps` stage's
-# rule C-CRYPTO-3 holds every other build root to leave them off.
+# rule C-CRYPTO-3 holds every other build root to leave them off. `probe`
+# stands in that rule's own list alone.
 testing-only = ["network", "tpm-emulator"]
 
 [package.metadata.atomos.origin]
@@ -131,7 +136,8 @@ network = []
 # stage's rule C-CRYPTO-3 holds, so that no program makes a key of no row
 # of the register (roadmap M4.62).
 probe = []
-# The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
+# The TPM (module `tpm`): asked by the programs that reach the machine's
+# TPM.
 tpm = ["dep:atomos-tss2"]
 # The tests' own TPM, `swtpm` on the loopback (`tpm::Device::Emulator`):
 # turned on by the dev-dependencies of the crates whose tests ask one, and

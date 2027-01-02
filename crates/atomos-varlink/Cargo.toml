@@ -10,6 +10,10 @@ description = "Varlink (decision 0136): its messages read and written, a stream 
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features any build may turn on (C-CRYPTO-3: every feature in exactly
+# one list): a client answered on atomos-event-loop, and a service served
+# on atomos-serving's loop.
+shipped = ["event-loop", "serving"]
 
 [package.metadata.atomos.origin]
 kind = "own"

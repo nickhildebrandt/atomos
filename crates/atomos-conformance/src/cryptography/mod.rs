@@ -56,11 +56,13 @@
 //! stage's rules (`fences`): C-CRYPTO-1, the dependents of
 //! `atomos-openssl`, OpenSSL's binding, are exactly `atomos-cryptography`;
 //! and C-CRYPTO-2, `atomos-testd` alone enables and names the TLS checker's
-//! handshake. Beside them, `weakening`, C-CRYPTO-3: a crate's weakening
-//! feature is turned on only by its sanctioned builder -- one a crate names
-//! `fuzzing-only`, which opens a keyed layer for the fuzz targets, by their
-//! workspace, and one a crate names `testing-only`, a seam for the tests,
-//! and `atomos-cryptography`'s `probe`, a test's key, by a dev-dependency.
+//! handshake. Beside them, `weakening`, C-CRYPTO-3: every feature of every
+//! crate but `default` stands in exactly one of its lists `fuzzing-only`,
+//! `testing-only` or `shipped`, and a weakening feature is turned on only
+//! by its sanctioned builder -- one a crate names `fuzzing-only`, which
+//! opens a keyed layer for the fuzz targets, by their workspace, and one a
+//! crate names `testing-only`, a seam for the tests, and
+//! `atomos-cryptography`'s `probe`, a test's key, by a dev-dependency.
 //! And `revocation`, C-CRYPTO-4: every program that passes a revocation
 //! judgement along makes the machine's revocation source, and no product's
 //! code names a reason a chain is not judged.

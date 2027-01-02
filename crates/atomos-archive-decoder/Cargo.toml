@@ -10,6 +10,10 @@ description = "Each compression a stream is read in -- gzip, zlib and raw deflat
 
 [package.metadata.atomos]
 domain = "foundation"
+# The features any build may turn on (C-CRYPTO-3: every feature in exactly
+# one list): the methods a program decodes, each linking its codec into
+# that program alone (decision 0114).
+shipped = ["brotli", "bzip2", "deflate", "lzw", "xz", "zstd"]
 
 [package.metadata.atomos.origin]
 kind = "own"

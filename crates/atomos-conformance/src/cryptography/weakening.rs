@@ -8,8 +8,13 @@
 //! A weakening feature hands out what its crate exists to keep: a keyed
 //! computation a fuzz target applies to pass a layer under a key -- a MAC,
 //! a binder, a signature -- or a test's key of an algorithm it names, of no
-//! row of the register of keys. Which builder may turn each on is one list
-//! in code, [`SANCTIONED`]:
+//! row of the register of keys. So every feature of every member -- but
+//! `default`, cargo's name for the set a dependent gets unasked, judged by
+//! the features it turns on -- stands, in its crate's own manifest, in
+//! exactly one of three lists of `[package.metadata.atomos]`, and a
+//! feature in none, or in two, is a finding: no feature reaches a program
+//! by its crate's forgetting. Which builder may turn the features of each
+//! list on is one list in code, [`SANCTIONED`]:
 //!
 //! - **The fuzz targets' workspace** turns on every feature a crate's own
 //!   manifest names `fuzzing-only`, `atomos-cryptography`'s `harness` the
@@ -34,10 +39,27 @@
 //!   a gate of tests on what is outside the machine ([`GATES`]: `network`,
 //!   `qemu`, `real-world`, `kms`), and the tests' own TPM on the loopback,
 //!   `atomos-tss2`'s and `atomos-cryptography`'s `tpm-emulator` (roadmap
-//!   M4.302) -- and `atomos-cryptography`'s `probe`,
-//!   which compiles `KeyKind::probe`: the root of the workspace with its
-//!   tests' dependencies alone may, where the tests that use them are
-//!   built, no root a program is built in.
+//!   M4.302) -- and the feature the rule's own list names,
+//!   `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe`: the
+//!   root of the workspace with its tests' dependencies alone may, where
+//!   the tests that use them are built, no root a program is built in.
+//! - **Any build** may turn on a feature its crate's own manifest names
+//!   `shipped`, what any build may be made with -- `atomos-cryptography`'s
+//!   `tpm` and the TLS checker's `audit`, which C-CRYPTO-2 holds to the
+//!   test daemon, the codecs of the archive crates, `atomos-engine`'s
+//!   `bzip2`, a side of the Wayland protocols:
+//!
+//!   ```toml
+//!   [package.metadata.atomos]
+//!   fuzzing-only = ["harness"]
+//!   shipped = ["audit", "tpm"]
+//!   testing-only = ["network", "tpm-emulator"]
+//!   ```
+//!
+//! A feature the rule's own list names, `atomos-cryptography`'s `probe`,
+//! stands in that list, and in none of its crate's: a test's key is never
+//! listed `shipped` as well. Where the crate is there without it, the rule
+//! says it cannot tell: the feature taken out, or renamed past the list.
 //!
 //! What is judged is what cargo unifies, never a manifest's text: the file
 //! of what cargo resolves for each build root of the main workspace -- the
@@ -54,30 +76,30 @@
 //! x86_64 Linux, the one platform atomos compiles for -- which no build
 //! of atomos's compiles either.
 //!
-//! A missing feature is refused where its crate's own marker tells it: a
-//! name `fuzzing-only` or `testing-only` holds that is no feature of the
-//! crate's is a fence of nothing, and a marker of another form is a
-//! finding. A missing marker is refused where the rule's own words name
-//! the feature: a crate's feature of a name [`GATES`] holds that its
-//! `testing-only` does not list is a gate no root is fenced from, since
-//! only a marker makes it one the rule judges. Where the list names
-//! a crate's feature and the crate is there without it, the rule says it
-//! cannot tell: the feature taken out, or renamed past the list. Where a
-//! weakening feature is known and the file is not there or not in its form,
-//! the rule fails closed. A workspace without one has nothing to fence. An
-//! absence that is the security property itself (class S, decision 0279),
-//! as C-CRYPTO-2's.
+//! A name of a list that is no feature of the crate's, a list of nothing,
+//! is a finding, and so is a list of another form. A gate its
+//! `testing-only` leaves out is refused where the rule's own words name
+//! it: a crate's feature of a name [`GATES`] holds is a gate no root is
+//! fenced from unless `testing-only` lists it, even where `shipped` does.
+//! Where a weakening feature is known and the file is not there or not in
+//! its form, the rule fails closed. A workspace without one has nothing to
+//! fence. An absence that is the security property itself (class S,
+//! decision 0279), as C-CRYPTO-2's.
 
 use std::collections::BTreeMap;
 
 use atomos_cargo::resolved::{self, NONE, WITH_TESTS};
-use atomos_cargo_workspace::manifest::{FUZZING_ONLY, TESTING_ONLY};
+use atomos_cargo_workspace::manifest::{FEATURE_LISTS, FUZZING_ONLY, TESTING_ONLY};
 
 use crate::manifests;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-CRYPTO-3";
+
+/// Cargo's name for the features a dependent gets unasked: no feature of
+/// its own, judged by the features it turns on.
+const DEFAULT: &str = "default";
 
 /// The names of the gates of tests on what is outside the machine -- the
 /// network, a QEMU machine, the world's servers, a display's hardware
@@ -120,7 +142,8 @@ enum Named {
     /// By each crate's own manifest, under this key of
     /// `[package.metadata.atomos]`.
     Marker(&'static str),
-    /// By the list itself: a package and its feature.
+    /// By the list itself: a package and its feature, which stands in no
+    /// list of its crate's.
     Listed {
         /// The package.
         package: &'static str,
@@ -140,7 +163,8 @@ struct Sanctioned {
     opens: &'static str,
 }
 
-/// Which builder may turn each weakening feature on.
+/// Which builder may turn each weakening feature on; the features of the
+/// third list, `shipped`, any build may.
 static SANCTIONED: [Sanctioned; 3] = [
     Sanctioned {
         named: Named::Marker(FUZZING_ONLY),
@@ -161,6 +185,9 @@ static SANCTIONED: [Sanctioned; 3] = [
         opens: "a test's key of no row of the register of keys (roadmap M4.62)",
     },
 ];
+
+/// The rule's own list, as a finding names it beside a crate's lists.
+const LISTED: &str = "C-CRYPTO-3's own list";
 
 /// A weakening feature found in the tree: who names it, and its row.
 struct Weakening {
@@ -214,9 +241,14 @@ fn unfenced_gates(
     }
 }
 
+/// The weakening features found, by their package's name and the
+/// feature's.
+type Known = BTreeMap<(String, String), Weakening>;
+
 /// Every weakening feature of the tree, by its package's name and the
-/// feature's; what cannot be read, refused or told is pushed to `found`.
-fn weakenings(tree: &Tree, found: &mut Vec<Finding>) -> BTreeMap<(String, String), Weakening> {
+/// feature's; what cannot be read, refused or told is pushed to `found`,
+/// and so is a feature in none of its crate's lists or in more than one.
+fn weakenings(tree: &Tree, found: &mut Vec<Finding>) -> Known {
     let mut known = BTreeMap::new();
     for path in manifests::crate_manifests(tree) {
         let table = match manifests::toml_of(tree, path, ID) {
@@ -230,80 +262,143 @@ fn weakenings(tree: &Tree, found: &mut Vec<Finding>) -> BTreeMap<(String, String
         let own = table.get("features").and_then(toml::Value::as_table);
         let has = |feature: &str| own.is_some_and(|own| own.contains_key(feature));
         unfenced_gates(&table, (path, &name), has, found);
-        for row in &SANCTIONED {
-            match row.named {
-                Named::Marker(key) => {
-                    let Some(listed) = table
-                        .get("package")
-                        .and_then(|package| package.get("metadata"))
-                        .and_then(|metadata| metadata.get("atomos"))
-                        .and_then(|facts| facts.get(key))
-                    else {
-                        continue;
-                    };
-                    let Some(features) = listed.as_array().and_then(|listed| {
-                        listed
-                            .iter()
-                            .map(toml::Value::as_str)
-                            .collect::<Option<Vec<&str>>>()
-                    }) else {
-                        found.push(finding(
-                            path,
-                            0,
-                            format!("{name}'s `{key}` is no list of the names of its features"),
-                        ));
-                        continue;
-                    };
-                    for feature in features {
-                        if !has(feature) {
-                            found.push(finding(
-                                path,
-                                0,
-                                format!(
-                                    "{name}'s `{key}` names `{feature}`, no feature of its \
-                                     [features]: a fence of nothing"
-                                ),
-                            ));
-                        }
-                        known.insert(
-                            (name.clone(), feature.to_owned()),
-                            Weakening {
-                                source: format!("`{key}` in {path}"),
-                                row,
-                            },
-                        );
-                    }
-                }
-                Named::Listed { package, feature } => {
-                    if name != package {
-                        continue;
-                    }
-                    if !has(feature) {
-                        found.push(finding(
-                            path,
-                            0,
-                            format!(
-                                "{name} has no feature `{feature}`, which C-CRYPTO-3's list \
-                                 sanctions to {} alone, and no marker of its own says what \
-                                 became of it: the rule cannot tell whether it was taken out \
-                                 or renamed past the list; change the list with the crate",
-                                row.builder.said()
-                            ),
-                        ));
-                        continue;
-                    }
-                    known.insert(
-                        (name.clone(), feature.to_owned()),
-                        Weakening {
-                            source: "C-CRYPTO-3's list".to_owned(),
-                            row,
-                        },
-                    );
-                }
+        // The lists that name each feature, by the feature, as a finding
+        // names them.
+        let mut named = BTreeMap::new();
+        marked(&table, (path, &name), has, (&mut named, &mut known), found);
+        listed((path, &name), has, (&mut named, &mut known), found);
+        for feature in own.into_iter().flat_map(|own| own.keys()) {
+            if feature == DEFAULT {
+                continue;
+            }
+            match named.get(feature.as_str()).map_or(&[][..], Vec::as_slice) {
+                [_] => {}
+                [] => found.push(finding(
+                    path,
+                    0,
+                    format!(
+                        "{name}'s feature `{feature}` stands in none of its lists `{}`: no \
+                         feature reaches a program by its crate's forgetting; list it where \
+                         the builds that may turn it on say",
+                        FEATURE_LISTS.join("`, `")
+                    ),
+                )),
+                lists => found.push(finding(
+                    path,
+                    0,
+                    format!(
+                        "{name}'s feature `{feature}` is named {} times, in {}: a feature \
+                         stands in exactly one list, once",
+                        lists.len(),
+                        lists.join(" and ")
+                    ),
+                )),
             }
         }
     }
     known
+}
+
+/// The features the lists of `table`'s `[package.metadata.atomos]` name,
+/// of the crate at `path` named `name`, each into `named` under its list
+/// and, where the list is a fence ([`Named::Marker`]), into `known`; a list
+/// of another form, or a name of no feature `has`, pushed to `found`.
+fn marked<'table>(
+    table: &'table toml::Table,
+    (path, name): (&str, &str),
+    has: impl Fn(&str) -> bool,
+    (named, known): (&mut BTreeMap<&'table str, Vec<String>>, &mut Known),
+    found: &mut Vec<Finding>,
+) {
+    let facts = table
+        .get("package")
+        .and_then(|package| package.get("metadata"))
+        .and_then(|metadata| metadata.get("atomos"));
+    for key in FEATURE_LISTS {
+        let Some(value) = facts.and_then(|facts| facts.get(key)) else {
+            continue;
+        };
+        let Some(features) = value.as_array().and_then(|names| {
+            names
+                .iter()
+                .map(toml::Value::as_str)
+                .collect::<Option<Vec<&str>>>()
+        }) else {
+            found.push(finding(
+                path,
+                0,
+                format!("{name}'s `{key}` is no list of the names of its features"),
+            ));
+            continue;
+        };
+        let fence = SANCTIONED
+            .iter()
+            .find(|row| matches!(row.named, Named::Marker(marker) if marker == key));
+        for feature in features {
+            if !has(feature) {
+                found.push(finding(
+                    path,
+                    0,
+                    format!(
+                        "{name}'s `{key}` names `{feature}`, no feature of its [features]: a \
+                         list of nothing"
+                    ),
+                ));
+            }
+            named.entry(feature).or_default().push(format!("`{key}`"));
+            if let Some(row) = fence {
+                known.insert(
+                    (name.to_owned(), feature.to_owned()),
+                    Weakening {
+                        source: format!("`{key}` in {path}"),
+                        row,
+                    },
+                );
+            }
+        }
+    }
+}
+
+/// The features of the crate at `path` named `name` that the rule's own
+/// list names ([`Named::Listed`]), each into `named` under [`LISTED`] and
+/// into `known`; one the crate is there without, which `has` denies,
+/// pushed to `found`: the rule cannot tell what became of it.
+fn listed(
+    (path, name): (&str, &str),
+    has: impl Fn(&str) -> bool,
+    (named, known): (&mut BTreeMap<&str, Vec<String>>, &mut Known),
+    found: &mut Vec<Finding>,
+) {
+    for row in &SANCTIONED {
+        let Named::Listed { package, feature } = row.named else {
+            continue;
+        };
+        if name != package {
+            continue;
+        }
+        if !has(feature) {
+            found.push(finding(
+                path,
+                0,
+                format!(
+                    "{name} has no feature `{feature}`, which {LISTED} sanctions to {} \
+                     alone, and no marker of its own says what became of it: the rule cannot \
+                     tell whether it was taken out or renamed past the list; change the list \
+                     with the crate",
+                    row.builder.said()
+                ),
+            ));
+            continue;
+        }
+        named.entry(feature).or_default().push(LISTED.to_owned());
+        known.insert(
+            (name.to_owned(), feature.to_owned()),
+            Weakening {
+                source: LISTED.to_owned(),
+                row,
+            },
+        );
+    }
 }
 
 /// C-CRYPTO-3: every build root of the main workspace turns on a
@@ -392,10 +487,11 @@ fn held(tree: &Tree) -> Vec<Finding> {
 }
 
 /// The policy, naming its feature `harness` only the fuzz targets may turn
-/// on, beside its probe a dev-dependency alone may.
+/// on, beside its probe a dev-dependency alone may and its TLS checker any
+/// build may.
 const THE_POLICY: (&str, &str) = (
     "crates/atomos-cryptography/Cargo.toml",
-    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\nfuzzing-only = [\"harness\"]\n\n[features]\naudit = []\nharness = []\nprobe = []\n",
+    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\nfuzzing-only = [\"harness\"]\nshipped = [\"audit\"]\n\n[features]\naudit = []\nharness = []\nprobe = []\n",
 );
 
 /// The replacement's crates, naming its feature `fault-injection` only the
@@ -430,14 +526,14 @@ const THE_HELPER: (&str, &str) = (
 /// only the tests may turn on, beside the TPM a program reaches.
 const THE_EMULATOR: (&str, &str) = (
     "crates/atomos-cryptography/Cargo.toml",
-    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\ntesting-only = [\"tpm-emulator\"]\n\n[features]\ntpm = []\ntpm-emulator = [\"tpm\"]\n",
+    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\nshipped = [\"tpm\"]\ntesting-only = [\"tpm-emulator\"]\n\n[features]\ntpm = []\ntpm-emulator = [\"tpm\"]\n",
 );
 
 /// The rule.
 pub(crate) const WEAKENING: Rule = Rule {
     id: ID,
     paragraph: ID,
-    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine, which a crate's feature named network, qemu, real-world or kms is and its testing-only lists, and the tests' TPM emulator, atomos-tss2's and atomos-cryptography's tpm-emulator -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
+    holds: "every feature of every member but default stands in exactly one of its manifest's lists fuzzing-only, testing-only or shipped in [package.metadata.atomos], and a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine, which a crate's feature named network, qemu, real-world or kms is and its testing-only lists, and the tests' TPM emulator, atomos-tss2's and atomos-cryptography's tpm-emulator -- and the feature the rule's own list names, atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep, or makes a key the
     // register does not hold (decision 0279, class S).
@@ -504,6 +600,62 @@ pub(crate) const WEAKENING: Rule = Rule {
                 (
                     "crates/atomos-epoch/data/resolved-features.tsv",
                     "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a feature in none of its crate's lists",
+            files: &[
+                (
+                    "crates/atomos-cryptography/Cargo.toml",
+                    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\nfuzzing-only = [\"harness\"]\n\n[features]\nharness = []\nprobing = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a feature in two of its crate's lists",
+            files: &[
+                (
+                    "crates/atomos-config/Cargo.toml",
+                    "[package]\nname = \"atomos-config\"\n\n[package.metadata.atomos]\nshipped = [\"recommended\"]\ntesting-only = [\"recommended\"]\n\n[features]\nrecommended = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-config 0.1.0\t-\nworkspace-tests\tatomos-config 0.1.0\trecommended\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the test's key of the rule's own list listed shipped as well",
+            files: &[
+                (
+                    "crates/atomos-cryptography/Cargo.toml",
+                    "[package]\nname = \"atomos-cryptography\"\n\n[package.metadata.atomos]\nshipped = [\"probe\"]\n\n[features]\nprobe = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-cryptography 0.1.0\t-\nworkspace-tests\tatomos-cryptography 0.1.0\tprobe\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a shipped feature that is none of its crate's",
+            files: &[
+                (
+                    "crates/atomos-engine/Cargo.toml",
+                    "[package]\nname = \"atomos-engine\"\n\n[package.metadata.atomos]\nshipped = [\"bzip\"]\n\n[features]\nbzip2 = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-engine 0.1.0\t-\n",
                 ),
             ],
             links: &[],
@@ -719,10 +871,10 @@ pub(crate) const WEAKENING: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "a workspace without a weakening feature, without the resolution",
+            name: "a workspace whose features are all shipped, without the resolution",
             files: &[(
-                "crates/atomos-vault/Cargo.toml",
-                "[package]\nname = \"atomos-vault\"\n\n[features]\nharness = []\nprobe = []\n",
+                "crates/atomos-engine/Cargo.toml",
+                "[package]\nname = \"atomos-engine\"\n\n[package.metadata.atomos]\nshipped = [\"bzip2\"]\n\n[features]\nbzip2 = []\ndefault = [\"bzip2\"]\n",
             )],
             links: &[],
         },
@@ -756,7 +908,10 @@ mod tests {
     /// `network` and `atomos-time`'s `real-world` marked, no gate left
     /// unmarked; and the ruling of coretech-r104 A-5b, 2026-12-30 -- the
     /// tests' TPM emulator, `atomos-tss2`'s and `atomos-cryptography`'s
-    /// `tpm-emulator`, turned on by the tests' build alone.
+    /// `tpm-emulator`, turned on by the tests' build alone; and the
+    /// coordinator's ruling on harnessfences, 2026-12-28, kept 2026-12-30 --
+    /// every feature of every member in exactly one of the three lists, so
+    /// that no finding is left.
     #[test]
     fn atomos_s_own_workspace_holds_its_weakening_features_to_their_builders() {
         // The resolution, named beneath the repository as it is read.

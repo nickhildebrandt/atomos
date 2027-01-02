@@ -14,6 +14,10 @@ domain = "foundation"
 # main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
 # holds over what cargo resolves.
 fuzzing-only = ["harness"]
+# The features any build may turn on (C-CRYPTO-3: every feature in exactly
+# one list): a connection as a source of atomos-event-loop, which the bus
+# and the portal's interface ask.
+shipped = ["event-loop"]
 
 [package.metadata.atomos.origin]
 kind = "own"
