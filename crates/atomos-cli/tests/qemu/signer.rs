@@ -28,8 +28,11 @@
 //! stand-in and the late caller and of `sysinit`'s measurement, by which
 //! the moment's tests order them ([`moment_stamps`]). The libraries the
 //! signer is linked against the image installs as the module's step would:
-//! by its configuration's `packages`; and beside them `tpm2-tools`, which
-//! make the keys the signer is to refuse, outside it.
+//! by its configuration's `packages`. The keys the signer is to refuse are
+//! made outside it, and outside atomos's binding of the TPM's software
+//! stack, by the tests' own small program, which sends `TPM2_Create` to
+//! the TPM as bytes (`created` of `tests/programs/store_handed_guest.rs`):
+//! no image carries `tpm2-tools` (decision 0422).
 //!
 //! One boot answers every claim here: each test reads what it said.
 
@@ -77,7 +80,7 @@ const STRANGER: &str = "atomos-test-signer-stranger.service";
 const ATTESTER: &str = "atomos-test-signer-attester.service";
 
 /// The test's caller of the brake log's checkpoint key: admitted to sign a
-/// checkpoint, handing the signer keys `tpm2_create` made outside it.
+/// checkpoint, handing the signer keys the guest's program made outside it.
 const EXPORTER: &str = "atomos-test-signer-exporter.service";
 
 /// A unit of the test's that lists the units given the TPM's device.
@@ -112,13 +115,17 @@ const KEPT_ATTESTING: &str = "/run/atomos-test-signer/attesting";
 const EXPORTED: &str = "/run/atomos-test-signer-exporter";
 
 /// The checkpoint key's attributes (`atomos_tpm::checkpoint::ATTRIBUTES`),
-/// as `tpm2_create` names them.
-const CHECKPOINT_ATTRIBUTES: &str =
-    "fixedtpm|fixedparent|sensitivedataorigin|userwithauth|noda|sign";
+/// written out by their bits (TPM 2.0 Part 2 §8.3.2): `fixedTPM`,
+/// `fixedParent`, `sensitiveDataOrigin`, `userWithAuth`, `noDA`, `sign`.
+const CHECKPOINT_ATTRIBUTES: u32 =
+    (1 << 1) | (1 << 4) | (1 << 5) | (1 << 6) | (1 << 10) | (1 << 18);
 
 /// The same less `fixedTPM` and `fixedParent`: a key the TPM may duplicate
 /// out of itself (TPM 2.0 Part 1 §27.2).
-const EXPORTABLE_ATTRIBUTES: &str = "sensitivedataorigin|userwithauth|noda|sign";
+const EXPORTABLE_ATTRIBUTES: u32 = CHECKPOINT_ATTRIBUTES & !FIXED;
+
+/// Where the guest's program that makes the exporter's keys is laid.
+const GUEST: &str = "/usr/lib/atomos-test/signer-guest";
 
 /// `TPMA_OBJECT`'s `fixedTPM` and `fixedParent` (TPM 2.0 Part 2 §8.3.2):
 /// the attributes that keep an object in the TPM, with its parent.
@@ -602,10 +609,10 @@ fn the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them() {
 ///
 /// On the booted machine's TPM: the anchor key the signer made from its
 /// template and the attestation key it made each keep `fixedTPM` and
-/// `fixedParent`; and of two keys `tpm2_create` made outside the signer to
-/// the brake log's checkpoint key's template, the one made without them --
-/// able to leave the TPM -- is refused at load, naming its attributes, and
-/// the one made to it signs.
+/// `fixedParent`; and of two keys the guest's program made outside the
+/// signer to the brake log's checkpoint key's template, the one made
+/// without them -- able to leave the TPM -- is refused at load, naming its
+/// attributes, and the one made to it signs.
 #[test]
 fn no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load() {
     use atomos_attestation::public::Public;
@@ -734,12 +741,11 @@ fn signer_line(said: &str, start: &str) -> String {
 fn booted_with_the_signer() -> String {
     let at = workspace();
     // The libraries the signer is linked against installed, as the step of
-    // the module that asks the signer installs them (`signer::LINKS`); and
-    // the tools the exporter makes its keys with.
+    // the module that asks the signer installs them (`signer::LINKS`).
     let configuration =
         changed_in_its_project(&at, acceptance::login::BOUNDED_CONFIGURATION, |fixture| {
             let packages = atomos_modules::signer::LINKS.join("\n  - ");
-            format!("{fixture}packages:\n  - {packages}\n  - tpm2-tools\n")
+            format!("{fixture}packages:\n  - {packages}\n")
         });
     signing_keys(&at.join("keys"));
     build_from(&at, &configuration.display().to_string());
@@ -787,7 +793,7 @@ fn booted_with_the_signer() -> String {
             "atomos-device-signer",
             "atomos-test-signer",
             "atomos-setup",
-            "tpm2_create",
+            "CREATED",
             "pcrphase",
             STAMPED,
         ]
@@ -801,8 +807,9 @@ fn booted_with_the_signer() -> String {
 
 /// What the test lays over the root of the image built in `at`: every
 /// file `atomos_modules::signer::install` writes, run on the image's own
-/// account files with the callers' admissions; the signer's program; and
-/// its callers' units.
+/// account files with the callers' admissions; the signer's program; the
+/// guest's program the exporter's keys are made by; and its callers'
+/// units.
 fn laid_with_the_signer(at: &Path) -> Vec<Laid> {
     let mut image = Rootfs::new();
     for (path, mode) in ACCOUNTS {
@@ -844,6 +851,9 @@ fn laid_with_the_signer(at: &Path) -> Vec<Laid> {
             std::fs::read(shipped("atomos-device-signer")).expect("the signer's program"),
         )
         .expect("a place"),
+    );
+    laid.push(
+        Laid::file(GUEST, 0o755, crate::store_handed::store_guest_built(at)).expect("a place"),
     );
     for (unit, text, target) in callers() {
         laid.push(
@@ -964,7 +974,7 @@ fn callers() -> [(&'static str, String, &'static str); 7] {
                 "After=atomos-device-signer.socket systemd-tpm2-setup.service \
                  systemd-pcrphase-sysinit.service\n",
                 &format!(
-                    "RuntimeDirectory={}\nEnvironment=TPM2TOOLS_TCTI=device:/dev/tpmrm0\n",
+                    "RuntimeDirectory={}\n",
                     EXPORTED.trim_start_matches("/run/")
                 ),
                 &[
@@ -1057,12 +1067,12 @@ fn caller(description: &str, ordering: &str, service: &str, starts: &[String]) -
 
 /// The command that makes the key `name` of `attributes` outside the
 /// signer, under the storage parent, to the checkpoint key's curve and
-/// scheme -- ECDSA on P-256 with SHA-256 --, its two halves written where
-/// the exporter reads them.
-fn made_outside(name: &str, attributes: &str) -> String {
+/// scheme -- ECDSA on P-256 with SHA-256 --, by the guest's program, its
+/// two halves written where the exporter reads them.
+fn made_outside(name: &str, attributes: u32) -> String {
     format!(
-        "/usr/bin/tpm2_create -C {STORAGE_PARENT:#010x} -G ecc256:ecdsa-sha256 -a {attributes} \
-         -u {EXPORTED}/{name}.public -r {EXPORTED}/{name}.private"
+        "{GUEST} created {STORAGE_PARENT:#010x} {attributes:#010x} {EXPORTED}/{name}.public \
+         {EXPORTED}/{name}.private"
     )
 }
 

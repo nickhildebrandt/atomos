@@ -95,8 +95,9 @@ const TYPO: &str = "store claim 7Qx frist";
 const REFUSED: &str = "store claim 2Lp third";
 
 /// The guest's program, built from its one file with the standard library
-/// alone, linked statically: the machine has no Rust of its own.
-fn store_guest_built(at: &Path) -> Vec<u8> {
+/// alone, linked statically: the machine has no Rust of its own. The
+/// signer's test makes its exporter's keys by it as well.
+pub(crate) fn store_guest_built(at: &Path) -> Vec<u8> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/programs/store_handed_guest.rs");
     let program = at.join("store-handed-guest");
     let built = atomos_testkit::run::command("rustc")
