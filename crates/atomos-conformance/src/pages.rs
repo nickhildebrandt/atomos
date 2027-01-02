@@ -384,7 +384,9 @@ mod tests {
             ("../sub/", Some("docs/sub/README.md")),
             ("../sub", Some("docs/sub/README.md")),
             ("README.md?plain=1", Some("docs/sub/README.md")),
-            ("../../README.md", Some("README.md")),
+            // Written in two, so that the repository's move, which writes
+            // each climb to a place of its own anew, leaves it as it is.
+            (concat!("..", "/../README.md"), Some("README.md")),
             ("../../../outside.md", None),
             ("/docs/a.md", None),
             ("https://example.org/a.md", None),

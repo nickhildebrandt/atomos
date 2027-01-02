@@ -585,17 +585,23 @@ pub(crate) type Planted = (
     &'static [(&'static str, usize, usize, &'static str)],
 );
 
-/// Each breaker of `rule` found at exactly the places `planted` names, in
-/// their order, for what it breaks: a breaker's test names the place and
-/// the thing it plants, never only that something was found.
+/// Each breaker of `rule` found at exactly the places `planted` names, for
+/// what it breaks: a breaker's test names the place and the thing it
+/// plants, never only that something was found. Both are read in the order
+/// of their places, which the crates' folders give, not the table.
 #[cfg(test)]
 pub(crate) fn assert_planted(rule: &Rule, planted: &[Planted]) {
     assert_eq!(rule.breakers.len(), planted.len(), "{}", rule.id);
     for (breaker, (name, places)) in rule.breakers.iter().zip(planted) {
         assert_eq!(breaker.name, *name, "{}", rule.id);
-        let found = (rule.check)(&breaker.tree());
+        let mut found = (rule.check)(&breaker.tree());
+        found.sort_by(|one, other| {
+            (&one.path, one.line, one.column).cmp(&(&other.path, other.line, other.column))
+        });
+        let mut places = places.to_vec();
+        places.sort_unstable();
         assert_eq!(found.len(), places.len(), "{name}: {found:?}");
-        for (finding, (path, line, column, starts)) in found.iter().zip(*places) {
+        for (finding, (path, line, column, starts)) in found.iter().zip(&places) {
             assert_eq!(
                 (finding.path.as_str(), finding.line, finding.column),
                 (*path, *line, *column),
