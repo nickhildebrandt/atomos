@@ -544,12 +544,7 @@ struct Ours {
 impl Server for Ours {
     fn connected(&mut self) -> Connection {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
-        let _client = self
-            .world
-            .display
-            .handle()
-            .insert_client(theirs, Arc::new(Kept::default()))
-            .expect("the client taken");
+        let _client = self.world.raw_client(theirs, Arc::new(Kept::default()));
         ours.set_nonblocking(true).expect("not waiting");
         Connection::new(ours)
     }

@@ -2,12 +2,15 @@
 
 //! The session's own loop, for a test that serves a session in its own
 //! thread: the compositor's event loop over the clients' sockets
-//! ([`serve_clients`]) and over what the test watches beside them -- a
-//! listening socket, a counter its peers in other threads add to once they
-//! said something the test waits on -- waited on as the compositor waits
-//! ([`atomos_compositor::session::turn`]): blocked until one of them has
-//! something or the session's deadline comes, never past the test's bound.
-//! A test so waits on what comes, never for a while (§5d rule 44).
+//! ([`serve_clients`]), whose one wait names the clients ready -- a test
+//! that dispatches the session's clients itself looks first
+//! ([`SessionLoop::dispatched`]) --, and over what the test watches beside
+//! them -- a listening socket, a counter its peers in other threads add to
+//! once they said something the test waits on -- waited on as the
+//! compositor waits ([`atomos_compositor::session::turn`]): blocked until
+//! one of them has something or the session's deadline comes, never past
+//! the test's bound. A test so waits on what comes, never for a while (§5d
+//! rule 44).
 
 use std::fs::File;
 use std::io::Read as _;
@@ -24,7 +27,9 @@ pub(crate) struct SessionLoop<S: Screen> {
 
 impl<S: Screen + 'static> SessionLoop<S> {
     /// The loop over `session`'s clients' sockets and the room of their
-    /// connections, as the compositor's own watches them.
+    /// connections, as the compositor's own watches them: the clients'
+    /// sockets are its sources from now on, moved from a loop they were
+    /// sources of before.
     pub(crate) fn new(session: &mut Session<S>) -> Self {
         let event_loop = EventLoop::new().expect("an event loop");
         serve_clients(&event_loop.handle(), session).expect("the clients' sockets watched");
@@ -62,6 +67,24 @@ impl<S: Screen> SessionLoop<S> {
                 },
             )
             .expect("the counter watched");
+    }
+
+    /// The loop turned without a wait, as the compositor's turn begins: the
+    /// clients whose sockets are ready named, and the other sources'
+    /// callbacks run. Whether it named a client readable.
+    pub(crate) fn look(&mut self, session: &mut Session<S>) -> bool {
+        self.event_loop
+            .dispatch(Some(Duration::ZERO), session)
+            .expect("the session's loop looked");
+        session.clients_ready()
+    }
+
+    /// The clients the loop names ready dispatched at `now_us`, as a turn
+    /// of the compositor's dispatches them ([`Session::dispatch_clients`]):
+    /// the loop looked at first.
+    pub(crate) fn dispatched(&mut self, session: &mut Session<S>, now_us: i64) {
+        let _ready = self.look(session);
+        session.dispatch_clients(now_us).expect("the clients read");
     }
 
     /// Waits until one of the loop's sources has something -- a client's

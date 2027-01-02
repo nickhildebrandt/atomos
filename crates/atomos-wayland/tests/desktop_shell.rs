@@ -10,7 +10,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
+use std::time::Duration;
 
+use atomos_event_loop::EventLoop;
 use atomos_syscall::net::sockopt::socket_send_buffer_size;
 use atomos_wayland::access::ClientAccess;
 use atomos_wayland::clients::Clients;
@@ -242,6 +244,8 @@ struct Peer {
 struct World {
     display: Display<Server>,
     clients: Clients,
+    /// The compositor's one loop, the clients' sockets its sources.
+    event_loop: EventLoop<()>,
     server: Server,
     application: ClientId,
     /// The application's end, held so that it stays connected.
@@ -250,9 +254,13 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
+        let display = Display::<Server>::new(atomos_wayland::quota::IDS);
         let shell = ShellState::new::<Server>(&display.handle());
-        let mut clients = Clients::new().expect("the clients served");
+        let mut clients = Clients::new();
+        let event_loop = EventLoop::new().expect("a loop");
+        clients
+            .serve_on(&event_loop.handle())
+            .expect("the clients served on the loop");
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
         let application = clients
             .insert(&mut display.handle(), ours, stranger())
@@ -261,6 +269,7 @@ impl World {
         Self {
             display,
             clients,
+            event_loop,
             server: Server {
                 shell,
                 asked: Vec::new(),
@@ -312,10 +321,13 @@ impl World {
         shell
     }
 
-    /// The compositor's side of one turn: every client dispatched, each
-    /// component told its next piece where its connection has room, and
-    /// everything queued sent.
+    /// The compositor's side of one turn: every client the loop names
+    /// ready dispatched, each component told its next piece where its
+    /// connection has room, and everything queued sent.
     fn turn(&mut self) {
+        self.event_loop
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the loop turned");
         self.clients
             .dispatch(&mut self.display, &mut self.server)
             .expect("the display dispatched its clients");

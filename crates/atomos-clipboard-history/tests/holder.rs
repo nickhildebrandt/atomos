@@ -112,32 +112,48 @@ impl Drop for Compositor {
     reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
 )]
 fn serve(program: UnixStream, history: UnixStream, commands: &Receiver<Command>, wake: &File) {
-    let mut display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+    let mut display = Display::<Harness>::new(atomos_wayland::quota::IDS);
     let mut harness = Harness::new(&display.handle()).expect("the reference compositor");
-    let _program = display
-        .handle()
-        .insert_client(program, Arc::new(ClientAccess::public()))
-        .expect("the program served");
-    let _history = display
-        .handle()
-        .insert_client(
-            history,
-            Arc::new(ClientAccess::shell(ShellRole::ClipboardHistory)),
-        )
-        .expect("the history served");
+    // Each client's socket, as the display holds it, looked at as the
+    // compositor's loop watches it: gone once the display let it go.
+    let mut sockets = Vec::new();
+    for (socket, access) in [
+        (program, ClientAccess::public()),
+        (history, ClientAccess::shell(ShellRole::ClipboardHistory)),
+    ] {
+        let socket = Arc::new(socket);
+        let client = display
+            .handle()
+            .insert_client(Arc::clone(&socket), Arc::new(access))
+            .expect("the client served");
+        sockets.push((client.id(), Arc::downgrade(&socket)));
+    }
+    let mut ready = Vec::new();
     loop {
-        display
-            .dispatch_clients(&mut harness)
-            .expect("the clients dispatched");
+        let _read = display.dispatch_clients(&mut harness, &ready);
         display.flush_clients().expect("the clients flushed");
         {
-            let clients = display.poll_fd();
-            let mut asked = [
-                PollFd::new(&clients, PollFlags::IN),
-                PollFd::new(wake, PollFlags::IN),
-            ];
+            let served: Vec<_> = sockets
+                .iter()
+                .filter_map(|(id, socket)| Some((id, socket.upgrade()?)))
+                .collect();
+            let mut asked: Vec<PollFd<'_>> = served
+                .iter()
+                .map(|(_, socket)| PollFd::new(&**socket, PollFlags::IN))
+                .chain([PollFd::new(wake, PollFlags::IN)])
+                .collect();
             poll(&mut asked, None).expect("a wait");
-            if asked[1].revents().is_empty() {
+            ready = served
+                .iter()
+                .zip(&asked)
+                .filter(|(_, asked)| {
+                    asked
+                        .revents()
+                        .intersects(PollFlags::IN | PollFlags::HUP | PollFlags::ERROR)
+                })
+                .map(|((id, _), _)| (*id).clone())
+                .collect();
+            if asked.last().is_none_or(|woken| woken.revents().is_empty()) {
                 continue;
             }
         }

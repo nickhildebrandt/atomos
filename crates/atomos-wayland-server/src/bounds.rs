@@ -67,10 +67,9 @@ pub const VERSIONS: u32 = 99;
 /// A dispatch hands on the requests whole in what that read brought beside
 /// the part of a request held from the read before -- [`INCOMING_BYTES`]
 /// at most, so [`MESSAGES`] at most -- and a client that writes without
-/// end is read again at its next dispatch: the display's epoll instance
-/// names it ready while its socket holds more (level-triggered), and every
-/// other client ready and every other source of the compositor's loop come
-/// between. So no client holds the compositor's one thread past what one
+/// end is read again at its next dispatch: the compositor's loop names it
+/// ready while its socket holds more (level-triggered), and every other
+/// client ready and every other source of that loop come between. So no client holds the compositor's one thread past what one
 /// read's requests cost, which reading a client until its socket was empty
 /// left to a deadline thread that shut its socket (the porting record's
 /// F-14).

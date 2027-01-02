@@ -41,11 +41,11 @@
 //!
 //! - [`Generic`]: a descriptor waited for until it is ready for its
 //!   [`Interest`] -- something to read, room to write, both, or its hang-up
-//!   alone --, level-triggered, told its [`Readiness`], and paused by
-//!   leaving the epoll set; its holder's end, [`Watching`], changes the
-//!   interest at once, as a write the kernel had no room for is left
-//!   over, and a listening socket many loops wait on wakes one of them
-//!   ([`Generic::exclusive`]);
+//!   alone --, level-triggered or by its edges ([`Generic::edge`]), told
+//!   its [`Readiness`], and paused by leaving the epoll set; its holder's
+//!   end, [`Watching`], changes the interest at once, as a write the kernel
+//!   had no room for is left over, and a listening socket many loops wait
+//!   on wakes one of them ([`Generic::exclusive`]);
 //! - [`Timer`]: a deadline, kept in the loop's store of deadlines, which
 //!   ends the wait at it;
 //! - [`Signals`]: signals blocked in the process's one thread -- made

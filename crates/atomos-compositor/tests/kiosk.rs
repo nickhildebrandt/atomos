@@ -40,9 +40,10 @@ use common::clock::Stepped;
 use common::desktop::{held as record, server_id};
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, seat, system_bus};
+use common::session_loop::SessionLoop;
 use common::world::{
     FULLSCREEN, HEIGHT, Told, WIDTH, Window, World, heard, id, keys, last_configure,
-    pressed_together, states_of, stepped_headless,
+    pressed_together, states_of, stepped_headless, uncalled,
 };
 
 /// `xdg_toplevel`'s state `suspended`.
@@ -677,15 +678,15 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
         ..
     } = world;
     drop((window, queue, connection));
+    let mut session_loop = SessionLoop::new(&mut session);
     let started = Instant::now();
     while !session
         .take_said()
         .iter()
         .any(|(_, message, _)| message.id == COMPOSITOR_KIOSK_PROGRAM_LEFT.id)
     {
-        session
-            .dispatch_clients(session.now_us().expect("the clock"))
-            .expect("the clients read");
+        let now_us = session.now_us().expect("the clock");
+        session_loop.dispatched(&mut session, now_us);
         assert!(started.elapsed() < Timeout::Answer.duration(), "never left");
     }
     let mut world = World::kiosk_stepped(session, Kiosk::default(), clock);
@@ -720,13 +721,12 @@ fn first_frame_said(world: &mut World) {
 fn a_kiosk_client_that_cannot_be_served_is_said() {
     let mut session = Session::new(screen_of_the_tests_size().0, us(), None).expect("a session");
     session.set_kiosk(Kiosk::default(), session.now_us().expect("the clock"));
-    // A stream the display cannot watch: a regular file, which epoll
-    // refuses.
+    let _session_loop = SessionLoop::new(&mut session);
+    // A stream the loop cannot watch: a regular file, which epoll refuses.
     let file = OwnedFd::from(std::fs::File::open("/proc/self/stat").expect("a file"));
-    session.accept(Accepted::Client {
-        stream: UnixStream::from(file),
-        process: None,
-    });
+    let stream = UnixStream::from(file);
+    let caller = atomos_peer::Caller::of(&stream);
+    session.accept(Accepted::Client { stream, caller });
     let said = common::named(session.take_said());
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
@@ -764,7 +764,7 @@ fn connected<S: Screen>(session: &mut Session<S>) -> UnixStream {
     let (client, server) = UnixStream::pair().expect("a socket pair");
     session.accept(Accepted::Client {
         stream: server,
-        process: None,
+        caller: uncalled(),
     });
     client
 }
@@ -773,6 +773,7 @@ fn connected<S: Screen>(session: &mut Session<S>) -> UnixStream {
 fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
     let mut session = Session::new(screen_of_the_tests_size().0, us(), None).expect("a session");
     session.set_kiosk(Kiosk::default(), session.now_us().expect("the clock"));
+    let mut session_loop = SessionLoop::new(&mut session);
     let first = connected(&mut session);
     assert_eq!(
         common::named(session.take_said()),
@@ -799,9 +800,8 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
     let started = Instant::now();
     let mut said = Vec::new();
     while said.is_empty() {
-        session
-            .dispatch_clients(session.now_us().expect("the clock"))
-            .expect("the clients read");
+        let now_us = session.now_us().expect("the clock");
+        session_loop.dispatched(&mut session, now_us);
         said = common::named(session.take_said());
         assert!(started.elapsed() < Timeout::Answer.duration(), "never left");
     }
@@ -823,9 +823,8 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
             "the kiosk's program connected".to_owned()
         )]
     );
-    session
-        .dispatch_clients(session.now_us().expect("the clock"))
-        .expect("the clients read");
+    let now_us = session.now_us().expect("the clock");
+    session_loop.dispatched(&mut session, now_us);
     assert!(!closed(&third));
 }
 
@@ -833,12 +832,12 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
 fn a_client_that_left_before_the_next_connects_is_said_to_have_left_first() {
     let mut session = Session::new(screen_of_the_tests_size().0, us(), None).expect("a session");
     session.set_kiosk(Kiosk::default(), session.now_us().expect("the clock"));
+    let mut session_loop = SessionLoop::new(&mut session);
     let first = connected(&mut session);
     drop(first);
     // Its end read with the clients', before the next connects.
-    session
-        .dispatch_clients(session.now_us().expect("the clock"))
-        .expect("the clients read");
+    let now_us = session.now_us().expect("the clock");
+    session_loop.dispatched(&mut session, now_us);
     let _second = connected(&mut session);
     let said: Vec<(&str, String)> = session
         .take_said()

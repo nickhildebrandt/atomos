@@ -253,7 +253,7 @@ impl<D> ClientState<D> {
     /// The client of `socket`, holding its `wl_display`, and at most `ids`
     /// ids of each side.
     pub(crate) fn new(
-        socket: UnixStream,
+        socket: Arc<UnixStream>,
         id: ClientId,
         data: Arc<dyn ClientData>,
         ids: usize,
@@ -595,12 +595,13 @@ impl<D> ClientState<D> {
     }
 
     /// The client ended for `reason`: read and sent no more, its socket
-    /// shut for reading alone, and its data told. The shut wakes the
-    /// display's wait, so that the clean-up comes without another client's
-    /// activity; the client reads its end only once the clean-up closed the
-    /// socket, after its objects' destructors ran, as libwayland's
-    /// `wl_client_destroy` closes it after it destroyed the client's
-    /// resources. Nothing for a client already ended.
+    /// shut for reading alone, and its data told. The shut makes the socket
+    /// readable to the loop that watches it, so that the clean-up comes
+    /// without another client's activity; the client reads its end only
+    /// once the clean-up closed the socket, after its objects' destructors
+    /// ran, as libwayland's `wl_client_destroy` closes it after it
+    /// destroyed the client's resources. Nothing for a client already
+    /// ended.
     pub(crate) fn kill(&mut self, reason: DisconnectReason) {
         if self.killed {
             return;
