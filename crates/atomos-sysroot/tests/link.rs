@@ -23,7 +23,8 @@ use std::path::{Path, PathBuf};
 use atomos_sysroot::laid::{self, Content, Made};
 use atomos_sysroot::pin::Pin;
 use atomos_sysroot::{
-    LINKED, SETUP, Unlinkable, VARIABLE, components, directives, link, linked_name, said, verified,
+    LAID_BY, LINKED, Unlinkable, VARIABLE, components, directives, link, linked_name, said,
+    verified,
 };
 
 /// A component of two libraries, a header and the links a linker and the
@@ -264,7 +265,7 @@ fn a_changed_sysroot_an_unknown_library_or_none_ends_the_build_in_one_sentence()
     let line = &lines[0];
     assert!(line.starts_with("cargo::error=the sysroot cannot be linked against: "));
     assert!(line.contains("libzfs.so.7.0.0"), "{line}");
-    assert!(line.ends_with(&format!("; `{SETUP}` lays it")), "{line}");
+    assert!(line.ends_with(&format!("; `{LAID_BY}` lays it")), "{line}");
     assert!(!line.contains('\n'));
 
     let lines = said(Ok(vec!["cargo:rerun-if-env-changed=X".to_owned()]));
@@ -341,7 +342,7 @@ fn the_sysroot_laid_for_this_build_is_every_component_s_pin() {
     // compiles (zfssysroot, items 1 and 3). Technique: the real sysroot,
     // held to the real pins. Oracle: the pins, by every file's SHA-256.
     let laid = verified(std::env::var_os)
-        .unwrap_or_else(|stale| panic!("{}; `{SETUP}` lays it", atomos_error::said(&stale)));
+        .unwrap_or_else(|stale| panic!("{}; `{LAID_BY}` lays it", atomos_error::said(&stale)));
     assert_eq!(laid, sysroot());
 }
 

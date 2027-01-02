@@ -192,7 +192,7 @@ build with one sentence, which cargo prefixes with the crate's name and
 follows with its own line that the script logged an error:
 
 ```text
-error: atomos-zfs@0.1.0: the sysroot cannot be linked against: <what is wrong>; `cargo xtask setup` lays it
+error: atomos-zfs@0.1.0: the sysroot cannot be linked against: <what is wrong>; `cargo xtask build sysroot` lays it
 error: build script logged errors
 ```
 
