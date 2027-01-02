@@ -11,9 +11,9 @@ database, how they connect, how they transact, how they change the schema,
 what they make of an error, and how they are tested and watched. Its companion, the
 [Database Design Standard](design.md), governs what the schema is; the
 per-service [design review](review.md) holds each service to both. The
-roadmap item is [M0.67](../planning/roadmap.md); the crate that carries it
-out is `atomos-db` ([M5.29](../planning/roadmap.md)), and its first user
-Identity ([M6.9](../planning/roadmap.md)).
+roadmap item is [M0.67](../planning/roadmap/M0.md); the crate that carries it
+out is `atomos-db` ([M5.29](../planning/roadmap/M5.md)), and its first user
+Identity ([M6.9](../planning/roadmap/M6.md)).
 
 **What is decided, and what this page adds.** The owner decided the frame
 (Q-362, 2026-12-12) and amended it (2026-12-18): PostgreSQL is a
@@ -286,7 +286,7 @@ on the database before it looks whether the schema exists (L32); such a
 tool is run with its schema creation off -- Flyway's `createSchemas`, and
 what Prisma Migrate does **[source check]** -- and the workload's page
 names each. No ORM was run for these standards: the claims of
-[M5.84](../planning/roadmap.md) run the first migration of each tool named
+[M5.84](../planning/roadmap/M5.md) run the first migration of each tool named
 here (Rails, Django, Prisma, Flyway, Alembic) through the pooler on a
 booted cluster.
 

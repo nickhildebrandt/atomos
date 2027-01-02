@@ -46,11 +46,8 @@ const ENTRIES: &[&str] = &[
 /// repository's root, so that a change to a list tests this (M0.27).
 const LISTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci");
 
-/// The roadmap, whose rows end the lists' debts.
-const ROADMAP: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../docs/planning/roadmap.md"
-);
+/// The roadmap's directory, whose rows end the lists' debts.
+const ROADMAP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/planning/roadmap");
 
 /// The owner's questions, whose settled answers are the lists' grants.
 const QUESTIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/QUESTIONS.md");
@@ -191,13 +188,18 @@ fn the_repository_s_lists_break_none_of_their_rules() {
             tree.insert(format!("ci/{name}"), text);
         }
     }
+    let roadmap = atomos_roadmap::Files::read(Path::new(ROADMAP)).expect("the roadmap's pages");
+    for (place, text) in roadmap.pages() {
+        tree.insert(place, text);
+    }
     for (place, path) in [
-        ("docs/planning/roadmap.md", ROADMAP),
         ("docs/QUESTIONS.md", QUESTIONS),
         ("docs/specification/README.md", LEVELS),
     ] {
         tree.insert(place, std::fs::read(path).expect("read"));
     }
+    let questions = std::fs::read(QUESTIONS).expect("read");
+    tree.insert("docs/QUESTIONS.md", questions);
     assert!(change_places(CHANGE_RULES).contains(&"ci/"));
     let today = days
         .into_iter()

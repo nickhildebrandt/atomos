@@ -55,9 +55,9 @@ const LIST: &str = super::LIST;
 
 /// The roadmap, whose row M0.1 a cell is written for.
 const ROADMAP: (&str, &str) = (
-    "docs/planning/roadmap.md",
-    "| ID | Item | Days | Done | Source |\n|----|------|------|------|--------|\n\
-     | M0.1 | the work that costs | 1 | 0 | case |\n",
+    "docs/planning/roadmap/M0.md",
+    "# M0 -- The cases\n\n| ID | Item | Days | Source |\n|----|------|------|--------|\n\
+     | M0.1 | the work that costs | 1 | case |\n",
 );
 
 /// The register of decisions, which holds the decision D-20261229-0100

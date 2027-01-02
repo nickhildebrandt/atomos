@@ -44,6 +44,9 @@ atomos-json = { workspace = true }
 # version are held to (roadmap M24.7): a development dependency only, as
 # the index knows no recipe.
 atomos-release-index = { workspace = true }
+# The roadmap's rows and its ledger of the shares done, read by its one
+# reader, which a plan of the list is held to (C-RECIPES-3).
+atomos-roadmap = { workspace = true }
 # The sysroot's pins, read by their one reader: what a module's recipe
 # ships, which its entry in the list is held to.
 atomos-sysroot = { workspace = true }

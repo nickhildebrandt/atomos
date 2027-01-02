@@ -46,7 +46,7 @@ an interim form where the lasting one can be built (D-20261226-1701).
    lists of exceptions").
 2. Read the row: its subject, its `until:` with its `row:`, or its
    `granted:`, and its reason.
-3. Read the roadmap row it names: its Done, and whether its work still
+3. Read the roadmap row it names: its share done in the ledger, and whether its work still
    ends the debt; a row closed unbuilt ends nothing.
 4. For a quarantine: the proof -- two runs of the same tree that differ,
    on a commit of the base's history -- and that the test is no test of

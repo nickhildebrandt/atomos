@@ -11,8 +11,8 @@ without downtime. Its companion, the [Database Access Standard](access.md),
 governs how a service reaches the database -- roles, connections,
 transactions, migrations, errors. The per-service
 [design review](review.md) holds each service's schema to both. The roadmap
-item is [M0.66](../planning/roadmap.md); the first schema built to it is
-Identity's ([M6.9](../planning/roadmap.md)).
+item is [M0.66](../planning/roadmap/M0.md); the first schema built to it is
+Identity's ([M6.9](../planning/roadmap/M6.md)).
 
 **Status.** Written 2026-12-17 at the owner's request (Q-581), before any
 schema of atomos's own exists, revised the same day after an independent
@@ -967,7 +967,7 @@ Notes on the example, each the standard applied:
 The checks are built with `atomos-db` (M5.29), as roadmap tasks of their
 own; until each exists, its rules bind review.
 
-- **The migration lint** ([M0.69](../planning/roadmap.md)) reads each
+- **The migration lint** ([M0.69](../planning/roadmap/M0.md)) reads each
   migration's `up.sql` and `down.sql` and holds every rule marked `lint`:
   names, types, lock-safe forms, concurrency, timeouts set
   ([access standard](access.md#migrations)). Squawk -- Rust, Apache-2.0 or
@@ -977,10 +977,10 @@ own; until each exists, its rules bind review.
   right that "a migration that passes Squawk's lint is not automatically
   safe to run": the lint is one wall, the timeouts and the review the
   others.
-- **The catalogue test** ([M0.70](../planning/roadmap.md)) applies each
+- **The catalogue test** ([M0.70](../planning/roadmap/M0.md)) applies each
   service's migrations to a fresh PostgreSQL and holds every rule marked
   `catalogue` against the catalogue and the data dictionary.
-- **The plan test** ([M0.71](../planning/roadmap.md)) explains every named
+- **The plan test** ([M0.71](../planning/roadmap/M0.md)) explains every named
   query against its declared sizes and holds the plan and its buffers to
   their expectations.
 - **A real PostgreSQL in stage 2.** The catalogue, plan and integration

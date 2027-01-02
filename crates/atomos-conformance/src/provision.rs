@@ -89,7 +89,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_namespace::{REVERSE_DOMAIN, Standard, is_within};
-use atomos_roadmap::{PATH as ROADMAP, done, is_id};
+use atomos_roadmap::{DIRECTORY as ROADMAP, is_id};
 use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::Visit;
 
@@ -799,7 +799,7 @@ fn judged(
     programs: &[Program<'_>],
     taken: &BTreeSet<&str>,
     asked: &[&Spelled],
-    rows: Option<&BTreeMap<String, Option<String>>>,
+    rows: Option<&BTreeMap<String, u8>>,
 ) -> Vec<Finding> {
     let name = program.member.name.as_str();
     let mut findings: Vec<Finding> = program
@@ -889,7 +889,7 @@ fn previewed(
     programs: &[Program<'_>],
     taken: &BTreeSet<&str>,
     decisions: &BTreeSet<String>,
-    rows: Option<&BTreeMap<String, Option<String>>>,
+    rows: Option<&BTreeMap<String, u8>>,
 ) -> Vec<Finding> {
     let name = program.member.name.as_str();
     let mut findings = Vec::new();
@@ -951,14 +951,14 @@ fn decisions(tree: &Tree) -> BTreeSet<String> {
 }
 
 /// What is wrong with `row`, the roadmap row an entry of `waits` -- said
-/// `until`, its program waiting for `waited` -- names, among the roadmap's
-/// `rows`: no row's id, no row the roadmap holds, a row with no share
-/// done, or a row built.
+/// `until`, its program waiting for `waited` -- names, among the shares
+/// done of the roadmap's milestones' `rows`: no row's id, no row the
+/// roadmap holds, or a row built.
 fn row_wrong(
     until: &str,
     waited: &str,
     row: &str,
-    rows: Option<&BTreeMap<String, Option<String>>>,
+    rows: Option<&BTreeMap<String, u8>>,
 ) -> Option<String> {
     if !is_id(row) {
         return Some(format!(
@@ -970,27 +970,17 @@ fn row_wrong(
             "{until}, and {ROADMAP}, which holds the row, is not there"
         ));
     };
-    let Some(done) = rows.get(row) else {
+    let Some(&share) = rows.get(row) else {
         return Some(format!(
             "{until}, which the roadmap does not hold: name the row whose work lays {waited}"
         ));
     };
-    let Some(done) = done else {
-        return Some(format!(
-            "{until}, which has no Done column: give the row its Days, Done and Source columns"
-        ));
-    };
-    match done.parse::<u32>() {
-        Err(_) => Some(format!(
-            "{until}, whose Done column says no share: {done}: give the row its share, a whole \
-             number of per cent"
-        )),
-        Ok(share) if share >= BUILT_SHARE => Some(format!(
+    (u32::from(share) >= BUILT_SHARE).then(|| {
+        format!(
             "{until}, which is built ({share} %): take {waited} along by `needs`, or name the \
              row whose work still lays it"
-        )),
-        Ok(_) => None,
-    }
+        )
+    })
 }
 
 /// Every program an image carries that asks a service no image carries,
@@ -1005,9 +995,13 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let spelled = spelled_by_crate(tree, &workspace, &mut findings);
     let programs: Vec<Program<'_>> = workspace.members.iter().filter_map(program).collect();
     let taken = taken(&programs);
-    let rows = tree
-        .file(ROADMAP)
-        .map(|text| done(&String::from_utf8_lossy(text)));
+    let rows: Option<BTreeMap<String, u8>> = crate::roadmap::held(tree).map(|roadmap| {
+        roadmap
+            .milestones()
+            .into_iter()
+            .map(|(id, milestone)| (id, milestone.share))
+            .collect()
+    });
     let decisions = decisions(tree);
     findings.extend(served_twice(&programs));
     for program in &programs {
@@ -1160,15 +1154,17 @@ const ADOPTED_SERVER_CODE: (&str, &str) = (
     "const NAME: &str = \"org.freedesktop.FileManager1\";\nfn main() {}\n",
 );
 
-/// The roadmap of the cases: a row not built, one built, and one with no
-/// share done.
-const ROWS: (&str, &str) = (
-    ROADMAP,
-    "| ID | Item | Days | Done | Source |\n|---|---|---|---|---|\n\
-     | M22.72 | The settings daemon in every image | 5 | 0 | owner |\n\
-     | M22.12 | The top bar | 5 | 95 | owner |\n\
-     | M22.13 | The calendar | 2 | ? | owner |\n",
-);
+/// The roadmap of the cases, its milestone's page and the ledger of the
+/// shares done: a row not built, and one built.
+const ROWS: [(&str, &str); 2] = [
+    (
+        "docs/planning/roadmap/M22.md",
+        "# M22 -- The desktop\n\n| ID | Item | Days | Source |\n|---|---|---|---|\n\
+         | M22.72 | The settings daemon in every image | 5 | owner |\n\
+         | M22.12 | The top bar | 5 | owner |\n",
+    ),
+    (atomos_roadmap::DONE, "M22.12\t95\n"),
+];
 
 /// The service, carried by a test image's preview alone until a row not
 /// built.
@@ -1279,7 +1275,8 @@ pub(crate) const RULE: Rule = Rule {
                      [dependencies]\natomos-alpha-model = { path = \"../atomos-alpha-model\" }\n",
                 ),
                 ("crates/atomos-gamma/src/main.rs", "fn main() {}\n"),
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -1291,7 +1288,8 @@ pub(crate) const RULE: Rule = Rule {
                 SERVICE_CODE,
                 CLIENT_WAITING,
                 CLIENT_TESTS_ONLY,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -1305,7 +1303,8 @@ pub(crate) const RULE: Rule = Rule {
                      role = \"service\"\nwaits = { atomos-delta = \"M22.72\" }\n",
                 ),
                 ("crates/atomos-gamma/src/main.rs", "fn main() {}\n"),
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -1321,7 +1320,8 @@ pub(crate) const RULE: Rule = Rule {
                      carried = false\nrole = \"service\"\nwaits = { atomos-beta = \"M22.72\" }\n",
                 ),
                 CLIENT_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -1452,7 +1452,8 @@ pub(crate) const RULE: Rule = Rule {
                      role = \"service\"\nwaits = { atomos-beta = \"soon\" }\n",
                 ),
                 CLIENT_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -1468,7 +1469,8 @@ pub(crate) const RULE: Rule = Rule {
                      role = \"service\"\nwaits = { atomos-beta = \"M22.99\" }\n",
                 ),
                 CLIENT_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -1484,23 +1486,8 @@ pub(crate) const RULE: Rule = Rule {
                      role = \"service\"\nwaits = { atomos-beta = \"M22.12\" }\n",
                 ),
                 CLIENT_CODE,
-                ROWS,
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a program waiting until a row with no share done",
-            files: &[
-                ROOT,
-                SERVICE,
-                SERVICE_CODE,
-                (
-                    "crates/atomos-gamma/Cargo.toml",
-                    "[package]\nname = \"atomos-gamma\"\n\n[package.metadata.atomos]\n\
-                     role = \"service\"\nwaits = { atomos-beta = \"M22.13\" }\n",
-                ),
-                CLIENT_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -1522,7 +1509,8 @@ pub(crate) const RULE: Rule = Rule {
                      needs = [\"atomos-beta\"]\nrole = \"service\"\n",
                 ),
                 CLIENT_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
                 RECORD,
             ],
             links: &[],
@@ -1540,7 +1528,8 @@ pub(crate) const RULE: Rule = Rule {
                      serves = [\"de.ts13.atomos.Beta\", \"de.ts13.atomos.Alpha.Beta\"]\n",
                 ),
                 SERVICE_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
                 RECORD,
             ],
             links: &[],
@@ -1589,7 +1578,8 @@ pub(crate) const RULE: Rule = Rule {
                 CHOSEN_APP_CODE,
                 PORTAL,
                 PORTAL_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -1707,7 +1697,8 @@ pub(crate) const RULE: Rule = Rule {
                 SERVICE_CODE,
                 CLIENT_WAITING,
                 CLIENT_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
                 RECORD,
             ],
             links: &[],
@@ -1720,7 +1711,8 @@ pub(crate) const RULE: Rule = Rule {
                 SERVICE_CODE,
                 CLIENT_WAITING,
                 CLIENT_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -1804,7 +1796,8 @@ pub(crate) const RULE: Rule = Rule {
                 CLIENT_CODE,
                 SERVICE,
                 SERVICE_CODE,
-                ROWS,
+                ROWS[0],
+                ROWS[1],
             ],
             links: &[],
         },
@@ -2028,32 +2021,9 @@ mod tests {
         assert_eq!(
             messages(17),
             [
-                "atomos-gamma waits for atomos-beta until M22.13, whose Done column says no \
-                 share: ?: give the row its share, a whole number of per cent"
-            ]
-        );
-        assert_eq!(
-            messages(18),
-            [
-                "atomos-gamma waits for atomos-beta until M22.72, and docs/planning/roadmap.md, \
+                "atomos-gamma waits for atomos-beta until M22.72, and docs/planning/roadmap/, \
                  which holds the row, is not there"
             ]
-        );
-        // A row the roadmap holds in a table with no Done column, as the
-        // roadmap's reader gives it.
-        let rows = std::collections::BTreeMap::from([("M22.14".to_owned(), None)]);
-        assert_eq!(
-            super::row_wrong(
-                "atomos-gamma waits for atomos-beta until M22.14",
-                "atomos-beta",
-                "M22.14",
-                Some(&rows)
-            )
-            .as_deref(),
-            Some(
-                "atomos-gamma waits for atomos-beta until M22.14, which has no Done column: give \
-                 the row its Days, Done and Source columns"
-            )
         );
     }
 
@@ -2073,7 +2043,7 @@ mod tests {
                 .collect()
         };
         assert_eq!(
-            messages(19),
+            messages(18),
             [
                 "atomos-gamma needs atomos-beta, which only a test image's preview carries \
                  (decision 0338): the need would lay it in every image that carries \
@@ -2086,7 +2056,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            messages(20),
+            messages(19),
             [
                 "atomos-beta is carried by a test image's preview alone (decision 0001), and the \
                  atomos Desktop root takes it: no ordinary image's set holds a preview",
@@ -2098,7 +2068,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            messages(21),
+            messages(20),
             [
                 "atomos-beta declares `preview`, which is a table of the `decision` that makes \
                  the preview and the roadmap row it lasts `until`, in [package.metadata.atomos]"
@@ -2281,7 +2251,7 @@ mod tests {
     #[test]
     fn an_app_a_person_chooses_is_carried_with_its_portal_or_by_no_image() {
         assert_eq!(
-            said(&RULE, 22),
+            said(&RULE, 21),
             [
                 "crates/atomos-alpha/Cargo.toml:0:0: atomos-alpha, which an image carries, asks \
                  org.freedesktop.portal.Desktop (crates/atomos-alpha/src/main.rs:1), which \
@@ -2291,7 +2261,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            said(&RULE, 23),
+            said(&RULE, 22),
             [
                 "crates/atomos-alpha/Cargo.toml:0:0: atomos-alpha, an app the atomos Desktop \
                  root takes by its `set`, waits for atomos-beta: an app is carried with the \
@@ -2310,7 +2280,7 @@ mod tests {
     #[test]
     fn a_carried_program_asking_a_name_atomos_takes_on_that_none_serves_is_refused() {
         assert_eq!(
-            said(&RULE, 25),
+            said(&RULE, 24),
             [
                 "crates/atomos-gamma/Cargo.toml:0:0: atomos-gamma, which an image carries, asks \
                  org.freedesktop.FileManager1 (crates/atomos-gamma/src/main.rs:1), which no \
@@ -2329,7 +2299,7 @@ mod tests {
     #[test]
     fn a_standard_s_namespace_served_is_that_name_alone() {
         assert_eq!(
-            said(&RULE, 24),
+            said(&RULE, 23),
             [
                 "crates/atomos-beta/Cargo.toml:0:0: atomos-beta declares that it serves \
                  org.freedesktop, which no code it builds spells: `serves` names what the \

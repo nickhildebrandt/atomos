@@ -1059,7 +1059,11 @@ mod tests {
                         .starts_with(&format!("{number}-"))
                 })
         } else if let Some(row) = id.strip_prefix("roadmap ") {
-            read("planning/roadmap.md").contains(&format!("\n| {row} |"))
+            // A line of its milestone's page, `M<n>.md`.
+            let roadmap = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/planning/roadmap");
+            let milestone = row.split('.').next().unwrap_or(row);
+            std::fs::read_to_string(format!("{roadmap}/{milestone}.md"))
+                .is_ok_and(|page| page.contains(&format!("\n| {row} |")))
         } else {
             id.starts_with("Q-") && read("QUESTIONS.md").contains(&format!("\n| {id} |"))
         }

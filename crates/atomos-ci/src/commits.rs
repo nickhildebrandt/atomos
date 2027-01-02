@@ -7,8 +7,12 @@
 //! fault in the words of `docs/escapes.md`, and an escaped one the entry of
 //! the ledger its own change adds, classified alike; every language a
 //! commit takes out of an app's `po/LINGUAS` named in its
-//! `Languages-Dropped` trailers; and every change of `rust-toolchain.toml` a
-//! commit of its own, which says why where it raises the release.
+//! `Languages-Dropped` trailers; the roadmap's ledger of the shares done
+//! changed only as a commit's `Roadmap-Done` trailers state it, and never
+//! by a block, whose own commits and staged change, on a branch that
+//! parts from `develop`, state no share and change no ledger; and every
+//! change of `rust-toolchain.toml` a commit of its own, which says why
+//! where it raises the release.
 //!
 //! What a commit must be is `atomos-conformance`'s, pure functions of its
 //! message, of the trailers Git reads from it, of the lists of languages
@@ -46,7 +50,9 @@ use std::fs::File;
 use std::path::Path;
 
 use atomos_conformance::Day;
-use atomos_conformance::commits::{self as rules, Changed, ListChange, PinChange, Pinned, Verdict};
+use atomos_conformance::commits::{
+    self as rules, Changed, LedgerChange, ListChange, PinChange, Pinned, Verdict,
+};
 use atomos_conformance::domains::InCrate;
 use atomos_conformance::escapes::LEDGER;
 use atomos_conformance::fault_trailers;
@@ -156,6 +162,22 @@ impl std::fmt::Display for Messages {
     }
 }
 
+/// Whose commits a judgement reads: a block's own, since its base, with
+/// its staged change, HEAD on a branch that parts from develop -- a
+/// lane's work, which states no share done -- or any other: a range
+/// named, the message the commit-msg hook hands over, or the commits
+/// since the base where HEAD is a commit of develop, as the pipeline's
+/// share commit is, which stage 3 judges ([`base::Base::parts`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    /// The block's commits since its base, or its staged change, HEAD
+    /// parting from develop.
+    Block,
+    /// A range named, a message's file, or develop's commits since the
+    /// base.
+    Named,
+}
+
 /// The commit stage over the repository at `root`, handed `arguments` --
 /// [`Messages::words`]: a message's file, a range, or nothing for the
 /// block -- what it found written to `log`, and how the job came out and
@@ -234,7 +256,7 @@ fn judged_on(root: &Path, arguments: &[String], named: Option<&str>, today: Day)
             message_judged(
                 root,
                 &mut said,
-                &label,
+                (&label, Scope::Named),
                 &message,
                 None,
                 ("HEAD", Some("HEAD^")),
@@ -242,7 +264,7 @@ fn judged_on(root: &Path, arguments: &[String], named: Option<&str>, today: Day)
             );
         }
         Messages::Range(range) => {
-            if let Some(judged) = commits_of(root, &mut said, &range) {
+            if let Some(judged) = commits_of(root, &mut said, &range, Scope::Named) {
                 said.note(&format!("{judged} commit(s) of {range} judged"));
             }
         }
@@ -270,18 +292,45 @@ fn read<T>(said: &mut Said, what: &str, asked: Result<T, Error>) -> Option<T> {
     }
 }
 
-/// The block's commits since its base, or its staged change.
+/// The block's commits since its base, or its staged change: judged as a
+/// block's own where HEAD parts from develop, and as develop's where it
+/// is a commit of develop ([`Scope`]); neither where that cannot be said,
+/// which fails.
 fn block(root: &Path, said: &mut Said, named: Option<&str>) {
     let base = match base::resolved(root, named) {
         Ok(base) => base,
         Err(baseless) => {
+            // Without develop, a base named cannot say whose commits they
+            // are either ([`base::Baseless::Unscoped`]): for this stage the
+            // one remedy is develop fetched, never a base named.
+            let remedy = if matches!(baseless, base::Baseless::Undeveloped) {
+                base::Baseless::Unscoped.remedy()
+            } else {
+                baseless.remedy()
+            };
             said.fail(
                 &format!(
                     "the block has no base to compare with: {} (\u{a7}9, \u{a7}10)",
                     atomos_error::said(&baseless)
                 ),
                 None,
-                &baseless.remedy(),
+                &remedy,
+            );
+            return;
+        }
+    };
+    let scope = match base.parts(root) {
+        Ok(true) => Scope::Block,
+        Ok(false) => Scope::Named,
+        Err(unscoped) => {
+            said.fail(
+                &format!(
+                    "whether the block's commits are its own or develop's cannot be said: {} \
+                     (\u{a7}9, \u{a7}10)",
+                    atomos_error::said(&unscoped)
+                ),
+                None,
+                &unscoped.remedy(),
             );
             return;
         }
@@ -291,7 +340,7 @@ fn block(root: &Path, said: &mut Said, named: Option<&str>) {
         return;
     };
     let since = base.commit().unwrap_or("the root").to_owned();
-    let Some(judged) = commits_of(root, said, &range) else {
+    let Some(judged) = commits_of(root, said, &range, scope) else {
         return;
     };
     if judged > 0 {
@@ -328,7 +377,7 @@ fn block(root: &Path, said: &mut Said, named: Option<&str>) {
     change(
         root,
         said,
-        "the staged change",
+        ("the staged change", scope),
         (None, ""),
         head.as_deref(),
         None,
@@ -374,9 +423,10 @@ fn uncommitted(root: &Path) -> Result<(Vec<u8>, Vec<u8>), Error> {
 }
 
 /// Every commit of `range` judged by its message, the languages it drops
-/// and its change of the pin: how many, or none where Git could not list
-/// them, which is a finding -- never a range without commits.
-fn commits_of(root: &Path, said: &mut Said, range: &str) -> Option<usize> {
+/// and its change of the pin, each as a commit of `scope`: how many, or
+/// none where Git could not list them, which is a finding -- never a range
+/// without commits.
+fn commits_of(root: &Path, said: &mut Said, range: &str, scope: Scope) -> Option<usize> {
     // Each commit and its message, in one answer: its hash, its author's
     // day, a line end, its message, a NUL.
     let listed = match repository::asked(root, &["log", "-z", "--format=%H %as%n%B", range], None) {
@@ -404,7 +454,7 @@ fn commits_of(root: &Path, said: &mut Said, range: &str) -> Option<usize> {
         message_judged(
             root,
             said,
-            label,
+            (label, scope),
             &message,
             Some(commit),
             (&format!("{commit}^"), None),
@@ -421,11 +471,12 @@ fn commits_of(root: &Path, said: &mut Said, range: &str) -> Option<usize> {
 /// for only once the trailers are read: a message Git cannot read says
 /// that alone. Its fault's trailers are asked where the rule binds a commit
 /// first written on `written`, its author's day, or today for the hook's
-/// message; none where it is not known (`fault_trailers::binds`).
+/// message; none where it is not known (`fault_trailers::binds`). A
+/// commit of `scope`.
 fn message_judged(
     root: &Path,
     said: &mut Said,
-    label: &str,
+    (label, scope): (&str, Scope),
     message: &str,
     after: Option<&str>,
     parents: (&str, Option<&str>),
@@ -441,7 +492,7 @@ fn message_judged(
         change(
             root,
             said,
-            label,
+            (label, scope),
             (Some(message), &trailers),
             before.as_deref(),
             after,
@@ -476,23 +527,24 @@ fn trailers_of(root: &Path, said: &mut Said, label: &str, message: &str) -> Opti
     }
 }
 
-/// A change judged: the languages it drops against what its message's
-/// `trailers` name, and its change of the pinned release against its
+/// A change judged: the languages it drops and the roadmap's ledger it
+/// writes against what its message's `trailers` name and state, and its
+/// change of the pinned release against its
 /// `message` -- none for a change staged without one; `before` against
 /// `after`, a commit, or the index where it is none; passed where it is
-/// exact against `amended` too. Nothing where there is no `before`: a root
-/// commit changes nothing.
+/// exact against `amended` too, the change of a commit of `scope`. Nothing
+/// where there is no `before`: a root commit changes nothing.
 fn change(
     root: &Path,
     said: &mut Said,
-    label: &str,
+    (label, scope): (&str, Scope),
     (message, trailers): (Option<&str>, &str),
     before: Option<&str>,
     after: Option<&str>,
     amended: Option<&str>,
 ) {
     let Some(before) = before else { return };
-    let verdicts = match verdicts_of(root, (message, trailers), before, after) {
+    let verdicts = match verdicts_of(root, (message, trailers), scope, before, after) {
         Ok(verdicts) => verdicts,
         Err(error) => {
             unjudged(said, label, &error);
@@ -503,7 +555,7 @@ fn change(
         return;
     }
     if let Some(amended) = amended
-        && verdicts_of(root, (message, trailers), amended, after)
+        && verdicts_of(root, (message, trailers), scope, amended, after)
             .is_ok_and(|verdicts| verdicts.is_empty())
     {
         return;
@@ -512,9 +564,14 @@ fn change(
 }
 
 /// Every verdict on the change `before` against `after`, a commit, or the
-/// index where it is none ([`change`]): the languages it drops, the entry
-/// of the escape ledger its message's `Escape` names, and its change of the
-/// pinned release.
+/// index where it is none ([`change`]): the languages it drops, the
+/// roadmap's ledger of the shares done against the shares its message
+/// states, the entry of the escape ledger its message's `Escape` names, and
+/// its change of the pinned release. A block's own commit, or its staged
+/// change ([`Scope::Block`]), states no share and writes no ledger
+/// ([`rules::in_block`]); any other commit -- develop's, the pipeline's
+/// share commit among them -- writes the ledger as its statements say
+/// ([`rules::landed`]).
 ///
 /// # Errors
 ///
@@ -522,11 +579,32 @@ fn change(
 fn verdicts_of(
     root: &Path,
     (message, trailers): (Option<&str>, &str),
+    scope: Scope,
     before: &str,
     after: Option<&str>,
 ) -> Result<Vec<Verdict>, Error> {
     let changed = changed(root, before, after)?;
     let mut verdicts = rules::dropped(&changes(root, &changed, before, after)?, trailers);
+    // The roadmap's ledger is read only where the change names it or the
+    // message states shares: a share done is the landing's statement.
+    let ledger = rules::ROADMAP_LEDGER;
+    if changed.iter().any(|path| path.path == ledger) || rules::states_shares(trailers) {
+        let side = |commit: Option<&str>| -> Result<Option<String>, Error> {
+            Ok(if tracked(root, commit, ledger)? {
+                Some(text_at(root, commit, ledger)?)
+            } else {
+                None
+            })
+        };
+        let change = LedgerChange {
+            before: side(Some(before))?,
+            after: side(after)?,
+        };
+        verdicts.extend(match scope {
+            Scope::Block => rules::in_block(&change, trailers),
+            Scope::Named => rules::landed(&change, message.map(|_| trailers)),
+        });
+    }
     // The ledger is read only for a message whose trailers name an escape,
     // on both sides of the change: its entry is the change's own.
     if message.is_some() && fault_trailers::names_escape(trailers) {
@@ -925,7 +1003,7 @@ fn trimmed(message: &str) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::{Day, Messages, Said, change, judged, judged_on, run, trailers_of};
+    use super::{Day, Messages, Said, Scope, change, judged, judged_on, run, trailers_of};
     use crate::run::Outcome;
 
     /// The trailer that names the languages a commit drops.
@@ -1073,15 +1151,21 @@ mod tests {
     }
 
     /// What [`change`] says of the last commit against its parent, its
-    /// trailers as Git reads them.
+    /// trailers as Git reads them, a commit of a range named.
     fn last(root: &Path) -> Said {
+        last_of(root, Scope::Named)
+    }
+
+    /// What [`change`] says of the last commit against its parent, its
+    /// trailers as Git reads them, as a commit of `scope`.
+    fn last_of(root: &Path, scope: Scope) -> Said {
         let mut said = Said::default();
         let message = message(root);
         let trailers = trailers_of(root, &mut said, "breaker", &message).expect("read");
         change(
             root,
             &mut said,
-            "breaker",
+            ("breaker", scope),
             (Some(&message), &trailers),
             Some("HEAD~1"),
             Some("HEAD"),
@@ -1136,6 +1220,193 @@ mod tests {
             text(&said)
         );
         assert_eq!(said.lines[1], "        named:    nothing");
+    }
+
+    /// The roadmap's ledger of the shares done holding `text`, staged.
+    fn roadmap_ledger(root: &Path, text: &str) {
+        let path = root.join(atomos_conformance::commits::ROADMAP_LEDGER);
+        std::fs::create_dir_all(path.parent().expect("the ledger's directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+        git(root, &["add", "-A"]);
+    }
+
+    /// Verifies: REQ-CI-6096. Technique: state-transition. Oracle:
+    /// specification (\u{a7}9, the roadmap's ledger) -- a share done is the
+    /// landing's statement.
+    ///
+    /// The ledger brought in stating nothing passes; a landing that states
+    /// its row and writes the ledger so passes; one that writes a share it
+    /// does not state fails; a staged change of the ledger on develop,
+    /// judged against HEAD without a message, states nothing and fails.
+    #[test]
+    fn the_ledger_changes_only_by_a_landing_s_statements() {
+        let directory = repository();
+        let root = directory.path();
+        // A history before the ledger, which the ledger's commit is judged
+        // against.
+        std::fs::write(root.join("README.md"), "# A\n").expect("written");
+        git(root, &["add", "-A"]);
+        commit(root, "docs: a start");
+        roadmap_ledger(root, "# Shares.\nM1.2\t40\n");
+        commit(
+            root,
+            "docs: the roadmap's ledger of the shares done\n\nWhy.\n",
+        );
+        assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
+        roadmap_ledger(root, "# Shares.\nM1.2\t90\n");
+        commit(
+            root,
+            "feat: the rest of M1.2\n\nWhy.\n\nRoadmap-Done: M1.2 90\n",
+        );
+        assert_eq!(last(root).findings, 0, "{}", text(&last(root)));
+        roadmap_ledger(root, "# Shares.\nM1.2\t100\n");
+        commit(root, "feat: M1.2 proven\n\nWhy.\n");
+        let said = last(root);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with(
+                "  FAIL  breaker: writes docs/planning/roadmap/done.tsv otherwise than its \
+                 Roadmap-Done trailers state"
+            ),
+            "{}",
+            text(&said)
+        );
+        roadmap_ledger(root, "# Shares.\nM1.2\t95\n");
+        let said = judged(root, &[], Some("HEAD"));
+        assert!(
+            said.lines.iter().any(|line| line.starts_with(
+                "  FAIL  the staged change: changes docs/planning/roadmap/done.tsv, the ledger \
+                 of the shares done, unstated"
+            )),
+            "{}",
+            text(&said)
+        );
+    }
+
+    /// Verifies: REQ-CI-6096. Technique: state-transition. Oracle:
+    /// specification (\u{a7}9, the roadmap's ledger; roadmapsplit-review
+    /// finding 1, its recommended option (a)) -- a block's own commits
+    /// state no share and write no ledger; the pipeline's share commit on
+    /// develop does.
+    ///
+    /// develop with the ledger; a block that commits a share it states and
+    /// writes exactly so: judged as the block's, with no base named or the
+    /// base a gate names, the trailer and the ledger's change fail; the
+    /// same commit judged as a range named passes; a block's commit that
+    /// keeps the ledger passes, and its staged change of the ledger, the
+    /// base named HEAD, fails as a block's; develop gone, a base named
+    /// fails, whose commits they are unknown.
+    #[test]
+    fn a_block_s_own_commit_that_sets_a_share_fails_and_the_landing_s_passes() {
+        let directory = repository();
+        let root = directory.path();
+        roadmap_ledger(root, "# Shares.\nM1.2\t40\n");
+        commit(root, "docs: the ledger\n\nWhy.\n");
+        git(root, &["checkout", "-q", "-b", "block"]);
+        roadmap_ledger(root, "# Shares.\nM1.2\t100\n");
+        commit(
+            root,
+            "feat: the rest of M1.2\n\nWhy.\n\nRoadmap-Done: M1.2 100\n",
+        );
+        let said = judged(root, &[], None);
+        assert_eq!(said.findings, 2, "{}", text(&said));
+        assert!(
+            text(&said).contains(
+                ": states a share done in a block's own commit, \"Roadmap-Done: M1.2 100\""
+            ),
+            "{}",
+            text(&said)
+        );
+        assert!(
+            text(&said).contains(
+                ": changes docs/planning/roadmap/done.tsv, the ledger of the shares done, in a \
+                 block's own commit"
+            ),
+            "{}",
+            text(&said)
+        );
+        let said = judged(root, &[], Some("develop"));
+        assert_eq!(said.findings, 2, "{}", text(&said));
+        let said = judged(
+            root,
+            &[Messages::RANGE.to_owned(), "HEAD~1..HEAD".to_owned()],
+            None,
+        );
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        assert_eq!(last_of(root, Scope::Block).findings, 2);
+        git(root, &["reset", "-q", "--hard", "HEAD~1"]);
+        std::fs::write(root.join("README.md"), "# A\n").expect("written");
+        git(root, &["add", "-A"]);
+        commit(root, "docs: a page\n\nWhy.\n");
+        let said = judged(root, &[], None);
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        roadmap_ledger(root, "# Shares.\nM1.2\t100\n");
+        let said = judged(root, &[], Some("HEAD"));
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines.iter().any(|line| line.starts_with(
+                "  FAIL  the staged change: changes docs/planning/roadmap/done.tsv, the ledger \
+                 of the shares done, in a block's own commit"
+            )),
+            "{}",
+            text(&said)
+        );
+        // develop gone: a base named cannot say whose commits they are,
+        // and the stage fails rather than judge them as develop's
+        // (roadmapsplit-interdiff2 finding 1, its recommended option (a)).
+        git(root, &["reset", "-q", "--hard"]);
+        git(root, &["branch", "-q", "-D", "develop"]);
+        let said = judged(root, &[], Some("HEAD~1"));
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with(
+                "  FAIL  whether the block's commits are its own or develop's cannot be said: \
+                 ATOMOS_AFFECTED_BASE names the base, and the repository has no branch develop"
+            ),
+            "{}",
+            text(&said)
+        );
+    }
+
+    /// Verifies: REQ-CI-6096, REQ-CI-654. Technique: state-transition.
+    /// Oracle: specification (\u{a7}9, the roadmap's ledger;
+    /// roadmapsplit-interdiff1 finding 1, its recommended option (a)) --
+    /// the pipeline's share commit on develop, judged with no arguments as
+    /// the release tier judges it, is develop's commit and writes the
+    /// ledger as it states.
+    ///
+    /// develop with the ledger, then the share commit on develop itself:
+    /// no base named (HEAD's parent) and the base stage 3 names (the last
+    /// release, the commit before) pass; the same commit stating no share
+    /// fails as a ledger its trailers do not state, never as a block's.
+    #[test]
+    fn the_pipeline_s_share_commit_on_develop_passes_with_no_arguments() {
+        let directory = repository();
+        let root = directory.path();
+        roadmap_ledger(root, "# Shares.\nM1.2\t40\n");
+        commit(root, "docs: the ledger\n\nWhy.\n");
+        let released = git(root, &["rev-parse", "HEAD"]);
+        roadmap_ledger(root, "# Shares.\nM1.2\t60\n");
+        commit(
+            root,
+            "docs: M1.2 is 60 per cent done\n\nWhy.\n\nRoadmap-Done: M1.2 60\n",
+        );
+        let said = judged(root, &[], None);
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        let said = judged(root, &[], Some(&released));
+        assert_eq!(said.findings, 0, "{}", text(&said));
+        git(root, &["reset", "-q", "--soft", "HEAD~1"]);
+        commit(root, "docs: M1.2\n\nWhy.\n");
+        let said = judged(root, &[], Some(&released));
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            text(&said).contains(
+                ": writes docs/planning/roadmap/done.tsv otherwise than its Roadmap-Done \
+                 trailers state"
+            ),
+            "{}",
+            text(&said)
+        );
     }
 
     /// Verifies: REQ-CI-23. Technique: state-transition. Oracle: specification.
@@ -1376,7 +1647,9 @@ mod tests {
             said.lines[0].starts_with("  FAIL  the commits of nowhere..HEAD could not be listed")
         );
         // No develop and no base named: no base, never the last commit
-        // alone, which is right.
+        // alone, which is right; and the one remedy that mends it here,
+        // develop fetched -- a base named would not say whose commits they
+        // are (roadmapsplit-interdiff3 finding 1).
         git(root, &["branch", "-q", "-m", "develop", "elsewhere"]);
         let said = judged(root, &[], None);
         assert_eq!(said.findings, 1, "{}", text(&said));
@@ -1385,9 +1658,58 @@ mod tests {
             "  FAIL  the block has no base to compare with: ATOMOS_AFFECTED_BASE is not set, and \
              the repository has no branch develop to part from (\u{a7}9, \u{a7}10)"
         );
-        assert!(said.lines[1].contains("git fetch <remote> develop:develop"));
-        // The base given: the block's three commits, the wrong one found.
+        assert_eq!(
+            said.lines[1],
+            "        \u{2192} make develop a branch of the repository: git fetch <remote> \
+             develop:develop"
+        );
+        // The base given, and still no develop: whether the commits are the
+        // block's own or develop's cannot be said, and the stage fails
+        // rather than judge them as either (roadmapsplit-interdiff2 finding
+        // 1, its recommended option (a)).
         let said = judged(root, &[], Some("elsewhere"));
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with(
+                "  FAIL  whether the block's commits are its own or develop's cannot be said"
+            ),
+            "{}",
+            text(&said)
+        );
+        assert!(said.lines[1].contains("git fetch <remote> develop:develop"));
+        // The base given, develop back: the block's three commits, the
+        // wrong one found.
+        git(root, &["branch", "-q", "-m", "elsewhere", "develop"]);
+        let said = judged(root, &[], Some("develop"));
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            text(&said).contains("3 commit(s) of the block, since "),
+            "{}",
+            text(&said)
+        );
+        // A develop that shares no history with HEAD: no base, and there a
+        // base named mends it -- develop says the block's commits are its
+        // own -- so the remedy names the variable.
+        git(root, &["branch", "-q", "-m", "develop", "before"]);
+        git(root, &["checkout", "-q", "--orphan", "develop"]);
+        commit(root, "docs: elsewhere\n\nWhy.\n");
+        git(root, &["checkout", "-q", "block"]);
+        let said = judged(root, &[], None);
+        assert_eq!(said.findings, 1, "{}", text(&said));
+        assert!(
+            said.lines[0].starts_with(
+                "  FAIL  the block has no base to compare with: ATOMOS_AFFECTED_BASE is not set, \
+                 and HEAD shares no history with develop"
+            ),
+            "{}",
+            text(&said)
+        );
+        assert!(
+            said.lines[1].contains("name in ATOMOS_AFFECTED_BASE the commit the change begins at"),
+            "{}",
+            text(&said)
+        );
+        let said = judged(root, &[], Some("before"));
         assert_eq!(said.findings, 1, "{}", text(&said));
         assert!(
             text(&said).contains("3 commit(s) of the block, since "),

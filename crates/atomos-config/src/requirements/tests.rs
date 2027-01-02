@@ -44,6 +44,10 @@ fn workload_tasks(total: u64, kept: u8, own: &Own) -> u64 {
 /// The fixed share of every boot disk, as atomos-image lays one out.
 const FIXED: u64 = 18_794_676_224;
 
+/// The roadmap's directory: a page each milestone, `M<n>.md`, its table
+/// of what was dropped or changed and its ledger of the shares done.
+const ROADMAP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/planning/roadmap");
+
 fn config(text: &str) -> Config {
     crate::recommended::alone("gw.atomos.yaml", "gw", text)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -1415,16 +1419,26 @@ fn every_dimension_below_its_recommended_level_is_a_warning_of_its_own() {
 fn a_part_not_built_yet_names_an_open_row_of_the_roadmap_and_contributes_nothing() {
     // Requirement: makeshift C1-08 -- every part atomos builds counts by
     // its need, and what waits waits for a part on a live row.
-    // Technique: oracle; the roadmap as it is written.
-    let roadmap = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/planning/roadmap.md"),
-    )
-    .expect("docs/planning/roadmap.md");
+    // Technique: oracle; the roadmap as it is written: the row's
+    // milestone's page, the table of what was dropped or changed and the
+    // ledger of the shares done.
+    let read = |name: &str| {
+        std::fs::read_to_string(format!("{ROADMAP}/{name}"))
+            .unwrap_or_else(|error| panic!("the roadmap's {name}: {}", atomos_error::said(&error)))
+    };
+    let table = read("dropped-or-changed.md");
+    let ledger = read("done.tsv");
     let bare = config("");
     for contributor in CONTRIBUTORS {
         assert!(!contributor.basis.is_empty(), "{}", contributor.name);
         if let super::Waits::Building(row) = contributor.waits {
-            assert_eq!(live(&roadmap, row), Ok(()), "{}", contributor.name);
+            let page = read(&format!("{}.md", row.split('.').next().unwrap_or(row)));
+            assert_eq!(
+                live(&page, &table, &ledger, row),
+                Ok(()),
+                "{}",
+                contributor.name
+            );
             assert_eq!(
                 (contributor.contributes)(&bare, FIXED),
                 super::Contribution::default(),
@@ -1968,50 +1982,46 @@ fn a_plane_machine_is_refused_below_its_floor_by_a_mebibyte_or_a_gigabyte() {
     assert!(beside.contains("NVMe"), "{beside}");
 }
 
-/// Whether `row` is open in `roadmap`: a row of its tables not done --
-/// its part built -- not marked dropped, superseded or replaced in its
-/// text, under a milestone not dropped as a whole, and not named gone in
-/// its table of what was dropped or changed -- or why not.
-fn live(roadmap: &str, row: &str) -> Result<(), String> {
-    let mut milestone = "";
-    let mut found = None;
-    let mut gone = false;
-    for line in roadmap.lines() {
-        if let Some(heading) = line.strip_prefix("## ") {
-            milestone = heading;
-            gone = heading == "Dropped or changed";
-            continue;
-        }
+/// Whether `row` is open in the roadmap: a row of its milestone's page
+/// `page` not done -- its part built, as the ledger of the shares done
+/// `ledger` says -- not marked dropped, superseded or replaced in its
+/// text, of a milestone not dropped as a whole, and not named gone in the
+/// table of what was dropped or changed `table` -- or why not.
+fn live(page: &str, table: &str, ledger: &str, row: &str) -> Result<(), String> {
+    for line in table.lines() {
         let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-        if gone {
-            let named = cells.get(1).is_some_and(|what| {
-                what.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.'))
-                    .any(|word| word == row)
-            });
-            let status = cells.get(2).copied().unwrap_or_default();
-            if named
-                && [
-                    "dropped",
-                    "never",
-                    "not taken",
-                    "not built",
-                    "withdrawn",
-                    "superseded",
-                    "replaced",
-                    "merged into",
-                ]
-                .iter()
-                .any(|word| status.starts_with(word))
-            {
-                return Err(format!(
-                    "{row} is {status}, in the table of what was dropped"
-                ));
-            }
-        } else if cells.get(1) == Some(&row) {
-            found = Some((milestone, line));
+        let named = cells.get(1).is_some_and(|what| {
+            what.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.'))
+                .any(|word| word == row)
+        });
+        let status = cells.get(2).copied().unwrap_or_default();
+        if named
+            && [
+                "dropped",
+                "never",
+                "not taken",
+                "not built",
+                "withdrawn",
+                "superseded",
+                "replaced",
+                "merged into",
+            ]
+            .iter()
+            .any(|word| status.starts_with(word))
+        {
+            return Err(format!(
+                "{row} is {status}, in the table of what was dropped"
+            ));
         }
     }
-    let (milestone, line) = found.ok_or_else(|| format!("{row} is no row of the roadmap"))?;
+    let milestone = page
+        .lines()
+        .find_map(|line| line.strip_prefix("# "))
+        .unwrap_or_default();
+    let line = page
+        .lines()
+        .find(|line| line.split('|').map(str::trim).nth(1) == Some(row))
+        .ok_or_else(|| format!("{row} is no row of the roadmap"))?;
     if milestone.contains("(dropped") {
         return Err(format!(
             "{row} is of a milestone dropped as a whole: {milestone}"
@@ -2026,15 +2036,14 @@ fn live(roadmap: &str, row: &str) -> Result<(), String> {
             marked.trim_start_matches('*').to_lowercase()
         ));
     }
-    // The columns from the end: its days, how much is done, its source;
-    // a row's text may hold a `|` of its own.
-    let cells: Vec<&str> = line.split('|').map(str::trim).collect();
-    let done = cells
-        .len()
-        .checked_sub(3)
-        .and_then(|at| cells.get(at))
-        .and_then(|done| done.parse::<u32>().ok())
-        .ok_or_else(|| format!("{row} says no number done"))?;
+    // The ledger's share of the row, a line `<row>\t<share>`; none where
+    // it has no line for it.
+    let done: u32 = ledger
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .find(|(id, _)| *id == row)
+        .and_then(|(_, share)| share.trim().parse().ok())
+        .unwrap_or(0);
     if done >= 100 {
         return Err(format!("{row} is done: its part is built"));
     }
@@ -2044,41 +2053,41 @@ fn live(roadmap: &str, row: &str) -> Result<(), String> {
 #[test]
 fn a_row_is_open_only_where_the_roadmap_keeps_it() {
     // The breakers of the test above: each way a roadmap drops a row.
-    let roadmap = "## M5 -- Services\n\n| ID | Item | Days | Done | Source |\n\
-                   | --- | --- | --- | --- | --- |\n| M5.1 | k3s, `a \\| b` | 4 | 0 | 0047 |\n\
-                   | M5.10 | Rook/Ceph **Dropped 2026-12-20** (owner) | 3 | 0 | x |\n\
-                   | M5.11 | NFS **Superseded 2026-12-20** (M5.12) | 1 | 0 | x |\n\
-                   | M5.12 | NFS **Replaced 2026-12-21** (M5.13) | 1 | 0 | x |\n\
-                   | M5.13 | NFS | 1 | 100 | x |\n| M5.14 | NFS | 1 | most | x |\n\
-                   | M5.40 | rbd-mirror | 2 | 0 | x |\n| M5.41 | etcd | 2 | 0 | x |\n\
-                   | M5.42 | etcd | 2 | 0 | x |\n\
-                   ## M13 -- Modules as WebAssembly components (dropped 2026-12-23)\n\
-                   | M13.1 | A host | 1 | 0 | x |\n## Dropped or changed\n\n\
-                   | What | Status | Why |\n| --- | --- | --- |\n\
-                   | rbd-mirror (M5.40, M10.20) | dropped | gone |\n\
-                   | an etcd (M5.41) | superseded (M5.42) | one |\n\
-                   | k3s's datastore (M5.1) | changed (M5.2) | etcd |\n";
-    assert_eq!(live(roadmap, "M5.1"), Ok(()));
-    assert_eq!(live(roadmap, "M5.42"), Ok(()));
+    let services = "# M5 -- Services\n\n| ID | Item | Days | Source |\n\
+                    | --- | --- | --- | --- |\n| M5.1 | k3s, `a \\| b` | 4 | 0047 |\n\
+                    | M5.10 | Rook/Ceph **Dropped 2026-12-20** (owner) | 3 | x |\n\
+                    | M5.11 | NFS **Superseded 2026-12-20** (M5.12) | 1 | x |\n\
+                    | M5.12 | NFS **Replaced 2026-12-21** (M5.13) | 1 | x |\n\
+                    | M5.13 | NFS | 1 | x |\n\
+                    | M5.40 | rbd-mirror | 2 | x |\n| M5.41 | etcd | 2 | x |\n\
+                    | M5.42 | etcd | 2 | x |\n";
+    let modules = "# M13 -- Modules as WebAssembly components (dropped 2026-12-23)\n\
+                   | M13.1 | A host | 1 | x |\n";
+    let table = "# Dropped or changed\n\n| What | Status | Why |\n| --- | --- | --- |\n\
+                 | rbd-mirror (M5.40, M10.20) | dropped | gone |\n\
+                 | an etcd (M5.41) | superseded (M5.42) | one |\n\
+                 | k3s's datastore (M5.1) | changed (M5.2) | etcd |\n";
+    let ledger = "# The shares done.\nM5.1\t40\nM5.13\t100\n";
+    assert_eq!(live(services, table, ledger, "M5.1"), Ok(()));
+    assert_eq!(live(services, table, ledger, "M5.42"), Ok(()));
     for (row, said) in [
         ("M5.10", "M5.10 is dropped in its own text"),
         ("M5.11", "M5.11 is superseded in its own text"),
         ("M5.12", "M5.12 is replaced in its own text"),
         ("M5.13", "M5.13 is done: its part is built"),
-        ("M5.14", "M5.14 says no number done"),
         (
             "M5.41",
             "M5.41 is superseded (M5.42), in the table of what was dropped",
         ),
     ] {
-        assert_eq!(live(roadmap, row), Err(said.to_owned()));
+        assert_eq!(live(services, table, ledger, row), Err(said.to_owned()));
     }
     assert_eq!(
-        live(roadmap, "M5.40"),
+        live(services, table, ledger, "M5.40"),
         Err("M5.40 is dropped, in the table of what was dropped".to_owned())
     );
     assert_eq!(
-        live(roadmap, "M13.1"),
+        live(modules, table, ledger, "M13.1"),
         Err(
             "M13.1 is of a milestone dropped as a whole: M13 -- Modules as WebAssembly \
              components (dropped 2026-12-23)"
@@ -2086,7 +2095,7 @@ fn a_row_is_open_only_where_the_roadmap_keeps_it() {
         )
     );
     assert_eq!(
-        live(roadmap, "M7.6"),
+        live("# M7 -- Observability\n", table, ledger, "M7.6"),
         Err("M7.6 is no row of the roadmap".to_owned())
     );
 }

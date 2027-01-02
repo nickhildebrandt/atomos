@@ -1435,7 +1435,7 @@ mod tests {
             ),
             (
                 &[
-                    "docs/planning/roadmap.md",
+                    "docs/planning/roadmap/M0.md",
                     "docs/QUESTIONS.md",
                     "ci/run-all.sh",
                 ],
@@ -2089,7 +2089,7 @@ mod tests {
             ),
             (
                 "crates/a/src/hardening/tests.rs",
-                b"const H: &str = \"../../docs/planning/roadmap.md\";\n",
+                b"const H: &str = \"../../docs/planning/roadmap/M0.md\";\n",
             ),
             (
                 "crates/a/src/outer/deep.rs",
@@ -2111,7 +2111,7 @@ mod tests {
                 ("docs/modules", false),
                 ("docs/n.md", false),
                 ("docs/p.md", true),
-                ("docs/planning/roadmap.md", false),
+                ("docs/planning/roadmap/M0.md", false),
                 ("docs/x.md", false),
             ]
             .into_iter()
@@ -2120,7 +2120,7 @@ mod tests {
         );
         for (path, want) in [
             ("docs/modules/a.md", Some(crates(&["crate-a"]))),
-            ("docs/planning/roadmap.md", Some(crates(&["crate-a"]))),
+            ("docs/planning/roadmap/M0.md", Some(crates(&["crate-a"]))),
             (
                 "docs/p.md",
                 Some(crates(&["crate-a", "crate-b", "crate-c"])),

@@ -859,12 +859,11 @@ fn a_debt_row_names_its_question_and_its_roadmap_row_and_lapses_at_its_day() {
     // forgotten. A row that is no fact of its protocol but an open question
     // (`dns-joined`) carries its question, the roadmap row that ends it --
     // not yet built -- and its last day, which passed fails this test.
-    // Technique: property over every row (oracle: the roadmap's table and
-    // the calendar).
-    let roadmap = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/planning/roadmap.md"),
-    )
-    .expect("the roadmap");
+    // Technique: property over every row (oracle: the roadmap's milestones'
+    // pages, its ledger of the shares done, and the calendar).
+    let roadmap = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/planning/roadmap");
+    let ledger =
+        std::fs::read_to_string(format!("{roadmap}/done.tsv")).expect("the roadmap's ledger");
     let today = jiff::tz::Offset::UTC
         .to_datetime(jiff::Timestamp::now())
         .date();
@@ -877,21 +876,24 @@ fn a_debt_row_names_its_question_and_its_roadmap_row_and_lapses_at_its_day() {
     for clear in indebted {
         let debt = clear.row().debt.expect("a debt");
         assert_ne!(debt.question, "");
-        let line = roadmap
+        let milestone = debt.row.split('.').next().unwrap_or(debt.row);
+        let path = format!("{roadmap}/{milestone}.md");
+        let page = std::fs::read_to_string(path).unwrap_or_default();
+        assert!(
+            page.lines()
+                .any(|line| line.starts_with(&format!("| {} |", debt.row))),
+            "{} names {}, no row of the roadmap",
+            clear.row().id,
+            debt.row
+        );
+        // The ledger's share of the row, a line `<row>\t<share>`; none
+        // where it has no line for it.
+        let done: u32 = ledger
             .lines()
-            .find(|line| line.starts_with(&format!("| {} |", debt.row)))
-            .unwrap_or_else(|| {
-                panic!(
-                    "{} names {}, no row of the roadmap",
-                    clear.row().id,
-                    debt.row
-                )
-            });
-        let done: u32 = line
-            .rsplit('|')
-            .nth(2)
-            .and_then(|cell| cell.trim().parse().ok())
-            .unwrap_or_else(|| panic!("{line}: no figure of how far it is"));
+            .filter_map(|line| line.split_once('\t'))
+            .find(|(id, _)| *id == debt.row)
+            .and_then(|(_, share)| share.trim().parse().ok())
+            .unwrap_or(0);
         assert!(
             done < 90,
             "{}: {} is built; the row goes",

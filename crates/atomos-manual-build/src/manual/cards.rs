@@ -97,8 +97,20 @@ mod tests {
     fn the_roadmap() -> Roadmap {
         let at = Path::new(crate::manual::SOURCE)
             .join("..")
-            .join(atomos_roadmap::PATH);
-        roadmap(&std::fs::read_to_string(at).expect("the roadmap is there"))
+            .join(atomos_roadmap::DIRECTORY);
+        roadmap(
+            &atomos_roadmap::Files::read(&at)
+                .expect("the roadmap is there")
+                .roadmap(),
+        )
+    }
+
+    /// The roadmap of a milestone's page of `rows` and the ledger `done`.
+    fn paged(rows: &str, done: &str) -> Roadmap {
+        roadmap(&atomos_roadmap::Roadmap::new([
+            ("docs/planning/roadmap/M1.md", rows),
+            (atomos_roadmap::DONE, done),
+        ]))
     }
 
     /// Verifies: REQ-STATUS-33. Technique: partition. Oracle: specification.
@@ -151,9 +163,9 @@ mod tests {
                 ]),
             }],
         };
-        let rows = roadmap(
-            "| M1.1 | Done | 1 | 100 | Q-1 |\n\
-             | M1.2 | Under way | 1 | 50 | Q-1 |\n",
+        let rows = paged(
+            "| M1.1 | Done | 1 | Q-1 |\n| M1.2 | Under way | 1 | Q-1 |\n",
+            "M1.1\t100\nM1.2\t50\n",
         );
         let (page, faults) = drawn(Path::new("x.md"), "{{#card marked}}\n", &rows, &[MARKED]);
         assert_eq!(page, "");
@@ -169,10 +181,10 @@ mod tests {
         let (page, faults) = drawn(
             Path::new("x.md"),
             "{{#card marked}}\n",
-            &roadmap(
-                "| M1.1 | Done | 1 | 50 | Q-1 |\n\
-                 | M1.2 | Under way | 1 | 50 | Q-1 |\n\
-                 | M1.3 | Gone | 1 | 50 | Q-1 |\n",
+            &paged(
+                "| M1.1 | Done | 1 | Q-1 |\n| M1.2 | Under way | 1 | Q-1 |\n\
+                 | M1.3 | Gone | 1 | Q-1 |\n",
+                "M1.1\t50\nM1.2\t50\nM1.3\t50\n",
             ),
             &[MARKED],
         );

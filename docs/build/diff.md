@@ -189,4 +189,4 @@ port, a route or an echo from a network -- and it is answered here and on
 the running machine alike. The picture of the network in the project's
 generated documentation, which shows the same data and marks what changed,
 is drawn by the documentation's figures from these answers
-([roadmap](../planning/roadmap.md), the rows of `atomos diff` and M21.55).
+([roadmap](../planning/roadmap/README.md), the rows of `atomos diff` and M21.55).

@@ -144,7 +144,7 @@ fn each_kind_of_reference_resolves_where_the_repository_holds_it() {
     tree.insert("docs/decisions/0019-the-vault.md", "");
     tree.insert("docs/QUESTIONS.md", "| Q-115 | x |\n");
     tree.insert("docs/planning/decided.md", "## Round 14 -- answered\n");
-    tree.insert("docs/planning/roadmap.md", "| M4.12 | x |\n");
+    tree.insert("docs/planning/roadmap/M4.md", "| M4.12 | x |\n");
     tree.insert(
         "CONTRIBUTING.md",
         "## §7a The test strategy\n\n### The trace\n",

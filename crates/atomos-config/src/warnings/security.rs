@@ -546,7 +546,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                says when there are too many ([`too-many-owners`](too-many-owners.md)).\n\nToo few \
                owners are judged by proportion (the owner, voice, 2026-12-23 02:48 and 2026-12-27 \
                19:12, D-20261227-1912; [decision 0097](../decisions/0097-the-velocity-brake.md) as \
-               amended, [roadmap M4.83](../planning/roadmap.md), Q-617). For one person, a \
+               amended, [roadmap M4.83](../planning/roadmap/M4.md), Q-617). For one person, a \
                household, a handful of people or machines, or an enterprise short of large, one \
                owner is appropriate, and nothing is said:\n\n- **The scale** is the people of all \
                the project's sites together -- each site's `people` -- and its machines: a pair's \
@@ -1045,7 +1045,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  and otherwise, its key wraps changed, install it again or recover its key from \
                  the escrow. Where it was a firmware or Secure Boot change you made, recover the \
                  vault through atomos Setup from the escrow, planned in [roadmap \
-                 M8.24](../planning/roadmap.md), which seals it again to the machine as it boots \
+                 M8.24](../planning/roadmap/M8.md), which seals it again to the machine as it boots \
                  now. Where nobody changed the machine, treat it as tampering: take it off the \
                  network and look at what it boots before you recover it.";
 
@@ -1517,7 +1517,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                clear. Over TLS is atomos's standard: where every resolver `dns.upstream` names is \
                one atomos knows -- Quad9's, Cloudflare's, Google's -- the name their certificates \
                prove follows from their addresses; for any other resolver the file writes that \
-               name, or `validate` refuses it ([M3.55](../planning/roadmap.md), decision 0100). A \
+               name, or `validate` refuses it ([M3.55](../planning/roadmap/M3.md), decision 0100). A \
                file that writes `tls_name: none` weakens the machine on purpose, and is held on \
                every machine that writes it, as [`dns-without-dnssec`](dns-without-dnssec.md) is.",
         matters: "A question in the clear is read by everybody on the way: the network it leaves \

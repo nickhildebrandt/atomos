@@ -1217,7 +1217,7 @@ fn a_cell_s_roadmap_row_is_one_the_roadmap_holds() {
             ),
         );
         if let Some(roadmap) = roadmap {
-            tree.insert(atomos_roadmap::PATH, roadmap);
+            tree.insert("docs/planning/roadmap/M0.md", roadmap);
         }
         super::held_rows(&tree)
             .into_iter()
@@ -1225,13 +1225,13 @@ fn a_cell_s_roadmap_row_is_one_the_roadmap_holds() {
             .map(|finding| (finding.line, finding.message))
             .collect::<Vec<_>>()
     };
-    let held = "| ID | Item | Days | Done | Source |\n|----|------|------|------|--------|\n\
-                | M0.2 | the work | 1 | 0 | case |\n";
+    let held = "# M0 -- The work\n\n| ID | Item | Days | Source |\n|----|------|------|--------|\n\
+                | M0.2 | the work | 1 | case |\n";
     assert_eq!(found(Some(held)), []);
     let unheld = (
         4,
-        "bench-x: its cell is for M0.2, which docs/planning/roadmap.md does not hold: name \
-         the roadmap row whose work the trade is for"
+        "bench-x: its cell is for M0.2, which docs/planning/roadmap/ does not hold: name the \
+         roadmap row whose work the trade is for"
             .to_owned(),
     );
     assert_eq!(

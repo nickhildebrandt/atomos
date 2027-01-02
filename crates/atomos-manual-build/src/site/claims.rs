@@ -6,13 +6,13 @@
 //! is no fault: it is listed, with a claim whose rows were dropped or
 //! changed and one whose decisions changed since `cargo xtask site update`
 //! recorded them, for whoever keeps the site to read its words again. What
-//! is a fault is a claim no page makes, a page's claim nobody listed, a row
-//! or a decision that does not exist, and a row whose Done says no share.
-//! The roadmap is read by its one reader, atomos-conformance's, as the
-//! repository's rules read it: a row is a milestone's above the table of
-//! what was dropped or changed, which runs from its heading -- amended or
-//! not -- to the page's end, and the rows that table names are the ones
-//! each clause of a first cell begins with (REQ-CI-6096).
+//! is a fault is a claim no page makes, a page's claim nobody listed, and a
+//! row or a decision that does not exist. The roadmap is read by its one
+//! reader, `atomos-roadmap`, as the repository's rules read it: a row is a
+//! milestone's where it stands on a milestone's page, its share done is
+//! the ledger's, and the rows the table of what was dropped or changed, on
+//! its own page, names are the ones each clause of a first cell begins
+//! with (REQ-CI-6096).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -29,22 +29,26 @@ pub(super) const DECISIONS: &str = "docs/decisions";
 pub(super) const LOCK: &str = "claims.lock";
 
 /// The roadmap's rows, as its one reader reads them
-/// (`atomos-roadmap`): each milestone row's Done, and which
+/// (`atomos-roadmap`): each milestone row's share done, and which
 /// rows the table of what was dropped or changed names.
 #[derive(Debug, PartialEq, Eq, Default)]
 pub(crate) struct Roadmap {
-    /// Each milestone row's id and its Done as written; none where the row
-    /// has no Done column.
-    pub(crate) done: BTreeMap<String, Option<String>>,
+    /// Each milestone row's id and its share done in per cent, as the
+    /// ledger says it; nought where the ledger names the row with none.
+    pub(crate) shares: BTreeMap<String, u8>,
     /// The rows the table of what was dropped or changed names.
     pub(crate) dropped: RowSet,
 }
 
-/// `text`, the roadmap, read by its one reader.
-pub(crate) fn roadmap(text: &str) -> Roadmap {
+/// `read`, the roadmap's pages, as its one reader reads them.
+pub(crate) fn roadmap(read: &atomos_roadmap::Roadmap<'_>) -> Roadmap {
     Roadmap {
-        done: atomos_roadmap::done(text),
-        dropped: atomos_roadmap::dropped_or_changed(text),
+        shares: read
+            .milestones()
+            .into_iter()
+            .map(|(id, milestone)| (id, milestone.share))
+            .collect(),
+        dropped: read.dropped_or_changed(),
     }
 }
 
@@ -53,7 +57,7 @@ pub(crate) fn roadmap(text: &str) -> Roadmap {
 #[derive(Debug, PartialEq, Eq, Default)]
 pub(super) struct Held {
     /// A claim no page makes, a page's claim not listed, a row or a
-    /// decision that does not exist, a row whose Done says no share.
+    /// decision that does not exist.
     pub(super) faults: Vec<String>,
     /// A claim whose rows are not done, were dropped or changed, or whose
     /// decisions changed since they were pinned.
@@ -87,19 +91,12 @@ pub(super) fn held(
         }
         let mut open = Vec::new();
         for row in &claim.rows {
-            match roadmap
-                .done
-                .get(row)
-                .map(|done| done.as_deref().and_then(atomos_roadmap::share))
-            {
+            match roadmap.shares.get(row) {
                 None => held.faults.push(format!(
                     "the claim {id} rests on {row}, which is no row of the roadmap's milestones"
                 )),
-                Some(Some(done)) if done < 100 => open.push(format!("{row} ({done} %)")),
-                Some(Some(_)) => {}
-                Some(None) => held.faults.push(format!(
-                    "the claim {id} rests on {row}, whose Done says no share in per cent"
-                )),
+                Some(&done) if done < 100 => open.push(format!("{row} ({done} %)")),
+                Some(_) => {}
             }
             if roadmap.dropped.contains(row) {
                 held.notes.push(format!(
@@ -210,23 +207,40 @@ mod tests {
     use super::{Held, decided, held, lock, made, pins, roadmap};
     use crate::site::sources::Claim;
 
-    /// A roadmap of two milestones, its table of what was dropped or
-    /// changed under an amended heading, and a milestone's heading and row
-    /// after it, which that table, closing the page, holds.
-    const ROADMAP: &str = "# Roadmap\n\n## M1 -- One\n\n| ID | Item | Days | Done | Source |\n\
-        | --- | --- | --- | --- | --- |\n\
-        | M1.1 | Built | 2 | 100 | round 16 |\n\
-        | M1.2 | A `a | b` pipe within | 1 | 30 | Q-1 |\n\
-        | M1.3 | Not a number | 1 | many | Q-1 |\n\
-        | M1.4 | No Done column |\n\
-        | M1.10 | Past a whole | 1 | 101 | Q-1 |\n\
-        | X1.4 | Not a row | 1 | 0 | Q-1 |\n\
-        | M1. | Not a row | 1 | 0 | Q-1 |\n\
-        prose | M1.9 | 1 | 0 |\n\n## M2 -- Two\n\n| M2.1 | Later | 1 | 0 | s |\n\n\
-        ## Dropped or changed (amended 2026-12-26)\n\n| Was | Now | Why |\n| --- | --- | --- |\n\
+    /// A milestone's page: two rows, and lines that are no row.
+    const ONE: &str = "# M1 -- One\n\n| ID | Item | Days | Source |\n\
+        | --- | --- | --- | --- |\n\
+        | M1.1 | Built | 2 | round 16 |\n\
+        | M1.2 | A `a | b` pipe within | 1 | Q-1 |\n\
+        | X1.4 | Not a row | 1 | Q-1 |\n\
+        | M1. | Not a row | 1 | Q-1 |\n\
+        prose | M1.9 | 1 |\n";
+
+    /// A second milestone's page: one row, nothing of it done.
+    const TWO: &str = "# M2 -- Two\n\n| M2.1 | Later | 1 | s |\n";
+
+    /// The table of what was dropped or changed under an amended heading,
+    /// and a later heading and a milestone's row after it, which the
+    /// table's page holds as the table's.
+    const TABLE: &str = "# Dropped or changed (amended 2026-12-26)\n\n\
+        | Was | Now | Why |\n| --- | --- | --- |\n\
         | M1.1 ACLs kept | gone | reasons |\n| M6.1-M6.3 Kanidm | Identity | reasons |\n\
         | M1.5, M1.6 and M1.7's tables | gone | M1.8 |\n\
-        | W8 apps | dropped | reasons |\n\n## After\n\n| M2.2 | Later | 1 | 0 | s |\n";
+        | W8 apps | dropped | reasons |\n\n## After\n\n| M2.2 | Later | 1 | s |\n";
+
+    /// The ledger of the shares done: two rows of the pages, and one of
+    /// none.
+    const DONE: &str = "# The shares done.\nM1.1\t100\nM1.2\t30\nM9.9\t50\n";
+
+    /// The roadmap of those pages, read as the build reads it.
+    fn the_roadmap() -> super::Roadmap {
+        roadmap(&atomos_roadmap::Roadmap::new([
+            ("docs/planning/roadmap/M1.md", ONE),
+            ("docs/planning/roadmap/M2.md", TWO),
+            ("docs/planning/roadmap/dropped-or-changed.md", TABLE),
+            ("docs/planning/roadmap/done.tsv", DONE),
+        ]))
+    }
 
     /// A claim of `rows` and `decisions`.
     fn claim(id: &str, rows: &[&str], decisions: &[&str]) -> Claim {
@@ -244,28 +258,22 @@ mod tests {
     /// -- CONTRIBUTING §8 and REQ-CI-506, as the repository's rules read
     /// the roadmap.
     ///
-    /// The roadmap is read as the rules read it: each milestone row's Done
-    /// as written, none where it has no column for it, and only the rows
-    /// above the table of what was dropped or changed, whose heading is
-    /// amended; that table names one row, a run and a list, and the row
-    /// after a later heading, which it holds to the page's end -- and not
-    /// what another column of it names.
+    /// The roadmap is read as the rules read it: each milestone row's
+    /// share as the ledger says it, nought where it names none, and only
+    /// the rows of the milestones' pages -- not one the ledger alone names,
+    /// nor one on the page of the table of what was dropped or changed,
+    /// whose heading is amended; that table names one row, a run and a
+    /// list, and the row after a later heading, which its page holds to
+    /// its end -- and not what another column of it names.
     #[test]
     fn the_roadmap_says_each_rows_done_and_which_were_dropped_as_its_one_reader_reads_it() {
-        let read = roadmap(ROADMAP);
+        let read = the_roadmap();
         assert_eq!(
-            read.done,
-            [
-                ("M1.1", Some("100")),
-                ("M1.2", Some("30")),
-                ("M1.3", Some("many")),
-                ("M1.4", None),
-                ("M1.10", Some("101")),
-                ("M2.1", Some("0")),
-            ]
-            .into_iter()
-            .map(|(id, done)| (id.to_owned(), done.map(str::to_owned)))
-            .collect::<BTreeMap<_, _>>()
+            read.shares,
+            [("M1.1", 100), ("M1.2", 30), ("M2.1", 0)]
+                .into_iter()
+                .map(|(id, share)| (id.to_owned(), share))
+                .collect::<BTreeMap<_, _>>()
         );
         for row in [
             "M1.1", "M6.1", "M6.2", "M6.3", "M1.5", "M1.6", "M1.7", "M2.2",
@@ -282,18 +290,17 @@ mod tests {
     /// notes.
     ///
     /// Each kind of row a claim rests on -- done and named dropped, open,
-    /// no row, a row only the table of what was dropped or changed names,
-    /// a row whose Done is no number and one without it -- and each state
-    /// of a decision: pinned, changed, not pinned, not there.
+    /// one the ledger names and no page holds, one only the table of what
+    /// was dropped or changed names -- and each state of a decision:
+    /// pinned, changed, not pinned, not there.
     #[test]
     fn a_claim_is_held_to_its_rows_its_decisions_and_the_pages() {
-        let read = roadmap(ROADMAP);
+        let read = the_roadmap();
         let claims = [
             claim("built", &["M1.1"], &["0001-a"]),
             claim("open", &["M1.2", "M2.1"], &["0002-b"]),
             claim("unknown", &["M9.9", "M2.2"], &["0003-c", "0009-gone"]),
             claim("unmade", &["M2.1"], &[]),
-            claim("unshared", &["M1.3", "M1.4", "M1.10"], &[]),
         ];
         let digests = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
             pairs
@@ -303,7 +310,7 @@ mod tests {
         };
         let decided = digests(&[("0001-a", "1"), ("0002-b", "2"), ("0003-c", "3")]);
         let pinned = digests(&[("0001-a", "1"), ("0002-b", "old")]);
-        let made: BTreeSet<String> = ["built", "open", "unknown", "unshared", "stray"]
+        let made: BTreeSet<String> = ["built", "open", "unknown", "stray"]
             .into_iter()
             .map(str::to_owned)
             .collect();
@@ -324,12 +331,6 @@ mod tests {
                         .to_owned(),
                     "no page makes the claim unmade: take it out of site.yaml, or mark the \
                      element that makes it data-claim=\"unmade\""
-                        .to_owned(),
-                    "the claim unshared rests on M1.3, whose Done says no share in per cent"
-                        .to_owned(),
-                    "the claim unshared rests on M1.4, whose Done says no share in per cent"
-                        .to_owned(),
-                    "the claim unshared rests on M1.10, whose Done says no share in per cent"
                         .to_owned(),
                 ],
                 notes: vec![

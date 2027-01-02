@@ -36,6 +36,16 @@
 //! it fires), its type is `build`, its subject names the release, and its
 //! body says why ([`raised`]).
 //!
+//! **A row's share done is the landing's** (§9; the roadmap's ledger,
+//! [`atomos_roadmap::done`]; class P): the ledger of the shares done,
+//! `docs/planning/roadmap/done.tsv`, changes only in a commit that states
+//! the shares it lands, one `Roadmap-Done` trailer per row --
+//! `Roadmap-Done: M22.5 60` -- and then exactly as those statements write
+//! it ([`landed`]); a block's staged change of it, which no message states,
+//! is refused, the commit that brings the ledger into the tree alone stating
+//! nothing. So a lane never sets a share: it says in its report how far its
+//! row came, and the commit that lands the block states it.
+//!
 //! A change that takes languages out of an app's list names exactly those
 //! in its message's closing trailer block, one trailer per app (R9.5):
 //!
@@ -89,11 +99,20 @@ const SUBJECT_MOST: usize = 72;
 /// them.
 const LANGUAGES_DROPPED: &str = "Languages-Dropped";
 
+/// The trailer by which a commit states a roadmap row's share done: the
+/// row's id and its share in per cent ([`atomos_roadmap::done::TRAILER`]).
+const ROADMAP_DONE: &str = atomos_roadmap::done::TRAILER;
+
+/// The roadmap's ledger of the shares done, which a commit writes only
+/// as its `Roadmap-Done` trailers state ([`atomos_roadmap::DONE`]).
+pub const ROADMAP_LEDGER: &str = atomos_roadmap::DONE;
+
 /// The trailers a message's closing block may hold, each spelled as here
 /// (§9): those a rule of the repository reads, and no other. None of them
 /// credits anyone: a commit's author is git's author field.
-pub const TRAILERS: [&str; 8] = [
+pub const TRAILERS: [&str; 9] = [
     LANGUAGES_DROPPED,
+    ROADMAP_DONE,
     fault_trailers::FAULT_TYPE,
     fault_trailers::TRIGGER,
     fault_trailers::IMPACT,
@@ -837,14 +856,171 @@ fn disagreements(changes: &[ListChange], trailers: &str) -> Vec<Disagreement> {
     said
 }
 
+/// The roadmap's ledger of the shares done on both sides of a change, as
+/// the driver read it from git: none where it is not there.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LedgerChange {
+    /// The ledger before the change.
+    pub before: Option<String>,
+    /// The ledger after it.
+    pub after: Option<String>,
+}
+
+/// Whether the closing block `trailers` states a row's share done.
+#[must_use]
+pub fn states_shares(trailers: &str) -> bool {
+    trailer_values(trailers, ROADMAP_DONE).next().is_some()
+}
+
+/// The values of every trailer `key` of `trailers`, in their order, each
+/// without the white space around it.
+fn trailer_values<'t>(trailers: &'t str, key: &'t str) -> impl Iterator<Item = &'t str> {
+    trailers.split('\n').filter_map(move |line| {
+        let (found, value) = line.split_once(':')?;
+        found
+            .eq_ignore_ascii_case(key)
+            .then(|| value.trim_matches([' ', '\t']))
+    })
+}
+
+/// Every verdict on the change `change` of the roadmap's ledger against the
+/// shares the commit's closing block `trailers` states -- none for a change
+/// staged without a message: each statement that is no row and share, in
+/// their order; then a ledger changed by a block, a ledger removed, a
+/// commit that brings the ledger in and states shares besides, a statement
+/// with no ledger, or a ledger written otherwise than the statements write
+/// it ([`atomos_roadmap::done::landed`]). None where they agree.
+#[must_use]
+pub fn landed(change: &LedgerChange, trailers: Option<&str>) -> Vec<Verdict> {
+    let mut verdicts = Vec::new();
+    let mut statements = Vec::new();
+    for value in trailers
+        .map(|trailers| trailer_values(trailers, ROADMAP_DONE))
+        .into_iter()
+        .flatten()
+    {
+        match atomos_roadmap::done::statement(value) {
+            Some(statement) => statements.push(statement),
+            None => verdicts.push(Verdict::new(
+                format!(
+                    "a {ROADMAP_DONE} trailer states no row's share: \"{value}\" (\u{a7}9, the \
+                     roadmap's ledger)"
+                ),
+                None,
+                format!(
+                    "write it as \"{ROADMAP_DONE}: <row> <share>\", the row's id and a whole \
+                     per cent from 0 to 100, one trailer per row"
+                ),
+            )),
+        }
+    }
+    let ledger = ROADMAP_LEDGER;
+    let wrong = match (trailers, &change.before, &change.after) {
+        (None, Some(before), after) if after.as_ref() != Some(before) => Some(Verdict::new(
+            format!("changes {ledger}, the ledger of the shares done, unstated (\u{a7}9)"),
+            None,
+            format!(
+                "leave the ledger as it is: the commit that lands the work states its rows' \
+                 shares (\"{ROADMAP_DONE}: <row> <share>\") and writes the ledger from them -- \
+                 say in your report how far your row came"
+            ),
+        )),
+        (Some(_), Some(_), None) => Some(Verdict::new(
+            format!("removes {ledger}, the ledger of the shares done (\u{a7}9)"),
+            None,
+            "keep the ledger: every row's share done is read from it",
+        )),
+        (Some(_), None, Some(_)) if !statements.is_empty() => Some(Verdict::new(
+            format!("brings {ledger} into the tree and states shares besides (\u{a7}9)"),
+            None,
+            "bring the ledger in as it stands, stating nothing; a later commit states what it \
+             lands",
+        )),
+        (Some(_), None, None) if !statements.is_empty() => Some(Verdict::new(
+            format!("states shares done, and the tree has no {ledger} (\u{a7}9)"),
+            None,
+            "state shares where the tree has the roadmap's ledger",
+        )),
+        (Some(_), Some(before), Some(after)) => {
+            let written = atomos_roadmap::done::landed(before, &statements);
+            (written != *after).then(|| {
+                let named: Vec<String> = statements
+                    .iter()
+                    .map(|statement| format!("{} {}", statement.row, statement.share))
+                    .collect();
+                Verdict::new(
+                    format!(
+                        "writes {ledger} otherwise than its {ROADMAP_DONE} trailers state \
+                         (\u{a7}9, the roadmap's ledger)"
+                    ),
+                    Some(format!(
+                        "stated:   {}",
+                        if named.is_empty() {
+                            "nothing".to_owned()
+                        } else {
+                            named.join(", ")
+                        }
+                    )),
+                    "write the ledger as the statements make it: each row stated at its share, \
+                     nought taking its line out, the lines in the order of the rows' numbers",
+                )
+            })
+        }
+        _ => None,
+    };
+    verdicts.extend(wrong);
+    verdicts
+}
+
+/// Every verdict on a block's own commit -- one since the block left
+/// develop -- for the roadmap's ledger `change` and the closing block
+/// `trailers`: a block states no share and writes no ledger, as a row's
+/// share is written on develop, by the pipeline's commit of its own after
+/// the block's stage 2 (roadmapsplit-review finding 1, its recommended
+/// option (a)): a `Roadmap-Done` trailer, and a ledger changed or
+/// removed. The ledger brought into a tree that has none states nothing,
+/// and passes. None where the commit keeps both.
+#[must_use]
+pub fn in_block(change: &LedgerChange, trailers: &str) -> Vec<Verdict> {
+    let ledger = ROADMAP_LEDGER;
+    let mut verdicts: Vec<Verdict> = trailer_values(trailers, ROADMAP_DONE)
+        .map(|value| {
+            Verdict::new(
+                format!(
+                    "states a share done in a block's own commit, \"{ROADMAP_DONE}: {value}\" \
+                     (\u{a7}9, the roadmap's ledger)"
+                ),
+                None,
+                "take the trailer out and say in your report how far the row came: the \
+                 pipeline writes the share on develop after the block's stage 2",
+            )
+        })
+        .collect();
+    if let Some(before) = &change.before
+        && change.after.as_ref() != Some(before)
+    {
+        verdicts.push(Verdict::new(
+            format!(
+                "changes {ledger}, the ledger of the shares done, in a block's own commit \
+                 (\u{a7}9)"
+            ),
+            None,
+            "leave the ledger as develop has it: the pipeline writes a row's share there \
+             after the block's stage 2 -- say in your report how far your row came",
+        ));
+    }
+    verdicts
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
     use regex::Regex;
 
     use super::{
-        LANGUAGES_DROPPED, ListChange, OUTSIDE_WORDS, SUBJECT_MOST, TRAILERS, TYPES, as_grep_reads,
-        built, disagreements, dropped, judged, languages,
+        LANGUAGES_DROPPED, LedgerChange, ListChange, OUTSIDE_WORDS, SUBJECT_MOST, TRAILERS, TYPES,
+        as_grep_reads, built, disagreements, dropped, in_block, judged, landed, languages,
+        states_shares,
     };
 
     // The findings and actions of the shell's stage, word for word
@@ -855,8 +1031,170 @@ mod tests {
     const INVISIBLE: &str =
         "carries an invisible formatting character (a zero-width space, a direction mark)";
     const AI_MENTION: &str = "mentions AI authorship (\u{a7}9, without exception)";
-    const ALLOWED: &str = "allowed:  Languages-Dropped, Fault-type, Trigger, Impact, Fault-class, \
-                           Found-by, Should-find, Escape";
+    const ALLOWED: &str = "allowed:  Languages-Dropped, Roadmap-Done, Fault-type, Trigger, Impact, \
+                           Fault-class, Found-by, Should-find, Escape";
+
+    /// The findings `landed` gives the ledger `before` and `after` (none:
+    /// not there) and the closing block `trailers` (none: a change staged
+    /// without a message).
+    fn ledger_said(
+        before: Option<&str>,
+        after: Option<&str>,
+        trailers: Option<&str>,
+    ) -> Vec<String> {
+        let change = LedgerChange {
+            before: before.map(str::to_owned),
+            after: after.map(str::to_owned),
+        };
+        landed(&change, trailers)
+            .into_iter()
+            .map(|verdict| verdict.finding)
+            .collect()
+    }
+
+    /// Verifies: REQ-CI-6096. Technique: partition, scenario. Oracle:
+    /// specification (§9, the roadmap's ledger) -- the ledger changes only
+    /// as a landing's statements write it; fixture landed records.
+    ///
+    /// A landing that states two rows and writes the ledger so, one that
+    /// takes a row out by nought, one that states a share it does not
+    /// write, one that writes a share it does not state; a block's staged
+    /// change of the ledger, which no message states, and one that leaves
+    /// it as it is; the ledger brought in stating nothing, and stating; the
+    /// ledger removed; a statement with no ledger; a statement that is no
+    /// row and share.
+    #[test]
+    fn the_ledger_changes_only_as_a_landing_s_statements_write_it() {
+        let before = "# Shares.\nM1.2\t40\n";
+        let stated = "Roadmap-Done: M1.2 90\nRoadmap-Done: M1.10 5\n";
+        assert!(states_shares(stated) && !states_shares("Escape: x\n"));
+        assert_eq!(
+            ledger_said(
+                Some(before),
+                Some("# Shares.\nM1.2\t90\nM1.10\t5\n"),
+                Some(stated)
+            ),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            ledger_said(
+                Some(before),
+                Some("# Shares.\n"),
+                Some("Roadmap-Done: M1.2 0\n")
+            ),
+            Vec::<String>::new()
+        );
+        let otherwise = "writes docs/planning/roadmap/done.tsv otherwise than its Roadmap-Done \
+                         trailers state (\u{a7}9, the roadmap's ledger)";
+        assert_eq!(
+            ledger_said(Some(before), Some(before), Some(stated)),
+            [otherwise]
+        );
+        assert_eq!(
+            ledger_said(Some(before), Some("# Shares.\nM1.2\t90\n"), Some("")),
+            [otherwise]
+        );
+        assert_eq!(
+            ledger_said(Some(before), Some("# Shares.\nM1.2\t90\n"), None),
+            [
+                "changes docs/planning/roadmap/done.tsv, the ledger of the shares done, unstated \
+              (\u{a7}9)"
+            ]
+        );
+        assert_eq!(
+            ledger_said(Some(before), Some(before), None),
+            Vec::<String>::new()
+        );
+        assert_eq!(ledger_said(None, Some(before), None), Vec::<String>::new());
+        assert_eq!(
+            ledger_said(None, Some(before), Some("")),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            ledger_said(None, Some(before), Some(stated)),
+            [
+                "brings docs/planning/roadmap/done.tsv into the tree and states shares besides \
+              (\u{a7}9)"
+            ]
+        );
+        assert_eq!(
+            ledger_said(Some(before), None, Some("")),
+            ["removes docs/planning/roadmap/done.tsv, the ledger of the shares done (\u{a7}9)"]
+        );
+        assert_eq!(
+            ledger_said(Some(before), None, None),
+            [
+                "changes docs/planning/roadmap/done.tsv, the ledger of the shares done, unstated \
+              (\u{a7}9)"
+            ]
+        );
+        assert_eq!(
+            ledger_said(None, None, Some(stated)),
+            ["states shares done, and the tree has no docs/planning/roadmap/done.tsv (\u{a7}9)"]
+        );
+        assert_eq!(ledger_said(None, None, Some("")), Vec::<String>::new());
+        assert_eq!(
+            ledger_said(
+                Some(before),
+                Some(before),
+                Some("Roadmap-Done: M1.2 ninety\n")
+            ),
+            [
+                "a Roadmap-Done trailer states no row's share: \"M1.2 ninety\" (\u{a7}9, the \
+              roadmap's ledger)"
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-6096. Technique: partition. Oracle: specification
+    /// (\u{a7}9, the roadmap's ledger; roadmapsplit-review finding 1, its
+    /// recommended option (a)) -- a block states no share and writes no
+    /// ledger in its own commits; the pipeline writes the share on develop.
+    ///
+    /// A block's commit that keeps the ledger and states nothing; one that
+    /// states a share and writes the ledger exactly so, which a landing
+    /// would pass, and fails twice here; one that changes the ledger
+    /// unstated; one that removes it; and the ledger brought in stating
+    /// nothing, which passes.
+    #[test]
+    fn a_block_s_own_commits_state_no_share_and_write_no_ledger() {
+        let said = |before: Option<&str>, after: Option<&str>, trailers: &str| -> Vec<String> {
+            let change = LedgerChange {
+                before: before.map(str::to_owned),
+                after: after.map(str::to_owned),
+            };
+            in_block(&change, trailers)
+                .into_iter()
+                .map(|verdict| verdict.finding)
+                .collect()
+        };
+        let before = "# Shares.\nM1.2\t40\n";
+        let after = "# Shares.\nM1.2\t90\n";
+        let changed = "changes docs/planning/roadmap/done.tsv, the ledger of the shares done, in \
+                       a block's own commit (\u{a7}9)";
+        assert_eq!(said(Some(before), Some(before), ""), Vec::<String>::new());
+        assert_eq!(
+            said(Some(before), Some(after), "Roadmap-Done: M1.2 90\n"),
+            [
+                "states a share done in a block's own commit, \"Roadmap-Done: M1.2 90\" \
+                 (\u{a7}9, the roadmap's ledger)",
+                changed
+            ]
+        );
+        let landing = LedgerChange {
+            before: Some(before.to_owned()),
+            after: Some(after.to_owned()),
+        };
+        assert_eq!(
+            landed(&landing, Some("Roadmap-Done: M1.2 90\n")),
+            Vec::<super::Verdict>::new(),
+            "the same change, the pipeline's share commit, passes"
+        );
+        assert_eq!(said(Some(before), Some(after), ""), [changed]);
+        assert_eq!(said(Some(before), None, ""), [changed]);
+        assert_eq!(said(None, Some(before), ""), Vec::<String>::new());
+        assert_eq!(said(None, None, ""), Vec::<String>::new());
+    }
 
     /// The findings `judged` gives `message`, whose closing block git reads
     /// as `trailers`.
@@ -1218,6 +1556,7 @@ mod tests {
                 TRAILERS,
                 [
                     "Languages-Dropped",
+                    "Roadmap-Done",
                     "Fault-type",
                     "Trigger",
                     "Impact",

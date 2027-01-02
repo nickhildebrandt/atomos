@@ -6,7 +6,7 @@ The one place a network this machine runs is answered names, and the
 resolver a machine that runs one asks itself: NLnet Labs'
 Unbound, Debian 13's 1.26, validating every answer it passes on
 ([decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md), which put it
-where dnsmasq was, and [M5.4](../planning/roadmap.md)). It is a base module
+where dnsmasq was, and [M5.4](../planning/roadmap/M5.md)). It is a base module
 ([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)): it
 contributes no steps of its own and the configuration cannot name it. The
 [`networks`](networks.md) module calls it for the `dns` block and for every
@@ -1001,7 +1001,7 @@ loaded, and never given a script: an interpreter's library a router does not
 use at run time, beside Q-402's rule that such things leave an image.
 
 **AppArmor.** Debian ships a profile for Unbound, which images do not load
-yet ([M4.9](../planning/roadmap.md)); when they do, it has to let
+yet ([M4.9](../planning/roadmap/M4.md)); when they do, it has to let
 the service that names the leases and the loader of the DNS threat feeds,
 each speaking the control protocol by atomos's own client (decision 0313),
 reach the socket, and Unbound read the feeds' zones,

@@ -10,10 +10,10 @@ D-20261225-0413-2), at home as anywhere: a machine whose configuration has
 no `ssh` block lets nobody in by SSH, and atomos advises on safe settings
 rather than switching it on. This replaces the default of 2026-12-16 -- the
 administrators' shell on wherever a machine provides services or serves
-networks ([roadmap M18.11](../planning/roadmap.md)) -- which was never
+networks ([roadmap M18.11](../planning/roadmap/M18.md)) -- which was never
 built. The machine's state is to be read from afar by no SSH account: by
 the attested report over atomos's own mutual TLS
-([Q-473](../QUESTIONS.md#settled), [M17.17](../planning/roadmap.md), not
+([Q-473](../QUESTIONS.md#settled), [M17.17](../planning/roadmap/M17.md), not
 built yet), which the right `diagnostics` is to admit an administrator to
 ([decision 0096](../decisions/0096-the-administrators-rights.md), amended
 2026-12-23).
@@ -1087,7 +1087,7 @@ not taken (above).
 Every list of algorithms SSH speaks on an atomos machine is the
 cryptography register's ([decision 0074](../decisions/0074-the-cryptography-crate.md);
 its rows `SshKeyAgreement`, `SshCiphersAndMacs` and `SshSignatures`,
-[roadmap M4.24](../planning/roadmap.md)), read from its one profile,
+[roadmap M4.24](../planning/roadmap/M4.md)), read from its one profile,
 `atomos_cryptography::policy::SSH`, and written nowhere else: `sshd_config`,
 the [backup](backup.md)'s endpoint and the backup's client, and the
 machine's own client towards the project's machines take each list from

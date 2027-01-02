@@ -18,7 +18,7 @@ was run, its work disk with the home's btrfs subvolume -- **is not in the
 repository yet**: it starts the desktop machine path's session (M12.1), was
 run and passed on that path before it landed, with the work disk, and is
 added over it once it lands and run again on the pool the project now
-declares ([M0.21](roadmap.md)'s one item left), which no run has started
+declares ([M0.21](roadmap/M0.md)'s one item left), which no run has started
 yet. The person's home is not on the pool: it stays the image's, begun
 anew at every start, until 04-homefolder puts a person's home on the pool
 under the person's key (M6.39). Step 0 below waits for both.
@@ -112,7 +112,7 @@ restarts; that relaying takes step 8's place below, unless step 8 comes
 first and ends the runner then.
 
 And the runner has little left to carry. Since 2026-12-18 stage 3 runs on
-`atomos-build4` ([M2.14](roadmap.md)); the laptop keeps the release key,
+`atomos-build4` ([M2.14](roadmap/M2.md)); the laptop keeps the release key,
 sealed to its TPM, for the step that compares two builds' sums and signs
 them (M2.14's third step, not yet built), and is the machine of the hardware
 tests. *(Amended 2026-12-30, block ownersigns: the laptop keeps no release
@@ -137,8 +137,8 @@ are history.)* What the desktop image carries for that, and what it leaves out:
 
 | Left out | Why |
 | --- | --- |
-| the build toolchains, QEMU and the test oracles | stage 3 runs on `atomos-build4`; the runner image carried them for its own release loop ([M0.21](roadmap.md)'s amendment of 2026-12-20) |
-| the release page (nginx on port 80) | a machine that runs a service never sleeps, and this image allows sleep; where releases are published is not yet stated ([M2.14](roadmap.md)) |
+| the build toolchains, QEMU and the test oracles | stage 3 runs on `atomos-build4`; the runner image carried them for its own release loop ([M0.21](roadmap/M0.md)'s amendment of 2026-12-20) |
+| the release page (nginx on port 80) | a machine that runs a service never sleeps, and this image allows sleep; where releases are published is not yet stated ([M2.14](roadmap/M2.md)) |
 
 **The release key is no safer in a runner of its own.** The release lane's
 key script sealed its two halves with `systemd-creds encrypt
@@ -148,7 +148,7 @@ the default PCRs, PCR 7 alone, the state of Secure Boot: any system started on t
 it is -- the runner's image as much as the desktop's -- opens them as root.
 Keeping the runner apart from the desktop would separate nothing until the
 credentials are sealed to a signed policy over PCR 11 that only a signer's
-own image meets, or the key moves to a token ([M2.20](roadmap.md)). That
+own image meets, or the key moves to a token ([M2.20](roadmap/M2.md)). That
 is a question for the owner, not a reason for a second system.
 
 **Secure Boot stays as it is until then.** Turning it on, or enrolling the
@@ -185,7 +185,7 @@ built for every machine:
   group, which `sshd` reads as the account
   (`AuthorizedKeysFile /etc/atomos/ssh/%u`, the [ssh](../modules/ssh.md)
   module) -- for every machine, not the laptop alone, and the home datasets
-  unlocked at login ([M22.16](roadmap.md)) need it as much.
+  unlocked at login ([M22.16](roadmap/M22.md)) need it as much.
 - **The home is the person's, whoever made it.** A dataset's top is
   root's as ZFS makes it. The rules `/etc/tmpfiles.d/atomos-homes.conf`,
   applied at every start once the local filesystems are mounted, make a
@@ -238,7 +238,7 @@ the pooled project above is installed only as
    partition. *Undone:* the table from step 1's backup (`sgdisk
    --load-backup`).
 4. **Room for the new slots.** As on 2026-12-13, by hand, since the
-   installer's online shrink is not built ([M8.15](roadmap.md)): `btrfs
+   installer's online shrink is not built ([M8.15](roadmap/M8.md)): `btrfs
    filesystem resize -16897m /srv/work` -- the slots' 16.5 GiB and the
    mebibyte their alignment may take -- its new size read back, then
    `sda2`'s partition shrunk to it, its start unchanged, and the kernel

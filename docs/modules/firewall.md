@@ -1269,7 +1269,7 @@ on the networks the pair runs, where nothing is narrowed to a subnet (Q-330).
   that needs other rules is a network of its own, as the printers are below.
   A static address or a reservation for a device that runs no atomos image is
   the device directory's, at run time, and not this file's: `atomos device`
-  assigns it ([roadmap M18.33](../planning/roadmap.md)), which is not built
+  assigns it ([roadmap M18.33](../planning/roadmap/M18.md)), which is not built
   yet. Until it is, such a device takes an address outside the network's pool
   by hand, and nothing here gives it one.
 - **The same permission twice is refused**: a port twice in one entry, and

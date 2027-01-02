@@ -58,10 +58,10 @@ const PROPOSED: (&str, &str) = (
     "# 0002 -- x, proposed\n\n**Date:** 2026-12-24 \u{b7} **Status:** proposed\n",
 );
 
-/// The roadmap, whose row carries an update.
+/// The roadmap's page of the milestone whose row carries an update.
 const ROADMAP: (&str, &str) = (
-    "docs/planning/roadmap.md",
-    "| Item | What | Days | Done | Source |\n| --- | --- | --- | --- | --- |\n| M1.1 | x updated | 1 | 0 | here |\n",
+    "docs/planning/roadmap/M1.md",
+    "# M1 -- One\n\n| ID | Item | Days | Source |\n| --- | --- | --- | --- |\n| M1.1 | x updated | 1 | here |\n",
 );
 
 /// The list of judgements: both judged.
@@ -340,10 +340,8 @@ pub(super) const BREAKERS: &[Case] = &[
             FUZZED,
             FUZZ_LOCKED,
             DECIDED,
-            (
-                "docs/planning/roadmap.md",
-                "| Item | What | Days | Done | Source |\n| --- | --- | --- | --- | --- |\n| M1.1 | x updated | 1 | 90 | here |\n",
-            ),
+            ROADMAP,
+            ("docs/planning/roadmap/done.tsv", "M1.1\t90\n"),
             JUDGED,
         ],
         links: &[],

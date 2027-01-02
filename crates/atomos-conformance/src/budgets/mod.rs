@@ -2133,12 +2133,7 @@ fn held_rows(tree: &Tree) -> Vec<Finding> {
                 .map(|message| finding(ROWS_ID, budget.line, message)),
         );
         if let Some(accepted) = &budget.accepted {
-            let rows = roadmap.get_or_insert_with(|| {
-                tree.file(atomos_roadmap::PATH)
-                    .map_or_else(BTreeMap::new, |bytes| {
-                        atomos_roadmap::done(&String::from_utf8_lossy(bytes))
-                    })
-            });
+            let rows = roadmap.get_or_insert_with(|| crate::roadmap::pages(tree).milestones());
             if !rows.contains_key(&accepted.row) {
                 findings.push(finding(
                     ROWS_ID,
@@ -2148,7 +2143,7 @@ fn held_rows(tree: &Tree) -> Vec<Finding> {
                          whose work the trade is for",
                         budget.id,
                         accepted.row,
-                        atomos_roadmap::PATH
+                        atomos_roadmap::DIRECTORY
                     ),
                 ));
             }

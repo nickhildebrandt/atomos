@@ -66,7 +66,7 @@ This is the design; [Status](#status) says how much of it works.
 
 *Available*: complete. *In progress*: built in part, or built and not yet
 through the release tests. *Planned*: decided, not built. The states follow
-from the [roadmap](docs/planning/roadmap.md), and a check holds them to it.
+from the [roadmap](docs/planning/roadmap/README.md), and a check holds them to it.
 
 ## What you need
 
@@ -255,7 +255,7 @@ stages first. The repository on GitHub carries the source and nothing else.
 | For | Read |
 | --- | --- |
 | People who use atomos | [The atomos Manual](manual/src/index.md): tutorials, guides, concepts, and [every command](manual/src/reference/commands.md). It is written for version 1.0, so it can describe what is not built yet; the table above says what works. |
-| People who work on atomos | [The design documentation](docs/README.md), [the decisions](docs/decisions/README.md), [the roadmap](docs/planning/roadmap.md), [the open questions](docs/QUESTIONS.md) |
+| People who work on atomos | [The design documentation](docs/README.md), [the decisions](docs/decisions/README.md), [the roadmap](docs/planning/roadmap/README.md), [the open questions](docs/QUESTIONS.md) |
 | People who check atomos | [What a release holds](docs/releases.md), [what atomos downloads](docs/downloads.md), [the threat model](docs/threat-model.md) |
 
 ## Security

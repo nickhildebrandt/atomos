@@ -304,7 +304,14 @@ fn inputs(workspace: &Path, release: Option<&Path>) -> Result<Inputs, Error> {
         .map(|(name, bytes)| (name, String::from_utf8_lossy(&bytes).into_owned()))
         .collect();
     let assets = files(&source.join("assets"))?;
-    let roadmap = claims::roadmap(&read(&workspace.join(atomos_roadmap::PATH))?);
+    let pages = atomos_roadmap::Files::read(&workspace.join(atomos_roadmap::DIRECTORY)).map_err(
+        |unread| Error::File {
+            doing: "reading",
+            path: workspace.join(&unread.path),
+            source: unread.source,
+        },
+    )?;
+    let roadmap = claims::roadmap(&pages.roadmap());
     let lock = source.join(claims::LOCK);
     let pinned = match std::fs::read_to_string(&lock) {
         Ok(text) => claims::pins(&text).map_err(|why| Error::Malformed {
@@ -1588,9 +1595,10 @@ pub(crate) mod tests {
         );
         put(
             root,
-            "docs/planning/roadmap.md",
-            "| M1.1 | built | 1 | 100 | s |\n| M1.2 | planned | 1 | 0 | s |\n",
+            "docs/planning/roadmap/M1.md",
+            "| M1.1 | built | 1 | s |\n| M1.2 | planned | 1 | s |\n",
         );
+        put(root, "docs/planning/roadmap/done.tsv", "M1.1\t100\n");
         documented(root);
         put(
             root,
@@ -2010,22 +2018,18 @@ pub(crate) mod tests {
     /// The site's roadmap given a table of what was dropped or changed
     /// under an amended heading: a claim on a milestone row that table
     /// names is built and noted to be read again, and a claim on a row the
-    /// table alone holds -- its milestone's row moved under the heading --
-    /// is refused, the build naming the claim and the row.
+    /// table alone holds -- its milestone's row moved onto the table's
+    /// page -- is refused, the build naming the claim and the row.
     #[test]
     fn a_claim_on_a_row_the_amended_table_of_what_was_dropped_names_is_noted_or_refused() {
         let workspace = workspace();
         let root = workspace.path();
         let into = root.join("target/site");
         let manual = copied_into(root, &into);
-        let dropped = "## Dropped or changed (amended 2026-12-26)\n\
-                       | Was | Now | Why |\n| --- | --- | --- |\n\
-                       | M1.1, M1.3 to M1.4 a built thing kept | changed | why |\n";
-        put(
-            root,
-            "docs/planning/roadmap.md",
-            &format!("| M1.1 | built | 1 | 100 | s |\n| M1.2 | planned | 1 | 0 | s |\n{dropped}"),
-        );
+        let table = "# Dropped or changed (amended 2026-12-26)\n\
+                     | Was | Now | Why |\n| --- | --- | --- |\n\
+                     | M1.1, M1.3 to M1.4 a built thing kept | changed | why |\n";
+        put(root, "docs/planning/roadmap/dropped-or-changed.md", table);
         let outcome = written(
             &inputs(root, None).expect("read"),
             &settings(),
@@ -2044,8 +2048,13 @@ pub(crate) mod tests {
         );
         put(
             root,
-            "docs/planning/roadmap.md",
-            &format!("| M1.1 | built | 1 | 100 | s |\n{dropped}| M1.2 | planned | 1 | 0 | s |\n"),
+            "docs/planning/roadmap/M1.md",
+            "| M1.1 | built | 1 | s |\n",
+        );
+        put(
+            root,
+            "docs/planning/roadmap/dropped-or-changed.md",
+            &format!("{table}| M1.2 | planned | 1 | s |\n"),
         );
         let Err(Error::Faults(faults)) = written(
             &inputs(root, None).expect("read"),

@@ -547,8 +547,8 @@ mod tests {
         );
         staged(
             root,
-            "docs/planning/roadmap.md",
-            "| M0.1 | x | 1 | 0 | y |\n",
+            "docs/planning/roadmap/M0.md",
+            "| M0.1 | x | 1 | y |\n",
         );
         staged(root, LIST, HEADER);
         git(root, &["commit", "-q", "-m", "base"], Some("2026-12-20"));
