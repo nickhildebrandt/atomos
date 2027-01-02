@@ -912,9 +912,13 @@ fn refused_by_what_holds_it(port: u16, root: &Path) {
 /// of the pool's record -- as one an image names for the first time: one
 /// the record holds is never made again (M19.68) -- while a reservation
 /// holds every byte the pool has left, the dataset it makes with its key
-/// refused for want of room. The key unit stopped first, which stops what
-/// stands on it.
+/// refused for want of room. The reservation's dataset is as the pool's
+/// wall asks of one the image does not name (REQ-ZFS-22): its own
+/// encryption root, of the pool's encryption, under a raw key of its own --
+/// a plain one the wall holds, and the key unit never comes to make. The
+/// key unit stopped first, which stops what stands on it.
 pub(crate) fn refuses_a_key_that_is_not_the_dataset_s(port: u16, root: &Path) {
+    use atomos_config::schema::storage::ENCRYPTION;
     let key = "atomos-pool-key-data.service";
     let (failed, said) = started_between(
         port,
@@ -959,10 +963,14 @@ pub(crate) fn refuses_a_key_that_is_not_the_dataset_s(port: u16, root: &Path) {
         port,
         root,
         (
-            "zfs destroy data/home && zfs set atomos:made=\"$(zfs get -H -o value \
-             atomos:made data | sed 's| data/home=made||')\" data && \
-             zfs create -o mountpoint=none data/held && \
-             zfs set refreservation=$(zfs get -H -p -o value available data/held) data/held",
+            &format!(
+                "zfs destroy data/home && zfs set atomos:made=\"$(zfs get -H -o value \
+                 atomos:made data | sed 's| data/home=made||')\" data && \
+                 head -c 32 /dev/urandom > /run/held-key && \
+                 zfs create -o mountpoint=none -o encryption={ENCRYPTION} -o keyformat=raw \
+                 -o keylocation=file:///run/held-key data/held && rm /run/held-key && \
+                 zfs set refreservation=$(zfs get -H -p -o value available data/held) data/held"
+            ),
             "zfs destroy data/held",
         ),
         key,
