@@ -614,7 +614,7 @@ fn services(
 /// started again -- no other way, and no retry: a unit that holds a secret
 /// already keeps it, and the way back is the machine's next start, where
 /// the vault opens; the keyring's end after its start is said, critical, by
-/// the unit its own starts as it fails ([`ended`]; the coordinator's ruling
+/// the unit its own starts as it fails ([`end_said`]; the coordinator's ruling
 /// on speed-r15 D-1 (a), 2026-12-31) -- and what they say on the console as
 /// well: the cause and the way back, where it does not open (Q-499, roadmap
 /// M7.34; decision 0031's halt replaced); the passphrase
@@ -774,7 +774,7 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str, networks: bool) -> S
     // units ask, each after that mount's job ([`placed_on_its_mount`]; the
     // coordinator's K3 of 2026-12-30).
     // Waiting for the early unit, where one is written: [`services`].
-    // Its end said, where it did not say it itself ([`ended`]).
+    // Its end said, where it did not say it itself ([`end_said`]).
     service.on_failure = vec![ENDED_UNIT.to_owned()];
     service
 }
@@ -816,7 +816,7 @@ const ENDED_UNIT: &str = "atomos-keyring-ended.service";
 /// alone, never at boot; no failure of its own starts anything
 /// (`FailureAction=` stays empty: the machine runs on without its
 /// secrets).
-fn ended(named: &Named) -> Service {
+fn end_said(named: &Named) -> Service {
     let mut words = vec!["ended"];
     for (word, units) in [(GIVEN, &named.given), (KEEPING, &named.keeping)] {
         if !units.is_empty() {
@@ -841,7 +841,7 @@ fn ended(named: &Named) -> Service {
     Service::declared(program).in_layer(Layer::Trust)
 }
 
-/// The word before the units given a secret, in [`ended`]'s words:
+/// The word before the units given a secret, in [`end_said`]'s words:
 /// `atomos-keyring ended`'s own (`atomos_keyring::ended::GIVEN`).
 const GIVEN: &str = "given";
 
@@ -849,7 +849,7 @@ const GIVEN: &str = "given";
 /// (`atomos_keyring::ended::KEEPING`).
 const KEEPING: &str = "keeping";
 
-/// The units the keyring's tables name, as [`ended`] names them.
+/// The units the keyring's tables name, as [`end_said`] names them.
 #[derive(Debug, PartialEq, Eq, Default)]
 struct Named {
     /// Each given a secret of the vault's as systemd starts it: a `give`,
@@ -881,11 +881,11 @@ fn named_by_the_tables<'a>(tables: impl IntoIterator<Item = &'a str>) -> Named {
     named
 }
 
-/// What the step that writes [`ended`]'s unit is told by: that it is the
+/// What the step that writes [`end_said`]'s unit is told by: that it is the
 /// one.
 const ENDED_INPUT: &str = "the keyring's end";
 
-/// The step that writes [`ended`]'s unit: after every step that writes a
+/// The step that writes [`end_said`]'s unit: after every step that writes a
 /// table of the keyring's, whose units it names -- it reads the tables'
 /// directory, which orders it after them (Q-106).
 fn ended_step() -> Step {
@@ -896,7 +896,7 @@ fn ended_step() -> Step {
     )
     .with(ENDED_INPUT, "said")
     .reads(Place::under(CREDENTIAL_TABLES));
-    for place in systemd::written_by(&ended(&Named::default())) {
+    for place in systemd::written_by(&end_said(&Named::default())) {
         step = step.writes(place);
     }
     step
@@ -915,7 +915,7 @@ fn say_the_end(build: &mut Build<'_>) -> Result<(), Error> {
         })
         .collect();
     let named = named_by_the_tables(tables.iter().map(String::as_str));
-    systemd::install(build.image, ID, &ended(&named))
+    systemd::install(build.image, ID, &end_said(&named))
 }
 
 /// atomos-keyring, as the build knows it (decision 0323): the program
