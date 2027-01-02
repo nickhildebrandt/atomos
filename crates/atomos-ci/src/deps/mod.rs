@@ -2066,21 +2066,22 @@ mod tests {
         };
         write(
             "Cargo.toml",
-            "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\n\
-             atomos-a = { path = \"crates/atomos-a\" }\n\
+            "[workspace]\nmembers = [\"crates/*\", \"crates/*/atomos-*\"]\n\n\
+             [workspace.dependencies]\natomos-a = { path = \"crates/atomos-a\" }\n\
              atomos-b = { path = \"crates/atomos-b\" }\n\
              atomos-c = { path = \"crates/atomos-c\" }\n\
              atomos-d = { path = \"crates/atomos-d\" }\nserde = \"1\"\n",
         );
-        for (name, linked) in [
-            ("atomos-ci", &["atomos-a", "atomos-b", "serde"][..]),
-            ("atomos-a", &["atomos-c"][..]),
-            ("atomos-b", &["atomos-c"][..]),
-            ("atomos-c", &[][..]),
-            ("atomos-d", &["atomos-c"][..]),
+        for (directory, linked) in [
+            (super::DRIVER, &["atomos-a", "atomos-b", "serde"][..]),
+            ("crates/atomos-a", &["atomos-c"][..]),
+            ("crates/atomos-b", &["atomos-c"][..]),
+            ("crates/atomos-c", &[][..]),
+            ("crates/atomos-d", &["atomos-c"][..]),
         ] {
+            let (_, name) = directory.rsplit_once('/').expect("a crate's folder");
             write(
-                &format!("crates/{name}/Cargo.toml"),
+                &format!("{directory}/Cargo.toml"),
                 &crate_linking(name, linked),
             );
         }
@@ -2094,7 +2095,7 @@ mod tests {
                 "crates/atomos-a/".to_owned(),
                 "crates/atomos-b/".to_owned(),
                 "crates/atomos-c/".to_owned(),
-                "crates/atomos-ci/".to_owned(),
+                format!("{}/", super::DRIVER),
                 atomos_conformance::tools::LIST.to_owned(),
             ])
         );

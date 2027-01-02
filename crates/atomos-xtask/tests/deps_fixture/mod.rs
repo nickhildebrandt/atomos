@@ -103,19 +103,21 @@ fn test_kinds(root: &Path) {
 /// (`atomos_ci::plan::WAYLAND_PANICS`), which names them, written into the
 /// workspace at `root`.
 fn wayland(root: &Path) {
-    for (name, place, said) in [
+    for (directory, name, place, said) in [
         (
+            "crates/atomos-wayland",
             "atomos-wayland",
             "desktop/session/compositor",
             "The protocol.",
         ),
         (
+            "crates/atomos-wayland-server",
             "atomos-wayland-server",
             "desktop/libraries",
             "The server's wire.",
         ),
     ] {
-        let crate_root = root.join("crates").join(name);
+        let crate_root = root.join(directory);
         std::fs::create_dir_all(crate_root.join("src")).expect("made");
         std::fs::write(crate_root.join("Cargo.toml"), member(name, place, said, ""))
             .expect("written");

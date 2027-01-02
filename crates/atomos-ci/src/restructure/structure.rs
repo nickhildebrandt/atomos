@@ -341,7 +341,7 @@ pub fn with_members(manifest: &str, members: &[&str]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use atomos_cargo::resolved::{self, Resolved};
 
     use super::{GLOBS, hash_of, moved, returned, undeclared, with_members};
@@ -375,6 +375,13 @@ mod tests {
         .collect()
     }
 
+    /// Where a tree before the move holds the resolved features' file,
+    /// whichever side of the move the constant of this build stands on.
+    pub(crate) fn resolved_features_flat() -> String {
+        atomos_conformance::domains::flat(resolved::PATH)
+            .unwrap_or_else(|| resolved::PATH.to_owned())
+    }
+
     /// The resolved features' file of `inputs`, its roots each with the
     /// rows of `crates`, in the order given.
     fn features(inputs: u64, roots: &[&str], crates: &[&str]) -> String {
@@ -403,6 +410,7 @@ mod tests {
     /// as it was, as does a file that is no such file.
     #[test]
     fn the_resolved_features_are_derived_again_for_the_tree_moved_to() {
+        let path = resolved_features_flat();
         let map = Map::of(&tree()).unwrap();
         let roots = [
             "workspace",
@@ -415,9 +423,9 @@ mod tests {
         let names = ["atomos-a", "atomos-b", "atomos-c"];
         let mut before = tree();
         let fresh = hash_of(&before).expect("every manifest and the lock");
-        before.insert(resolved::PATH, Entry::file(features(fresh, &roots, &names)));
+        before.insert(path.as_str(), Entry::file(features(fresh, &roots, &names)));
         let after = moved(&before, &map);
-        let moved_to = map.image(resolved::PATH);
+        let moved_to = map.image(path.as_str());
         assert_eq!(
             after.text(&moved_to),
             Some(
@@ -433,14 +441,14 @@ mod tests {
         let given_back = hash_of(&back).expect("every manifest and the lock");
         assert_ne!(given_back, fresh, "the declarations are not given back");
         assert_eq!(
-            back.text(resolved::PATH),
+            back.text(path.as_str()),
             Some(features(given_back, &roots, &names).as_str())
         );
-        before.insert(resolved::PATH, Entry::file(features(7, &roots, &names)));
+        before.insert(path.as_str(), Entry::file(features(7, &roots, &names)));
         let stale =
             resolved::read(moved(&before, &map).text(&moved_to).expect("there")).expect("read");
         assert_eq!(stale.inputs, 7);
-        before.insert(resolved::PATH, Entry::file("no rows\n"));
+        before.insert(path.as_str(), Entry::file("no rows\n"));
         assert_eq!(moved(&before, &map).text(&moved_to), Some("no rows\n"));
         let mut without_lock = tree();
         without_lock.remove("Cargo.lock");

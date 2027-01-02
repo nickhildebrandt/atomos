@@ -717,6 +717,7 @@ mod tests {
 
     use atomos_conformance::{Class, Day, Reach, Reads, Rule, Set};
 
+    use super::moved::Places;
     use super::{CHANGE_RULES, changed, costliest, run, touched};
     use crate::model::Tier;
     use crate::run::Outcome;
@@ -2573,8 +2574,10 @@ mod tests {
                 continue;
             };
             let present = |revision: &str| {
-                let tree = crate::repository::commit(&root, revision, compared.places)
+                let places = Places::of(compared.places);
+                let tree = crate::repository::commit(&root, revision, &places.asked())
                     .expect("Git read the history")
+                    .map(|tree| places.laid(tree))
                     .unwrap_or_else(|| {
                         panic!(
                             "{}: {revision} is no commit of the repository's history",

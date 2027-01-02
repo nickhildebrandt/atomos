@@ -239,6 +239,14 @@ mod tests {
     use crate::run::Outcome;
     use crate::sanitizers::Setting;
 
+    /// The workspace's crates, each by its folder, written whole as the
+    /// root manifest writes it, and its name: an exception's and one of no
+    /// exception and no binding.
+    const MEMBERS: [(&str, &str); 2] = [
+        ("crates/atomos-syscall", "atomos-syscall"),
+        ("crates/atomos-plain", "atomos-plain"),
+    ];
+
     /// The host's own target, which these tests check for: the sanitizers'
     /// need their runtimes, which the job's own run is for.
     const HOST: &str = "x86_64-unknown-linux-gnu";
@@ -317,10 +325,10 @@ mod tests {
                  {depends}\n[[package]]\nname = \"atomos-syscall\"\nversion = \"0.1.0\"\n{package}"
             ),
         );
-        for (name, dependency) in [("atomos-syscall", ""), ("atomos-plain", dependency)] {
+        for ((directory, name), dependency) in MEMBERS.into_iter().zip(["", dependency]) {
             write(
                 &root,
-                &format!("crates/{name}/Cargo.toml"),
+                &format!("{directory}/Cargo.toml"),
                 &format!(
                     "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
                      {dependency}"
@@ -328,7 +336,7 @@ mod tests {
             );
             write(
                 &root,
-                &format!("crates/{name}/src/lib.rs"),
+                &format!("{directory}/src/lib.rs"),
                 "pub fn read() {}\n",
             );
         }
