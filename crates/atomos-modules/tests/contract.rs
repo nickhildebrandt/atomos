@@ -1221,10 +1221,17 @@ fn named_beginnings() -> Vec<&'static str> {
 }
 
 /// Strings in the derivation shaped as a claim's id that are not one.
-const NOT_CLAIMS: &[(&str, &str)] = &[(
-    "group:adm:r-x",
-    "an entry of an access control list, as `getfacl` writes it",
-)];
+const NOT_CLAIMS: &[(&str, &str)] = &[
+    (
+        "group:adm:r-x",
+        "an entry of an access control list, as `getfacl` writes it",
+    ),
+    (
+        "open:memory-file",
+        "a word of the write-xor-execute test program's line, the memory \
+         file a person's host spawn leaves open (`hardening/write_xor_execute.rs`)",
+    ),
+];
 
 #[test]
 fn every_claim_the_derivation_makes_is_a_module_s_or_said_whose() {
