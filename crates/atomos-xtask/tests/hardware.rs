@@ -41,9 +41,10 @@ const NEW: &str = "22222222-2222-4222-8222-222222222222";
 /// taken away); `record.<claim>`, where there is one, is what that claim
 /// wrote; `said.<claim>`, where there is one, what that claim's program
 /// said on its errors -- the compositor started headless, its lines;
-/// `journal`, the session unit's entries of the boot asked for, as
+/// `journal`, the compositor's entries of the boot asked for, as
 /// `journalctl --output=export` writes them, none where there is no such
-/// file, and `journal.status` the status that look ends with.
+/// file, and `journal.status` the status that look ends with -- 1 where the
+/// boot is named otherwise than by its 32 digits, as `journalctl` ends.
 const SSH: &str = r#"#!/bin/sh
 for command; do :; done
 printf '%s\n' "ssh $*" >> "$FAKE_DIR/log"
@@ -118,8 +119,14 @@ case "$command" in
     echo "install: read-only file system" >&2
     exit "$(status write)" ;;
   "systemctl daemon-reload"|"systemctl restart "*) ;;
-  "journalctl --quiet --boot="*" --unit=atomos-desktop.service --output=export \
---output-fields=MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE")
+  "journalctl --quiet --boot="*" --output=export \
+--output-fields=MESSAGE_ID,_EXE,_SYSTEMD_SESSION,ATOMOS_COMPOSITOR_RENDERER,\
+ATOMOS_COMPOSITOR_NODE _EXE=/usr/lib/atomos/atomos-compositor \
+MESSAGE_ID=9b46257fa9d644dcaea644799095ce78 MESSAGE_ID=1b93588ec870468681fcd53150ee436b")
+    boot=${command#*--boot=}; boot=${boot%% *}
+    case "$boot" in
+      *[!0-9a-f]*) echo "Failed to parse boot descriptor '$boot'" >&2; exit 1 ;;
+    esac
     cat "$FAKE_DIR/journal" 2>/dev/null
     exit "$(status journal.status)" ;;
   "systemctl reboot")
@@ -304,9 +311,12 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
             "root@192.0.2.7 systemctl reset-failed atomos-hardware-harness-suspend",
             "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/suspend.out \
              /run/atomos-hardware-harness/suspend.err",
-            "root@192.0.2.7 journalctl --quiet --boot=11111111-1111-4111-8111-111111111111 \
-             --unit=atomos-desktop.service --output=export \
-             --output-fields=MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE",
+            "root@192.0.2.7 journalctl --quiet --boot=11111111111141118111111111111111 \
+             --output=export \
+             --output-fields=MESSAGE_ID,_EXE,_SYSTEMD_SESSION,ATOMOS_COMPOSITOR_RENDERER,\
+             ATOMOS_COMPOSITOR_NODE _EXE=/usr/lib/atomos/atomos-compositor \
+             MESSAGE_ID=9b46257fa9d644dcaea644799095ce78 \
+             MESSAGE_ID=1b93588ec870468681fcd53150ee436b",
         ]
     );
     assert!(
@@ -692,12 +702,15 @@ fn latency_record(claim: &str, verdict: &str) -> String {
     )
 }
 
-/// The compositor's entry of the message `identity` names, as
+/// The session's compositor's entry of the message `identity` names, as
 /// `journalctl --output=export` writes it with the fields the driver asks
-/// for: `fields` its own beside the identity, each `NAME=value`.
+/// for: `fields` its own beside the identity and the journal's, each
+/// `NAME=value`.
 fn exported(identity: &str, fields: &[&str]) -> String {
     format!(
-        "__CURSOR=s=1\n__REALTIME_TIMESTAMP=1\nMESSAGE_ID={identity}\n{}\n\n",
+        "__CURSOR=s=1\n__REALTIME_TIMESTAMP=1\nMESSAGE_ID={identity}\n\
+         _EXE={}\n_SYSTEMD_SESSION=c2\n{}\n\n",
+        atomos_ci::hardware::headless::COMPOSITOR,
         fields.join("\n")
     )
 }
@@ -735,7 +748,11 @@ fn the_driver_s_copies_of_the_compositor_s_identities_and_fields_are_the_catalog
     assert_eq!(record::NODE_FIELD, NODE.word());
     assert_eq!(
         record::FIELDS,
-        format!("MESSAGE_ID,{},{}", RENDERER.word(), NODE.word())
+        format!(
+            "MESSAGE_ID,_EXE,_SYSTEMD_SESSION,{},{}",
+            RENDERER.word(),
+            NODE.word()
+        )
     );
 }
 
@@ -829,7 +846,17 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
                 evidence.contains("drawn with softpipe on /dev/dri/card1, in software"),
                 "{evidence}"
             ),
-            "invalid" => assert!(evidence.contains("named no renderer"), "{evidence}"),
+            "invalid" => {
+                assert!(
+                    evidence.contains("no renderer of this boot's session is known"),
+                    "{evidence}"
+                );
+                assert_eq!(
+                    evidence.contains("could not be read from the machine's journal"),
+                    failing,
+                    "{evidence}"
+                );
+            }
             _ => assert_eq!(evidence, "[\"300 motions\"]"),
         }
     }
@@ -979,9 +1006,12 @@ fn a_reboot_comes_back_with_its_key_and_image_and_its_runtime_files_written_back
             &format!("root@192.0.2.7 install -D -m 0644 /dev/stdin {second}"),
             "root@192.0.2.7 systemctl daemon-reload",
             "root@192.0.2.7 systemctl restart atomos-desktop.service",
-            "root@192.0.2.7 journalctl --quiet --boot=22222222-2222-4222-8222-222222222222 \
-             --unit=atomos-desktop.service --output=export \
-             --output-fields=MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE",
+            "root@192.0.2.7 journalctl --quiet --boot=22222222222242228222222222222222 \
+             --output=export \
+             --output-fields=MESSAGE_ID,_EXE,_SYSTEMD_SESSION,ATOMOS_COMPOSITOR_RENDERER,\
+             ATOMOS_COMPOSITOR_NODE _EXE=/usr/lib/atomos/atomos-compositor \
+             MESSAGE_ID=9b46257fa9d644dcaea644799095ce78 \
+             MESSAGE_ID=1b93588ec870468681fcd53150ee436b",
         ]
     );
     assert_eq!(
@@ -1691,9 +1721,12 @@ fn the_headless_compositor_is_started_as_a_unit_and_held_where_it_serves_its_nod
             "root@192.0.2.7 systemctl reset-failed atomos-hardware-headless",
             "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/headless-node.out \
              /run/atomos-hardware-harness/headless-node.err",
-            "root@192.0.2.7 journalctl --quiet --boot=11111111-1111-4111-8111-111111111111 \
-             --unit=atomos-desktop.service --output=export \
-             --output-fields=MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE",
+            "root@192.0.2.7 journalctl --quiet --boot=11111111111141118111111111111111 \
+             --output=export \
+             --output-fields=MESSAGE_ID,_EXE,_SYSTEMD_SESSION,ATOMOS_COMPOSITOR_RENDERER,\
+             ATOMOS_COMPOSITOR_NODE _EXE=/usr/lib/atomos/atomos-compositor \
+             MESSAGE_ID=9b46257fa9d644dcaea644799095ce78 \
+             MESSAGE_ID=1b93588ec870468681fcd53150ee436b",
         ]
     );
     let rows: Vec<atomos_json::Value> = std::fs::read_to_string(&trend)

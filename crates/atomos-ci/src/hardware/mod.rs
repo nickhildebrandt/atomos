@@ -857,12 +857,27 @@ fn identity(remote: &Remote, connect: Duration, within: Duration) -> Result<Iden
 }
 
 /// What drew the machine's frames in its boot `boot`, as the session's
-/// compositor last said it in that boot's journal ([`record::renderer`]):
-/// [`record::UNKNOWN`] where the journal cannot be read -- the boot gone,
-/// or the machine not answering -- never another boot's word.
-fn renderer_of(remote: &Remote, boot: &str) -> String {
-    let boot = format!("--boot={boot}");
-    let unit = format!("--unit={}", record::SESSION_UNIT);
+/// compositor last said it in that boot's journal ([`record::renderer`]),
+/// and `record` of that boot: [`record::UNKNOWN`] where the journal cannot
+/// be read -- the boot gone, or the machine not answering -- with why in
+/// the record's evidence, never another boot's word.
+fn drawn_in(remote: &Remote, boot: &str, mut record: Record) -> (String, Record) {
+    match renderer_of(remote, boot) {
+        Ok(renderer) => (renderer, record),
+        Err(fault) => {
+            record.evidence.push(format!(
+                "what drew the frames could not be read from the machine's journal: {}",
+                atomos_error::said(&fault)
+            ));
+            (record::UNKNOWN.to_owned(), record)
+        }
+    }
+}
+
+/// What the journal of the machine's boot `boot` says drew its frames.
+fn renderer_of(remote: &Remote, boot: &str) -> Result<String, Fault> {
+    let boot = record::of_boot(boot);
+    let [program, on_the_gpu, in_software] = record::matches();
     let fields = format!("--output-fields={}", record::FIELDS);
     step(
         remote,
@@ -871,17 +886,16 @@ fn renderer_of(remote: &Remote, boot: &str) -> String {
             "journalctl",
             "--quiet",
             &boot,
-            &unit,
             "--output=export",
             &fields,
+            &program,
+            &on_the_gpu,
+            &in_software,
         ],
         None,
         STEP,
     )
-    .map_or_else(
-        |_| record::UNKNOWN.to_owned(),
-        |said| record::renderer(&said),
-    )
+    .map(|said| record::renderer(&said))
 }
 
 /// The trend file `named`, or the machine `host`'s default.
@@ -1180,7 +1194,7 @@ fn asked_of(
             errors: text(&errors),
             source,
         })?;
-    let renderer = renderer_of(remote, &before.boot);
+    let (renderer, record) = drawn_in(remote, &before.boot, record);
     Ok(Row {
         time: now(),
         machine: remote.destination.clone(),
@@ -1495,15 +1509,18 @@ fn rebooting(reboot: &Reboot) -> Result<Row, Fault> {
             step(remote, CONNECT, &["cat", path], None, STEP)?,
         ));
     }
-    let row = |record: Record, boot: String, image: Option<String>| Row {
-        time: now(),
-        machine: remote.destination.clone(),
-        renderer: renderer_of(remote, &boot),
-        boot,
-        image,
-        harness: None,
-        status: None,
-        record,
+    let row = |record: Record, boot: String, image: Option<String>| {
+        let (renderer, record) = drawn_in(remote, &boot, record);
+        Row {
+            time: now(),
+            machine: remote.destination.clone(),
+            renderer,
+            boot,
+            image,
+            harness: None,
+            status: None,
+            record,
+        }
     };
     let mut evidence = Vec::new();
     if let Some(program) = &reboot.rollback {
