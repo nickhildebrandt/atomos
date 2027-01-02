@@ -145,7 +145,7 @@ impl Synchroniser {
     /// How the clock stands, `synchronised` as [`Synchroniser::synchronised`]
     /// says it -- the one meaning every answer of the interface gives the
     /// word: else unsettable where nothing this machine reaches can set it
-    /// ([`Self::unsettable`]), in holdover where it was set since the
+    /// (`Self::unsettable`), in holdover where it was set since the
     /// machine booted, unset where not.
     #[must_use]
     pub fn standing(&self, synchronised: bool) -> Clock {
