@@ -8,7 +8,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::error::Location;
-use atomos_config::expectations::{Check, Level};
+use atomos_config::expectations::{Argv, Check, Level};
 use atomos_config::schema::Config;
 use atomos_cryptography::certificate::Issuer;
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
@@ -338,7 +338,7 @@ fn each_authority_is_claimed_trusted_by_the_people_and_apart_from_atomos_and_las
     assert_eq!(
         trusted.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::new([
                 "/usr/bin/openssl",
                 "verify",
                 "-no-CApath",
@@ -346,16 +346,14 @@ fn each_authority_is_claimed_trusted_by_the_people_and_apart_from_atomos_and_las
                 "-CAfile",
                 "/etc/ssl/certs/ca-certificates.crt",
                 &cross
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
         }
     );
     let apart = of(&format!("trust:authority_not_atomos_s/{stem}"));
     assert_eq!(
         apart.check,
         Check::CommandRefused {
-            argv: [
+            argv: Argv::new([
                 "/usr/bin/openssl",
                 "verify",
                 "-no-CApath",
@@ -363,9 +361,7 @@ fn each_authority_is_claimed_trusted_by_the_people_and_apart_from_atomos_and_las
                 "-CAfile",
                 "/etc/atomos/roots.pem",
                 &cross
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "unable to get local issuer certificate".to_owned(),
         }
     );
