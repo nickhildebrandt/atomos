@@ -34,13 +34,31 @@ pub enum Unread {
     },
 }
 
-/// Every file under `directory`, by its path relative to it, in path order.
+/// Every file under `directory`, by its path relative to it, in path order,
+/// dot files left out (a site's `.nojekyll`).
 ///
 /// # Errors
 ///
 /// [`Unread`]: what could not be read, or what is no file a release lays
 /// out.
 pub(crate) fn read(directory: &Path) -> Result<BTreeMap<String, Vec<u8>>, Unread> {
+    walked(directory, false)
+}
+
+/// [`read`] with the dot files kept: for a tree each file of which is its
+/// program's, a dot file among them -- the Shell's completion of its `.`
+/// command, `completions/..fish` (`crate::places`).
+///
+/// # Errors
+///
+/// As [`read`].
+pub(crate) fn whole(directory: &Path) -> Result<BTreeMap<String, Vec<u8>>, Unread> {
+    walked(directory, true)
+}
+
+/// Every file under `directory`, by its path relative to it, in path order;
+/// a name that begins with a dot among them when `dots`.
+fn walked(directory: &Path, dots: bool) -> Result<BTreeMap<String, Vec<u8>>, Unread> {
     let mut files = BTreeMap::new();
     let mut pending = vec![(String::new(), directory.to_owned())];
     while let Some((prefix, at)) = pending.pop() {
@@ -55,7 +73,7 @@ pub(crate) fn read(directory: &Path) -> Result<BTreeMap<String, Vec<u8>>, Unread
                 .file_name()
                 .and_then(|name| name.to_str())
                 .ok_or_else(foreign)?;
-            if name.starts_with('.') {
+            if !dots && name.starts_with('.') {
                 continue;
             }
             let relative = format!("{prefix}{name}");
@@ -84,7 +102,7 @@ mod tests {
     //! A tree read as a release lays it out: links followed, dot files left,
     //! and what no release makes refused.
 
-    use super::{Unread, read};
+    use super::{Unread, read, whole};
 
     #[test]
     fn a_tree_is_its_files_by_path_with_links_followed_and_dot_files_left() {
@@ -102,6 +120,15 @@ mod tests {
         );
         assert_eq!(files.get("linked"), files.get("top"));
         assert_eq!(files.get("a/b/c").map(Vec::as_slice), Some(&b"c"[..]));
+        // Read whole, the dot file is one of them.
+        assert_eq!(
+            whole(at)
+                .expect("read whole")
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            [".nojekyll", "a/b/c", "linked", "top"]
+        );
     }
 
     #[test]

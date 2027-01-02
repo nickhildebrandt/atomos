@@ -6,6 +6,26 @@
 
 use crate::{Act, Application, Change, Datum, Program, Reach, Role, Set, Tool};
 
+/// `aosh`, built by `crates/atomos-aosh`.
+pub const AOSH: Program = Program {
+    name: "aosh",
+    package: "atomos-aosh",
+    role: Role::Command,
+    path: "/usr/bin/aosh",
+    identifier: None,
+    data: &[Datum::Share, Datum::Configuration],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::BuiltOnly,
+    preview: None,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
 /// `atomos-archive-manager`, built by `crates/atomos-archive-manager`.
 pub const ARCHIVE_MANAGER: Program = Program {
     name: "atomos-archive-manager",
@@ -1802,6 +1822,7 @@ pub const WEATHER: Program = Program {
 
 /// Every program of atomos's an image may carry, by name.
 pub const PROGRAMS: &[Program] = &[
+    AOSH,
     ARCHIVE_MANAGER,
     ARCHIVE_READER,
     BACKUP,
