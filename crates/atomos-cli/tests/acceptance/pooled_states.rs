@@ -5,10 +5,12 @@
 //! (Q-509), held by its claim `storage:properties`; a person's own mount
 //! of a dataset, where a set-user-ID program and a device node have no
 //! effect; a pool full of what snapshots hold, given room by the one
-//! command its warning names. And, measured on demand (measurement 0529),
-//! what `failmode` does when a member is gone under load, what a dataset
-//! whose names are normalised refuses and costs, and what a process
-//! without privileges reads through `/dev/zfs`.
+//! command its warning names. And, measured and taken again in stage 3's
+//! measurements stage (measurement 0529), what `failmode` does when a
+//! member is gone under load, what a dataset whose names are normalised
+//! refuses and costs, what a process without privileges reads through
+//! `/dev/zfs`, what a pool of data whose every write fails does to its
+//! machine, and what a `/dev/zfs` of root's alone breaks.
 
 use std::path::Path;
 
