@@ -110,7 +110,7 @@ pub use hardening::{
     under_its_ceiling, undriven_graphics_rules, unprofiled_on,
 };
 pub use hardware::{FIRMWARE_RECORD, firmware_laid};
-pub use health::{CRASH_STORE, SMARTD_WATCHES};
+pub use health::{CRASH_STORE, SELF_TESTS, SMARTD_WATCHES, self_test_unit};
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
     FORWARDING, KERNEL_SETTINGS_FILE, KernelSetting, PTRACE_SCOPE, PtraceScope, forwarding,

@@ -131,6 +131,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `atomos-node-health.service` | enabled: the temperatures, the fans and the memory controllers' error counters watched, each change said once, by `atomos-node-health`, a user of the moment granted nothing | [`health`](../modules/health.md) |
 | `atomos-node-status.service`, `atomos-node-status.socket` | enabled, on every machine: the machine judged by the runtime catalogue's checks once a minute and as soon as the time service's record is written, and its status answered as `de.ts13.atomos.Status` on systemd's socket, every user's, each caller told its tier | [`telemetry`](../modules/telemetry.md#the-machines-status) |
 | `atomos-power.socket`, `atomos-power.service` | enabled, on every machine whatever its image: the power service, `/usr/lib/atomos/atomos-power`, at boot and on its socket -- the power profiles, the low battery's hold of power-saver and the empty battery's power-off, each where the hardware has it; elsewhere it writes nothing and says `defaults` (Q-631) | [`sleep`](../modules/sleep.md) |
+| `atomos-disk-self-test-short.timer`, `atomos-disk-self-test-extended.timer` | enabled: the disks atomos holds whole alone given a short self-test every Sunday and an extended one every month; their services skipped by their condition on a virtual machine | [`health`](../modules/health.md) |
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | enabled, as Debian enables it: the root's own line in the preset | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | disabled by the preset: an image updates by being replaced | [`apt`](../modules/apt.md) |
@@ -186,6 +187,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the power service, which keeps the power profiles and powers the machine
   off on an empty battery, whatever the image ([sleep](../modules/sleep.md),
   [decision 0202](../decisions/0202-atomos-s-own-power-service.md)).
+- **`atomos-disk-self-test`**, as `/usr/lib/atomos/atomos-disk-self-test`,
+  on every machine: the self-test of the disks atomos holds whole alone, which
+  its two timers start ([health](../modules/health.md), roadmap M7.92).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

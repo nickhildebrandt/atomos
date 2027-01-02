@@ -21,7 +21,9 @@ use std::path::Path;
 use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::acceptance::kept::said_times;
-use crate::acceptance::mirrored::{MEMORY, MirrorLaid, mirror_laid, started, typed_once_read};
+use crate::acceptance::mirrored::{
+    MEMORY, MirrorLaid, mirror_laid, started, typed_once_read, virtually_on,
+};
 use crate::{Machine, Timeout, logged_in_as, machine, plain, reported, tail};
 
 /// The agent's unit, as the keyring module writes it.
@@ -168,8 +170,8 @@ fn the_serial_line_s_agent_asks_and_answers_on_a_machine_whose_console_is_its_sc
         own,
     } = mirror_laid(&at);
     let start = started(
-        (&at, &disk, (&vault, &own), machine::BLOCK),
-        &members,
+        (&at, (&vault, &own)),
+        virtually_on(&disk, (&members, machine::BLOCK)),
         "whole",
         &[],
     );

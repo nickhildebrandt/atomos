@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	129d836a9acac206
+inputs	1b12b8a61eba9602
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -100,6 +100,7 @@ workspace	atomos-dhcp 0.1.0	-
 workspace	atomos-diagram 0.1.0	-
 workspace	atomos-diff 0.1.0	-
 workspace	atomos-directories 0.1.0	-
+workspace	atomos-disk-self-test 0.1.0	-
 workspace	atomos-display-scale 0.1.0	-
 workspace	atomos-dns 0.1.0	-
 workspace	atomos-dns-exchange 0.1.0	-
@@ -820,6 +821,7 @@ workspace-tests	atomos-dhcp 0.1.0	-
 workspace-tests	atomos-diagram 0.1.0	-
 workspace-tests	atomos-diff 0.1.0	-
 workspace-tests	atomos-directories 0.1.0	-
+workspace-tests	atomos-disk-self-test 0.1.0	-
 workspace-tests	atomos-display-scale 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-dns-exchange 0.1.0	-
@@ -1527,6 +1529,7 @@ release	atomos-device-simulator 0.1.0	-
 release	atomos-dhcp 0.1.0	-
 release	atomos-diff 0.1.0	-
 release	atomos-directories 0.1.0	-
+release	atomos-disk-self-test 0.1.0	-
 release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
 release	atomos-dns-exchange 0.1.0	-

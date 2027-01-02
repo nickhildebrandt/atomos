@@ -2628,7 +2628,10 @@ the pair's addresses, decided on the partner's life signs -- a crate of its
 own, `atomos-vrrp`, that decides and does nothing, in place of keepalived:
 the reconciler holds it as its pure function of the takeover, and the
 tunnels' heartbeat that hands it the partner's word carries no rule of the
-protocol's.
+protocol's;
+and roadmap M7.92, which made the self-test of the disks atomos holds whole
+a program of its own, `atomos-disk-self-test`, on the target, the one that
+hands a disk its commands.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -2659,8 +2662,9 @@ can test.
 | `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-init-interface` | What the first program of a machine, atomos-init, shares with the programs after it: where it hands systemd the image's signed PCR policy (decision 0065), the form of a credential sealed to the TPM that it holds the ESP's to before anything opens it, and the places of the layers' memory, what an image's slices keep of it and the bounds of decision 0152 filled into the slices' drop-ins |
 | `atomos-pools` | The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room, the ARC's most, a share of the machine's memory, and the host ID, of the machine's ID, each written for OpenZFS at every start -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS |
-| `atomos-pool-members` | Which partitions are the members of a pool the machine creates at its first start (Q-370), as atomos marks and lists them: atomos's member type and a member's name in its GPT entry, the list on the ESP of each member's partition GUID and of what carries its disk, and each partition's entry as sysfs shows the disk and the disk holds its table -- what `atomos-pools-model` decides a pool by and every other crate that marks or finds a member reads, linked without the pools' decisions |
+| `atomos-pool-members` | Which partitions are the members of a pool the machine creates at its first start (Q-370), as atomos marks and lists them: atomos's member type and a member's name in its GPT entry, the list on the ESP of each member's partition GUID and of what carries its disk, and each partition's entry as sysfs shows the disk and the disk holds its table -- what `atomos-pools-model` decides a pool by and every other crate that marks or finds a member reads, linked without the pools' decisions; and which disks atomos holds whole -- the one it started from and its pools' members', every partition on each one the installer recorded laying out -- found by their partitions' GUIDs (roadmap M7.92) |
 | `atomos-pools-model` | What `atomos-pools` decides, without ZFS's libraries: the members of a pool the machine creates at its first start, found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, the layout the pool is created with and the GUID it was created with kept on the ESP; the acts the pool's units ask for, read from their words, and what each makes of ZFS's answers; the ARC's most, a share of the machine's memory; and the host ID, of the machine's ID, written for OpenZFS (decision 0054, the program's half that links no ZFS, which the build, the installer and the engine link without the sysroot) |
+| `atomos-disk-self-test` | The self-test of the disks atomos holds whole and of no other (roadmap M7.92): the one it started from and its pools' members, where atomos took the whole disk, each given the short or extended self-test its timer asks -- an ATA disk through SAT, an NVMe namespace through its controller's admin commands -- never woken from standby, never a running test cut short, and in doubt no test, said in the journal |
 | `atomos-zfs` | ZFS through its own libraries: libzfs, libzfs_core and libnvpair of the one OpenZFS release atomos builds, links and ships, through one generated binding and a checked layer over it -- pools created, found, imported, read, scrubbed, trimmed and exported, their members attached, replaced, detached, onlined and offlined, datasets made and their keys loaded from memory, snapshots taken, bookmarked, held, sent raw, received without force and destroyed one by one, permissions delegated and read back -- the one crate whose unsafe touches ZFS (decision 0054, the owner's of 2026-12-22) |
 | `atomos-zfs-model` | What atomos gives OpenZFS's libraries and reads of their answers, without them: the name-value list in its packed form, a pool's vdev tree, its state and its history, the names of datasets, snapshots, bookmarks, holds and user properties, the bookmarks and holds ZFS lists, the permissions atomos delegates, and a receive's resume token and the remainder of a send a copy asks by it, each typed and read by a reader held to any input (decision 0054, the binding's half that links nothing) |
 | `atomos-connection-table` | The connection table of a machine that carries other machines' connections, sized for its memory at every start, and the SYN proxy's thresholds of that table (measurement 0097): the one arithmetic the sizing unit's program and the ruleset's loader share, and the program, which writes both for systemd-sysctl and the ruleset before either reads them |
@@ -2795,7 +2799,7 @@ can test.
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-plugin-registries` | The plugin registries of the libraries an image ships, each read by one pure reader for both sides of the workspace: PAM's stacks, the name service switch, glibc's converters, EGL's vendors, Vulkan's drivers and layers, GIO's modules and gdk-pixbuf's loaders as their caches list them, p11-kit's modules, and PipeWire's and WirePlumber's configuration in SPA's JSON -- each entry with the plugin it names and whether the program that reads it bears its absence |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin; and the release key the tree's programs trust, its one file docs/release-key.pem read as the program is compiled (decision 0429) |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and what a display says it is, read from its EDID by the one reader the monitors' decisions and the hardware test harness share |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and what a display says it is, read from its EDID by the one reader the monitors' decisions and the hardware test harness share; and a disk's self-test, the commands ATA and NVMe standardise for it and what a disk answers (roadmap M7.92) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the refusals of every enforcer -- the kernel's audit record with AppArmor's, a system-call filter's and Landlock's in it --, and the long run's resources judged by their slope with the line each judgement is said in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-test-handed` | What a test hands a machine through QEMU's firmware configuration, packed by Zstandard on the host and unpacked in the machine within its bounds: the packed file's name and the bounds both sides read from one place |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- and the root hash's word on the kernel's command line with its one reading, PID 1's, each written once, for the build, atomos-init, the test fitting and the test daemon alike |
@@ -3080,7 +3084,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-scanner-interface`, `atomos-network-plan` and
   `atomos-time-record` are of this kind, named before the rule was.
 - `atomos-init`, `atomos-init-interface`, `atomos-pools`, `atomos-pools-model`,
-  `atomos-pool-members`, `atomos-connection-table`,
+  `atomos-pool-members`, `atomos-disk-self-test`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-ingress-definition`, `atomos-wake`, `atomos-resident`, `atomos-hotplug`, `atomos-peer`, `atomos-location`,
   `atomos-portal`, `atomos-document-store`, `atomos-settingsd`,
@@ -3113,16 +3117,21 @@ inherited from the workspace, each by the crate it is:
 - `atomos-pool-members` depends on `atomos-init-interface`, whose reader of
   a partition table, the one PID 1 finds the ESP with, it reads every
   disk's with, on `atomos-init`, whose reading of a GUID as the kernel
-  writes it reads the list on the ESP, on `atomos-hardware`,
-  whose reading of sysfs gives a disk's sectors, on `atomos-mounts`, whose
+  writes it reads the list and the record of the partitions laid out on
+  the ESP, on `atomos-hardware`, whose reading of sysfs gives a disk's
+  sectors and what carries it (decision 0099), on `atomos-mounts`, whose
   table of mount points says whether the kernel names atomos's directory on
   the ESP otherwise than the record's writer, on `atomos-syscall-process`,
   whose one replacement of a file and lock write the record of the pools'
-  GUIDs, and on `thiserror`; where the running machine mounts its ESP is
+  GUIDs, on `atomos-uefi-variables`, whose one reader of the firmware's
+  variables reads the one systemd-stub names the partition the machine
+  started from by, on `atomos-error`, which says each doubt with its
+  causes, and on `thiserror`; where the running machine mounts its ESP is
   `atomos-init`'s name. It holds what atomos knows of a pool's members --
   their type, their names, the list, each partition's entry and the
-  record -- apart from what the pools decide, so that a crate that marks
-  or finds a member links it without the pools' decisions.
+  record -- and which disks atomos holds whole by them (roadmap M7.92),
+  apart from what the pools decide, so that a crate that marks or finds a
+  member, and the disks' self-test, link it without the pools' decisions.
 - `atomos-pools-model` depends on `atomos-pool-members`, which says which
   partitions are a pool's members and keeps the record of the GUIDs, on
   `atomos-hardware`, whose one
@@ -3153,6 +3162,16 @@ inherited from the workspace, each by the crate it is:
   existed. The package name `atomos-pools` stays the program's:
   `atomos_programs` names each program a release ships by its crate, each
   its crate's one program, built by `--package <name>`.
+- `atomos-disk-self-test` depends on `atomos-pool-members`, whose one
+  choice of the disks atomos holds whole it tests and no other, on
+  `atomos-hardware`, whose leaf holds the self-test's commands as ATA and
+  NVMe standardise them and what carries a disk (decision 0099), on
+  `atomos-syscall`, whose `SG_IO` and `NVME_IOCTL_ADMIN_CMD` hand a disk its
+  commands, with `atomos-syscall-process`, whose errors it gives, on
+  `atomos-version`, which it answers `--version` by, on `atomos-journal`,
+  and on `atomos-error`, which says each line with its causes. It runs on
+  the target, as the timers of the health of the disks ask it (roadmap
+  M7.92).
 - `atomos-connection-table` depends on `atomos-hardware`, whose share of
   the memory the table is sized by, as the ARC's most is, and on
   `atomos-syscall` for the memory the kernel counts, with

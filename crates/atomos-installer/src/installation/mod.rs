@@ -461,7 +461,8 @@ pub fn installed(
     let devices = here.root.join(install::DEVICES.trim_start_matches('/'));
     let id = install::machine_id()?;
     let listed = install::listed(declared, (&targets, &places, &devices), &machine)?;
-    let beside = install::beside(&id, text.as_bytes(), &listed);
+    let laid = install::recorded(declared, Some(image.system), &targets, &machine)?;
+    let beside = install::beside(&id, text.as_bytes(), &listed, &laid);
     let layouts = install::laid_out(
         declared,
         (image.uki.1, &beside),
@@ -504,6 +505,8 @@ fn under(root: &Path) -> atomos_pool_members::Places {
         dev: at(&this.dev),
         members: at(&this.members),
         esp: at(&this.esp),
+        laid: at(&this.laid),
+        efivars: at(&this.efivars),
     }
 }
 

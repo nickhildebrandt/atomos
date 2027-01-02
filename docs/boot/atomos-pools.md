@@ -124,6 +124,10 @@ whose build script links ZFS's libraries from the
 could not be laid before it existed. The package name `atomos-pools` stays
 the program's, as every program a release ships is built by its crate's
 name.
+The self-test of the disks, `atomos-disk-self-test`, links the members'
+crate for which disks atomos holds whole (`held`, roadmap M7.92) -- a
+reason the crate is one of its own: no crate links a program's library
+([CONTRIBUTING §5d rule 4](../../CONTRIBUTING.md)).
 
 ## What it reads
 

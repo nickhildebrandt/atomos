@@ -581,9 +581,13 @@ mod tests {
                     ..target(serial, Holds::Nothing)
                 };
                 let settings = format!("hostname: {owner}\n");
+                // No members listed and no partition recorded as laid out:
+                // what the erasure reads of an installation is its ID and
+                // its settings.
                 let mut beside = Vec::from(crate::install::beside(
                     "0123456789abcdef0123456789abcdef\n",
                     settings.as_bytes(),
+                    "",
                     "",
                 ));
                 // The version's UKI, the project's, where a whole

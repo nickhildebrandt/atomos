@@ -316,6 +316,15 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`device-signer-operation-done`](#device-signer-operation-done) | `atomos-device-signer` | The device signer did an operation for a caller |
 | [`device-signer-operation-refused`](#device-signer-operation-refused) | `atomos-device-signer` | The device signer could not do an admitted operation |
 | [`device-signer-answer-lost`](#device-signer-answer-lost) | `atomos-device-signer` | An answer of the device signer's did not reach its caller |
+| [`disk-self-test-disk-in-doubt`](#disk-self-test-disk-in-doubt) | `atomos-disk-self-test` | A disk was in doubt and is not tested |
+| [`disk-self-test-disk-shared`](#disk-self-test-disk-shared) | `atomos-disk-self-test` | A disk atomos shares with another system is not tested |
+| [`disk-self-test-disk-unreached`](#disk-self-test-disk-unreached) | `atomos-disk-self-test` | A disk atomos holds could not be reached for its self-test |
+| [`disk-self-test-waits`](#disk-self-test-waits) | `atomos-disk-self-test` | A disk's self-test waits for its next turn |
+| [`disk-self-test-unsupported`](#disk-self-test-unsupported) | `atomos-disk-self-test` | A disk cannot test itself |
+| [`disk-self-test-started`](#disk-self-test-started) | `atomos-disk-self-test` | A disk was given its self-test |
+| [`disk-self-test-refused`](#disk-self-test-refused) | `atomos-disk-self-test` | A disk refused its self-test |
+| [`disk-self-test-last-failed`](#disk-self-test-last-failed) | `atomos-disk-self-test` | A disk failed its last self-test |
+| [`disk-self-test-no-disk-held`](#disk-self-test-no-disk-held) | `atomos-disk-self-test` | No disk is held whole, so none is tested |
 | [`document-scanner-scan-refused`](#document-scanner-scan-refused) | `atomos-document-scanner` | The scan service refused the Document Scanner |
 | [`document-scanner-document-not-saved`](#document-scanner-document-not-saved) | `atomos-document-scanner` | A scanned document could not be saved |
 | [`document-scanner-draft-not-kept`](#document-scanner-draft-not-kept) | `atomos-document-scanner` | The Document Scanner's draft could not be kept |
@@ -4874,6 +4883,114 @@ The device signer answered a caller -- with what an operation the TPM did gave, 
 ### What to do
 
 Where the caller is a unit of the image, read its own entries: it ended, or was stopped, before its answer came. Where it gave up waiting, the machine was too busy for the TPM's work: report it with both entries. An answer that was no record of the protocol is a defect of atomos: report it with the entry.
+
+## disk-self-test-disk-in-doubt
+
+**A disk was in doubt and is not tested.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=40a08d03e16d4eba86e254aadc7322d1`
+
+### What it says
+
+A disk atomos holds whole did not answer as its standard says -- its partition table, its command set, its power state or its self-test data, as the entry names -- so it was handed no self-test: in doubt, no test. The entry names the disk's kind and its kernel's name, never its serial.
+
+### What to do
+
+Where it lasts, look at the disk's cable or bridge, and at the kernel's own entries of it; a disk behind a USB bridge may not pass its commands through.
+
+## disk-self-test-disk-shared
+
+**A disk atomos shares with another system is not tested.** · Said by `atomos-disk-self-test` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d404fd01b2d0493287b4f9af639a2747`
+
+### What it says
+
+The disk holds atomos beside another system's partitions, so it is not atomos's whole and is handed no self-test: the other system may be testing or using it.
+
+### What to do
+
+Nothing. Test the disk from the system it is shared with.
+
+## disk-self-test-disk-unreached
+
+**A disk atomos holds could not be reached for its self-test.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=08eedc1d3ac24386b44ce41ed68f40bb`
+
+### What it says
+
+A disk atomos holds whole could not be opened, or its command set could not be told, so it is not tested in this turn. The entry says why.
+
+### What to do
+
+Where it lasts, see why in the entry: a permission refused points to the unit's confinement, a disk gone to its cable.
+
+## disk-self-test-waits
+
+**A disk's self-test waits for its next turn.** · Said by `atomos-disk-self-test` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=544e147a6aad42ddb1662b59f1d1ed85`
+
+### What it says
+
+The disk is in standby, which no command wakes, or is running a self-test already, which is never cut short: the self-test asked waits for the next turn of its timer.
+
+### What to do
+
+Nothing.
+
+## disk-self-test-unsupported
+
+**A disk cannot test itself.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5d6740998cc54aef9ebaf65a4921cda2`
+
+### What it says
+
+The disk, or its NVMe controller, says it has no self-test, so it is not tested. Its health is read by its other figures alone.
+
+### What to do
+
+Nothing.
+
+## disk-self-test-started
+
+**A disk was given its self-test.** · Said by `atomos-disk-self-test` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=ce7412f06b13489abc75e80a9dbab909`
+
+### What it says
+
+The disk was handed the self-test its timer asks, which it runs in its background; its outcome is read at the next turn.
+
+### What to do
+
+Nothing.
+
+## disk-self-test-refused
+
+**A disk refused its self-test.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ce38c6465e9d472bb75cb16c4d8bade1`
+
+### What it says
+
+The disk refused the self-test command, or the kernel did not hand it over; the entry names the disk and what it answered. It is not tested in this turn.
+
+### What to do
+
+Where it lasts, report the entry with the disk's model: the disk may not take the command as its standard says.
+
+## disk-self-test-last-failed
+
+**A disk failed its last self-test.** · Said by `atomos-disk-self-test` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e6f9f15991a14f048227b5efef33776a`
+
+### What it says
+
+The disk says its last self-test failed: it found a fault in its own medium or electronics. The run fails, so that its unit says so too, and the new test is started all the same.
+
+### What to do
+
+Replace the disk. Its pool keeps its data while the other members hold it: replace it before another fails.
+
+## disk-self-test-no-disk-held
+
+**No disk is held whole, so none is tested.** · Said by `atomos-disk-self-test` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d4743c6f8cb54f1f8b7d9e30f083fe47`
+
+### What it says
+
+atomos holds no disk whole on this machine -- a hypervisor's disks, or disks shared with another system --, so no self-test is started.
+
+### What to do
+
+Nothing.
 
 ## document-scanner-scan-refused
 

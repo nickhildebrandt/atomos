@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The machine watching its own hardware (V5): `smartd` over the disks that
-//! answer SMART, on real hardware, read alone (roadmap M7.92), and the
-//! temperatures, the fans and the memory controllers' error counters
-//! watched by `atomos-node-health`.
+//! answer SMART, on real hardware, each of the disks atomos holds whole given
+//! its self-tests (roadmap M7.92), and the temperatures, the fans and the
+//! memory controllers' error counters watched by `atomos-node-health`.
 
 mod common;
 
@@ -79,6 +79,83 @@ fn no_machine_s_smartd_tests_or_sets_a_disk() {
                 .collect::<Vec<_>>(),
             ["DEVICESCAN -a -n standby,q"],
             "{example}: {watched}"
+        );
+    }
+}
+
+// Requirement: the manual's page of the disks' health says the
+// self-tests' schedule as the timers run it (REQ-OBSERVE-139; the
+// realuse-r32 addendum: the requirement, the page and the unit say one
+// thing). Technique: example -- the page's sentence, its lines joined as a
+// reader reads them. Oracle: the schedule the timers are written from
+// (`atomos_modules::health::schedule_said`, whose calendars the module's
+// own test and the goldens hold the timers to).
+#[test]
+fn the_manual_says_the_self_tests_as_their_timers_run_them() {
+    let page = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../manual/src/foundations/storage/disk-health.md");
+    let said = std::fs::read_to_string(&page).expect("the page");
+    let words = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    let sentence = format!(
+        "The disks atomos holds whole -- the one it started from and its pools' members', \
+         where every partition is one atomos laid out -- and only those are given {}, apart \
+         from the pools' monthly scrub; every other disk, another system's beside atomos among \
+         them, is read alone.",
+        atomos_modules::health::schedule_said()
+    );
+    assert!(words.contains(&sentence), "{sentence:?} is not in:\n{said}");
+}
+
+// Requirement: each of the disks atomos holds whole is given a short self-test
+// every Sunday at three and an extended one on the fifteenth at four, by
+// atomos-disk-self-test under least privilege, on real hardware alone
+// (roadmap M7.92). Technique: example, both kinds. Oracle: the units, as
+// systemd.unit(5), systemd.exec(5) and systemd.timer(5) read them.
+#[test]
+fn the_held_disks_are_given_their_self_tests_by_a_program_granted_what_a_command_takes() {
+    let image = build("", &Nothing);
+    for (kind, calendar) in [
+        ("short", "OnCalendar=Sun *-*-* 03:00:00\n"),
+        ("extended", "OnCalendar=*-*-15 04:00:00\n"),
+    ] {
+        let service = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-disk-self-test-{kind}.service"),
+        );
+        for line in [
+            "Type=oneshot\n",
+            "ConditionVirtualization=no\n",
+            &format!("ExecStart=/usr/lib/atomos/atomos-disk-self-test {kind}\n"),
+            "CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO\n",
+            "DeviceAllow=block-sd r\n",
+            "DeviceAllow=block-blkext r\n",
+            "DeviceAllow=block-virtblk r\n",
+            "DeviceAllow=block-mmc r\n",
+            "PrivateNetwork=yes\n",
+        ] {
+            assert!(service.contains(line), "{line:?} in:\n{service}");
+        }
+        assert!(!service.contains("/bin/sh"), "{service}");
+        // Both due at once, the extended test starts first; the short one
+        // finds it running and leaves it.
+        assert_eq!(
+            service.contains("After=atomos-disk-self-test-extended.service\n"),
+            kind == "short",
+            "{service}"
+        );
+        let timer = text(
+            &image,
+            &format!("/etc/systemd/system/atomos-disk-self-test-{kind}.timer"),
+        );
+        assert!(timer.contains(calendar), "{calendar:?} in:\n{timer}");
+        assert!(timer.contains("Persistent=yes\n"), "{timer}");
+        assert!(
+            image
+                .entry(&format!(
+                    "/etc/systemd/system/timers.target.wants/atomos-disk-self-test-{kind}.timer"
+                ))
+                .is_some(),
+            "enabled"
         );
     }
 }

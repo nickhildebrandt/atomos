@@ -46,6 +46,7 @@ assets = [
     ["target/release/atomos-reflect", "usr/lib/atomos/", "644"],
     ["target/release/atomos-resolver-tls", "usr/lib/atomos/", "644"],
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-disk-self-test", "usr/lib/atomos/", "644"],
     ["target/release/atomos-setup", "usr/lib/atomos/", "644"],
     ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
     ["target/release/atomos-test-setup", "usr/lib/atomos/", "644"],

@@ -5,11 +5,11 @@
 //! A disk says long before it fails that it is failing: the sectors it moved
 //! aside, the reads it retried, the self-test it did not pass. Nobody asks it
 //! on a machine nobody sits at, so this module does, on every image:
-//! **`smartd` watches every disk that answers SMART** and says in the
-//! journal what it found -- a disk whose health fails, at the journal's
-//! critical level. It reads alone: no disk is given a self-test until the
-//! disks atomos holds whole are given theirs by a program of atomos's own
-//! (roadmap M7.92, open).
+//! **`smartd` watches every disk that answers SMART** and says in the journal
+//! what it found -- a disk whose health fails, at the journal's critical
+//! level -- and **each of the disks atomos holds whole is given a short
+//! self-test every week and an extended one every month**, by a program of
+//! atomos's own (roadmap M7.92).
 //!
 //! ## What this module decides, and no configuration can
 //!
@@ -19,19 +19,27 @@
 //! - **A machine with no disk to watch keeps `smartd` waiting**, rather than
 //!   failing its unit: a machine of network-attached storage alone is not
 //!   broken.
-//! - **A disk is only read** (the brief smartownonly, found on the test
-//!   laptop, where the one disk `smartd` found was another system's `NVMe`
-//!   disk: the line before scheduled a self-test for it every Sunday,
-//!   smartmontools 7.4 left `NVMe` disks untested, and 7.5 would have run
-//!   it): `smartd` watches every disk and is given no directive that starts
-//!   a self-test or changes a setting -- its directives a closed list
-//!   ([`Directive`]) of what reads; `smartd` 7.4 itself still enables SMART
-//!   on each ATA disk it takes in, which no directive turns off
-//!   (`docs/modules/health.md`, pitfalls). No disk is given a self-test
-//!   meanwhile: the self-tests of the disks atomos holds whole are roadmap
-//!   M7.92's open part.
+//! - **A disk atomos does not hold whole is only read** (the brief
+//!   smartownonly, found on the test laptop, where the one disk `smartd`
+//!   found was another system's `NVMe` disk: the line before scheduled a
+//!   self-test for it every Sunday, smartmontools 7.4 left `NVMe` disks
+//!   untested, and 7.5 would have run it): `smartd` watches every disk and is
+//!   given no directive that starts a self-test or changes a setting -- its
+//!   directives a closed list ([`Directive`]) of what reads; `smartd` 7.4
+//!   itself still enables SMART on each ATA disk it takes in, which no
+//!   directive turns off (`docs/modules/health.md`, pitfalls) -- and the
+//!   self-tests are `atomos-disk-self-test`'s, of the disk the machine
+//!   started from and its pools' members' disks alone, each found by its
+//!   partitions' GUIDs where every partition on it is one the installer
+//!   recorded laying out (`atomos_pool_members::held`). In doubt, and without
+//!   the record, no test.
 //! - **A sleeping disk is left asleep**: a check that would wake one is put
-//!   off.
+//!   off, and a self-test is not started on a disk in standby; its test
+//!   waits for the next turn -- and a disk asleep at every turn is never
+//!   tested, which roadmap M7.105 carries.
+//! - **The long self-test is in the middle of the month**, away from the
+//!   pools' scrub at its turn ([`storage`](crate::storage)): each reads a
+//!   whole disk, and two at once would each take twice as long.
 //! - **Nothing is mailed**: there is no mail on the machine, and the journal
 //!   is where everything it says goes.
 //! - **The temperatures, the fans and the memory's errors are watched** by
@@ -61,6 +69,13 @@
 //!   journal: what `systemd-pstore` would keep under
 //!   `/var/lib/systemd/pstore` is in memory on atomos, lost at the start
 //!   after.
+//! - **The self-tests run on their schedule, the machine on or off**: a
+//!   short one every Sunday at three, an extended one on the fifteenth at
+//!   four, each a timer that catches up on a start it missed while the
+//!   machine was off, at once -- a self-test burdens its held disk alone,
+//!   so no fleet is spread out for it -- as root of the case
+//!   [`Root::DiskSelfTest`] with the two capabilities passing a command
+//!   through takes, and the disks to read.
 //! - **`smartd` runs under the baseline**, in a drop-in over Debian's unit,
 //!   keeping of root's power what asking a disk takes -- ATA and SCSI
 //!   commands passed through, `NVMe`'s administrative ones -- and reaching the
@@ -77,11 +92,12 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Directories, Kind, Network, Preserved, ProgramManifest, Root,
+    AddressFamily, Capability, Device, Directories, Kind, Network, Preserved, ProgramManifest,
+    Restart, Root, User,
 };
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Changed, Daemon, DaemonUser, Service, Stage};
+use crate::systemd::{self, Changed, Daemon, DaemonUser, First, Service, Stage, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -138,6 +154,138 @@ pub fn watched_line() -> String {
         + "\n"
 }
 
+/// A self-test's schedule: its kind, the day it runs on and its hour --
+/// the one source of its timer's `OnCalendar=` ([`SelfTest::calendar`]),
+/// its units' description and what the manual says of it
+/// ([`schedule_said`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct SelfTest {
+    /// Its kind's word, which names its service and timer.
+    kind: &'static str,
+    /// The day it runs on.
+    day: Day,
+    /// Its hour, on the machine's clock.
+    hour: u8,
+}
+
+/// The day a self-test runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Day {
+    /// Every Sunday.
+    Sunday,
+    /// This day of every month.
+    OfTheMonth(u8),
+}
+
+impl SelfTest {
+    /// When it runs, as `OnCalendar=` says it (systemd.time(7)).
+    fn calendar(self) -> String {
+        let hour = self.hour;
+        match self.day {
+            Day::Sunday => format!("Sun *-*-* {hour:02}:00:00"),
+            Day::OfTheMonth(day) => format!("*-*-{day:02} {hour:02}:00:00"),
+        }
+    }
+
+    /// When it runs, in words: `every Sunday at 03:00`, or `on the
+    /// fifteenth of every month at 04:00` -- an ordinal spelt out, as the
+    /// manual's style has it.
+    fn said(self) -> String {
+        let hour = self.hour;
+        match self.day {
+            Day::Sunday => format!("every Sunday at {hour:02}:00"),
+            Day::OfTheMonth(day) => {
+                let ordinal = ORDINALS
+                    .get(usize::from(day).wrapping_sub(1))
+                    .copied()
+                    .unwrap_or("unnamed");
+                format!("on the {ordinal} of every month at {hour:02}:00")
+            }
+        }
+    }
+
+    /// What its units are for, one line.
+    fn description(self) -> String {
+        format!(
+            "Give the disks atomos holds whole their {} self-test {}",
+            self.kind,
+            self.said()
+        )
+    }
+}
+
+/// The days of a month every month has, as ordinals spelt out: the day of
+/// a monthly self-test is one of them, so that no month goes without it.
+const ORDINALS: [&str; 28] = [
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth",
+    "sixth",
+    "seventh",
+    "eighth",
+    "ninth",
+    "tenth",
+    "eleventh",
+    "twelfth",
+    "thirteenth",
+    "fourteenth",
+    "fifteenth",
+    "sixteenth",
+    "seventeenth",
+    "eighteenth",
+    "nineteenth",
+    "twentieth",
+    "twenty-first",
+    "twenty-second",
+    "twenty-third",
+    "twenty-fourth",
+    "twenty-fifth",
+    "twenty-sixth",
+    "twenty-seventh",
+    "twenty-eighth",
+];
+
+/// The self-tests: a short one every Sunday at three, and an extended one
+/// on the fifteenth at four, away from the pools' scrub at its turn.
+const SELF_TESTS: [SelfTest; 2] = [
+    SelfTest {
+        kind: "short",
+        day: Day::Sunday,
+        hour: 3,
+    },
+    SelfTest {
+        kind: "extended",
+        day: Day::OfTheMonth(15),
+        hour: 4,
+    },
+];
+
+/// When the disks atomos holds whole are given their self-tests, in the
+/// words the manual's page of the disks' health says it
+/// (`manual/src/foundations/storage/disk-health.md`): `a short self-test
+/// every Sunday at 03:00 and an extended one on the fifteenth of every
+/// month at 04:00`, from the schedule the timers are written from.
+#[must_use]
+pub fn schedule_said() -> String {
+    let [short, extended] = SELF_TESTS;
+    format!(
+        "a {} self-test {} and an {} one {}",
+        short.kind,
+        short.said(),
+        extended.kind,
+        extended.said()
+    )
+}
+
+/// The self-test `kind`'s service, named as the claims name it
+/// ([`atomos_config::expectations::self_test_unit`]), without its suffix.
+fn self_test_unit(kind: &str) -> String {
+    let unit = atomos_config::expectations::self_test_unit(kind);
+    unit.strip_suffix(".service").unwrap_or(&unit).to_owned()
+}
+
 /// Where `smartd` reads what it is started with.
 const OPTIONS: &str = "/etc/default/smartmontools";
 
@@ -188,12 +336,19 @@ impl Module for Health {
     }
 
     /// `atomos-node-health`, the watch of the temperatures, the fans and
-    /// the memory's errors.
+    /// the memory's errors, and `atomos-disk-self-test`, root's alone to
+    /// run.
     fn programs(&self) -> &'static [Runs] {
-        &[Runs {
-            program: &atomos_programs::NODE_HEALTH,
-            mode: 0o755,
-        }]
+        &[
+            Runs {
+                program: &atomos_programs::NODE_HEALTH,
+                mode: 0o755,
+            },
+            Runs {
+                program: &atomos_programs::DISK_SELF_TEST,
+                mode: 0o700,
+            },
+        ]
     }
 
     /// On every machine, as the module is.
@@ -331,7 +486,52 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
                 .to_owned(),
         },
     )?;
+    self_tested(build)?;
     hardware_watched(build)
+}
+
+/// Each of the disks atomos holds whole given its self-test, short every week
+/// and extended every month, by `atomos-disk-self-test`: root of the case
+/// [`Root::DiskSelfTest`], which reads the list of the pools' members and the
+/// record of the partitions laid out on the ESP and opens the disks' nodes,
+/// with `CAP_SYS_RAWIO` -- an ATA command passed through -- and `CAP_SYS_ADMIN`
+/// -- `NVMe`'s administrative ones -- and the disks to read; on real hardware
+/// alone, as `smartd` is (round 15: a virtual machine's disks are the host's).
+fn self_tested(build: &mut Build<'_>) -> Result<(), Error> {
+    for test in SELF_TESTS {
+        let (kind, calendar, description) = (test.kind, test.calendar(), test.description());
+        let mut program = ProgramManifest::new(self_test_unit(kind), description.as_str())
+            .program(&atomos_programs::DISK_SELF_TEST, &[kind]);
+        program.kind = Kind::Oneshot;
+        program.restart = Restart::Never;
+        program.user = User::Root(Root::DiskSelfTest);
+        program.capabilities = vec![Capability::ReachHardware, Capability::Administer];
+        program.devices = vec![Device::DiskCommands];
+        let mut service = Service::declared(program).in_layer(Layer::Agent);
+        service.conditions = vec![("ConditionVirtualization".to_owned(), "no".to_owned())];
+        // Both due at once -- caught up at a start after the machine was
+        // off at both times -- the extended test starts first, and the
+        // short one finds it running and leaves it: a test started on a
+        // disk that runs one cuts it short (ACS-4 7.48.5.2), and a week's
+        // short test is the smaller loss than a month's extended one.
+        if kind == SELF_TESTS[0].kind {
+            service.after = vec![format!("{}.service", self_test_unit(SELF_TESTS[1].kind))];
+        }
+        systemd::timer(
+            build.image,
+            ID,
+            &Timer {
+                service: &service,
+                description: &description,
+                calendar: &calendar,
+                // A self-test burdens its held disk alone: nothing a fleet
+                // shares is asked at once.
+                spread: "0",
+                first: First::AtItsDate,
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// The temperatures, the fans and the memory's errors watched, by
@@ -372,7 +572,9 @@ fn hardware_watched(build: &mut Build<'_>) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Directive, WATCHED, watched_line};
+    use super::{
+        Day, Directive, SELF_TESTS, SelfTest, WATCHED, schedule_said, self_test_unit, watched_line,
+    };
 
     // Requirement: no configuration gives `smartd` a directive that changes
     // a disk (roadmap M7.92): `-s` (a self-test), `-o` (off-line data
@@ -395,13 +597,84 @@ mod tests {
     }
 
     // Requirement: the line the module writes is the one the image's claim
-    // holds `/etc/smartd.conf` to. Technique: equality with the claims' own
-    // constant. Oracle: atomos-config's claims.
+    // holds `/etc/smartd.conf` to, and the self-tests' kinds the ones whose
+    // timers the claims ask. Technique: equality with the claims' own
+    // constants. Oracle: atomos-config's claims.
     #[test]
     fn the_module_writes_what_its_claims_ask() {
         assert_eq!(
             watched_line(),
             format!("{}\n", atomos_config::expectations::SMARTD_WATCHES)
+        );
+        assert_eq!(
+            SELF_TESTS.map(|test| test.kind),
+            atomos_config::expectations::SELF_TESTS
+        );
+        for kind in SELF_TESTS.map(|test| test.kind) {
+            assert!(
+                atomos_hardware::self_test::Kind::from_word(kind).is_some(),
+                "{kind}"
+            );
+            assert_eq!(
+                self_test_unit(kind),
+                format!("{}-{kind}", atomos_programs::DISK_SELF_TEST.name)
+            );
+        }
+    }
+
+    // Requirement: a self-test's schedule is said one way -- its timer's
+    // `OnCalendar=`, its units' description and the manual's sentence from
+    // one schedule (the realuse-r32 addendum). Technique: example per day's
+    // form, and the English ordinals' boundaries (1st, 2nd, 3rd, 4th, the
+    // teens' th, 21st to 23rd). Oracle: systemd.time(7)'s calendar events,
+    // written out by hand.
+    #[test]
+    fn a_schedule_is_said_as_its_timer_runs_it() {
+        let test = |day, hour| SelfTest {
+            kind: "short",
+            day,
+            hour,
+        };
+        assert_eq!(test(Day::Sunday, 3).calendar(), "Sun *-*-* 03:00:00");
+        assert_eq!(test(Day::Sunday, 3).said(), "every Sunday at 03:00");
+        assert_eq!(test(Day::OfTheMonth(15), 4).calendar(), "*-*-15 04:00:00");
+        assert_eq!(test(Day::OfTheMonth(1), 23).calendar(), "*-*-01 23:00:00");
+        for (day, said) in [
+            (1, "first"),
+            (2, "second"),
+            (3, "third"),
+            (11, "eleventh"),
+            (12, "twelfth"),
+            (15, "fifteenth"),
+            (21, "twenty-first"),
+            (28, "twenty-eighth"),
+            (29, "unnamed"),
+            (0, "unnamed"),
+        ] {
+            assert_eq!(
+                test(Day::OfTheMonth(day), 4).said(),
+                format!("on the {said} of every month at 04:00")
+            );
+        }
+        // Every monthly test falls on a day every month has.
+        for test in SELF_TESTS {
+            if let Day::OfTheMonth(day) = test.day {
+                assert!((1..=28).contains(&day), "{test:?}");
+            }
+        }
+        assert_eq!(
+            SELF_TESTS.map(SelfTest::calendar),
+            ["Sun *-*-* 03:00:00", "*-*-15 04:00:00"]
+        );
+        assert_eq!(
+            schedule_said(),
+            "a short self-test every Sunday at 03:00 and an extended one on the fifteenth of \
+             every month at 04:00"
+        );
+        assert_eq!(
+            SELF_TESTS[1].description(),
+            "Give the disks atomos holds whole their extended self-test on the fifteenth of \
+             every month at 04:00"
         );
     }
 }

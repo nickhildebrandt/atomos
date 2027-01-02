@@ -364,9 +364,10 @@ atomos-error = { path = "../crates/atomos-error" }
 # (`read_hardware`), what an image needs of it (`read_requirements`), the
 # parts it is made of (`read_hardware_parts`), a display's EDID, read as
 # the monitors' decisions read a monitor's and scrubbed of its serials as
-# the hardware harness's capture scrubs a panel's (`read_edid`), and what
-# its health watch reads -- its sensors (`read_hwmon_attributes`) and its
-# memory controllers (`check_edac_labels`).
+# the hardware harness's capture scrubs a panel's (`read_edid`), what its
+# health watch reads -- its sensors (`read_hwmon_attributes`) and its
+# memory controllers (`check_edac_labels`) -- and what a disk answers the
+# program that gives it its self-test (`hold_self_test_answers`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
 # Bytes read as hexadecimal, strictly and in either case
 # (`decode_hexadecimal`); and a root hash written as the command line names
@@ -4366,3 +4367,7 @@ path = "targets/read_status_call.rs"
 [[bin]]
 name = "read_status_view"
 path = "targets/read_status_view.rs"
+
+[[bin]]
+name = "hold_self_test_answers"
+path = "targets/hold_self_test_answers.rs"

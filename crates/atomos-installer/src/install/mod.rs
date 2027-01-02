@@ -217,12 +217,13 @@ pub fn listed(
 }
 
 /// What carries the disk of `target` (Q-370), as the check of a pool's
-/// members reads it on `machine` when the machine takes the disk's member:
-/// for a device, what the kernel says of the device that was opened -- its
-/// name the one `devices` gives its numbers, never the name of the link it
-/// was reached by; for a file -- an image written onto a disk later -- one
-/// fixed in the machine. A disk the list says is carried otherwise than the
-/// machine finds it is refused there, never taken.
+/// members reads it, its disks shown where `places` says, when the machine
+/// takes the disk's member: for a device, what the kernel says of the
+/// device that was opened -- its name the one `devices` gives its numbers,
+/// never the name of the link it was reached by; for a file -- an image
+/// written onto a disk later -- one fixed in the machine. A disk the list
+/// says is carried otherwise than the machine finds it is refused there,
+/// never taken.
 fn transport_of(places: &Places, target: &Target, devices: &Path) -> atomos_image::disk::Transport {
     match external(places, (target.device, target.numbers), devices) {
         Some(_) => atomos_image::disk::Transport::External,
@@ -232,9 +233,9 @@ fn transport_of(places: &Places, target: &Target, devices: &Path) -> atomos_imag
 
 /// What carries the disk opened as `numbers` where it is a `device` and
 /// anybody can take it out -- USB, a card reader, Thunderbolt, IEEE 1394, a
-/// removable medium -- as the kernel says, its disks shown where `places` says, of the device its
-/// numbers name in `devices`; nothing for a file, numbers the kernel has no
-/// name for, or a disk fixed in the machine.
+/// removable medium -- as the kernel says of the device its numbers name in
+/// `devices`, its disks shown where `places` says; nothing for a file,
+/// numbers the kernel has no name for, or a disk fixed in the machine.
 #[must_use]
 pub fn external(
     places: &Places,
@@ -488,15 +489,17 @@ pub fn machine_id() -> Result<String, Error> {
     Ok(id)
 }
 
-/// The files every disk's ESP holds beside the UKI (Q-130, Q-370): the
-/// machine's ID `id`, the copy of its settings `settings`, and the list of
-/// its pools' members `listed`.
+/// The files every disk's ESP holds beside the UKI (Q-130, Q-370, roadmap
+/// M7.92): the machine's ID `id`, the copy of its settings `settings`, the
+/// list of its pools' members `listed`, and the record of the partitions
+/// laid out on every disk, `laid` ([`recorded`]).
 #[must_use]
 pub fn beside<'a>(
     id: &'a str,
     settings: &'a [u8],
     listed: &'a str,
-) -> [atomos_fat::write::File<'a>; 3] {
+    laid: &'a str,
+) -> [atomos_fat::write::File<'a>; 4] {
     [
         atomos_fat::write::File {
             path: atomos_init::esp::ID_FILE,
@@ -510,7 +513,31 @@ pub fn beside<'a>(
             path: atomos_image::disk::MEMBERS_FILE,
             contents: listed.as_bytes(),
         },
+        atomos_fat::write::File {
+            path: atomos_image::disk::LAID_FILE,
+            contents: laid.as_bytes(),
+        },
     ]
+}
+
+/// The record of the partitions an installation lays out on every disk of
+/// `declared`'s pools, `targets`, for the machine `hostname` (roadmap
+/// M7.92): what the machine holds a disk whole by, written beside the list
+/// onto every disk's ESP ([`beside`]). The partitions' GUIDs follow from
+/// the disks, never from what an ESP holds, so the disks are laid out once
+/// with nothing beside their UKI to read them.
+///
+/// # Errors
+///
+/// What [`laid_out`] refuses.
+pub fn recorded(
+    declared: &Declared,
+    system: Option<atomos_image::disk::System<'_>>,
+    targets: &[Target],
+    hostname: &str,
+) -> Result<String, Error> {
+    let layouts = laid_out(declared, (&[], &[]), system, targets, hostname)?;
+    Ok(atomos_image::disk::laid_list(&layouts))
 }
 
 /// Whose hardware an installation is held to (decision 0099), and whose

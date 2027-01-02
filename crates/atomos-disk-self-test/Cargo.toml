@@ -1,0 +1,57 @@
+[package]
+name = "atomos-disk-self-test"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The self-test of the disks atomos holds whole and of no other (roadmap M7.92): the one it started from and its pools' members, where atomos took the whole disk, each given the short or extended self-test its timer asks -- an ATA disk through SAT, an NVMe namespace through its controller's admin commands -- never woken from standby, never a running test cut short, and in doubt no test, said in the journal"
+
+[package.metadata.atomos]
+domain = "machine"
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Its command line's tree, `short` or `extended` (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
+# Each line it says, with every cause beneath it.
+atomos-error = { workspace = true }
+# The self-test's commands and what a disk answers, as ATA and NVMe
+# standardise them, and what carries a disk (decision 0099).
+atomos-hardware = { workspace = true }
+# Its journal lines' priorities.
+atomos-journal = { workspace = true }
+# Its command line answered on its streams: its help and version on standard
+# output, a refusal in the journal (atomos_output::invoked_with_refusals, §6b).
+atomos-output = { workspace = true }
+# Which disks atomos holds whole, by their partitions' GUIDs: the one
+# choice the health of the disks and the disk tools share.
+atomos-pool-members = { workspace = true }
+# The kernel: a disk's node opened, and its commands passed through.
+atomos-syscall = { workspace = true }
+# What the kernel answered a command.
+atomos-syscall-process = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (tests/linked.rs, decision 0039), and
+# a program run as a test runs it.
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

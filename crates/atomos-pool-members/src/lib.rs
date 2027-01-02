@@ -15,6 +15,11 @@
 //! each pool the machine created is kept beside the list ([`record`]), read
 //! and replaced here alone.
 //!
+//! Which disks atomos holds whole ([`held`], roadmap M7.92) is known by the
+//! same marks: the disk the machine started from and its pools' members'
+//! disks, where every partition is one the installer recorded laying out
+//! ([`laid`]) -- the disks atomos gives its self-tests, and no other.
+//!
 //! A member's name, read back as its pool and number, and the line the list
 //! names it by:
 //!
@@ -32,6 +37,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod held;
+pub mod laid;
 pub mod members;
 pub mod record;
 pub mod tables;
@@ -71,8 +78,11 @@ pub fn member_of(name: &str) -> Option<(&str, u32)> {
 }
 
 /// Where the machine shows its disks -- the kernel's block devices, and the
-/// devices' own files -- and where it keeps the list of its pools' members
-/// and the GUID of each pool it created.
+/// devices' own files -- where it keeps the list of its pools' members, the
+/// GUID of each pool it created and the record of the partitions atomos
+/// laid out, and where the firmware's variables say the partition it
+/// started from: in one place, which a test points at a directory of its
+/// own.
 #[derive(Debug, Clone)]
 pub struct Places {
     /// `/sys/class/block`.
@@ -85,6 +95,13 @@ pub struct Places {
     /// ([`atomos_init::esp::RUNNING_AT`]), in whose atomos directory
     /// [`record::FILE`] is kept.
     pub esp: PathBuf,
+    /// [`laid::FILE`].
+    pub laid: PathBuf,
+    /// Where efivarfs shows the firmware's variables
+    /// ([`atomos_uefi_variables::EFIVARS`]), among them the one systemd-stub
+    /// names the partition the machine started from by,
+    /// [`atomos_uefi_variables::Variable::LOADER_DEVICE_PART_UUID`].
+    pub efivars: PathBuf,
 }
 
 impl Places {
@@ -96,6 +113,8 @@ impl Places {
             dev: PathBuf::from("/dev"),
             members: PathBuf::from(members::FILE),
             esp: PathBuf::from(atomos_init::esp::RUNNING_AT),
+            laid: PathBuf::from(laid::FILE),
+            efivars: PathBuf::from(atomos_uefi_variables::EFIVARS),
         }
     }
 }

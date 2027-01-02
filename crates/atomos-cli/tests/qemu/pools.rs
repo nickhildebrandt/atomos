@@ -85,6 +85,7 @@ use crate::acceptance::power_cuts::{
     keeps_each_write_said_through_a_cut_at_it,
 };
 use crate::acceptance::raidz::a_raidz_short_absent_gone_and_back;
+use crate::acceptance::self_tested::held_disks_alone_self_tested;
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
@@ -533,6 +534,25 @@ fn a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_a
         machine::Display::OF_A_MACHINE,
     ));
     a_raidz_short_absent_gone_and_back(&workspace());
+}
+
+#[test]
+fn the_disks_atomos_holds_whole_alone_are_given_their_self_test_whatever_their_names() {
+    // Roadmap M7.92 (the brief smartownonly): a mirror of a SATA and an NVMe
+    // disk, another system's disk beside them, on a bench. smartd reads every
+    // disk and changes none but the SMART enabling smartd 7.4 sends to an ATA
+    // disk at its start (docs/modules/health.md, pitfalls); the short
+    // self-test reaches the members alone, found by their partitions' GUIDs
+    // whichever names the kernel gives them -- the SATA disks swapped on their
+    // ports at the second start -- and the other system's self-test log is
+    // unchanged. Two: the first start, powered off, is held -- its reservation
+    // with it -- until the test ends, as the second is started.
+    let _machines = qemu::declared(Machines::of(
+        2,
+        mirrored::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
+    held_disks_alone_self_tested(&workspace());
 }
 
 #[test]

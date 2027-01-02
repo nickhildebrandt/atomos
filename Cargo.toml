@@ -29,6 +29,7 @@ members = [
     "crates/atomos-trial-generator",
     "crates/atomos-pool-members",
     "crates/atomos-pools-model",
+    "crates/atomos-disk-self-test",
     "crates/atomos-testd",
     "crates/atomos-vault",
     "crates/atomos-keyring",

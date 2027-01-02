@@ -9,9 +9,11 @@
 //! pool their configuration says they are of, the signatures of other
 //! formats, the arguments its units give it, the GUIDs it keeps on the ESP,
 //! the list of members there, every ESP of a table, whose machine record
-//! PID 1 reads (`esp::record::esps`), the record of a pool's datasets its root
-//! carries, and the fact of a dataset whose mount is held, as the pool's
-//! unit that says what it lost reads it (roadmap M19.68).
+//! PID 1 reads (`esp::record::esps`), the record of the partitions the
+//! installer laid out, by which a disk is held whole, the record of a
+//! pool's datasets its root carries, and the fact of a dataset whose mount
+//! is held, as the pool's unit that says what it lost reads it (roadmap
+//! M19.68).
 //! Whatever a firmware, a disk or a person put there, each reading ends in an
 //! answer or in nothing -- never in a panic, which in PID 1 is a machine that
 //! stops before it can say why.
@@ -31,6 +33,7 @@
 //! `sealed_labels`.
 
 use atomos_init::esp;
+use atomos_pool_members::{laid, member_of, members, tables};
 use atomos_pools_model as pools;
 
 /// Where a label's configuration lies, `vl_vdev_phys`.
@@ -124,7 +127,7 @@ fn exercise(data: &[u8]) {
     }
     for size in [0, 128, 256] {
         for number in [0, 1, 2, 128] {
-            let _ = atomos_pool_members::tables::entry(data, size, number);
+            let _ = tables::entry(data, size, number);
         }
     }
     // The labels of a member: the bytes as each of the four, and split in
@@ -154,7 +157,7 @@ fn exercise(data: &[u8]) {
     if let Ok(text) = std::str::from_utf8(data) {
         let _ = esp::guid(text);
         let _ = esp::holds_storage(text);
-        let _ = atomos_pool_members::member_of(text);
+        let _ = member_of(text);
         let arguments: Vec<String> = text.split(' ').map(str::to_owned).collect();
         if let Ok(pool) = pools::Pool::of(&arguments) {
             let _ = pools::layout(
@@ -166,7 +169,10 @@ fn exercise(data: &[u8]) {
         // The GUIDs of the pools the machine created, as kept on the ESP.
         let _ = atomos_pool_members::record::read(text);
         // The partitions it may create them on, as listed there.
-        let _ = atomos_pool_members::members::read(text);
+        let _ = members::read(text);
+        // The partitions the installer laid out, as recorded there, by
+        // which a disk is held whole (roadmap M7.92).
+        let _ = laid::read(text);
         // The record of a pool's datasets, as its root carries it: read,
         // and written as it was read.
         if let Ok(record) = pools::datasets::Record::read("data", text) {

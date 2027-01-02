@@ -121,8 +121,9 @@ fn the_plain_package_builds() -> ExitCode {
     // What the build lays after the steps, before its audit: the programs
     // of atomos's own the modules run, whose units start them -- every
     // image's time service (decision 0207), atomos Setup's install program
-    // (roadmap M8.29), the power service (roadmap M12.104) and the health
-    // watch (roadmap M7.16) among them -- and atomos-init, which every root
+    // (roadmap M8.29), the power service (roadmap M12.104), the health
+    // watch (roadmap M7.16) and the self-test of the disks atomos holds
+    // whole (roadmap M7.92) among them -- and atomos-init, which every root
     // carries for emergency and rescue mode's drop-ins (the engine's
     // `init_written`). The steps alone are assembled here, so a stand-in
     // takes the place of each.

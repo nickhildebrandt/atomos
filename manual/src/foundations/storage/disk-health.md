@@ -139,11 +139,23 @@ redundancy instead.
 
 ## Where atomos uses it
 
-- Every atomos image runs `smartd` on real hardware, watching every SATA,
-  SAS and NVMe disk, with a short self-test every week and a long one every
-  month, apart from the pools' monthly scrub; a failing disk is written to
-  the journal at its critical level, as [Journal integrity](../../concepts/journal-integrity.md)
+- Every atomos image runs `smartd` on real hardware, watching and reading
+  every SATA, SAS and NVMe disk, and changing one thing alone: at its start
+  `smartd` turns SMART on in every ATA disk it watches, another system's
+  too, which no setting of it avoids and which ends when atomos watches the
+  disks without it. A failing disk is written to the journal at its
+  critical level, as [Journal integrity](../../concepts/journal-integrity.md)
   describes the journal that keeps it.
+- The disks atomos holds whole -- the one it started from and its pools'
+  members', where every partition is one atomos laid out -- and only those
+  are given a short self-test every Sunday at 03:00 and an extended one on
+  the fifteenth of every month at 04:00, apart from the pools' monthly
+  scrub; every other disk, another system's beside atomos among them, is
+  read alone. A native SCSI or SAS disk, whose self-test is SCSI's own, is
+  not yet given one: it is said in doubt at each run. No command wakes a
+  disk asleep at its time, but finding the disks atomos holds reads every
+  disk's partition table, which may wake one that is spun down; and a
+  running test is never cut short.
 - ZFS's event daemon, confined, writes every read, write and checksum error
   of a pool into the journal, and atomos checks each pool's health and room
   daily; [Add a ZFS pool](../../guides/storage/add-a-zfs-pool.md) is the

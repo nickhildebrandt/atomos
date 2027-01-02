@@ -84,16 +84,23 @@ pub(crate) const ABSENT: &[(&str, &str)] = &[
 pub(crate) const MEASURED: &str = "MEASURED 0203";
 
 /// What a start said, and what it left to read: the console in its words
-/// beside its daemon's transcript, and what root read on the machine.
+/// beside its daemon's transcript, and what root read on the machine -- of
+/// this scenario's starts, and of the self-test scenario's on the same
+/// machine ([`super::self_tested`]).
 pub(crate) struct Start {
+    /// The machine, running.
     pub(crate) machine: Machine,
+    /// The host's port its SSH is forwarded from.
     pub(crate) port: u16,
+    /// Root's key.
     pub(crate) root: PathBuf,
+    /// What its console said, to the daemon's first summary.
     pub(crate) said: Said,
     /// What its console said, in its colours, beside its daemon's
     /// transcript: a start that holds the SSH server is read there alone.
     pub(crate) console: Said,
-    workspace: PathBuf,
+    /// Its workspace, where its evidence is kept.
+    pub(crate) workspace: PathBuf,
 }
 
 impl Start {
@@ -207,18 +214,31 @@ pub(crate) fn stopped_once_it_says(
     stopped.to_owned()
 }
 
-/// The machine in `at` started from `disk` with `members` beside it, each
-/// saying it writes `physical` bytes whole ([`beside_its_own`]), in a
-/// workspace of its own called `name`, `failing` handed to its daemon:
-/// typed its own passphrase, `own`, on its own serial line once the agent
-/// there asks; every claim answered once; root logged in.
+/// The disks of a virtual machine started from `disk` with `members`
+/// beside it, each saying it writes `physical` bytes whole
+/// ([`beside_its_own`]), for [`started`].
+pub(crate) fn virtually_on(
+    disk: &Path,
+    (members, physical): (&[PathBuf], u32),
+) -> (Vec<machine::Disk>, machine::Identity) {
+    (
+        beside_its_own(disk, (members, physical)),
+        machine::Identity::Virtual,
+    )
+}
+
+/// The machine in `at` started with `disks` -- the one it starts from
+/// first -- as `identity`, in a workspace of its own called `name`,
+/// `failing_here` handed to its daemon: typed its own passphrase, `own`, on
+/// its own serial line once the agent there asks; every claim answered
+/// once; root logged in.
 pub(crate) fn started(
-    machine: (&Path, &Path, (&str, &str), u32),
-    members: &[PathBuf],
+    machine: (&Path, (&str, &str)),
+    disks: (Vec<machine::Disk>, machine::Identity),
     name: &str,
     failing_here: &[&str],
 ) -> Start {
-    let start = booted(machine, members, name, failing_here);
+    let start = booted(machine, disks, name, failing_here);
     root_logs_in(&start.machine, start.port, &start.root);
     start
 }
@@ -227,12 +247,12 @@ pub(crate) fn started(
 /// open and the SSH server held ([`held_off_its_pool`],
 /// D-20261225-0413-3), so that the start is read at its console alone.
 pub(crate) fn started_off_its_pool(
-    machine: (&Path, &Path, (&str, &str), u32),
-    members: &[PathBuf],
+    machine: (&Path, (&str, &str)),
+    disks: (Vec<machine::Disk>, machine::Identity),
     name: &str,
     failing_here: &[&str],
 ) -> Start {
-    let start = booted(machine, members, name, failing_here);
+    let start = booted(machine, disks, name, failing_here);
     if let Err(why) = held_off_its_pool(&start.console, start.port, &start.root) {
         panic!("{name}: the start without its pool kept a device vault or SSH: {why}");
     }
@@ -242,8 +262,8 @@ pub(crate) fn started_off_its_pool(
 /// [`started`] to its first summary, what it said kept: root not yet
 /// logged in.
 fn booted(
-    (at, disk, (vault, own), physical): (&Path, &Path, (&str, &str), u32),
-    members: &[PathBuf],
+    (at, (vault, own)): (&Path, (&str, &str)),
+    (disks, identity): (Vec<machine::Disk>, machine::Identity),
     name: &str,
     failing_here: &[&str],
 ) -> Start {
@@ -255,7 +275,17 @@ fn booted(
             &workspace,
             &machine::Machine {
                 memory: MEMORY,
-                disks: beside_its_own(disk, (members, physical)),
+                // A bench, as every PC atomos runs on, has an IOMMU
+                // (Intel's, as QEMU emulates it): a machine that shows no
+                // sign of a hypervisor is judged as one of its own, whose
+                // devices the IOMMU must translate
+                // (`hardening:kernel/devices_translated`, REQ-PERIPHERAL-101).
+                iommu: match identity {
+                    machine::Identity::Bench { .. } => machine::Iommu::Intel,
+                    machine::Identity::Virtual => machine::Iommu::None,
+                },
+                identity: identity.clone(),
+                disks: disks.clone(),
                 cards: vec![card("52:54:00:00:04:07", Some(0x10), network)],
                 // Nothing that opens its vault, which it asks for: the
                 // image's key alone, which the stand-in for atomos Setup
@@ -364,14 +394,10 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         vault,
         own,
     } = mirror_laid(at);
-    let machine = (
-        at,
-        disk.as_path(),
-        (vault.as_str(), own.as_str()),
-        machine::BLOCK,
-    );
+    let machine = (at, (vault.as_str(), own.as_str()));
+    let virtual_with = |members: &[PathBuf]| virtually_on(&disk, (members, machine::BLOCK));
 
-    let mut whole = started(machine, &members, "whole", &[]);
+    let mut whole = started(machine, virtual_with(&members), "whole", &[]);
     whole.evidence("created");
     assert!(
         whole
@@ -384,13 +410,13 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
     off(&mut whole);
 
     let absent_ids: Vec<&str> = ABSENT.iter().map(|(id, _)| *id).collect();
-    let mut absent = started(machine, &members[..1], "absent", &absent_ids);
+    let mut absent = started(machine, virtual_with(&members[..1]), "absent", &absent_ids);
     absent.evidence("started without its second disk");
     degraded(&absent);
     every_claim_it_makes_about_itself(&absent.said, ABSENT, 20);
     off(&mut absent);
 
-    let mut back = started(machine, &members, "back", &[]);
+    let mut back = started(machine, virtual_with(&members), "back", &[]);
     healed(&back);
     super::connection::ended_before_its_claims(&back.machine, back.port);
     let healthy = back.machine.ask_again(Timeout::Scenario.duration());

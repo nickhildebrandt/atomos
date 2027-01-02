@@ -53,6 +53,7 @@ pub mod console_host;
 mod declaration;
 pub mod desktop;
 pub mod device_signer;
+pub mod disk_self_test;
 pub mod document_scanner;
 pub mod document_store;
 pub mod exchange_rates;
@@ -222,6 +223,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-device-signer",
         messages: device_signer::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-disk-self-test",
+        messages: disk_self_test::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

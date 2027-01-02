@@ -441,6 +441,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-device-errors-system.service` | the machine's | storage | by its timer |  |
 | `atomos-device-vault-kept.service` | the machine's | keyring | at every boot, `multi-user.target` | what takes from the device vault is held back at every start until it is kept |
 | `atomos-device-vault-record.service` | the machine's | keyring | at every boot, `multi-user.target` | the device vault's entry in its pool's record is told the keyring once a start |
+| `atomos-disk-self-test-extended.service` | the machine's | health | by its timer |  |
+| `atomos-disk-self-test-short.service` | the machine's | health | by its timer |  |
 | `atomos-drawing.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-dyndns.service` | the machine's | dyndns | at every boot, `multi-user.target` | the provider is told the machine's address as it changes, which nothing asks for |
 | `atomos-early-key.service` | the machine's | storage | when another unit or a program asks for it |  |

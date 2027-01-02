@@ -29,11 +29,12 @@ fn a_service_that_runs_once_and_ends_is_measured_and_not_claimed_running() {
 
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
-    // The clock's keeper, smartd, the power service, the status agent and
-    // the one loader of its enforced profile on every machine -- the time
-    // service's three units (decision 0207), and its server where the
-    // machine serves time (roadmap M5.155), the agent (decision 0302) and
-    // the loader (roadmap M4.9) --, the keyring where the vault opens
+    // The clock's keeper, smartd, the power service, the status agent, the
+    // self-tests of the disks atomos holds whole and the one loader of its
+    // enforced profile on every machine -- the time service's three units
+    // (decision 0207), and its server where the machine serves time
+    // (roadmap M5.155), the agent (decision 0302), the self-tests (roadmap
+    // M7.92) and the loader (roadmap M4.9) --, the keyring where the vault opens
     // at boot, NetworkManager where there are networks, Unbound where one is
     // served, and the resolver's front over TLS where the machine serves DNS
     // over TLS (Q-634), and Kea and the service naming its leases where one
@@ -66,6 +67,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-serve.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-disk-self-test-short.service",
+            "atomos-disk-self-test-extended.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
             "atomos-feeds-load.service",
@@ -93,6 +96,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-serve.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-disk-self-test-short.service",
+            "atomos-disk-self-test-extended.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
             "atomos-feeds-load.service",
@@ -122,6 +127,24 @@ fn every_daemon_is_measured_where_it_runs() {
     assert!(running("atomos-ingress-clients.service"));
     assert!(!running("atomos-ingress.service"));
     assert!(!running("atomos-ingress@private.service"));
+}
+
+#[test]
+fn a_machine_of_no_network_measures_the_daemons_it_runs() {
+    // [`every_daemon_is_measured_where_it_runs`]'s machine of one network
+    // that provides nothing and reaches nothing: no wait for a clock, no
+    // server, the way to sleep held; and Unbound running where it serves.
+    let confined = |blocks: &str, source: &str| -> Vec<String> {
+        claims_on(blocks, source)
+            .into_iter()
+            .filter_map(|expectation| {
+                expectation
+                    .id
+                    .strip_prefix("hardening:confined/")
+                    .map(str::to_owned)
+            })
+            .collect()
+    };
     assert_eq!(
         confined(
             "networks:\n  - name: lan\n    internet: none\n",
@@ -136,6 +159,8 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-retain-journal.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-disk-self-test-short.service",
+            "atomos-disk-self-test-extended.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
             "atomos-resident.service",
@@ -207,6 +232,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-retain-journal.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-disk-self-test-short.service",
+            "atomos-disk-self-test-extended.service",
             "atomos-resident.service",
             "atomos-node-status.service",
             "atomos-apparmor-profiles.service"
@@ -220,6 +247,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-retain-journal.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-disk-self-test-short.service",
+            "atomos-disk-self-test-extended.service",
             "atomos-node-status.service",
             "atomos-apparmor-profiles.service"
         ]
@@ -233,6 +262,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-wait.service",
             "smartmontools.service",
             "atomos-power.service",
+            "atomos-disk-self-test-short.service",
+            "atomos-disk-self-test-extended.service",
             "atomos-node-status.service",
             "atomos-apparmor-profiles.service",
         ]

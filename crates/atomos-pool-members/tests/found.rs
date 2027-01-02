@@ -49,6 +49,8 @@ fn a_marked_partition_listed_for_its_member_is_found_as_the_list_says() {
         dev: directory.path().join("dev"),
         members: directory.path().join("members.id"),
         esp: directory.path().join("efi"),
+        laid: directory.path().join("laid.id"),
+        efivars: directory.path().join("efivars"),
     };
     let real = places.block.join("vdb");
     std::fs::create_dir_all(real.join("queue")).expect("made");

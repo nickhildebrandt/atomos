@@ -13,6 +13,7 @@
 atomos	atomos-cli	command-line	release	-	usr/lib/atomos
 atomos-backup	atomos-backup	beside	release	-	usr/lib/atomos
 atomos-connection-table	atomos-connection-table	beside	release	-	usr/lib/atomos
+atomos-disk-self-test	atomos-disk-self-test	beside	release	-	usr/lib/atomos
 atomos-dyndns	atomos-dyndns	beside	release	-	usr/lib/atomos
 atomos-feeds	atomos-feeds	beside	release	-	usr/lib/atomos
 atomos-ingress	atomos-ingress	beside	release	-	usr/lib/atomos

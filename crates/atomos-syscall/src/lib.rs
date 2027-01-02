@@ -63,6 +63,7 @@ pub mod malformed;
 pub mod memory;
 pub mod mount;
 pub mod net;
+pub mod passthrough;
 pub mod path;
 pub mod ppp;
 pub mod process;

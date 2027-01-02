@@ -228,6 +228,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pools-model | yes | yes | yes | yes |
 | atomos-zfs | yes | yes | no -- what crosses is the model's to read and write, held by its property tests and fuzz target | no -- no target under fuzz/targets/ names its library; they fuzz atomos-zfs-model |
 | atomos-zfs-model | yes | no -- pure over the bytes and lists it is handed, held through atomos-zfs against libnvpair itself | yes | yes |
+| atomos-disk-self-test | yes | yes | no -- what a disk answers is read by atomos-hardware's `self_test`, held by its property tests | no -- what a disk answers is read by atomos-hardware's `self_test`, which hold_self_test_answers fuzzes |
 | atomos-provider-simulator | yes | yes | no -- test code that answers what a machine under test sends; the codecs it reads with are atomos-pppoe's for PPPoE and PPP and atomos-packet's for Ethernet, ARP and IPv4, held by their property tests | no -- test code: what it reads comes from the machine under test, through atomos-pppoe's and atomos-packet's fuzzed readers |
 | atomos-pppoe | yes | no -- its two ends are its integration: atomos-network-pppoe's and atomos-provider-simulator's tests speak every layer and the automaton over it | yes | yes |
 | atomos-realtime | yes | yes | yes | yes |

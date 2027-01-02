@@ -108,6 +108,16 @@ atomos-device-vault-record.service 1.2
     CapabilityBoundingSet_CAP_SYS_ADMIN
     RestrictAddressFamilies_AF_UNIX
     AmbientCapabilities
+atomos-disk-self-test-extended.service 1.6
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_SYS_ADMIN
+    CapabilityBoundingSet_CAP_SYS_RAWIO
+    AmbientCapabilities
+atomos-disk-self-test-short.service 1.6
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_SYS_ADMIN
+    CapabilityBoundingSet_CAP_SYS_RAWIO
+    AmbientCapabilities
 atomos-drawing.service 1.3
     SupplementaryGroups
     PrivateNetwork

@@ -162,6 +162,8 @@ fn this_machine_keeps_its_disks_where_the_pool_members_say() {
     assert_eq!(machine.places.dev, Places::this().dev);
     assert_eq!(machine.places.members, Places::this().members);
     assert_eq!(machine.places.esp, Places::this().esp);
+    assert_eq!(machine.places.laid, Places::this().laid);
+    assert_eq!(machine.places.efivars, Places::this().efivars);
     assert_eq!(machine.hostid, Path::new("/etc/hostid"));
 }
 
@@ -739,6 +741,8 @@ impl Faked {
                 dev: self.directory.path().join("dev"),
                 members: self.directory.path().join("efi/EFI/ATOMOS/members.id"),
                 esp: self.directory.path().join("efi"),
+                laid: self.directory.path().join("efi/EFI/ATOMOS/laid.id"),
+                efivars: self.directory.path().join("efivars"),
             },
             hostid: self.directory.path().join("etc/hostid"),
             machine_id: self.directory.path().join("etc/machine-id"),
@@ -913,6 +917,8 @@ fn the_members_are_the_marked_partitions_of_the_pool_and_no_other() {
             dev: Path::new("/nonexistent/dev").to_owned(),
             members: Path::new("/nonexistent/members.id").to_owned(),
             esp: Path::new("/nonexistent/efi").to_owned(),
+            laid: Path::new("/nonexistent/laid.id").to_owned(),
+            efivars: Path::new("/nonexistent/efivars").to_owned(),
         },
         hostid: Path::new("/nonexistent/hostid").to_owned(),
         machine_id: Path::new("/nonexistent/machine-id").to_owned(),
@@ -1116,6 +1122,24 @@ fn with_one_member(labels: &[(u64, Vec<u8>)]) -> Faked {
     faked.partition("vdb", ("vdb1", 1), 80 * MIB, &[]);
     faked.labelled("vdb1", labels);
     faked
+}
+
+/// Verifies: Q-370. Technique: error. Oracle: specification.
+#[test]
+fn a_disk_whose_table_does_not_read_refuses_the_look_at_the_members() {
+    // A disk that is there and whose table does not read is no disk
+    // without a table: the members are not looked at without it.
+    let faked = with_one_member(&[]);
+    let node = faked.device("vdb");
+    std::fs::remove_file(&node).expect("removed");
+    std::fs::create_dir(&node).expect("made");
+    let why = seen(&faked.machine(), &pool(1, 0)).expect_err("unread");
+    assert_eq!(why.path, node);
+    assert_eq!(
+        why.source.kind(),
+        std::io::ErrorKind::IsADirectory,
+        "{why:?}"
+    );
 }
 
 #[test]

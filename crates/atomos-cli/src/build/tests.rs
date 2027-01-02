@@ -394,11 +394,11 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
         read.keys()
     );
     // The time service, atomos Setup's install program, the power service,
-    // the health watch and the agent, which every machine's modules run
-    // (decision 0207, roadmap M8.29, roadmap M12.104, roadmap M7.16,
-    // decision 0302) -- what every image carries but the init, which the
-    // engine lays -- read for each; said apart from those a condition
-    // brings.
+    // the health watch, the agent and the self-test of the disks atomos
+    // holds whole, which every machine's modules run (decision 0207,
+    // roadmap M8.29, roadmap M12.104, roadmap M7.16, decision 0302, roadmap
+    // M7.92) -- what every image carries but the init, which the engine
+    // lays -- read for each; said apart from those a condition brings.
     for every in atomos_programs::every_image() {
         if every != &atomos_programs::INIT {
             assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
@@ -662,8 +662,9 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
     )
     .expect("parses");
     // The time service's, Setup's, the power service's, the health
-    // watch's and the agent's programs there, and the service that holds
-    // the way to sleep; the pools' not.
+    // watch's and the agent's programs there, the self-test of the disks
+    // atomos holds whole, and the service that holds the way to sleep; the
+    // pools' not.
     let at = tempfile::tempdir().expect("a directory of the test's own");
     let missing = atomos_testkit::programs::laid(
         &at.path().join("programs"),
@@ -682,6 +683,10 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
             ),
             (
                 atomos_programs::NODE_HEALTH.name,
+                std::path::Path::new("/bin/true"),
+            ),
+            (
+                atomos_programs::DISK_SELF_TEST.name,
                 std::path::Path::new("/bin/true"),
             ),
             (

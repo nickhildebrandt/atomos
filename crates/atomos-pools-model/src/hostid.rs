@@ -297,6 +297,8 @@ mod tests {
                 dev: on("dev"),
                 members: on("members.id"),
                 esp: on("efi"),
+                laid: on("efi/EFI/ATOMOS/laid.id"),
+                efivars: on("efivars"),
             },
             hostid: on("hostid"),
             machine_id: on("machine-id"),

@@ -60,12 +60,17 @@ the journal; not on a virtual machine, whose disks are the host's to watch,
 as Debian's unit already has it. Confined to reading the disks, with the two
 capabilities asking one takes. Claimed everywhere: on a virtual machine
 skipped, anywhere else running and watching every disk `smartctl` finds; its
-line the one of what reads; and no disk failing. No disk is given a
-self-test: the regular short and extended self-tests go to the disks atomos
-holds whole alone, by a program of atomos's, which roadmap M7.92 leaves open
--- a disk of another system is only read. Tested on a bench -- a QEMU machine
-systemd takes for hardware -- with an emulated SATA and NVMe disk.
-**Cost:** `smartd`'s look at each disk every half hour.
+line the one of what reads; and no disk failing. The regular short and
+extended self-tests go to the disks atomos holds whole alone -- the one it
+started from and its pools' members', found by their partitions' GUIDs where
+every partition is one the installer recorded laying out -- started by
+`atomos-disk-self-test` from two timers (roadmap M7.92): a disk of another
+system is only read. Tested on a bench --
+a QEMU machine systemd takes for hardware -- with an emulated SATA and NVMe
+disk, and a mirror of a SATA and an NVMe disk beside another system's SATA
+and NVMe disks.
+**Cost:** a short self-test a week, an extended one a month on the
+fifteenth, away from the scrub, both run by the disk itself.
 
 ### 3. Hardware errors: rasdaemon
 

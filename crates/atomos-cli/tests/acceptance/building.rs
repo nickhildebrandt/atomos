@@ -1470,8 +1470,24 @@ pub(crate) fn around_in(
             )
             .unwrap_or_else(|why| panic!("the disk {} again: {why}", image.display()));
         }
-        Starting::Built(built) => laid_around((disk, sector), uki, (listed, built), &[]),
+        Starting::Built(built) => laid_around((disk, sector), uki, (listed, built), &[], false),
     }
+}
+
+/// [`around`] the UKI `uki` of the build at `built`, `listed` on its ESP,
+/// and beside it the record of the partitions the disk lays out
+/// (`atomos_image::disk::LAID_FILE`), as the installer writes it onto every
+/// disk it installs: a machine the disks of which atomos holds whole, by the
+/// one way the installer records them (roadmap M7.92).
+pub(crate) fn installed_around(disk: &Path, uki: &[u8], listed: &[u8], built: &Path) {
+    let _installing = phase(Phase::Install, "the disk laid out around the image");
+    laid_around(
+        (disk, atomos_image::sector::Size::Bytes512),
+        uki,
+        (listed, built),
+        &[],
+        true,
+    );
 }
 
 /// [`around`] the UKI `uki` of the build at `built`, `also` on its ESP
@@ -1490,18 +1506,21 @@ pub(crate) fn around_with(
         uki,
         (&[], built),
         also,
+        false,
     );
 }
 
 /// The disk [`around_in`] lays out around the build at `built`, `listed` on
-/// its ESP where it lists anything, and `also`.
+/// its ESP where it lists anything, and `also`; and the record of the
+/// partitions it lays out where `recorded`.
 fn laid_around(
     (disk, sector): (&Path, atomos_image::sector::Size),
     uki: &[u8],
     (listed, built): (&[u8], &Path),
     also: &[atomos_fat::write::File<'_>],
+    recorded: bool,
 ) {
-    use atomos_image::disk::{Layout, MEMBERS_FILE, System, write};
+    use atomos_image::disk::{LAID_FILE, Layout, MEMBERS_FILE, System, laid_list, write};
     use atomos_image::gpt::Guid;
     let mut file = std::fs::File::create(disk).expect("a writable disk file");
     let beside: Vec<atomos_fat::write::File<'_>> = (!listed.is_empty())
@@ -1529,32 +1548,43 @@ fn laid_around(
             .expect("a command line"),
     )
     .into_owned();
-    write(
-        &Layout {
+    let mut layout = Layout {
+        sector,
+        guid: Guid::from_bytes(*b"atomos test disk"),
+        esp: Guid::from_bytes(*b"atomos test esp "),
+        uki,
+        beside: &beside,
+        system: Some(System {
+            image: &image,
+            verity: &verity,
+            held: atomos_image::verity::named(&cmdline, &verity)
+                .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
+            version: &version,
+            loader: &loader,
+        }),
+        data: Vec::new(),
+        // As large as a disk of atomos's is held to be (decision 0099).
+        whole: Some(atomos_installer::layout::held_whole(
+            &[],
             sector,
-            guid: Guid::from_bytes(*b"atomos test disk"),
-            esp: Guid::from_bytes(*b"atomos test esp "),
-            uki,
-            beside: &beside,
-            system: Some(System {
-                image: &image,
-                verity: &verity,
-                held: atomos_image::verity::named(&cmdline, &verity)
-                    .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
-                version: &version,
-                loader: &loader,
-            }),
-            data: Vec::new(),
-            // As large as a disk of atomos's is held to be (decision 0099).
-            whole: Some(atomos_installer::layout::held_whole(
-                &[],
-                sector,
-                atomos_config::requirements::BOOT_DISK,
-            )),
-        },
-        &mut file,
-    )
-    .expect("a disk around the test image");
+            atomos_config::requirements::BOOT_DISK,
+        )),
+    };
+    // The record names the disk's partitions, which follow from its GUIDs
+    // and never from what its ESP holds.
+    let record = laid_list(std::slice::from_ref(&layout));
+    let with_record: Vec<atomos_fat::write::File<'_>> = beside
+        .iter()
+        .copied()
+        .chain([atomos_fat::write::File {
+            path: LAID_FILE,
+            contents: record.as_bytes(),
+        }])
+        .collect();
+    if recorded {
+        layout.beside = &with_record;
+    }
+    write(&layout, &mut file).expect("a disk around the test image");
 }
 
 /// `atomos build` of `configuration` into `at`, as the image ships, with

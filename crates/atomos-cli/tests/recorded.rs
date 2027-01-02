@@ -322,6 +322,7 @@ fn build_with(at: &Path, options: &[&str], arguments: &[&str]) -> (bool, String)
             "atomos-node-health",
             "atomos-resident",
             "atomos-node",
+            "atomos-disk-self-test",
         ],
     );
     let produced = common::atomos()

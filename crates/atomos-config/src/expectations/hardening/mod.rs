@@ -1468,6 +1468,18 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-restore-<pool>.service"),
     unprofiled("atomos-ingress-assessment.service"),
     unprofiled("atomos-node-health.service"),
+    // The self-tests of the disks atomos holds whole (roadmap M7.92): built
+    // after D-20270101-0213, so each with no profile of its own until
+    // SELinux confines it by a domain written from its manifest
+    // (07-selinuxmanifest1, 09-selinuxenforce).
+    Debt {
+        granted: Some("Q-756"),
+        ..unprofiled("atomos-disk-self-test-short.service")
+    },
+    Debt {
+        granted: Some("Q-756"),
+        ..unprofiled("atomos-disk-self-test-extended.service")
+    },
     unprofiled("atomos-ptp-kvm.service"),
     unprofiled("atomos-early-unlock.service"),
     unprofiled(crate::schema::vault::OPENED_UNIT),
@@ -2044,7 +2056,8 @@ const ONCE: [&str; 4] = [
 /// claim (`hardening:apparmor/enforced/<profile>`); or the updater's wait
 /// for the moment the machine starts again, which runs from a version
 /// written to that moment alone (M9.63), whose work is the restart's
-/// claims'.
+/// claims'; or a self-test of the disks atomos holds whole, which its timer
+/// starts (roadmap M7.92).
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
         || unit == profiles_loader_unit()
@@ -2056,6 +2069,9 @@ fn once(unit: &str) -> bool {
         || unit == units::UNIT
         || unit.starts_with("atomos-ingress@")
         || unit.starts_with("atomos-ingress-card@")
+        || super::health::SELF_TESTS
+            .iter()
+            .any(|kind| unit == super::health::self_test_unit(kind))
 }
 
 /// The time service's units on a machine of `config` and their ceilings
@@ -2129,11 +2145,12 @@ fn shippers(config: &Config) -> Vec<&'static str> {
     out
 }
 
-/// The daemons of Debian's this image runs under a drop-in of atomos's, and
-/// the ceiling each is held under (Q-091): the clock on every machine --
-/// the time service's units ([`timekeeping`]) --, the disks' watch and the
-/// power service on every machine too, the network backend where there are
-/// networks, the resolver where one is served.
+/// The services this image runs under a drop-in of atomos's, Debian's and
+/// atomos's own, and the ceiling each is held under (Q-091): the clock on
+/// every machine -- the time service's units ([`timekeeping`]) --, the
+/// disks' watch, the two oneshot self-tests of the disks atomos holds whole
+/// (roadmap M7.92) and the power service on every machine too, the network
+/// backend where there are networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<String> {
     let mut daemons = confined_daemons(config);
     // And the one loader of the enforced profiles, which runs to its end
@@ -2153,6 +2170,9 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     // The power service, on every machine as the sleep module lays it
     // (Q-631, roadmap M12.104).
     daemons.push(POWER_UNIT.to_owned());
+    // And the self-tests of the disks atomos holds whole, on every machine
+    // (roadmap M7.92).
+    daemons.extend(super::health::SELF_TESTS.map(super::health::self_test_unit));
     // The keyring runs where it opens the vault at boot.
     if config.vault_opened_at_boot().is_some() {
         daemons.push(KEYRING.to_owned());

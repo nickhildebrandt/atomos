@@ -35,7 +35,7 @@
 //! units' journals, are kept in its workspace (`evidence.txt`) as each is
 //! read, before anything is asserted of it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
@@ -45,6 +45,7 @@ use super::building::{Starting, around, built_answering, output, signing_keys};
 use super::kept::machine_own;
 use super::mirrored::{
     ABSENT, CONFIGURATION, POOL, Start, off, started, started_off_its_pool, stopped_once_it_says,
+    virtually_on,
 };
 use super::pooled::held::its_pool_let_go;
 use super::pooled::{AT_ERROR_LEVEL, refusing};
@@ -176,6 +177,21 @@ fn short_of_a_disk(start: &Start) {
     );
 }
 
+/// The start of `start`, none of the pool's disks there: the pool refused
+/// at the error level, as on no disk the machine has, and never created
+/// again.
+fn on_no_disk(start: &Start) {
+    assert!(
+        said_at_the_error_level(
+            start,
+            "is on no disk this machine has: nothing kept on it is mounted, and it is never \
+             created again"
+        ) && start.said.contains(&format!("the pool {POOL}, ")),
+        "the pool none of whose disks is there was not refused:\n{}",
+        tail(&start.said)
+    );
+}
+
 /// The creation of `start`, every disk there: one RAIDZ2 of the four, as
 /// `zpool list` lists it, of blocks of the 8 KiB each disk says it writes
 /// whole, which the claim of its alignment holds it to.
@@ -241,21 +257,25 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         pool_listed(POOL, MEMBERS).as_bytes(),
         Starting::Built(&output(at, "efi")),
     );
-    let machine = (at, disk.as_path(), (vault.as_str(), own.as_str()), PHYSICAL);
+    let machine = (at, (vault.as_str(), own.as_str()));
+    let virtual_with = |members: &[PathBuf]| virtually_on(&disk, (members, PHYSICAL));
 
-    stopped_while_it_waits(machine, &members[..3]);
+    stopped_while_it_waits(
+        (at, disk.as_path(), (vault.as_str(), own.as_str()), PHYSICAL),
+        &members[..3],
+    );
 
-    let mut short = started_off_its_pool(machine, &members[..3], "short", &[]);
+    let mut short = started_off_its_pool(machine, virtual_with(&members[..3]), "short", &[]);
     short_of_a_disk(&short);
     off(&mut short);
 
-    let mut whole = started(machine, &members, "whole", &[]);
+    let mut whole = started(machine, virtual_with(&members), "whole", &[]);
     created_whole(&whole);
     every_claim_it_makes_about_itself(&whole.said, &[], 20);
     off(&mut whole);
 
     let absent_ids: Vec<&str> = ABSENT.iter().map(|(id, _)| *id).collect();
-    let mut absent = started(machine, &members[..2], "absent", &absent_ids);
+    let mut absent = started(machine, virtual_with(&members[..2]), "absent", &absent_ids);
     absent.evidence("started without two disks");
     let import = format!("atomos-pool-import-{POOL}.service");
     let imported = journal_of(&absent, &import, "err");
@@ -297,19 +317,11 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
     );
     off(&mut absent);
 
-    let mut gone = started_off_its_pool(machine, &[], "gone", &[]);
-    assert!(
-        said_at_the_error_level(
-            &gone,
-            "is on no disk this machine has: nothing kept on it is mounted, and it is never \
-             created again"
-        ) && gone.said.contains(&format!("the pool {POOL}, ")),
-        "the pool none of whose disks is there was not refused:\n{}",
-        tail(&gone.said)
-    );
+    let mut gone = started_off_its_pool(machine, virtual_with(&[]), "gone", &[]);
+    on_no_disk(&gone);
     off(&mut gone);
 
-    let mut back = started(machine, &members, "back", &[]);
+    let mut back = started(machine, virtual_with(&members), "back", &[]);
     let resilvered = back.read(
         "every disk back, resilvered, cleared by the operator, and the health check",
         &format!(

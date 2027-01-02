@@ -40,14 +40,20 @@ fn the_member_type_is_stored_as_a_gpt_stores_its_guid() {
     );
 }
 
-/// Verifies: Q-370. Technique: example. Oracle: specification.
+/// Verifies: Q-370, M7.92. Technique: example. Oracle: specification.
 #[test]
 fn this_machine_shows_its_disks_where_the_kernel_does() {
+    // Each path as the kernel, efivarfs, systemd-stub and `atomos-init`
+    // give it, written out.
     let places = Places::this();
     assert_eq!(places.block, Path::new("/sys/class/block"));
     assert_eq!(places.dev, Path::new("/dev"));
     assert_eq!(places.members, Path::new(super::members::FILE));
     assert_eq!(places.esp, Path::new(atomos_init::esp::RUNNING_AT));
+    assert_eq!(places.laid, Path::new("/efi/EFI/ATOMOS/laid.id"));
+    // Where efivarfs shows the variable systemd-stub sets: the ESP the UKI
+    // was loaded from.
+    assert_eq!(places.efivars, Path::new("/sys/firmware/efi/efivars"));
 }
 
 #[test]
@@ -123,6 +129,8 @@ impl Faked {
             dev: self.directory.path().join("dev"),
             members: self.directory.path().join("members.id"),
             esp: self.directory.path().join("efi"),
+            laid: self.directory.path().join("laid.id"),
+            efivars: self.directory.path().join("efivars"),
         }
     }
 

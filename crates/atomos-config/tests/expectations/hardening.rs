@@ -2958,3 +2958,43 @@ fn a_desktop_s_halting_consoles_are_enforced_and_claimed_only_where_a_running_ma
     let enforced = enforced_on(&none);
     assert!(enforced.iter().all(|name| name != unit), "{enforced:?}");
 }
+
+/// Verifies: M7.92, M4.9 (Q-756; D-20270101-0213). Requirement: the self-tests
+/// of the disks atomos holds whole, which no profile confines until a domain
+/// written from its manifest does, each stand in `UNPROFILED` as a row of its
+/// own -- never a pattern -- that cites the owner's grant, Q-756, ended by the
+/// profiles' row on the list's day, and join no enforced list; every machine
+/// that runs them holds them under their ceilings. Technique: example per unit,
+/// over every acceptance configuration. Oracle: the grant's question, which
+/// names the two units alone.
+#[test]
+fn the_disks_self_tests_stand_unprofiled_by_their_grant_and_run_under_their_ceilings() {
+    use atomos_config::expectations::{ENFORCED, UNPROFILED, derive, unprofiled_on};
+    for unit in [
+        "atomos-disk-self-test-short.service",
+        "atomos-disk-self-test-extended.service",
+    ] {
+        let rows: Vec<_> = UNPROFILED.iter().filter(|row| row.unit == unit).collect();
+        assert_eq!(rows.len(), 1, "{unit}: {rows:?}");
+        assert_eq!(rows[0].granted, Some("Q-756"), "{unit}");
+        assert_eq!(
+            (rows[0].row, rows[0].until),
+            ("M4.9", "2027-03-22"),
+            "{unit}"
+        );
+        assert!(!ENFORCED.contains(&unit), "{unit}");
+        for (name, config) in super::common::configurations() {
+            assert!(
+                unprofiled_on(&config)
+                    .iter()
+                    .any(|(pattern, row)| pattern == unit && row.granted == Some("Q-756")),
+                "{name}: {unit}"
+            );
+            let confined = format!("hardening:confined/{unit}");
+            assert!(
+                derive(&config).iter().any(|claim| claim.id == confined),
+                "{name}: {confined}"
+            );
+        }
+    }
+}

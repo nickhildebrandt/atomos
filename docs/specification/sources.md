@@ -1788,6 +1788,7 @@ entered by the block that adds it.
 | M7.52 | - | in force | REQ-IMAGE-296, REQ-OBSERVE-68 |
 | M7.53 | - | in force | REQ-OBSERVE-324, REQ-OBSERVE-325 |
 | M7.55 | - | in force | REQ-OBSERVE-326 |
+| M7.92 | - | in force | REQ-OBSERVE-139 |
 | M7.101 | - | in force | REQ-OBSERVE-381, REQ-OBSERVE-382, REQ-OBSERVE-383 |
 | M7.110 | - | in force | REQ-OBSERVE-389, REQ-OBSERVE-390 |
 | M7.111 | - | in force | REQ-OBSERVE-391 |

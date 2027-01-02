@@ -80,7 +80,8 @@ thiserror = { workspace = true }
 # (decision 0065), which the disk writer's name for it is held to.
 atomos-init-interface = { workspace = true }
 # What reads the pools' members the disk writer marks (Q-370): one name and
-# one type on both sides.
+# one type on both sides; and the record of the partitions laid out, as the
+# machine reads it (roadmap M7.92).
 atomos-pool-members = { workspace = true }
 # A file's extended attributes set and read back by getxattr(2) and
 # setxattr(2), as setfattr and getfattr do: the attributes the reference
