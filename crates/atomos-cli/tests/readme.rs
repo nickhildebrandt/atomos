@@ -18,7 +18,8 @@
 //!   line is refused at its line.
 //! - **Every Debian package it names** -- in the table of what each activity
 //!   needs, and after `apt install` -- is a `package` row of ci/tools.tsv,
-//!   the one list of what a machine needs, or the first step's own.
+//!   the one list of what a machine needs, or the first step's own. The
+//!   manual's requirements page shows the same table, line for line.
 //!
 //! The status table and the steps' order are `ci/readme.py`'s, in the
 //! same contract stage; the paths it names are the `docs` stage's rule
@@ -390,6 +391,37 @@ fn every_debian_package_the_readme_names_is_one_the_host_s_list_has() {
     );
     let wrong = unlisted(&text, &tools);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The manual's page that shows the same table, for who reads no README.
+const REQUIREMENTS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../manual/src/overview/requirements.md"
+);
+
+/// The table of what each activity needs, as `text` shows it: from its
+/// heading row to its last.
+fn needs(text: &str) -> Vec<&str> {
+    text.lines()
+        .skip_while(|line| !line.starts_with("| To | You need |"))
+        .take_while(|line| line.starts_with('|'))
+        .collect()
+}
+
+#[test]
+fn the_manual_shows_the_readme_s_table_of_what_each_activity_needs() {
+    let (readme, page) = (
+        readme(),
+        std::fs::read_to_string(REQUIREMENTS).expect("the manual's page is readable"),
+    );
+    assert!(needs(&readme).len() > 10, "the README shows the table");
+    // The manual is built from its own directory alone, so the table is in
+    // both, line for line.
+    assert_eq!(
+        needs(&page),
+        needs(&readme),
+        "manual/src/overview/requirements.md shows another table than README.md: copy the README's"
+    );
 }
 
 #[test]
