@@ -316,6 +316,10 @@ mod tests {
     }
 
     /// A new Ed25519 key's seed and its public point, as OpenSSL makes them.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+    )]
     fn made() -> ([u8; SEED], [u8; 32]) {
         let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
         let seed = key.ed25519_seed().expect("its seed");
