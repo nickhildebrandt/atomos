@@ -1094,6 +1094,7 @@ fn the_driver_s_own_program_runs_the_repetition() {
         handed: crate::base::Handed::default(),
         cores: None,
         record: None,
+        built_only: false,
     };
     let outcome = super::ran(
         &plan::Work::Repeated,
