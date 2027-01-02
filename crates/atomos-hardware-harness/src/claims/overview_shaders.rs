@@ -252,7 +252,7 @@ pub fn kept(place: &Path) -> Result<Kept, std::io::Error> {
 /// place itself kept, as systemd made it for the overview's unit; a place
 /// that is not there is empty as it is -- an image whose overview is given
 /// none, which the claim's breaker then finds. Opened as the directory it
-/// is, never through a link at its name ([`held`]), and emptied through
+/// is, never through a link at its name (`held`), and emptied through
 /// that directory alone: the place is the person's to write (through the
 /// overview), and the harness runs as root, so a link below it is removed,
 /// not what it leads to.
