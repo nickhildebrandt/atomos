@@ -2924,7 +2924,14 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     and comes back when the search is emptied. Out of sight it is drawn
     nowhere and takes neither the pointer nor the keyboard's focus.
     Moving, a press on it coming in is its own where it comes to rest,
-    and a press on it going out reaches no one.
+    and a press on it going out reaches no one. From Super on the
+    overview is the person's, the pointer as the keyboard: until its
+    passage moves, the dock still wholly out below, no window the desktop
+    still shows beneath it takes the pointer; a press on the dock's place
+    -- given then, or held for the component and handed on -- is the
+    dock's where it comes to rest, and one given then where the component
+    has nothing reaches no one, as a held one does, never leaving an
+    overview not yet seen (M22.830).
   - **Alt+Tab** shows the applications' icons, an application of several
     windows with a list of them, always of every workspace, with no
     setting. An application chosen stands for its most recently used
@@ -2963,7 +2970,7 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-29; M22.152; M22.153; M22.738; M22.748; M22.758 | in force; not met until M22.153 | interaction.operability | major | test: state-transition, scenario, property |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); [0257](../decisions/0257-the-desktop-s-one-motion.md), amended 2026-12-29; M22.152; M22.153; M22.738; M22.748; M22.758; M22.830 | in force; not met until M22.153 | interaction.operability | major | test: state-transition, scenario, property |
 - **R21.8 The search ranks from use** (roadmap M22.49, research
   central-search §4.1 and §4.2; the owner's central search of 2026-12-20,
   [decision 0205](../decisions/0205-the-central-search-s-names-index.md)).
