@@ -444,6 +444,22 @@
                 </property>
               </object>
             </child>
+            <child>
+              <!-- The dock's own state while the apps installed are still
+                   read, past their bound (Overview::await_apps): a press
+                   on the dash meanwhile is kept for them. As tall as a
+                   dock of icons at the stylesheet's first size, 64. -->
+              <object class="GtkSpinner" id="dock_awaiting">
+                <property name="visible">false</property>
+                <property name="can-target">false</property>
+                <property name="width-request">32</property>
+                <property name="height-request">32</property>
+                <property name="margin-start">16</property>
+                <property name="margin-end">16</property>
+                <property name="margin-top">16</property>
+                <property name="margin-bottom">16</property>
+              </object>
+            </child>
           </object>
         </child>
         <child type="overlay">

@@ -1731,7 +1731,13 @@ never leaves the app's process.)*
   3 to 19 ms with the page cache cold, within the 20 and 150 ms the case
   was allowed; where GStreamer rebuilds its registry, 0.29 to 0.34 s
   more (0347), until the image brings the registry built (roadmap
-  M22.363).
+  M22.363). *Amended 2027-01-02* (the coordinator, 2027-01-02 09:00):
+  a component whose first frame nobody sees -- the overview's, held
+  ready until its reveal -- draws it only once the apps installed,
+  read off the main thread as it starts, are in, or without them past
+  the read's bound, its dock saying so, because this rule's purpose is
+  a first frame a person sees without waiting, and that frame is seen
+  by no one but taken by the first press.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
