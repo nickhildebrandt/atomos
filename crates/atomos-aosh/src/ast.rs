@@ -2864,8 +2864,8 @@ mod tests {
     use crate::tests::prelude::*;
 
     #[test]
-    #[serial]
     fn test_ast_parse() {
+        let _serial = serial();
         test_init();
         let src = L!("echo");
         let ast = ast::parse(src, ParseTreeFlags::default(), None);

@@ -27,7 +27,6 @@ use crate::{
     wildcard::{wildcard_complete, wildcard_has, wildcard_match},
     wutil::wrealpath,
 };
-use assert_matches::assert_matches;
 use atomos_aosh_common::{ScopeGuard, UnescapeFlags, UnescapeStringStyle, escape, unescape_string};
 use atomos_aosh_util::wcsfilecmp;
 use atomos_aosh_wcstringutil::{
@@ -869,7 +868,7 @@ impl<'ctx, 'parser> Completer<'ctx, 'parser> {
         }
         for tok in &tokens {
             // If there was an error, it was in the last token.
-            assert_matches!(tok.type_, TokenType::String | TokenType::Redirect);
+            assert!(matches!(tok.type_, TokenType::String | TokenType::Redirect));
         }
         // If we are completing a variable name or a tilde expansion user name, we do that and
         // return. No need for any other completions.
@@ -2752,8 +2751,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_complete() {
+        let _serial = serial();
         test_init();
         let vars = PwdEnvironment {
             parent: TestEnvironment {
@@ -3221,8 +3220,8 @@ mod tests {
     // Testing test_autosuggest_suggest_special, in particular for properly handling quotes and
     // backslashes.
     #[test]
-    #[serial]
     fn test_autosuggest_suggest_special() {
+        let _serial = serial();
         test_init();
         let TestParser {
             ref mut parser,
@@ -3386,8 +3385,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_autosuggestion_ignores() {
+        let _serial = serial();
         test_init();
         // Testing scenarios that should produce no autosuggestions
         macro_rules! perform_one_autosuggestion_should_ignore_test {

@@ -24,8 +24,6 @@ version = "0.2.9-utf32"
 [dependencies]
 # The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
 libc = { workspace = true }
-# The binding's debugging lines.
-log = { workspace = true }
 
 [build-dependencies]
 # Finds the base line's libpcre2-32 to link it dynamically (CONTRIBUTING §3).

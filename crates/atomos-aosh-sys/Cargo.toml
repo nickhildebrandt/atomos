@@ -1,0 +1,18 @@
+[package]
+name = "atomos-aosh-sys"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Shell's calls of the system and of PCRE2 that no safe call of std or nix makes, the one place of the Shell where unsafe is written, each use justified and tested (D-20261223-0659)"
+
+[package.metadata.atomos]
+domain = "commands/shell"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[lints]
+workspace = true

@@ -76,9 +76,9 @@ mod tests {
     use crate::validate;
 
     #[test]
-    #[serial]
     #[rustfmt::skip]
     fn plain() {
+        let _serial = serial();
         test_init();
         validate!(["string", "escape"], STATUS_CMD_ERROR, "");
         validate!(["string", "escape", ""], STATUS_CMD_OK, "''\n");

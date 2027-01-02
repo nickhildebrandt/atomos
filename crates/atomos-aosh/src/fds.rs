@@ -276,8 +276,8 @@ mod tests {
     use std::os::fd::{AsRawFd as _, FromRawFd as _};
 
     #[test]
-    #[serial]
     fn test_pipes() {
+        let _serial = serial();
         test_init();
         // Here we just test that each pipe has CLOEXEC set and is in the high range.
         // Note pipe creation may fail due to fd exhaustion; don't fail in that case.

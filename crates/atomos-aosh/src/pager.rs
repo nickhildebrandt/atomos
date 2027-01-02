@@ -1315,8 +1315,8 @@ mod tests {
     use std::num::NonZeroU16;
 
     #[test]
-    #[serial]
     fn test_pager_navigation() {
+        let _serial = serial();
         test_init();
         // Generate 19 strings of width 10. There's 2 spaces between completions, and our term size is
         // 80; these can therefore fit into 6 columns (6 * 12 - 2 = 70) or 5 columns (58) but not 7
@@ -1405,8 +1405,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_pager_layout() {
+        let _serial = serial();
         test_init();
         // These tests are woefully incomplete
 

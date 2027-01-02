@@ -1760,8 +1760,8 @@ mod tests {
 
     // Test globbing and other parameter expansion.
     #[test]
-    #[serial]
     fn test_expand() {
+        let _serial = serial();
         test_init();
         let TestParser {
             ref mut parser,
@@ -2072,8 +2072,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_expand_overflow() {
+        let _serial = serial();
         test_init();
         // Testing overflowing expansions
         // Ensure that we have sane limits on number of expansions - see #7497.
@@ -2109,8 +2109,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_abbreviations() {
+        let _serial = serial();
         test_init();
         // Testing abbreviations
 

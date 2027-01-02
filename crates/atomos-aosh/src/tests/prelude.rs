@@ -12,7 +12,15 @@ use std::collections::HashMap;
 use std::env::set_current_dir;
 use std::path::PathBuf;
 
-pub use serial_test::serial;
+/// What `#[serial]` held before (serial_test): a test that touches the
+/// process's shared state -- the environment, the working directory, the
+/// global parser -- runs while no other such test does. The guard ends the
+/// hold when the test ends, a failed test's included.
+pub fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 pub fn test_init() {
     static DONE: std::sync::Once = std::sync::Once::new();

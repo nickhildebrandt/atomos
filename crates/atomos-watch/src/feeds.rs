@@ -5,7 +5,8 @@
 //! crate's entries in crates.io's sparse index ([`index`]), a repository's
 //! tags ([`tags`]) and its commits since one followed ([`commits`]), as Git
 //! lists them in the forms the watch asks for ([`TAG_FORMAT`],
-//! [`COMMIT_FORMAT`]).
+//! [`COMMIT_FORMAT`]), and the security advisories GitHub publishes for a
+//! repository ([`advisories`]).
 
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -73,6 +74,14 @@ pub enum Unreadable {
         /// The line, from one.
         line: usize,
     },
+    /// A document that is no list of advisories: why, by kind and place.
+    #[error("it is no list of advisories: {0}")]
+    Advisories(crate::json::Unparsed),
+    /// An advisory whose identifier is no GitHub advisory's, or whose day
+    /// of publication is no moment of RFC 3339: the advisory, by its place
+    /// in the list from one.
+    #[error("advisory {0} has no identifier GHSA-xxxx-xxxx-xxxx or no day it was published")]
+    Advisory(usize),
 }
 
 /// A release of a crate, as crates.io's index lists it.
@@ -237,6 +246,83 @@ pub fn commits(bytes: &[u8]) -> Result<Vec<Commit>, Unreadable> {
     Ok(commits)
 }
 
+/// A security advisory GitHub publishes for a repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Advisory {
+    /// Its identifier, `GHSA-xxxx-xxxx-xxxx`.
+    pub id: String,
+    /// The day it was published.
+    pub published: Date,
+    /// Its severity, as GitHub grades it, where it is graded.
+    pub severity: Option<String>,
+    /// What it says, in a line.
+    pub summary: String,
+    /// Whether GitHub withdrew it.
+    pub withdrawn: bool,
+}
+
+/// An advisory of GitHub's answer, the fields the watch reads of it.
+#[derive(Deserialize)]
+struct Served {
+    ghsa_id: String,
+    #[serde(default)]
+    summary: String,
+    #[serde(default)]
+    severity: Option<String>,
+    published_at: Option<String>,
+    #[serde(default)]
+    withdrawn_at: Option<String>,
+}
+
+/// The advisories in `bytes`, GitHub's answer to "list repository security
+/// advisories" asked for the published ones (its REST API, a JSON list of
+/// objects), in its order, each withdrawn one marked; one without a day it
+/// was published, or with an identifier of another form, is refused.
+///
+/// # Errors
+///
+/// [`Unreadable`]: a document that is no such list, the first advisory out
+/// of the form, or a feed too large or no text.
+pub fn advisories(bytes: &[u8]) -> Result<Vec<Advisory>, Unreadable> {
+    let listed: Vec<Served> = atomos_json::from_str(text(bytes)?)
+        .map_err(|error| Unreadable::Advisories(crate::json::Unparsed::of(&error)))?;
+    let mut read = Vec::new();
+    for (number, one) in listed.into_iter().enumerate() {
+        let refused = Unreadable::Advisory(number + 1);
+        if !is_ghsa(&one.ghsa_id) {
+            return Err(refused);
+        }
+        let published = one
+            .published_at
+            .and_then(|moment| moment.parse::<Timestamp>().ok())
+            .ok_or(refused)?;
+        read.push(Advisory {
+            id: one.ghsa_id,
+            published: jiff::tz::Offset::UTC.to_datetime(published).date(),
+            severity: one.severity,
+            // A line of the items file: what GitHub wrote, on one line.
+            summary: one.summary.split_whitespace().collect::<Vec<_>>().join(" "),
+            withdrawn: one.withdrawn_at.is_some(),
+        });
+    }
+    Ok(read)
+}
+
+/// Whether `text` is a GitHub advisory's identifier: `GHSA-` and three
+/// groups of four lower-case letters or digits.
+#[must_use]
+pub fn is_ghsa(text: &str) -> bool {
+    match text.split('-').collect::<Vec<_>>()[..] {
+        ["GHSA", first, second, third] => [first, second, third].iter().all(|part| {
+            part.len() == 4
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || byte.is_ascii_lowercase())
+        }),
+        _ => false,
+    }
+}
+
 /// The three tab-separated fields of `line`.
 fn fields(line: &str, number: usize) -> Result<[&str; 3], Unreadable> {
     let mut parts = line.splitn(3, '\t');
@@ -277,7 +363,10 @@ mod tests {
 
     use jiff::civil::date;
 
-    use super::{Commit, Entry, MAX_FEED, Tag, Unreadable, commits, index, is_commit, tags};
+    use super::{
+        Advisory, Commit, Entry, MAX_FEED, Tag, Unreadable, advisories, commits, index, is_commit,
+        is_ghsa, tags,
+    };
 
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
 
@@ -437,5 +526,67 @@ mod tests {
         assert!(!is_commit(&format!("{COMMIT}0")));
         assert!(!is_commit(&COMMIT.to_ascii_uppercase()));
         assert!(!is_commit("v1.0"));
+    }
+
+    /// Verifies: the Shell's block K1 (fish's advisories in the upstream
+    /// watch, roadmap M24.47). Technique: partition -- an advisory as
+    /// GitHub serves one, one withdrawn, one with no summary, and each
+    /// refusal: no list, an identifier of another form, no day. Oracle:
+    /// GitHub's REST API, "List repository security advisories": a list of
+    /// objects with `ghsa_id`, `summary`, `severity`, `published_at` and
+    /// `withdrawn_at`.
+    #[test]
+    fn a_repository_s_advisories_are_read_and_the_withdrawn_marked() {
+        let served = br#"[
+            {"ghsa_id": "GHSA-ab12-cd34-ef56", "cve_id": null, "summary": "Command injection\n in  a completion",
+             "severity": "high", "published_at": "2026-12-27T10:00:00Z", "withdrawn_at": null,
+             "vulnerabilities": [{"package": {"ecosystem": "other", "name": "fish"}}]},
+            {"ghsa_id": "GHSA-0000-1111-2222", "summary": "gone", "severity": "low",
+             "published_at": "2026-12-01T00:00:00Z", "withdrawn_at": "2026-12-02T00:00:00Z"},
+            {"ghsa_id": "GHSA-zz99-yy88-xx77", "published_at": "2026-12-28T23:59:59Z"}
+        ]"#;
+        assert_eq!(
+            advisories(served),
+            Ok(vec![
+                Advisory {
+                    id: "GHSA-ab12-cd34-ef56".to_owned(),
+                    published: date(2026, 12, 27),
+                    severity: Some("high".to_owned()),
+                    summary: "Command injection in a completion".to_owned(),
+                    withdrawn: false,
+                },
+                Advisory {
+                    id: "GHSA-0000-1111-2222".to_owned(),
+                    published: date(2026, 12, 1),
+                    severity: Some("low".to_owned()),
+                    summary: "gone".to_owned(),
+                    withdrawn: true,
+                },
+                Advisory {
+                    id: "GHSA-zz99-yy88-xx77".to_owned(),
+                    published: date(2026, 12, 28),
+                    severity: None,
+                    summary: String::new(),
+                    withdrawn: false,
+                },
+            ])
+        );
+        assert_eq!(advisories(b"[]"), Ok(Vec::new()));
+        assert!(matches!(
+            advisories(br#"{"message": "Not Found"}"#),
+            Err(Unreadable::Advisories(_))
+        ));
+        assert_eq!(
+            advisories(
+                br#"[{"ghsa_id": "CVE-2026-0001", "published_at": "2026-12-27T10:00:00Z"}]"#
+            ),
+            Err(Unreadable::Advisory(1))
+        );
+        assert_eq!(
+            advisories(br#"[{"ghsa_id": "GHSA-ab12-cd34-ef56", "published_at": null}]"#),
+            Err(Unreadable::Advisory(1))
+        );
+        assert!(is_ghsa("GHSA-ab12-cd34-ef56"));
+        assert!(!is_ghsa("GHSA-AB12-cd34-ef56") && !is_ghsa("GHSA-ab12-cd34"));
     }
 }

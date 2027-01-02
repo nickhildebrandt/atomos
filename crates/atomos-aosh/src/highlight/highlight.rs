@@ -34,7 +34,6 @@ use atomos_aosh_widestring::{
     WString, wstr,
 };
 use std::collections::{HashMap, hash_map::Entry};
-use strum_macros::Display;
 
 use super::file_tester::IsFile;
 
@@ -1326,8 +1325,7 @@ fn get_fallback(role: HighlightRole) -> HighlightRole {
 }
 
 /// Describes the role of a span of text.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Display)]
-#[strum(serialize_all = "snake_case")]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 #[repr(u8)]
 pub enum HighlightRole {
     #[default]
@@ -1366,6 +1364,51 @@ pub enum HighlightRole {
     PagerSelectedDescription,
 }
 
+impl HighlightRole {
+    /// The role's name, as `fish_indent --pygments` writes it: the
+    /// variant's name in snake case (strum's `serialize_all` before).
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Error => "error",
+            Self::Command => "command",
+            Self::Builtin => "builtin",
+            Self::Function => "function",
+            Self::Keyword => "keyword",
+            Self::StatementTerminator => "statement_terminator",
+            Self::Param => "param",
+            Self::Option => "option",
+            Self::Comment => "comment",
+            Self::SearchMatch => "search_match",
+            Self::Operat => "operat",
+            Self::Escape => "escape",
+            Self::Quote => "quote",
+            Self::Redirection => "redirection",
+            Self::Autosuggestion => "autosuggestion",
+            Self::Selection => "selection",
+            Self::PagerProgress => "pager_progress",
+            Self::PagerBackground => "pager_background",
+            Self::PagerPrefix => "pager_prefix",
+            Self::PagerCompletion => "pager_completion",
+            Self::PagerDescription => "pager_description",
+            Self::PagerSecondaryBackground => "pager_secondary_background",
+            Self::PagerSecondaryPrefix => "pager_secondary_prefix",
+            Self::PagerSecondaryCompletion => "pager_secondary_completion",
+            Self::PagerSecondaryDescription => "pager_secondary_description",
+            Self::PagerSelectedBackground => "pager_selected_background",
+            Self::PagerSelectedPrefix => "pager_selected_prefix",
+            Self::PagerSelectedCompletion => "pager_selected_completion",
+            Self::PagerSelectedDescription => "pager_selected_description",
+        }
+    }
+}
+
+impl std::fmt::Display for HighlightRole {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
 /// Simple value type describing how a character should be highlighted.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct HighlightSpec {
@@ -1399,8 +1442,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_highlighting() {
+        let _serial = serial();
         test_init();
         let TestParser {
             ref mut parser,
@@ -1945,9 +1988,9 @@ mod tests {
     /// Tests that trailing spaces after a command don't inherit the underline formatting of the
     /// command.
     #[test]
-    #[serial]
     #[allow(clippy::needless_range_loop)]
     fn test_trailing_spaces_after_command() {
+        let _serial = serial();
         test_init();
         let parser = &mut TestParser::new();
         let vars = parser.vars();
@@ -2000,8 +2043,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_resolve_role() {
+        let _serial = serial();
         test_init();
         let parser = &mut TestParser::new();
         let vars = parser.vars();

@@ -271,8 +271,8 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     #[test]
-    #[serial]
     fn test_termsize() {
+        let _serial = serial();
         test_init();
         let env_global = EnvSetMode::new(EnvMode::GLOBAL, false);
         let parser = &mut TestParser::new();

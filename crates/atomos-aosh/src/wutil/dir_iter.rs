@@ -307,7 +307,6 @@ impl DirIter {
 mod tests {
     use super::{DirEntryType, DirIter};
     use crate::prelude::*;
-    use assert_matches::assert_matches;
     use atomos_aosh_widestring::L;
     use nix::errno::Errno;
     use nix::sys::stat::Mode;
@@ -359,7 +358,7 @@ mod tests {
             panic!("Expected error");
         };
         let err = Errno::try_from(err).expect("Should have an errno value");
-        assert_matches!(err, Errno::ENOENT | Errno::EACCES);
+        assert!(matches!(err, Errno::ENOENT | Errno::EACCES));
 
         let temp_dir = atomos_aosh_tempfile::new_dir().unwrap();
         let basepath = WString::from(temp_dir.path().to_str().unwrap());

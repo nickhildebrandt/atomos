@@ -26,8 +26,6 @@ name = "aosh"
 path = "src/bin/aosh.rs"
 
 [dependencies]
-# Assertions on a value's shape, as fish writes them.
-assert_matches = { workspace = true }
 # Its colours.
 atomos-aosh-color = { workspace = true }
 # The language's escapes and the process-wide flags.
@@ -50,8 +48,6 @@ atomos-aosh-wcstringutil = { workspace = true }
 atomos-aosh-wgetopt = { workspace = true }
 # Its text.
 atomos-aosh-widestring = { workspace = true }
-# Iterator adapters fish uses.
-itertools = { workspace = true }
 # The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
 libc = { workspace = true }
 # The autoloader's and the history's caches.
@@ -62,18 +58,10 @@ macro_rules_attribute = { workspace = true }
 nix = { workspace = true }
 # Numeric conversions.
 num-traits = { workspace = true }
-# Values made once.
-once_cell = { workspace = true }
 # The random numbers of `random` and of temporary names.
 rand = { workspace = true }
-# Enumerations' names.
-strum_macros = { workspace = true }
 # The terminal's colour answers read.
 xterm-color = { workspace = true }
-
-[dev-dependencies]
-# Tests that share the process's state run one at a time.
-serial_test = { workspace = true }
 
 [lints]
 workspace = true

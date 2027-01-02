@@ -2091,8 +2091,8 @@ mod tests {
     use atomos_aosh_widestring::ELLIPSIS_CHAR;
 
     #[test]
-    #[serial]
     fn test_escape_code_length() {
+        let _serial = serial();
         test_init();
         let mut lc = LayoutCache::new();
         assert_eq!(lc.escape_code_length(L!("")), 0);
@@ -2128,8 +2128,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_layout_cache() {
+        let _serial = serial();
         test_init();
         let mut seqs = LayoutCache::new();
 
@@ -2200,8 +2200,8 @@ mod tests {
     }
 
     #[test]
-    #[serial]
     fn test_prompt_truncation() {
+        let _serial = serial();
         test_init();
         let mut cache = LayoutCache::new();
         let mut trunc = WString::new();
