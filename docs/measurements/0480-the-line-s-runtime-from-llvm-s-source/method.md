@@ -841,3 +841,379 @@ int main(void) {
     _exit(0);
 }
 ```
+
+## Amendment of 2027-01-01: the runs of shadowstackprobe
+
+The record's amendment of 2027-01-01 rests on three runs of the lane
+shadowstackprobe through `vm-run.sh`: S1 on atomos-build19, S2 on
+atomos-build3, S3 on atomos-build17 (their logs `lab1.log` to `lab3.log`
+in the lane's evidence). `run-lab.sh` below packs `lab.sh` of this
+method, unchanged, with `hwcaps.sh`, `status.c`, `retsmash.c`,
+`dlunmarked.c` and the record's probes -- for S3 also `planc.c`,
+`plancpp.cpp` and `planbreaker.c`, copies of `probe.c`, `probe.cpp` and
+`breaker.c` of `crates/atomos-recipe/data/probe` at `0c22042ea20` -- and
+runs `hwcaps.sh`, which reads `lab.sh` for its phases and functions and
+runs the phases named: S1 and S2 `prep root passes probes shstkctl
+native glibcsrc hwcaps`, S3 `prep root passes planhw`. S1 ran an earlier
+`hwcaps.sh`: without `dlunmarked.c`, with the `PT_INTERP` builds linked
+without `-Wl,--disable-new-dtags`, and with a `glibcsrc` that printed
+`sysdeps/x86/dl-cet.c` whole, a file this glibc does not have, where
+this one lists every source naming `_dl_cet` and prints each x86
+`dl-cet.c`, `dl-cet.h` and `dl-prop.h` (S1's phase ended 1 there, its
+other excerpts printed). S1 and S2 ran it before `phase_planhw` was
+added; S3 ran it as it stands here.
+
+### The results
+
+S2's 170 rows. Each cell is the exit code and the state
+`/proc/self/status` gave at the program's start -- "on" for
+`x86_Thread_features: shstk`, "locked" for a non-empty
+`x86_Thread_features_locked` (`shstk wrss` in every such row), "off" for
+both empty -- and, where it differs, at its end or after its `dlopen`;
+`shstkctl` reads its status after its own `arch_prctl`. A program's own
+result was the same by all three starts of a setting.
+
+`GLIBC_TUNABLES` unset:
+
+| Program | result | loader | `PT_INTERP` | root as `/` |
+|---|---|---|---|---|
+| `shstk` | cancelled, joined | 0, off | 0, off | 0, off |
+| `bt` | 5 frames | 0, off | 0, off | 0, off |
+| `cxxthrow` | 1000 of 1000 caught | 0, off | 0, off | 0, off |
+| `t90041` | cancel 0, joined | 0, off | 0, off | 0, off |
+| `pexit` | destructor ran | 0, off | 0, off | 0, off |
+| `retsmash` | reached the target | 2, off | 2, off | 2, off |
+| `shstk.nocet` | cancelled, joined | 0, off | 0, off | 0, off |
+| `dlunmarked` | loaded | 0, off | 0, off | 0, off |
+| `rusty` | 1000 of 1000 caught | 0, off | 0, off | 0, off |
+| `shstkctl` | arch_prctl 0 | 0, on | 0, on | 0, on |
+
+`GLIBC_TUNABLES` `glibc.cpu.x86_shstk=on`:
+
+| Program | result | loader | `PT_INTERP` | root as `/` |
+|---|---|---|---|---|
+| `shstk` | cancelled, joined | 0, off | 0, off | 0, off |
+| `bt` | 5 frames | 0, off | 0, off | 0, off |
+| `cxxthrow` | 1000 of 1000 caught | 0, off | 0, off | 0, off |
+| `t90041` | cancel 0, joined | 0, off | 0, off | 0, off |
+| `pexit` | destructor ran | 0, off | 0, off | 0, off |
+| `retsmash` | reached the target | 2, off | 2, off | 2, off |
+| `shstk.nocet` | cancelled, joined | 0, off | 0, off | 0, off |
+| `dlunmarked` | loaded | 0, off | 0, off | 0, off |
+| `rusty` | 1000 of 1000 caught | 0, off | 0, off | 0, off |
+| `shstkctl` | arch_prctl 0 | 0, on | 0, on | 0, on |
+
+`GLIBC_TUNABLES` `glibc.cpu.hwcaps=SHSTK`:
+
+| Program | result | loader | `PT_INTERP` | root as `/` |
+|---|---|---|---|---|
+| `shstk` | cancelled, joined | 0, on, locked | 0, on, locked | 0, on, locked |
+| `bt` | 5 frames | 0, on, locked | 0, on, locked | 0, on, locked |
+| `cxxthrow` | 1000 of 1000 caught | 0, on, locked | 0, on, locked | 0, on, locked |
+| `t90041` | cancel 0, joined | 0, on, locked | 0, on, locked | 0, on, locked |
+| `pexit` | destructor ran | 0, on, locked | 0, on, locked | 0, on, locked |
+| `retsmash` | SIGSEGV, si_code 10 | 3, on, locked | 3, on, locked | 3, on, locked |
+| `shstk.nocet` | cancelled, joined | 0, off | 0, off | 0, off |
+| `dlunmarked` | loaded | 0, on, locked | 0, on, locked | 0, on, locked |
+| `rusty` | 1000 of 1000 caught | 0, off | 0, off | 0, off |
+| `shstkctl` | arch_prctl -1 | 0, on, locked | 0, on, locked | 0, on, locked |
+
+`GLIBC_TUNABLES` `glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=on`:
+
+| Program | result | loader | `PT_INTERP` | root as `/` |
+|---|---|---|---|---|
+| `shstk` | cancelled, joined | 0, on, locked | 0, on, locked | 0, on, locked |
+| `bt` | 5 frames | 0, on, locked | 0, on, locked | 0, on, locked |
+| `cxxthrow` | 1000 of 1000 caught | 0, on, locked | 0, on, locked | 0, on, locked |
+| `t90041` | cancel 0, joined | 0, on, locked | 0, on, locked | 0, on, locked |
+| `pexit` | destructor ran | 0, on, locked | 0, on, locked | 0, on, locked |
+| `retsmash` | SIGSEGV, si_code 10 | 3, on, locked | 3, on, locked | 3, on, locked |
+| `shstk.nocet` | cancelled, joined | 0, off | 0, off | 0, off |
+| `dlunmarked` | loaded | 0, on, locked | 0, on, locked | 0, on, locked |
+| `rusty` | 1000 of 1000 caught | 0, off | 0, off | 0, off |
+| `shstkctl` | arch_prctl -1 | 0, on, locked | 0, on, locked | 0, on, locked |
+
+`GLIBC_TUNABLES` `glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=permissive`:
+
+| Program | result | loader | `PT_INTERP` | root as `/` |
+|---|---|---|---|---|
+| `shstk` | cancelled, joined | 0, on | 0, on | 0, on |
+| `bt` | 5 frames | 0, on | 0, on | 0, on |
+| `cxxthrow` | 1000 of 1000 caught | 0, on | 0, on | 0, on |
+| `t90041` | cancel 0, joined | 0, on | 0, on | 0, on |
+| `pexit` | destructor ran | 0, on | 0, on | 0, on |
+| `retsmash` | SIGSEGV, si_code 10 | 3, on | 3, on | 3, on |
+| `shstk.nocet` | cancelled, joined | 0, off | 0, off | 0, off |
+| `dlunmarked` | loaded | 0, on | 0, on | 0, on |
+| `rusty` | 1000 of 1000 caught | 0, off | 0, off | 0, off |
+| `shstkctl` | arch_prctl 0 | 0, on | 0, on | 0, on |
+
+The unmarked `libgcc_s.so.1` in the root's place, through the loader
+(`--library-path /unmarked`) and with the root as `/`:
+
+| `GLIBC_TUNABLES` | program | result | loader | root as `/` |
+|---|---|---|---|---|
+| unset | `shstk` | `unwind-link.c:97` assertion | 134, off | 134, off |
+| unset | `dlunmarked` | loaded | 0, off | 0, off |
+| `glibc.cpu.x86_shstk=on` | `shstk` | `unwind-link.c:97` assertion | 134, off | 134, off |
+| `glibc.cpu.x86_shstk=on` | `dlunmarked` | loaded | 0, off | 0, off |
+| `glibc.cpu.hwcaps=SHSTK` | `shstk` | "libgcc_s.so.1 must be installed for pthread_cancel to work" | 134, on, locked | 134, on, locked |
+| `glibc.cpu.hwcaps=SHSTK` | `dlunmarked` | "rebuild shared object with SHSTK support enabled" | 1, on, locked | 1, on, locked |
+| `glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=on` | `shstk` | `unwind-link.c:97` assertion | 134, on, locked | 134, on, locked |
+| `glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=on` | `dlunmarked` | loaded | 0, on, locked | 0, on, locked |
+| `glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=permissive` | `shstk` | `unwind-link.c:97` assertion | 134, on | 134, on |
+| `glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=permissive` | `dlunmarked` | loaded | 0, on, then off | 0, on, then off |
+
+S1 has every loader and root-as-`/` row of S2 but those of
+`dlunmarked`, 100 rows, each the same as S2's. Its 45 `PT_INTERP` rows,
+linked with DT_RUNPATH: 20 exit 127 (`libm.so.6` not found), 10 exit 134
+("libgcc_s.so.1 must be installed for pthread_cancel to work"), 5 exit 0
+with `bt`'s 0 frames, and the 10 of `retsmash` and `shstkctl`, which
+need neither library, as S2's.
+
+S3, the toolchain's probe under three of the settings:
+
+```text
+PLANHW probe-c tunables=unset exit 0: atomos probe: glibc 2.44, thread cancelled 1, frames 5, shadow stack 0
+PLANHW probe-cpp tunables=unset exit 0: atomos probe: libc++ caught 1000 of 1000, frames unwound 21000, destructor ran 1, sleeping thread cancelled 1, one unwinder 1
+PLANHW probe-c tunables=glibc.cpu.hwcaps=SHSTK exit 0: atomos probe: glibc 2.44, thread cancelled 1, frames 5, shadow stack 1
+PLANHW probe-cpp tunables=glibc.cpu.hwcaps=SHSTK exit 0: atomos probe: libc++ caught 1000 of 1000, frames unwound 21000, destructor ran 1, sleeping thread cancelled 1, one unwinder 1
+PLANHW probe-c tunables=glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=permissive exit 0: atomos probe: glibc 2.44, thread cancelled 1, frames 5, shadow stack 1
+PLANHW probe-cpp tunables=glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=permissive exit 0: atomos probe: libc++ caught 1000 of 1000, frames unwound 21000, destructor ran 1, sleeping thread cancelled 1, one unwinder 1
+```
+
+### hwcaps.sh
+
+```bash
+#!/bin/bash
+# shadowstackprobe's lab (2027-01-01): measurement 0480's lab.sh, unchanged, read for its phases and
+# functions; then glibc's source at the root's commit read for the shadow stack's switches, and
+# 0480's probes run under glibc.cpu.hwcaps=SHSTK, alone and with glibc.cpu.x86_shstk=on and
+# =permissive, through the root's loader as a command, by their own PT_INTERP, and with the root as
+# /, each with the state of /proc/self/status read at its start and its end.
+set -u
+cd "$(dirname "$0")"
+. ./lab.sh lib
+export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-1.101.0}
+
+phase_glibcsrc() {
+    # What glibc at the root's commit says and does about the shadow stack and its switches.
+    local g=$W/src/glibc
+    echo "GLIBC-VERSION $(grep -E 'define (VERSION|RELEASE)' "$g/version.h" | tr '\n' ' ')"
+    echo "=== NEWS (shadow stack)"; grep -n -i -B2 -A8 -E 'shadow stack|SHSTK' "$g/NEWS" | head -120
+    echo "=== INSTALL (--enable-cet)"; grep -n -i -A16 -E '^.--enable-cet' "$g/INSTALL" | head -40
+    echo "=== manual/tunables.texi (hwcaps, x86_shstk)"
+    grep -n -i -B3 -A30 -E '@deftp Tunable glibc.cpu.(hwcaps|x86_shstk)' "$g/manual/tunables.texi" | head -120
+    echo "=== files naming SHSTK"
+    (cd "$g" && grep -rl -E 'SHSTK|shstk' sysdeps/x86 sysdeps/unix/sysv/linux/x86 sysdeps/unix/sysv/linux/x86_64 elf 2>/dev/null | sort)
+    local f
+    for f in sysdeps/x86/cpu-tunables.c sysdeps/x86/cpu-features.c sysdeps/x86/dl-cet.c sysdeps/unix/sysv/linux/x86/cpu-features.c \
+        sysdeps/unix/sysv/linux/x86_64/dl-cet.h sysdeps/unix/sysv/linux/x86/dl-cet.h sysdeps/x86/dl-cet.h sysdeps/unix/sysv/linux/x86/dl-cet.c \
+        sysdeps/x86/cet-control.h sysdeps/unix/sysv/linux/x86/cet-control.h sysdeps/x86/dl-procruntime.c sysdeps/x86/dl-tunables.list \
+        sysdeps/x86/libc-start.h sysdeps/unix/sysv/linux/x86/include/asm/prctl.h sysdeps/unix/sysv/linux/x86_64/dl-cet.c; do
+        [ -f "$g/$f" ] || continue
+        echo "=== $f ($(wc -l < "$g/$f") lines): the lines naming SHSTK, CET or the tunables, with their context"
+        grep -n -E -B4 -A10 'SHSTK|shstk|CET|cet_|hwcaps|feature_1|feature_control|rtld_running|_dl_cet' "$g/$f" | head -400
+    done
+    echo "=== every source naming _dl_cet or dl_x86_feature"
+    (cd "$g" && grep -rl -E '_dl_cet|dl_x86_feature_(1|control)|cet_always_on|cet_permissive' --include='*.c' --include='*.h' --include='*.S' . | sort)
+    for f in $(cd "$g" && find . -name 'dl-cet.c' -o -name 'dl-cet.h' -o -name 'cet-control.h' -o -name 'dl-prop.h' | grep -i x86 | sort); do
+        echo "=== $f whole ($(wc -l < "$g/$f") lines)"; cat -n "$g/$f"
+    done
+}
+
+phase_hwcaps() {
+    grep -o -m1 -w user_shstk /proc/cpuinfo || echo "no user_shstk flag"
+    grep -h X86_USER_SHADOW_STACK "/boot/config-$(uname -r)" 2>/dev/null; uname -r; grep -m1 'model name' /proc/cpuinfo
+    local p=$W/probes r=$W/dest.extensive f cc lx
+    cp "$HERE/status.c" "$HERE/retsmash.c" "$HERE/dlunmarked.c" "$p/"
+    local bind=(--ro-bind "$W/llvm" /opt/llvm --ro-bind "$r" /destination --bind "$p" /build)
+    # DT_RPATH, not DT_RUNPATH: the loader searches it for the dependencies of every object and for
+    # glibc's own dlopen of libgcc_s.so.1, where a DT_RUNPATH serves only the program's own needs.
+    local interp="-Wl,--dynamic-linker=/destination/usr/lib/ld-linux-x86-64.so.2 -Wl,-rpath,/destination/usr/lib -Wl,--disable-new-dtags"
+    box "${bind[@]}" -- clang $RCC $PROFC -O2 -c -o /build/status.o /build/status.c || { log "status.o failed"; return 1; }
+    box "${bind[@]}" -- clang $RCC $PROFC -O2 -fno-omit-frame-pointer -c -o /build/retsmash.o /build/retsmash.c || { log "retsmash.o failed"; return 1; }
+    box "${bind[@]}" -- clang $RCC $PROFC -O2 -c -o /build/dlunmarked.o /build/dlunmarked.c || { log "dlunmarked.o failed"; return 1; }
+    # The unmarked C control: shstk.c compiled by the same line with -fcf-protection=none last.
+    box "${bind[@]}" -- clang $RCC $PROFC -fcf-protection=none -O2 -pthread -c -o /build/shstk.nocet.o /build/shstk.c || { log "shstk.nocet.o failed"; return 1; }
+    # Each probe of 0480 from its own object as phase_probes made it, linked by the same line with
+    # the status reporter beside it: <probe>.st by the system's loader path (for the root as /),
+    # <probe>.dst with the root's loader as PT_INTERP (started directly over the VM's /usr).
+    for f in shstk bt cxxthrow t90041 pexit retsmash shstk.nocet dlunmarked; do
+        case $f in cxxthrow|t90041|pexit) cc=clang++; lx=-stdlib=libc++ ;; *) cc=clang; lx="" ;; esac
+        box "${bind[@]}" -- $cc $RC $lx -pthread $PROFL -o /build/$f.st /build/$f.o /build/status.o || log "link $f.st failed"
+        box "${bind[@]}" -- $cc $RC $interp $lx -pthread $PROFL -o /build/$f.dst /build/$f.o /build/status.o || log "link $f.dst failed"
+    done
+    box "${bind[@]}" -- clang $RC $interp $PROFL -o /build/shstkctl.dst /build/shstkctl.o || log "link shstkctl.dst failed"
+    # The Rust control: rusty.rs as phase_probes builds it, the status reporter linked beside it.
+    rustc --version
+    rustc --edition 2021 -O -C panic=unwind -C linker="$W/llvm/bin/clang" \
+        -C link-args="--target=x86_64-pc-linux-gnu --sysroot=$r -fuse-ld=lld --rtlib=compiler-rt -resource-dir=$r/usr/lib/clang/23 --unwindlib=libgcc -Wl,-z,now $p/status.o" \
+        -o "$p/rusty.st" "$p/rusty.rs" || log "rusty.st failed"
+    rustc --edition 2021 -O -C panic=unwind -C linker="$W/llvm/bin/clang" \
+        -C link-args="--target=x86_64-pc-linux-gnu --sysroot=$r -fuse-ld=lld --rtlib=compiler-rt -resource-dir=$r/usr/lib/clang/23 --unwindlib=libgcc -Wl,-z,now -Wl,--dynamic-linker=/destination/usr/lib/ld-linux-x86-64.so.2 -Wl,-rpath,/destination/usr/lib -Wl,--disable-new-dtags $p/status.o" \
+        -o "$p/rusty.dst" "$p/rusty.rs" || log "rusty.dst failed"
+    for f in shstk bt cxxthrow t90041 pexit retsmash shstk.nocet dlunmarked rusty; do harden "$p/$f.st" "$p/$f.dst"; done
+    harden "$p/shstkctl" "$p/shstkctl.dst" "$p/status.o" "$p/unmarked/libgcc_s.so.1" "$r/usr/lib/ld-linux-x86-64.so.2" "$r/usr/lib/libc.so.6" \
+        "$(readlink -f "$r/usr/lib/libunwind.so.1")" "$(readlink -f "$r/usr/lib/libc++.so.1")"
+    # The roots: the root's libraries, and the same with the unmarked libgcc_s.so.1 (phase_probes' breaker).
+    local unm=$W/hw.unmarkedlib && rm -rf "$unm" && cp -a "$r/usr/lib" "$unm" && rm -f "$unm/libgcc_s.so.1" && cp "$p/unmarked/libgcc_s.so.1" "$unm/libgcc_s.so.1"
+    local nr=$W/hw.rootnative && rm -rf "$nr" && cp -a "$r" "$nr" && mkdir -p "$nr/proc" "$nr/dev" "$nr/tmp" "$nr/build"
+    local nu=$W/hw.rootunmarked && rm -rf "$nu" && cp -a "$nr" "$nu" && rm -f "$nu/usr/lib/libgcc_s.so.1" && cp "$p/unmarked/libgcc_s.so.1" "$nu/usr/lib/libgcc_s.so.1"
+    local over=(bwrap --unshare-all --die-with-parent --clearenv --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev
+        --ro-bind "$r" /destination --ro-bind "$p" /build --ro-bind "$unm" /unmarked)
+    local tuns=("" "glibc.cpu.x86_shstk=on" "glibc.cpu.hwcaps=SHSTK" "glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=on" "glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=permissive")
+    local t tun out rc how prog
+    for t in "${tuns[@]}"; do
+        tun=(); [ -z "$t" ] || tun=(--setenv GLIBC_TUNABLES "$t")
+        echo "--- GLIBC_TUNABLES=${t:-unset}"
+        # What the root's glibc says it set up: its loader's diagnostics under the same tunables.
+        echo "DIAG loader tunables=${t:-unset}: $(timeout 60 "${over[@]}" "${tun[@]}" -- /destination/usr/lib/ld-linux-x86-64.so.2 --list-diagnostics 2>&1 \
+            | grep -i -E 'feature_1|feature_control|shstk|cet|hwcap|tunables|x86\.cpu_features\.(isa_1|preferred)' | tr '\n' ' ' | head -c 2500)"
+        for prog in shstk bt cxxthrow t90041 pexit retsmash shstk.nocet dlunmarked rusty shstkctl; do
+            local st=$prog.st; [ "$prog" = shstkctl ] && st=shstkctl
+            [ -x "$p/$st" ] || { echo "MISSING $st"; continue; }
+            out=$(timeout 60 "${over[@]}" "${tun[@]}" -- /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /destination/usr/lib /build/$st 2>&1); rc=$?
+            echo "RUN loader $prog tunables=${t:-unset} exit $rc: $(echo "$out" | tr '\n' ' ' | head -c 700)"
+            out=$(timeout 60 "${over[@]}" "${tun[@]}" -- /build/$prog.dst 2>&1); rc=$?
+            echo "RUN direct $prog tunables=${t:-unset} exit $rc: $(echo "$out" | tr '\n' ' ' | head -c 700)"
+            out=$(timeout 60 bwrap --unshare-all --die-with-parent --clearenv --bind "$nr" / --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$p" /build "${tun[@]}" -- /build/$st 2>&1); rc=$?
+            echo "RUN native $prog tunables=${t:-unset} exit $rc: $(echo "$out" | tr '\n' ' ' | head -c 700)"
+        done
+        # The breaker: libgcc_s.so.1 unmarked, dlopened by shstk and by glibc's cancellation.
+        out=$(timeout 60 "${over[@]}" "${tun[@]}" -- /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /unmarked /build/shstk.st 2>&1); rc=$?
+        echo "RUN loader-unmarked-libgcc_s shstk tunables=${t:-unset} exit $rc: $(echo "$out" | tr '\n' ' ' | head -c 700)"
+        out=$(timeout 60 bwrap --unshare-all --die-with-parent --clearenv --bind "$nu" / --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$p" /build "${tun[@]}" -- /build/shstk.st 2>&1); rc=$?
+        echo "RUN native-unmarked-libgcc_s shstk tunables=${t:-unset} exit $rc: $(echo "$out" | tr '\n' ' ' | head -c 700)"
+        out=$(timeout 60 "${over[@]}" "${tun[@]}" -- /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /unmarked /build/dlunmarked.st 2>&1); rc=$?
+        echo "RUN loader-unmarked-libgcc_s dlunmarked tunables=${t:-unset} exit $rc: $(echo "$out" | tr '\n' ' ' | head -c 700)"
+        out=$(timeout 60 bwrap --unshare-all --die-with-parent --clearenv --bind "$nu" / --proc /proc --dev /dev --tmpfs /tmp --ro-bind "$p" /build "${tun[@]}" -- /build/dlunmarked.st 2>&1); rc=$?
+        echo "RUN native-unmarked-libgcc_s dlunmarked tunables=${t:-unset} exit $rc: $(echo "$out" | tr '\n' ' ' | head -c 700)"
+        # The VM's own Debian glibc under the same tunables: its grep reading its own status.
+        echo "DEBIAN grep tunables=${t:-unset}: $(env -i ${t:+GLIBC_TUNABLES=$t} /usr/bin/grep -h x86_Thread /proc/self/status | tr '\n' ' ')"
+    done
+    echo "DEBIAN glibc $(/usr/lib/x86_64-linux-gnu/libc.so.6 | head -1); grep marks: $(readelf -nW /usr/bin/grep | grep 'x86 feature' | tr -s ' ' | tr '\n' ' ')"
+    echo "DEBIAN libc marks: $(readelf -nW /usr/lib/x86_64-linux-gnu/libc.so.6 | grep 'x86 feature' | tr -s ' ' | tr '\n' ' '); ld.so marks: $(readelf -nW /usr/lib64/ld-linux-x86-64.so.2 | grep 'x86 feature' | tr -s ' ' | tr '\n' ' ')"
+}
+
+phase_planhw() {
+    # The toolchain's own probe (crates/atomos-recipe/data/probe of the measured tree), built by
+    # phase_planprobes with exactly the plan's lines, run by the root's loader under each tunable.
+    phase_planprobes
+    local p=$W/planprobes r=$W/dest.extensive t prog out rc
+    local tuns=("" "glibc.cpu.hwcaps=SHSTK" "glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=permissive")
+    for t in "${tuns[@]}"; do
+        local tun=(); [ -z "$t" ] || tun=(--setenv GLIBC_TUNABLES "$t")
+        for prog in probe-c probe-cpp; do
+            out=$(timeout 120 bwrap --unshare-all --die-with-parent --clearenv --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev \
+                --ro-bind "$r" /destination --ro-bind "$p" /build "${tun[@]}" -- /destination/usr/lib/ld-linux-x86-64.so.2 --inhibit-cache --library-path /destination/usr/lib /build/$prog 2>&1); rc=$?
+            echo "PLANHW $prog tunables=${t:-unset} exit $rc: $(echo "$out" | tr '\n' ' ' | head -c 600)"
+        done
+    done
+}
+
+for ph in ${LAB_PHASES:-hwcaps}; do
+    log ">>> phase $ph (load $(load))"
+    "phase_$ph"; rc=$?
+    log "<<< phase $ph exit $rc"
+    case $ph in prep|root|passes) [ "$rc" = 0 ] || { log "stopping: $ph failed"; exit 1; } ;; esac
+done
+```
+
+### run-lab.sh of the amendment
+
+```bash
+#!/bin/bash
+# run-lab.sh <phases> <log>: hwcaps.sh (with 0480's lab.sh) on a build VM through vm-run.sh.
+set -uo pipefail
+here=$(dirname "$(realpath "$0")")
+b64=$(tar -C "$here" -czf - lab.sh hwcaps.sh skeleton.py $(cd "$here" && ls *.cpp *.c *.rs 2>/dev/null | sort -u) | base64 -w0)
+body="set -o pipefail; d=/srv/work/slots/\$(id -un)/llvmrt/lab; mkdir -p \$d && echo $b64 | base64 -d | tar -xzf - -C \$d && cd \$d && J=\${CARGO_BUILD_JOBS:-48} LAB_PHASES='$1' HARDENING=extensive bash \$d/hwcaps.sh"
+VM_RUN_TIMEOUT=${VM_RUN_TIMEOUT:-9000} timeout 9600 nice -n 19 ~/tcc/atomos-coordination/vm-run.sh "$HOME/tcc/atomos-shadowstackprobe" -- bash -c "$body" > "$2" 2>&1
+echo "run-lab exit $?" >> "$2"
+```
+
+### status.c
+
+```c
+/* The process's shadow-stack state as the kernel reports it in /proc/self/status, read at the
+   program's start (a constructor, after the loader's CET set-up) and at its end (a destructor):
+   both lines, x86_Thread_features and x86_Thread_features_locked. Linked beside a probe's own
+   object, it changes nothing the probe does. */
+#include <stdio.h>
+#include <string.h>
+static void report(const char *when) {
+    FILE *f = fopen("/proc/self/status", "r");
+    char line[256];
+    while (f && fgets(line, sizeof line, f))
+        if (strncmp(line, "x86_Thread_features", 19) == 0) { line[strcspn(line, "\n")] = 0; fprintf(stderr, "STATUS[%s] %s; ", when, line); }
+    if (f) fclose(f);
+}
+__attribute__((constructor)) static void at_start(void) { report("start"); }
+__attribute__((destructor)) static void at_end(void) { report("end"); }
+```
+
+### retsmash.c
+
+```c
+/* Does the shadow stack protect a return address? A function overwrites its own return address
+   with another function's. Without a shadow stack the return goes there ("reached"), exit 2;
+   with one the processor refuses the return (#CP) and the kernel sends SIGSEGV with si_code
+   SEGV_CPERR (10), exit 3. Built with the frame pointer, so that the return address lies one
+   word above it; the target only writes and exits, as it is entered with the stack misaligned. */
+#define _GNU_SOURCE
+#include <signal.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+static void say(const char *s) { (void)!write(1, s, strlen(s)); }
+static void on_segv(int sig, siginfo_t *si, void *ctx) {
+    (void)sig; (void)ctx;
+    char b[96];
+    int n = snprintf(b, sizeof b, "SIGSEGV si_code %d (SEGV_CPERR is 10)\n", si->si_code);
+    (void)!write(1, b, (size_t)n);
+    _exit(3);
+}
+static void target(void) { say("return address replaced: control reached the target\n"); _exit(2); }
+__attribute__((noinline)) static void victim(void) {
+    void *volatile *ra = (void *volatile *)__builtin_frame_address(0) + 1;
+    *ra = (void *)target;
+}
+int main(void) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = on_segv;
+    sa.sa_flags = SA_SIGINFO;
+    sigaction(SIGSEGV, &sa, NULL);
+    say("victim: ");
+    victim();
+    say("returned normally\n");
+    return 1;
+}
+```
+
+### dlunmarked.c
+
+```c
+/* What glibc does when libgcc_s.so.1 is dlopened under the process's shadow stack: dlopen's
+   answer (dlerror when it refuses) and the state of /proc/self/status after it, written to
+   stderr unbuffered, so that nothing is lost if the process ends abnormally afterwards. */
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+#include <string.h>
+static void features(const char *when) {
+    FILE *f = fopen("/proc/self/status", "r");
+    char line[256];
+    while (f && fgets(line, sizeof line, f))
+        if (strncmp(line, "x86_Thread_features", 19) == 0) { line[strcspn(line, "\n")] = 0; fprintf(stderr, "%s [%s]; ", line, when); }
+    if (f) fclose(f);
+}
+int main(void) {
+    void *h = dlopen("libgcc_s.so.1", RTLD_NOW);
+    fprintf(stderr, "dlopen libgcc_s.so.1: %s; ", h ? "loaded" : dlerror());
+    features("after dlopen");
+    fprintf(stderr, "\n");
+    return h ? 0 : 1;
+}
+```

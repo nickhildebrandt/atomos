@@ -95,6 +95,22 @@ hardening mode does libc++ take?
   lacking the unwinder's interface fails glibc's own assertion
   (`unwind-link.c:97`) with the shadow stack off, which proves nothing of
   the marking.
+
+  **Amended 2027-01-01** (shadowstackprobe; [the
+  amendment](#amendment-of-2027-01-01-the-shadow-stack-by-the-hwcaps-tunable)):
+  the switch tried was not the one that turns it on. Under
+  `GLIBC_TUNABLES=glibc.cpu.hwcaps=SHSTK` the same root's loader turns the
+  shadow stack on for every fully marked probe -- started through the
+  loader as a command, by its own `PT_INTERP`, and with the root as `/`
+  -- and locks it (`x86_Thread_features: shstk`,
+  `x86_Thread_features_locked: shstk wrss`); every probe of the table
+  passes, the marked ones under it, a return address overwritten ends in
+  `SIGSEGV` with `SEGV_CPERR`, and glibc refuses an unmarked
+  `libgcc_s.so.1` ("rebuild shared object with SHSTK support enabled").
+  Unmarked programs, the Rust probe among them, stay without it under
+  every tunable. glibc at the root's commit never makes the shadow stack
+  usable unless that tunable asks for it
+  (`sysdeps/x86/cpu-features.c:153`, `#if CET_ENABLED && 0`).
 - **libc++'s hardening mode is `extensive`.** It costs less than the
   brief's 3 %, counted in instructions by callgrind, exact from run to
   run (two runs of a program differ by a few hundred of billions):
@@ -187,4 +203,148 @@ Debian's GCC 14, not by the line's GCC 16.2 of pass 7 -- what the
 runtime's passes take of it is its headers, its start files and its
 libraries' interfaces, the same release's. The shadow stack on in a
 process, and glibc's refusal of an unmarked `libgcc_s.so.1` under it, are
-QA's claim on a machine where glibc turns it on.
+QA's claim on a machine where glibc turns it on. **Amended 2027-01-01:**
+both are shown on the build VMs under `glibc.cpu.hwcaps=SHSTK` ([the
+amendment](#amendment-of-2027-01-01-the-shadow-stack-by-the-hwcaps-tunable)).
+
+## Amendment of 2027-01-01: the shadow stack by the hwcaps tunable
+
+**Question** (the brief shadowstackprobe): the runs above tried
+`glibc.cpu.x86_shstk` alone -- unset, `on`, `permissive` and `off`. Does
+the root's glibc turn the shadow stack on under `glibc.cpu.hwcaps=SHSTK`,
+alone, with `glibc.cpu.x86_shstk=on` and with `=permissive`; do the probes
+pass under it; and what does it do with an unmarked program and an
+unmarked `libgcc_s.so.1`?
+
+**Answer:**
+
+- **On for every fully marked probe, by every start.** Each probe of the
+  table, linked again from its own object with a reporter beside it that
+  reads both lines of `/proc/self/status` at the program's start and at
+  its end (`status.c`), was started three ways: through the root's loader
+  as a command (`--inhibit-cache --library-path /destination/usr/lib`), by
+  its own `PT_INTERP`, the root's loader, over the VM's `/usr`, and with
+  the root as `/` in the sandbox. Every marked one -- the C and C++
+  probes, `retsmash.c` and `dlunmarked.c` below -- read, at its start and,
+  where it ended by returning from `main`, at its end, what the table
+  says; glibc locks the kernel's shadow-stack features once it has turned
+  the stack on, except in `permissive`, which keeps the right to turn it
+  off at a later `dlopen` (`dl-cet.c:341-345`):
+
+| `GLIBC_TUNABLES` | `x86_Thread_features` | `x86_Thread_features_locked` |
+|---|---|---|
+| unset, or `glibc.cpu.x86_shstk=on` | empty | empty |
+| `glibc.cpu.hwcaps=SHSTK` | `shstk` | `shstk wrss` |
+| `glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=on` | `shstk` | `shstk wrss` |
+| `glibc.cpu.hwcaps=SHSTK:glibc.cpu.x86_shstk=permissive` | `shstk` | empty |
+
+- **The probes pass under it.** With the shadow stack on, by each of the
+  three starts: `pthread_cancel` of a thread in `pause()` joined and
+  cancelled, `backtrace()` 5 frames, 1000 of 1000 `std::runtime_error`
+  caught through 20 frames, #90041's `std::thread` cancelled in
+  `sleep_for` and joined, the destructor run by `pthread_exit`'s forced
+  unwind; each exits 0. `cxxthrow` returns from `main` after its 1000
+  exceptions were caught there, a return the shadow stack's check allows
+  only if the shadow stack was unwound with the stack: libunwind, built
+  with `LIBUNWIND_ENABLE_CET`, does so.
+- **The return address is held.** `retsmash.c` overwrites its own
+  return address with another function's. Without the shadow stack the
+  return goes there (exit 2, by every start and under `x86_shstk=on`
+  alone); under `glibc.cpu.hwcaps=SHSTK`, with or without the other
+  tunable, the processor refuses the return and the kernel sends
+  `SIGSEGV` with `si_code` 10, `SEGV_CPERR` (exit 3), by every start.
+- **glibc refuses an unmarked `libgcc_s.so.1`** -- the breaker the
+  record could not show. `dlunmarked.c`, a marked program, opens
+  `libgcc_s.so.1` with the unmarked stand-in in its place:
+  - `glibc.cpu.hwcaps=SHSTK`: `dlopen` answers
+    "/usr/lib/libgcc_s.so.1: rebuild shared object with SHSTK support
+    enabled" (with the root as `/`; `/unmarked/libgcc_s.so.1` through the
+    loader), and the process keeps the stack, locked; the probe `shstk`,
+    whose cancellation has glibc open the same file, aborts with
+    "libgcc_s.so.1 must be installed for pthread_cancel to work".
+  - `=permissive` beside it: the file is loaded and the stack turned off
+    (`x86_Thread_features` empty after the `dlopen`). glibc's source does
+    so only while the process has one thread (`dl-cet.c:227-236`); a
+    process with more was not run here, both probes opening the file
+    before they start a thread.
+  - `=on` beside it: the file is loaded with the stack kept on; the
+    stand-in, which has no unwinder, then fails glibc's assertion
+    (`unwind-link.c:97`) as it does with the stack off.
+- **Unmarked programs stay without it.** The Rust probe (rustc 1.101.0,
+  no IBT or SHSTK mark) and `shstk.c` compiled by the same line with
+  `-fcf-protection=none` last read an empty `x86_Thread_features` under
+  every tunable, `x86_shstk=on` included, and pass as before. glibc starts
+  from the executable's own marks (`dl-cet.c:275-278`) and returns when
+  they are empty (`:293`): `on` holds the stack on over unmarked
+  libraries of a marked program, never for an unmarked program, although
+  the manual says "regardless of whether SHSTK is enabled in the
+  executable" (`manual/tunables.texi:665-666`).
+- **glibc's reason for "off" above.** At the root's commit the default
+  activation of the shadow stack is compiled out:
+  `CPU_FEATURE_SET_ACTIVE (cpu_features, SHSTK)` stands under `#if
+  CET_ENABLED && 0` (`sysdeps/x86/cpu-features.c:153-156`). At start-up
+  `dl_cet_check_startup` clears the shadow stack unless
+  `CPU_FEATURE_USABLE (SHSTK)` (`sysdeps/x86_64/dl-cet.c:157-167`), and
+  the one thing that makes it usable is the `hwcaps` tunable's
+  `CHECK_GLIBC_IFUNC_CPU_BOTH (n, cpu_features, SHSTK, 5)`
+  (`sysdeps/x86/cpu-tunables.c:146`, read at `cpu-features.c:1176`).
+  `glibc.cpu.x86_shstk` sets only `dl_x86_feature_control`
+  (`cpu-tunables.c:287-295`): what glibc does with unmarked objects once
+  the stack is usable. Neither `NEWS` nor the manual's entries of the two
+  tunables at this commit name `hwcaps=SHSTK` as the switch (`NEWS` says
+  only "Sync with Linux kernel 6.6 shadow stack interface";
+  `tunables.texi:559-576` describes `hwcaps` in general).
+- **The toolchain's own probe reads it.** `probe.c` of
+  `crates/atomos-recipe/data/probe`, built by the plan's line, says
+  "shadow stack 0" unset and "shadow stack 1" under
+  `glibc.cpu.hwcaps=SHSTK`, alone and with `=permissive`; `probe.cpp`
+  passes in each; both exit 0.
+- **The kernel's control.** `shstkctl.c` asks the kernel itself; unset
+  and under `x86_shstk=on` it answers 0 and the status says `shstk`, as
+  above. Under `glibc.cpu.hwcaps=SHSTK` (and with `=on`) glibc has
+  already turned the stack on and locked it, and the kernel refuses the
+  request with `EPERM` (the raw call's -1); under `=permissive` it
+  answers 0, nothing locked.
+- **Debian's own glibc** on the VMs (2.41-12+deb13u6): its `libc.so.6`,
+  its loader and its `grep` carry no IBT or SHSTK mark, so `grep`'s
+  status reads empty under every tunable.
+
+**Method.** Three runs of the lane shadowstackprobe through `vm-run.sh`
+on 2027-01-01, the tree at `0c22042ea20` -- S1 on atomos-build19 (kernel
+6.12.122+deb13-amd64), S2 on atomos-build3 (6.12.123+deb13-amd64), S3 on
+atomos-build17 -- each an AMD EPYC 9V45 with `user_shstk` and
+`CONFIG_X86_USER_SHADOW_STACK=y` (S3's kernel, 6.12.123+deb13-amd64, its
+processor and its configuration read over ssh on atomos-build17 on
+2027-01-01, not by the run, whose log says `user_shstk` alone). Each made
+the root anew by the record's `lab.sh`, unchanged (phases `prep`, `root`,
+`passes`; libc++ `extensive`, the headers pass), from the same sources
+held to the same SHA-256 (the LLVM 23.1.8 source, its signature good by
+the same key; the official archive; Linux 7.3.10) and glibc at commit
+`21db70be62061aceded28ef1aa62606fde934463` (in S2 by the lab's own
+fallback, `git archive` of that commit from sourceware, the snapshot host
+having answered no archive), with the official Clang 23.1.8 and rustc
+1.101.0. S1 and S2 then ran the record's phases `probes`, `shstkctl` and
+`native` again, every result line the record quotes as above (the
+`.direct` programs of `phase_shstkctl`, which it does not quote, fail to
+load in both, `libm.so.6` not found), and the new phases `glibcsrc` and
+`hwcaps`: five settings of `GLIBC_TUNABLES` -- unset,
+`glibc.cpu.x86_shstk=on`, `glibc.cpu.hwcaps=SHSTK`, and the last with
+`x86_shstk=on` and with `=permissive` -- each with ten programs (S1:
+nine) by three starts, and the unmarked `libgcc_s.so.1` by two. S2
+carries three changes S1 had not: `dlunmarked.c`; the `PT_INTERP` builds
+linked with DT_RPATH, where S1's DT_RUNPATH -- as with those `.direct`
+programs -- served only the program's own needs and left `libm.so.6` and
+`libgcc_s.so.1` unfound; and `glibcsrc` printing every x86 `dl-cet.c`,
+where S1's looked for it in the wrong directory and ended 1, so the lines
+of `sysdeps/x86_64/dl-cet.c` cited here are S2's. The 100 rows of the
+loader and the root as `/` that S1 and S2 both have agree one by one. S3
+ran `planhw`: the toolchain's probe as `planprobes` builds it, under
+three of the settings. The scripts, the new probes and every run's
+results are in [the
+method](0480-the-line-s-runtime-from-llvm-s-source/method.md#amendment-of-2027-01-01-the-runs-of-shadowstackprobe).
+
+**What it does not show.** The root is the same stand-in as above. The
+processors are AMD's, in virtual machines; Intel's CET on a laptop is not
+measured here. What the shadow stack costs a program is not measured.
+Whether atomos turns it on for its programs, and what that would refuse
+to load, is not this record's question.

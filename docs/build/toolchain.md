@@ -238,12 +238,21 @@ none of the official archive's runtime is taken.
   headers are.
 - **The shadow stack.** Every file the runtime ships carries the marks of
   indirect branch tracking and the shadow stack, BIND_NOW, RELRO and a
-  stack that is not executable. The build VMs grant a process the shadow
-  stack when it asks the kernel itself (`arch_prctl`), but glibc's loader
-  did not turn it on for a fully marked program there, so that glibc
-  refuses an unmarked `libgcc_s.so.1` under a shadow stack (its
-  `INSTALL:150-151`) is cited, not shown ([measurement
-  0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)).
+  stack that is not executable. glibc 2.44 turns the shadow stack on only
+  under `GLIBC_TUNABLES=glibc.cpu.hwcaps=SHSTK` (its default activation is
+  compiled out); under it, on the build VMs, the runtime's fully marked
+  probes run with the shadow stack on and locked and pass, a return
+  address overwritten is refused by the processor, and glibc refuses an
+  unmarked `libgcc_s.so.1` ("rebuild shared object with SHSTK support
+  enabled") -- with `glibc.cpu.x86_shstk=on` beside it glibc loads that
+  library and keeps the stack on, with `=permissive` it loads it and turns
+  the stack off for the whole process while it has one thread (with more,
+  glibc's source refuses it as by default; not run); an unmarked program
+  runs without it ([measurement
+  0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md), as
+  amended on 2027-01-01). Nothing in the line or the images sets
+  `glibc.cpu.hwcaps`: whether atomos's programs run with the shadow stack
+  is not decided.
 
 ## What the root is held to
 
@@ -257,10 +266,13 @@ none of the official archive's runtime is taken.
   (`--inhibit-cache`). The C one says it runs on glibc 2.44, cancels a
   thread and walks its stack back -- glibc loads `libgcc_s.so.1` for both
   -- and whether the kernel holds it to a shadow stack
-  (`x86_Thread_features`), the control a machine whose loader turns it on
-  is read by. The C++ one throws through twenty frames a thousand times,
-  leaves a thread by `pthread_exit` with a live destructor, cancels a
-  `std::thread` sleeping in `sleep_for` and joins it
+  (`x86_Thread_features`): 1 under `glibc.cpu.hwcaps=SHSTK` on a
+  processor and kernel that grant the shadow stack, the build VMs among
+  them, and 0 otherwise ([measurement
+  0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md), as
+  amended on 2027-01-01). The C++ one throws through twenty frames a
+  thousand times, leaves a thread by `pthread_exit` with a live
+  destructor, cancels a `std::thread` sleeping in `sleep_for` and joins it
   (llvm/llvm-project#90041), and finds `libgcc_s.so.1` and
   `libunwind.so.1` one object -- through `libc++.so.1` and the one
   unwinder. Their breakers, a third program, run both again under the
