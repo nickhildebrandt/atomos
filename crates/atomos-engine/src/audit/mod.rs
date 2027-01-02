@@ -323,6 +323,10 @@
 //! asks it with them
 //! ([`crate::tmpfiles::set_again::nothing_set_again_at_start`]).
 //!
+//! **A PAM service no stack answers** (roadmap M4.353): PAM's fallback
+//! refuses ([`the_fallback_refuses`]), and every session's service has a
+//! stack of its own ([`every_session_s_service_has_its_stack`]).
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached. What is the person's own -- a
 //! package the project alone adds -- is told instead, as the journal's
@@ -330,6 +334,7 @@
 
 mod cards;
 mod needs;
+mod pam;
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED, WHOLE_PROC};
@@ -351,6 +356,7 @@ use crate::units::{Input, Loaded, Manager, Output, SHIPPED, WRITTEN, services, s
 
 pub use cards::{every_card_waits_for_the_firewall, no_boot_target_waits_for_a_card};
 pub use needs::{every_hard_need_is_held, unheld_needs};
+pub use pam::{PamStack, every_session_s_service_has_its_stack, the_fallback_refuses};
 
 /// Whether a file holds a private key in a text form keys are kept in, by
 /// the one judgement of it ([`atomos_secret_patterns::private_key_in_file`]),
@@ -1087,6 +1093,11 @@ pub enum Carries {
         /// The line, and why it is not read.
         unread: String,
     },
+
+    /// A PAM service read otherwise than atomos lays it: the rules of the
+    /// stacks, each refusal said in a type of their own ([`PamStack`]).
+    #[error(transparent)]
+    Pam(#[from] PamStack),
 }
 
 /// Where a service's stream leads that no journal reads
@@ -1145,6 +1156,8 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     who_the_services_run_as(image)?;
     the_kiosk_logs_in_alone(image)?;
     every_console_is_declared(image)?;
+    the_fallback_refuses(image)?;
+    every_session_s_service_has_its_stack(image)?;
     every_firmware_file_has_one_owner(image)?;
     every_state_is_classified(image)?;
     every_credential_after_its_giver(image)?;

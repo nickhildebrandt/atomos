@@ -189,6 +189,11 @@ atomos-output = { workspace = true }
 # prober sends and the answer it reads, by the one reader and writer of a
 # packet's headers (decision 0440).
 atomos-packet = { workspace = true }
+# One PAM transaction of the machine's own, as a program of the machine's
+# asks it (`pam-asks`, roadmap M4.353): Linux-PAM's one binding, linked by
+# the login daemon and by this program alone, which no shipped image carries
+# (decision 0039 as amended 2027-01-01, the coordinator's ruling of 17:05).
+atomos-pam = { workspace = true }
 # The machine's fonts read by the one reader the PDF engine draws a font a
 # document does not embed from (decision 0254 section 5): `font-scripts`,
 # that a desktop's fonts give a face for every script the engine draws.

@@ -13,10 +13,10 @@
 //! parser let through (defect D6) -- is on its row. A development dependency is
 //! in no build and not held to it (§5d rule 3). `atomos-revision` is only
 //! ever a build dependency, for the build script that reads it. A crate
-//! that binds a C library one program alone links -- `atomos-pam`, the
-//! login daemon's -- is linked by that program's crate alone, whatever a
-//! row permits (decision 0039): its `#[link]` would ask every other build
-//! for the library.
+//! that binds a C library only named programs link -- `atomos-pam`, the
+//! login daemon's and the test daemon's -- is linked by those programs'
+//! crates alone, whatever a row permits (decision 0039): its `#[link]`
+//! would ask every other build for the library.
 //!
 //! A row may name, after its links, the crates a build of it reaches
 //! through no chain of links at all (`unreached:`): the configuration, the
@@ -53,12 +53,14 @@ const BUILD_ONLY: &str = "atomos-revision";
 /// The harness, which a development dependency alone names.
 const HARNESS: &str = "atomos-testkit";
 
-/// Each crate that binds a C library one program alone links, and that
-/// program's crate: whatever a row permits, no other crate's build may
+/// Each crate that binds a C library only named programs link, and those
+/// programs' crates: whatever a row permits, no other crate's build may
 /// link it, for its `#[link]` would hand the library to that build's link
 /// too. Linux-PAM is the login daemon's (decision 0039, amended
-/// 2026-12-24).
-const SOLE: &[(&str, &str)] = &[("atomos-pam", "atomos-login")];
+/// 2026-12-24), and the test daemon's, which no shipped image carries and
+/// which asks PAM as a program of the machine's does (`pam-asks`; decision
+/// 0039, amended 2027-01-01).
+const SOLE: &[(&str, &[&str])] = &[("atomos-pam", &["atomos-login", "atomos-testd"])];
 
 /// A finding of the rule at `path`, line `line`.
 fn finding(path: &str, line: usize, message: String) -> Finding {
@@ -164,19 +166,20 @@ fn check(tree: &Tree) -> Vec<Finding> {
         };
         for (kind, linked) in workspace.edges(member) {
             let linked = linked.name.as_str();
-            if let Some((_, owner)) = SOLE
+            if let Some((_, owners)) = SOLE
                 .iter()
-                .find(|(bound, owner)| *bound == linked && *owner != member.name)
+                .find(|(bound, owners)| *bound == linked && !owners.contains(&member.name.as_str()))
             {
                 findings.push(finding(
                     &member.path(),
                     0,
                     format!(
-                        "{} depends on {linked} (a {kind} dependency), whose library {owner} \
-                         alone links, whatever a row permits (decision 0039): every build that \
-                         links {linked} asks for the library too; ask {owner} for what the crate \
-                         needs",
-                        member.name
+                        "{} depends on {linked} (a {kind} dependency), whose library only {} \
+                         link, whatever a row permits (decision 0039): every build that links \
+                         {linked} asks for the library too; ask {} for what the crate needs",
+                        member.name,
+                        owners.join(" and "),
+                        owners.join(" or "),
                     ),
                 ));
                 continue;
@@ -332,6 +335,13 @@ const KEYRING_ROOT: (&str, &str) = (
 const LOGIN_ROOT: (&str, &str) = (
     ROOT,
     "[workspace]\nmembers = [\"crates/atomos-login\", \"crates/atomos-pam\"]\n\n\
+     [workspace.dependencies]\natomos-pam = { path = \"crates/atomos-pam\" }\n",
+);
+
+/// A workspace of the test daemon and the binding of Linux-PAM.
+const TESTD_ROOT: (&str, &str) = (
+    ROOT,
+    "[workspace]\nmembers = [\"crates/atomos-testd\", \"crates/atomos-pam\"]\n\n\
      [workspace.dependencies]\natomos-pam = { path = \"crates/atomos-pam\" }\n",
 );
 
@@ -611,7 +621,25 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "the login daemon, the one crate that links its binding of Linux-PAM",
+            name: "the test daemon, which no shipped image carries, the one crate beside the \
+                   login daemon that links its binding of Linux-PAM",
+            files: &[
+                TESTD_ROOT,
+                PAM,
+                (
+                    "crates/atomos-testd/Cargo.toml",
+                    "[package]\nname = \"atomos-testd\"\n\n[dependencies]\natomos-pam = { workspace = true }\n",
+                ),
+                (
+                    TABLE,
+                    "# kind: data\n# columns:\tcrate\t[links:]\t[unreached:]\twhy\n\
+                     atomos-testd\tlinks: atomos-pam\twhy\natomos-pam\twhy\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "the login daemon, which links its binding of Linux-PAM",
             files: &[
                 LOGIN_ROOT,
                 PAM,
@@ -660,9 +688,9 @@ mod tests {
     /// edge by the package it is and its kind, the harness to the
     /// development dependencies, the revision to the build dependencies,
     /// each side of the table without the other, and the binding of
-    /// Linux-PAM linked by a crate but the login daemon, whatever its row
-    /// permits; and a table whose header declares other columns than the
-    /// rule reads, said at the table.
+    /// Linux-PAM linked by a crate but the login daemon and the test
+    /// daemon, whatever its row permits; and a table whose header declares
+    /// other columns than the rule reads, said at the table.
     #[test]
     fn each_departure_from_the_table_is_said_with_its_remedy() {
         let said = |case: usize| -> Vec<String> {
@@ -727,9 +755,10 @@ mod tests {
             said(7),
             [
                 "crates/atomos-keyring/Cargo.toml:0:0: atomos-keyring depends on atomos-pam (a \
-                 normal dependency), whose library atomos-login alone links, whatever a row \
-                 permits (decision 0039): every build that links atomos-pam asks for the library \
-                 too; ask atomos-login for what the crate needs (C-CRATES-2, §5 direction)"
+                 normal dependency), whose library only atomos-login and atomos-testd link, \
+                 whatever a row permits (decision 0039): every build that links atomos-pam asks \
+                 for the library too; ask atomos-login or atomos-testd for what the crate needs \
+                 (C-CRATES-2, §5 direction)"
             ]
         );
         assert_eq!(

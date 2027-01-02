@@ -185,6 +185,31 @@ profile above; the module writes it as a login's: root authenticates as
 Debian's `runuser` lets it, `pam_keyinit` and `pam_limits` as Debian's, and
 the session `@include common-session`.
 
+**PAM's fallback refuses.** Linux-PAM reads the stack of the service
+`other` for every service a program names that has no stack of its own
+(pam.d(5)). Debian's, libpam-runtime's, includes Debian's common stacks,
+whose `auth` begins `pam_unix.so nullok`: every such service took the
+account's password, an empty one where the field is empty, and opened
+Debian's sessions. On every image laid from Debian's packages the module
+lays `/etc/pam.d/other` in the same step, before any package of it is
+configured, from one text
+(`atomos_config::expectations::PAM_FALLBACK_STACK`): for each of `auth`,
+`account`, `password` and `session`, `pam_warn`, which says the service,
+the account and the facility to the journal, then `pam_deny`, which
+refuses it (the coordinator's rulings of 2026-12-25 and 2027-01-01;
+roadmap M4.353). dpkg never unpacks libpam-runtime's file
+([`apt`](apt.md)'s `path-exclude`), so a package installed after the step
+cannot put it back. The build refuses an image that carries Linux-PAM
+without exactly that file, and one whose unit opens a session through a
+service with no stack in `/etc/pam.d` or `/usr/lib/pam.d` (REQ-LOGIN-192):
+such a unit would fail at the account on every machine. Two services a
+program names have none and are refused: run0's `systemd-run0`, which
+Debian's systemd 257 ships no stack for and whose stack comes with
+atomos's authority (roadmap M4.125), and the login daemon's
+`atomos-login`, laid with the daemon by its wiring (M22.16). An image of
+the base line carries no Linux-PAM and lays none. The fallback leaves the
+images with PAM.
+
 **Memory is in huge pages only where its program asked for them**
 ([decision 0443](../decisions/0443-which-memory-gets-huge-pages-what-a-program-asks-for.md),
 [measurement 0535](../measurements/0535-which-memory-transparent-huge-pages-back.md)).
@@ -318,6 +343,15 @@ session, as three fifths, three twentieths of it in swap and three tenths
 protected — `system.slice`'s as 8 % guaranteed, every account's quarter over
 `user-.slice` with the seat session's account's own drop-in after it, and a
 template's 4 MiB over its instance.
+`a_service_without_a_stack_is_refused_and_said_on_a_server` and
+`…_on_a_desktop` run a unit whose `PAMName=` names a service with no stack:
+it fails at the account (`Result=exit-code`, status 224) and pam_warn's line
+naming the service is in the journal. They make an account with an empty
+password field and ask the same service for it with an empty password, by
+`atomos-testd pam-asks`, a transaction over the machine's own `/etc/pam.d`:
+refused at authentication (`PAM_AUTH_ERR`), pam_warn's line naming the
+account. With Debian's `other` put back, the breaker, the same unit runs and
+the empty password is admitted (`PAM_SUCCESS`, by `pam_unix nullok`).
 
 ## Pitfalls
 

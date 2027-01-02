@@ -46,9 +46,21 @@
 //! `held`). The services that must survive -- logind, the journal, the
 //! network, the clock and the consoles -- are each guaranteed what they run
 //! in ([`atomos_config::memory`], measurement 0193).
+//!
+//! **Every image's own PAM files are this module's**, laid in its one step,
+//! before the packages whose scripts read the profile: the profile above,
+//! root's login into an account (`/etc/pam.d/runuser-l`), and PAM's
+//! fallback service, `other`, which refuses every service without a stack
+//! of its own and says so ([`atomos_config::expectations::PAM_FALLBACK`];
+//! roadmap M4.353); a session's own stack is its module's (the desktop's,
+//! the kiosk's). Debian's `other` included Debian's common stacks, and so
+//! authenticated every such service by the account's password. dpkg never
+//! unpacks Debian's ([`crate::apt`]'s `path-exclude`), so no package step
+//! puts it back.
 
 use std::fmt::Write as _;
 
+use atomos_config::expectations::{PAM_FALLBACK, PAM_FALLBACK_BECAUSE, PAM_FALLBACK_STACK};
 use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use atomos_config::memory::{Shares, survivors};
 use atomos_config::schema::Config;
@@ -206,6 +218,15 @@ fn compressed(build: &mut Build<'_>, shares: Shares, subsystem: Subsystem) -> Re
             "a login root opens for an account is every login's: through Debian's sessions \
              (Q-229; decision 0325)"
                 .to_owned(),
+        ),
+        // PAM's fallback, before any package of this step configures: no
+        // service without a stack of its own authenticates through Debian's
+        // common stacks. It leaves with PAM (D-20261226-1701; pamexit1 to
+        // pamexit3).
+        (
+            PAM_FALLBACK,
+            PAM_FALLBACK_STACK.to_owned(),
+            PAM_FALLBACK_BECAUSE.to_owned(),
         ),
     ] {
         systemfile::install(

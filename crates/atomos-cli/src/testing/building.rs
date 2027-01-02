@@ -2551,9 +2551,11 @@ pub(super) mod tests {
         std::fs::write(image.with_extension("manifest.json"), record.json()).expect("a record");
     }
 
-    /// What every image keeps of what `testd` is linked against.
-    pub(in crate::testing) const KEEPING: [&str; 4] =
-        ["libc6", "libgcc-s1", "libssl3t64", "libzstd1"];
+    /// What every image laid from Debian's packages keeps of what `testd`
+    /// is linked against, Linux-PAM's among them since it asks PAM
+    /// (`pam-asks`, decision 0039 as amended 2027-01-01).
+    pub(in crate::testing) const KEEPING: [&str; 5] =
+        ["libc6", "libgcc-s1", "libpam0g", "libssl3t64", "libzstd1"];
 
     /// Verifies: REQ-TESTIMAGE-11. Technique: partition. Oracle: specification.
     #[test]
@@ -2574,7 +2576,7 @@ pub(super) mod tests {
         );
         recorded_keeping(&image, &KEEPING, &["dpkg"]);
         super::keeps_what_testd_links(&image).expect("every package kept");
-        recorded_keeping(&image, &KEEPING[..3], &["libzstd1"]);
+        recorded_keeping(&image, &KEEPING[..4], &["libzstd1"]);
         let lacking = super::keeps_what_testd_links(&image).expect_err("libzstd1 taken out");
         assert_eq!(
             atomos_error::said(lacking.as_ref()),
@@ -2584,6 +2586,21 @@ pub(super) mod tests {
                 image.display(),
                 record.display()
             )
+        );
+        // An image without Linux-PAM -- a base line's -- while `testd`
+        // links it.
+        recorded_keeping(
+            &image,
+            &["libc6", "libgcc-s1", "libssl3t64", "libzstd1"],
+            &[],
+        );
+        let unpammed = super::keeps_what_testd_links(&image).expect_err("no libpam0g");
+        assert!(
+            atomos_error::said(unpammed.as_ref()).contains(
+                "is linked against libpam.so.0 of libpam0g, which the image does not keep"
+            ),
+            "{}",
+            atomos_error::said(unpammed.as_ref())
         );
         std::fs::write(&record, "{}").expect("a record");
         let unnamed = super::keeps_what_testd_links(&image).expect_err("no packages");

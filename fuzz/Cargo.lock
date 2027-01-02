@@ -4359,6 +4359,7 @@ dependencies = [
  "atomos-objects",
  "atomos-output",
  "atomos-packet",
+ "atomos-pam",
  "atomos-pdf-font",
  "atomos-peer",
  "atomos-program-manifest",

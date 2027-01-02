@@ -1548,6 +1548,53 @@ fn no_example_s_unit_names_atomos_s_esp_directory_otherwise() {
     }
 }
 
+/// Verifies: REQ-LOGIN-192. Technique: exhaustive over the examples'
+/// machines, each built in process, Linux-PAM's library laid beside what
+/// the modules wrote as the root's `libpam0g` lays it on a real build,
+/// held to the build audit's own two rules of PAM. Oracle: the rules
+/// (`atomos_engine::audit::the_fallback_refuses`,
+/// `every_session_s_service_has_its_stack`), over what the modules write:
+/// the fallback the memory module lays, and the services of the units the
+/// desktop, the login screen and the kiosk open sessions through.
+#[test]
+fn every_example_s_pam_fallback_refuses_and_each_session_has_its_own_stack() {
+    let machines = common::example_machines();
+    assert!(
+        machines.len() >= 9,
+        "the examples' machines are read: {machines:?}"
+    );
+    let mut sessions = 0;
+    for example in machines {
+        let mut built = built_example(&example);
+        built
+            .image
+            .write("/usr/lib/x86_64-linux-gnu/libpam.so.0", b"\x7fELF", 0o644)
+            .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
+        for rule in [
+            atomos_engine::audit::the_fallback_refuses,
+            atomos_engine::audit::every_session_s_service_has_its_stack,
+        ] {
+            if let Err(carries) = rule(&built.image) {
+                panic!("{example}: {}", atomos_error::said(&carries));
+            }
+        }
+        sessions += built
+            .image
+            .placed_units()
+            .values()
+            .filter(|entry| match &entry.content {
+                Content::File(text) => String::from_utf8_lossy(text)
+                    .lines()
+                    .any(|line| line.len() > "PAMName=".len() && line.starts_with("PAMName=")),
+                _ => false,
+            })
+            .count();
+    }
+    // The rule of a session's service met a session at all: the kiosk's
+    // and the desktop's.
+    assert!(sessions >= 2, "{sessions} sessions through PAM");
+}
+
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: scenario, over the
 /// examples whose profiles are held to their goldens. Oracle: the claims'
 /// own list (`atomos_config::expectations::enforced_on`).

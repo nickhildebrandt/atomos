@@ -2,8 +2,10 @@
 
 //! Linux-PAM's transactions, as atomos's login daemon makes them
 //! (desktop-quality DQ-12), and the one crate that links libpam: the login
-//! daemon alone depends on it, so that no other program asks for the
-//! library when it is linked (decision 0039). Its declarations of the
+//! daemon depends on it, and the test daemon, which no shipped image
+//! carries, for one transaction of the machine's own (`pam-asks`), so that
+//! no other program asks for the library when it is linked (decision 0039,
+//! amended 2027-01-01). Its declarations of the
 //! library are generated from Linux-PAM's headers, as atomos-openssl's are
 //! from OpenSSL's (decision 0261): `cargo xtask build binding atomos-pam`
 //! writes them, and the `deps` stage holds them to its generator.
