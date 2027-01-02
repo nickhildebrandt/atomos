@@ -133,14 +133,15 @@ fn copied_example(from: &std::path::Path, to: &std::path::Path) {
 }
 
 /// `validate` of every example calls no README unread, and lobby's names
-/// the settings file its README writes as read when a build is given it.
+/// the settings file its README writes, and the office's the two it ships,
+/// as read when a build is given them.
 pub(super) fn an_example_s_readme_is_never_unread_and_a_settings_file_is_given() {
     // The coordinator's ruling of 2026-12-31 (C73-b, 6) -- requirement: a
     // README, a licence file and version control's own files are never
     // called unread, and a settings file is named with how it is used, not
     // as an error of the person's. Technique: every example, each copied,
-    // lobby with the settings file its README writes. Oracle: the note's
-    // words.
+    // lobby with the settings file its README writes and the office with
+    // the two it ships (realuse-r17-4). Oracle: the note's words.
     let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     for example in [
         "ci",
@@ -163,6 +164,13 @@ pub(super) fn an_example_s_readme_is_never_unread_and_a_settings_file_is_given()
             expected.push(
                 "note[project-file-unreferenced]: kiosk01.settings.yaml is read only when a \
                  build is given it by --settings"
+                    .to_owned(),
+            );
+        }
+        if example == "office" {
+            expected.push(
+                "note[project-file-unreferenced]: files.settings.yaml, gw01.settings.yaml are \
+                 read only when a build is given them by --settings"
                     .to_owned(),
             );
         }

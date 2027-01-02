@@ -36,14 +36,6 @@ harness = false
 name = "policy"
 
 [[test]]
-# A whole build with a plain package whose dependency's script makes a key:
-# both halves in one binary, as the apt test.
-harness = false
-name = "machine_unique"
-# Debian's packages come from a mirror.
-required-features = ["network"]
-
-[[test]]
 # A whole build of a machine with nothing of its own, whose image carries no
 # procps: both halves in one binary, as the apt test.
 harness = false
@@ -60,17 +52,18 @@ required-features = ["network"]
 
 [[test]]
 # Both halves in one binary, as the apt test: a Debian environment laid for
-# real, held to Debian's dpkg and to mmdebstrap's set, and timed against
-# mmdebstrap (measurement 0330).
+# real, held to Debian's dpkg and to mmdebstrap's set; and, ignored and run
+# by hand, timed against mmdebstrap (measurement 0330).
 harness = false
 name = "environment_laid"
 required-features = ["network"]
 
 [[test]]
-# A whole build with a plain package whose script enables a unit no module
-# claims: both halves in one binary, as the apt test.
+# One whole build with a plain package, whose script enables a unit no
+# module claims and whose dependency's script makes a key: both halves in
+# one binary, as the apt test.
 harness = false
-name = "package_units"
+name = "plain_package"
 # Debian's packages come from a mirror.
 required-features = ["network"]
 
@@ -84,20 +77,12 @@ name = "resolver_unit"
 required-features = ["network"]
 
 [[test]]
-# Every example image built whole, its bus policies -- Debian's packages'
-# files with atomos's own -- compiled as the build's audit compiles them:
-# both halves in one binary, as the apt test.
+# Every example machine built whole, once, its units held to the unit
+# builder's record, the packages' lists and systemd's own links, and its bus
+# policies -- Debian's packages' files with atomos's own -- compiled as the
+# build's audit compiles them: both halves in one binary, as the apt test.
 harness = false
-name = "bus_policies"
-# Debian's packages come from a mirror.
-required-features = ["network"]
-
-[[test]]
-# Every example machine built whole, its units held to the unit builder's
-# record, the packages' lists and systemd's own links: both halves in one
-# binary, as the apt test.
-harness = false
-name = "example_units"
+name = "examples_built"
 # Debian's packages come from a mirror.
 required-features = ["network"]
 

@@ -121,3 +121,13 @@ and the files `atomos build` writes for each machine -- its `.efi`,
 files](../../manual/src/concepts/what-a-build-delivers.md#the-files)) --
 are a build's outputs. Neither is part of the project, whatever is laid
 over its folder to share it.
+
+## Testing it
+
+Each machine is bound to its cards by a settings file of its own, beside
+the project: [`gw01.settings.yaml`](gw01.settings.yaml) puts each of the
+gateway's networks on a card of its own, and
+[`files.settings.yaml`](files.settings.yaml) the file store's. With both,
+`atomos test gw01.atomos.yaml --settings gw01.settings.yaml --settings
+files.settings.yaml` builds the two machines and tests the gateway with the
+file store booted beside it.

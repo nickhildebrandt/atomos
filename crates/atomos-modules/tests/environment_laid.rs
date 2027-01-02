@@ -3,7 +3,8 @@
 //! A Debian environment laid for real ([`atomos_engine::environment`], the
 //! owner's order of 2026-12-24): Debian trixie, as the archive is now, laid
 //! by the package module in the real build sandbox, in a user namespace --
-//! and held to two oracles, and timed against the established tool.
+//! and held to two oracles; and, by hand, timed against the established
+//! tool.
 //!
 //! - **Debian's own dpkg finds it whole**: `dpkg --verify`, run in the
 //!   environment by its own dpkg, finds no file that differs from what its
@@ -13,13 +14,16 @@
 //!   essential packages, `apt` and `build-essential` -- hold, by name and
 //!   version as their dpkg databases say, exactly what atomos's
 //!   [`Variant::Essential`] with nothing named, and with `apt` and
-//!   `build-essential` named, holds.
-//! - **Timed** (measurement 0330): each tool, cold -- nothing kept, every
-//!   package fetched -- and warm -- atomos's from its store; mmdebstrap's
-//!   with its packages kept in a directory of its own, as its manual shows
-//!   (`sync-in`, `sync-out`) -- `ATOMOS_ROUNDS` times each (one where it is
-//!   not set), every time said and the medians at the end. Said, never
-//!   asserted: a time is the machine's as much as the tool's.
+//!   `build-essential` named, holds; and laid again in its store, atomos's
+//!   is taken from it, the same environment.
+//! - **Timed** (measurement 0330), a measurement run by hand, which the
+//!   gates do not run (CONTRIBUTING.md §5d rule 33): each tool, cold --
+//!   nothing kept, every package fetched -- and warm -- atomos's from its
+//!   store; mmdebstrap's with its packages kept in a directory of its own,
+//!   as its manual shows (`sync-in`, `sync-out`) -- `ATOMOS_ROUNDS` times
+//!   each (one where it is not set), every time said and the medians at the
+//!   end. Said, never asserted: a time is the machine's as much as the
+//!   tool's.
 //!
 //! Behind the `network` feature: it fetches Debian's packages, and asks
 //! mmdebstrap, which a gate machine has for the release package's check
@@ -93,9 +97,13 @@ impl atomos_engine::progress::Progress for Timed {
 }
 
 /// The essential environment with `names` laid in a store, a sandbox and a
-/// pool of packages under `at`, how long it took, and how long each of its
-/// stages took ([`environment::STAGES`]).
-fn laid(at: &Path, names: &[&str]) -> (Environment, Duration, Vec<Duration>) {
+/// pool of packages under `at`, its stages told to `progress`
+/// ([`environment::STAGES`]).
+fn laid(
+    at: &Path,
+    names: &[&str],
+    progress: &dyn atomos_engine::progress::Progress,
+) -> Environment {
     std::fs::create_dir_all(at).expect("a place");
     let registry = atomos_modules::registry().expect("the standard library");
     let cache = Cache::at(at).expect("a store");
@@ -113,9 +121,7 @@ fn laid(at: &Path, names: &[&str]) -> (Environment, Duration, Vec<Duration>) {
         image: "environment".to_owned(),
         mode: Mode::Kept,
     };
-    let timed = Timed::default();
-    let started = Instant::now();
-    let laid = environment::laid(
+    environment::laid(
         &Wanted {
             variant: Variant::Essential,
             names: &names,
@@ -131,9 +137,17 @@ fn laid(at: &Path, names: &[&str]) -> (Environment, Duration, Vec<Duration>) {
             lay: &atomos_modules::apt::lay_environment,
             room: ROOM,
         },
-        &timed,
+        progress,
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// [`laid`], timed: the environment, how long it took, and how long each of
+/// its stages took.
+fn laid_and_timed(at: &Path, names: &[&str]) -> (Environment, Duration, Vec<Duration>) {
+    let timed = Timed::default();
+    let started = Instant::now();
+    let laid = laid(at, names, &timed);
     let took = started.elapsed();
     let stages = timed
         .0
@@ -146,8 +160,8 @@ fn laid(at: &Path, names: &[&str]) -> (Environment, Duration, Vec<Duration>) {
 }
 
 /// What mmdebstrap lays of `variant` into the tarball `into`, its packages
-/// kept in `kept` where there is one, and how long it took.
-fn mmdebstrap(variant: &str, into: &Path, kept: Option<&Path>) -> Duration {
+/// kept in `kept` where there is one.
+fn mmdebstrap(variant: &str, into: &Path, kept: Option<&Path>) {
     let mut arguments = vec![
         "--mode=unshare".to_owned(),
         format!("--variant={variant}"),
@@ -170,20 +184,24 @@ fn mmdebstrap(variant: &str, into: &Path, kept: Option<&Path>) -> Duration {
     }
     arguments.extend(["trixie".to_owned(), into.display().to_string()]);
     arguments.extend(SOURCES.iter().map(|source| (*source).to_owned()));
-    let started = Instant::now();
     let ran = Run::new(MMDEBSTRAP)
         .args(&arguments)
         .timeout(Timeout::Build)
         .stderr_to_stdout()
         .output()
         .unwrap_or_else(|error| panic!("mmdebstrap: {}", atomos_error::said(&error)));
-    let took = started.elapsed();
     assert!(
         ran.status.success(),
         "mmdebstrap {arguments:?}: {}",
         String::from_utf8_lossy(&ran.stdout)
     );
-    took
+}
+
+/// [`mmdebstrap`], timed: how long it took.
+fn mmdebstrap_timed(variant: &str, into: &Path, kept: Option<&Path>) -> Duration {
+    let started = Instant::now();
+    mmdebstrap(variant, into, kept);
+    started.elapsed()
 }
 
 /// Every package `tree`'s dpkg database names installed, by name, with its
@@ -247,22 +265,76 @@ fn main() -> ExitCode {
         };
     }
     atomos_test_harness::main(Threads::Main, |_| {
-        vec![Trial::test(
-            "an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed",
-            || {
-                an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed();
+        vec![
+            Trial::test(
+                "an_environment_is_debian_s_own_and_mmdebstrap_s_set",
+                || {
+                    an_environment_is_debian_s_own_and_mmdebstrap_s_set();
+                    Ok(())
+                },
+            ),
+            // A measurement, run by hand: "a measurement: run it with
+            // --ignored when the bootstrapper, its reading of the archive
+            // or mmdebstrap changes" (measurement 0330).
+            Trial::test("an_environment_is_timed_against_mmdebstrap", || {
+                an_environment_is_timed_against_mmdebstrap();
                 Ok(())
-            },
-        )]
+            })
+            .with_ignored_flag(true),
+        ]
     })
 }
 
-/// The claims, each an assertion, and the times.
+/// Each set laid by atomos, laid again from its store, and laid by
+/// mmdebstrap: atomos's whole by its own dpkg, and the same packages at the
+/// same versions as mmdebstrap's.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed() {
+fn an_environment_is_debian_s_own_and_mmdebstrap_s_set() {
+    let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    for (variant, names) in SETS {
+        let at = root.path().join(variant);
+        let store = at.join("atomos");
+        let mut laid_first = laid(&store, names, &atomos_engine::progress::Silent);
+        assert_eq!(laid_first.made, Made::Built);
+        // Laid again: taken from its store, the same environment.
+        let again = laid(&store, names, &atomos_engine::progress::Silent);
+        assert_eq!(again.made, Made::Kept);
+        assert_eq!(again.digest, laid_first.digest);
+        let tarball = at.join("mmdebstrap.tar");
+        mmdebstrap(variant, &tarball, None);
+        whole_by_dpkg(&mut laid_first, &at.join("verify"));
+        // The same packages, at the same versions.
+        let ours = installed(&laid_first.root);
+        let theirs = installed(&status_in(&tarball));
+        assert_eq!(
+            (only(&ours, &theirs), only(&theirs, &ours)),
+            (BTreeSet::new(), BTreeSet::new()),
+            "{variant}: (atomos's alone, mmdebstrap's alone)"
+        );
+        println!("{variant}: {} packages, as mmdebstrap's", ours.len());
+        std::fs::remove_file(&tarball).expect("removed");
+        std::fs::remove_dir_all(&store).expect("removed");
+    }
+}
+
+/// What of `one`, by name and version, `other` does not hold.
+fn only(one: &BTreeMap<String, String>, other: &BTreeMap<String, String>) -> BTreeSet<String> {
+    one.iter()
+        .filter(|(name, version)| other.get(*name) != Some(*version))
+        .map(|(name, version)| format!("{name} {version}"))
+        .collect()
+}
+
+/// The times of measurement 0330: each set laid by each tool, cold and
+/// warm, `ATOMOS_ROUNDS` times, each time said and the medians at the end.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn an_environment_is_timed_against_mmdebstrap() {
     let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let rounds: usize = std::env::var("ATOMOS_ROUNDS")
         .ok()
@@ -274,21 +346,21 @@ fn an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed() {
         for round in 0..rounds {
             // Cold: a store of its own, nothing kept; warm: the same again.
             let store = at.join(format!("atomos-{round}"));
-            let (mut cold, took, stages) = laid(&store, names);
+            let (cold, took, stages) = laid_and_timed(&store, names);
             assert_eq!(cold.made, Made::Built);
             times.entry("atomos, cold").or_default().push(took);
             println!("{variant}, round {round}, atomos cold by stage: {stages:.1?}");
-            let (warm, took, stages) = laid(&store, names);
+            let (warm, took, stages) = laid_and_timed(&store, names);
             println!("{variant}, round {round}, atomos warm by stage: {stages:.1?}");
             assert_eq!(warm.made, Made::Kept);
             assert_eq!(warm.digest, cold.digest);
             times.entry("atomos, warm").or_default().push(took);
             let tarball = at.join(format!("mmdebstrap-{round}.tar"));
-            let took = mmdebstrap(variant, &tarball, None);
+            let took = mmdebstrap_timed(variant, &tarball, None);
             times.entry("mmdebstrap, cold").or_default().push(took);
             let kept = at.join(format!("mmdebstrap-{round}-packages"));
-            let _ = mmdebstrap(variant, &at.join("filling.tar"), Some(&kept));
-            let took = mmdebstrap(variant, &at.join("warm.tar"), Some(&kept));
+            mmdebstrap(variant, &at.join("filling.tar"), Some(&kept));
+            let took = mmdebstrap_timed(variant, &at.join("warm.tar"), Some(&kept));
             times.entry("mmdebstrap, warm").or_default().push(took);
             println!(
                 "{variant}, round {round}: {}",
@@ -298,24 +370,6 @@ fn an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed() {
                     .collect::<Vec<_>>()
                     .join(", ")
             );
-            if round == 0 {
-                whole_by_dpkg(&mut cold, &at.join("verify"));
-                // The same packages, at the same versions.
-                let ours = installed(&cold.root);
-                let theirs = installed(&status_in(&tarball));
-                let only = |one: &BTreeMap<String, String>, other: &BTreeMap<String, String>| {
-                    one.iter()
-                        .filter(|(name, version)| other.get(*name) != Some(*version))
-                        .map(|(name, version)| format!("{name} {version}"))
-                        .collect::<BTreeSet<_>>()
-                };
-                assert_eq!(
-                    (only(&ours, &theirs), only(&theirs, &ours)),
-                    (BTreeSet::new(), BTreeSet::new()),
-                    "{variant}: (atomos's alone, mmdebstrap's alone)"
-                );
-                println!("{variant}: {} packages, as mmdebstrap's", ours.len());
-            }
             for path in [&tarball, &at.join("filling.tar"), &at.join("warm.tar")] {
                 std::fs::remove_file(path).expect("removed");
             }

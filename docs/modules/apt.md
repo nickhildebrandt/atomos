@@ -467,35 +467,34 @@ libgcrypt20, libpam-modules, libpam-modules-bin, libvdpau1, man-db, mawk,
 network-manager, nftables, openssh-server, openssl, passwd, ppp,
 smartmontools, socat, systemd, udev, util-linux, wireguard-tools and
 wpasupplicant (reportbug's hooks by libvdpau1's, network-manager's and
-udev's). `tests/machine_unique.rs` builds a whole configuration with
-`postgresql-17` as a plain package, whose dependency ssl-cert makes the
-snakeoil pair as it is installed: the build succeeds, the audit finds
-nothing, and neither the key, the certificate, a link to it nor a unit that
-would make it is in the image. Without a network, the catalogue's own tests
-take out what each entry names and nothing beside it, write no unit for the
-pair, and refuse a path they cannot reach, naming what and whose.
+udev's). `tests/plain_package.rs` (the `network` feature) builds a whole
+configuration with `postgresql-17` as a plain package once, whose
+dependency ssl-cert makes the snakeoil pair as it is installed: the build
+succeeds, the audit finds nothing, and neither the key, the certificate, a
+link to it nor a unit that would make it is in the image. Without a
+network, the catalogue's own tests take out what each entry names and
+nothing beside it, write no unit for the pair, and refuse a path they
+cannot reach, naming what and whose.
 
-`tests/package_units.rs` (the `network` feature) builds the same plain
-`postgresql-17` whole: the server's programs are under
-`/usr/lib/postgresql/17/bin`, no unit of `postgresql-17` or
-`postgresql-common` is enabled, the image's preset disables
-`postgresql.service`, no file is under `/var/log` but `wtmp.db`, and the
-build says one note, saying no module runs the unit. Without a network, the
-preset reader's own tests read a preset as systemd does and refuse what it
-would read otherwise, decide each unit by the first line that names it --
-a property test over every order of enable, disable, ignore and globs
-against systemd.preset(5)'s rule, its globs matched by `atomos-fnmatch`
-with `FNM_NOESCAPE`, held to the C library's fnmatch(3) by that crate's
-oracle test -- and make and take the links `systemctl preset` makes and
-takes, templates, aliases and `Also=` among them; and
+The same build of `tests/plain_package.rs` is asked what it brings: the
+server's programs are under `/usr/lib/postgresql/17/bin`, no unit of
+`postgresql-17` or `postgresql-common` is enabled, the image's preset
+disables `postgresql.service`, no file is under `/var/log` but `wtmp.db`,
+and the build says one note, saying no module runs the unit. Without a
+network, the preset reader's own tests read a preset as systemd does and
+refuse what it would read otherwise, decide each unit by the first line
+that names it -- a property test over every order of enable, disable,
+ignore and globs against systemd.preset(5)'s rule, its globs matched by
+`atomos-fnmatch` with `FNM_NOESCAPE`, held to the C library's fnmatch(3) by
+that crate's oracle test -- and make and take the links `systemctl preset`
+makes and takes, templates, aliases and `Also=` among them; and
 `tests/systemd_presets.rs` asks `systemctl --root` itself the same of trees
 made for it, and of the images of the example machines the module tests
 build -- the office's two, the CI runner and the lobby's kiosk -- which
 `systemctl preset-all --dry-run` leaves as they are (oracles, in the
-mechanism stage). The unit builder's own
-tests write each module's lines under its name whatever the order, refuse a
-unit two modules decide, and take a script's link of a unit no line
-enables.
+mechanism stage). The unit builder's own tests write each module's lines
+under its name whatever the order, refuse a unit two modules decide, and
+take a script's link of a unit no line enables.
 
 On the booted machine, the claims are made by what installs: `packages:*` and
 `hardware:*/installed` ask the image's list of its packages,

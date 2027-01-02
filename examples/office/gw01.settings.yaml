@@ -1,0 +1,19 @@
+# The gateway's settings: which card each of its networks is on. Not what
+# the machine is -- that is gw01.atomos.yaml -- but which machine it runs on,
+# so its operator writes one such file for each machine, named after it.
+# Each network here is on a card of its own, by the PCI slot a test's virtual
+# machine has it in; on the office's own hardware, the installer writes the
+# file for the cards it finds. Its pool's disks are not named: a test stands
+# disks of its own in for them (docs/settings.md).
+hostname: gw01
+
+networks:
+  - network: private
+    socket: pci-0000:00:10.0
+    tagged: false
+  - network: external
+    socket: pci-0000:00:11.0
+    tagged: false
+  - network: admin
+    socket: pci-0000:00:13.0
+    tagged: false

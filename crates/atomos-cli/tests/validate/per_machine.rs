@@ -203,3 +203,78 @@ pub(super) fn a_settings_file_of_no_machine_or_of_one_bound_already_is_refused_b
         "{said}"
     );
 }
+
+/// Verifies: REQ-CONFIG-716. Technique: scenario. Oracle: specification.
+///
+/// The office as it ships, its settings files among its files (finding
+/// realuse-r17-4): built for a test with the two files, each machine is
+/// bound by its own and its build goes on past the binding, to what a
+/// checkout of the example lacks -- the gateway to the project's vault its
+/// own is made from, the file store to the daemon a test lays. Breaker: the
+/// same command without the files, each machine refused before it is built
+/// as its networks are bound to no socket, naming the file that binds them.
+/// `atomos build --test` rather than `atomos test`: each builds a machine
+/// for a test by the one function, bound alike (`build::build`,
+/// `Wanted::ATest`), and `atomos test` first asks the machine it runs on for
+/// QEMU, its firmware and swtpm (`testing::needed`), which a machine that
+/// runs this target need not have.
+pub(super) fn the_settings_the_office_ships_bind_both_machines_of_a_build_for_a_test() {
+    // Requirement: roadmap M3.198 -- a test of a project's machine takes a
+    // settings file for each machine, each the machine's its `hostname`
+    // names, and refuses an installed machine with a network on no socket
+    // before it is built. Technique: scenario over a copy of
+    // examples/office, with its two settings files and without them.
+    // Oracle: the refusals that come after the binding -- `own_vault`'s of
+    // a machine whose vault opens by its TPM, the program directory's of the
+    // test's daemon -- and the one that comes in its place without them.
+    let temporary = directory("office-bound");
+    let office = temporary.path().join("office");
+    super::common::copied(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office"),
+        &office,
+    );
+    // Every program an image takes but the daemon a test lays, beside the
+    // copy: nothing of them runs.
+    let programs = super::common::stand_ins_but(temporary.path(), &[]);
+    let kept = temporary.path().join("cache");
+    let cache = kept.to_str().expect("a path that is text");
+    let built = |settings: &[&str]| {
+        let mut words = vec![
+            "--yes",
+            "build",
+            "--test",
+            "--programs",
+            programs.as_str(),
+            "--cache",
+            cache,
+        ];
+        words.extend(settings);
+        ran_in(&office, &words)
+    };
+    let (passed, said) = built(&[
+        "--settings",
+        "gw01.settings.yaml",
+        "--settings",
+        "files.settings.yaml",
+    ]);
+    assert!(!passed, "{said}");
+    assert!(
+        said.contains(
+            "the machine's vault opens by its tpm at boot, so the image carries a vault of its \
+             own, made from the project's -- and there is no vault to make it from at"
+        ) && said.contains("atomos-testd is not in "),
+        "{said}"
+    );
+    let (passed, said) = built(&[]);
+    assert!(!passed, "{said}");
+    assert!(
+        said.contains("are bound to no socket -- on the machine its installer binds them")
+            && said.contains("the settings file whose `hostname` is gw01")
+            && said.contains(
+                "the network private is bound to no socket -- on the machine its installer \
+                 binds it"
+            )
+            && said.contains("the settings file whose `hostname` is files"),
+        "{said}"
+    );
+}

@@ -942,5 +942,5 @@ persistent place again is left out of every image by systemd's own way, a
 link of its name in `/etc/tmpfiles.d` to `/dev/null` laid with the root
 (`atomos_modules::tmpfiles::MASKED`: systemd's `home.conf`, until M24.4
 lays the line's own systemd, whose recipe leaves it out), which the audit
-reads as no file; the network test `example_units` asks the rule of every
-example machine composed for real, with its own datasets.
+reads as no file; the network test `examples_built` asks the rule of
+every example machine composed for real, with its own datasets.

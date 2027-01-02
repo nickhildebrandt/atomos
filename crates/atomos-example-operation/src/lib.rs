@@ -301,30 +301,26 @@ pub struct Settings {
     pub text: &'static str,
 }
 
-/// The office's settings files, as its operator writes them to test it
-/// (examples/office/atomos.project.yaml): a file for each machine, its name
+/// The office's settings files, as its operator writes them to test it and
+/// as the example ships them beside its project
+/// (`examples/office/*.settings.yaml`): a file for each machine, its name
 /// and each network it is on bound untagged to a card of its own, by the
 /// PCI slot of QEMU's first bus that `atomos test` puts the card in (Q-052,
 /// Q-119) -- the gateway's `private`, `external` and `admin`, the file
 /// server's `private`. The office's machines are installed and name no
 /// socket, so that only these bind them: without them `atomos test` refuses
 /// the gateway before it is built, as it would not boot it (roadmap
-/// M3.198). The one table of them: atomos-cli's test of the office bound by
-/// `atomos test` and the bench's `office-test` both write these.
+/// M3.198). The files themselves, read as the crate is compiled: atomos-cli's
+/// test of the office bound by `atomos test` and the bench's `office-test`
+/// both write these.
 pub const OFFICE_SETTINGS: [Settings; 2] = [
     Settings {
         file: "gw01.settings.yaml",
-        text: "hostname: gw01\n\
-               networks:\n  \
-               - network: private\n    socket: pci-0000:00:10.0\n    tagged: false\n  \
-               - network: external\n    socket: pci-0000:00:11.0\n    tagged: false\n  \
-               - network: admin\n    socket: pci-0000:00:13.0\n    tagged: false\n",
+        text: include_str!("../../../examples/office/gw01.settings.yaml"),
     },
     Settings {
         file: "files.settings.yaml",
-        text: "hostname: files\n\
-               networks:\n  \
-               - network: private\n    socket: pci-0000:00:12.0\n    tagged: false\n",
+        text: include_str!("../../../examples/office/files.settings.yaml"),
     },
 ];
 
@@ -568,10 +564,9 @@ mod tests {
         for settings in OFFICE_SETTINGS {
             let host = settings
                 .text
-                .strip_prefix("hostname: ")
-                .and_then(|text| text.split_once('\n'))
-                .map(|(host, _)| host)
-                .expect("a name first");
+                .lines()
+                .find_map(|line| line.strip_prefix("hostname: "))
+                .expect("a name");
             hosts.push(host.to_owned());
             assert_eq!(settings.file, format!("{host}.settings.yaml"));
             let machine = std::fs::read_to_string(office.join(format!("{host}.atomos.yaml")))

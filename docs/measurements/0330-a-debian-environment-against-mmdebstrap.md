@@ -45,9 +45,14 @@ reading the indexes (section 4).
   mmdebstrap still reads its indexes and runs dpkg; it keeps no root.
 - **Output:** atomos lays a tree in the store; mmdebstrap writes a tar file.
 
-The test is `crates/atomos-modules/tests/environment_laid.rs`
-(`an_environment_is_debian_s_own_and_mmdebstrap_s_set_and_timed`). It
-needs the feature `network` and Debian's `mmdebstrap` on the machine.
+The test is `crates/atomos-modules/tests/environment_laid.rs`. It needs
+the feature `network` and Debian's `mmdebstrap` on the machine. Its times
+are `an_environment_is_timed_against_mmdebstrap`, a measurement run by
+hand: ignored, run with `--ignored`, never by a gate. The checks of
+section 3 are `an_environment_is_debian_s_own_and_mmdebstrap_s_set`, which
+every run of the crate's tests over the network makes, untimed; with
+`--include-ignored` both run. *(Amended 2027-01-01, examplesonce: until
+then the one test timed and checked alike, in every gate.)*
 
 ## 2. The hardware and the command lines
 
@@ -64,13 +69,13 @@ needs the feature `network` and Debian's `mmdebstrap` on the machine.
 Optimised, as shipped:
 
 ```
-ATOMOS_ROUNDS=9 cargo test --release --locked -p atomos-modules --features network --test environment_laid
+ATOMOS_ROUNDS=9 cargo test --release --locked -p atomos-modules --features network --test environment_laid -- --include-ignored
 ```
 
 Unoptimised (the test profile):
 
 ```
-ATOMOS_ROUNDS=9 cargo test --locked -p atomos-modules --features network --test environment_laid
+ATOMOS_ROUNDS=9 cargo test --locked -p atomos-modules --features network --test environment_laid -- --include-ignored
 ```
 
 mmdebstrap, cold (`<into>` is a fresh tar file):
@@ -197,6 +202,7 @@ not.
 ## 6. Reproducing it
 
 On a build VM with Debian's `mmdebstrap` and network access, run the
-command line of section 2 from the repository's root. The test prints
-every round and the medians. Each run is held to the same set and to
-`dpkg --verify`, so a failed check ends the run before a time is reported.
+command line of section 2 from the repository's root. The measurement
+prints every round and the medians; with `--include-ignored`, as there,
+the same set and `dpkg --verify` are checked in the same run. `--ignored`
+alone gives the times without them.

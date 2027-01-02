@@ -1125,7 +1125,7 @@ every machine of every example project built in process
 A unit brought past the builder, header and all, or a unit of the
 builder's changed after it was placed, breaks it. The same machines built
 for real -- Debian's root, the sandbox, the archive, every package's
-script run -- are held to it too (`tests/example_units.rs`, over the
+script run -- are held to it too (`tests/examples_built.rs`, over the
 network): every file and link in systemd's directories is the builder's,
 entry for entry, or one a package ships by dpkg's lists, or one of the
 named links every image keeps, and nothing else.

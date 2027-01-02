@@ -2700,6 +2700,10 @@ const TESTS: &[Test] = &[
         body: per_machine::a_settings_file_of_no_machine_or_of_one_bound_already_is_refused_before_anything_is_built,
     },
     Test {
+        name: "the_settings_the_office_ships_bind_both_machines_of_a_build_for_a_test",
+        body: per_machine::the_settings_the_office_ships_bind_both_machines_of_a_build_for_a_test,
+    },
+    Test {
         name: "what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words",
         body: what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_its_words,
     },

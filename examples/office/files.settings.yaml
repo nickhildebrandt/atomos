@@ -1,0 +1,13 @@
+# The file store's settings: which card its network is on. Not what the
+# machine is -- that is files.atomos.yaml -- but which machine it runs on, so
+# its operator writes one such file for each machine, named after it. Its
+# network is on a card of its own, by the PCI slot a test's virtual machine
+# has it in; on the office's own hardware, the installer writes the file for
+# the card it finds. Its pool's disks are not named: a test stands disks of
+# its own in for them (docs/settings.md).
+hostname: files
+
+networks:
+  - network: private
+    socket: pci-0000:00:12.0
+    tagged: false
