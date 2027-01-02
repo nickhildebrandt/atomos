@@ -288,6 +288,7 @@ disallowed-methods = [
     # requests, frames and uevents.
     { path = "std::os::unix::net::UnixDatagram::send_to", reason = "a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a sender of its own is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)" },
     { path = "std::os::unix::net::UnixDatagram::send_to_addr", reason = "a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a sender of its own is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)" },
+    { path = "atomos_syscall::net::listening::watched", reason = "a socket is waited for until it listens by atomos-event-loop's FileWatch of its file (decision 0149); an inotify instance of its own is the synchronous D-Bus client's alone, which has no loop to take one (decision 0150), and its tests'", allow-invalid = true },
     { path = "atomos_syscall::net::sendmsg_to", reason = "a datagram with descriptors to a named socket is sent by atomos-journal's notify module, the service manager's readiness and its file descriptor store (ci/technologies.tsv: service readiness and the watchdog)", allow-invalid = true },
     { path = "std::os::unix::net::UnixDatagram::connect", reason = "a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a socket connected to send its datagrams there, or a datagram sent by the system call itself, is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)" },
     { path = "std::os::unix::net::UnixDatagram::connect_addr", reason = "a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a socket connected to send its datagrams there, or a datagram sent by the system call itself, is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)" },
@@ -354,14 +355,6 @@ disallowed-methods = [
     # The flood prober waits between two test packets on purpose and measures
     # the time itself: crates/atomos-testd/src/probe/proven.rs (wts-1,
     # D-20261231-1858).
-    # The owner's D-20261231-1858 (Nick, 2026-12-31 18:58): waiting for an
-    # event replaces asking again and again everywhere, and the files the
-    # change needs get their entries. Five files whose polls became events
-    # keep one pause each that is no poll -- their rows of ci/pauses.tsv and
-    # ci/polls.tsv gone -- granted by name here: a run's record held still to
-    # be killed, a hostile client's own pacing, the engine's settle of the
-    # kernel's coarse clock, the watchdog test's stage past its limit, and the
-    # window the kit's copy test holds a lock for.
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
@@ -625,15 +618,6 @@ disallowed-methods = [
     # rests on poll_until once 05-programpolls lands it, so a program's file is
     # granted for its own waits alone.
     { path = "atomos_syscall::event::poll", reason = "many descriptors are waited on by the event loop (decision 0149); one descriptor until a deadline by `poll_until`, programpolls', once it lands", allow-invalid = true },
-    # A Unix socket waited for until it listens by an inotify instance of its
-    # own, past the one watch of the file system (decision 0149): for the
-    # synchronous D-Bus client alone, which has no loop to take a FileWatch
-    # (decision 0150), and the wait's own tests. A program with a loop waits
-    # for a socket by its loop's FileWatch of the file, as the atomos Network
-    # Manager waits for the keyring's (the coordinator's ruling of 2026-12-31
-    # on netaround2-review2: a wrapper that hands a granted call on to a new
-    # caller widens the grant).
-    { path = "atomos_syscall::net::listening::watched", reason = "a socket is waited for until it listens by atomos-event-loop's FileWatch of its file (decision 0149); an inotify instance of its own is the synchronous D-Bus client's alone, which has no loop to take one (decision 0150), and its tests'", allow-invalid = true },
     # The compression libraries hold a decoder beside each encoder (coretech-r10
     # (3)). The crates' rows of ci/technologies.tsv keep every other crate off the
     # libraries; these keep the two owners apart: the libraries' decoders are

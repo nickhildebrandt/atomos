@@ -397,8 +397,61 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-early
 X-AtomosExposure=0.7
+== /etc/systemd/system/atomos-keyring-ended.service  file, 0644, 0:0
+# Written by atomos: the atomos-keyring-ended service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Say on the console that this machine's keyring ended
+
+[Service]
+Type=oneshot
+Slice=base-trust.slice
+OOMScoreAdjust=-999
+StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/atomos-keyring ended given atomos-k3s-authorities.service
+Restart=no
+DynamicUser=yes
+TimeoutStartSec=10s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallFilter=~@privileged
+SystemCallFilter=~@resources
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.4
 == /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
 # Written by atomos: the atomos-keyring service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -406,6 +459,7 @@ X-AtomosExposure=0.7
 Description=Open this machine's vault and hold it
 Wants=systemd-tmpfiles-setup.service
 After=dbus.service systemd-tmpfiles-setup.service atomos-early-unlock.service
+OnFailure=atomos-keyring-ended.service
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
@@ -471,7 +525,7 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-keyring -/var/lib/atomos-keyring/vault
+NoExecPaths=-/var/lib/atomos-keyring/vault
 X-AtomosExposure=0.7
 
 [Install]
@@ -549,7 +603,6 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-pools-phase
 X-AtomosExposure=1.0
 == /etc/systemd/system/atomos-vault-opened.service  file, 0644, 0:0
 # Written by atomos: the atomos-vault-opened service.

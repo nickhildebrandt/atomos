@@ -136,6 +136,8 @@ Commands:
                               upload
   sysroot                     Lay the sysroot the programs link against
   synthetic                   Write the synthetic heavy user project
+  traffic                     Write the corpus of traffic with known answers
+                              for the pinned set
   tablets                     Take in libwacom's release archive, checked
   unicode                     Take in the database's files, checked, and write
                               the width table
@@ -681,6 +683,36 @@ Examples:
   $ cargo xtask build synthetic --scale 4 --into /srv/work/synthetic4
       the project at scale 4, sixty-four machines
 
+==> cargo xtask build traffic <==
+Usage: cargo xtask build traffic [OPTION]...
+Write the corpus of traffic with known answers for the pinned set
+
+Writes the corpus of atomos's own traffic generator for the pinned ET Open set
+into the directory --into names, made where it is not there: for each rule it
+satisfies a flow that must raise it and near misses that must not, the
+evasions, the manifest, the rules not satisfied and the evasions' probe rules.
+A directory that holds anything is refused, so that no capture of an earlier
+corpus is left among the new one's. Every flow's numbers are drawn from --seed,
+1 where it is not named.
+
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+      --seed=SEED             the seed a draw is made from: the one the failure
+                              said its row drew from; the traffic corpus's, a
+                              whole number (1 where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask build traffic --into target/traffic
+      the corpus for the pinned set, in target/traffic
+
 ==> cargo xtask build tablets <==
 Usage: cargo xtask build tablets [OPTION]...
 Take in libwacom's release archive, checked
@@ -967,7 +999,9 @@ stage alone with the message it hands over.
                               (default: 1)
       --condition=ROW         run it under the flakes stage's condition of this
                               row, counted from 1
-      --seed=SEED             the seed the failure said its row drew from
+      --seed=SEED             the seed a draw is made from: the one the failure
+                              said its row drew from; the traffic corpus's, a
+                              whole number (1 where it is not named)
       --first                 answer first: check the crates the change
                               affects, run their tests nearest first, and end
                               at the first red
@@ -1518,15 +1552,17 @@ copy of the checkout's docs/schema/reference made in --into's directory,
 counted by Valgrind's callgrind and judged by the checkout's own row; beside it
 the same count of the reference grown by 64 classes of desks and what a machine
 more costs, judged by validate-instructions-many and
-validate-instructions-a-machine -- a row holds its figure where the figure is
-within its bound and the bound no more than twice the bench's margin of 0.5 %
-above it; each count's own part said beside it, never judged: the instructions
-of the atomos object itself and the calls of memcpy, malloc, calloc, realloc
-and free. synthetic-processor-exponent: the synthetic heavy user project at
-scales 1, 2, 4 and 8 written into --into's directory and planned by --atomos's
-validate --plan --rounds times a scale, the scales in turn: each scale's steps
-and processor time, and the exponents of their growth, said -- a measurement,
-never judged. --into names a directory not there yet.
+validate-instructions-a-machine, and the most bytes of the heap it holds at
+once there, counted by Valgrind's DHAT and judged by validate-peak-many -- a
+row holds its figure where the figure is within its bound and the bound no more
+than twice the bench's margin of 0.5 % above it; each count's own part said
+beside it, never judged: the instructions of the atomos object itself and the
+calls of memcpy, malloc, calloc, realloc and free.
+synthetic-processor-exponent: the synthetic heavy user project at scales 1, 2,
+4 and 8 written into --into's directory and planned by --atomos's validate
+--plan --rounds times a scale, the scales in turn: each scale's steps and
+processor time, and the exponents of their growth, said -- a measurement, never
+judged. --into names a directory not there yet.
 
       --candidate=PATH        the candidate held against the version before,
                               its budgets or the reference: scenario verify's,
@@ -2706,8 +2742,8 @@ ci/budgets.tsv; one slower is measured again and fails only where the same time
 is slower twice, and one not compared, or whose wall time is not resolved, is
 written to left-out.tsv with why. Where every scenario is asked, the
 candidate's validate is counted and judged too, by
-validate-instructions-reference, validate-instructions-many and
-validate-instructions-a-machine.
+validate-instructions-reference, validate-instructions-many,
+validate-instructions-a-machine and validate-peak-many.
 
       --before=DIRECTORY      the checkout compared with, as it was before
       --candidate=PATH        the candidate held against the version before,
@@ -4482,8 +4518,8 @@ network (--machine-bound) runs there.
       --jobs=COUNT            run COUNT programs at once at the most
       --within=SECONDS        how long it is given to end, in whole seconds: at
                               most a week where a machine is asked; setup
-                              corpus's, where that is shorter than the bound of
-                              the bytes it fetches
+                              corpora's, where that is shorter than the bound
+                              of the bytes it fetches
       --map=FILE              the per-test function map: written by measure,
                               read by backtest
   -v, --verbose               say everything every step logs, between the steps
