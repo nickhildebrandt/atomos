@@ -28,8 +28,6 @@ version = "4.10.0"
 atomos-terminal-text = { workspace = true }
 # A library's error, said once (§5d rule 22; MIT/Apache-2.0, the coordinator's ruling of 2026-12-30 for the Shell's sub-crates).
 thiserror = { workspace = true }
-# Grapheme clusters.
-unicode-segmentation = { workspace = true }
 # UTF-32 strings.
 widestring = { workspace = true }
 

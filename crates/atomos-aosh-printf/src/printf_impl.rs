@@ -14,7 +14,10 @@
 //! `unicode-width` crate counted a control one and such a sequence two.
 //! So a precision keeps more of a text with control characters (`%.3s` of
 //! `a<TAB>bcd` writes `a<TAB>bc`, fish `a<TAB>b`), and a text's newlines
-//! no longer count against its precision.
+//! no longer count against its precision. A precision cuts one character at
+//! a time, as the terminal counts (D-20270101-2317), where fish cut whole
+//! grapheme clusters: the cut falls before the first character whose
+//! columns would pass it, and a character of no column there stays.
 //!
 //! Rust printf implementation, based on musl: a format read directive by
 //! directive (ISO C 7.21.6.1), each argument written as its conversion
@@ -24,7 +27,6 @@ use std::fmt::{self, Write};
 use std::mem;
 use std::slice;
 
-use unicode_segmentation::UnicodeSegmentation as _;
 use widestring::Utf32Str as wstr;
 
 use super::arg::Arg;
@@ -865,26 +867,19 @@ fn converted<'s>(
             };
             // from man printf(3)
             // "the maximum number of characters to be printed from a string"
-            // We interpret this to mean the maximum width when printed, as defined by
-            // Unicode grapheme cluster width.
+            // We interpret this to mean the maximum width when printed, the
+            // columns the terminal draws: it counts one character at a time
+            // (D-20270101-2317), so the text is cut before the first character
+            // whose columns would pass the precision, and a character of no
+            // column at the edge stays with the one it follows.
             let mut byte_len = 0;
             let mut width = 0;
-            let mut graphemes = s.graphemes(true);
-            // Iteratively add single grapheme clusters as long as the fit within the
-            // width limited by precision.
-            while width < precision {
-                match graphemes.next() {
-                    Some(grapheme) => {
-                        let grapheme_width = atomos_terminal_text::width(grapheme);
-                        if width + grapheme_width <= precision {
-                            byte_len += grapheme.len();
-                            width += grapheme_width;
-                        } else {
-                            break;
-                        }
-                    }
-                    None => break,
+            for (character, columns) in atomos_terminal_text::advances(s) {
+                if width + columns > precision {
+                    break;
                 }
+                byte_len += character.len_utf8();
+                width += columns;
             }
             *desired_precision = Some(precision.min(width));
             return Ok((prefix, &s[..byte_len]));
