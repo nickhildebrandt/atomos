@@ -171,6 +171,15 @@ impl KeyboardFlags {
             .map_or(0, |stack| stack.pushed.len())
     }
 
+    /// The bytes the stacks' entries take, at most eight a screen.
+    #[must_use]
+    pub fn held_bytes(&self) -> usize {
+        self.screens
+            .iter()
+            .map(|stack| stack.pushed.capacity().saturating_mul(size_of::<u32>()))
+            .fold(0, usize::saturating_add)
+    }
+
     /// The stack of the screen `screen`: the alternate screen's for
     /// [`ALTERNATE`](super::ALTERNATE), else the normal screen's (the screen
     /// shown is always one of the two).

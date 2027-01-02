@@ -12,7 +12,7 @@ use atomos_terminal_emulator::cell::{
     LEGACY_COLOURS_OFFSET, rgb_colour, rgb_colour_8,
 };
 use atomos_terminal_emulator::modes::{EcmaMode, PrivateMode};
-use atomos_terminal_emulator::terminal::{CursorStyle, Event, Position, Terminal};
+use atomos_terminal_emulator::terminal::{CursorStyle, Event, Position, Size, Terminal};
 use proptest::prelude::{prop, prop_assert, proptest};
 
 use common::{every_row, standard};
@@ -428,8 +428,8 @@ fn sm_and_rm_set_and_reset_the_ecma_modes_kept() {
 }
 
 /// Verifies: REQ-TERMINAL-4. Technique: partition. Oracle: VT525 (DECSET,
-/// DECRST), VTE 0.80.1's modes.py, and the departures table for modes 2026
-/// and 2027 (REQ-TERMINAL-8: kept only).
+/// DECRST), VTE 0.80.1's modes.py, and the departures table for mode 2026
+/// (REQ-TERMINAL-8: kept only).
 #[test]
 fn sm_and_rm_dec_set_and_reset_the_private_modes_kept() {
     let mut terminal = standard();
@@ -438,15 +438,14 @@ fn sm_and_rm_dec_set_and_reset_the_private_modes_kept() {
         PrivateMode::DecApplicationKeypad,
         PrivateMode::XtermReadlineBracketedPaste,
         PrivateMode::SynchronisedOutput,
-        PrivateMode::GraphemeClustering,
     ];
-    terminal.feed(b"\x1b[?1;66;2004;2026;2027h");
+    terminal.feed(b"\x1b[?1;66;2004;2026h");
     for mode in listed {
         assert!(terminal.private_mode(mode), "{}", mode.word());
     }
     terminal.feed(b"abc");
     assert_eq!(terminal.text(0), "abc");
-    terminal.feed(b"\x1b[?1;66;2004;2026;2027l");
+    terminal.feed(b"\x1b[?1;66;2004;2026l");
     for mode in listed {
         assert!(!terminal.private_mode(mode), "{}", mode.word());
     }
@@ -805,7 +804,7 @@ proptest! {
             "m", "?m", "r", "s", "?s", "?r", "h", "l", "?h", "?l", " q", "*x", " k", " S", "!p",
             "u",
         ];
-        let mut terminal = Terminal::new(20, 6, 10);
+        let mut terminal = Terminal::new(Size::new(20, 6).unwrap(), 10);
         for (final_index, params, colons) in steps {
             let separator = if colons { ":" } else { ";" };
             let list: Vec<String> = params

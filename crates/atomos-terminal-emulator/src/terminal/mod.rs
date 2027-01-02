@@ -26,17 +26,19 @@
 mod cursor;
 mod dispatch;
 mod edit;
+mod held;
 mod osc;
 mod reports;
 mod screen;
 mod settings;
 mod shown;
+mod size;
 mod window;
 
 use std::mem;
 
 use crate::cell::{Attributes, CURSOR_BACKGROUND, CURSOR_FOREGROUND, Cell};
-use crate::cluster::{CLUSTER_LENGTH_MAX, CLUSTER_START, Clusters};
+use crate::cluster::{CLUSTER_START, Clusters};
 use crate::colour::Rgb;
 use crate::modes::{EcmaMode, EcmaModes, PrivateMode, PrivateModes};
 use crate::parser::{Kind, Parser, Sequence};
@@ -48,26 +50,18 @@ use crate::utf8::{Decoded, Decoder};
 use screen::{index, row_number};
 use settings::BIDI_FLAG_ALL;
 
+pub use held::{HELD_BYTES_PER_BYTE_FED, HeldBytes};
 pub use osc::{Palette, Properties};
 pub use screen::{ALTERNATE, NORMAL, Position, Replacement, Saved, Screen, ScrollingRegion};
 pub use settings::CursorStyle;
+pub use size::{
+    CELLS_MAX, COLUMNS_MAX, COLUMNS_MIN, DEFAULT_SIZE, ROWS_MAX, SIZE_MAX, Size, SizeRefused,
+};
 pub use window::{Event, KeyboardFlags};
-
-/// The columns and rows a terminal has unless told otherwise (VTE's
-/// `VTE_COLUMNS` and `VTE_ROWS`).
-pub const DEFAULT_SIZE: (u16, u16) = (80, 24);
 
 /// The rows of history a terminal keeps unless told otherwise (VTE's
 /// `VTE_SCROLLBACK_INIT`).
 pub const DEFAULT_SCROLLBACK_LINES: u64 = 512;
-
-/// The fewest columns a terminal has: one wide character's (VTE's
-/// `VTE_MIN_GRID_WIDTH`).
-pub const COLUMNS_MIN: u16 = 2;
-
-/// The most columns and rows a terminal has: a row holds at most
-/// [`crate::row::ROW_LENGTH_MAX`] cells, VTE's 16-bit bound.
-pub const SIZE_MAX: u16 = 0xfffe;
 
 /// The most characters written as one run of single-width characters:
 /// bounds the run's buffer, as VTE's 8 KiB chunks bound its own.
@@ -131,11 +125,6 @@ pub(crate) struct State {
     pub(crate) character_replacement: usize,
     /// The last graphic character, for REP; none after any other function.
     pub(crate) last_graphic_character: Option<char>,
-    /// In mode 2027, the cluster the last graphic character began or
-    /// joined: where its first cell stands and its characters, as many as
-    /// a cell holds, which say whether the next character continues it;
-    /// none after any other function.
-    pub(crate) grapheme: Option<(String, Position)>,
     /// The clusters of more than one character the cells hold.
     pub(crate) clusters: Clusters,
     /// Whether DECSACE chose rectangles over streams.
@@ -185,9 +174,9 @@ pub(crate) struct State {
 /// # Examples
 ///
 /// ```
-/// use atomos_terminal_emulator::terminal::Terminal;
+/// use atomos_terminal_emulator::terminal::{DEFAULT_SIZE, Terminal};
 ///
-/// let mut terminal = Terminal::new(80, 24, 100);
+/// let mut terminal = Terminal::new(DEFAULT_SIZE, 100);
 /// terminal.feed(b"hello\x1b[2;3Hworld\x1b[6n");
 /// assert_eq!(terminal.text(0), "hello");
 /// assert_eq!(terminal.text(1), "  world");
@@ -206,17 +195,16 @@ pub struct Terminal {
 }
 
 impl Terminal {
-    /// A terminal of `columns`, from [`COLUMNS_MIN`] to [`SIZE_MAX`], and
-    /// `rows`, from 1 to [`SIZE_MAX`],
-    /// keeping `scrollback_lines` rows of history (VTE's constructor).
+    /// A terminal of `size`, keeping `scrollback_lines` rows of history
+    /// (VTE's constructor).
     #[must_use]
-    pub fn new(columns: u16, rows: u16, scrollback_lines: u64) -> Self {
-        let columns = i64::from(columns.clamp(COLUMNS_MIN, SIZE_MAX));
-        let rows = i64::from(rows.clamp(1, SIZE_MAX));
+    pub fn new(size: Size, scrollback_lines: u64) -> Self {
+        let columns = i64::from(size.columns());
+        let rows = i64::from(size.rows());
         let mut state = State {
             screens: [
                 Screen::new(DEFAULT_SCROLLBACK_LINES),
-                Screen::new(u64::from(DEFAULT_SIZE.1)),
+                Screen::new(u64::from(DEFAULT_SIZE.rows())),
             ],
             active: NORMAL,
             column_count: columns,
@@ -231,7 +219,6 @@ impl Terminal {
             character_replacements: [Replacement::None; 2],
             character_replacement: 0,
             last_graphic_character: None,
-            grapheme: None,
             clusters: Clusters::new(),
             decsace_is_rectangle: false,
             bidi_rtl: false,
@@ -305,7 +292,6 @@ impl Terminal {
                 _ => {
                     self.state.dispatch(self.parser.sequence());
                     self.state.last_graphic_character = None;
-                    self.state.grapheme = None;
                     if mem::take(&mut self.state.reset_requested) {
                         self.parser.reset();
                         self.decoder.reset();
@@ -407,14 +393,12 @@ impl Terminal {
         state.screen_mut().ring.hyperlink_maybe_gc(increment);
     }
 
-    /// Changes the size to `columns`, from [`COLUMNS_MIN`] to
-    /// [`SIZE_MAX`], and `rows`, from 1 to [`SIZE_MAX`]; the text is not rewrapped (VTE's `set_size`; rewrapping
-    /// comes with the history in the second part).
-    pub fn resize(&mut self, columns: u16, rows: u16) {
-        self.state.set_size(
-            i64::from(columns.clamp(COLUMNS_MIN, SIZE_MAX)),
-            i64::from(rows.clamp(1, SIZE_MAX)),
-        );
+    /// Changes the size to `size`; the text is not rewrapped, and a
+    /// narrower screen cuts its rows at its edge (VTE's `set_size`;
+    /// rewrapping comes with the history in the second part).
+    pub fn resize(&mut self, size: Size) {
+        self.state
+            .set_size(i64::from(size.columns()), i64::from(size.rows()));
     }
 
     /// Sets how many rows of history the normal screen keeps (VTE's
@@ -730,7 +714,7 @@ fn row_text(data: &Row, clusters: &Clusters) -> String {
 
 impl Default for Terminal {
     fn default() -> Self {
-        Self::new(DEFAULT_SIZE.0, DEFAULT_SIZE.1, DEFAULT_SCROLLBACK_LINES)
+        Self::new(DEFAULT_SIZE, DEFAULT_SCROLLBACK_LINES)
     }
 }
 
@@ -740,22 +724,6 @@ impl Default for Terminal {
 fn is_single_width(character: char) -> bool {
     let code = u32::from(character);
     (0x20..0x7f).contains(&code) || (code >= 0xa0 && atomos_terminal_text::columns(character) == 1)
-}
-
-/// Whether `character` continues the grapheme cluster `cluster`, which
-/// begins at a boundary: the extended grapheme clusters of Unicode Standard
-/// Annex 29, of the tree's one version, as `atomos-text`'s one segmenter
-/// finds them (decision 0426), place no boundary between the two. A
-/// printable ASCII character after another begins a cluster (rule GB999)
-/// without the segmenter being asked.
-fn continues(cluster: &str, character: char) -> bool {
-    if character.is_ascii_graphic() && cluster.ends_with(|before: char| before.is_ascii_graphic()) {
-        return false;
-    }
-    let mut text = String::with_capacity(cluster.len() + character.len_utf8());
-    text.push_str(cluster);
-    text.push(character);
-    !atomos_text::segmentation::graphemes(&text).contains(cluster.len())
 }
 
 /// Cuts `row` at the screen's edge, `column_count`, if it is longer,
@@ -897,25 +865,6 @@ impl State {
     /// in IRM, and moving the cursor past it (VTE's `insert_char`).
     pub(crate) fn insert_char(&mut self, unmapped: char, invalidate_now: bool) {
         let character = self.character_replacement(unmapped);
-        // Mode 2027, an addition: a character that continues the cluster
-        // before it joins that cluster's cell.
-        let clustering = self.modes_private.get(PrivateMode::GraphemeClustering);
-        if clustering
-            && let Some((mut cluster, head)) = self.grapheme.take()
-            && continues(&cluster, character)
-            && self.join_cluster(head, character).is_some()
-        {
-            if cluster.chars().count() <= CLUSTER_LENGTH_MAX {
-                cluster.push(character);
-            }
-            self.grapheme = Some((cluster, head));
-            if invalidate_now {
-                self.invalidate_rows_and_context(head.row, head.row);
-            }
-            self.screen_mut().cursor_advanced_by_graphic_character = true;
-            self.changes.contents = true;
-            return;
-        }
         let columns = Self::character_width(character);
         let region = self.scrolling_region;
         let mut col = self.screen().cursor.col;
@@ -941,17 +890,8 @@ impl State {
         }
         if columns != 0 {
             self.last_graphic_character = Some(unmapped);
-            let cursor_row = self.write_character(character, col, columns, region);
+            self.write_character(character, col, columns, region);
             self.screen_mut().cursor.col = col + columns;
-            if clustering {
-                self.grapheme = Some((
-                    String::from(character),
-                    Position {
-                        row: cursor_row,
-                        col,
-                    },
-                ));
-            }
         }
         if invalidate_now {
             let row = self.screen().cursor.row;
@@ -964,14 +904,14 @@ impl State {
     /// Writes `character`, `columns` wide, at `col` of the cursor's row:
     /// the text after it moved right in IRM, the wide characters it cuts
     /// mended, the row cut at the screen's edge (the writing of VTE's
-    /// `insert_char`). Returns the cursor's row.
+    /// `insert_char`).
     fn write_character(
         &mut self,
         character: char,
         col: i64,
         columns: i64,
         region: ScrollingRegion,
-    ) -> i64 {
+    ) {
         self.ensure_cursor();
         let cursor_row = self.screen().cursor.row;
         if self.modes_ecma.get(EcmaMode::Irm) && col >= region.left() && col <= region.right() {
@@ -1010,69 +950,6 @@ impl State {
         if mended {
             self.invalidate_rows_and_context(cursor_row, cursor_row);
         }
-        cursor_row
-    }
-
-    /// Joins `character` to the cluster whose first cell is at `head`, the
-    /// cursor standing right after it: the cluster widened to two columns
-    /// where its text asks for two and the row has room, its width never
-    /// narrowed (mode 2027, an addition past VTE 0.80.1, after contour's
-    /// terminal-unicode-core). `None` if it was not joined: the cell is
-    /// not a cluster's head the cursor stands right after.
-    fn join_cluster(&mut self, head: Position, character: char) -> Option<()> {
-        let cursor = self.screen().cursor;
-        // The head of a cluster of graphic characters, the cursor right
-        // after it, as insert_char left them; none otherwise.
-        let cell = self
-            .find_row_data(head.row)?
-            .get(index(head.col))
-            .copied()
-            .filter(|cell| {
-                !cell.attr.fragment()
-                    && cell.c != 0
-                    && cell.c != u32::from('\t')
-                    && cursor.row == head.row
-                    && cursor.col == head.col + i64::from(cell.attr.columns())
-            })?;
-        let width = i64::from(cell.attr.columns());
-        let value = self.clusters.append(cell.c, character);
-        let mut text = String::new();
-        self.push_cell_text(value, &mut text);
-        let wanted = i64::try_from(atomos_terminal_text::width(&text))
-            .unwrap_or(2)
-            .min(2);
-        // Widened, the cluster stays inside the right margin it stands
-        // inside, as a wide character would wrap rather than cross it.
-        let right = self.scrolling_region.right();
-        let room = if head.col <= right {
-            right + 1
-        } else {
-            self.column_count
-        };
-        let columns = if wanted > width && head.col + wanted <= room {
-            self.cleanup_fragments(head.row, head.col + width, head.col + wanted);
-            wanted
-        } else {
-            width
-        };
-        let mut attr = cell.attr;
-        attr.set_columns(u32::try_from(columns).unwrap_or(1));
-        let row = self.find_row_data_writable(head.row)?;
-        row.fill(Cell::BASIC, index(head.col + columns));
-        for (offset, target) in row
-            .cells_mut()
-            .iter_mut()
-            .skip(index(head.col))
-            .take(index(columns))
-            .enumerate()
-        {
-            *target = Cell { c: value, attr };
-            if offset == 0 {
-                attr.set_fragment(true);
-            }
-        }
-        self.screen_mut().cursor.col = head.col + columns;
-        Some(())
     }
 
     /// Joins a combining mark `character` to the cell before the cursor's
@@ -1109,6 +986,15 @@ impl State {
         };
         if cell.c == u32::from('\t') {
             return false;
+        }
+        if self.clusters.collection_due() {
+            self.clusters.collect(
+                self.screens
+                    .iter()
+                    .flat_map(|screen| screen.ring.rows_held())
+                    .flat_map(Row::cells)
+                    .map(|cell| cell.c),
+            );
         }
         let value = self.clusters.append(cell.c, character);
         let span = index(i64::from(cell.attr.columns()));
@@ -1147,7 +1033,6 @@ impl State {
                 == Some(&Replacement::LineDrawing)
             || !self.modes_private.get(PrivateMode::DecAutowrap)
             || self.modes_ecma.get(EcmaMode::Irm)
-            || self.modes_private.get(PrivateMode::GraphemeClustering)
         {
             for &character in characters {
                 self.insert_char(character, false);
@@ -1246,7 +1131,6 @@ impl State {
     /// daemon sizes).
     pub(crate) fn set_size(&mut self, columns: i64, rows: i64) {
         self.update_insert_delta();
-        self.grapheme = None;
         let (old_columns, old_rows) = (self.column_count, self.row_count);
         self.row_count = rows;
         self.column_count = columns;
@@ -1264,6 +1148,43 @@ impl State {
                 self.screen_set_size(ALTERNATE);
             }
             self.set_scrollback_lines(self.scrollback_lines);
+            // Departures 52 and 53 of the port's page: the writable rows
+            // shrunk back to what the screen needs, and cut at a narrower
+            // screen's edge, the memory beyond given back, the cursor and
+            // the saved cursor brought within the edge as xterm brings
+            // them, so that no row is written past it. A screen keeps the
+            // rows from a cursor above its top on writable, as the rows of
+            // the screen it stood in; the alternate screen not shown, not
+            // fitted, has its top at its ring's first row since its ring
+            // was cut to the rows, and keeps none beyond a screenful.
+            let (width, last) = (index(columns), columns - 1);
+            for screen in &mut self.screens {
+                let keep_from = screen
+                    .cursor
+                    .row
+                    .min(screen.insert_delta)
+                    .max(row_number(screen.ring.delta()));
+                screen
+                    .ring
+                    .shrink_writable(screen::ring_row(keep_from), &self.clusters);
+                // A row the screen took in from the history may be wider
+                // than the screen, frozen before a narrower resize: every
+                // writable row is cut, not only those of a narrower screen.
+                for row in screen.ring.writable_rows_mut() {
+                    cut_at_edge(row, width);
+                    row.give_back();
+                }
+                if columns < old_columns {
+                    if screen.cursor.col > last {
+                        screen.cursor.col = last;
+                        screen.cursor_advanced_by_graphic_character = false;
+                    }
+                    if screen.saved.cursor.col > last {
+                        screen.saved.cursor.col = last;
+                        screen.saved.cursor_advanced_by_graphic_character = false;
+                    }
+                }
+            }
             let screen = self.screen_mut();
             let low = row_number(screen.ring.delta());
             let high = low.max(row_number(screen.ring.next()) - 1);
@@ -1315,7 +1236,6 @@ impl State {
         self.replies.clear();
         self.reset_requested = true;
         self.last_graphic_character = None;
-        self.grapheme = None;
         self.modes_ecma.reset();
         self.modes_private.clear_saved();
         self.modes_private.reset();
@@ -1332,6 +1252,8 @@ impl State {
         self.character_replacements = [Replacement::None; 2];
         self.character_replacement = 0;
         if clear_history {
+            // No cell names a cluster after the screens are emptied.
+            self.clusters.clear();
             self.active = NORMAL;
             for screen in &mut self.screens {
                 let delta = row_number(screen.ring.reset());

@@ -53,6 +53,11 @@ impl ControlString {
     pub(crate) fn characters(&self) -> &[char] {
         &self.characters
     }
+
+    /// The bytes the string's room takes.
+    pub(crate) fn held_bytes(&self) -> usize {
+        self.characters.capacity().saturating_mul(size_of::<char>())
+    }
 }
 
 #[cfg(test)]
@@ -69,6 +74,7 @@ mod tests {
         }
         assert!(!string.push('b'));
         assert_eq!(string.characters().len(), STRING_MAX);
+        assert_eq!(string.held_bytes(), STRING_MAX * 4);
         string.reset();
         assert_eq!(string.characters().len(), 0);
         assert!(string.push('c'));

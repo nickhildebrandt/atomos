@@ -31,9 +31,9 @@
 //!
 //! ```
 //! use atomos_terminal_emulator::shown::{self, Emphasis, Shown};
-//! use atomos_terminal_emulator::terminal::Terminal;
+//! use atomos_terminal_emulator::terminal::{DEFAULT_SIZE, Terminal};
 //!
-//! let mut terminal = Terminal::new(80, 24, 100);
+//! let mut terminal = Terminal::new(DEFAULT_SIZE, 100);
 //! terminal.feed(b"\x1b[1;31mred\x1b[m \xe4\xb8\xad");
 //! let row = terminal.shown_row(0).unwrap_or_default();
 //! assert_eq!(row.cell_text(0), "r");

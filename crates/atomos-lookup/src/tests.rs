@@ -146,6 +146,35 @@ fn room_is_made_before_it_is_needed_and_kept_when_emptied() {
     assert_eq!(table.capacity(), room);
 }
 
+/// Verifies: M0.784. Technique: boundary. Oracle: the standard
+/// library's table (hashbrown): no room holds no storage; room holds a
+/// place and a control byte for each entry it has room for, at least; and
+/// room given back takes storage back with it.
+#[test]
+fn the_bytes_held_follow_the_room_and_fall_when_it_is_given_back() {
+    let mut table: Lookup<u64, u64> = Lookup::new();
+    assert_eq!(table.held_bytes(), 0);
+    table.reserve(3);
+    assert_eq!(table.capacity(), 3);
+    assert_eq!(
+        table.held_bytes(),
+        4 * 17 + 16,
+        "three entries take four places"
+    );
+    table.extend((0..1000).map(|key| (key, key)));
+    let grown = table.held_bytes();
+    assert!(grown >= table.capacity() * 17);
+    assert!(grown <= table.capacity() * 17 * 8 / 7 + 17 + 16);
+    table.retain(|key, _| *key < 10);
+    assert_eq!(table.held_bytes(), grown, "taken out, the room is kept");
+    table.shrink_to(0);
+    assert!(table.capacity() >= 10);
+    assert!(table.held_bytes() < grown / 10);
+    table.clear();
+    table.shrink_to(0);
+    assert_eq!(table.held_bytes(), 0);
+}
+
 /// Verifies: M0.784. Technique: partition. Oracle: specification.
 #[test]
 fn tables_are_equal_by_their_entries_whatever_their_making() {

@@ -2063,7 +2063,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use super::super::Terminal;
+    use super::super::{DEFAULT_SIZE, Terminal};
     use crate::parser::{Command, Parser, Sequence};
 
     /// The last sequence `text` completes, as the parser reads it.
@@ -2078,7 +2078,7 @@ mod tests {
     /// A new terminal of 80 columns and 24 rows that carried out the
     /// sequence `text` reads as, coded for `command`.
     fn dispatched(text: &str, command: Command) -> Terminal {
-        let mut terminal = Terminal::new(80, 24, 100);
+        let mut terminal = Terminal::new(DEFAULT_SIZE, 100);
         terminal.state.dispatch(&parsed(text).coded_for(command));
         terminal
     }
@@ -2118,7 +2118,7 @@ mod tests {
         let region = terminal.scrolling_region();
         assert_eq!((region.left(), region.right()), (4, 9));
 
-        let mut terminal = Terminal::new(80, 24, 100);
+        let mut terminal = Terminal::new(DEFAULT_SIZE, 100);
         terminal.feed(b"\x1b[6;7H");
         terminal
             .state
@@ -2127,7 +2127,7 @@ mod tests {
         let cursor = terminal.cursor();
         assert_eq!((cursor.row, cursor.col), (5, 6));
 
-        let mut terminal = Terminal::new(80, 24, 100);
+        let mut terminal = Terminal::new(DEFAULT_SIZE, 100);
         terminal.feed(b"top");
         terminal
             .state

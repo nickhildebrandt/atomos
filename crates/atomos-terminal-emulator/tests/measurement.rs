@@ -26,7 +26,7 @@ use std::time::Instant;
 
 use atomos_syscall_process::random::Seeded;
 use atomos_terminal_emulator::parser::{Kind, Parser};
-use atomos_terminal_emulator::terminal::Terminal;
+use atomos_terminal_emulator::terminal::{Size, Terminal};
 use atomos_terminal_emulator::utf8::Decoder;
 
 /// The words of the plain and the coloured lines.
@@ -131,7 +131,7 @@ fn the_study_corpus_is_timed() {
     let mebibytes = f64::from(u32::try_from(corpus.len()).unwrap()) / f64::from(1_u32 << 20);
     let mut rates = Vec::new();
     for _ in 0..5 {
-        let mut terminal = Terminal::new(120, 40, 10_000);
+        let mut terminal = Terminal::new(Size::new(120, 40).unwrap(), 10_000);
         let started = Instant::now();
         for chunk in corpus.chunks(CHUNK) {
             terminal.feed(black_box(chunk));

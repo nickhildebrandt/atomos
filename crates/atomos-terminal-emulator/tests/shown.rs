@@ -13,7 +13,7 @@ use atomos_terminal_emulator::colour::Rgb;
 use atomos_terminal_emulator::shown::{
     self, Emphasis, Fault, Refusal, Shown, ShownCell, ShownCursor, ShownRow, Underline,
 };
-use atomos_terminal_emulator::terminal::{CursorStyle, SIZE_MAX, Terminal};
+use atomos_terminal_emulator::terminal::{CursorStyle, SIZE_MAX, Size, Terminal};
 use proptest::prelude::{prop, prop_assert_eq, proptest};
 
 use common::{rgb, standard};
@@ -59,7 +59,7 @@ fn carried_row(terminal: &mut Terminal, row: u16) -> ShownRow {
 /// read back from the encoding's bytes alone.
 #[test]
 fn a_row_is_shown_as_a_second_process_draws_it() {
-    let mut terminal = Terminal::new(20, 3, 10);
+    let mut terminal = Terminal::new(Size::new(20, 3).unwrap(), 10);
     terminal.set_allow_hyperlink(true);
     terminal.feed(b"\x1b]5;0;#102030\x07");
     terminal.feed(b"\x1b[1;31mR\x1b[39mB\x1b[m");
@@ -132,7 +132,7 @@ fn a_row_is_shown_as_a_second_process_draws_it() {
 /// VTE's grey and black where the view unset those too.
 #[test]
 fn every_kind_of_colour_is_drawn_and_one_unset_in_the_default() {
-    let mut terminal = Terminal::new(10, 2, 0);
+    let mut terminal = Terminal::new(Size::new(10, 2).unwrap(), 0);
     terminal.feed(b"\x1b[38;5;196ma\x1b[38;2;1;2;3mb\x1b[31;42mc\x1b[m");
     let colours = |terminal: &mut Terminal, column: usize| {
         let row = terminal.shown_row(0).unwrap_or_default();
@@ -157,7 +157,7 @@ fn every_kind_of_colour_is_drawn_and_one_unset_in_the_default() {
     assert_eq!(colours(&mut terminal, 5), Some((FOREGROUND, BACKGROUND)));
     // The screen's reverse video swaps the default colours alone: a red
     // foreground stays red, on the default foreground.
-    let mut terminal = Terminal::new(10, 2, 0);
+    let mut terminal = Terminal::new(Size::new(10, 2).unwrap(), 0);
     terminal.feed(b"\x1b[?5h\x1b[31mR\x1b[m ");
     assert_eq!(
         colours(&mut terminal, 0),
@@ -173,7 +173,7 @@ fn every_kind_of_colour_is_drawn_and_one_unset_in_the_default() {
 /// column past the row holds no characters.
 #[test]
 fn every_underline_and_mark_reads_back() {
-    let mut terminal = Terminal::new(10, 2, 0);
+    let mut terminal = Terminal::new(Size::new(10, 2).unwrap(), 0);
     terminal.feed(b"\x1b[4:1ma\x1b[4:2mb\x1b[4:3mc\x1b[4:4md\x1b[4:5me\x1b[m");
     terminal.feed(b"\x1b]133;B\x07f");
     let row = carried_row(&mut terminal, 0);
@@ -206,7 +206,7 @@ fn every_underline_and_mark_reads_back() {
 /// faint foreground.
 #[test]
 fn faint_text_is_drawn_at_two_thirds_of_its_palette_colour() {
-    let mut terminal = Terminal::new(10, 2, 0);
+    let mut terminal = Terminal::new(Size::new(10, 2).unwrap(), 0);
     terminal.feed(b"\x1b[2;4ma\x1b[38;2;30;60;90mb\x1b[7;39mc\x1b[m");
     let row = terminal.shown_row(0).unwrap_or_default();
     let style = |column: usize| {
@@ -233,7 +233,7 @@ fn faint_text_is_drawn_at_two_thirds_of_its_palette_colour() {
 /// on or off draws every row anew.
 #[test]
 fn hyperlinks_not_allowed_are_not_shown() {
-    let mut terminal = Terminal::new(10, 3, 0);
+    let mut terminal = Terminal::new(Size::new(10, 3).unwrap(), 0);
     terminal.set_allow_hyperlink(true);
     terminal.feed(b"\x1b]8;;https://example.org/\x1b\\a\x1b]8;;\x1b\\");
     let linked = |terminal: &mut Terminal| {
@@ -265,7 +265,7 @@ fn the_cursor_is_told_apart_from_the_rows() {
     }
     terminal.feed(b"\x1b[?25h");
     assert!(!terminal.take_changes().cursor);
-    terminal.resize(80, 20);
+    terminal.resize(Size::new(80, 20).unwrap());
     assert!(terminal.take_changes().cursor);
 }
 
@@ -338,7 +338,7 @@ fn each_fault_says_itself() {
 /// given again: the new hyperlink gets another id.
 #[test]
 fn a_hyperlinks_id_is_never_given_to_another() {
-    let mut terminal = Terminal::new(10, 2, 0);
+    let mut terminal = Terminal::new(Size::new(10, 2).unwrap(), 0);
     terminal.set_allow_hyperlink(true);
     terminal.feed(b"\x1b]8;;https://example.org/a\x1b\\a\x1b]8;;\x1b\\");
     let first = terminal
@@ -370,7 +370,7 @@ fn a_hyperlinks_id_is_never_given_to_another() {
 /// shown.
 #[test]
 fn a_row_of_the_history_is_shown_with_a_hyperlink_of_its_own() {
-    let mut terminal = Terminal::new(20, 4, 1000);
+    let mut terminal = Terminal::new(Size::new(20, 4).unwrap(), 1000);
     terminal.set_allow_hyperlink(true);
     terminal.feed(b"see \x1b]8;;https://example.org/h\x1b\\here\x1b]8;;\x1b\\\r\n");
     for number in 0..50 {
@@ -489,7 +489,7 @@ proptest! {
         ),
         sizes in prop::collection::vec((2_u16..14, 1_u16..8), 0..3),
     ) {
-        let mut terminal = Terminal::new(12, 6, 8);
+        let mut terminal = Terminal::new(Size::new(12, 6).unwrap(), 8);
         terminal.set_allow_hyperlink(true);
         let mut view = View { rows: Vec::new() };
         view.draw(&mut terminal);
@@ -497,7 +497,7 @@ proptest! {
         for (step, write) in writes.iter().enumerate() {
             terminal.feed(write.as_bytes());
             if step % 17 == 16 && let Some((columns, rows)) = sizes.next() {
-                terminal.resize(columns, rows);
+                terminal.resize(Size::new(columns, rows).unwrap());
             }
             view.draw(&mut terminal);
             let height = u16::try_from(terminal.rows()).unwrap_or(u16::MAX);
@@ -516,7 +516,7 @@ proptest! {
         text in "[ -~\u{e9}\u{301}\u{4e2d}\u{1f600}\t]{0,80}",
         attributes in prop::collection::vec(0_u8..110, 0..6),
     ) {
-        let mut terminal = Terminal::new(30, 4, 0);
+        let mut terminal = Terminal::new(Size::new(30, 4).unwrap(), 0);
         terminal.set_allow_hyperlink(true);
         let sgr: Vec<String> = attributes.iter().map(u8::to_string).collect();
         terminal.feed(format!("\x1b]8;;https://example.org/\x1b\\\x1b[{}m{text}", sgr.join(";")).as_bytes());
@@ -777,7 +777,7 @@ fn each_byte_the_writer_never_writes_is_refused_where_it_stands() {
 /// screen's width while it waits to wrap; read back as it was written.
 #[test]
 fn the_cursor_is_shown_as_a_view_draws_it() {
-    let mut terminal = Terminal::new(10, 4, 0);
+    let mut terminal = Terminal::new(Size::new(10, 4).unwrap(), 0);
     let cursor = terminal.shown_cursor();
     assert_eq!(
         (
@@ -832,23 +832,23 @@ fn the_cursor_is_shown_as_a_view_draws_it() {
 }
 
 /// Verifies: REQ-TERMINAL-14, REQ-TERMINAL-16. Technique: boundary.
-/// Oracle: VTE's drawing of a cut wide character and the encoding's
+/// Oracle: departure 53 of the port's page and the encoding's
 /// definition: a resize that cuts a wide character at the row's end
-/// shows its head in the one column left, and attributes DECCARA changed
-/// on a wide character's right half alone leave the continuation its
+/// mends it into a space of the one column left, and attributes DECCARA
+/// changed on a wide character's right half alone leave the continuation its
 /// head's look; each row is read back as it was written.
 #[test]
 fn a_cut_wide_character_is_shown_in_the_columns_it_has() {
-    let mut terminal = Terminal::new(4, 2, 0);
+    let mut terminal = Terminal::new(Size::new(4, 2).unwrap(), 0);
     terminal.feed("ab\u{4e2d}".as_bytes());
-    terminal.resize(3, 2);
+    terminal.resize(Size::new(3, 2).unwrap());
     let row = carried_row(&mut terminal, 0);
     assert_eq!(row.len(), 3);
     assert_eq!(
         (row.cell_text(2), row.cell(2).map(ShownCell::width)),
-        ("\u{4e2d}", Some(1))
+        (" ", Some(1))
     );
-    let mut terminal = Terminal::new(6, 2, 0);
+    let mut terminal = Terminal::new(Size::new(6, 2).unwrap(), 0);
     terminal.feed("a\u{4e2d}b".as_bytes());
     terminal.feed(b"\x1b[1;3;1;3;1$r");
     let row = carried_row(&mut terminal, 0);

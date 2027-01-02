@@ -125,6 +125,18 @@ impl Row {
         self.cells.truncate(length);
     }
 
+    /// Gives back the room beyond the cells written.
+    pub fn give_back(&mut self) {
+        self.cells.shrink_to_fit();
+    }
+
+    /// The bytes the row's cells take, the room beyond those written
+    /// included.
+    #[must_use]
+    pub fn held_bytes(&self) -> usize {
+        self.cells.capacity().saturating_mul(size_of::<Cell>())
+    }
+
     /// Writes `cells` from `start`, the cells before it not yet written
     /// filled with `fill` (`_vte_row_data_fill_cells`).
     pub fn fill_cells(&mut self, start: usize, fill: Cell, cells: &[Cell]) {
@@ -187,6 +199,9 @@ mod tests {
         assert_eq!(row.len(), 5);
         row.shrink(1);
         assert_eq!(row.cells(), [cell('b')]);
+        assert!(row.held_bytes() >= 5 * 20, "the room of five kept");
+        row.give_back();
+        assert_eq!(row.held_bytes(), 20);
         row.fill_cells(3, Cell::BASIC, &[cell('y'), cell('z')]);
         assert_eq!(
             row.cells(),

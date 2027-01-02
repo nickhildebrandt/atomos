@@ -1354,7 +1354,7 @@ pub fn mode_table(listed: &str, added: &str) -> Result<String, Error> {
          // hand.\n\
          \n\
          //! Follows `vte`: `src/modes.py`; generated from `data/vte/modes.py` and\n\
-         //! `data/added-modes.tsv`, modes 2026 and 2027 added.\n\
+         //! `data/added-modes.tsv`, mode 2026 added.\n\
          //!\n\
          //! The modes VTE knows: VTE's generated modes-ecma.hh and modes-dec.hh, a\n\
          //! mode the terminal keeps one of a set's bits, the others fixed set or\n\

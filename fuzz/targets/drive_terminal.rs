@@ -1,33 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Verifies: REQ-TERMINAL-2, REQ-TERMINAL-3, REQ-TERMINAL-4. Technique:
+//! Verifies: REQ-TERMINAL-2, REQ-TERMINAL-3, REQ-TERMINAL-4,
+//! REQ-TERMINAL-21. Technique:
 //! fuzz. Oracle: invariant. The whole terminal emulator
 //! (`atomos_terminal_emulator::terminal`, VTE 0.80.1's parser and handlers
 //! translated), fed what a program inside the terminal writes: the first
 //! two bytes size the screen, from 2 columns and 1 row to 129 and 64, and
-//! choose whether hyperlinks are kept and whether mode 2027 joins grapheme
-//! clusters; the rest is fed in two pieces, split where the third byte
+//! choose whether hyperlinks are kept and whether the screen keeps a
+//! history; the rest is fed in two pieces, split where the third byte
 //! says, so that a sequence torn across feeds is read as one. Whatever it
 //! is, no handler panics; the cursor stays on the screen or just past its
 //! last column; no row holds more cells than the screen has columns; the
 //! replies grow by no more than a bound of each byte fed; every reply is
 //! 7-bit ASCII, so that no title the program set past ASCII is ever in
-//! one (an ASCII title may match a reply by chance, `rgb:` or `VTE(`); and
-//! a view that draws only what each piece's damage names, after moving its
+//! one (an ASCII title may match a reply by chance, `rgb:` or `VTE(`); a
+//! view that draws only what each piece's damage names, after moving its
 //! rows by the damage's scroll, holds every row as the terminal shows it,
 //! each row and the cursor read back from the one encoding as they were
-//! written (REQ-TERMINAL-14 to REQ-TERMINAL-16).
+//! written (REQ-TERMINAL-14 to REQ-TERMINAL-16); and what the terminal
+//! holds, all its stores counted by `Terminal::held_bytes`, stays within
+//! `HeldBytes::bound` of the screen's size and the bytes fed: a constant
+//! for each cell and for each byte, and one more, each named with its
+//! derivation beside it (REQ-TERMINAL-21).
 //! Its seeds are the sequences of VTE's
 //! tests and of the handlers' own: OSC 8 hyperlinks at their bounds, OSC
 //! colours set and asked, OSC 666 terminal properties, DECRQSS of each
 //! setting, the title stack, the kitty keyboard protocol's stack, DEC's
-//! rectangle functions, margins with origin mode, and a title that a
-//! colour report holds by chance.
+//! rectangle functions, margins with origin mode, a title that a colour
+//! report holds by chance, and distinct hyperlinks of the greatest length
+//! on the widest screen the target makes.
 //!
 //! Checksums: none.
 
 use atomos_terminal_emulator::shown::{self, Shown, ShownRow};
-use atomos_terminal_emulator::terminal::Terminal;
+use atomos_terminal_emulator::terminal::{HeldBytes, Size, Terminal};
 
 /// The most bytes of replies one byte fed may bring: a report of a
 /// rectangle's or the screen's state is the longest VTE writes for the
@@ -63,11 +69,10 @@ fn exercise(data: &[u8]) {
     };
     let columns = 2 + u16::from(size & 0x7f);
     let rows = 1 + u16::from(flags & 0x3f);
-    let mut terminal = Terminal::new(columns, rows, 64);
+    let history = if flags & 0x80 == 0 { 64 } else { 0 };
+    let size = Size::new(columns, rows).expect("129 by 64 at most, within every bound");
+    let mut terminal = Terminal::new(size, history);
     terminal.set_allow_hyperlink(flags & 0x40 != 0);
-    if flags & 0x80 != 0 {
-        terminal.feed(b"\x1b[?2027h");
-    }
     let (first, second) = input.split_at(usize::from(*split).min(input.len()));
     let mut replies = Vec::new();
     let mut view = screen(&mut terminal);
@@ -97,6 +102,9 @@ fn exercise(data: &[u8]) {
     let mut bytes = Vec::new();
     shown::write(&shown_cursor, &mut bytes);
     assert_eq!(shown::read(&bytes), Ok((shown_cursor, bytes.len())));
+    let held = terminal.held_bytes().total();
+    let bound = HeldBytes::bound(usize::from(columns), usize::from(rows), input.len());
+    assert!(held <= bound, "{held} bytes held, past {bound}");
     let cursor = terminal.cursor();
     assert!((0..=terminal.columns()).contains(&cursor.col));
     assert!((0..terminal.rows()).contains(&cursor.row));

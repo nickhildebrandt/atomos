@@ -52,6 +52,12 @@ impl Tabstops {
         self.size
     }
 
+    /// The bytes the stops' bits take, a bit a column and the room beyond.
+    #[must_use]
+    pub fn held_bytes(&self) -> usize {
+        self.blocks.capacity().saturating_mul(size_of::<u64>())
+    }
+
     /// The block and the bit of `position`.
     const fn place(position: u32) -> (usize, u64) {
         (

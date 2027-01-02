@@ -173,6 +173,22 @@ impl Reference {
         self.fragment.as_deref()
     }
 
+    /// The bytes its components take beside it: each one's text, with the
+    /// room beyond it, an authority's user information and host among
+    /// them. A holder counts what it holds by it.
+    #[must_use]
+    pub fn held_bytes(&self) -> usize {
+        let authority = self.authority.as_ref().map_or(0, Authority::held_bytes);
+        [&self.scheme, &self.query, &self.fragment]
+            .into_iter()
+            .flatten()
+            .map(String::capacity)
+            .fold(
+                self.path.capacity().saturating_add(authority),
+                usize::saturating_add,
+            )
+    }
+
     /// The reference with the names and values of `pairs` after its own
     /// query's, as it was written, a `&` between, and without its
     /// fragment, which no request sends: an address asked with what a
@@ -687,6 +703,25 @@ mod tests {
             assert_eq!(read.query(), query, "{text:?}");
             assert_eq!(read.fragment(), fragment, "{text:?}");
             assert_eq!(read.to_string(), text, "{text:?}");
+        }
+    }
+
+    // Requirement: a reference says the bytes its components hold, so
+    // that a holder can count what it keeps. Technique: partition of the
+    // components, each present and absent. Oracle: specification -- each
+    // component's text read into its place, by its length.
+    #[test]
+    fn a_reference_counts_the_bytes_of_its_components() {
+        for (text, held) in [
+            ("", 0),
+            ("a/b", 3),
+            ("s:", 1),
+            ("s://u:p@h:80/x?y#z", 1 + 3 + 1 + 2 + 1 + 1),
+            ("//[::1]:8/", 1),
+            ("//name.example/", "name.example".len() + 1),
+        ] {
+            let read = Reference::read(text).expect(text);
+            assert_eq!(read.held_bytes(), held, "{text:?}");
         }
     }
 

@@ -13,7 +13,7 @@ pub(crate) mod sequences;
 
 use atomos_terminal_emulator::colour::Rgb;
 use atomos_terminal_emulator::shown::Damage;
-use atomos_terminal_emulator::terminal::Terminal;
+use atomos_terminal_emulator::terminal::{DEFAULT_SIZE, Terminal};
 
 /// The colour of 16 bits a component.
 pub(crate) const fn rgb(red: u16, green: u16, blue: u16) -> Rgb {
@@ -22,7 +22,7 @@ pub(crate) const fn rgb(red: u16, green: u16, blue: u16) -> Rgb {
 
 /// A new terminal of 80 columns and 24 rows, keeping 100 rows of history.
 pub(crate) fn standard() -> Terminal {
-    Terminal::new(80, 24, 100)
+    Terminal::new(DEFAULT_SIZE, 100)
 }
 
 /// A new terminal of 80 columns and 24 rows fed `input`.
@@ -48,4 +48,18 @@ pub(crate) fn every_row(damage: &Damage) -> bool {
 pub(crate) fn cursor(terminal: &Terminal) -> (i64, i64) {
     let position = terminal.cursor();
     (position.row, position.col)
+}
+
+/// The characters of the cell at `column` of the row `row` as its row is
+/// shown, empty if not written.
+pub(crate) fn cell_text(terminal: &mut Terminal, row: u16, column: usize) -> String {
+    terminal
+        .shown_row(i64::from(row))
+        .map_or_else(String::new, |shown| shown.cell_text(column).to_owned())
+}
+
+/// The hyperlink, `id;uri`, of the cell at `row` and `col`, as the
+/// terminal's pool or its history keeps it; empty for none.
+pub(crate) fn hyperlink_at(terminal: &mut Terminal, row: i64, col: i64) -> String {
+    terminal.hyperlink_at(row, col).unwrap_or_default()
 }

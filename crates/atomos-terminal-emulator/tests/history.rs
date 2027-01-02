@@ -5,7 +5,7 @@
 //! `Ring::thaw_row`), through [`Terminal::feed`], [`Terminal::read_row`],
 //! [`Terminal::read_text`] and [`Terminal::hyperlink_at`].
 
-use atomos_terminal_emulator::terminal::Terminal;
+use atomos_terminal_emulator::terminal::{Size, Terminal};
 use proptest::collection;
 use proptest::prelude::{prop_assert_eq, proptest};
 
@@ -41,7 +41,7 @@ fn row_of(terminal: &mut Terminal, text: &str) -> Option<i64> {
 /// read none of them.
 #[test]
 fn rows_above_the_screen_read_back_with_text_attributes_and_hyperlinks() {
-    let mut terminal = Terminal::new(20, 4, 1000);
+    let mut terminal = Terminal::new(Size::new(20, 4).unwrap(), 1000);
     terminal.set_allow_hyperlink(true);
     terminal.feed(b"\x1b[1;31mred\x1b[0m \x1b]8;id=a;https://example.org/\x07link\x1b]8;;\x07\r\n");
     terminal.feed("wide \u{4e00} e\u{301}\r\n".as_bytes());
@@ -107,7 +107,7 @@ fn rows_above_the_screen_read_back_with_text_attributes_and_hyperlinks() {
 /// history and ED 3 drop them.
 #[test]
 fn the_history_keeps_as_many_rows_as_its_bound_and_drops_them_on_a_reset() {
-    let mut terminal = Terminal::new(20, 4, 50);
+    let mut terminal = Terminal::new(Size::new(20, 4).unwrap(), 50);
     for number in 0..200 {
         terminal.feed(format!("line {number}\r\n").as_bytes());
     }
@@ -134,7 +134,7 @@ fn the_history_keeps_as_many_rows_as_its_bound_and_drops_them_on_a_reset() {
 /// scrolled, and nothing overflows.
 #[test]
 fn rows_past_the_screen_and_the_history_read_as_none() {
-    let mut terminal = Terminal::new(20, 4, 100);
+    let mut terminal = Terminal::new(Size::new(20, 4).unwrap(), 100);
     for number in 0..50 {
         terminal.feed(format!("line {number}\r\n").as_bytes());
     }
@@ -155,7 +155,7 @@ fn rows_past_the_screen_and_the_history_read_as_none() {
 /// writable and read as written, the row above the screen too.
 #[test]
 fn a_terminal_made_taller_shows_its_history_s_rows_writable() {
-    let mut terminal = Terminal::new(20, 4, 1000);
+    let mut terminal = Terminal::new(Size::new(20, 4).unwrap(), 1000);
     for number in 0..100 {
         terminal.feed(format!("line {number}\r\n").as_bytes());
     }
@@ -168,7 +168,7 @@ fn a_terminal_made_taller_shows_its_history_s_rows_writable() {
         frozen - 1
     );
     assert!(terminal.screen().ring.writable_index(40).is_none());
-    terminal.resize(20, 60);
+    terminal.resize(Size::new(20, 60).unwrap());
     assert!(terminal.screen().ring.writable() <= 40, "thawed");
     for row in -1..60 {
         assert!(terminal.row(row).is_some(), "row {row} writable");
@@ -195,7 +195,7 @@ proptest! {
     fn any_lines_written_read_back_from_the_history(
         lines in collection::vec(("[ -~\u{e0}-\u{ff}\u{4e00}-\u{4e20}]{0,30}", 0_u8..8), 1..80),
     ) {
-        let mut terminal = Terminal::new(12, 3, 10_000);
+        let mut terminal = Terminal::new(Size::new(12, 3).unwrap(), 10_000);
         for (line, colour) in &lines {
             terminal.feed(format!("\x1b[3{colour}m{line}\x1b[0m\r\n").as_bytes());
         }

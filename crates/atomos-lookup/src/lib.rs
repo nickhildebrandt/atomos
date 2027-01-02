@@ -73,6 +73,11 @@ mod table {
     pub(crate) type Set<K> = std::collections::HashSet<K>;
 }
 
+/// The control bytes the standard library's table reads at once, a
+/// group, and keeps beyond its places: SSE2's 16 (hashbrown's
+/// `Group::WIDTH`).
+const CONTROL_GROUP: usize = 16;
+
 /// A table looked up by its keys: each key once, with its value.
 ///
 /// Nothing walks it in the table's own order: [`Lookup::sorted`] gives its
@@ -116,6 +121,33 @@ impl<K, V> Lookup<K, V> {
     #[must_use]
     pub fn capacity(&self) -> usize {
         self.table.capacity()
+    }
+
+    /// The bytes the table's own storage takes, as the standard library's
+    /// table lays it out (hashbrown's): its places, a power of two, a key
+    /// and its value in each and a control byte for each, and one group of
+    /// control bytes more. What a key or a value holds elsewhere is its
+    /// own. The places are those the room the table reports needs, rounded
+    /// up to the power of two: a key taken out may leave a mark that the
+    /// room no longer counts until the table is rebuilt, and more such
+    /// marks than an eighth of the places would make this short of them.
+    #[must_use]
+    pub fn held_bytes(&self) -> usize {
+        let room = self.table.capacity();
+        if room == 0 {
+            return 0;
+        }
+        // A table of four or eight places has room for three or seven; a
+        // larger one for seven in eight of its places.
+        let places = if room < 8 {
+            room + 1
+        } else {
+            room.div_ceil(7).saturating_mul(8)
+        };
+        let places = places.checked_next_power_of_two().unwrap_or(usize::MAX);
+        places
+            .saturating_mul(size_of::<(K, V)>() + 1)
+            .saturating_add(CONTROL_GROUP)
     }
 
     /// Every entry removed, the room kept.
@@ -221,6 +253,12 @@ impl<K: Eq + Hash, V> Lookup<K, V> {
     /// Room made for at least `more` keys beyond those held.
     pub fn reserve(&mut self, more: usize) {
         self.table.reserve(more);
+    }
+
+    /// Room given back down to what `entries` keys, or the keys held if
+    /// more, need.
+    pub fn shrink_to(&mut self, entries: usize) {
+        self.table.shrink_to(entries);
     }
 }
 
