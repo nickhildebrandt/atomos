@@ -1,7 +1,8 @@
 == /etc/atomos/credentials.d/ssh  file, 0600, 0:0
-# Written by atomos: the host key agent is given the host key the vault
-# keeps, which the unit that makes it may hand over, once (Q-128).
-give	atomos-ssh-host-key-agent.service	ssh_host_ed25519_key	ssh_host_ed25519_key
+# Written by atomos: the host key agent takes the host key the vault keeps
+# itself, and keeps it across its own restarts; the unit that makes it may
+# hand it over, once (Q-128).
+take	atomos-ssh-host-key-agent.service	ssh_host_ed25519_key	ssh_host_ed25519_key
 keep	sshd-keygen.service	ssh_host_ed25519_key
 == /etc/pam.d/sshd  file, 0644, 0:0
 # Written by atomos: Debian's, its sessions speaking the command line's locale (decision 0413 point 6), written whole.
@@ -140,24 +141,28 @@ After=atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
 
 [Service]
-Type=forking
+Type=notify
 Slice=base-trust.slice
 OOMScoreAdjust=-999
 # By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/bin/ssh-agent -P "" -a /run/atomos-ssh-host-key-agent/socket
-ExecStartPost=/usr/bin/ssh-add -q /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key
-ExecStartPost=/bin/sh -c "exec /usr/bin/ssh-keygen -y -f /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key > /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub"
+ExecStart=/usr/lib/atomos/atomos-keyring host-key atomos-ssh-host-key-agent.service ssh_host_ed25519_key /run/atomos-ssh-host-key-agent/socket /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub /run/atomos-ssh-host-key-agent/adding
+ExecStartPost=/usr/bin/ssh-agent -P "" -a /run/atomos-ssh-host-key-agent/socket
+ExecStartPost=/usr/lib/atomos/atomos-keyring host-key-added /run/atomos-ssh-host-key-agent/adding
 Restart=always
 RestartSec=1s
 RestartSteps=5
 RestartMaxDelaySec=30s
-SuccessExitStatus=2
+FileDescriptorStoreMax=1
+NotifyAccess=main
 DynamicUser=yes
-Environment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket
 Environment=TZ=UTC0
-LoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give
+Environment=ATOMOS_BOOT=%b
 RuntimeDirectory=atomos-ssh-host-key-agent
+RuntimeDirectoryPreserve=restart
+TemporaryFileSystem=/run:noexec
+BindReadOnlyPaths=/run/systemd/notify
+BindReadOnlyPaths=-/run/atomos-keyring/give
 MemoryMax=64M
 TasksMax=8
 LimitNOFILE=65536
@@ -198,7 +203,6 @@ NoExecPaths=/ /dev /tmp /var/tmp
 ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
-NoExecPaths=%t/atomos-ssh-host-key-agent
 X-AtomosExposure=0.6
 == /etc/systemd/system/boot-complete.target.requires/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
@@ -220,7 +224,7 @@ Before=boot-complete.target
 # each one it is to ask is written again after it.
 ConditionPathExists=
 ConditionPathExists=!/etc/ssh/sshd_not_to_be_run
-ConditionPathIsDirectory=/run/atomos-keyring/kept
+ConditionPathExists=/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub
 == /etc/systemd/system/ssh.service.d/20-atomos-host-key.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of ssh.service.
 # Changes here are replaced on the next build; change the configuration instead.

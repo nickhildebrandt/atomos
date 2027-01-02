@@ -105,6 +105,11 @@ cargo xtask build synthetic  exits 0 1 3
     one of --scale
     one of --into
 
+cargo xtask build traffic  exits 0 1 3
+    --into=DIRECTORY (path)
+    --seed=SEED
+    one of --into
+
 cargo xtask build tablets  exits 0 1 3
     --release-archive=FILE (path)
     one of --release-archive
