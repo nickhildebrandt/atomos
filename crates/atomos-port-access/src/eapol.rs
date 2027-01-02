@@ -2,8 +2,9 @@
 
 //! EAPOL's protocol data units (IEEE 802.1X), as a port's authenticator
 //! hears them from any station on its link and sends them, in the format
-//! `wpa_supplicant` sends; not read against IEEE 802.1X-2020's text, whose
-//! reading is the program's precondition (decision 0433).
+//! `wpa_supplicant` sends, read against IEEE 802.1X-2020's clauses 11.3,
+//! 11.4 c) and f) and 11.5 to 11.8, which it meets (decision 0433's note
+//! of 2027-01-01).
 //!
 //! A PDU is a header of four octets -- the Protocol Version, the Packet
 //! Type and the Packet Body Length -- and the body that length counts. It

@@ -9,20 +9,21 @@
 //! ## One session per station
 //!
 //! A port may carry several stations behind an unmanaged switch (research
-//! network-isolation, section 3.2): each is authenticated on its own,
-//! keyed by its address, and the port opens to it alone -- the kernel's
-//! locked bridge port and the station's forwarding entry, written by the
-//! machine's one writer of the bridge (M5.72). Each session is
-//! authenticating, authenticated or held, with RFC 4137's backend in
-//! pass-through beneath it: every EAP response goes to the server, every
-//! request the server makes goes to the station, and the server's verdict
-//! decides. After the port's own first Request/Identity to the PAE group
-//! address, every PDU goes to the station's own address: with several
-//! stations on a port, each conversation is the station's alone (a
+//! network-isolation, section 3.2): each is authenticated on its own, keyed
+//! by its address, and the port opens to it alone -- the kernel's locked
+//! bridge port and the station's forwarding entry, written by the machine's
+//! one writer of the bridge (M5.72). Each session is authenticating,
+//! authenticated or held, with RFC 4137's full authenticator in
+//! pass-through beneath it (section 7): every EAP response goes to the
+//! server, every request the server makes goes to the station, and the
+//! server's verdict decides. After the port's own first Request/Identity to
+//! the PAE group address, every PDU goes to the station's own address: with
+//! several stations on a port, each conversation is the station's alone (a
 //! departure from research network-isolation section 3.2's
-//! `use_pae_group_addr`, decision 0433 item 3). The machine was not read
-//! against IEEE 802.1X-2020; that reading is the program's precondition
-//! (decision 0433).
+//! `use_pae_group_addr`, decision 0433 item 3, and from IEEE 802.1X-2020's
+//! Table 11-4, which a real port's EAPOL-EAP sends to the group). The
+//! machine was read against IEEE 802.1X-2020's clause 8.9 and Figure 8-7:
+//! decision 0433's note of 2027-01-01 names each departure by its clause.
 //!
 //! - **A station seen is asked.** The locked bridge port's notice of a
 //!   source it does not know ([`Input::Seen`]) begins a session to that
@@ -34,6 +35,41 @@
 //! - **Opened only by an Accept.** [`Output::Authorised`] follows an
 //!   [`Answer::Accept`] of the session's own attempt and nothing else; an
 //!   answer for an attempt that is no longer the session's is ignored.
+//! - **The server's outcome, never one of its own.** The EAP packet an
+//!   Accept or a Reject carried goes to the station as it came, whatever
+//!   its code, and the port follows the answer's type alone; where the
+//!   answer carried none, where the server was lost, and where the
+//!   authenticator ends an attempt itself, the station is sent nothing
+//!   (RFC 4137 section 7 and Figure 12: `SUCCESS2`, `FAILURE2` and
+//!   `TIMEOUT_FAILURE2`; RFC 3579 sections 2.1 and 2.6.3).
+//! - **EAPOL-Start counted.** A Start that begins an authentication under
+//!   way anew counts one attempt more; the Start after
+//!   [`Configuration::most_attempts`] attempts, or a Logoff after them,
+//!   ends the authentication -- for a station not admitted, unauthenticated
+//!   and held (IEEE 802.1X-2020 clause 8.9's `retryCount` and `retryMax`,
+//!   Figure 8-7) --, so that no station turns each Start of one
+//!   authentication into a request to the server. A Logoff before them
+//!   ends the authentication and its count, as the figure's
+//!   UNAUTHENTICATED does; what a station's cycles of Start and Logoff ask
+//!   of the server is bounded by the requests the program keeps
+//!   outstanding (REQ-NET-825).
+//! - **A forged Start closes no admitted port within its lifetime.** Where
+//!   the authentication the Start ends is a reauthentication of an admitted
+//!   station whose lifetime from its last Accept has not ended, the
+//!   reauthentication ends and the session stays: the port open, its
+//!   Starts disregarded ([`Disregard::Quiet`]) until a new
+//!   reauthentication is due after [`Timers::held`], never after the
+//!   lifetime's end; a Logoff at the bound ends the session as any Logoff
+//!   does, unheld. A station that completes no reauthentication is out at
+//!   its lifetime's end: a departure from Figure 8-7, which decision
+//!   0433's note of 2027-01-01 names, with its limits. From the lifetime's
+//!   end a neighbour on a shared segment who keeps forging the station's
+//!   Starts keeps it out for as long as it repeats them, the station then
+//!   held as one not admitted -- the limit of port-based access without
+//!   `MACsec`, which `MACsec` or one station per port answers. And a
+//!   station's own Starts defer a reauthentication the server asked, and
+//!   the Reject it would have brought, until the lifetime's end; a
+//!   Disconnect ([`Input::Disconnect`]) closes the port at once.
 //! - **The link lost is every station's logoff.** A port whose link stops
 //!   operating closes to every station ([`Closure::LinkDown`]), so that a
 //!   supplicant stopped while unplugged never leaves its port open.
@@ -70,13 +106,17 @@
 //!
 //! The defaults ([`Timers::default`]) are the machine's own (decision 0433
 //! item 3): an EAP request retransmitted after one second, doubling, four
-//! times -- the last unanswered 31 seconds after the first, as RFC 3748
-//! section 4.3 leaves the schedule to the authenticator -- a server answer
-//! awaited 30 seconds, a failure held 60 seconds, the port's own
-//! Request/Identity repeated every 30 seconds while no station is known,
-//! and a station reauthenticated every 3,600 seconds (the period
-//! D-20261225-0427 set where a site answers its own ports, roadmap
-//! M18.16). None was read against IEEE 802.1X-2020's timers.
+//! times -- the last unanswered 31 seconds after the first, a fixed
+//! schedule where RFC 3748 section 4.3 asks for an estimated timer -- a
+//! server answer awaited 30 seconds, a failure held 60 seconds, the port's
+//! own Request/Identity repeated every 30 seconds while no station is
+//! known, and a station reauthenticated every 3,600 seconds (the period
+//! D-20261225-0427 set where a site answers its own ports, roadmap M18.16).
+//! Read against IEEE 802.1X-2020's clause 8.9: the hold is its
+//! `quietPeriod`'s default and the reauthentication its `reAuthPeriod`'s,
+//! always on; an attempt failed at its first timeout and the
+//! retransmission's schedule are departures decision 0433's note of
+//! 2027-01-01 names.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -96,16 +136,22 @@ pub struct Configuration {
     pub timers: Timers,
     /// The most stations it keeps a session of at once.
     pub most_stations: usize,
+    /// The most attempts one authentication makes: an EAPOL-Start that
+    /// would begin one more ends it unauthenticated instead (IEEE
+    /// 802.1X-2020 clause 8.9's `retryMax`).
+    pub most_attempts: u32,
 }
 
 impl Default for Configuration {
-    /// The machine's times, and 32 stations: more than an unmanaged switch
+    /// The machine's times; 32 stations: more than an unmanaged switch
     /// behind a port carries, few enough that a flood of forged addresses
-    /// holds a bounded few kilobytes.
+    /// holds a bounded few kilobytes; and two attempts an authentication,
+    /// `retryMax`'s default (IEEE 802.1X-2020 clause 8.9).
     fn default() -> Self {
         Self {
             timers: Timers::default(),
             most_stations: 32,
+            most_attempts: 2,
         }
     }
 }
@@ -166,17 +212,20 @@ pub enum Answer {
     /// An Access-Challenge: the EAP request it carried, for the station
     /// (`aaaEapReq`).
     Challenge(Vec<u8>),
-    /// An Access-Accept (`aaaSuccess`): the EAP Success it carried, if it
-    /// carried one, and how long the session lasts.
+    /// An Access-Accept (`aaaSuccess`): the EAP packet it carried, if it
+    /// carried one -- a Success, as RFC 3579 section 2.6.3 asks of the
+    /// server, or whatever it carried --, and how long the session lasts.
     Accept {
-        /// The EAP packet it carried.
+        /// The EAP packet it carried, passed on to the station as it came.
         eap: Option<Vec<u8>>,
         /// How long the session lasts.
         lifetime: Lifetime,
     },
-    /// An Access-Reject (`aaaFail`): the EAP Failure it carried, if any.
+    /// An Access-Reject (`aaaFail`): the EAP packet it carried, if it
+    /// carried one -- a Failure, as RFC 3579 section 2.6.3 asks of the
+    /// server, or whatever it carried.
     Reject {
-        /// The EAP packet it carried.
+        /// The EAP packet it carried, passed on to the station as it came.
         eap: Option<Vec<u8>>,
     },
     /// No server could be asked: its connection failed or was refused
@@ -257,6 +306,12 @@ pub enum Failure {
     /// The station's identity was empty, or longer than RADIUS's User-Name
     /// carries: one to 253 octets (RFC 2865, section 5.1).
     Identity,
+    /// The station's EAPOL-Start would have begun more attempts of one
+    /// authentication than [`Configuration::most_attempts`] allows (IEEE
+    /// 802.1X-2020 clause 8.9's `retryMax`). An admitted station's session
+    /// whose lifetime has not ended stays, its port open
+    /// ([`Disregard::Quiet`]).
+    Restarted,
 }
 
 /// Why the port closed to a station it was open to.
@@ -296,6 +351,9 @@ pub enum Disregard {
     /// The station's failure is held: its Start, Logoff and responses wait
     /// for the hold's end.
     Held,
+    /// The station's reauthentication ended at its most attempts: its
+    /// Starts wait for the next reauthentication, the port open.
+    Quiet,
     /// The port holds as many sessions as it may, each authorised.
     Full,
     /// A Logoff from a station the port holds no session of.
@@ -407,6 +465,10 @@ enum State {
     Authenticating {
         /// Its attempt.
         attempt: Attempt,
+        /// How many attempts the authentication made, this one included:
+        /// one at its beginning, one more at each EAPOL-Start that began it
+        /// anew (IEEE 802.1X-2020 clause 8.9's `retryCount`).
+        made: u32,
         /// The identity the station gave, once it gave one.
         identity: Option<Vec<u8>>,
         /// What it waits for.
@@ -419,6 +481,13 @@ enum State {
     },
     /// A failure held until `until`, when the station is asked again.
     Held {
+        /// When.
+        until: Duration,
+    },
+    /// Authenticated, its reauthentication ended at its most attempts
+    /// within its lifetime: the port open, the station's EAPOL-Start
+    /// disregarded until `until`, when it is reauthenticated.
+    Quiet {
         /// When.
         until: Duration,
     },
@@ -435,6 +504,12 @@ struct Session {
     /// When the session ends, where its last Accept's Session-Timeout came
     /// without Termination-Action RADIUS-Request: only while authorised.
     ends: Option<Duration>,
+    /// When the lifetime its last Accept gave ends -- that Accept's time
+    /// and its Session-Timeout, else the configured reauthentication
+    /// period: until then a reauthentication its Starts end keeps the
+    /// session, from then on it does not. A session never admitted has
+    /// none left.
+    lapses: Duration,
     /// When it began, which orders the sessions a newcomer may take the
     /// place of.
     began: Duration,
@@ -606,13 +681,7 @@ impl Port {
         };
         match pdu.kind() {
             Kind::Start => self.started(now, from, out),
-            Kind::Logoff => {
-                if self.held(from) {
-                    out.push(disregard(Disregard::Held));
-                } else if !self.close(from, Closure::Logoff, out) {
-                    out.push(disregard(Disregard::Unknown));
-                }
-            }
+            Kind::Logoff => self.logged_off(now, from, out),
             Kind::Eap => match eap::Packet::read(pdu.body()) {
                 Ok(packet) if packet.code() == Code::Response => {
                     self.responded(now, from, &packet, out);
@@ -627,7 +696,6 @@ impl Port {
     /// An EAPOL-Start: a station asks to be authenticated, or
     /// reauthenticated.
     fn started(&mut self, now: Duration, from: Station, out: &mut Vec<Output>) {
-        let timers = self.configuration.timers;
         if self.held(from) {
             out.push(Output::Disregarded {
                 from,
@@ -643,8 +711,44 @@ impl Port {
         let Some(session) = session else {
             return;
         };
-        session.begin(now, from, next(&mut self.attempts), &timers, out);
+        session.start(now, from, &mut self.attempts, &self.configuration, out);
         self.initiation = None;
+    }
+
+    /// An EAPOL-Logoff: the station's session ends, but for a held
+    /// failure, which it does not cut short, and an authentication that
+    /// made its most attempts and that [`Session::exhausted`] would not
+    /// keep, which fails and is held (IEEE 802.1X-2020 Figure 8-7:
+    /// UNAUTHENTICATED sets `failed` where `retryCount` reached
+    /// `retryMax`).
+    fn logged_off(&mut self, now: Duration, from: Station, out: &mut Vec<Output>) {
+        let timers = self.configuration.timers;
+        let Some(session) = self.sessions.get_mut(&from) else {
+            out.push(Output::Disregarded {
+                from,
+                disregard: Disregard::Unknown,
+            });
+            return;
+        };
+        let exhausted = match session.state {
+            State::Held { .. } => {
+                out.push(Output::Disregarded {
+                    from,
+                    disregard: Disregard::Held,
+                });
+                return;
+            }
+            State::Authenticating { attempt, made, .. } => {
+                (made >= self.configuration.most_attempts && !session.kept_at_most_attempts(now))
+                    .then_some(attempt)
+            }
+            State::Authenticated { .. } | State::Quiet { .. } => None,
+        };
+        if let Some(attempt) = exhausted {
+            session.refuse(now, from, attempt, Failure::Restarted, &timers, out);
+        } else {
+            self.close(from, Closure::Logoff, out);
+        }
     }
 
     /// Whether a failure of `station`'s is held.
@@ -675,7 +779,8 @@ impl Port {
         if packet.identity().is_some() && packet.identifier() == self.identifier {
             // An answer to the port's own Request/Identity: the session's
             // first attempt is that request's.
-            session.ask_identity(now, from, attempt, self.identifier, &timers, out);
+            let until = now.saturating_add(timers.retransmission);
+            session.ask_identity(from, attempt, self.identifier, 1, until, out);
             session.respond(now, from, packet, &timers, out);
         } else {
             // A supplicant that missed its start: begun as though it had
@@ -740,13 +845,14 @@ impl Session {
             state: State::Held { until: now },
             authorised: false,
             ends: None,
+            lapses: now,
             began: now,
             identifier: 0,
         }
     }
 
-    /// A new attempt, `attempt`: the station asked for its identity, every
-    /// earlier attempt withdrawn.
+    /// A new authentication, its first attempt `attempt`: the station
+    /// asked for its identity, every earlier attempt withdrawn.
     fn begin(
         &mut self,
         now: Duration,
@@ -755,32 +861,123 @@ impl Session {
         timers: &Timers,
         out: &mut Vec<Output>,
     ) {
-        let identifier = self.identifier.wrapping_add(1);
-        transmit(station, &eap::request_identity(identifier), out);
-        self.ask_identity(now, station, attempt, identifier, timers, out);
+        self.attempt(now, station, attempt, 1, timers, out);
     }
 
-    /// A new attempt, `attempt`, whose Request/Identity of `identifier` is
-    /// on its way.
-    fn ask_identity(
+    /// An EAPOL-Start of the station's: one attempt more of the
+    /// authentication under way, or the first of a new one; where the one
+    /// under way made [`Configuration::most_attempts`] already, it ends
+    /// ([`Session::exhausted`]); while the session is quiet, disregarded.
+    fn start(
+        &mut self,
+        now: Duration,
+        station: Station,
+        attempts: &mut u64,
+        configuration: &Configuration,
+        out: &mut Vec<Output>,
+    ) {
+        let timers = &configuration.timers;
+        let made = match self.state {
+            State::Authenticating { attempt, made, .. } => {
+                if made >= configuration.most_attempts {
+                    self.exhausted(now, station, attempt, timers, out);
+                    return;
+                }
+                made
+            }
+            State::Quiet { .. } => {
+                out.push(Output::Disregarded {
+                    from: station,
+                    disregard: Disregard::Quiet,
+                });
+                return;
+            }
+            State::Authenticated { .. } | State::Held { .. } => 0,
+        };
+        self.attempt(now, station, next(attempts), made + 1, timers, out);
+    }
+
+    /// Whether an authentication its station's EAPOL-Start or Logoff ends
+    /// at its most attempts keeps the session: it is a reauthentication of
+    /// an admitted station whose lifetime has not ended.
+    fn kept_at_most_attempts(&self, now: Duration) -> bool {
+        self.authorised && now < self.lapses
+    }
+
+    /// `attempt` was the authentication's last, and an EAPOL-Start asks for
+    /// one more. A reauthentication of an admitted station within its
+    /// lifetime ends and the session stays, the port open, its Starts
+    /// disregarded until a new reauthentication is due after the hold, and
+    /// never after the lifetime's end: so that a neighbour forging the
+    /// station's Starts cannot close its port within its lifetime (a
+    /// departure from IEEE 802.1X-2020 Figure 8-7, the coordinator's
+    /// ruling of 2027-01-01; from the lifetime's end the figure holds, and
+    /// with it the limit decision 0433's note names).
+    /// Any other fails unauthenticated and is held, the station sent
+    /// nothing (Figure 8-7: AUTHENTICATING left for UNAUTHENTICATED once
+    /// `retryCount` reaches `retryMax`; clause 8.9's `retryMax`: failure
+    /// reported and `quietWhile` imposed).
+    fn exhausted(
         &mut self,
         now: Duration,
         station: Station,
         attempt: Attempt,
-        identifier: u8,
         timers: &Timers,
+        out: &mut Vec<Output>,
+    ) {
+        if !self.kept_at_most_attempts(now) {
+            self.refuse(now, station, attempt, Failure::Restarted, timers, out);
+            return;
+        }
+        out.push(Output::Failed {
+            station,
+            attempt,
+            failure: Failure::Restarted,
+        });
+        self.state = State::Quiet {
+            until: now.saturating_add(timers.held).min(self.lapses),
+        };
+    }
+
+    /// `attempt`, the authentication's `made`th: the station asked for its
+    /// identity, every earlier attempt withdrawn.
+    fn attempt(
+        &mut self,
+        now: Duration,
+        station: Station,
+        attempt: Attempt,
+        made: u32,
+        timers: &Timers,
+        out: &mut Vec<Output>,
+    ) {
+        let identifier = self.identifier.wrapping_add(1);
+        transmit(station, &eap::request_identity(identifier), out);
+        let until = now.saturating_add(timers.retransmission);
+        self.ask_identity(station, attempt, identifier, made, until, out);
+    }
+
+    /// `attempt`, the authentication's `made`th, whose Request/Identity of
+    /// `identifier` is on its way, sent again at `until`.
+    fn ask_identity(
+        &mut self,
+        station: Station,
+        attempt: Attempt,
+        identifier: u8,
+        made: u32,
+        until: Duration,
         out: &mut Vec<Output>,
     ) {
         withdraw(station, self, out);
         self.identifier = identifier;
         self.state = State::Authenticating {
             attempt,
+            made,
             identity: None,
             waiting: Waiting::Station {
                 request: eap::request_identity(identifier).to_vec(),
                 identifier,
                 sent: 1,
-                until: now.saturating_add(timers.retransmission),
+                until,
             },
         };
     }
@@ -802,6 +999,7 @@ impl Session {
             attempt,
             identity,
             waiting,
+            ..
         } = &mut self.state
         else {
             out.push(disregard(if matches!(self.state, State::Held { .. }) {
@@ -825,7 +1023,7 @@ impl Session {
                     *identity = Some(said.to_vec());
                 }
                 Some(_) => {
-                    self.refuse(now, station, attempt, None, Failure::Identity, timers, out);
+                    self.refuse(now, station, attempt, Failure::Identity, timers, out);
                     return;
                 }
                 None => {
@@ -881,38 +1079,35 @@ impl Session {
                     };
                     self.identifier = identifier;
                 }
-                _ => self.refuse(now, station, attempt, None, Failure::Malformed, timers, out),
+                _ => self.refuse(now, station, attempt, Failure::Malformed, timers, out),
             },
             Answer::Accept { eap, lifetime } => {
-                let success = outcome(eap.as_deref(), Code::Success)
-                    .unwrap_or_else(|| eap::success(self.identifier).to_vec());
-                transmit(station, &success, out);
-                let (period, ends) = match lifetime {
-                    Lifetime::Configured => (timers.reauthentication, None),
-                    Lifetime::Reauthenticate(period) => (period.max(timers.least_lifetime), None),
+                pass(station, eap.as_deref(), out);
+                let (period, ends, lifetime) = match lifetime {
+                    Lifetime::Configured => {
+                        (timers.reauthentication, None, timers.reauthentication)
+                    }
+                    Lifetime::Reauthenticate(period) => {
+                        let period = period.max(timers.least_lifetime);
+                        (period, None, period)
+                    }
                     Lifetime::End(period) => (
                         period.min(timers.reauthentication),
                         Some(now.saturating_add(period)),
+                        period,
                     ),
                 };
                 self.state = State::Authenticated {
                     until: now.saturating_add(period),
                 };
                 self.ends = ends;
+                self.lapses = now.saturating_add(lifetime);
                 self.authorised = true;
                 out.push(Output::Authorised { station, attempt });
             }
             Answer::Reject { eap } => {
-                let failure = outcome(eap.as_deref(), Code::Failure);
-                self.refuse(
-                    now,
-                    station,
-                    attempt,
-                    failure,
-                    Failure::Rejected,
-                    timers,
-                    out,
-                );
+                pass(station, eap.as_deref(), out);
+                self.refuse(now, station, attempt, Failure::Rejected, timers, out);
             }
             Answer::Unreachable => self.unreachable(now, station, attempt, timers, out),
         }
@@ -936,37 +1131,26 @@ impl Session {
             };
             out.push(Output::Kept { station });
         } else {
-            self.refuse(
-                now,
-                station,
-                attempt,
-                None,
-                Failure::Unreachable,
-                timers,
-                out,
-            );
+            self.refuse(now, station, attempt, Failure::Unreachable, timers, out);
         }
     }
 
-    /// `attempt` failed for `failure`: the station is sent `eap`, or a
-    /// Failure of the authenticator's own, the port closes to it, and the
-    /// failure is held.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the session's attempt, its verdict and where it is said are each one, and a struct of them would be built at every call for this call alone"
-    )]
+    /// `attempt` failed for `failure`: the port closes to the station
+    /// where it was open, and the failure is held. The station is sent
+    /// nothing here: a Reject's EAP packet was passed on before, and no
+    /// Failure is made up -- not for a timeout, a silent station, a
+    /// malformed answer or a refusal of the authenticator's own (RFC 4137
+    /// section 7 and Figure 12: `TIMEOUT_FAILURE2` sends nothing; RFC 3579
+    /// sections 2.1 and 2.6.3).
     fn refuse(
         &mut self,
         now: Duration,
         station: Station,
         attempt: Attempt,
-        eap: Option<Vec<u8>>,
         failure: Failure,
         timers: &Timers,
         out: &mut Vec<Output>,
     ) {
-        let eap = eap.unwrap_or_else(|| eap::failure(self.identifier).to_vec());
-        transmit(station, &eap, out);
         out.push(Output::Failed {
             station,
             attempt,
@@ -1028,7 +1212,7 @@ impl Session {
                 // A station that never answered is gone: forgotten, its
                 // place free; an admitted one is held.
                 let gone = !self.authorised;
-                self.refuse(now, station, attempt, None, Failure::Silent, timers, out);
+                self.refuse(now, station, attempt, Failure::Silent, timers, out);
                 gone
             }
             State::Authenticating {
@@ -1040,7 +1224,7 @@ impl Session {
                 self.unreachable(now, station, attempt, timers, out);
                 false
             }
-            State::Authenticated { .. } | State::Held { .. } => {
+            State::Authenticated { .. } | State::Held { .. } | State::Quiet { .. } => {
                 self.begin(now, station, next(attempts), timers, out);
                 false
             }
@@ -1092,7 +1276,8 @@ fn deadline(session: &Session) -> Duration {
             ..
         }
         | State::Authenticated { until }
-        | State::Held { until } => until,
+        | State::Held { until }
+        | State::Quiet { until } => until,
     };
     session.ends.map_or(until, |end| end.min(until))
 }
@@ -1111,11 +1296,17 @@ fn withdraw(station: Station, session: &Session, out: &mut Vec<Output>) {
     }
 }
 
-/// The EAP packet `eap` where it is an outcome of `code`, its octets
-/// exactly; none where the server sent none, or another.
-fn outcome(eap: Option<&[u8]>, code: Code) -> Option<Vec<u8>> {
-    let packet = eap::Packet::read(eap?).ok()?;
-    (packet.code() == code).then(|| packet.octets().to_vec())
+/// The EAP packet an Accept or a Reject carried, sent to `station` as it
+/// came, whatever its code: the port follows the answer's type alone, and
+/// a packet that contradicts it is the server's to avoid, never the
+/// authenticator's to correct (RFC 3579 section 2.6.3; RFC 4137 Figure 12,
+/// `SUCCESS2` and `FAILURE2`). Nothing is sent where the answer carried no
+/// EAP packet, or one no frame carries.
+fn pass(station: Station, eap: Option<&[u8]>, out: &mut Vec<Output>) {
+    let packet = eap.and_then(|octets| eap::Packet::read(octets).ok());
+    if let Some(packet) = packet.filter(|packet| packet.octets().len() <= EAP_LONGEST) {
+        transmit(station, packet.octets(), out);
+    }
 }
 
 /// An EAPOL-EAP PDU carrying `packet` to `to`: every packet the

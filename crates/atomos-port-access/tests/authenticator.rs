@@ -6,14 +6,18 @@
 //! requests to the server, the port opened and closed to each station.
 //!
 //! Each test names the requirement of decision 0433 it verifies
-//! (REQ-NET-812 to REQ-NET-829). Their expected values come from RFC
-//! 4137's pass-through backend (every response to the server, every
-//! request to the station, the server's verdict decides), RFC 3748 section
-//! 4 (identifiers match), RFC 3580's Session-Timeout and
-//! Termination-Action, RFC 5176 (a Disconnect ends
-//! the session), research network-isolation section 3.2 (several
-//! stations, sessions kept while RADIUS is down, no fail-open) and the
-//! times decision 0433 states -- never from the code.
+//! (REQ-NET-812 to REQ-NET-829, REQ-NET-885 and REQ-NET-886). Their
+//! expected values come from RFC 4137's pass-through authenticator
+//! (section 7 and Figure 12: every response to the server, every request
+//! to the station, the server's Success or Failure passed on and none
+//! made up, the server's verdict decides), RFC 3579 sections 2.1 and 2.6.3
+//! (access by the RADIUS packet's type alone, no outcome made up), IEEE
+//! 802.1X-2020 clause 8.9 and Figure 8-7 (EAPOL-Start counted against
+//! `retryMax`), RFC 3748 section 4 (identifiers match), RFC 3580's
+//! Session-Timeout and Termination-Action, RFC 5176 (a Disconnect ends the
+//! session), research network-isolation section 3.2 (several stations,
+//! sessions kept while RADIUS is down, no fail-open) and the times
+//! decision 0433 states -- never from the code.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -25,6 +29,9 @@ use atomos_port_access::authenticator::{
 use atomos_port_access::eap::{self, Code, IDENTITY_LONGEST};
 use atomos_port_access::eapol::{self, Kind, PAE_GROUP, Pdu, Station};
 use proptest::prelude::*;
+
+#[path = "authenticator/table.rs"]
+mod table;
 
 /// The station the tests authenticate.
 const SUPPLICANT: Station = Station([0x52, 0x54, 0x00, 0x12, 0x34, 0x56]);
@@ -74,6 +81,21 @@ fn response(identifier: u8, kind: u8, data: &[u8]) -> Vec<u8> {
 /// A server's request of `identifier`, EAP-TLS's start.
 fn challenge(identifier: u8) -> Vec<u8> {
     vec![Code::Request.octet(), identifier, 0, 6, EAP_TLS, 0x20]
+}
+
+/// A server's Success or Failure, `code`, of `identifier`: its header alone
+/// (RFC 3748, section 4.2).
+fn outcome(code: Code, identifier: u8) -> Vec<u8> {
+    vec![code.octet(), identifier, 0, 4]
+}
+
+/// `attempt` of `SUPPLICANT` answered at the start of time by `answer`.
+fn answering(attempt: Attempt, answer: Answer) -> Input<'static> {
+    Input::Answered {
+        station: SUPPLICANT,
+        attempt,
+        answer,
+    }
 }
 
 /// `octets` heard from `from`.
@@ -248,10 +270,11 @@ fn a_port_without_its_link_disregards_every_frame() {
     assert_eq!(port.step(Duration::ZERO, Input::Woken), NOTHING);
 }
 
-/// Verifies: REQ-NET-812. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-NET-812, REQ-NET-886. Technique: scenario. Oracle: specification.
 /// The whole exchange: a Start, the identity, the server's challenge passed
-/// on, the station's response passed back, the Accept's Success sent and
-/// the port opened to the station alone (RFC 4137's pass-through).
+/// on, the station's response passed back, the Accept's Success passed on
+/// and the port opened to the station alone (RFC 4137's pass-through,
+/// Figure 12's `SUCCESS2`).
 #[test]
 fn an_accept_opens_the_port_to_its_station_after_the_exchange() {
     let mut port = operating();
@@ -282,12 +305,12 @@ fn an_accept_opens_the_port_to_its_station_after_the_exchange() {
             station: SUPPLICANT,
             attempt,
             answer: Answer::Accept {
-                eap: Some(eap::success(7).to_vec()),
+                eap: Some(outcome(Code::Success, 7)),
                 lifetime: Lifetime::Configured,
             },
         },
     );
-    assert_eq!(sent(&out), [(SUPPLICANT, eap::success(7).to_vec())]);
+    assert_eq!(sent(&out), [(SUPPLICANT, outcome(Code::Success, 7))]);
     assert!(out.contains(&Output::Authorised {
         station: SUPPLICANT,
         attempt
@@ -297,28 +320,52 @@ fn an_accept_opens_the_port_to_its_station_after_the_exchange() {
     assert_eq!(wake(&out), Some(timers().reauthentication));
 }
 
-/// Verifies: REQ-NET-812. Technique: partition. Oracle: specification.
-/// An Accept without EAP is said by a Success of the authenticator's own,
-/// of the last request's identifier; one carrying another code likewise.
+/// Verifies: REQ-NET-886, REQ-NET-812. Technique: partition. Oracle: specification.
+/// Partition over what an Accept carries (RFC 4137 Figure 12's `SUCCESS2`;
+/// RFC 3579 section 2.6.3): no EAP packet -- nothing sent; an EAP Failure
+/// -- that Failure passed on as it came, uncorrected; octets that are no
+/// EAP packet -- nothing sent. In each the port opens, by the answer's
+/// type alone.
 #[test]
-fn an_accept_without_its_success_sends_one_of_the_authenticator_s() {
-    let mut port = operating();
-    let attempt = identified(&mut port, Duration::ZERO, SUPPLICANT);
-    let out = port.step(
-        Duration::ZERO,
-        Input::Answered {
-            station: SUPPLICANT,
-            attempt,
-            answer: Answer::Accept {
-                eap: Some(eap::failure(9).to_vec()),
-                lifetime: Lifetime::Configured,
-            },
-        },
-    );
-    let (_, success) = sent(&out).pop().expect("a success");
-    let read = eap::Packet::read(&success).expect("reads");
-    assert_eq!(read.code(), Code::Success);
-    assert_eq!(read.identifier(), 1, "the Request/Identity's");
+fn an_accept_passes_on_what_it_carried_and_opens_by_its_type() {
+    for (carried, passed) in [
+        (None, None),
+        (
+            Some(outcome(Code::Failure, 9)),
+            Some(outcome(Code::Failure, 9)),
+        ),
+        (Some(vec![3, 1, 0]), None),
+    ] {
+        let mut port = operating();
+        let attempt = identified(&mut port, Duration::ZERO, SUPPLICANT);
+        let told = format!("{carried:?}");
+        let out = port.step(
+            Duration::ZERO,
+            answering(
+                attempt,
+                Answer::Accept {
+                    eap: carried,
+                    lifetime: Lifetime::Configured,
+                },
+            ),
+        );
+        assert_eq!(
+            sent(&out),
+            passed
+                .into_iter()
+                .map(|packet| (SUPPLICANT, packet))
+                .collect::<Vec<_>>(),
+            "{told}"
+        );
+        assert!(
+            out.contains(&Output::Authorised {
+                station: SUPPLICANT,
+                attempt
+            }),
+            "{told}"
+        );
+        assert!(port.authorised(SUPPLICANT), "{told}");
+    }
 }
 
 /// Verifies: REQ-NET-812, REQ-NET-822. Technique: state-transition. Oracle: specification.
@@ -374,11 +421,11 @@ fn a_reject_is_held_and_the_station_asked_again_after_it() {
             station: SUPPLICANT,
             attempt,
             answer: Answer::Reject {
-                eap: Some(eap::failure(1).to_vec()),
+                eap: Some(outcome(Code::Failure, 1)),
             },
         },
     );
-    assert_eq!(sent(&out), [(SUPPLICANT, eap::failure(1).to_vec())]);
+    assert_eq!(sent(&out), [(SUPPLICANT, outcome(Code::Failure, 1))]);
     assert!(out.contains(&Output::Failed {
         station: SUPPLICANT,
         attempt,
@@ -401,26 +448,93 @@ fn a_reject_is_held_and_the_station_asked_again_after_it() {
     );
 }
 
-/// Verifies: REQ-NET-818. Technique: partition. Oracle: specification.
-/// A Reject without EAP is said by a Failure of the authenticator's own.
+/// Verifies: REQ-NET-886, REQ-NET-818. Technique: partition. Oracle: specification.
+/// Partition over what a Reject carries (RFC 4137 Figure 12's `FAILURE2`;
+/// RFC 3579 section 2.6.3): no EAP packet -- nothing sent; an EAP Success
+/// -- that Success passed on as it came, uncorrected; octets that are no
+/// EAP packet -- nothing sent. In each the attempt fails as rejected, the
+/// port stays closed by the answer's type alone, and the failure is held.
 #[test]
-fn a_reject_without_its_failure_sends_one_of_the_authenticator_s() {
-    let mut port = operating();
-    let attempt = identified(&mut port, Duration::ZERO, SUPPLICANT);
-    let out = port.step(
-        Duration::ZERO,
-        Input::Answered {
-            station: SUPPLICANT,
-            attempt,
-            answer: Answer::Reject { eap: None },
-        },
-    );
-    assert_eq!(sent(&out), [(SUPPLICANT, eap::failure(1).to_vec())]);
+fn a_reject_passes_on_what_it_carried_and_closes_by_its_type() {
+    for (carried, passed) in [
+        (None, None),
+        (
+            Some(outcome(Code::Success, 9)),
+            Some(outcome(Code::Success, 9)),
+        ),
+        (Some(vec![4]), None),
+    ] {
+        let mut port = operating();
+        let attempt = identified(&mut port, Duration::ZERO, SUPPLICANT);
+        let told = format!("{carried:?}");
+        let out = port.step(
+            Duration::ZERO,
+            answering(attempt, Answer::Reject { eap: carried }),
+        );
+        assert_eq!(
+            sent(&out),
+            passed
+                .into_iter()
+                .map(|packet| (SUPPLICANT, packet))
+                .collect::<Vec<_>>(),
+            "{told}"
+        );
+        assert_eq!(
+            endings(&out, attempt),
+            [Output::Failed {
+                station: SUPPLICANT,
+                attempt,
+                failure: Failure::Rejected
+            }],
+            "{told}"
+        );
+        assert!(!port.authorised(SUPPLICANT), "{told}");
+        assert_eq!(wake(&out), Some(timers().held), "{told}");
+    }
 }
 
-/// Verifies: REQ-NET-817. Technique: partition. Oracle: specification.
+/// Verifies: REQ-NET-886, REQ-NET-817. Technique: boundary. Oracle: specification.
+/// Boundary of what is passed on, three values: a packet the server's
+/// answer carried one octet shorter than a frame carries, as long, and one
+/// longer -- the last sent nothing, as no frame carries it.
+#[test]
+fn an_outcome_passed_on_is_bounded_at_a_frame_s_length() {
+    for (length, passed) in [
+        (EAP_LONGEST - 1, true),
+        (EAP_LONGEST, true),
+        (EAP_LONGEST + 1, false),
+    ] {
+        // A Request, the one code that may be as long: the server's
+        // packet passed on whatever its code.
+        let said = u16::try_from(length).expect("short");
+        let mut carried = vec![Code::Request.octet(), 3];
+        carried.extend_from_slice(&said.to_be_bytes());
+        carried.resize(length, EAP_TLS);
+        let mut port = operating();
+        let attempt = identified(&mut port, Duration::ZERO, SUPPLICANT);
+        let out = port.step(
+            Duration::ZERO,
+            answering(
+                attempt,
+                Answer::Reject {
+                    eap: Some(carried.clone()),
+                },
+            ),
+        );
+        let expected = if passed {
+            vec![(SUPPLICANT, carried)]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(sent(&out), expected, "{length} octets");
+    }
+}
+
+/// Verifies: REQ-NET-817, REQ-NET-886. Technique: partition. Oracle: specification.
 /// A challenge that carries no request, or one longer than a frame, fails
-/// the attempt; the station is sent nothing of it.
+/// the attempt; the station is sent nothing, of it or of the
+/// authenticator's own (RFC 3579 section 2.6.3: nothing made up to correct
+/// a server's answer).
 #[test]
 fn a_challenge_without_a_request_a_station_may_be_sent_fails() {
     let too_long = {
@@ -430,7 +544,7 @@ fn a_challenge_without_a_request_a_station_may_be_sent_fails() {
         request.resize(EAP_LONGEST + 1, EAP_TLS);
         request
     };
-    for answer in [eap::success(3).to_vec(), vec![1, 3, 0], too_long] {
+    for answer in [outcome(Code::Success, 3), vec![1, 3, 0], too_long] {
         let mut port = operating();
         let attempt = identified(&mut port, Duration::ZERO, SUPPLICANT);
         let out = port.step(
@@ -446,7 +560,7 @@ fn a_challenge_without_a_request_a_station_may_be_sent_fails() {
             attempt,
             failure: Failure::Malformed
         }));
-        assert_eq!(sent(&out), [(SUPPLICANT, eap::failure(1).to_vec())]);
+        assert_eq!(sent(&out), NO_PACKET);
     }
 }
 
@@ -471,10 +585,12 @@ fn a_challenge_as_long_as_a_frame_carries_is_passed_on() {
     assert_eq!(sent(&out), [(SUPPLICANT, request)]);
 }
 
-/// Verifies: REQ-NET-816, REQ-NET-828, REQ-NET-822. Technique: state-transition. Oracle: specification.
+/// Verifies: REQ-NET-816, REQ-NET-828, REQ-NET-822, REQ-NET-886. Technique: state-transition. Oracle: specification.
 /// The server lost during a first authentication: said at once, or
 /// silent past `serverTimeout`, the attempt fails -- that failure its one
-/// ending -- and is held, and the port stays closed.
+/// ending -- and is held, the port stays closed, and the station is sent
+/// nothing (RFC 4137 Figure 12's `TIMEOUT_FAILURE2`; RFC 3579 section 2.1:
+/// no Failure made up as the result of a timeout).
 #[test]
 fn a_server_lost_fails_a_first_authentication() {
     let mut port = operating();
@@ -492,6 +608,7 @@ fn a_server_lost_fails_a_first_authentication() {
         attempt,
         failure: Failure::Unreachable
     }));
+    assert_eq!(sent(&out), NO_PACKET, "no Failure made up");
     assert!(!port.authorised(SUPPLICANT));
 
     let mut port = operating();
@@ -515,11 +632,8 @@ fn a_server_lost_fails_a_first_authentication() {
         }],
         "ended once, by its failure"
     );
-    assert!(out.contains(&Output::Failed {
-        station: SUPPLICANT,
-        attempt,
-        failure: Failure::Unreachable
-    }));
+    assert_eq!(sent(&out), NO_PACKET, "no Failure made up");
+    assert_eq!(wake(&out), Some(timers().server + timers().held), "held");
     assert!(!port.authorised(SUPPLICANT));
 }
 
@@ -904,10 +1018,447 @@ fn a_start_from_an_admitted_station_reauthenticates_it() {
     );
 }
 
-/// Verifies: REQ-NET-814. Technique: boundary. Oracle: specification.
+/// `station`'s EAPOL-Start at `now`, answered by its identity where the
+/// port asks for it: whether a new attempt began, and the outputs of both.
+fn started_and_identified(port: &mut Port, now: Duration, station: Station) -> (bool, Vec<Output>) {
+    let mut out = port.step(now, heard(station, &pdu(Kind::Start, &[])));
+    let Some((_, request)) = sent(&out).pop() else {
+        return (false, out);
+    };
+    out.extend(port.step(
+        now,
+        heard(station, &response(request[1], eap::IDENTITY, b"device")),
+    ));
+    (true, out)
+}
+
+/// The requests to the server among `outputs`.
+fn requests(outputs: &[Output]) -> usize {
+    outputs
+        .iter()
+        .filter(|output| matches!(output, Output::Ask { .. }))
+        .count()
+}
+
+/// How the port closed to `station` in `outputs`, if it did.
+fn closing(outputs: &[Output], station: Station) -> Option<Closure> {
+    outputs.iter().find_map(|output| match output {
+        Output::Unauthorised {
+            station: whose,
+            closure,
+        } if *whose == station => Some(*closure),
+        _ => None,
+    })
+}
+
+/// Whether `outputs` fail an attempt as restarted.
+fn restarted(outputs: &[Output]) -> bool {
+    outputs.iter().any(|output| {
+        matches!(
+            output,
+            Output::Failed {
+                failure: Failure::Restarted,
+                ..
+            }
+        )
+    })
+}
+
+/// Verifies: REQ-NET-885. Technique: boundary. Oracle: specification.
+/// Boundary of EAPOL-Start for a station not admitted, three
+/// configurations of `retryMax` (one, two and three): each Start up to
+/// `retryMax` begins an attempt -- the station asked, its identity passed
+/// to the server, the attempt before withdrawn --, and the Start after it
+/// (`retryMax` + 1) ends the authentication unauthenticated: failed as
+/// restarted, the station sent nothing, the hold begun, and a further
+/// Start disregarded as held (IEEE 802.1X-2020 clause 8.9, Figure 8-7:
+/// `retryCount` counted at each entry to AUTHENTICATING). So the Starts of
+/// one authentication ask the server `retryMax` times, counted over every
+/// step, the Start past the bound and the held one among them.
+#[test]
+fn eapol_start_ends_the_authentication_after_retry_max_attempts() {
+    for most_attempts in 1..=3 {
+        let mut port = Port::new(Configuration {
+            most_attempts,
+            ..Configuration::default()
+        });
+        port.step(Duration::ZERO, Input::Enabled);
+        let mut asked_of_server = 0;
+        let mut last = None;
+        for start in 1..=most_attempts {
+            let (begun, out) = started_and_identified(&mut port, Duration::ZERO, SUPPLICANT);
+            assert!(begun, "Start {start} of {most_attempts}");
+            asked_of_server += requests(&out);
+            let (_, attempt, _, _) = asked(&out).expect("the server asked");
+            if let Some(before) = last {
+                assert!(
+                    out.contains(&Output::Withdraw {
+                        station: SUPPLICANT,
+                        attempt: before
+                    }),
+                    "Start {start} of {most_attempts}"
+                );
+            }
+            last = Some(attempt);
+        }
+        let out = port.step(Duration::ZERO, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+        asked_of_server += requests(&out);
+        let attempt = last.expect("an attempt");
+        assert_eq!(
+            endings(&out, attempt),
+            [Output::Failed {
+                station: SUPPLICANT,
+                attempt,
+                failure: Failure::Restarted
+            }],
+            "the Start past {most_attempts}"
+        );
+        assert_eq!(sent(&out), NO_PACKET, "no Failure made up");
+        assert_eq!(wake(&out), Some(timers().held), "held");
+        let out = port.step(Duration::ZERO, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+        asked_of_server += requests(&out);
+        assert_eq!(disregarded(&out), [Disregard::Held]);
+        assert_eq!(
+            asked_of_server,
+            usize::try_from(most_attempts).expect("a small count"),
+            "the server asked once per attempt, none past the bound"
+        );
+    }
+}
+
+/// Verifies: REQ-NET-885, REQ-NET-815. Technique: state-transition. Oracle: specification.
+/// The count is one authentication's alone: a station not admitted fails
+/// at the Start past `retryMax` attempts, and the hold's end begins a new
+/// authentication counted from one; an Accept ends the authentication and
+/// its count with it.
+#[test]
+fn starts_are_counted_within_one_authentication() {
+    let most = Configuration::default().most_attempts;
+    let mut port = operating();
+    for _ in 0..most {
+        let (begun, _) = started_and_identified(&mut port, Duration::ZERO, SUPPLICANT);
+        assert!(begun);
+    }
+    let out = port.step(Duration::ZERO, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+    assert!(restarted(&out));
+
+    // The hold's end begins a new authentication, counted from one: its
+    // Starts begin the attempts it has left, and the one after them ends
+    // it again.
+    let out = port.step(timers().held, Input::Woken);
+    assert_eq!(sent(&out).pop().expect("asked again").0, SUPPLICANT);
+    for _ in 1..most {
+        let (begun, _) = started_and_identified(&mut port, timers().held, SUPPLICANT);
+        assert!(begun, "within the new authentication's count");
+    }
+    let out = port.step(timers().held, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+    assert!(restarted(&out));
+
+    // An Accept ends the authentication, and its count with it.
+    let mut port = operating();
+    let (_, out) = started_and_identified(&mut port, Duration::ZERO, SUPPLICANT);
+    assert!(asked(&out).is_some());
+    let (_, out) = started_and_identified(&mut port, Duration::ZERO, SUPPLICANT);
+    let (_, attempt, _, _) = asked(&out).expect("the server asked");
+    port.step(
+        Duration::ZERO,
+        answering(
+            attempt,
+            Answer::Accept {
+                eap: None,
+                lifetime: Lifetime::Configured,
+            },
+        ),
+    );
+    let (begun, _) = started_and_identified(&mut port, Duration::ZERO, SUPPLICANT);
+    assert!(begun, "a reauthentication counted from one");
+    assert!(port.authorised(SUPPLICANT));
+}
+
+/// Verifies: REQ-NET-885, REQ-NET-815. Technique: scenario. Oracle: specification.
+/// Scenario of a neighbour forging an admitted station's EAPOL-Starts,
+/// three each hold, over five holds within the station's configured
+/// lifetime: each time the Starts end the reauthentication past `retryMax`
+/// attempts, it fails as restarted, the port stays open and nothing is
+/// sent; the Starts after it are disregarded as quiet; after the hold a
+/// reauthentication begins, the port open. The station itself then
+/// answers one and stays admitted: the forger kept it out of nothing
+/// within its lifetime (a departure from IEEE 802.1X-2020 Figure 8-7);
+/// from its end see decision 0433's note of 2027-01-01, limit one, and
+/// `forged_starts_from_a_lifetime_s_end_keep_a_station_out_while_repeated`.
+#[test]
+fn forged_starts_keep_no_admitted_station_out_within_its_lifetime() {
+    let mut port = operating();
+    admitted(&mut port, Duration::ZERO, SUPPLICANT, Lifetime::Configured);
+    let mut now = Duration::ZERO;
+    let mut request = Vec::new();
+    for round in 0..5 {
+        let mut round_out = Vec::new();
+        for _ in 0..3 {
+            let out = port.step(now, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+            assert!(port.authorised(SUPPLICANT), "round {round}");
+            round_out.extend(out);
+        }
+        assert!(restarted(&round_out), "round {round}");
+        assert_eq!(closing(&round_out, SUPPLICANT), None, "round {round}");
+        let out = port.step(now, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+        assert_eq!(disregarded(&out), [Disregard::Quiet], "round {round}");
+        assert_eq!(sent(&out), NO_PACKET, "round {round}");
+        assert_eq!(requests(&out), 0, "round {round}");
+        let at = wake(&out).expect("a reauthentication due");
+        assert_eq!(at, now + timers().held, "round {round}");
+        now = at;
+        let out = port.step(now, Input::Woken);
+        let (to, asking) = sent(&out).pop().expect("the station asked again");
+        assert_eq!(to, SUPPLICANT, "round {round}");
+        request = asking;
+        assert!(port.authorised(SUPPLICANT), "round {round}");
+    }
+    let out = port.step(
+        now,
+        heard(SUPPLICANT, &response(request[1], eap::IDENTITY, b"device")),
+    );
+    let (_, attempt, _, _) = asked(&out).expect("the server asked");
+    let out = port.step(
+        now,
+        answering(
+            attempt,
+            Answer::Accept {
+                eap: None,
+                lifetime: Lifetime::Configured,
+            },
+        ),
+    );
+    assert!(out.contains(&Output::Authorised {
+        station: SUPPLICANT,
+        attempt
+    }));
+    assert!(port.authorised(SUPPLICANT));
+}
+
+/// Verifies: REQ-NET-885, REQ-NET-819. Technique: boundary. Oracle: specification.
+/// Boundary of the lifetime under forged EAPOL-Starts, three each hold:
+/// the quiet a reauthentication ended in never reaches past the lifetime
+/// the last Accept gave, and the station, open until then, is out at it --
+/// by the Starts where the configured period or a Session-Timeout to
+/// reauthenticate at gave it, by its end where a Session-Timeout ends the
+/// session. The Session-Timeouts are two and a half holds and ten and a
+/// half, so that the last quiet is cut short by the lifetime's end.
+#[test]
+fn forged_starts_never_lengthen_a_lifetime() {
+    let held = timers().held;
+    let cases = [
+        (
+            Lifetime::Configured,
+            timers().reauthentication,
+            Closure::Failed(Failure::Restarted),
+        ),
+        (
+            Lifetime::Reauthenticate(held * 5 / 2),
+            held * 5 / 2,
+            Closure::Failed(Failure::Restarted),
+        ),
+        (
+            Lifetime::End(held * 21 / 2),
+            held * 21 / 2,
+            Closure::Expired,
+        ),
+    ];
+    for (lifetime, lapses, expected) in cases {
+        let told = format!("{lifetime:?}");
+        let mut port = operating();
+        admitted(&mut port, Duration::ZERO, SUPPLICANT, lifetime);
+        let mut now = Duration::ZERO;
+        // A hold's worth of time passes each round: the lifetime's end
+        // comes within its rounds and two more.
+        let rounds = lapses.as_secs() / timers().held.as_secs() + 2;
+        let mut closed = None;
+        'forged: for _ in 0..rounds {
+            let mut last = Vec::new();
+            for _ in 0..3 {
+                last = port.step(now, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+                if let Some(closure) = closing(&last, SUPPLICANT) {
+                    closed = Some((now, closure));
+                    break 'forged;
+                }
+                assert!(port.authorised(SUPPLICANT), "{told} at {now:?}");
+            }
+            let due = wake(&last).expect("a reauthentication due");
+            assert!(due <= lapses, "{told}: quiet past the lifetime");
+            now = due;
+            let out = port.step(now, Input::Woken);
+            if let Some(closure) = closing(&out, SUPPLICANT) {
+                closed = Some((now, closure));
+                break;
+            }
+        }
+        assert_eq!(closed, Some((lapses, expected)), "{told}");
+        assert!(!port.authorised(SUPPLICANT), "{told}");
+    }
+}
+
+/// Verifies: REQ-NET-885, REQ-NET-818. Technique: state-transition. Oracle: specification.
+/// A Reject ends an admitted station's session at once, in a
+/// reauthentication begun after forged Starts as in any: the port closed
+/// as rejected and the failure held.
+#[test]
+fn a_reject_after_forged_starts_ends_the_session_at_once() {
+    let mut port = operating();
+    admitted(&mut port, Duration::ZERO, SUPPLICANT, Lifetime::Configured);
+    for _ in 0..3 {
+        port.step(Duration::ZERO, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+    }
+    assert!(port.authorised(SUPPLICANT));
+    let out = port.step(timers().held, Input::Woken);
+    let (_, request) = sent(&out).pop().expect("the station asked again");
+    let out = port.step(
+        timers().held,
+        heard(SUPPLICANT, &response(request[1], eap::IDENTITY, b"device")),
+    );
+    let (_, attempt, _, _) = asked(&out).expect("the server asked");
+    let out = port.step(
+        timers().held,
+        answering(attempt, Answer::Reject { eap: None }),
+    );
+    assert_eq!(
+        closing(&out, SUPPLICANT),
+        Some(Closure::Failed(Failure::Rejected))
+    );
+    assert!(!port.authorised(SUPPLICANT));
+    let out = port.step(timers().held, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+    assert_eq!(disregarded(&out), [Disregard::Held]);
+}
+
+/// Verifies: REQ-NET-885, REQ-NET-818. Technique: scenario. Oracle: specification.
+/// Scenario of the limit decision 0433's note of 2027-01-01 records,
+/// accepted by the coordinator: from an admitted station's lifetime's end
+/// on, a neighbour forging its EAPOL-Starts on a shared segment ends the
+/// reauthentication due then -- the port closed, the failure held -- and,
+/// after each hold, the station's next authentication again, so the
+/// station is out for as long as the Starts are repeated (three holds
+/// here); its own Start during a hold is disregarded as held.
+#[test]
+fn forged_starts_from_a_lifetime_s_end_keep_a_station_out_while_repeated() {
+    let mut port = operating();
+    let lifetime = timers().least_lifetime;
+    admitted(
+        &mut port,
+        Duration::ZERO,
+        SUPPLICANT,
+        Lifetime::Reauthenticate(lifetime),
+    );
+    let mut now = lifetime;
+    let out = port.step(now, Input::Woken);
+    let (to, _) = sent(&out)
+        .pop()
+        .expect("reauthenticated at the lifetime's end");
+    assert_eq!(to, SUPPLICANT);
+    let mut forged = Vec::new();
+    for _ in 0..2 {
+        forged.extend(port.step(now, heard(SUPPLICANT, &pdu(Kind::Start, &[]))));
+    }
+    assert_eq!(
+        closing(&forged, SUPPLICANT),
+        Some(Closure::Failed(Failure::Restarted))
+    );
+    for round in 0..3 {
+        assert!(!port.authorised(SUPPLICANT), "round {round}");
+        let out = port.step(now, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+        assert_eq!(disregarded(&out), [Disregard::Held], "round {round}");
+        now += timers().held;
+        let out = port.step(now, Input::Woken);
+        let (to, _) = sent(&out).pop().expect("asked after the hold");
+        assert_eq!(to, SUPPLICANT, "round {round}");
+        let mut forged = Vec::new();
+        for _ in 0..2 {
+            forged.extend(port.step(now, heard(SUPPLICANT, &pdu(Kind::Start, &[]))));
+        }
+        assert!(restarted(&forged), "round {round}");
+        assert!(!port.authorised(SUPPLICANT), "round {round}");
+    }
+}
+
+/// Verifies: REQ-NET-885, REQ-NET-821. Technique: scenario. Oracle: specification.
+/// Scenario of the second limit decision 0433's note of 2027-01-01
+/// records: a station answering a reauthentication the server asked sends
+/// a Start of its own, which withdraws the attempt the server was asked,
+/// so that attempt's Reject answers none and the port stays open; its
+/// next Start, past `retryMax`, leaves the session quiet, the port still
+/// open. A Disconnect closes it at once.
+#[test]
+fn a_station_s_own_starts_defer_a_reauthentication_the_server_asked_but_not_a_disconnect() {
+    let mut port = operating();
+    admitted(&mut port, Duration::ZERO, SUPPLICANT, Lifetime::Configured);
+    let out = port.step(Duration::ZERO, Input::Reauthenticate(SUPPLICANT));
+    let (_, request) = sent(&out).pop().expect("the station asked again");
+    let out = port.step(
+        Duration::ZERO,
+        heard(SUPPLICANT, &response(request[1], eap::IDENTITY, b"device")),
+    );
+    let (_, asked_first, _, _) = asked(&out).expect("the server asked");
+    let (begun, out) = started_and_identified(&mut port, Duration::ZERO, SUPPLICANT);
+    assert!(begun);
+    assert!(out.contains(&Output::Withdraw {
+        station: SUPPLICANT,
+        attempt: asked_first
+    }));
+    let out = port.step(
+        Duration::ZERO,
+        answering(asked_first, Answer::Reject { eap: None }),
+    );
+    assert_eq!(
+        closing(&out, SUPPLICANT),
+        None,
+        "a withdrawn attempt's Reject"
+    );
+    assert!(port.authorised(SUPPLICANT));
+    let out = port.step(Duration::ZERO, heard(SUPPLICANT, &pdu(Kind::Start, &[])));
+    assert!(restarted(&out));
+    assert!(port.authorised(SUPPLICANT), "quiet, the port open");
+    let out = port.step(Duration::ZERO, Input::Disconnect(SUPPLICANT));
+    assert_eq!(closing(&out, SUPPLICANT), Some(Closure::Disconnected));
+    assert!(!port.authorised(SUPPLICANT));
+}
+
+/// Verifies: REQ-NET-885, REQ-NET-815. Technique: boundary. Oracle: specification.
+/// Boundary of an EAPOL-Logoff in an authentication, at one attempt below
+/// `retryMax` and at it: below, the session ends and its count with it
+/// (Figure 8-7's UNAUTHENTICATED clears `retryCount`); at it, a station
+/// not admitted fails as restarted and is held, the station sent nothing
+/// (UNAUTHENTICATED sets `failed` where `retryCount` reached `retryMax`),
+/// while an admitted one within its lifetime is logged off as by any
+/// Logoff, unheld (decision 0433's note of 2027-01-01).
+#[test]
+fn a_logoff_at_the_most_attempts_holds_only_a_station_not_admitted() {
+    let most = Configuration::default().most_attempts;
+    for (starts, at_bound) in [(most - 1, false), (most, true)] {
+        for admitted_first in [false, true] {
+            let told = format!("{starts} Starts, admitted first: {admitted_first}");
+            let fails = at_bound && !admitted_first;
+            let mut port = operating();
+            if admitted_first {
+                admitted(&mut port, Duration::ZERO, SUPPLICANT, Lifetime::Configured);
+            }
+            for _ in 0..starts {
+                started_and_identified(&mut port, Duration::ZERO, SUPPLICANT);
+            }
+            let out = port.step(Duration::ZERO, heard(SUPPLICANT, &pdu(Kind::Logoff, &[])));
+            assert_eq!(sent(&out), NO_PACKET, "{told}");
+            assert!(!port.authorised(SUPPLICANT), "{told}");
+            assert_eq!(restarted(&out), fails, "{told}");
+            assert_eq!(port.stations(), usize::from(fails), "{told}");
+            if admitted_first {
+                assert_eq!(closing(&out, SUPPLICANT), Some(Closure::Logoff), "{told}");
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-NET-814, REQ-NET-886. Technique: boundary. Oracle: specification.
 /// Boundary of retransmission: one second, doubling, four times; the
 /// fifth wait unanswered, the station is silent and, never admitted,
-/// forgotten.
+/// forgotten, sent nothing more (RFC 4137 Figure 12: `RETRANSMIT2` past
+/// `MaxRetrans` to `TIMEOUT_FAILURE2`).
 #[test]
 fn a_silent_station_is_asked_four_times_more_then_forgotten() {
     let mut port = operating();
@@ -939,6 +1490,7 @@ fn a_silent_station_is_asked_four_times_more_then_forgotten() {
             ..
         }
     )));
+    assert_eq!(sent(&out), NO_PACKET, "no Failure made up");
     assert_eq!(port.stations(), 0);
 }
 
@@ -970,10 +1522,10 @@ fn a_silent_reauthentication_closes_the_port() {
     assert_eq!(port.stations(), 1);
 }
 
-/// Verifies: REQ-NET-817. Technique: partition. Oracle: specification.
+/// Verifies: REQ-NET-817, REQ-NET-886. Technique: partition. Oracle: specification.
 /// Partition over identities: one a User-Name holds is passed on as
 /// given; an empty one and one longer than a User-Name holds fail the
-/// attempt, and the server is asked nothing.
+/// attempt, the server is asked nothing and the station is sent nothing.
 #[test]
 fn an_identity_longer_than_a_user_name_holds_fails() {
     let longest = vec![b'a'; IDENTITY_LONGEST];
@@ -1006,6 +1558,7 @@ fn an_identity_longer_than_a_user_name_holds_fails() {
             identity.len()
         );
         assert!(asked(&out).is_none());
+        assert_eq!(sent(&out), NO_PACKET, "{} octets", identity.len());
     }
 }
 
@@ -1223,36 +1776,38 @@ fn an_answer_to_another_attempt_than_the_one_asked_opens_nothing() {
     assert!(!port.authorised(SUPPLICANT));
 }
 
-/// Verifies: REQ-NET-812, REQ-NET-818. Technique: partition. Oracle: specification.
-/// A server's EAP that is no packet at all is said by the authenticator's
-/// own outcome: a Success for an Accept, a Failure for a Reject.
+/// Verifies: REQ-NET-886, REQ-NET-812, REQ-NET-818. Technique: decision-table. Oracle: specification.
+/// The decision of what goes to the station at the server's verdict, by
+/// its table: the answer's type (A: an Accept) and whether it carried an
+/// EAP packet (B). The station is sent the packet carried exactly where B
+/// holds, and the port opens exactly where A holds -- B decides nothing
+/// of access (RFC 3579 section 2.6.3), A nothing of what is sent (RFC 4137
+/// Figure 12: `SUCCESS2` and `FAILURE2` both send the server's packet). Rows 1
+/// and 2 differ in A alone, 1 and 3 in B alone.
 #[test]
-fn an_unreadable_outcome_of_the_server_s_is_said_by_the_authenticator_s_own() {
-    let mut port = operating();
-    let attempt = identified(&mut port, Duration::ZERO, SUPPLICANT);
-    let out = port.step(
-        Duration::ZERO,
-        Input::Answered {
-            station: SUPPLICANT,
-            attempt,
-            answer: Answer::Accept {
-                eap: Some(vec![3, 1, 0]),
+fn what_is_sent_and_whether_the_port_opens_are_decided_apart() {
+    let rows: [(bool, bool); 4] = [(true, true), (false, true), (true, false), (false, false)];
+    for (accept, carried) in rows {
+        let eap = carried.then(|| outcome(Code::Success, 1));
+        let answer = if accept {
+            Answer::Accept {
+                eap: eap.clone(),
                 lifetime: Lifetime::Configured,
-            },
-        },
-    );
-    assert_eq!(sent(&out), [(SUPPLICANT, eap::success(1).to_vec())]);
-    let mut port = operating();
-    let attempt = identified(&mut port, Duration::ZERO, SUPPLICANT);
-    let out = port.step(
-        Duration::ZERO,
-        Input::Answered {
-            station: SUPPLICANT,
-            attempt,
-            answer: Answer::Reject { eap: Some(vec![4]) },
-        },
-    );
-    assert_eq!(sent(&out), [(SUPPLICANT, eap::failure(1).to_vec())]);
+            }
+        } else {
+            Answer::Reject { eap: eap.clone() }
+        };
+        let mut port = operating();
+        let attempt = identified(&mut port, Duration::ZERO, SUPPLICANT);
+        let out = port.step(Duration::ZERO, answering(attempt, answer));
+        let expected: Vec<_> = eap.into_iter().map(|packet| (SUPPLICANT, packet)).collect();
+        assert_eq!(sent(&out), expected, "accept {accept}, carried {carried}");
+        assert_eq!(
+            port.authorised(SUPPLICANT),
+            accept,
+            "accept {accept}, carried {carried}"
+        );
+    }
 }
 
 /// Verifies: REQ-NET-817. Technique: boundary. Oracle: specification.
@@ -1503,535 +2058,6 @@ fn a_station_seen_is_bounded_like_any_newcomer() {
     assert_eq!(sent(&out), NO_PACKET);
 }
 
-/// Where a session is, for the table of states and events.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Where {
-    /// A failure held.
-    Held,
-    /// The station asked, not admitted.
-    AskingStation,
-    /// The server asked, not admitted.
-    AskingServer,
-    /// Admitted.
-    Admitted,
-    /// Admitted, and the station asked again.
-    Reauthenticating,
-    /// Admitted, and the server asked again.
-    Rechecking,
-    /// Admitted, kept while the server was lost.
-    Kept,
-}
-
-/// Every place of the table.
-const PLACES: [Where; 7] = [
-    Where::Held,
-    Where::AskingStation,
-    Where::AskingServer,
-    Where::Admitted,
-    Where::Reauthenticating,
-    Where::Rechecking,
-    Where::Kept,
-];
-
-/// An event of the table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Event {
-    /// An EAPOL-Start.
-    Start,
-    /// An EAPOL-Logoff.
-    Logoff,
-    /// A Response/Identity of the last request's identifier.
-    Identity,
-    /// An Accept of the attempt asked last.
-    Accept,
-    /// An Accept of another attempt.
-    StaleAccept,
-    /// The time it asked to be woken at.
-    Deadline,
-    /// A Disconnect.
-    Disconnect,
-    /// A reauthentication asked.
-    Reauthenticate,
-    /// The link lost.
-    LinkDown,
-    /// The station seen on the link by the kernel.
-    Seen,
-}
-
-/// What an event did: whether the port is open to the station after it,
-/// whether the server was asked, whether the station was sent anything,
-/// and why the PDU was disregarded, if it was.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Outcome {
-    /// Open after it.
-    open: bool,
-    /// The server asked.
-    asked: bool,
-    /// The station sent a packet.
-    sent: bool,
-    /// Disregarded, and why.
-    disregard: Option<Disregard>,
-}
-
-/// A port driven by the table's events, and what its program knows of it:
-/// the time, the identifier of the last request sent to the station, the
-/// attempt asked last, and when it asked to be woken.
-struct Run {
-    /// The port.
-    port: Port,
-    /// The time.
-    now: Duration,
-    /// The last request's identifier.
-    identifier: u8,
-    /// The attempt asked last.
-    attempt: Attempt,
-    /// When it asked to be woken.
-    wake: Duration,
-}
-
-impl Run {
-    /// A port whose link came up at the start of time.
-    fn new() -> Self {
-        let mut port = Port::new(Configuration::default());
-        let out = port.step(Duration::ZERO, Input::Enabled);
-        Self {
-            port,
-            now: Duration::ZERO,
-            identifier: 0,
-            attempt: Attempt(0),
-            wake: wake(&out).expect("the group asked again"),
-        }
-    }
-
-    /// The port with `SUPPLICANT`'s session in `place`, reached by the
-    /// table's own events.
-    fn placed(place: Where) -> Self {
-        use Event::{Accept, Deadline, Identity, Reauthenticate, Start};
-        let path: &[Event] = match place {
-            Where::Held => &[Start, Identity, Deadline],
-            Where::AskingStation => &[Start],
-            Where::AskingServer => &[Start, Identity],
-            Where::Admitted => &[Start, Identity, Accept],
-            Where::Reauthenticating => &[Start, Identity, Accept, Reauthenticate],
-            Where::Rechecking => &[Start, Identity, Accept, Reauthenticate, Identity],
-            Where::Kept => &[Start, Identity, Accept, Reauthenticate, Identity, Deadline],
-        };
-        let mut run = Self::new();
-        for event in path {
-            run.apply(*event);
-        }
-        run
-    }
-
-    /// `event` told the port.
-    fn apply(&mut self, event: Event) -> Outcome {
-        let accept = |attempt| Input::Answered {
-            station: SUPPLICANT,
-            attempt,
-            answer: Answer::Accept {
-                eap: None,
-                lifetime: Lifetime::Configured,
-            },
-        };
-        let start = pdu(Kind::Start, &[]);
-        let logoff = pdu(Kind::Logoff, &[]);
-        let identity = response(self.identifier, eap::IDENTITY, b"device");
-        let input = match event {
-            Event::Start => heard(SUPPLICANT, &start),
-            Event::Logoff => heard(SUPPLICANT, &logoff),
-            Event::Identity => heard(SUPPLICANT, &identity),
-            Event::Accept => accept(self.attempt),
-            Event::StaleAccept => accept(Attempt(self.attempt.0 + 7)),
-            Event::Deadline => {
-                self.now = self.wake;
-                Input::Woken
-            }
-            Event::Disconnect => Input::Disconnect(SUPPLICANT),
-            Event::Reauthenticate => Input::Reauthenticate(SUPPLICANT),
-            Event::LinkDown => Input::Disabled,
-            Event::Seen => Input::Seen(SUPPLICANT),
-        };
-        let out = self.port.step(self.now, input);
-        for (to, packet) in sent(&out) {
-            if to == SUPPLICANT && packet[0] == Code::Request.octet() {
-                self.identifier = packet[1];
-            }
-        }
-        if let Some((_, attempt, _, _)) = asked(&out) {
-            self.attempt = attempt;
-        }
-        if let Some(at) = wake(&out) {
-            self.wake = at;
-        }
-        Outcome {
-            open: self.port.authorised(SUPPLICANT),
-            asked: asked(&out).is_some(),
-            sent: sent(&out).iter().any(|(to, _)| *to == SUPPLICANT),
-            disregard: disregarded(&out).pop(),
-        }
-    }
-}
-
-/// A cell of the table: open after the event, the server asked, the
-/// station sent a packet, why the PDU was disregarded, and where the
-/// session is after it -- none where it ended.
-type Cell = (Event, Outcome, Option<Where>);
-
-/// A cell for `event`.
-const fn cell(
-    event: Event,
-    (open, asked, sent): (bool, bool, bool),
-    disregard: Option<Disregard>,
-    next: Option<Where>,
-) -> Cell {
-    (
-        event,
-        Outcome {
-            open,
-            asked,
-            sent,
-            disregard,
-        },
-        next,
-    )
-}
-
-/// A disregard for a held failure.
-const HELD: Option<Disregard> = Some(Disregard::Held);
-
-/// A disregard for a response to no request outstanding.
-const UNEXPECTED: Option<Disregard> = Some(Disregard::Unexpected);
-
-/// Nothing done: closed, nothing asked, nothing sent.
-const QUIET: (bool, bool, bool) = (false, false, false);
-
-/// Closed, the station sent a packet.
-const CLOSED_SENT: (bool, bool, bool) = (false, false, true);
-
-/// Open, nothing asked, nothing sent.
-const OPEN: (bool, bool, bool) = (true, false, false);
-
-/// Open, the station sent a packet.
-const OPEN_SENT: (bool, bool, bool) = (true, false, true);
-
-/// A held failure: only its deadline and a Disconnect move it, and the
-/// link lost ends it; a Start, a Logoff and a response are disregarded.
-const HELD_ROW: [Cell; 10] = [
-    cell(Event::Start, QUIET, HELD, Some(Where::Held)),
-    cell(Event::Logoff, QUIET, HELD, Some(Where::Held)),
-    cell(Event::Identity, QUIET, HELD, Some(Where::Held)),
-    cell(Event::Accept, QUIET, None, Some(Where::Held)),
-    cell(Event::StaleAccept, QUIET, None, Some(Where::Held)),
-    cell(
-        Event::Deadline,
-        CLOSED_SENT,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(
-        Event::Disconnect,
-        CLOSED_SENT,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(Event::Reauthenticate, QUIET, None, Some(Where::Held)),
-    cell(Event::LinkDown, QUIET, None, None),
-    cell(Event::Seen, QUIET, None, Some(Where::Held)),
-];
-
-/// A session asking its station: its identity goes to the server, no
-/// Accept opens it.
-const ASKING_STATION_ROW: [Cell; 10] = [
-    cell(Event::Start, CLOSED_SENT, None, Some(Where::AskingStation)),
-    cell(Event::Logoff, QUIET, None, None),
-    cell(
-        Event::Identity,
-        (false, true, false),
-        None,
-        Some(Where::AskingServer),
-    ),
-    cell(Event::Accept, QUIET, None, Some(Where::AskingStation)),
-    cell(Event::StaleAccept, QUIET, None, Some(Where::AskingStation)),
-    cell(
-        Event::Deadline,
-        CLOSED_SENT,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(
-        Event::Disconnect,
-        CLOSED_SENT,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(
-        Event::Reauthenticate,
-        QUIET,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(Event::LinkDown, QUIET, None, None),
-    cell(Event::Seen, QUIET, None, Some(Where::AskingStation)),
-];
-
-/// A session asking the server: its own attempt's Accept alone opens the
-/// port; the server's time passing fails it and holds it.
-const ASKING_SERVER_ROW: [Cell; 10] = [
-    cell(Event::Start, CLOSED_SENT, None, Some(Where::AskingStation)),
-    cell(Event::Logoff, QUIET, None, None),
-    cell(
-        Event::Identity,
-        QUIET,
-        UNEXPECTED,
-        Some(Where::AskingServer),
-    ),
-    cell(Event::Accept, OPEN_SENT, None, Some(Where::Admitted)),
-    cell(Event::StaleAccept, QUIET, None, Some(Where::AskingServer)),
-    cell(Event::Deadline, CLOSED_SENT, None, Some(Where::Held)),
-    cell(
-        Event::Disconnect,
-        CLOSED_SENT,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(
-        Event::Reauthenticate,
-        QUIET,
-        None,
-        Some(Where::AskingServer),
-    ),
-    cell(Event::LinkDown, QUIET, None, None),
-    cell(Event::Seen, QUIET, None, Some(Where::AskingServer)),
-];
-
-/// An admitted station: a Logoff, a Disconnect and the link close the
-/// port; a Start, its deadline and a reauthentication asked keep it open
-/// while the station is asked again.
-const ADMITTED_ROW: [Cell; 10] = [
-    cell(Event::Start, OPEN_SENT, None, Some(Where::Reauthenticating)),
-    cell(Event::Logoff, QUIET, None, None),
-    cell(Event::Identity, OPEN, UNEXPECTED, Some(Where::Admitted)),
-    cell(Event::Accept, OPEN, None, Some(Where::Admitted)),
-    cell(Event::StaleAccept, OPEN, None, Some(Where::Admitted)),
-    cell(
-        Event::Deadline,
-        OPEN_SENT,
-        None,
-        Some(Where::Reauthenticating),
-    ),
-    cell(
-        Event::Disconnect,
-        CLOSED_SENT,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(
-        Event::Reauthenticate,
-        OPEN_SENT,
-        None,
-        Some(Where::Reauthenticating),
-    ),
-    cell(Event::LinkDown, QUIET, None, None),
-    cell(Event::Seen, OPEN, None, Some(Where::Admitted)),
-];
-
-/// An admitted station asked again: open throughout, its identity goes to
-/// the server again.
-const REAUTHENTICATING_ROW: [Cell; 10] = [
-    cell(Event::Start, OPEN_SENT, None, Some(Where::Reauthenticating)),
-    cell(Event::Logoff, QUIET, None, None),
-    cell(
-        Event::Identity,
-        (true, true, false),
-        None,
-        Some(Where::Rechecking),
-    ),
-    cell(Event::Accept, OPEN, None, Some(Where::Reauthenticating)),
-    cell(
-        Event::StaleAccept,
-        OPEN,
-        None,
-        Some(Where::Reauthenticating),
-    ),
-    cell(
-        Event::Deadline,
-        OPEN_SENT,
-        None,
-        Some(Where::Reauthenticating),
-    ),
-    cell(
-        Event::Disconnect,
-        CLOSED_SENT,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(
-        Event::Reauthenticate,
-        OPEN_SENT,
-        None,
-        Some(Where::Reauthenticating),
-    ),
-    cell(Event::LinkDown, QUIET, None, None),
-    cell(Event::Seen, OPEN, None, Some(Where::Reauthenticating)),
-];
-
-/// An admitted station whose server is asked again: its Accept admits it
-/// anew; the server's time passing keeps it.
-const RECHECKING_ROW: [Cell; 10] = [
-    cell(Event::Start, OPEN_SENT, None, Some(Where::Reauthenticating)),
-    cell(Event::Logoff, QUIET, None, None),
-    cell(Event::Identity, OPEN, UNEXPECTED, Some(Where::Rechecking)),
-    cell(Event::Accept, OPEN_SENT, None, Some(Where::Admitted)),
-    cell(Event::StaleAccept, OPEN, None, Some(Where::Rechecking)),
-    cell(Event::Deadline, OPEN, None, Some(Where::Kept)),
-    cell(
-        Event::Disconnect,
-        CLOSED_SENT,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(
-        Event::Reauthenticate,
-        OPEN_SENT,
-        None,
-        Some(Where::Reauthenticating),
-    ),
-    cell(Event::LinkDown, QUIET, None, None),
-    cell(Event::Seen, OPEN, None, Some(Where::Rechecking)),
-];
-
-/// A station kept while the server was lost: as an admitted one, asked
-/// again after the hold.
-const KEPT_ROW: [Cell; 10] = [
-    cell(Event::Start, OPEN_SENT, None, Some(Where::Reauthenticating)),
-    cell(Event::Logoff, QUIET, None, None),
-    cell(Event::Identity, OPEN, UNEXPECTED, Some(Where::Kept)),
-    cell(Event::Accept, OPEN, None, Some(Where::Kept)),
-    cell(Event::StaleAccept, OPEN, None, Some(Where::Kept)),
-    cell(
-        Event::Deadline,
-        OPEN_SENT,
-        None,
-        Some(Where::Reauthenticating),
-    ),
-    cell(
-        Event::Disconnect,
-        CLOSED_SENT,
-        None,
-        Some(Where::AskingStation),
-    ),
-    cell(
-        Event::Reauthenticate,
-        OPEN_SENT,
-        None,
-        Some(Where::Reauthenticating),
-    ),
-    cell(Event::LinkDown, QUIET, None, None),
-    cell(Event::Seen, OPEN, None, Some(Where::Kept)),
-];
-
-/// The row of `place`.
-fn table(place: Where) -> &'static [Cell; 10] {
-    match place {
-        Where::Held => &HELD_ROW,
-        Where::AskingStation => &ASKING_STATION_ROW,
-        Where::AskingServer => &ASKING_SERVER_ROW,
-        Where::Admitted => &ADMITTED_ROW,
-        Where::Reauthenticating => &REAUTHENTICATING_ROW,
-        Where::Rechecking => &RECHECKING_ROW,
-        Where::Kept => &KEPT_ROW,
-    }
-}
-
-/// Each event told a session in `place` does what its row says.
-fn row(place: Where) {
-    for &(event, expected, _) in table(place) {
-        assert_eq!(
-            Run::placed(place).apply(event),
-            expected,
-            "{place:?} told {event:?}"
-        );
-    }
-}
-
-/// Verifies: REQ-NET-818. Technique: state-transition. Oracle: specification.
-/// Every event told a held failure (§7a rule 11, a critical state
-/// machine): only its deadline and a Disconnect move it on.
-#[test]
-fn a_held_failure_answers_every_event_as_decided() {
-    row(Where::Held);
-}
-
-/// Verifies: REQ-NET-812. Technique: state-transition. Oracle: specification.
-/// Every event told a session asking its station: no Accept opens it.
-#[test]
-fn a_session_asking_its_station_answers_every_event_as_decided() {
-    row(Where::AskingStation);
-}
-
-/// Verifies: REQ-NET-812, REQ-NET-828. Technique: state-transition. Oracle: specification.
-/// Every event told a session asking the server: its own attempt's Accept
-/// alone opens the port.
-#[test]
-fn a_session_asking_the_server_answers_every_event_as_decided() {
-    row(Where::AskingServer);
-}
-
-/// Verifies: REQ-NET-815. Technique: state-transition. Oracle: specification.
-/// Every event told an admitted station: a Logoff, a Disconnect and the
-/// link close the port.
-#[test]
-fn an_admitted_station_answers_every_event_as_decided() {
-    row(Where::Admitted);
-}
-
-/// Verifies: REQ-NET-815, REQ-NET-820. Technique: state-transition. Oracle: specification.
-/// Every event told an admitted station asked again: the port open
-/// throughout but for a closure.
-#[test]
-fn a_reauthenticating_station_answers_every_event_as_decided() {
-    row(Where::Reauthenticating);
-}
-
-/// Verifies: REQ-NET-812, REQ-NET-816. Technique: state-transition. Oracle: specification.
-/// Every event told an admitted station whose server is asked again: the
-/// server's time passing keeps it.
-#[test]
-fn a_rechecked_station_answers_every_event_as_decided() {
-    row(Where::Rechecking);
-}
-
-/// Verifies: REQ-NET-816. Technique: state-transition. Oracle: specification.
-/// Every event told a station kept while the server was lost.
-#[test]
-fn a_kept_station_answers_every_event_as_decided() {
-    row(Where::Kept);
-}
-
-/// Verifies: REQ-NET-812, REQ-NET-815, REQ-NET-816, REQ-NET-818, REQ-NET-829. Technique: state-transition. Oracle: specification.
-/// Every pair of consecutive transitions (§7a rule 11): each event that
-/// leaves a session in a place of the table, followed by each event that
-/// place's row decides, does what that row says.
-#[test]
-fn every_pair_of_transitions_does_what_the_table_says() {
-    for place in PLACES {
-        for &(first, _, next) in table(place) {
-            let Some(next) = next else {
-                continue;
-            };
-            for &(second, expected, _) in table(next) {
-                let mut run = Run::placed(place);
-                run.apply(first);
-                assert_eq!(
-                    run.apply(second),
-                    expected,
-                    "{place:?} told {first:?}, then {second:?} in {next:?}"
-                );
-            }
-        }
-    }
-}
-
 /// Verifies: REQ-NET-812. Technique: decision-table. Oracle: specification.
 /// The decision that opens the port, by its table: the session awaits the
 /// server (A), the answer names the attempt it awaits (B), and the answer
@@ -2142,9 +2168,9 @@ fn step() -> impl Strategy<Value = Step> {
         3 => (0..4_usize, kind()).prop_map(|(station, kind)| Step::Reply(station, kind)),
         1 => (0..4_usize, proptest::collection::vec(any::<u8>(), 0..24))
             .prop_map(|(station, octets)| Step::Octets(station, octets)),
-        1 => (0..4_usize, 0..12_u64, 0..5_u8)
+        1 => (0..4_usize, 0..12_u64, 0..ANSWERS)
             .prop_map(|(station, attempt, answer)| Step::Answer(station, attempt, answer)),
-        3 => (0..4_usize, 0..5_u8).prop_map(|(station, answer)| Step::Verdict(station, answer)),
+        3 => (0..4_usize, 0..ANSWERS).prop_map(|(station, answer)| Step::Verdict(station, answer)),
         2 => any::<u16>().prop_map(Step::Later),
         1 => any::<bool>().prop_map(Step::Link),
         1 => (0..4_usize, any::<bool>())
@@ -2153,21 +2179,64 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
-/// The server's answer of `kind`, for a run.
+/// How many answers of the server's a run chooses from.
+const ANSWERS: u8 = 11;
+
+/// The server's answer of `kind`, for a run: each verdict with its EAP
+/// outcome, without one, with the contradictory one and with octets that
+/// are no packet; an Accept of each lifetime.
 fn answer(kind: u8) -> Answer {
+    let accept = |eap| Answer::Accept {
+        eap,
+        lifetime: Lifetime::Configured,
+    };
     match kind {
         0 => Answer::Challenge(challenge(5)),
-        1 => Answer::Accept {
-            eap: None,
-            lifetime: Lifetime::Configured,
-        },
+        1 => accept(None),
         2 => Answer::Accept {
-            eap: None,
+            eap: Some(outcome(Code::Success, 5)),
             lifetime: Lifetime::End(Duration::ZERO),
         },
         3 => Answer::Reject { eap: None },
+        4 => accept(Some(outcome(Code::Success, 5))),
+        5 => accept(Some(outcome(Code::Failure, 6))),
+        6 => Answer::Reject {
+            eap: Some(outcome(Code::Failure, 5)),
+        },
+        7 => Answer::Reject {
+            eap: Some(outcome(Code::Success, 6)),
+        },
+        8 => accept(Some(vec![3, 5, 0])),
+        9 => Answer::Accept {
+            eap: None,
+            lifetime: Lifetime::Reauthenticate(timers().held * 3 / 2),
+        },
         _ => Answer::Unreachable,
     }
+}
+
+/// How long the session an Accept of `lifetime` admits lives without a
+/// reauthentication completed: its Session-Timeout, else the configured
+/// period.
+fn lifetime_of(lifetime: Lifetime) -> Duration {
+    match lifetime {
+        Lifetime::Configured => timers().reauthentication,
+        Lifetime::Reauthenticate(period) => period.max(timers().least_lifetime),
+        Lifetime::End(period) => period,
+    }
+}
+
+/// The EAP packet `answer` carried for the station: a challenge's request
+/// or a verdict's outcome, its octets as far as its Length says.
+fn carried(answer: &Answer) -> Option<Vec<u8>> {
+    let octets = match answer {
+        Answer::Challenge(request) => Some(request),
+        Answer::Accept { eap, .. } | Answer::Reject { eap } => eap.as_ref(),
+        Answer::Unreachable => None,
+    }?;
+    eap::Packet::read(octets)
+        .ok()
+        .map(|packet| packet.octets().to_vec())
 }
 
 /// The attempts of a run: those asked of the server and not yet ended,
@@ -2238,14 +2307,20 @@ impl Ledger {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Verifies: REQ-NET-812, REQ-NET-817, REQ-NET-822. Technique: property. Oracle: invariant.
+    /// Verifies: REQ-NET-812, REQ-NET-817, REQ-NET-822, REQ-NET-885, REQ-NET-886. Technique: property. Oracle: invariant.
     /// Properties of every run: the port opens to a station only in the
     /// step that hands it an Accept of the attempt the server was asked
     /// for it and that has not ended; it holds no more sessions than its
     /// bound; it never asks to be woken before now; every PDU it sends is
-    /// EAP a frame carries; and every attempt asked ends in exactly one of
-    /// Authorised, Failed and Withdraw -- the link lost at the run's end
-    /// ends every one still open.
+    /// EAP a frame carries; every EAP packet it sends is its own
+    /// Request/Identity or, byte for byte, one a server's answer of the
+    /// run carried -- and every Success or Failure it sends is, byte for
+    /// byte, the one the answer of that very step carried, to that
+    /// answer's station; an admitted station's port is closed by its
+    /// EAPOL-Start or Logoff past `retryMax` only once the lifetime its
+    /// last Accept gave has ended; and every attempt asked ends in exactly
+    /// one of Authorised, Failed and Withdraw -- the link lost at the run's
+    /// end ends every one still open.
     #[test]
     fn no_port_opens_without_an_accept_and_every_bound_holds(
         steps in proptest::collection::vec(step(), 0..64),
@@ -2259,10 +2334,14 @@ proptest! {
         let mut ledger = Ledger::default();
         let mut requests: BTreeMap<Station, u8> = BTreeMap::new();
         let mut attempts: BTreeMap<Station, Attempt> = BTreeMap::new();
+        let mut served: BTreeSet<Vec<u8>> = BTreeSet::new();
+        let mut lapses: BTreeMap<Station, Duration> = BTreeMap::new();
         ledger.check(&port.step(now, Input::Enabled), now, None);
         for step in steps {
             let before: Vec<bool> = STATIONS.iter().map(|station| port.authorised(*station)).collect();
             let mut accepted = None;
+            let mut accepted_for = None;
+            let mut answered = None;
             let start = pdu(Kind::Start, &[]);
             let logoff = pdu(Kind::Logoff, &[]);
             let responded;
@@ -2285,17 +2364,21 @@ proptest! {
                 Step::Octets(at, octets) => port.step(now, heard(STATIONS[at], &octets)),
                 Step::Answer(at, attempt, kind) => {
                     let answer = answer(kind);
-                    if matches!(answer, Answer::Accept { .. }) {
+                    if let Answer::Accept { lifetime, .. } = answer {
                         accepted = Some((STATIONS[at], Attempt(attempt)));
+                        accepted_for = Some(lifetime_of(lifetime));
                     }
+                    answered = Some((STATIONS[at], carried(&answer)));
                     port.step(now, Input::Answered { station: STATIONS[at], attempt: Attempt(attempt), answer })
                 }
                 Step::Verdict(at, kind) => {
                     let attempt = attempts.get(&STATIONS[at]).copied().unwrap_or(Attempt(0));
                     let answer = answer(kind);
-                    if matches!(answer, Answer::Accept { .. }) {
+                    if let Answer::Accept { lifetime, .. } = answer {
                         accepted = Some((STATIONS[at], attempt));
+                        accepted_for = Some(lifetime_of(lifetime));
                     }
+                    answered = Some((STATIONS[at], carried(&answer)));
                     port.step(now, Input::Answered { station: STATIONS[at], attempt, answer })
                 }
                 Step::Later(seconds) => {
@@ -2308,6 +2391,19 @@ proptest! {
                 Step::Seen(at) => port.step(now, Input::Seen(STATIONS[at])),
             };
             ledger.check(&out, now, accepted);
+            if let Some((_, Some(packet))) = &answered {
+                served.insert(packet.clone());
+            }
+            for (to, packet) in sent(&out) {
+                let own = packet == eap::request_identity(packet[1]);
+                prop_assert!(own || served.contains(&packet), "sent only what was served: {:?}", packet);
+                if matches!(Code::of(packet[0]), Code::Success | Code::Failure) {
+                    let outcome_carried = answered
+                        .clone()
+                        .and_then(|(station, carried)| Some((station, carried?)));
+                    prop_assert_eq!(outcome_carried, Some((to, packet)), "an outcome the step's answer carried");
+                }
+            }
             for output in &out {
                 match output {
                     Output::Transmit { to, pdu } => {
@@ -2318,6 +2414,18 @@ proptest! {
                     }
                     Output::Ask { station, attempt, .. } => {
                         attempts.insert(*station, *attempt);
+                    }
+                    Output::Authorised { station, .. } => {
+                        if let Some(lifetime) = accepted_for {
+                            lapses.insert(*station, now + lifetime);
+                        }
+                    }
+                    Output::Unauthorised {
+                        station,
+                        closure: Closure::Failed(Failure::Restarted),
+                    } => {
+                        let ends = lapses.get(station).copied().unwrap_or_default();
+                        prop_assert!(now >= ends, "a forged Start closes no port within its lifetime");
                     }
                     _ => {}
                 }

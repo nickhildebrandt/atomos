@@ -8,7 +8,7 @@
 //!   written.
 //! - [`eap`]: EAP's packets as an authenticator in pass-through reads them
 //!   (RFC 3748, section 4) -- their header and a Response/Identity's
-//!   identity -- and the three it writes itself.
+//!   identity -- and the one it writes itself, the Request/Identity.
 //! - [`authenticator`]: the authenticator of one port, a state machine
 //!   that decides and does nothing.
 //!
@@ -16,11 +16,12 @@
 //!
 //! **No key is derived and no EAP method is spoken.** The method -- EAP-TLS
 //! alone, roadmap M18.16 -- runs between the supplicant and the RADIUS
-//! server; the authenticator passes each packet on and acts on the
-//! server's verdict. A wired port of atomos's agrees no key with a
-//! station: `MACsec` between atomos's machines is `wpa_supplicant`'s MKA with a
-//! pre-shared key (Q-560), never this crate's. So the crate holds no
-//! cryptography at all, and no EAPOL-Key or EAPOL-MKA PDU is acted on.
+//! server; the authenticator passes each packet on, the server's Success
+//! or Failure among them, and acts on the server's verdict. A wired port
+//! of atomos's agrees no key with a station: `MACsec` between atomos's
+//! machines is `wpa_supplicant`'s MKA with a pre-shared key (Q-560), never
+//! this crate's. So the crate holds no cryptography at all, and no
+//! EAPOL-Key or EAPOL-MKA PDU is acted on.
 //!
 //! ## Why it does nothing
 //!

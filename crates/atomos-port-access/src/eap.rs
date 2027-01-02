@@ -7,10 +7,15 @@
 //! no method of EAP is read or spoken here (decision 0433: no key derived,
 //! no method inside).
 //!
-//! The authenticator writes three packets of its own: the
-//! Request/Identity that begins an authentication, and the Success and
-//! Failure it sends where the server's answer carries none (RFC 3579,
-//! section 2.6.3; RFC 4137, section 6's full authenticator).
+//! The authenticator writes one packet of its own: the Request/Identity
+//! that begins an authentication. A Success or Failure is the server's
+//! alone, passed on as the server's answer carried it and never made up
+//! where it carried none (RFC 4137, section 7 and Figure 12, the full
+//! authenticator in pass-through: `SUCCESS2` and `FAILURE2` send the
+//! server's packet, `TIMEOUT_FAILURE2` sends nothing; RFC 3579, section
+//! 2.1: no Success or Failure made up as the result of a timeout; section
+//! 2.6.3: access decided by the RADIUS packet's type alone, a contradictory
+//! answer not corrected).
 
 use std::fmt;
 
@@ -162,18 +167,6 @@ impl<'a> Packet<'a> {
 #[must_use]
 pub const fn request_identity(identifier: u8) -> [u8; HEADER + 1] {
     [Code::Request.octet(), identifier, 0, 5, IDENTITY]
-}
-
-/// The octets of a Success of `identifier`.
-#[must_use]
-pub const fn success(identifier: u8) -> [u8; HEADER] {
-    [Code::Success.octet(), identifier, 0, 4]
-}
-
-/// The octets of a Failure of `identifier`.
-#[must_use]
-pub const fn failure(identifier: u8) -> [u8; HEADER] {
-    [Code::Failure.octet(), identifier, 0, 4]
 }
 
 /// Why octets are no EAP packet.

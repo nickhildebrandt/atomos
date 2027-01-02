@@ -139,10 +139,11 @@ sits under it. Every network with a pool has one: the `subdomain` it
 declares, or its `name` -- `office.example.com` for a network `office` under
 `example.com` -- and no two networks share one.
 
-No client of a network is written down here, nor anywhere else: which
-network a device is on comes from its 802.1X certificate or its port, at
-runtime, and its address from the pool. A class of devices that needs rules of
-its own -- printers, cameras -- is a network of its own, which the
+No client of a network is written down here, nor anywhere else: which network
+a device is on is to come from its 802.1X certificate or its port, at runtime,
+and its address from the pool; the first is not built until roadmap M5.72 (the
+port roles by identity). A class of devices that needs rules of its own --
+printers, cameras -- is a network of its own, which the
 [firewall](firewall.md) routes.
 
 What this module derives and does not let anybody set: who writes
