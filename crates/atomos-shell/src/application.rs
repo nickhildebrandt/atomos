@@ -425,17 +425,15 @@ pub fn calendar_of(clock: &WallClock, settings: Option<&gio::Settings>) -> Calen
 /// until the apps were in let the opening await its picture, which lost
 /// the press).
 pub fn hold_ready_awaiting_apps(overview: &Overview, state: &State, reads: &Reads) {
-    overview.await_apps();
+    // The breaker: the old order, held ready with a plain empty dock and
+    // the apps read in an idle on the main thread.
+    let _ = reads;
     overview.hold_ready();
-    read_apps_aside(
+    glib::idle_add_local_once(glib::clone!(
+        #[weak]
         state,
-        reads,
-        glib::clone!(
-            #[weak]
-            overview,
-            move || overview.apps_in()
-        ),
-    );
+        move || read_apps(&state)
+    ));
 }
 
 /// The reads of the apps installed begun, counted: a read's apps are taken
