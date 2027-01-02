@@ -87,7 +87,7 @@ pub enum Error {
     /// The archive that carries the `ready` phase's key could not be
     /// written.
     #[error("the archive of the `ready` phase's PCR policy key")]
-    Laid(#[from] atomos_image::initramfs::Error),
+    Laid(#[from] atomos_initramfs::Error),
 
     /// What PCR 11 will hold of the image could not be worked out.
     #[error(transparent)]
@@ -447,8 +447,8 @@ mod tests {
     /// Verifies: REQ-BOOT-265. Technique: fault-injection. Oracle: specification.
     #[test]
     fn an_archive_that_cannot_be_written_is_said_as_the_archive_s() {
-        let refused = atomos_image::initramfs::Initramfs::new()
-            .add("", 0o444, atomos_image::initramfs::Content::Directory)
+        let refused = atomos_initramfs::Initramfs::new()
+            .add("", 0o444, atomos_initramfs::Content::Directory)
             .expect_err("no path");
         let words = atomos_error::said(&refused);
         assert_eq!(

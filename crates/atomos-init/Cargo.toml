@@ -93,6 +93,9 @@ atomos-systemd-client = { workspace = true }
 # (archreview R26-9): the descriptions of the failed units emergency and
 # rescue mode say on a console.
 atomos-terminal-text = { workspace = true }
+# The UEFI variables, each named once -- its name and its vendor's GUID
+# -- by the crate atomos's own stub names them by too.
+atomos-uefi-identifiers = { workspace = true }
 # The firmware's variables systemd-boot and systemd-stub set, read at their
 # one place: the entry started, the try it counts, the partition it was
 # loaded from.

@@ -1113,7 +1113,7 @@ fn loader_boot_count_path() -> String {
     format!(
         "{}/{}",
         atomos_uefi_variables::EFIVARS.trim_start_matches('/'),
-        atomos_uefi_variables::Variable::LOADER_BOOT_COUNT_PATH.file_name()
+        atomos_uefi_identifiers::Variable::LOADER_BOOT_COUNT_PATH.file_name()
     )
 }
 

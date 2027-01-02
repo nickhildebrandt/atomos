@@ -16,7 +16,8 @@
 //! immutable flag efivarfs puts on a variable the kernel does not know.
 
 use atomos_journal::Priority;
-use atomos_uefi_variables::{Value, Variable};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::Value;
 
 /// The request atomos asks: `ClearMemory` (bit 0), the firmware to
 /// overwrite memory at the next start, and `DisableAutoDetect` (bit 4),

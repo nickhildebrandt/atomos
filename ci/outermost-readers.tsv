@@ -111,6 +111,10 @@ atomos_hardware::smbios::read	read_hardware_parts	-	a memory module as the firmw
 atomos_hardware::signatures::read	read_hardware_parts	-	the Secure Boot signature databases as the firmware keeps them
 atomos_hardware::gpu_metrics::read	read_gpu_metrics	-	an AMD GPU's binary metrics as amdgpu hands them over
 atomos_uefi_variables::Value::read	read_uefi_variable	check_boot_entry,read_esp,read_hardware	the firmware's variables as efivarfs reads them out: what the firmware keeps, and what any writer of a variable put there -- systemd-boot's, another system's installer, a person with the right
+atomos_pe::loaded	read_pe	-	the UKI as the firmware loaded it, which atomos's own stub reads its sections from: the bytes are the UKI's, and the firmware's loader laid them out (roadmap M4.352)
+atomos_stub::kernel::plan	plan_stub_kernel	-	the UKI's `.linux`, which atomos's own stub lays out and starts as its PE headers say (roadmap M4.352)
+atomos_stub::options::read	read_stub_options	-	the load options the firmware hands atomos's own stub: whoever wrote the boot entry wrote them, systemd-boot's entry or a Boot#### of any writer (roadmap M4.352)
+atomos_stub::device_path::read	read_device_path	-	the device path of the device the firmware loaded atomos's own stub from: the firmware and every driver before the stub wrote its nodes (roadmap M4.352)
 atomos_peer::status::read	read_proc_status	-	a process's /proc/<pid>/status, whose Name line whoever runs the process chooses: the System Monitor's rows and the Console's colour
 atomos_pdf_syntax::document::Document::read	read_pdf_revisions	-	a PDF document a person opens
 atomos_picture_loader::answer	decode_picture_png	decode_picture_jpeg	a picture a person opens, decoded in the confined loader; the JPEG target reads the same entry with JPEG's seeds

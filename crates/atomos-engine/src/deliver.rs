@@ -67,8 +67,8 @@ use atomos_config::expectations::{
 };
 use atomos_config::layers::PID_MAX;
 use atomos_config::schema::KEYGEN;
-use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Profile, Section};
+use atomos_initramfs::{self as initramfs, Content, Initramfs};
 use atomos_kernel_modules::Name;
 use atomos_kernel_modules::dependencies::Module;
 use atomos_kernel_modules::tree::Tree;
@@ -2247,7 +2247,7 @@ mod tests {
             ]
         );
         let text = |path: &str| match laid.iter().find(|(at, _, _)| at == path) {
-            Some((_, 0o644, atomos_image::initramfs::Content::File(bytes))) => {
+            Some((_, 0o644, atomos_initramfs::Content::File(bytes))) => {
                 String::from_utf8_lossy(bytes).into_owned()
             }
             other => panic!("{path} laid as a file: {other:?}"),
@@ -2269,7 +2269,7 @@ mod tests {
         // the order after the share, and nothing of its sandbox.
         let laid = super::measurement_laid_over(&Rootfs::new());
         let text = |path: &str| match laid.iter().find(|(at, _, _)| at == path) {
-            Some((_, 0o644, atomos_image::initramfs::Content::File(bytes))) => {
+            Some((_, 0o644, atomos_initramfs::Content::File(bytes))) => {
                 String::from_utf8_lossy(bytes).into_owned()
             }
             other => panic!("{path} laid as a file: {other:?}"),
@@ -2288,7 +2288,7 @@ mod tests {
         assert!(laid.iter().any(|(path, mode, content)| {
             path == "/usr/lib/systemd/system/local-fs.target.wants/run-atomos\\x2dmeasurement.mount"
                 && *mode == 0o777
-                && matches!(content, atomos_image::initramfs::Content::Symlink(to)
+                && matches!(content, atomos_initramfs::Content::Symlink(to)
                     if to == "/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount")
         }));
         let told = "# Where a measured machine's programs keep their counters (atomos, roadmap \

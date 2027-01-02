@@ -1,10 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A variable's identity -- its name and its vendor's GUID (UEFI 2.10
+//! A UEFI variable's identity -- its name and its vendor's GUID (UEFI 2.10
 //! section 8.2) -- and the variables atomos reads and writes, each named
-//! here once.
+//! here once: for efivarfs, through `atomos-uefi-variables`, and for
+//! atomos's own stub, which sets the Boot Loader Interface's variables
+//! through the firmware before any kernel runs, where no standard library
+//! is (CONTRIBUTING.md §2, "Crates without the standard library").
+//!
+//! ```
+//! use atomos_uefi_identifiers::{Variable, Vendor};
+//!
+//! // The partition the stub was started from, as systemd reads it.
+//! let variable = Variable::LOADER_DEVICE_PART_UUID;
+//! assert_eq!(variable.name().as_str(), "LoaderDevicePartUUID");
+//! assert_eq!(variable.vendor(), Vendor::BOOT_LOADER_INTERFACE);
+//! assert_eq!(
+//!     variable.file_name(),
+//!     "LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
+//! );
+//! ```
 
-use std::borrow::Cow;
+#![forbid(unsafe_code)]
+#![cfg_attr(not(test), no_std)]
+
+extern crate alloc;
+
+use alloc::borrow::{Cow, ToOwned};
+use alloc::format;
+use alloc::string::String;
 
 /// The vendor's GUID a variable's name is unique under (`VendorGuid`), as
 /// efivarfs writes it after the name: lowercase, in the five groups of RFC
@@ -76,7 +99,8 @@ const GUID: usize = 36;
 /// kernel knows (`variable_validate`), which it makes without the
 /// immutable flag; every other variable it makes immutable
 /// (`efivarfs_create`).
-pub(crate) fn known(file: &str) -> bool {
+#[must_use]
+pub fn known(file: &str) -> bool {
     let Some((name, vendor)) = file
         .len()
         .checked_sub(GUID + 1)
@@ -144,8 +168,8 @@ impl Name {
     }
 }
 
-impl std::fmt::Display for Name {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for Name {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         formatter.write_str(&self.0)
     }
 }
@@ -246,6 +270,24 @@ impl Variable {
         Vendor::MEMORY_OVERWRITE_REQUEST_CONTROL_LOCK,
     );
 
+    /// `StubInfo`: the stub that started the kernel and its version, the
+    /// UCS-2 text `atomos-stub <version>`.
+    pub const STUB_INFO: Self = Self::known("StubInfo", Vendor::BOOT_LOADER_INTERFACE);
+
+    /// `StubFeatures`: what the stub did of the Boot Loader Interface, a
+    /// set of bits in a little-endian `u64`.
+    pub const STUB_FEATURES: Self = Self::known("StubFeatures", Vendor::BOOT_LOADER_INTERFACE);
+
+    /// `StubProfile`: the profile of the UKI the stub started, its number
+    /// as UCS-2 decimal text.
+    pub const STUB_PROFILE: Self = Self::known("StubProfile", Vendor::BOOT_LOADER_INTERFACE);
+
+    /// `StubPcrKernelImage`: the PCR the stub measured the UKI into, its
+    /// number as UCS-2 decimal text -- set where it measured, and what the
+    /// service manager's `ConditionSecurity=measured-os` reads.
+    pub const STUB_PCR_KERNEL_IMAGE: Self =
+        Self::known("StubPcrKernelImage", Vendor::BOOT_LOADER_INTERFACE);
+
     /// The variable `name` of `vendor`.
     #[must_use]
     pub const fn new(name: Name, vendor: Vendor) -> Self {
@@ -288,8 +330,8 @@ impl Variable {
     }
 }
 
-impl std::fmt::Display for Variable {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl core::fmt::Display for Variable {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(formatter, "{}-{}", self.name, self.vendor.word())
     }
 }
@@ -342,6 +384,10 @@ mod tests {
             Variable::LOADER_TIME_EXEC,
             Variable::MEMORY_OVERWRITE_REQUEST,
             Variable::MEMORY_OVERWRITE_REQUEST_LOCK,
+            Variable::STUB_INFO,
+            Variable::STUB_FEATURES,
+            Variable::STUB_PROFILE,
+            Variable::STUB_PCR_KERNEL_IMAGE,
         ] {
             let name = variable.name().as_str();
             assert_eq!(Name::new(name).as_ref(), Some(variable.name()), "{name}");
@@ -370,6 +416,11 @@ mod tests {
         assert_eq!(
             Variable::MEMORY_OVERWRITE_REQUEST_LOCK.file_name(),
             "MemoryOverwriteRequestControlLock-bb983ccf-151d-40e1-a07b-4a17be168292"
+        );
+        // The constants' maker run, as well as evaluated by the compiler.
+        assert_eq!(
+            Variable::known("SecureBoot", Vendor::GLOBAL),
+            Variable::SECURE_BOOT
         );
     }
 

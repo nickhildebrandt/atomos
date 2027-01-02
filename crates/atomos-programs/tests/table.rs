@@ -10,8 +10,10 @@
 //! in `[package.metadata.atomos]` either `host`, a program of the build
 //! host (`command-line`, the `atomos` a release installs; `release-tool`,
 //! one the release builds with its programs and runs to make itself, the
-//! manual's builder, never installed; or `tool`, the workspace's own tasks,
-//! which the release never builds), or
+//! manual's builder, never installed; `firmware`, a program a machine's
+//! firmware starts before any system is there, atomos's own stub, which an
+//! image carries inside its UKI and no system runs; or `tool`, the
+//! workspace's own tasks, which the release never builds), or
 //! `role`, a program of atomos's an image may carry, with its facts. A tool
 //! a machine's test runs declares `tested_on_machines = true` beside its
 //! `host`, and is in the table apart from the programs, with no role. A
@@ -432,8 +434,9 @@ fn held_to_its_command(package: &str, declared: Declared) -> Result<Declared, St
 
 /// What `package`, of the crate at `directory`, declares its one binary
 /// `name` is where it declares the `host` it is a program of, its facts
-/// named by `keys` (a `licence` beside it apart): the command line or a
-/// tool the release is made with, alone; or a tool, alone or with
+/// named by `keys` (a `licence` beside it apart): the command line, a
+/// tool the release is made with or the firmware's program, alone; or a
+/// tool, alone or with
 /// `tested_on_machines`, and a tool a machine's test runs where `tested`
 /// says so. Or why the declaration is refused, with the way out.
 fn hosted(
@@ -460,10 +463,10 @@ fn hosted(
                 Declaration::Host
             })
         }
-        "command-line" | "release-tool" if keys == ["host"] => Ok(Declaration::Host),
+        "command-line" | "release-tool" | "firmware" if keys == ["host"] => Ok(Declaration::Host),
         _ => Err(format!(
-            "{package} declares `host`, which is `command-line`, `release-tool` or `tool` and \
-             alone; a tool a machine's test runs declares `tested_on_machines = true` beside \
+            "{package} declares `host`, which is `command-line`, `release-tool`, `firmware` or \
+             `tool` and alone; a tool a machine's test runs declares `tested_on_machines = true` beside \
              it, and a program an image may carry declares `role` instead"
         )),
     }
@@ -1482,7 +1485,7 @@ const REFUSALS: [(&str, bool, &str); 44] = [
     (
         "host = \"server\"\n",
         true,
-        "`host`, which is `command-line`, `release-tool` or `tool`",
+        "`host`, which is `command-line`, `release-tool`, `firmware` or `tool`",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\nneeds = \"atomos-b\"\n",
@@ -1579,7 +1582,7 @@ const REFUSALS: [(&str, bool, &str); 44] = [
     (
         "host = \"tool\"\nlicence = \"GPL-3.0-or-later\"\nprofile = \"release\"\n",
         true,
-        "`host`, which is `command-line`, `release-tool` or `tool` and alone",
+        "`host`, which is `command-line`, `release-tool`, `firmware` or `tool` and alone",
     ),
     (
         "role = \"service\"\nplane = \"yes\"\n",
@@ -1742,9 +1745,10 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
 
 /// The refusal of a `host` declared with what cannot stand beside it, and
 /// its way out.
-const WAY_OUT: &str = "`host`, which is `command-line`, `release-tool` or `tool` and alone; a \
-                       tool a machine's test runs declares `tested_on_machines = true` beside \
-                       it, and a program an image may carry declares `role` instead";
+const WAY_OUT: &str = "`host`, which is `command-line`, `release-tool`, `firmware` or `tool` \
+                       and alone; a tool a machine's test runs declares `tested_on_machines = \
+                       true` beside it, and a program an image may carry declares `role` \
+                       instead";
 
 /// Requirement: a program of the build host declares `host` alone -- a tool
 /// a machine's test runs `tested_on_machines` beside it -- and any other
@@ -1788,7 +1792,7 @@ fn a_program_of_the_host_declared_otherwise_is_refused_with_the_way_out() {
         assert!(why.contains(refused), "{why}");
         assert!(why.starts_with("atomos-a "), "{why}");
     }
-    for host in ["tool", "command-line", "release-tool"] {
+    for host in ["tool", "command-line", "release-tool", "firmware"] {
         let build_host = tempfile_workspace(&format!("host = \"{host}\"\n"), true);
         assert_eq!(derived(build_host.path()), Ok(Derived::default()), "{host}");
     }

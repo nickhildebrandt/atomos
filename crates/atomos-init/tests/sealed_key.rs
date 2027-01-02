@@ -31,7 +31,7 @@ fn laid(esp: &Path, root: &Path, credential: &[u8], key: Option<&[u8]>) {
     if let Some(key) = key {
         let handed = root.join(policy::TO);
         std::fs::create_dir_all(&handed).expect("made");
-        std::fs::write(handed.join(policy::KEY), key).expect("written");
+        std::fs::write(handed.join(atomos_image_names::policy::KEY), key).expect("written");
     }
 }
 
@@ -263,7 +263,10 @@ fn an_image_key_that_cannot_be_read_is_refused_and_a_root_not_written_said() {
     // The image's key a directory: read, and refused by the kernel.
     let (esp, root) = (directory(), directory());
     laid(esp.path(), root.path(), SEALED_SO, None);
-    let key = root.path().join(policy::TO).join(policy::KEY);
+    let key = root
+        .path()
+        .join(policy::TO)
+        .join(atomos_image_names::policy::KEY);
     std::fs::create_dir_all(&key).expect("a directory in its place");
     assert_eq!(
         hand(esp.path(), root.path(), &HOST_KEY).expect("refused"),

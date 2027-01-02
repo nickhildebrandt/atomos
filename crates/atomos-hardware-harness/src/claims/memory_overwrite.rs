@@ -36,7 +36,8 @@
 //! is then its own, which no request shows (section 3.1 item 3) -- or the
 //! boot loader said no time.
 
-use atomos_uefi_variables::{EFIVARS, Value, Variable, Variables};
+use atomos_uefi_identifiers::Variable;
+use atomos_uefi_variables::{EFIVARS, Value, Variables};
 
 use crate::capture::variables::{lock, request};
 use crate::closing::MEMINFO;
@@ -174,7 +175,8 @@ pub fn judged(read: &Read) -> Record {
 
 #[cfg(test)]
 mod tests {
-    use atomos_uefi_variables::{Attributes, EFIVARS, Value, Variable};
+    use atomos_uefi_identifiers::Variable;
+    use atomos_uefi_variables::{Attributes, EFIVARS, Value};
 
     use super::{MEMINFO, Read, judged, memory, microseconds, run};
     use crate::command::Settings;

@@ -14,7 +14,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_image::initramfs::Content as Entry;
+use atomos_initramfs::Content as Entry;
 use atomos_syscall_process::Errno;
 use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;

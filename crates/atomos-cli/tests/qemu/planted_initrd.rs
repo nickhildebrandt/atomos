@@ -27,9 +27,9 @@
 use std::num::NonZeroU64;
 use std::path::Path;
 
-use atomos_image::initramfs::{Content, Initramfs};
 use atomos_image::uki::{Payload, Section};
 use atomos_init::boot::{ATOMOS_CANNOT_START, TEST_LAID};
+use atomos_initramfs::{Content, Initramfs};
 use atomos_qemu::machine::{self, Display};
 use atomos_qemu::variables::{BOOT, LOADER};
 use atomos_testkit::qemu::{self, Machine, Machines, booted_from, described, plain, workspace};

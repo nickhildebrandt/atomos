@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 use atomos_hardware::serial::{Rule, Shown, spelled};
-use atomos_image::initramfs::{Content as Entry, Initramfs};
+use atomos_initramfs::{Content as Entry, Initramfs};
 use atomos_qemu::machine::{self, Bus, Disk};
 use atomos_syscall::mount::{MountFlags, mount};
 use atomos_syscall::system::{ModuleFlags, RebootCommand, finit_module, reboot};
