@@ -75,7 +75,7 @@ Secure Boot under your own keys, a TPM 2.0 (a virtual one counts) and boot
 disks of at least 20 GB. Its processor has x86-64-v3: Intel Core from Haswell
 (2013), AMD from Excavator (2015). A desktop or kiosk draws on Intel graphics
 from Broadwell or AMD graphics from GCN; NVIDIA graphics are not supported.
-[All requirements](docs/requirements.md).
+[All requirements](manual/src/overview/requirements.md).
 
 **The computer you work on** runs Linux on such a processor; it needs no TPM.
 atomos is built and tested on Debian 13 alone, and `cargo xtask setup` and the
@@ -159,7 +159,8 @@ atomos --version
 The package puts `atomos` on your path, with the programs it lays into images.
 It is how atomos is installed today; the download planned for 1.0 replaces it.
 [Building atomos](docs/building.md) explains each step, and
-[Releases](docs/releases.md) says how a release will be signed and checked.
+[Verify a release](manual/src/releases/verify-a-release.md) says how you will check
+one.
 
 ## Your first image
 
