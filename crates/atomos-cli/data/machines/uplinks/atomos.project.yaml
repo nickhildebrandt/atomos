@@ -32,6 +32,11 @@ networks:
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 
+# A plane, which `validate` asks of a project whose machine offers a service
+# of its own (`Trigger::Service`; Q-511, Q-621): the router's `answers`, the
+# operator's service the flood is asked of on both ways out.
+plane: router  # where the atomos Management Plane runs, whole
+
 machines:
   - name: router
     instances: one
