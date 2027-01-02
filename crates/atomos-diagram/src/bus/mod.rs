@@ -35,7 +35,9 @@
 //!   where they do not, each line in a track of its own; a network between
 //!   sites is a dashed bus in the channel below the topmost of its routers'
 //!   sites, their stubs down or up to it -- or along a riser at the left
-//!   to sites further down.
+//!   to sites further down --, labelled where no line crosses it; where
+//!   the rows leave a label no such place, every site and row ends short
+//!   by the widest label's room.
 //! - **Crossings chosen.** Only lines that leave a bus's own row cross
 //!   anything -- a line up to the Internet, a machine's line down to a
 //!   further bus, a stub to a network between sites -- and each of them
