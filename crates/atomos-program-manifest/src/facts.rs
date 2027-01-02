@@ -107,3 +107,51 @@ pub fn systemd_forms(section: &str) -> impl Iterator<Item = (&'static str, &'sta
 pub fn systemd_form(section: &str, directive: &str) -> Option<&'static str> {
     systemd_forms(section).find_map(|(name, form)| (name == directive).then_some(form))
 }
+
+/// A family the test daemon's claims' unit asks the kernel for beyond
+/// atomos's closed list of [`crate::AddressFamily`], by the kernel's word
+/// and number: one no project's service can be granted, and no shipped
+/// image's unit names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked {
+    /// Its word, as systemd and the kernel's headers write it.
+    pub word: &'static str,
+    /// Its number, the first argument of `socket(2)`.
+    pub number: u32,
+}
+
+/// The families the claims' unit holds the test daemon to, each one the
+/// kernel saw a socket opened in by the daemon or a program it ran
+/// (measurement 0574).
+pub const CLAIMS_FAMILIES: &[crate::AddressFamily] = &[
+    crate::AddressFamily::Unix,
+    crate::AddressFamily::Inet,
+    crate::AddressFamily::Inet6,
+    crate::AddressFamily::Netlink,
+    crate::AddressFamily::Packet,
+];
+
+/// The families the claims' unit asks of the kernel beyond
+/// [`CLAIMS_FAMILIES`]: `AF_BLUETOOTH`, which the claim
+/// `hardening:bluetooth/no_socket` asks a socket of (decision 0406, the
+/// coordinator's ruling of 2027-01-02, measurement 0574). Its unit's
+/// `RestrictAddressFamilies=` passes it to the kernel, so that the
+/// kernel's `EAFNOSUPPORT` is the claim's witness; the unit's filter
+/// answers `EAFNOSUPPORT` for every family it does not pass.
+pub const CLAIMS_ASKED: &[Asked] = &[Asked {
+    word: "AF_BLUETOOTH",
+    number: 31,
+}];
+
+/// The families the claims' unit passes to the kernel, by number: its
+/// `RestrictAddressFamilies=` and what the test daemon counts as the
+/// kernel's answer under that filter, both read from [`CLAIMS_FAMILIES`]
+/// and [`CLAIMS_ASKED`] alone, so that the two cannot part. No other wall
+/// of the unit answers `socket(2)` with `EAFNOSUPPORT`: a system call
+/// filter answers the baseline's `SystemCallErrorNumber=EPERM`.
+pub fn claims_passed() -> impl Iterator<Item = u32> {
+    CLAIMS_FAMILIES
+        .iter()
+        .map(|family| family.number())
+        .chain(CLAIMS_ASKED.iter().map(|asked| asked.number))
+}

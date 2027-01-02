@@ -12,7 +12,14 @@
 //! running machine has none of: the same guest, its line without the word,
 //! loads both modules, opens the family, and the virtual controller, given
 //! its first packet, is a controller the kernel drives -- what an adapter
-//! with its driver bound is, without BlueZ.
+//! with its driver bound is, without BlueZ. The family is asked a second
+//! time walled as the claims' unit is, by a filter that passes the
+//! families its `RestrictAddressFamilies=` passes
+//! (`atomos_program_manifest::facts::claims_passed`) and answers
+//! `EAFNOSUPPORT` for every other: the kernel answers through it, refused
+//! where the word holds and made where it does not, so the claim asked
+//! under that wall is red on the breaker's boot (the coordinator's ruling
+//! of 2027-01-02, (a) (4)).
 //!
 //! The modules a machine ships do not hold them (dpkg leaves them out), so
 //! this guest carries them, out of the kernel's package, itself, beside what
@@ -31,9 +38,13 @@ use atomos_config::expectations::{
 use atomos_error::said;
 use atomos_initramfs::{Content as Entry, Initramfs};
 use atomos_kernel_modules::Name;
+use atomos_program_manifest::facts;
 use atomos_qemu::machine;
 use atomos_syscall::mount::{MountFlags, mount};
 use atomos_syscall::net::{AddressFamily, SocketType, socket};
+use atomos_syscall::seccomp::{
+    AUDIT_ARCH_X86_64, Action, Argument, Half, Instruction, SystemCall, seccomp_set_mode_filter,
+};
 use atomos_syscall::system::{ModuleFlags, RebootCommand, finit_module, reboot};
 use atomos_testkit::elf::with_their_libraries;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
@@ -127,6 +138,10 @@ fn bluetooth_is_refused_by_the_kernel_and_driven_where_the_line_leaves_it_out() 
                 "socket",
                 "refused: Address family not supported by protocol (os error 97)",
             ),
+            (
+                "walled",
+                "refused: Address family not supported by protocol (os error 97)",
+            ),
             ("controllers", "none"),
         ])
     );
@@ -147,13 +162,14 @@ fn bluetooth_is_refused_by_the_kernel_and_driven_where_the_line_leaves_it_out() 
             ("bluetooth", "loaded"),
             ("hci_vhci", "loaded"),
             ("socket", "made"),
+            ("walled", "made"),
             ("controllers", "hci0"),
         ])
     );
 }
 
 /// The guest's findings as [`booted_and_found`] reads them: each by its name.
-fn findings(pairs: [(&str, &str); 5]) -> std::collections::BTreeMap<String, String> {
+fn findings(pairs: [(&str, &str); 6]) -> std::collections::BTreeMap<String, String> {
     pairs
         .into_iter()
         .map(|(name, found)| (name.to_owned(), found.to_owned()))
@@ -301,6 +317,12 @@ fn bluetooth_in_the_guest() -> Result<String, String> {
         Err(error) => format!("refused: {}", std::io::Error::from(error)),
     };
     found.push(format!("socket={socket}"));
+    // The same, walled as the claims' unit is, on a thread of its own: a
+    // filter is its thread's.
+    let walled = std::thread::spawn(walled_socket)
+        .join()
+        .unwrap_or_else(|_| "unasked: its thread panicked".to_owned());
+    found.push(format!("walled={walled}"));
     // Held open while the controllers are listed: the controller goes with
     // its device's last descriptor.
     let _controller = if Path::new(VHCI).exists() {
@@ -329,4 +351,39 @@ fn bluetooth_in_the_guest() -> Result<String, String> {
     };
     found.push(format!("controllers={controllers}"));
     Ok(found.join(" | "))
+}
+
+/// Bluetooth's family asked under a filter of the calling thread's that
+/// walls it as the claims' unit's `RestrictAddressFamilies=` does: a
+/// socket of a family [`facts::claims_passed`] names reaches the kernel,
+/// one of any other is answered `EAFNOSUPPORT` by the filter itself.
+fn walled_socket() -> String {
+    let Ok(socket_call) = "socket".parse::<SystemCall>() else {
+        return "unasked: socket(2) is no call of the table".to_owned();
+    };
+    let mut program = vec![
+        Instruction::load_architecture(),
+        Instruction::jump_if_equal(AUDIT_ARCH_X86_64, 1, 0),
+        Instruction::give(Action::KillProcess),
+        Instruction::load_system_call(),
+        Instruction::jump_if_equal(socket_call.number(), 1, 0),
+        Instruction::give(Action::Allow),
+        Instruction::load_argument(Argument::First, Half::Low),
+    ];
+    for number in facts::claims_passed() {
+        program.push(Instruction::jump_if_equal(number, 0, 1));
+        program.push(Instruction::give(Action::Allow));
+    }
+    program.push(Instruction::give(Action::FamilyUnsupported));
+    if let Err(error) = seccomp_set_mode_filter(&program) {
+        return format!("unwalled: {}", std::io::Error::from(error));
+    }
+    match socket(
+        AddressFamily::from_raw(BLUETOOTH_FAMILY),
+        SocketType::RAW,
+        None,
+    ) {
+        Ok(_) => "made".to_owned(),
+        Err(error) => format!("refused: {}", std::io::Error::from(error)),
+    }
 }
