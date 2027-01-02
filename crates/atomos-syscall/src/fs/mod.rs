@@ -617,7 +617,7 @@ mod tests {
     }
 
     /// Technique: partition (a link to a file, a link to a link), ported
-    /// from rustix 1.1.7's `tests/fs/readlinkat.rs` `test_readlinkat`.
+    /// from rustix's `tests/fs/readlinkat.rs` `test_readlinkat`.
     /// Oracle: specification -- readlink(2) reads the target of the link
     /// it names and follows none, so a link to a link reads as the name of
     /// the link it points at.
@@ -900,8 +900,8 @@ mod tests {
             assert_eq!(fcntl_get_seals(&unsealable), Ok(SealFlags::SEAL));
         }
 
-        /// Technique: partition (each size seal alone), ported from rustix
-        /// 1.1.7's `tests/fs/seals.rs` `test_seals`. Oracle: specification --
+        /// Technique: partition (each size seal alone), ported from rustix's
+        /// `tests/fs/seals.rs` `test_seals`. Oracle: specification --
         /// `memfd_create(2)`: `F_SEAL_GROW` refuses a change that grows the file
         /// and lets it shrink, `F_SEAL_SHRINK` refuses one that shrinks it, each
         /// with `EPERM`, and neither keeps the bytes there from being written.
@@ -936,8 +936,8 @@ mod tests {
 
     /// The read-only mapping of atomos-syscall-process (`mapping`, SC-20)
     /// asked of memory files that lack a seal, or are sealed after they
-    /// grew, which only the call itself makes: moved here from
-    /// `tests/mapping.rs`, where every file is `memfd_sealed`'s.
+    /// grew, which only the call itself makes: every file of
+    /// `tests/mapping.rs` is `memfd_sealed`'s.
     #[expect(
         clippy::disallowed_methods,
         reason = "files sealed short of a mapping's seals, which memfd_sealed never makes (SC-20)"

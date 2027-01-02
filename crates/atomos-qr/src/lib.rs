@@ -6,13 +6,13 @@
 //! QR codes read from a greyscale image (decision 0265; ISO/IEC
 //! 18004:2024): the Camera's viewfinder frames, read for a code to act on.
 //!
-//! It is rqrr adopted, and with it quirc's algorithm, in five steps:
+//! It reads in five steps:
 //!
 //! 1. the image is made black and white by a threshold that adapts to
 //!    its surroundings, each pixel against the blocks of eight by eight
-//!    pixels around its own -- the mean of their black points, as `ZXing`
-//!    takes it, or, where that reads no symbol, the midpoint of their
-//!    darkest and lightest pixel;
+//!    pixels around its own -- the mean of their black points, or, where
+//!    that reads no symbol, the midpoint of their darkest and lightest
+//!    pixel;
 //! 2. the finder patterns are found -- the rows that cross a dark ring
 //!    around a dark stone in the ratio 1:1:3:1:1 --, their corners measured
 //!    by flood fill;
@@ -32,7 +32,7 @@
 //! input makes it panic, and its work is bounded by the image's size: an
 //! image is read at most four times -- by each threshold, dark on light
 //! and light on dark --, and in each reading at most 32 finder patterns
-//! and 8 symbols are taken, as quirc takes them, the search for alignment
+//! and 8 symbols are taken (decision 0265), the search for alignment
 //! patterns visits at most as many places as the image has pixels, the
 //! timing lines cross at most as many pixels again, and at most 32
 //! homographies are refined, whatever the number of groups tried. Three

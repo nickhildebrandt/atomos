@@ -2,21 +2,22 @@
 
 //! QR codes as cameras and other programs met them: the photographs and
 //! pictures of `tests/fixtures/photographs`, rqrr's and `ZXing`'s, each read
-//! as it is and turned clockwise by 90, 180 and 270 degrees, as `ZXing`'s
-//! black-box tests read theirs (its `AbstractBlackBoxTestCase`). The
-//! requirement: the Camera reads a photographed code with the text another
-//! implementation reads from it -- at least as many pictures of each set as
-//! it reads today, and never a wrong text --, and no picture makes it panic.
+//! as it is and turned clockwise by 90, 180 and 270 degrees, since a camera
+//! meets a symbol turned any way. The requirement: the Camera reads a
+//! photographed code with the text another implementation reads from it --
+//! at least as many pictures of each set as it reads today, and never a
+//! wrong text --, and no picture makes it panic.
 //!
 //! The manifest, `fixtures/photographs/manifest.tsv`, names each file's
 //! source, commit, licence and SHA-256, its set and the payloads it holds.
 //! Each picture is decoded by atomos's own decoders, atomos-jpeg and `png`,
 //! and made 8-bit luminance: a colour pixel by Rec. 601's luma, 0.299 R +
-//! 0.587 G + 0.114 B rounded, and a pixel's alpha laid over white, as
-//! `ZXing`'s `BufferedImageLuminanceSource` takes a transparent pixel. No
-//! picture of the corpus has more than `MOST_PIXELS` -- the largest, rqrr's
-//! `should-not-panic-2.jpg`, has 2625 by 3500 --, so none is scaled down; a
-//! larger one added is refused by `Grey::new` and fails the test reading it.
+//! 0.587 G + 0.114 B rounded, and a pixel's alpha laid over white -- the
+//! pixel `ZXing`'s black-box tests hold their texts to, read through its
+//! `BufferedImageLuminanceSource`. No picture of the corpus has more than
+//! `MOST_PIXELS` -- the largest, rqrr's `should-not-panic-2.jpg`, has 2625
+//! by 3500 --, so none is scaled down; a larger one added is refused by
+//! `Grey::new` and fails the test reading it.
 //!
 //! A picture is judged by every payload its reading gives:
 //!
@@ -587,25 +588,25 @@ fn margin(tally: &mut Tally, picture: &Picture, quarters: usize, codes: &[Result
 
 /// Verifies: REQ-QR-10. Technique: scenario. Oracle: reference.
 #[test]
-fn the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them() {
+fn the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong() {
     black_box("rqrr/full", [3, 3, 3, 2]);
 }
 
 /// Verifies: REQ-QR-10. Technique: scenario. Oracle: reference.
 #[test]
-fn the_pictures_of_rqrr_s_errors_set_give_no_payload_as_rqrr_gives_none() {
+fn the_pictures_of_rqrr_s_errors_set_give_no_payload() {
     black_box("rqrr/errors", [2, 2, 2, 2]);
 }
 
 /// Verifies: REQ-QR-10. Technique: scenario. Oracle: reference.
 #[test]
-fn the_pictures_of_zxing_s_qrcode_2_read_as_zxing_reads_them() {
+fn the_pictures_of_zxing_s_qrcode_2_set_read_at_least_their_floor_and_none_wrong() {
     black_box("zxing/qrcode-2", [25, 23, 25, 24]);
 }
 
 /// Verifies: REQ-QR-10. Technique: scenario. Oracle: reference.
 #[test]
-fn the_pictures_of_zxing_s_qrcode_5_read_as_zxing_reads_them() {
+fn the_pictures_of_zxing_s_qrcode_5_set_read_at_least_their_floor_and_none_wrong() {
     black_box("zxing/qrcode-5", [16, 16, 19, 17]);
 }
 

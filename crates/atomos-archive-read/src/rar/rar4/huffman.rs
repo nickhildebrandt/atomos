@@ -34,8 +34,8 @@
 //!
 //! RAR 4 prefix codes: a tree built from code lengths in canonical order,
 //! and a lookup table of up to ten bits made from it when the code is
-//! first read -- lazily, as libarchive makes it, so that a code that is
-//! never read is never held to being complete.
+//! first read -- lazily, so that a code that is never read is never held
+//! to being complete.
 
 use crate::rar::Error;
 use crate::rar::bits::BitReader;
@@ -75,8 +75,8 @@ enum Lookup {
     Deeper(usize),
 }
 
-/// A RAR 4 prefix code (libarchive's `huffman_code`): its tree, and the
-/// lookup table made from it when the code is first read.
+/// A RAR 4 prefix code: its tree, and the lookup table made from it when
+/// the code is first read.
 #[derive(Debug)]
 pub(crate) struct HuffmanCode {
     /// The tree, its root first. A link only ever leads to a node made
@@ -106,8 +106,7 @@ impl HuffmanCode {
     /// The code for the symbols `0..lengths.len()` of their code lengths
     /// (0 for a symbol that has no code), the lengths above `longest` --
     /// at most fifteen -- not counted: canonical, its codes given in the
-    /// order of their length and then of their symbol (libarchive's
-    /// `create_code`).
+    /// order of their length and then of their symbol.
     ///
     /// # Errors
     ///
@@ -143,8 +142,7 @@ impl HuffmanCode {
         Ok(code)
     }
 
-    /// Adds `symbol`, whose code is the `length` lowest bits of `bits`
-    /// (libarchive's `add_value`).
+    /// Adds `symbol`, whose code is the `length` lowest bits of `bits`.
     fn add(&mut self, symbol: u16, bits: u32, length: u32) -> Result<(), Error> {
         self.longest = self.longest.max(length);
         // Every node is one the tree holds: the root, or one a link leads
@@ -172,7 +170,7 @@ impl HuffmanCode {
         Ok(())
     }
 
-    /// Makes the lookup table (libarchive's `make_table`).
+    /// Makes the lookup table.
     fn make_table(&mut self) -> Result<(), Error> {
         self.table_bits = if self.longest == 0 || self.longest > TABLE_BITS {
             TABLE_BITS
@@ -186,7 +184,7 @@ impl HuffmanCode {
     }
 
     /// Fills `table`, the part of the lookup table whose first `depth` bits
-    /// lead to `node` (libarchive's `make_table_recurse`), at most ten deep.
+    /// lead to `node`, at most ten deep.
     fn fill(&self, node: usize, table: &mut [Lookup], depth: u32) -> Result<(), Error> {
         match self.tree[node] {
             Node::Leaf(symbol) => table.fill(Lookup::Symbol {
@@ -209,8 +207,7 @@ impl HuffmanCode {
     }
 
     /// The next symbol `reader` holds, its bits consumed; none where the
-    /// input ends first (libarchive's `read_next_symbol`). The table is
-    /// made on the first read.
+    /// input ends first. The table is made on the first read.
     ///
     /// # Errors
     ///
@@ -321,9 +318,9 @@ mod tests {
     #[test]
     fn codes_longer_than_the_table_walk_the_tree() {
         // Symbols of the lengths 1 to 12 and one more of 12: a complete
-        // code deeper than the table's ten bits. As in libarchive, a symbol
-        // is read only where a whole table's width is there, so the input
-        // ends in padding.
+        // code deeper than the table's ten bits. A symbol is read only
+        // where a whole table's width of bits is there, so the input ends
+        // in padding.
         let mut lengths: Vec<u8> = (1..=12).collect();
         lengths.push(12);
         let mut code = code(&lengths);
@@ -355,9 +352,9 @@ mod tests {
 
     #[test]
     fn an_incomplete_code_is_refused_when_it_is_first_read() {
-        // No symbol, and a code of "0" alone: as in libarchive, each is
-        // built, and its table cannot be made for the bits that lead
-        // nowhere.
+        // No symbol, and a code of "0" alone: each is built, as its table
+        // is made only when it is first read, and then cannot be made for
+        // the bits that lead nowhere.
         for lengths in [&[0u8, 0, 0][..], &[1][..]] {
             let mut code = code(lengths);
             let error = refused(&mut code, &[0, 0]);

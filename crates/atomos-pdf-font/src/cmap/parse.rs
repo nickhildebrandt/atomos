@@ -19,8 +19,8 @@
 //! closes it; `usecmap` takes the name before it. Everything else --
 //! `findresource`, `dict`, `begin`, `def`, the count before a section --
 //! is passed over. A token that cannot be lexed, or an entry of a section
-//! that is not what the section holds, refuses the whole `CMap`, as
-//! upstream refuses it: a half-read map would give wrong CIDs silently.
+//! that is not what the section holds, refuses the whole `CMap`: a
+//! half-read map would give wrong CIDs silently.
 //! The program is read on the document's budget: its tokens' work and
 //! its strings' bytes are drawn from it, and a stop of the budget refuses
 //! the `CMap` too, as the budget's own ([`Error::Stopped`], or the lexer's
@@ -451,8 +451,9 @@ mod tests {
 
     /// Verifies: REQ-PDF-37. Technique: equivalence partitioning
     /// (no bytes, an even number, an odd number). Oracle: specification
-    /// (UTF-16BE, ISO 32000-2 section 9.10.3; an odd leading byte a unit
-    /// of its own, upstream's rule).
+    /// (UTF-16BE, ISO 32000-2 section 9.10.3; a destination of an odd
+    /// number of bytes, which the section does not define, has its leading
+    /// byte read as a unit of its own, as some writers put it).
     #[test]
     fn a_destination_s_bytes_are_utf16_units_with_an_odd_first_byte_its_own() {
         assert_eq!(utf16_units(&[]), None);

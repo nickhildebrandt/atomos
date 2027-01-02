@@ -28,8 +28,9 @@ use atomos_testkit::timeout::Timeout;
 const CHILD: &str = "ATOMOS_EVENT_LOOP_COST_CHILD";
 
 /// The calls counted: the wait, the arming of the timer descriptor, a
-/// change of the epoll set, and a read -- of the timer descriptor, or of
-/// what calloop's polling read at every wait.
+/// change of the epoll set, and a read -- of the timer descriptor, or of a
+/// wakeup descriptor, were one read at every wait, as in the loop
+/// measurement 0137 compared.
 const COUNTED: &str = "trace=epoll_pwait2,timerfd_settime,epoll_ctl,read";
 
 /// The period of measurement 0137's timer.
@@ -318,8 +319,8 @@ fn a_dispatch_that_changes_the_epoll_set_is_seen_so_in_a_trace() {
     assert_eq!(made, counts([1, 0, 2, 0]));
 }
 
-/// Verifies: measurement 0137 (a timer as early as calloop's; a dispatch
-/// of a microsecond). Technique: scenario, the measurement's two
+/// Verifies: measurement 0137 (a timer late by microseconds, never early;
+/// a dispatch of a microsecond). Technique: scenario, the measurement's two
 /// workloads. Oracle: invariant -- no timer fires before its deadline --
 /// and the numbers said, for the measurement's record.
 #[test]

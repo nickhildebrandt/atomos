@@ -9,12 +9,10 @@
 //! no name moved in between can change for another.
 //!
 //! A value and a list are read whole: the call is asked how long the
-//! answer is, a buffer that long is read into, and where the answer grew in
-//! between (`ERANGE`), asked again. rustix leaves that to its caller, and a
-//! caller that handed it a buffer of no length -- the C library's way of
-//! asking the length -- reads every attribute back empty since rustix 1.1.6
-//! stopped taking it as the question, as atomos-engine's sandbox did. Here
-//! no caller sizes a buffer.
+//! answer is -- a buffer of no length, which xattr's calls answer with the
+//! length without writing -- a buffer that long is read into, and where the
+//! answer grew in between (`ERANGE`), asked again, at most eight times. No
+//! caller sizes a buffer.
 
 use std::os::fd::AsFd;
 

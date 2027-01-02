@@ -12,9 +12,8 @@
 //! library's resolver gives them (`netdb`).
 //!
 //! Every socket made here is closed when the process executes a program
-//! (`SOCK_CLOEXEC`), as the standard library's are: rustix's `socket` left
-//! that out unless asked, and no socket of atomos's is ever meant to be
-//! inherited by a program it starts.
+//! (`SOCK_CLOEXEC`), always, as the standard library's are: no socket of
+//! atomos's is ever meant to be inherited by a program it starts.
 
 mod address;
 pub mod alg;
@@ -995,13 +994,14 @@ mod tests {
         );
     }
 
-    /// Technique: differential -- rustix 1.1.7's own test,
-    /// `net_recv_uninit_trunc` (`tests/net/recv_trunc.rs`), ported to
-    /// [`super::recv`]. Oracle: rustix 1.1.7's recorded result:
-    /// "Hello, World!!!" into five bytes gives "Hello" and 15 with
-    /// `MSG_TRUNC`, "Hello" and 5 without.
+    /// Technique: partition (with and without `MSG_TRUNC`), ported from
+    /// rustix's `tests/net/recv_trunc.rs` `net_recv_uninit_trunc` to
+    /// [`super::recv`]. Oracle: specification -- recv(2): with `MSG_TRUNC`
+    /// a datagram socket answers the datagram's whole length though the
+    /// buffer was shorter: "Hello, World!!!" into five bytes gives "Hello"
+    /// and 15 with `MSG_TRUNC`, "Hello" and 5 without.
     #[test]
-    fn rustix_s_recv_trunc_case_gives_rustix_s_values() {
+    fn a_datagram_cut_to_the_buffer_says_its_whole_length_only_when_asked() {
         let (sender, receiver) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
         let request = b"Hello, World!!!";
         let mut response = [0_u8; 5];

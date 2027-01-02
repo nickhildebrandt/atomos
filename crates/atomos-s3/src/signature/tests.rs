@@ -309,8 +309,8 @@ fn a_request_signed_in_no_way_is_anonymous() {
 
 #[test]
 fn an_authorization_header_given_twice_is_refused_never_anonymous() {
-    // Partition: a repeated Authorization. Oracle: s3s pull request 934;
-    // s3s 0.17.0 serves such a request anonymously.
+    // Partition: a repeated Authorization, refused where reading it as none
+    // would serve the request anonymously (s3s pull request 934).
     let request =
         get_object(|headers| headers.push(("authorization", "AWS4-HMAC-SHA256 x".to_owned())));
     assert!(matches!(refusal(&request), Error::RepeatedAuthorization));
@@ -382,8 +382,8 @@ fn an_unsigned_amz_header_is_refused() {
 
 #[test]
 fn an_unsigned_or_repeated_host_is_refused() {
-    // Partition: Host outside SignedHeaders (s3s pull request 905, here
-    // always on), and Host given twice (s3s pull request 942).
+    // Partition: Host outside SignedHeaders (s3s pull request 905), and
+    // Host given twice (s3s pull request 942).
     let unsigned_host = get_object(|headers| {
         headers[4].1 = headers[4]
             .1

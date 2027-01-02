@@ -16,10 +16,11 @@
 //! searched in its order, a large one (more than 16 keys) by its keys
 //! sorted once.
 //!
-//! The clause says a key should not occur twice in one dictionary, and
-//! that if it does, its value is undefined. The reading takes the first
-//! occurrence, whatever the size of the dictionary, as hayro does; it is
-//! one deterministic choice among the undefined ones.
+//! The clause says a key should not occur twice in one dictionary, and that
+//! if it does, its value is undefined. The reading takes the first
+//! occurrence, whatever the size of the dictionary and however it is
+//! searched: one deterministic choice among the undefined ones, so that a
+//! key has one answer.
 //!
 //! The clause also says an entry whose value is `null` is the same as no
 //! entry. The reading keeps such entries -- a caller asking for a `T`
@@ -442,10 +443,9 @@ const ABBREVIATIONS: [(&[u8], &[u8]); 10] = [
 ];
 
 /// Gives an inline image's abbreviated keys the names they stand for, so
-/// that its dictionary is read by the same keys as any image's. Where a
-/// key is written both ways, the abbreviation is taken, as upstream does
-/// (hayro-syntax pull request 2180): the full key is left out before the
-/// names change.
+/// that its dictionary is read by the same keys as any image's. Where a key
+/// is written both ways, the abbreviation is taken (hayro-syntax pull
+/// request 2180): the full key is left out before the names change.
 fn expand_abbreviations(offsets: &mut HeldVec<(Name<'_>, usize)>) {
     let written = |key: &[u8]| offsets.iter().any(|(name, _)| name.as_ref() == key);
     let mut abbreviated = [false; ABBREVIATIONS.len()];

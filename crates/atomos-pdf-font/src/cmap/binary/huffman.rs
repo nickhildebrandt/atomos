@@ -3,8 +3,8 @@
 //! Follows `hayro-cmap`: `hayro-cmap/src/bcmap/huffman.rs`; the checked index
 //! into a table is atomos's own.
 //!
-//! The two canonical Huffman tables of the binary `CMap` form: one for the
-//! gaps between the codes of consecutive entries, one for the lengths of
+//! The two canonical Huffman tables of the `bcmap` form: one for the gaps
+//! between the codes of consecutive entries, one for the lengths of
 //! ranges. A table is given by how many codes there are of each length,
 //! shortest first, and its symbols in the order of their codes (the
 //! canonical code of RFC 1951 section 3.2.2, read most significant bit

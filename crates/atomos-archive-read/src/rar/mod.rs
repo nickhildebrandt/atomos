@@ -8,9 +8,9 @@
 //! RAR 1.5 to 4.x and RAR 5, single archives and multi-volume sets, solid
 //! or not, after a self-extractor's executable stub or at the start.
 //! RARLAB's licence for unRAR forbids its code to make a RAR-compatible
-//! archiver, so nothing here comes from it: this is rar-reader 0.1.0,
-//! itself libarchive 3.8.11's RAR readers ported to Rust, adopted as
-//! atomos's own (roadmap M12.27; `ATTRIBUTION.md` names every file).
+//! archiver, so nothing here comes from it. The module is adopted code,
+//! atomos's own (roadmap M12.27); the crate's `ATTRIBUTION.md` records
+//! where it comes from, file by file.
 //!
 //! **Reading.** [`read`] reads every header of an archive, and
 //! [`read_volumes`] of every volume of a set, and believes none of them
@@ -348,8 +348,8 @@ impl From<io::Error> for Error {
     }
 }
 
-/// A feature of the format this reader recognises and does not read --
-/// what libarchive, whose readers it ports, does not read either.
+/// A feature of the format this reader recognises and does not read, each
+/// refused by name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unsupported {
     /// A RAR 4 entry that continues the solid stream of the entries before

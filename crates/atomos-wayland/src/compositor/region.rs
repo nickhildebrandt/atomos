@@ -5,24 +5,22 @@
 //!
 //! `wl_region`: a set of rectangles a client adds and subtracts in order,
 //! then hands to a surface as its opaque or its input region. A region is
-//! bounded by [`quota::REGION_RECTANGLES`]; a client that adds more is ended
-//! with `wl_display.no_memory`, where Smithay grew the list for as long as
-//! the client sent. Its rectangles are kept counted against its client's
-//! [`quota::RETAINED_BYTES`] ([`crate::retained::Kept`]).
+//! bounded by [`quota::REGION_RECTANGLES`], so that no client grows the
+//! list for as long as it sends; a client that adds more is ended with
+//! `wl_display.no_memory`. Its rectangles are kept counted against its
+//! client's [`quota::RETAINED_BYTES`] ([`crate::retained::Kept`]).
 //!
 //! A surface takes a region as it stands when it is handed over, and the
-//! client may change the region afterwards: Smithay copied it at every
-//! `set_opaque_region` and `set_input_region`, and as ported every commit
-//! copied the surface's regions again, and the compositor's desktop once
-//! more. Here the region is shared -- the object's, each
-//! surface state's that took it, each commit's -- and copied only where the
-//! client changes it while a surface still holds it, once for that change
-//! (copy on write). A request that hands over a region of a thousand
-//! rectangles cost the compositor's dispatch 4.8 us of processor time, its
-//! copy all but 0.4 us of it; it now costs what one of a single rectangle
-//! does, 0.37 us (medians of eight paired rounds, a release build,
-//! atomos-build18, 2026-12-30: `tests/surface.rs`'s
-//! `what_handing_a_region_to_a_surface_costs`).
+//! client may change the region afterwards. The region is shared -- the
+//! object's, each surface state's that took it, each commit's -- and
+//! copied only where the client changes it while a surface still holds it,
+//! once for that change (copy on write), so that handing a region over
+//! copies nothing. A request that hands over a region of a thousand
+//! rectangles cost the compositor's dispatch 4.8 us of processor time
+//! where each handing over copied it, the copy all but 0.4 us of it;
+//! shared, it costs what one of a single rectangle does, 0.37 us (medians
+//! of eight paired rounds, a release build, atomos-build18, 2026-12-30:
+//! `tests/surface.rs`'s `what_handing_a_region_to_a_surface_costs`).
 
 use std::sync::{Arc, Mutex};
 

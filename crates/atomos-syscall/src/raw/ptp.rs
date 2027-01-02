@@ -2,8 +2,6 @@
 
 //! atomos's own.
 //!
-//! rustix has no PTP clock's requests (decision 0125).
-//!
 //! A PTP clock's offset from the system's clock, asked of its character
 //! device (`linux/ptp_clock.h`).
 

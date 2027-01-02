@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 // Written for atomos: property tests of the certificate readers of
-// atomos-openssl's x509 module, adopted from rust-openssl 0.10.83 (this
-// crate's ATTRIBUTION.md).
+// atomos-openssl's x509 module.
 
 //! The certificate readers on any input: DER and PEM read from arbitrary
 //! bytes never panic, a certificate read and written as DER reads back to

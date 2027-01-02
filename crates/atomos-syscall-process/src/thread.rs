@@ -15,8 +15,8 @@ bitflags! {
     /// It has no constant for `CLONE_FILES`, and [`unshare`] passes only
     /// these: unsharing the descriptor table is the one thing `unshare`
     /// does that can leave another thread holding a descriptor that is no
-    /// longer this one's -- rustix made its `unshare` unsafe for it -- and
-    /// atomos never asks it, so the call is safe by what it can be told.
+    /// longer this one's, and atomos never asks it, so the call is safe by
+    /// what it can be told (SC-8).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct UnshareFlags: u32 {
         /// `CLONE_NEWUSER`: a user namespace.

@@ -7,9 +7,9 @@
 //! name, the keys of a table's hashes, as std's `RandomState` draws
 //! them. What stays secret is drawn from `atomos-cryptography`'s generator
 //! (decision 0074), as `ci/cryptography-crates.tsv` says of the kernel's
-//! randomness through the `getrandom` crate. Moved here from
-//! atomos-syscall, where the one replacement names its files (decision
-//! 0200, its amendment of 2026-12-24).
+//! randomness through the `getrandom` crate. It stands beneath
+//! atomos-syscall, beside the one replacement that names its files by it
+//! (decision 0200, its amendment of 2026-12-24).
 //!
 //! Beside it, and kept apart from it by its type, [`Seeded`]: the
 //! workspace's one seeded generator (§5d rule 28), numbers that repeat
@@ -19,8 +19,7 @@
 //! and it fills no bytes, so it can stand in for neither the kernel's nor
 //! a secret's. It stands here, beneath atomos-cryptography, so that the
 //! CI's driver and every crate that links no cryptography draw from it too
-//! (decision 0200; moved from `atomos_cryptography::random`, roadmap
-//! M0.517).
+//! (decision 0200; roadmap M0.517).
 
 use crate::{Errno, raw};
 

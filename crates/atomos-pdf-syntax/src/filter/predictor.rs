@@ -24,9 +24,10 @@
 //!   bytes) to the left, `b` the byte above and `c` the byte above `a`, all
 //!   0 beyond the image, type 0 (None) stores `x`, 1 (Sub) `x - a`, 2 (Up)
 //!   `x - b`, 3 (Average) `x - floor((a + b) / 2)` and 4 (Paeth) `x -
-//!   PaethPredictor(a, b, c)`, all modulo 256. A row naming another type
-//!   is left as it is stored, as the png crate and hayro read it, and
-//!   said ([`Code::PredictorRowTypeUnknown`]).
+//!   PaethPredictor(a, b, c)`, all modulo 256. A row naming another type,
+//!   which the PNG specification does not define, is left as it is
+//!   stored, so that the rows after it are still undone, and said
+//!   ([`Code::PredictorRowTypeUnknown`]).
 //!
 //! Undoing a prediction needs no memory beside the data: TIFF's works
 //! within each row; PNG's moves each row down over the filter-type bytes

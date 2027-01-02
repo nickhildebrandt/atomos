@@ -3,11 +3,11 @@
 #
 # The RAR archives tests/rar.rs reads: libarchive's own RAR test archives,
 # its libarchive/test/test_read_format_rar*.rar.uu and test_rar_*.rar.uu,
-# decoded from uuencoding under their names -- from tag v3.8.11, the
-# version rar-reader ported, and the seven 3.8.12 added beside them. They
-# are libarchive's, under its 2-clause BSD licence (the crate's
-# ATTRIBUTION.md). No RAR program may make them here: RARLAB's licence
-# allows no RAR-compatible archiver, and atomos writes no RAR.
+# decoded from uuencoding under their names -- from tag v3.8.11, and the
+# seven v3.8.12 added beside them. They are libarchive's, under its
+# 2-clause BSD licence (the crate's ATTRIBUTION.md). No RAR program may
+# make them here: RARLAB's licence allows no RAR-compatible archiver, and
+# atomos writes no RAR.
 #
 # Run from this directory with a clone of
 # https://github.com/libarchive/libarchive as the argument; `uudecode` is

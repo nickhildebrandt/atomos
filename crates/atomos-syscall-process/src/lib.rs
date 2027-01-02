@@ -2,9 +2,6 @@
 
 //! atomos's own.
 //!
-//! Its interface follows rustix's, adopted with atomos-syscall's (decision
-//! 0125): ATTRIBUTION.md lists the rustix files each of its modules follows.
-//!
 //! A process's own system calls, beneath atomos-syscall: the error number a
 //! call fails with, the signals a process notes and sends, the process
 //! groups and children it ends and waits for, the orphans it reaps, the
@@ -49,11 +46,11 @@
 //! stream, which holds no more than its bound and one byte whatever the
 //! source holds ([`bounded`]; §5d rule 28, roadmap M3.403).
 //!
-//! It is the part of atomos-syscall that the CI's driver and atomos-output
-//! link, moved here with its raw module and SAFETY comments unchanged, so
-//! that the driver builds while atomos-syscall does not -- a commit may hold
-//! code that does not build (decision 0059), and the commit-msg hook must
-//! still commit it. atomos-syscall depends on this crate, and a caller of
+//! It holds the calls the CI's driver and atomos-output link, apart from
+//! atomos-syscall and beneath it, so that the driver builds from a tree
+//! where atomos-syscall does not -- a commit may hold code that does not
+//! build (decision 0059), and the commit-msg hook must still commit it
+//! (decision 0200). atomos-syscall depends on this crate, and a caller of
 //! these calls depends on it too and names them here (§5d rule 11): each
 //! call is made here, and only here.
 //!

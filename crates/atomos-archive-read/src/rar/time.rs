@@ -34,10 +34,11 @@ impl Time {
     }
 
     /// The MS-DOS date and time `packed` (two seconds' resolution, local
-    /// time), as RAR 4 stores them. Read as libarchive's `get_time` reads
-    /// them, by C's `mktime`: a field beyond its range is carried over into
-    /// the next -- month 0 is December of the year before, day 0 the last day
-    /// of the month before, hour 24 the next day's first.
+    /// time), as RAR 4 stores them. Read as C's `mktime` (POSIX) normalises
+    /// its fields: a field beyond its range is carried over into the next --
+    /// month 0 is December of the year before, day 0 the last day of the
+    /// month before, hour 24 the next day's first -- so that every packed
+    /// value names a time.
     pub(crate) fn from_dos(packed: u32) -> Option<Self> {
         Self::from_dos_finer(packed, SignedDuration::ZERO)
     }
@@ -169,7 +170,8 @@ mod tests {
     }
 
     /// Verifies: REQ-FORMAT-278. Technique: boundary. Oracle: reference
-    /// (libarchive's `get_time`, which hands the fields to `mktime`).
+    /// (C's `mktime`, POSIX, which carries a field beyond its range over
+    /// into the next).
     #[test]
     fn a_dos_time_is_read_as_mktime_reads_it() {
         // 2004-09-21 13:45:58: year 24, month 9, day 21, hour 13, minute
@@ -322,12 +324,11 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
         /// Verifies: REQ-FORMAT-278. Technique: property. Oracle: reference
-        /// (C's `mktime`, which libarchive's `get_time` hands the fields
-        /// to, computed again over [`calendar_days`]: the month carried into the
-        /// year, the first of that month counted, and the day, the hour, the
-        /// minute and the second added as seconds). Any packed time, each
-        /// field in its range or out of it, is read as `mktime` normalises
-        /// it.
+        /// (C's `mktime`, POSIX, computed again over [`calendar_days`]: the
+        /// month carried into the year, the first of that month counted,
+        /// and the day, the hour, the minute and the second added as
+        /// seconds). Any packed time, each field in its range or out of it,
+        /// is read as `mktime` normalises it.
         #[test]
         fn any_packed_dos_time_is_read_as_mktime_normalises_it(packed: u32) {
             let days = calendar_days();

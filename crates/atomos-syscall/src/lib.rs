@@ -6,11 +6,10 @@
 //! makes beyond what the standard library offers, safe to call (decision
 //! 0125).
 //!
-//! It is rustix adopted (the owner's decision A-2 of 2026-12-18): its
-//! interface, cut down to the calls atomos makes, restructured to
-//! CONTRIBUTING's rules, and made over the C library alone -- no inline
-//! assembly and no parser of the vDSO of its own; glibc makes each call and
-//! reads the vDSO's clock.
+//! It holds the calls atomos makes and no others, made over the C library
+//! alone (the owner's decision A-2 of 2026-12-18) -- no inline assembly and
+//! no parser of the vDSO of its own; glibc makes each call and reads the
+//! vDSO's clock.
 //!
 //! It is the crate CONTRIBUTING §3 lets say `unsafe` for the kernel: every
 //! `unsafe` block is in its [`raw`](self) module, one call each, under the

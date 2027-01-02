@@ -645,13 +645,14 @@ mod tests {
         }
     }
 
-    /// Technique: differential -- rustix 1.1.7's own test,
-    /// `net_recvmsg_trunc` (`tests/net/recv_trunc.rs`), ported. Oracle:
-    /// rustix 1.1.7's recorded result: "Hello, World!!!" into five bytes
-    /// with `MSG_TRUNC` gives "Hello", 15 bytes, and `MSG_TRUNC` in the
-    /// flags returned.
+    /// Technique: boundary (a datagram longer than the buffer), ported from
+    /// rustix's `tests/net/recv_trunc.rs` `net_recvmsg_trunc`. Oracle:
+    /// specification -- recv(2): with `MSG_TRUNC` a datagram socket answers
+    /// the datagram's whole length though the buffer was shorter, and sets
+    /// `MSG_TRUNC` in the flags returned: "Hello, World!!!" into five bytes
+    /// gives "Hello", 15 bytes, and the data said cut.
     #[test]
-    fn rustix_s_recvmsg_trunc_case_gives_rustix_s_values() {
+    fn a_datagram_longer_than_the_buffer_is_received_cut_with_its_whole_length() {
         let (sender, receiver) = std::os::unix::net::UnixDatagram::pair().expect("a pair");
         let request = b"Hello, World!!!";
         assert_eq!(

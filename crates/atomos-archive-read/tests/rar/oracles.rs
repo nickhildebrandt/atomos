@@ -26,7 +26,7 @@ use super::{
 /// before libarchive issue 2249), `rar5_main_block_extra_bytes` and
 /// `_skip_block_extra_bytes` (a block's bytes left unread, the entry lost),
 /// `rar5_redir_varint_2byte` (a target of two-byte length read as a phantom
-/// record), `rar5_unsupported_exfld` (libarchive issue 2711), and 3.8.12's
+/// record), `rar5_unsupported_exfld` (libarchive issue 2711), and
 /// `solid_window_*` (a solid dictionary that grows or shrinks).
 const BSDTAR_READS: &[&str] = &[
     "test_read_format_rar.rar",
@@ -163,8 +163,8 @@ fn held_to_the_tree(archive: &mut Archive<Source>, out: &Path, what: &str) {
 /// Verifies: M12.27, decision 0339. Technique: differential -- every
 /// archive the pinned bsdtar reads whole, listed and extracted by both.
 /// Oracle: reference -- libarchive's bsdtar 3.7.4 (Debian's
-/// libarchive-tools), whose readers this reader ports: the same names in
-/// the same order, every file's bytes, every directory, link and hard link.
+/// libarchive-tools): the same names in the same order, every file's bytes,
+/// every directory, link and hard link.
 #[test]
 #[ignore = "an oracle: needs bsdtar and 7z, and the mechanism stage runs it"]
 fn bsdtar_lists_and_extracts_every_archive_it_reads_as_the_reader_does() {
@@ -223,7 +223,7 @@ fn seven_zip_items(listing: &str) -> Vec<BTreeMap<String, String>> {
 fn held_to_seven_zip(entry: &Entry, item: &BTreeMap<String, String>, whole: bool, what: &str) {
     let field = |key: &str| item.get(key).map_or("", String::as_str);
     let what = format!("{what}: {}", entry.name);
-    // A file's version: libarchive's `name;1`, 7-Zip's `[VER]/1/name`.
+    // A file's version: this reader's `name;1`, 7-Zip's `[VER]/1/name`.
     let path = match entry.version {
         Some(version) => entry.name.strip_suffix(&format!(";{version}")).map_or_else(
             || entry.name.clone(),
@@ -283,7 +283,7 @@ fn held_to_seven_zip(entry: &Entry, item: &BTreeMap<String, String>, whole: bool
 }
 
 /// Verifies: M12.27, decision 0339. Technique: differential -- every
-/// archive libarchive keeps that is not damaged, its headers unencrypted,
+/// archive of the fixtures that is not damaged, its headers unencrypted,
 /// sets of volumes among them, listed by both, and every stored member
 /// extracted by both. Oracle: reference -- 7-Zip 25.01 (Debian's
 /// 7zip 25.01+dfsg): its listing, and the bytes of what it extracts.
@@ -296,8 +296,9 @@ fn seven_zip_lists_every_archive_as_the_reader_does_and_extracts_its_stored_memb
     // is held to what it does say.
     // Where 7-Zip meets a header it does not take -- a crafted record, a
     // redirection it cannot parse -- it lists what it read and ends in 2;
-    // the two archives whose blocks carry bytes no field claims, which
-    // libarchive 3.8.12 reads (GHSA-9h2c-464f-j3hj), it does not open.
+    // the two archives whose blocks carry bytes no field claims
+    // (GHSA-9h2c-464f-j3hj), which the reader reads whole, it does not
+    // open.
     let unopened = [
         "test_read_format_rar5_main_block_extra_bytes.rar",
         "test_read_format_rar5_skip_block_extra_bytes.rar",

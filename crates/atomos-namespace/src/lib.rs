@@ -341,7 +341,7 @@ const AT_SPI: [&str; 1] = ["org.a11y.Bus"];
 
 /// The names of GNOME's atomos serves, asks for or reads, each because
 /// foreign software calls or names it by that name ([`Standard::Gnome`]).
-const GNOME: [&str; 9] = [
+const GNOME: [&str; 8] = [
     "org.gnome.SessionManager",
     "org.gnome.SessionManager.EndSessionDialog",
     "org.gnome.SessionManager.GeneralError",
@@ -350,7 +350,6 @@ const GNOME: [&str; 9] = [
     "org.gnome.Shell.SearchProvider2",
     "org.gnome.desktop.calendar",
     "org.gnome.desktop.interface",
-    "org.gnome.desktop.privacy",
 ];
 
 impl Standard {

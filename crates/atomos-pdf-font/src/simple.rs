@@ -255,8 +255,7 @@ mod tests {
 
     /// Verifies: REQ-PDF-41. Technique: boundary.
     /// Oracle: specification (ISO 32000-2 Table 109: `/Widths[i]` is the
-    /// width of code `/FirstChar + i`). Ported from upstream's
-    /// `widths_are_indexed_by_code`.
+    /// width of code `/FirstChar + i`).
     #[test]
     fn widths_are_indexed_from_the_first_code_and_stop_at_the_last_byte() {
         let widths = widths("<< /FirstChar 254 /LastChar 256 /Widths [100 200 300] >>");
@@ -267,8 +266,7 @@ mod tests {
     }
 
     /// Verifies: REQ-PDF-46. Technique: boundary. Oracle:
-    /// specification (a code is one byte). Ported from upstream's
-    /// `widths_with_huge_first_char`.
+    /// specification (a code is one byte).
     #[test]
     fn a_first_code_beyond_a_byte_states_no_width() {
         let widths = widths("<< /FirstChar 4000000000 /LastChar 4000000000 /Widths [100] >>");
@@ -299,8 +297,7 @@ mod tests {
     }
 
     /// Verifies: REQ-PDF-46. Technique: boundary. Oracle:
-    /// specification (codes are bytes). Ported from upstream's
-    /// `differences_after_huge_code`.
+    /// specification (codes are bytes).
     #[test]
     fn differences_after_a_code_beyond_a_byte_name_nothing() {
         let font = dictionary("<< /Encoding << /Differences [9223372036854775807 /a /b] >> >>");

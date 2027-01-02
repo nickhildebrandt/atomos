@@ -5,7 +5,7 @@
 //! A lock taken whether or not a holder panicked: the compositor's state
 //! outlives a panic in one client's request (desktop-quality ST-8), so a
 //! poisoned lock is a lock like any other, never a second panic that ends
-//! every client. Smithay unwraps each lock it takes; this crate takes them
+//! every client. Every lock the crate takes outside its tests is taken
 //! through [`locked`].
 
 use std::sync::{Mutex, MutexGuard, PoisonError};

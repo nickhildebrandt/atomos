@@ -5,13 +5,11 @@
 //!
 //! Documentation of the generated items: an attribute a line, which
 //! prettyplease writes as `///` or `//!`, and another's prose set apart as
-//! plain text, so that nothing in it is read as Markdown or as a link.
-//! s3s's generator writes the model's prose as it is (`rust.rs`'s
-//! `codegen_doc`, for each item `dto.rs` writes), its HTML mended word by
-//! word; here the prose of AWS's error table is kept, and the model's HTML
-//! is not copied. Documentation is written in ASCII: a Unicode space of
-//! the prose is made a plain one, and any other character outside
-//! printable ASCII is refused, never dropped -- the pins amend such a text.
+//! plain text, so that nothing in it is read as Markdown or as a link. The
+//! prose of AWS's error table is kept, and the model's HTML is not copied.
+//! Documentation is written in ASCII: a Unicode space of the prose is made
+//! a plain one, and any other character outside printable ASCII is
+//! refused, never dropped -- the pins amend such a text.
 
 use proc_macro2::TokenStream;
 use quote::quote;

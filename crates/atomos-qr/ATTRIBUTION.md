@@ -175,7 +175,8 @@ guarantees what follows.
   decision 0265 lists each, with what found it.
 - **Bounds quirc keeps and rqrr dropped.** At most 32 finder patterns and 8
   symbols an image, a timing line ending outside the image refused, and the
-  alignment search held to the image's size.
+  alignment search held to the image's size (quirc's CVE-2026-110596 is an
+  alignment search without that bound).
 - **Version information read** where the data of a symbol of version 7 or
   more does not read: the reason said is then that its grid measured
   another version than the symbol says.
@@ -319,20 +320,20 @@ tests assert. `tests/photographs.rs` reads them all as the corpus test reads
 every picture: each set's pictures read with the payloads expected, at least
 as many as its floor, none read wrong, none read with a panic.
 
-- `rqrr:tests/test_full.rs` `test_full_time` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `rqrr/full/gogh.jpg`, its three payloads as a set
-- `rqrr:tests/test_full.rs` `test_full_large_version` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `rqrr/full/superlong.png`, from the GIF; the payload asserted, the version (14) not
-- `rqrr:tests/test_full.rs` `test_full_multi` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `rqrr/full/multiple.png`, its three payloads as a set, their versions not asserted
-- `rqrr:tests/test_full.rs` `test_full_multi_rotated` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `rqrr/full/multiple_rotated.png`, as `test_full_multi`; every picture is read turned by quarters besides
-- `rqrr:tests/test_full.rs` `test_mirrored` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `rqrr/mirrored.png`, from the GIF, its payload; the level and mask rqrr asserts are not, and `tests/symbols.rs` `a_symbol_seen_from_behind_reads_and_says_so` holds that a mirror image reads and says so
+- `rqrr:tests/test_full.rs` `test_full_time` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `rqrr/full/gogh.jpg`, its three payloads as a set
+- `rqrr:tests/test_full.rs` `test_full_large_version` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `rqrr/full/superlong.png`, from the GIF; the payload asserted, the version (14) not
+- `rqrr:tests/test_full.rs` `test_full_multi` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `rqrr/full/multiple.png`, its three payloads as a set, their versions not asserted
+- `rqrr:tests/test_full.rs` `test_full_multi_rotated` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `rqrr/full/multiple_rotated.png`, as `test_full_multi`; every picture is read turned by quarters besides
+- `rqrr:tests/test_full.rs` `test_mirrored` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `rqrr/mirrored.png`, from the GIF, its payload; the level and mask rqrr asserts are not, and `tests/symbols.rs` `a_symbol_seen_from_behind_reads_and_says_so` holds that a mirror image reads and says so
 - `rqrr:tests/test_errors.rs` `test_io_error` -- not ported: it tests `DeQRError::IoError` from a writer that fails, and `read` writes to no writer, so the crate has no such error (the `## Files` line of `src/error.rs`); its picture, `rqrr/errors/io_error.png`, is read without a panic
-- `rqrr:tests/test_errors.rs` `test_invalid_version` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_errors_set_give_no_payload_as_rqrr_gives_none` -- `rqrr/errors/invalid_version.png`, from the GIF, no payload read
-- `rqrr:tests/test_errors.rs` `test_format_ecc` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_errors_set_give_no_payload_as_rqrr_gives_none` -- `rqrr/errors/format_ecc.png`, no payload read; the reason, `Error::Format`, not asserted
-- `rqrr:tests/test_errors.rs` `test_data_ecc` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_errors_set_give_no_payload_as_rqrr_gives_none` -- `rqrr/errors/data_ecc.png`, no payload read; the reason, `Error::Uncorrectable`, not asserted
+- `rqrr:tests/test_errors.rs` `test_invalid_version` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_errors_set_give_no_payload` -- `rqrr/errors/invalid_version.png`, from the GIF, no payload read
+- `rqrr:tests/test_errors.rs` `test_format_ecc` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_errors_set_give_no_payload` -- `rqrr/errors/format_ecc.png`, no payload read; the reason, `Error::Format`, not asserted
+- `rqrr:tests/test_errors.rs` `test_data_ecc` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_errors_set_give_no_payload` -- `rqrr/errors/data_ecc.png`, no payload read; the reason, `Error::Uncorrectable`, not asserted
 - `rqrr:tests/test_errors.rs` `test_should_not_panic` -> `tests/photographs.rs` `every_picture_of_the_corpus_reads_without_a_panic_at_every_turn` -- `rqrr/errors/should-not-panic-1.jpg` and `-2.jpg`, at every quarter turn
-- `rqrr:tests/test_load.rs` `test_small_rqrr` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `rqrr/rqrr.png`, from the GIF, read with the payload `src/lib.rs` `test_rqrr` asserts of the same grid; rqrr compares the grid sampled module by module, which the crate keeps crate-private (`Matrix`)
-- `rqrr:tests/test_load.rs` `test_small_github` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `rqrr/github.png`, from the GIF, read with the payload `src/lib.rs` `test_github` asserts of the same grid, as `test_small_rqrr`
-- `rqrr:tests/test_load.rs` `test_small_number` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `rqrr/number.png`, from the GIF, read with the payload `src/lib.rs` `test_number` asserts of the same grid, as `test_small_rqrr`
-- `rqrr:tests/test_load.rs` `test_out_of_bound_grids` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `rqrr/rqrr_incomplete.png`, from the GIF, its payload; the level, mask and version rqrr asserts are not
+- `rqrr:tests/test_load.rs` `test_small_rqrr` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `rqrr/rqrr.png`, from the GIF, read with the payload `src/lib.rs` `test_rqrr` asserts of the same grid; rqrr compares the grid sampled module by module, which the crate keeps crate-private (`Matrix`)
+- `rqrr:tests/test_load.rs` `test_small_github` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `rqrr/github.png`, from the GIF, read with the payload `src/lib.rs` `test_github` asserts of the same grid, as `test_small_rqrr`
+- `rqrr:tests/test_load.rs` `test_small_number` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `rqrr/number.png`, from the GIF, read with the payload `src/lib.rs` `test_number` asserts of the same grid, as `test_small_rqrr`
+- `rqrr:tests/test_load.rs` `test_out_of_bound_grids` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `rqrr/rqrr_incomplete.png`, from the GIF, its payload; the level, mask and version rqrr asserts are not
 - `rqrr:src/decode.rs` `test_mask_0` -> `src/codewords.rs` `each_data_mask_inverts_the_modules_of_table_ten` -- mask 0's pattern as table 10 draws it
 - `rqrr:src/decode.rs` `test_mask_1` -> `src/codewords.rs` `each_data_mask_inverts_the_modules_of_table_ten` -- mask 1's pattern
 - `rqrr:src/decode.rs` `test_mask_2` -> `src/codewords.rs` `each_data_mask_inverts_the_modules_of_table_ten` -- mask 2's pattern
@@ -362,9 +363,9 @@ as many as its floor, none read wrong, none read with a panic.
 - `rqrr:src/geometry.rs` `test_bresenham_major_y` -> `src/geometry.rs` `a_digital_line_follows_bresenham_along_y_backwards`
 - `rqrr:src/geometry.rs` `test_line_intersect_parallel` -> `src/geometry.rs` `parallel_lines_do_not_meet`
 - `rqrr:src/geometry.rs` `test_line_intersect_values` -> `src/geometry.rs` `two_lines_meet_where_both_hold_in_any_order`
-- `rqrr:src/lib.rs` `test_rqrr` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- the grid it decodes is the one `tests/test_load.rs` asserts `rqrr.gif` holds; the crate decodes no grid given from outside (`Matrix` is crate-private), so the picture, `rqrr/rqrr.png`, is read with this test's payload
-- `rqrr:src/lib.rs` `test_github` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `github.gif`'s grid, read from `rqrr/github.png`, as `test_rqrr`
-- `rqrr:src/lib.rs` `test_number` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_as_rqrr_reads_them` -- `number.gif`'s grid, read from `rqrr/number.png`, as `test_rqrr`
+- `rqrr:src/lib.rs` `test_rqrr` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- the grid it decodes is the one `tests/test_load.rs` asserts `rqrr.gif` holds; the crate decodes no grid given from outside (`Matrix` is crate-private), so the picture, `rqrr/rqrr.png`, is read with this test's payload
+- `rqrr:src/lib.rs` `test_github` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `github.gif`'s grid, read from `rqrr/github.png`, as `test_rqrr`
+- `rqrr:src/lib.rs` `test_number` -> `tests/photographs.rs` `the_pictures_of_rqrr_s_full_set_read_at_least_their_floor_and_none_wrong` -- `number.gif`'s grid, read from `rqrr/number.png`, as `test_rqrr`
 - `rqrr:src/prepare.rs` `test_flood_fill_full` -> `src/raster.rs` `a_fill_paints_the_whole_four_connected_area_and_no_more`
 - `rqrr:src/prepare.rs` `test_flood_fill_single` -> `src/raster.rs` `a_white_pixel_or_one_painted_already_is_not_filled` -- diagonal pixels not connected
 - `rqrr:src/prepare.rs` `test_flood_fill_ring` -> `src/raster.rs` `a_fill_reaches_around_a_hole_and_into_a_u`

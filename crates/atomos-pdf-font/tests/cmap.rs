@@ -5,10 +5,9 @@
 //! `CMap`s compiled in, and the cutting of a string into character codes
 //! by the codespace ranges (ISO 32000-2 sections 9.7.5, 9.7.6 and 9.10.3).
 //!
-//! The tests ported from upstream hayro-cmap (commit abc33a272) keep their
-//! inputs and expectations; where upstream resolved a `usecmap` through a
-//! caller's function, the base is handed to `CMap::read_with_base`, the
-//! one way atomos extends a `CMap` that is not predefined.
+//! A `CMap` that extends one that is not predefined is read with its base
+//! handed to `CMap::read_with_base`, the one way a `CMap` that is not
+//! predefined is extended.
 
 use std::sync::Arc;
 
@@ -86,9 +85,9 @@ fn extending(range: &[u8]) -> CMap {
     .expect("the child is well formed")
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a
-/// whole `CMap` program; upstream's `metadata_parsing`). Oracle:
-/// specification (Adobe's technical note 5014, section 8).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a whole
+/// `CMap` program). Oracle: specification (Adobe's technical note 5014,
+/// section 8).
 #[test]
 fn a_cmap_says_its_character_collection_name_and_writing_mode() {
     let data = br"
@@ -119,9 +118,8 @@ endcmap";
     assert_eq!(cmap.metadata().writing_mode, Some(WritingMode::Horizontal));
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning
-/// (`/WMode 1`; upstream's `vertical_writing_mode`). Oracle: specification
-/// (section 9.7.4.3).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (`/WMode 1`).
+/// Oracle: specification (section 9.7.4.3).
 #[test]
 fn a_cmap_of_writing_mode_one_is_vertical() {
     let data = br"
@@ -141,10 +139,10 @@ end def
     );
 }
 
-/// Verifies: REQ-PDF-35. Technique: boundary value analysis (each
-/// range's first and last code and one between; upstream's
-/// `cid_range_lookup`). Oracle: specification (a range's codes select CIDs
-/// counted from its first, technical note 5014 section 8.3).
+/// Verifies: REQ-PDF-35. Technique: boundary value analysis (each range's
+/// first and last code and one between). Oracle: specification (a range's
+/// codes select CIDs counted from its first, technical note 5014 section
+/// 8.3).
 #[test]
 fn a_code_in_a_cid_range_selects_the_cid_counted_from_the_range_s_first() {
     let cmap = with_preamble(
@@ -165,9 +163,9 @@ endcidrange
     assert_eq!(cmap.lookup_cid_code(0x817E, 2), Some(633 + 62));
 }
 
-/// Verifies: REQ-PDF-35. Technique: equivalence partitioning (one
-/// code each; upstream's `cid_char_lookup`). Oracle: specification
-/// (`begincidchar`, technical note 5014 section 8.3).
+/// Verifies: REQ-PDF-35. Technique: equivalence partitioning (one code
+/// each). Oracle: specification (`begincidchar`, technical note 5014
+/// section 8.3).
 #[test]
 fn a_code_of_a_cid_char_selects_its_cid() {
     let cmap = with_preamble(
@@ -184,10 +182,9 @@ endcidchar
     assert_eq!(cmap.lookup_cid_code(0x20, 1), Some(50));
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (an
-/// entry with text and one without; upstream's
-/// `empty_bfchar_destination_keeps_the_other_entries`). Oracle:
-/// specification (an empty destination maps nothing).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (an entry with
+/// text and one without). Oracle: specification (an empty destination maps
+/// nothing).
 #[test]
 fn a_bfchar_without_text_is_passed_over_and_the_others_kept() {
     let cmap = with_preamble(
@@ -202,10 +199,9 @@ endbfchar
     assert_eq!(cmap.lookup_bf_string(0x01), None);
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning
-/// (empty destinations as a string and in an array; upstream's
-/// `empty_bfrange_destination_keeps_the_other_entries`). Oracle:
-/// specification (an empty destination maps nothing).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (empty
+/// destinations as a string and in an array). Oracle: specification (an
+/// empty destination maps nothing).
 #[test]
 fn a_bfrange_without_text_is_passed_over_and_the_others_kept() {
     let cmap = with_preamble(
@@ -225,10 +221,9 @@ endbfrange
     assert_eq!(cmap.lookup_bf_string(0x07), Some(BfString::Char('D')));
 }
 
-/// Verifies: REQ-PDF-35. Technique: boundary value analysis (the
-/// codes just before and after a range, and the last code; upstream's
-/// `lookup_miss`). Oracle: specification (a code no mapping covers selects
-/// no CID).
+/// Verifies: REQ-PDF-35. Technique: boundary value analysis (the codes just
+/// before and after a range, and the last code). Oracle: specification (a
+/// code no mapping covers selects no CID).
 #[test]
 fn a_code_outside_every_range_selects_no_cid() {
     let cmap = with_preamble(
@@ -243,9 +238,9 @@ endcidrange
     assert_eq!(cmap.lookup_cid_code(0xFFFF, 2), None);
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning
-/// (three sections of two kinds; upstream's `multiple_sections`). Oracle:
-/// specification (a `CMap`'s sections add up).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (three
+/// sections of two kinds). Oracle: specification (a `CMap`'s sections add
+/// up).
 #[test]
 fn the_sections_of_a_cmap_add_up() {
     let cmap = with_preamble(
@@ -268,9 +263,9 @@ endcidrange
     assert_eq!(cmap.lookup_cid_code(0x8140, 2), Some(633));
 }
 
-/// Verifies: REQ-PDF-35. Technique: boundary value analysis (each
-/// range's ends, codes of one byte; upstream's `single_byte_codes`).
-/// Oracle: specification (a code's length is part of what it is).
+/// Verifies: REQ-PDF-35. Technique: boundary value analysis (each range's
+/// ends, codes of one byte). Oracle: specification (a code's length is part
+/// of what it is).
 #[test]
 fn one_byte_codes_select_cids_of_their_own_length() {
     let cmap = with_preamble(
@@ -289,9 +284,8 @@ endcidrange
 }
 
 /// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a
-/// `/CIDSystemInfo` written as a dictionary, a `ToUnicode` map; upstream's
-/// `dict_style_cidsysteminfo`). Oracle: specification (ISO 32000-2
-/// section 9.10.3, Example 2).
+/// `/CIDSystemInfo` written as a dictionary, a `ToUnicode` map). Oracle:
+/// specification (ISO 32000-2 section 9.10.3, Example 2).
 #[test]
 fn a_cid_system_info_written_as_a_dictionary_is_read() {
     let data = br"
@@ -345,10 +339,9 @@ end
     );
 }
 
-/// Verifies: REQ-PDF-35. Technique: equivalence partitioning (a
-/// code of the `CMap`'s own range, one of its base's, one of neither;
-/// upstream's `usecmap_chaining`). Oracle: specification (`usecmap`,
-/// technical note 5014 section 8.1).
+/// Verifies: REQ-PDF-35. Technique: equivalence partitioning (a code of the
+/// `CMap`'s own range, one of its base's, one of neither). Oracle:
+/// specification (`usecmap`, technical note 5014 section 8.1).
 #[test]
 fn a_cmap_extends_its_base() {
     let cmap = extending(b"<0100> <01FF> 256");
@@ -359,10 +352,9 @@ fn a_cmap_extends_its_base() {
     assert_eq!(cmap.lookup_cid_code(0x0200, 2), None);
 }
 
-/// Verifies: REQ-PDF-35. Technique: boundary value analysis (the
-/// codes on each side of the overriding range; upstream's
-/// `usecmap_partial_override`). Oracle: specification (a `CMap`'s own
-/// mappings precede its base's).
+/// Verifies: REQ-PDF-35. Technique: boundary value analysis (the codes on
+/// each side of the overriding range). Oracle: specification (a `CMap`'s
+/// own mappings precede its base's).
 #[test]
 fn a_cmap_s_own_mappings_precede_its_base_s() {
     let cmap = extending(b"<0040> <007F> 500");
@@ -374,10 +366,9 @@ fn a_cmap_s_own_mappings_precede_its_base_s() {
     assert_eq!(cmap.lookup_cid_code(0x00FF, 2), Some(0xFF));
 }
 
-/// Verifies: REQ-PDF-35. Technique: equivalence partitioning (codes
-/// of a `.notdef` char and one of none; upstream's `notdef_char_lookup`).
-/// Oracle: specification (`beginnotdefchar`, technical note 5014 section
-/// 8.4).
+/// Verifies: REQ-PDF-35. Technique: equivalence partitioning (codes of a
+/// `.notdef` char and one of none). Oracle: specification
+/// (`beginnotdefchar`, technical note 5014 section 8.4).
 #[test]
 fn a_notdef_char_gives_its_cid_where_no_mapping_does() {
     let cmap = with_preamble(
@@ -393,10 +384,10 @@ endnotdefchar
     assert_eq!(cmap.lookup_cid_code(0x04, 1), None);
 }
 
-/// Verifies: REQ-PDF-35. Technique: decision table (a CID mapping
-/// of the base against a `.notdef` mapping of the `CMap` itself; upstream's
-/// `normal_cid_precedes_child_notdef`). Oracle: specification (a `.notdef`
-/// mapping applies only where no CID mapping of the chain does).
+/// Verifies: REQ-PDF-35. Technique: decision table (a CID mapping of the
+/// base against a `.notdef` mapping of the `CMap` itself). Oracle:
+/// specification (a `.notdef` mapping applies only where no CID mapping of
+/// the chain does).
 #[test]
 fn a_base_s_cid_mapping_precedes_the_cmap_s_own_notdef_mapping() {
     let base = CMap::read(
@@ -414,10 +405,9 @@ fn a_base_s_cid_mapping_precedes_the_cmap_s_own_notdef_mapping() {
     assert_eq!(cmap.lookup_cid_code(2, 1), Some(42));
 }
 
-/// Verifies: REQ-PDF-35. Technique: boundary value analysis (the
-/// range's first, second and last code and the one after; upstream's
-/// `notdef_range_lookup`). Oracle: specification (every code of a
-/// `.notdef` range selects its one CID).
+/// Verifies: REQ-PDF-35. Technique: boundary value analysis (the range's
+/// first, second and last code and the one after). Oracle: specification
+/// (every code of a `.notdef` range selects its one CID).
 #[test]
 fn a_notdef_range_gives_its_one_cid_to_each_of_its_codes() {
     let cmap = with_preamble(
@@ -433,9 +423,9 @@ endnotdefrange
     assert_eq!(cmap.lookup_cid_code(0x0020, 2), None);
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (two
-/// mapped codes and one not; upstream's `bfchar_lookup`). Oracle:
-/// specification (`beginbfchar`, ISO 32000-2 section 9.10.3).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (two mapped
+/// codes and one not). Oracle: specification (`beginbfchar`, ISO 32000-2
+/// section 9.10.3).
 #[test]
 fn a_bfchar_gives_a_code_its_text() {
     let cmap = with_preamble(
@@ -451,18 +441,17 @@ endbfchar
     assert_eq!(cmap.lookup_bf_string(0x0043), None);
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a
-/// destination of two characters; upstream's `bfchar_ligature`). Oracle:
-/// specification (a ligature maps to its letters, section 9.10.3).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a destination
+/// of two characters). Oracle: specification (a ligature maps to its
+/// letters, section 9.10.3).
 #[test]
 fn a_bfchar_gives_a_ligature_its_letters() {
     let cmap = with_preamble(b"1 beginbfchar\n<005F> <00660066>\nendbfchar\n");
     assert_eq!(cmap.lookup_bf_string(0x005F), text("ff"));
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a
-/// destination of a surrogate pair; upstream's `bfchar_surrogate_pair`).
-/// Oracle: specification (UTF-16BE, section 9.10.3).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a destination
+/// of a surrogate pair). Oracle: specification (UTF-16BE, section 9.10.3).
 #[test]
 fn a_bfchar_s_surrogate_pair_is_one_character() {
     let cmap = with_preamble(b"1 beginbfchar\n<3A51> <D840DC3E>\nendbfchar\n");
@@ -472,10 +461,9 @@ fn a_bfchar_s_surrogate_pair_is_one_character() {
     );
 }
 
-/// Verifies: REQ-PDF-37. Technique: boundary value analysis (the
-/// range's first, second and last code and the one after; upstream's
-/// `bfrange_incrementing`). Oracle: specification (a range's text is
-/// counted up code by code, section 9.10.3).
+/// Verifies: REQ-PDF-37. Technique: boundary value analysis (the range's
+/// first, second and last code and the one after). Oracle: specification (a
+/// range's text is counted up code by code, section 9.10.3).
 #[test]
 fn a_bfrange_counts_its_text_up_code_by_code() {
     let cmap = with_preamble(b"1 beginbfrange\n<0000> <0004> <0041>\nendbfrange\n");
@@ -485,9 +473,9 @@ fn a_bfrange_counts_its_text_up_code_by_code() {
     assert_eq!(cmap.lookup_bf_string(0x0005), None);
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (an
-/// array of ligatures; upstream's `bfrange_array`). Oracle: specification
-/// (an array gives each code its own text, section 9.10.3).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (an array of
+/// ligatures). Oracle: specification (an array gives each code its own
+/// text, section 9.10.3).
 #[test]
 fn a_bfrange_array_gives_each_code_its_own_text() {
     let cmap = with_preamble(
@@ -515,9 +503,9 @@ fn a_bfrange_array_shorter_or_longer_than_its_range_keeps_what_it_maps() {
     assert_eq!(cmap.lookup_bf_string(0x22), None);
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning
-/// (codes without a mapping; upstream's `unicode_lookup_miss`). Oracle:
-/// specification (a code without a `bf` mapping has no text).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (codes without
+/// a mapping). Oracle: specification (a code without a `bf` mapping has no
+/// text).
 #[test]
 fn a_code_without_a_bf_mapping_has_no_text() {
     let cmap = with_preamble(b"1 beginbfchar\n<0041> <0048>\nendbfchar\n");
@@ -525,10 +513,9 @@ fn a_code_without_a_bf_mapping_has_no_text() {
     assert_eq!(cmap.lookup_bf_string(0x0042), None);
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a
-/// `ToUnicode` map with no name, collection or writing mode; upstream's
-/// `minimal_cmap_no_name_no_wmode`, from its corpus' PDF 0500013). Oracle:
-/// specification (none of the three is needed to map).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a `ToUnicode`
+/// map with no name, collection or writing mode). Oracle: specification
+/// (none of the three is needed to map).
 #[test]
 fn a_cmap_without_name_collection_or_writing_mode_still_maps() {
     let data = br"
@@ -551,9 +538,8 @@ endcmap
     assert_eq!(cmap.lookup_bf_string(0x01), Some(BfString::Char(' ')));
 }
 
-/// Verifies: REQ-PDF-37. Technique: error guessing (a registry
-/// written as a name; upstream's `registry_as_name`, from its corpus' PDF
-/// 0875241). Oracle: specification (the name's bytes are the registry).
+/// Verifies: REQ-PDF-37. Technique: error guessing (a registry written as a
+/// name). Oracle: specification (the name's bytes are the registry).
 #[test]
 fn a_registry_written_as_a_name_is_read() {
     let data = br"
@@ -591,10 +577,9 @@ endbfrange
     );
 }
 
-/// Verifies: REQ-PDF-37. Technique: boundary value analysis (a
-/// one-byte destination counted up to the range's end; upstream's
-/// `single_byte_bfrange_destination`, from its corpus' PDF 0625248).
-/// Oracle: specification (an odd byte is a unit of its own).
+/// Verifies: REQ-PDF-37. Technique: boundary value analysis (a one-byte
+/// destination counted up to the range's end). Oracle: specification (an
+/// odd byte is a unit of its own).
 #[test]
 fn a_bfrange_of_one_byte_destinations_counts_up() {
     let cmap = with_preamble(b"1 beginbfrange\n<00> <7f> <00>\nendbfrange\n");
@@ -614,10 +599,9 @@ fn ends(range: &CidRange) -> (u32, u32, u32) {
     (range.start(), range.end(), range.cid_start())
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a
-/// `CMap`'s own codespace, CID and `.notdef` ranges, its base's, and the
-/// identity `CMap`s'; upstream's `raw_ranges`). Oracle: specification
-/// (each range as it is written).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a `CMap`'s
+/// own codespace, CID and `.notdef` ranges, its base's, and the identity
+/// `CMap`s'). Oracle: specification (each range as it is written).
 #[test]
 fn a_cmap_gives_its_own_ranges_and_its_base_s() {
     let base = br"
@@ -797,11 +781,9 @@ fn ucs2_collection(ordering: &[u8], supplement: i32) -> CharacterCollection {
     )
 }
 
-/// Verifies: REQ-PDF-36. Technique: equivalence partitioning
-/// (one predefined `CMap` of each Japanese kind: row-cell, Shift-JIS,
-/// vertical, UTF-16; upstream's `embedded_h_cmap`, `embedded_90ms_rksj_h`,
-/// `embedded_v_cmap` and `embedded_unijis_utf16_h`). Oracle: Adobe's
-/// `CMap` sources (cmap-resources, Adobe-Japan1).
+/// Verifies: REQ-PDF-36. Technique: equivalence partitioning (one
+/// predefined `CMap` of each Japanese kind: row-cell, Shift-JIS, vertical,
+/// UTF-16). Oracle: Adobe's `CMap` sources (cmap-resources, Adobe-Japan1).
 #[test]
 fn the_japanese_predefined_cmaps_map_as_adobe_s_sources() {
     let h = predefined(CMapName::H);
@@ -841,11 +823,9 @@ fn the_japanese_predefined_cmaps_map_as_adobe_s_sources() {
     assert_eq!(utf16.lookup_cid_code(0xD884_DF50, 4), Some(19130));
 }
 
-/// Verifies: REQ-PDF-36. Technique: boundary value analysis
-/// (the ends of a range of one byte and of two in each; upstream's
-/// `embedded_gbk_euc_h`, `embedded_ksc_euc_h`, `embedded_b5pc_h` and
-/// `embedded_eten_b5_h`). Oracle: Adobe's `CMap` sources (cmap-resources,
-/// Adobe-GB1, Adobe-Korea1, Adobe-CNS1).
+/// Verifies: REQ-PDF-36. Technique: boundary value analysis (the ends of a
+/// range of one byte and of two in each). Oracle: Adobe's `CMap` sources
+/// (cmap-resources, Adobe-GB1, Adobe-Korea1, Adobe-CNS1).
 #[test]
 fn the_chinese_and_korean_predefined_cmaps_map_as_adobe_s_sources() {
     let gbk = predefined(CMapName::GbkEucH);
@@ -895,10 +875,9 @@ fn the_chinese_and_korean_predefined_cmaps_map_as_adobe_s_sources() {
     assert_eq!(eten.lookup_cid_code(0xF9FE, 2), Some(14056 + 0xFE - 0xD6));
 }
 
-/// Verifies: REQ-PDF-36. Technique: equivalence partitioning
-/// (`Identity-H` and `Identity-V` as compiled in; upstream's
-/// `embedded_identity_h` and `embedded_identity_v`). Oracle: specification
-/// (ISO 32000-2 Table 116).
+/// Verifies: REQ-PDF-36. Technique: equivalence partitioning (`Identity-H`
+/// and `Identity-V` as compiled in). Oracle: specification (ISO 32000-2
+/// Table 116).
 #[test]
 fn the_predefined_identity_cmaps_map_every_two_byte_code_to_itself() {
     for (name, writing_mode) in [
@@ -917,10 +896,9 @@ fn the_predefined_identity_cmaps_map_every_two_byte_code_to_itself() {
     }
 }
 
-/// Verifies: REQ-PDF-36. Technique: equivalence partitioning
-/// (each collection's UCS-2 `CMap`, codes of one character, of a
-/// variation sequence and of several characters; upstream's
-/// `embedded_adobe_*_ucs2`). Oracle: Adobe's `CMap` sources
+/// Verifies: REQ-PDF-36. Technique: equivalence partitioning (each
+/// collection's UCS-2 `CMap`, codes of one character, of a variation
+/// sequence and of several characters). Oracle: Adobe's `CMap` sources
 /// (cmap-resources, `Adobe-*-UCS2`).
 #[test]
 fn the_ucs2_cmaps_give_each_collection_s_cids_their_text() {
@@ -1035,11 +1013,12 @@ fn a_code_is_read_by_the_codespace_ranges_of_its_cmap() {
     assert_eq!(shift_jis.read_code(&[]), None);
 }
 
-/// Verifies: REQ-PDF-35. Technique: decision table (a `CMap`
-/// without codespace ranges: a code a mapping covers in one byte, in two,
-/// and none). Oracle: upstream's rule (the shortest code a mapping covers,
-/// else one byte), which atomos keeps for `CMap`s that declare no
-/// codespace.
+/// Verifies: REQ-PDF-35. Technique: decision table (a `CMap` without
+/// codespace ranges: a code a mapping covers in one byte, in two, and
+/// none). Oracle: specification of atomos's reading (`CMap::read_code`: a
+/// `CMap` that declares no codespace range, which section 9.7.6.2 leaves
+/// without a rule, takes the shortest code a mapping covers, else one
+/// byte).
 #[test]
 fn a_cmap_without_codespace_ranges_reads_the_shortest_code_it_maps() {
     let cmap = CMap::read(
@@ -1238,11 +1217,12 @@ fn an_earlier_range_keeps_its_codes_past_a_later_one_that_reaches_into_it() {
     assert_eq!(cmap.lookup_bf_string(0x4F), None);
 }
 
-/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a code
-/// with no CID mapping whose `bf` mapping is one character, and one whose
-/// mapping is two). Oracle: upstream's rule (hayro-cmap's
-/// `lookup_cid_code`: a code mapped to one character selects that
-/// character's value as its CID; a code mapped to more selects none).
+/// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a code with
+/// no CID mapping whose `bf` mapping is one character, and one whose
+/// mapping is two). Oracle: specification of atomos's reading
+/// (`CMap::lookup_cid_code`: a code no CID mapping covers and mapped to one
+/// character selects that character's value as its CID, as some files map
+/// their codes; a code mapped to more selects none).
 #[test]
 fn a_code_mapped_only_to_one_character_selects_that_character_as_its_cid() {
     let cmap = with_preamble(b"2 beginbfchar <41> <0042> <43> <00410042> endbfchar");

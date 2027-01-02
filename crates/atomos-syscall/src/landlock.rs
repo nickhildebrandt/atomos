@@ -2,11 +2,9 @@
 
 //! atomos's own.
 //!
-//! rustix has no Landlock (decision 0139).
-//!
-//! Landlock, landlock(7): a domain of access rights the calling thread
-//! confines itself to, inherited by every thread and process it starts
-//! after, and never left.
+//! Landlock, landlock(7) (decision 0139): a domain of access rights the
+//! calling thread confines itself to, inherited by every thread and process
+//! it starts after, and never left.
 //!
 //! A ruleset names the rights it handles; a right it handles is refused
 //! wherever no rule grants it, and one it does not handle is left alone.

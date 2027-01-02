@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 use atomos_syscall_process::Errno;
 
 /// The longest string made a C string on the stack, its NUL included;
-/// a longer one is allocated. As rustix measured it: most paths are
-/// shorter, and the copy costs less than the allocation.
+/// a longer one is allocated: a call given a shorter string costs a copy
+/// into a buffer of this length and no allocation.
 const ON_THE_STACK: usize = 256;
 
 /// A value a call reads as a C string: a path, a name.

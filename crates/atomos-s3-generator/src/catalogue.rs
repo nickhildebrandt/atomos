@@ -7,13 +7,11 @@
 //! binding as the router reads it, each either served -- a variant of
 //! `Operation` -- or refused by its name.
 //!
-//! s3s's `collect_operations`, `PathPattern`, `collect_routes`,
-//! `required_headers` and `required_query_strings` (`ops.rs`) emit each
-//! operation's whole code and a router generated as bit-parallel dispatch
-//! (`fvr.rs`). Here the router is a table, one rule an operation, which
-//! `atomos-s3`'s `operation` module interprets: the rules are read where a
-//! person can check them against the model, and the choice among them is
-//! written once, by hand, where its tests are. A rule holds what tells its operation apart:
+//! The router is a table, one rule an operation, which `atomos-s3`'s
+//! `operation` module interprets: the rules are read where a person can
+//! check them against the model, and the choice among them is written
+//! once, by hand, where its tests are. A rule holds what tells its
+//! operation apart:
 //!
 //! - its method and the shape of its path -- the service, a bucket or an
 //!   object;

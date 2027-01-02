@@ -5,9 +5,6 @@
 //! raster itself rather than a copy of it, and a pattern in one symbol at most,
 //! are atomos's own.
 //!
-//! The bound on how many symbols are located is quirc's, which rqrr
-//! dropped.
-//!
 //! Finder patterns grouped into symbols: the three corners of a symbol are
 //! one pattern and a neighbour along each of its two axes, about as far
 //! away as each other, whose grid holds a format; and the patterns on the
@@ -24,7 +21,9 @@ use crate::location::{self, Conformity, Location, Placement, SearchBudget};
 use crate::matrix::Matrix;
 use crate::raster::Raster;
 
-/// The most symbols located in one image, as quirc bounds them.
+/// The most symbols located in one image (decision 0265, REQ-FORMAT-85),
+/// so that a reading's answer stays bounded: of a 3 by 3 sheet of
+/// version-1 codes, 8 are read (measurement 0331).
 pub(crate) const MOST: usize = 8;
 
 /// How unequal the two distances of a group may be in the first pass:
@@ -32,11 +31,11 @@ pub(crate) const MOST: usize = 8;
 const EVEN: f64 = 0.25;
 
 /// How unequal they may be in the later passes, for the patterns no group
-/// took: within three quarters, as rqrr pull request 58 does. A finder
-/// pattern's corner one pixel off, extrapolated through its homography
-/// thirty modules out, makes a true pair look lopsided by 0.39
-/// (archreview-r24, an instrumented copy); that a group must read keeps
-/// the wider pass from taking a false one.
+/// took: within three quarters (rqrr pull request 58). A finder pattern's
+/// corner one pixel off, extrapolated through its homography thirty
+/// modules out, makes a true pair look lopsided by 0.39 (archreview-r24,
+/// an instrumented copy); that a group must read keeps the wider pass from
+/// taking a false one.
 const LOPSIDED: f64 = 0.75;
 
 /// What a group's grid must hold to be taken.

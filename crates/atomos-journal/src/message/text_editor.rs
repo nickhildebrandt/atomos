@@ -333,22 +333,4 @@ messages! {
                  group -- and replace again.",
         finding: None,
     };
-
-    /// The desktop's privacy settings could not be opened.
-    TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD = {
-        id: "text-editor-privacy-settings-unread",
-        message_id: 0xbb8e_2263_dddb_49f4_9e03_a998_3434_647a,
-        kind: Operational,
-        category: Reliability,
-        title: "The Text Editor could not open the desktop's privacy settings",
-        explanation: "The Text Editor remembers the files it opened as recent \
-                      files only where the desktop's privacy settings \
-                      (org.gnome.desktop.privacy) let it. They could not be \
-                      opened, for the reason the entry says -- most often \
-                      their schema is not installed -- and recent files are \
-                      remembered, as upstream does without them.",
-        remedy: "An image of the desktop installs the schema: where it is \
-                 missing, update the image. Elsewhere, nothing.",
-        finding: None,
-    };
 }

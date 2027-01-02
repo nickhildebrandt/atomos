@@ -15,17 +15,17 @@
 //! sign    = "+" | "-"
 //! ```
 //!
-//! A run of regular characters that matches none of these is an
-//! executable name (section 3.2.5): `1e`, `-`, `16#`, `8#9` and `37#1`
-//! are names. The limits are those of Appendix B, Table B.1, which
-//! ISO 32000-2 (Annex C) repeats for PDF: an integer is 32 bits, and
-//! "an integer whose value exceeds the implementation limit is converted
-//! to a real" (section 3.2.3), so `2147483648` reads as a real. A radix
-//! number is read as 32 unsigned bits whose pattern is the integer, so
-//! `16#FFFFFFFF` is -1; one of more than 32 bits is a `limitcheck`
-//! ([`Error::Range`]). A real is kept in double precision, as upstream
-//! keeps it, and one beyond that range -- `1e400`, or 400 nines -- is a
-//! `limitcheck` too.
+//! A run of regular characters that matches none of these is an executable
+//! name (section 3.2.5): `1e`, `-`, `16#`, `8#9` and `37#1` are names. The
+//! limits are those of Appendix B, Table B.1, which ISO 32000-2 (Annex C)
+//! repeats for PDF: an integer is 32 bits, and "an integer whose value
+//! exceeds the implementation limit is converted to a real" (section
+//! 3.2.3), so `2147483648` reads as a real. A radix number is read as 32
+//! unsigned bits whose pattern is the integer, so `16#FFFFFFFF` is -1; one
+//! of more than 32 bits is a `limitcheck` ([`Error::Range`]). A real is
+//! kept in double precision, which holds every real of Table B.1's range
+//! and more, and one beyond double precision's range -- `1e400`, or 400
+//! nines -- is a `limitcheck` too.
 
 use crate::postscript::error::Error;
 

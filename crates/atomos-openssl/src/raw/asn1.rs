@@ -457,7 +457,7 @@ impl Asn1Object {
     #[doc(alias = "OBJ_txt2obj")]
     #[expect(
         clippy::should_implement_trait,
-        reason = "rust-openssl's name, which atomos-cryptography calls without importing `FromStr`; the error is OpenSSL's stack, not a parse error of the text alone"
+        reason = "the name atomos-cryptography calls without importing `FromStr`; the error is OpenSSL's stack, not a parse error of the text alone"
     )]
     pub fn from_str(text: &str) -> Result<Asn1Object, ErrorStack> {
         let text = CString::new(text).map_err(|_| {

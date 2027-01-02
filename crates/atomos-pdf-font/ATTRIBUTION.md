@@ -557,9 +557,12 @@ in `src/simple.rs`, one each in `src/lib.rs`, `src/standard_font.rs`,
 `src/lib.rs`), the two glyph-name tests moved out of `src/lib.rs` after
 0.6.0 and fourteen added. Every one of the 58 is named below, by its
 place at the commit, with its port or why it is not ported. The tests
-ported into `tests/cmap.rs` keep their names' sense in
-atomos's naming; `src/cmap/mod.rs` and `src/cmap/binary/mod.rs` hold the
-ports that read the crate's private items.
+ported into `tests/cmap.rs` keep upstream's inputs and expectations and
+their names' sense in atomos's naming; where upstream resolved a base
+through a caller's function, the port hands it to `CMap::read_with_base`;
+`src/cmap/mod.rs` and
+`src/cmap/binary/mod.rs` hold the ports that read the crate's private
+items.
 
 hayro's workspace keeps further tests outside the crates, in its `tests/`
 (at the commit: `tests/tests/render.rs`, `load.rs`, `text.rs` and
@@ -614,9 +617,9 @@ of the class are nine files of pdf.js's test suite, in
 - `hayro-cmap:hayro-cmap/src/lib.rs` `unicode_lookup_miss` -> `tests/cmap.rs` `a_code_without_a_bf_mapping_has_no_text`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `identity_h` -- not ported: it tests upstream's identity constructor, which atomos does not keep (no caller; the coordinator's ruling that code comes with what calls it); `Identity-H` is the compiled-in predefined `CMap`, tested by `tests/cmap.rs` `the_predefined_identity_cmaps_map_every_two_byte_code_to_itself`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `identity_v` -- not ported: it tests upstream's identity constructor, which atomos does not keep (no caller; the coordinator's ruling that code comes with what calls it); `Identity-V` is the compiled-in predefined `CMap`, tested by `tests/cmap.rs` `the_predefined_identity_cmaps_map_every_two_byte_code_to_itself`
-- `hayro-cmap:hayro-cmap/src/lib.rs` `minimal_cmap_no_name_no_wmode` -> `tests/cmap.rs` `a_cmap_without_name_collection_or_writing_mode_still_maps`
-- `hayro-cmap:hayro-cmap/src/lib.rs` `registry_as_name` -> `tests/cmap.rs` `a_registry_written_as_a_name_is_read`
-- `hayro-cmap:hayro-cmap/src/lib.rs` `single_byte_bfrange_destination` -> `tests/cmap.rs` `a_bfrange_of_one_byte_destinations_counts_up`
+- `hayro-cmap:hayro-cmap/src/lib.rs` `minimal_cmap_no_name_no_wmode` -> `tests/cmap.rs` `a_cmap_without_name_collection_or_writing_mode_still_maps` -- its input from upstream's corpus' PDF 0500013
+- `hayro-cmap:hayro-cmap/src/lib.rs` `registry_as_name` -> `tests/cmap.rs` `a_registry_written_as_a_name_is_read` -- its input from upstream's corpus' PDF 0875241
+- `hayro-cmap:hayro-cmap/src/lib.rs` `single_byte_bfrange_destination` -> `tests/cmap.rs` `a_bfrange_of_one_byte_destinations_counts_up` -- its input from upstream's corpus' PDF 0625248
 - `hayro-cmap:hayro-cmap/src/lib.rs` `raw_ranges` -> `tests/cmap.rs` `a_cmap_gives_its_own_ranges_and_its_base_s`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `embedded_h_cmap` -> `tests/cmap.rs` `the_japanese_predefined_cmaps_map_as_adobe_s_sources`
 - `hayro-cmap:hayro-cmap/src/lib.rs` `embedded_90ms_rksj_h` -> `tests/cmap.rs` `the_japanese_predefined_cmaps_map_as_adobe_s_sources`

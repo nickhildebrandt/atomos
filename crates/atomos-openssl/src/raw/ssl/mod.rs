@@ -1663,8 +1663,7 @@ impl<S: Read + Write> SslStream<S> {
     /// (`openssl/ssl.h`): `ssl` over `stream`, no handshake made yet: a BIO of
     /// the stream set as the session's to read and write (`SSL_set_bio`). The
     /// handshake is then made a step at a time over a stream that does not wait
-    /// ([`SslStream::accept`], [`SslStream::connect`]), as rust-openssl lets a
-    /// caller make it.
+    /// ([`SslStream::accept`], [`SslStream::connect`]).
     ///
     /// # Errors
     ///
@@ -2001,8 +2000,10 @@ pub(crate) fn emptied_queue() {
 }
 
 /// `call` repeated while OpenSSL wants to read and the stream kept no
-/// error -- a message of the protocol's own was read in place of data, and
-/// the call goes on, as rust-openssl's reads and writes do.
+/// error: a message of the protocol's own was read in place of data, an
+/// operation that did not complete and can be retried
+/// (`SSL_get_error(3)`'s `SSL_ERROR_WANT_READ`), so the call is made
+/// again.
 fn retried<T>(mut call: impl FnMut() -> Result<T, Error>) -> Result<T, Error> {
     loop {
         match call() {

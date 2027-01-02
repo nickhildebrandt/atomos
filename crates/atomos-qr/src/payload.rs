@@ -2,9 +2,6 @@
 
 //! atomos's own.
 //!
-//! rqrr returns a payload's bytes and the first ECI designator, and merges
-//! every later one under it.
-//!
 //! What a symbol's data says: its bytes in runs, each run with the
 //! character set its bytes are in -- the one an Extended Channel
 //! Interpretation designates (ISO/IEC 18004:2024 section 7.4.3; AIM's

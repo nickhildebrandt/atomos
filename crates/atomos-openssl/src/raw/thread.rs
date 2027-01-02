@@ -13,9 +13,6 @@
 //! `providers/implementations/kdfs/argon2.c`), which a derivation asks a
 //! number of threads for up front and is refused if fewer are free
 //! (`kdf::argon2id`).
-//!
-//! atomos's own, not taken from rust-openssl, whose binding offers the call
-//! only through `openssl-sys`, as `unsafe` code.
 
 use core::ffi::c_int;
 

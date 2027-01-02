@@ -35,8 +35,10 @@ const POLL_WINDOW: Duration = Duration::from_secs(5);
 /// again from the key exchange.
 const STARTUP_TRIES_THRESHOLD: usize = 3;
 
-/// The largest request a source writes, as upstream's buffer has it: room
-/// for the placeholders that ask for more cookies is measured against it.
+/// The largest request a source writes: room for the placeholders that ask
+/// for more cookies is measured against it. With UDP's and IPv6's headers
+/// a request is 1,072 bytes at most, within the 1,280 every IPv6 link
+/// carries unfragmented (RFC 8200 section 5).
 const LARGEST_REQUEST: usize = 1024;
 
 /// What a request needs besides its cookie and placeholders: the header,
@@ -1187,19 +1189,18 @@ pub(crate) mod tests {
 
     /// Verifies: REQ-TIME-133. Technique: state-transition. Oracle: specification.
     ///
-    /// The states of ntp-proto's client half adopted, first those of its
-    /// requests: idle (no request out), waiting (a request out and its
-    /// window of 5 s open) and lapsed (a request out, its window past).
-    /// Each transition, its target shown by what the source does next:
-    /// idle --timer--> waiting (a request sent); waiting --its answer-->
-    /// idle (measured); idle --an answer--> idle (the same answer again is
-    /// nothing); waiting --its window passing--> lapsed (a late answer is
-    /// nothing); lapsed --timer--> waiting (its answer measured); waiting
-    /// --a step or a restart of the controller--> idle (its answer is
-    /// nothing); waiting --a change of frequency--> waiting (its answer
-    /// measured).
+    /// The states of a source's requests: idle (no request out), waiting (a
+    /// request out and its window of 5 s open) and lapsed (a request out,
+    /// its window past). Each transition, its target shown by what the
+    /// source does next: idle --timer--> waiting (a request sent); waiting
+    /// --its answer--> idle (measured); idle --an answer--> idle (the same
+    /// answer again is nothing); waiting --its window passing--> lapsed (a
+    /// late answer is nothing); lapsed --timer--> waiting (its answer
+    /// measured); waiting --a step or a restart of the controller--> idle
+    /// (its answer is nothing); waiting --a change of frequency--> waiting
+    /// (its answer measured).
     #[test]
-    fn a_source_s_requests_go_from_idle_to_waiting_and_back_as_ntp_proto_s_do() {
+    fn a_source_s_requests_go_from_idle_to_waiting_and_back_or_lapse() {
         let now = NtpInstant::now();
         let (_, mut source) = mobilised(session(8, 100));
         let bytes = polled(&mut source, now);
@@ -1243,21 +1244,20 @@ pub(crate) mod tests {
 
     /// Verifies: REQ-TIME-133. Technique: state-transition. Oracle: specification.
     ///
-    /// The states of ntp-proto's client half adopted, then those of its
-    /// session: waiting (a request out), refused once (a negative
-    /// acknowledgement taken) and the ends, reset (a new key exchange) and
-    /// demobilised (the server given up). Each transition, its target
-    /// shown by what the source does next: waiting --a negative
-    /// acknowledgement--> refused once (nothing done); refused once
-    /// --timer--> refused once (a request sent; a negative acknowledgement
-    /// of it resets); refused once --a negative acknowledgement--> reset;
-    /// refused once --its answer--> idle, the refusal forgotten (measured;
-    /// a negative acknowledgement of the next request does nothing);
-    /// waiting --DENY or RSTR--> demobilised; idle --timer, with no cookie
-    /// left--> reset; idle --timer, three requests from the start
-    /// unanswered--> reset.
+    /// The states of a source's session: waiting (a request out), refused
+    /// once (a negative acknowledgement taken) and the ends, reset (a new
+    /// key exchange) and demobilised (the server given up). Each
+    /// transition, its target shown by what the source does next: waiting
+    /// --a negative acknowledgement--> refused once (nothing done); refused
+    /// once --timer--> refused once (a request sent; a negative
+    /// acknowledgement of it resets); refused once --a negative
+    /// acknowledgement--> reset; refused once --its answer--> idle, the
+    /// refusal forgotten (measured; a negative acknowledgement of the next
+    /// request does nothing); waiting --DENY or RSTR--> demobilised; idle
+    /// --timer, with no cookie left--> reset; idle --timer, three requests
+    /// from the start unanswered--> reset.
     #[test]
-    fn a_source_s_session_ends_in_a_new_key_exchange_or_gives_up_as_ntp_proto_s_does() {
+    fn a_source_s_session_ends_in_a_new_key_exchange_or_gives_up() {
         let now = NtpInstant::now();
         let refusal = |bytes: &[u8]| negative_acknowledgement(&request(bytes));
         let reset = [NtpSourceAction::Reset];
