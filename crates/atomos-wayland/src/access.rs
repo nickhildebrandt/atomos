@@ -48,8 +48,9 @@
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
+use atomos_peer::Caller;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_server::Client;
 use atomos_wayland_server::protocol::ProtocolError;
@@ -178,21 +179,24 @@ pub enum Alone {
 }
 
 /// What the display holds for each client: its [`Access`], the process
-/// that connected it where the kernel named one -- its pidfd, and the id
-/// the clients' bounds count it by --, where that process ran as it
-/// connected, why it was disconnected once it was, and which of what is
-/// said once of it was said ([`SaidOnce`]) --
-/// what lasts exactly as long as the client, and goes with it. Every
-/// client of the compositor is inserted with one.
+/// that connected it where the kernel named one -- its [`Caller`], whose
+/// pidfd names it and whose number the clients' bounds count it by -- or
+/// the program the compositor started on a socket pair, where that
+/// process ran as it connected, why it was disconnected once it was, and
+/// which of what is said once of it was said ([`SaidOnce`]) -- what lasts
+/// exactly as long as the client, and goes with it. Every client of the
+/// compositor is inserted with one.
 #[derive(Debug)]
 pub struct ClientAccess {
     access: Access,
-    process: Option<Arc<OwnedFd>>,
-    /// The id of the process at the connection's other end, as the kernel
-    /// said it when [`crate::clients::Clients::insert`] took the client in:
-    /// unset for a client inserted otherwise, and `None` where the kernel
-    /// named no process in the compositor's namespace.
-    pid: OnceLock<Option<i32>>,
+    /// The process that connected, as the kernel named it when the
+    /// connection was accepted: read once, by `atomos_peer`'s one reader
+    /// (decision 0216).
+    caller: Option<Caller>,
+    /// The program the compositor started and connected on a socket pair,
+    /// which names no connecting process: its pidfd, shared with what
+    /// started it.
+    started: Option<Arc<OwnedFd>>,
     placed: Option<Placed>,
     ended: Mutex<Option<DisconnectReason>>,
     /// What it holds of the descriptors passed it, and what waits for it
@@ -246,8 +250,8 @@ impl ClientAccess {
     pub const fn new(access: Access) -> Self {
         Self {
             access,
-            process: None,
-            pid: OnceLock::new(),
+            caller: None,
+            started: None,
             placed: None,
             ended: Mutex::new(None),
             passing: crate::clients::passing::Passing::new(),
@@ -262,23 +266,43 @@ impl ClientAccess {
         &self.passing
     }
 
-    /// The client, connected by `process`: the pidfd the kernel named as
+    /// The client, connected by `caller`: the process the kernel named as
     /// its connection was accepted from a listening socket
-    /// ([`crate::socket::Accepted::Client`]), or that of the program the
-    /// compositor started and connected on a socket pair, shared with what
-    /// started it; held while the client is. A socket pair names its maker,
-    /// so a client on one is never named by the kernel.
+    /// ([`crate::socket::Accepted::Client`]), its pidfd and its number
+    /// held while the client is.
     #[must_use]
-    pub fn with_process(mut self, process: Option<Arc<OwnedFd>>) -> Self {
-        self.process = process;
+    pub fn with_caller(mut self, caller: Option<Caller>) -> Self {
+        self.caller = caller;
         self
     }
 
-    /// The pidfd of the process that connected the client, where the
-    /// kernel named one ([`Self::with_process`]).
+    /// The process that connected the client, as the kernel named it when
+    /// the connection was accepted ([`Self::with_caller`]): none for a
+    /// client on a socket pair, which names its maker.
+    #[must_use]
+    pub const fn caller(&self) -> Option<&Caller> {
+        self.caller.as_ref()
+    }
+
+    /// The client, the program the compositor started and connected on a
+    /// socket pair, whose pidfd `started` is, shared with what started it;
+    /// held while the client is. A socket pair names its maker, so a client
+    /// on one is never named by the kernel.
+    #[must_use]
+    pub fn with_started(mut self, started: Option<Arc<OwnedFd>>) -> Self {
+        self.started = started;
+        self
+    }
+
+    /// The pidfd of the process at the client's other end: the one the
+    /// kernel named as it connected ([`Self::with_caller`]), where it named
+    /// one, or the program's the compositor started ([`Self::with_started`]).
     #[must_use]
     pub fn process(&self) -> Option<BorrowedFd<'_>> {
-        self.process.as_deref().map(AsFd::as_fd)
+        self.caller
+            .as_ref()
+            .and_then(|caller| caller.pidfd().ok())
+            .or_else(|| self.started.as_deref().map(AsFd::as_fd))
     }
 
     /// The client, its connecting process having run where `placed` says
@@ -320,26 +344,23 @@ impl ClientAccess {
         &self.access
     }
 
-    /// Takes `pid` as the process at the client's other end, as the kernel
-    /// said it when the client was taken in; a second word is not taken.
-    pub(crate) fn connected_by(&self, pid: Option<i32>) {
-        let _first = self.pid.set(pid);
-    }
-
-    /// The id of the process at the client's other end, as the kernel
-    /// said it when [`crate::clients::Clients::insert`] took the client in:
-    /// `None` for a client inserted otherwise, or where the kernel named no
-    /// process in the compositor's namespace.
+    /// The id of the process at the client's other end, as the kernel gave
+    /// it when the connection was accepted ([`Caller::pid`]): `None` for a
+    /// client on a socket pair, or where the kernel named no process in the
+    /// compositor's namespace.
     #[must_use]
     pub fn pid(&self) -> Option<i32> {
-        self.pid.get().copied().flatten()
+        self.caller
+            .as_ref()?
+            .pid()
+            .and_then(|pid| i32::try_from(pid).ok())
     }
 
     /// What the client's connection counts against, as the bounds of the
-    /// connections count it ([`Holder::of`]): its process, a sandboxed
-    /// app's instance, or a role of the shell's. A client not taken in by
-    /// [`crate::clients::Clients::insert`] is of a process the kernel did
-    /// not name.
+    /// connections count it ([`Holder::of`]): its process, by the number
+    /// its [`Caller`] keeps, a sandboxed app's instance, or a role of the
+    /// shell's. A client no caller was named for is of a process the kernel
+    /// did not name.
     #[must_use]
     pub fn holder(&self) -> Holder {
         Holder::of(&self.access, self.pid())
@@ -428,28 +449,46 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::sync::Arc;
 
-    use atomos_syscall::net::sockopt::socket_peerpidfd;
+    use atomos_peer::Caller;
 
     use super::{
-        Access, Alone, AppRun, ClientAccess, Placed, Privilege, ROLES, SaidOnce, ShellRole,
+        Access, Alone, AppRun, ClientAccess, Holder, Placed, Privilege, ROLES, SaidOnce, ShellRole,
         privileges,
     };
 
+    /// Verifies: R22.35 (decision 0216: who connected is named once, by
+    /// its pidfd). Technique: partition -- a caller named at the
+    /// connection, a program started on a socket pair, both, neither.
+    /// Oracle: the descriptor's identity -- the pidfd a client gives is the
+    /// very descriptor its caller took, never one asked again -- and
+    /// getpid(2) for the number.
     #[test]
     fn a_client_holds_the_process_it_was_given_and_none_otherwise() {
-        // Partition: given a process, given none, made without one.
         let (ours, _theirs) = UnixStream::pair().expect("a socket pair");
-        let process = socket_peerpidfd(&ours).expect("a pidfd");
-        let raw = process.as_raw_fd();
-        let given = ClientAccess::new(Access::Public).with_process(Some(Arc::new(process)));
+        let caller = Caller::of(&ours).expect("the kernel names the peer");
+        let raw = caller.pidfd().expect("a pidfd").as_raw_fd();
+        let given = ClientAccess::new(Access::Public).with_caller(Some(caller));
         assert_eq!(given.process().map(|fd| fd.as_raw_fd()), Some(raw));
-        assert!(
-            ClientAccess::public()
-                .with_process(None)
-                .process()
-                .is_none()
+        assert_eq!(
+            given.caller().map(|caller| caller.user().uid()),
+            Some(atomos_syscall::process::getuid().as_raw())
         );
-        assert!(ClientAccess::shell(ShellRole::Panel).process().is_none());
+        let own = atomos_syscall::process::getpid().expect("this process's number");
+        assert_eq!(given.pid(), Some(own.as_raw_nonzero().get()));
+        assert_eq!(given.holder(), Holder::Process(given.pid()));
+        // A program started, its pidfd shared with what started it.
+        let started = Arc::new(
+            atomos_syscall::process::pidfd_open(own, atomos_syscall::process::PidfdFlags::empty())
+                .expect("a pidfd of this process"),
+        );
+        let started_raw = started.as_raw_fd();
+        let shell = ClientAccess::shell(ShellRole::Panel).with_started(Some(started));
+        assert_eq!(shell.process().map(|fd| fd.as_raw_fd()), Some(started_raw));
+        assert_eq!((shell.pid(), shell.caller().is_none()), (None, true));
+        // Neither: no process, no number -- one holder of them all.
+        let public = ClientAccess::public().with_caller(None).with_started(None);
+        assert!(public.process().is_none());
+        assert_eq!(public.holder(), Holder::Process(None));
     }
 
     #[test]

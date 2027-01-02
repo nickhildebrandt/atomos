@@ -39,7 +39,10 @@ fn client() -> (ClientState<()>, UnixStream) {
         index: 0,
         serial: 1,
     };
-    (ClientState::new(theirs, id, Arc::new(()), IDS), ours)
+    (
+        ClientState::new(Arc::new(theirs), id, Arc::new(()), IDS),
+        ours,
+    )
 }
 
 /// An object of `client`'s at `protocol_id`, of `wl_registry`.

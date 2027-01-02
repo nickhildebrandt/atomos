@@ -2911,3 +2911,10 @@ fn menus_whose_parent_is_no_longer_shown_are_dismissed_and_not_drawn() {
     );
     assert_eq!(desktop.visible(desktop.areas()[0]).count(), 0);
 }
+
+/// The part of a process held still that clients connect as
+/// ([`common::world::Held`]): nothing in a run of the tests.
+#[test]
+fn a_held_process_connects_when_it_is_one() {
+    common::world::hold_where_asked();
+}

@@ -19,8 +19,10 @@ fn open() -> usize {
 }
 
 // Requirement: a caller judged by its user alone holds no descriptor of
-// its process, and a caller judged by its process holds its pidfd only
-// until the judgment ends (decision 0216 amended 2026-12-22). Technique:
+// its process, a caller judged by its process holds its pidfd only until
+// the judgment ends (decision 0216 amended 2026-12-22), and one kept past
+// its judgment -- the compositor's, with its connection -- until it is
+// dropped (as amended 2026-12-23, point 1). Technique:
 // the descriptors counted around each step, in a program of this test
 // alone; oracle: the kernel's table of this process's descriptors
 // (`/proc/self/fd`, proc(5)).
@@ -47,4 +49,10 @@ fn a_user_opens_nothing_and_a_caller_holds_its_process_only_until_it_is_judged()
             .map(|placement| placement.unit.as_str()),
         Some("atomos-wake.service")
     );
+    let kept = Caller::of(&ours).expect("named");
+    let judged = kept.system_unit_kept(processes.path()).expect("judged");
+    assert_eq!(open(), before + 1, "a caller kept holds its pidfd on");
+    assert_eq!(judged.pid(), pid);
+    drop(kept);
+    assert_eq!(open(), before, "dropped, it closed the pidfd");
 }
