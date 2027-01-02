@@ -15,7 +15,7 @@ use atomos_terminal_emulator::modes::{EcmaMode, PrivateMode};
 use atomos_terminal_emulator::terminal::{CursorStyle, Event, Position, Terminal};
 use proptest::prelude::{prop, prop_assert, proptest};
 
-use common::standard;
+use common::{every_row, standard};
 
 /// The attributes new characters take after `input` on a new terminal.
 fn attributes_after(input: &[u8]) -> Attributes {
@@ -629,9 +629,9 @@ fn decscnm_redraws_every_row() {
     let _ = terminal.take_damage();
     terminal.feed(b"\x1b[?5h");
     assert!(terminal.private_mode(PrivateMode::DecReverseImage));
-    assert!(terminal.take_damage().all);
+    assert!(every_row(&terminal.take_damage()));
     terminal.feed(b"\x1b[?5l");
-    assert!(terminal.take_damage().all);
+    assert!(every_row(&terminal.take_damage()));
 }
 
 /// Verifies: REQ-TERMINAL-4. Technique: boundary. Oracle: VT525 5-126 and

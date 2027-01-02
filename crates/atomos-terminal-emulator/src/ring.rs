@@ -40,6 +40,7 @@ use atomos_lookup::Lookup;
 use crate::cell::{Attributes, Cell};
 use crate::cluster::Clusters;
 use crate::row::Row;
+use crate::shown::HyperlinkId;
 use crate::stream::Stream;
 
 /// The most hyperlinks a screen's pool holds at once (VTE's
@@ -220,6 +221,10 @@ enum Thaw {
     /// To be written: each hyperlink is found in the pool or given an
     /// index, and the row leaves the streams.
     Writable,
+    /// To be shown: each hyperlink is found in the pool or given an index,
+    /// as to be written, so that a view names it by its id as it names a
+    /// screen's; the streams keep the row.
+    Shown,
 }
 
 /// A frozen row its streams cannot give back: bytes that no freezing
@@ -282,6 +287,12 @@ pub struct Ring {
     /// The pool: each hyperlink's `id;uri`, by index; index 0 is no
     /// hyperlink, and an empty text a free index.
     hyperlinks: Vec<String>,
+    /// The serial number each index of the pool was last given with, so
+    /// that a hyperlink shown keeps an id no other hyperlink gets
+    /// ([`crate::shown::HyperlinkId`]); 0 for index 0.
+    hyperlink_serials: Vec<u64>,
+    /// The serial number last given; 0 before the first.
+    hyperlink_serial: u64,
     /// The index of each hyperlink of the pool.
     hyperlink_indices: Lookup<String, u32>,
     /// The highest index in use; 0 when none is.
@@ -324,6 +335,8 @@ impl Ring {
             cached_row: Row::new(),
             cached_row_number: None,
             hyperlinks: vec![String::new()],
+            hyperlink_serials: vec![0],
+            hyperlink_serial: 0,
             hyperlink_indices: Lookup::new(),
             hyperlink_highest_used: 0,
             hyperlink_current: 0,
@@ -427,6 +440,25 @@ impl Ring {
             self.cached_row_number = Some(position);
         }
         Some(&self.cached_row)
+    }
+
+    /// The row `position` as a view shows it: a writable row as it is, a
+    /// frozen one thawed with each hyperlink found in the pool or given an
+    /// index there, as a writable row's are, so that its cells name their
+    /// hyperlinks by the pool's indices and their serial numbers
+    /// ([`crate::shown::HyperlinkId`]); the streams keep the row. None
+    /// beyond the ring's rows, or for a row its streams cannot give back.
+    pub(crate) fn shown(&mut self, position: u64, clusters: &mut Clusters) -> Option<Row> {
+        if !self.contains(position) {
+            return None;
+        }
+        if position >= self.writable {
+            return self.writable_index(position).cloned();
+        }
+        let thawed = self.thaw_row(position, Thaw::Shown, None, clusters);
+        let row = thawed.is_ok().then(|| self.thawing.clone());
+        self.thawing.clear();
+        row
     }
 
     /// The row `position` to change, made writable first, the frozen rows
@@ -929,7 +961,7 @@ impl Ring {
                 attr = change.attributes();
                 if !hyperlink.is_empty() {
                     attr.hyperlink = match how {
-                        Thaw::Writable => self.hyperlink_index_of(&hyperlink),
+                        Thaw::Writable | Thaw::Shown => self.hyperlink_index_of(&hyperlink),
                         Thaw::Read
                             if self.hyperlink_hover != 0
                                 && self.hyperlink(self.hyperlink_hover) == hyperlink =>
@@ -1025,7 +1057,7 @@ impl Ring {
 
     /// The hyperlink of index `index`, its `id;uri`; empty for none.
     #[must_use]
-    pub fn hyperlink(&self, index: u32) -> &str {
+    pub(crate) fn hyperlink(&self, index: u32) -> &str {
         pool_text(&self.hyperlinks, index)
     }
 
@@ -1120,12 +1152,16 @@ impl Ring {
             self.hyperlink_gc();
         }
         let index = if let Some(index) = self.hyperlink_free.pop_first() {
-            if let Some(link) = usize::try_from(index)
-                .ok()
-                .and_then(|slot| self.hyperlinks.get_mut(slot))
-            {
+            let serial = self.next_hyperlink_serial();
+            // A free index is one of the pool's, so its slots are found.
+            let slot = usize::try_from(index).unwrap_or(usize::MAX);
+            if let Some(link) = self.hyperlinks.get_mut(slot) {
                 link.push_str(hyperlink);
             }
+            self.hyperlink_serials
+                .get_mut(slot..=slot)
+                .unwrap_or_default()
+                .fill(serial);
             self.hyperlink_highest_used = self.hyperlink_highest_used.max(index);
             index
         } else {
@@ -1134,6 +1170,8 @@ impl Ring {
             }
             self.hyperlink_highest_used += 1;
             self.hyperlinks.push(hyperlink.to_owned());
+            let serial = self.next_hyperlink_serial();
+            self.hyperlink_serials.push(serial);
             self.hyperlink_highest_used
         };
         self.hyperlink_given += 1;
@@ -1147,16 +1185,39 @@ impl Ring {
     /// every writable cell; here the pool is collected only once the
     /// hyperlinks given since the last collection reach the cells it swept,
     /// or on VTE's period ([`Ring::hyperlink_maybe_gc`]).
-    pub fn hyperlink_index(&mut self, hyperlink: &str) -> u32 {
+    pub(crate) fn hyperlink_index(&mut self, hyperlink: &str) -> u32 {
         self.hyperlink_current = 0;
         self.hyperlink_current = self.hyperlink_index_of(hyperlink);
         self.hyperlink_current
     }
 
+    /// The serial number the hyperlink of index `index` was given with;
+    /// `None` for no hyperlink or a free index.
+    pub(crate) fn hyperlink_serial(&self, index: u32) -> Option<u64> {
+        let slot = usize::try_from(index).ok()?;
+        if self.hyperlinks.get(slot).is_none_or(String::is_empty) {
+            return None;
+        }
+        self.hyperlink_serials.get(slot).copied()
+    }
+
+    /// The next serial number: from 1 up to the most an id of a shown
+    /// hyperlink holds, then from 1 again (after 2^43 hyperlinks given,
+    /// each of more than a byte read).
+    fn next_hyperlink_serial(&mut self) -> u64 {
+        let most = u64::MAX >> HyperlinkId::SERIAL_SHIFT;
+        self.hyperlink_serial = if self.hyperlink_serial >= most {
+            1
+        } else {
+            self.hyperlink_serial + 1
+        };
+        self.hyperlink_serial
+    }
+
     /// Marks the hyperlink of index `index` as hovered, which keeps it; a
     /// row read from the history gives its cells of that hyperlink the
     /// index.
-    pub fn set_hyperlink_hover(&mut self, index: u32) {
+    pub(crate) fn set_hyperlink_hover(&mut self, index: u32) {
         if index != self.hyperlink_hover {
             self.cached_row_number = None;
         }
@@ -1176,6 +1237,7 @@ mod tests {
     use crate::cell::{Attributes, Cell, ShellIntegration, rgb_colour, rgb_colour_8};
     use crate::cluster::Clusters;
     use crate::row::Row;
+    use crate::shown::HyperlinkId;
     use crate::stream::BLOCK_SIZE;
 
     /// A cell holding `character` of one column.
@@ -1462,6 +1524,22 @@ mod tests {
         ring.set_hyperlink_hover(50);
         assert_eq!(ring.hyperlink_index("4;https://example.edu/"), 1);
         assert_eq!(ring.hyperlink(1), "4;https://example.edu/");
+    }
+
+    /// Verifies: REQ-TERMINAL-14. Technique: boundary. Oracle: specification
+    /// -- serial numbers go from 1 up to the most a shown hyperlink's id
+    /// holds, then from 1 again; no hyperlink and a free index have none.
+    #[test]
+    fn serial_numbers_go_round_at_the_most_an_id_holds() {
+        let most = u64::MAX >> HyperlinkId::SERIAL_SHIFT;
+        let mut ring = Ring::new(10);
+        assert_eq!(ring.hyperlink_serial(0), None);
+        ring.hyperlink_serial = most - 1;
+        let first = ring.hyperlink_index("a;https://example.org/");
+        assert_eq!(ring.hyperlink_serial(first), Some(most));
+        let second = ring.hyperlink_index("b;https://example.org/");
+        assert_eq!(ring.hyperlink_serial(second), Some(1));
+        assert_eq!(ring.hyperlink_serial(99), None);
     }
 
     /// Verifies: REQ-TERMINAL-2. Technique: boundary. Oracle: specification

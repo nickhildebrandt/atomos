@@ -134,8 +134,8 @@ fn the_end_of_input_joins_the_cluster_before_it() {
     terminal.feed(b"\xe2");
     terminal.feed_end();
     let text = terminal
-        .cell(0, 0)
-        .map_or_else(String::new, |cell| terminal.cell_text(cell));
+        .shown_row(0)
+        .map_or_else(String::new, |row| row.cell_text(0).to_owned());
     assert_eq!(text, "\u{d4e}\u{fffd}");
     assert_eq!(terminal.text(0), "\u{d4e}\u{fffd}");
 }

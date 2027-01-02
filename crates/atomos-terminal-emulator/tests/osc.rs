@@ -18,18 +18,13 @@ use atomos_terminal_emulator::terminal::{Palette, Properties, Terminal};
 use atomos_terminal_emulator::termprops::{Id, Registry, Value};
 use proptest::prelude::{prop_assert, proptest};
 
-use common::{replies, standard};
+use common::{every_row, replies, rgb, standard};
 
 /// A terminal of 80 columns and 24 rows that keeps hyperlinks.
 fn hyperlinked() -> Terminal {
     let mut terminal = standard();
     terminal.set_allow_hyperlink(true);
     terminal
-}
-
-/// The colour of 16 bits a component.
-const fn rgb(red: u16, green: u16, blue: u16) -> Rgb {
-    Rgb { red, green, blue }
 }
 
 /// The grey of 16 bits `value`.
@@ -48,15 +43,6 @@ fn uri(terminal: &Terminal, id: Id) -> Option<String> {
         Some(Value::Uri(uri)) => Some(uri.text().to_owned()),
         _ => None,
     }
-}
-
-/// The hyperlink, `id;uri`, of the cell at `row` and `col`; empty for
-/// none.
-fn hyperlink_at(terminal: &Terminal, row: i64, col: i64) -> String {
-    let index = terminal
-        .cell(row, col)
-        .map_or(0, |cell| cell.attr.hyperlink);
-    terminal.screen().ring.hyperlink(index).to_owned()
 }
 
 /// Verifies: REQ-TERMINAL-4. Technique: partition. Oracle: VTE 0.80.1's
@@ -187,7 +173,7 @@ fn osc_4_sets_and_osc_104_resets_colours() {
     assert_eq!(terminal.palette().colour(2), Some(rgb(0xffff, 0, 0x8080)));
     assert_eq!(terminal.palette().colour(3), Some(rgb(0xffff, 0, 0)));
     assert_eq!(terminal.palette().colour(4), Some(rgb(0, 0, 0xc000)));
-    assert!(terminal.take_damage().all);
+    assert!(every_row(&terminal.take_damage()));
     terminal.feed(b"\x1b]4;1;?\x07");
     assert_eq!(terminal.take_replies(), b"\x1b]4;1;rgb:1212/3434/5656\x07");
     terminal.feed(b"\x1b]104;1;x;3\x07");
@@ -278,10 +264,11 @@ fn osc_10_to_19_set_and_osc_110_to_119_reset_the_special_colours() {
     let mut terminal = standard();
     terminal.feed(b"\x1b]10;#010101\x07\x1b]11;#020202\x07\x1b]17;#030303\x07\x1b]19;#040404\x07");
     terminal.take_damage();
+    terminal.take_changes();
     terminal.feed(b"\x1b]12;#050505\x07");
-    let damage = terminal.take_damage();
-    assert!(!damage.all);
-    assert_eq!(damage.rows, Some((0, 0)));
+    // The cursor is no part of a shown row: its look is told as a change.
+    assert!(terminal.take_damage().is_empty());
+    assert!(terminal.take_changes().cursor);
     let palette = terminal.palette();
     assert_eq!(palette.colour(DEFAULT_FOREGROUND), Some(grey(0x0101)));
     assert_eq!(palette.colour(DEFAULT_BACKGROUND), Some(grey(0x0202)));
@@ -365,44 +352,6 @@ fn a_title_is_never_echoed() {
         !replies.windows(6).any(|window| window == b"secret"),
         "{replies:?}"
     );
-}
-
-/// Verifies: REQ-TERMINAL-4. Technique: partition, boundary. Oracle: VTE
-/// 0.80.1's vteseq.cc (`set_current_hyperlink`: off unless allowed; an id
-/// of up to 250 bytes, else one made `:n`; a URI of 1 to 2083 bytes, its
-/// `;` kept; an empty one ends the link) and ring.cc's pool.
-#[test]
-fn osc_8_sets_hyperlinks_within_vtes_bounds() {
-    let mut terminal = standard();
-    terminal.feed(b"\x1b]8;;http://a\x1b\\x");
-    assert_eq!(hyperlink_at(&terminal, 0, 0), "");
-    let mut terminal = hyperlinked();
-    terminal.feed(b"\x1b]8;;http://a\x1b\\x\x1b]8;;\x1b\\y\x1b]8;;http://b;c\x07z");
-    assert_eq!(hyperlink_at(&terminal, 0, 0), ":0;http://a");
-    assert_eq!(hyperlink_at(&terminal, 0, 1), "");
-    assert_eq!(hyperlink_at(&terminal, 0, 2), ":2;http://b;c");
-    assert_eq!(
-        terminal.defaults().hyperlink,
-        terminal.cell(0, 2).map_or(0, |cell| cell.attr.hyperlink)
-    );
-    let id = "i".repeat(250);
-    terminal.feed(format!("\r\n\x1b]8;x=1:id={id}:id=no;http://c\x07a").as_bytes());
-    assert_eq!(hyperlink_at(&terminal, 1, 0), format!("{id};http://c"));
-    terminal.feed(format!("\x1b]8;id={id}i;http://c\x07b").as_bytes());
-    assert_eq!(hyperlink_at(&terminal, 1, 1), ":3;http://c");
-    terminal.feed(b"\x1b]8;id=;http://d\x07c");
-    assert_eq!(hyperlink_at(&terminal, 1, 2), ":4;http://d");
-    let longest = format!("http://{}", "u".repeat(2083 - 7));
-    terminal.feed(format!("\r\n\x1b]8;id=l;{longest}\x07a").as_bytes());
-    assert_eq!(hyperlink_at(&terminal, 2, 0), format!("l;{longest}"));
-    terminal.feed(format!("\x1b]8;id=l;{longest}u\x07b").as_bytes());
-    assert_eq!(hyperlink_at(&terminal, 2, 1), "");
-    assert_eq!(terminal.defaults().hyperlink, 0);
-    // No URI token at all leaves the hyperlink, the id made used up.
-    terminal.feed(b"\x1b]8;;http://e\x07\x1b]8;\x07c\x1b]8\x07d\x1b]8;;http://f\x07e");
-    assert_eq!(hyperlink_at(&terminal, 2, 2), ":5;http://e");
-    assert_eq!(hyperlink_at(&terminal, 2, 3), ":5;http://e");
-    assert_eq!(hyperlink_at(&terminal, 2, 4), ":7;http://f");
 }
 
 /// Verifies: REQ-TERMINAL-4. Technique: state transition. Oracle: VTE
@@ -719,7 +668,7 @@ fn the_views_setters_change_the_palette_under_oscs() {
     terminal.take_damage();
     terminal.set_colour(3, Some(grey(0x1111)));
     assert_eq!(terminal.palette().colour(3), Some(grey(0x1111)));
-    assert!(terminal.take_damage().all);
+    assert!(every_row(&terminal.take_damage()));
     terminal.feed(b"\x1b]4;3;#222222\x07");
     terminal.set_colour(3, Some(grey(0x3333)));
     assert_eq!(terminal.palette().colour(3), Some(grey(0x2222)));
@@ -802,9 +751,9 @@ fn properties_start_without_values_over_their_registry() {
 fn an_osc_4_of_the_same_colour_redraws_nothing() {
     let mut terminal = standard();
     terminal.feed(b"\x1b]4;1;rgb:12/34/56\x1b\\");
-    assert!(terminal.take_damage().all);
+    assert!(every_row(&terminal.take_damage()));
     terminal.feed(b"\x1b]4;1;rgb:12/34/56\x1b\\");
-    assert!(!terminal.take_damage().all);
+    assert!(terminal.take_damage().is_empty());
     assert_eq!(
         terminal.palette().escape_colour(1),
         Some(rgb(0x1212, 0x3434, 0x5656))

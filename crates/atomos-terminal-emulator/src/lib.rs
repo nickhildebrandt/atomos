@@ -42,6 +42,7 @@ pub mod modes;
 pub mod parser;
 pub mod ring;
 pub mod row;
+pub mod shown;
 mod stream;
 pub mod tabstops;
 pub mod terminal;

@@ -52,8 +52,14 @@ of what was planned.
 | `src/color-parser.cc` | `colour::parse` | the reader of a colour's text |
 | `src/color-names.hh` | `colour::names` | the X11 colour names, generated from X.Org's `rgb.txt` |
 | `src/termprops.hh`, `src/uuid.cc`, `src/vte/vteglobals.h` | `termprops` | the terminal's properties (OSC 666) |
-| `src/vte.cc`, `src/vteinternal.hh` | `terminal`, `terminal::screen` | the terminal, the feeding of bytes, `insert_char`, `set_size`, `reset`, and the screen's methods the handlers call |
+| `src/vte.cc`, `src/vteinternal.hh` | `terminal`, `terminal::screen`, `terminal::shown` | the terminal, the feeding of bytes, `insert_char`, `set_size`, `reset`, the screen's methods the handlers call, and the colours as drawn |
 | `src/vteseq.cc`, `src/sgr.hh` | `terminal::cursor`, `edit`, `settings`, `reports`, `window`, `osc`, `dispatch` | the handler of every sequence, by what it does |
+
+The module `terminal::shown` follows `src/vte.cc`'s `determine_colors` and
+`rgb_from_index`: a row as a view in another process draws it, its colours
+resolved as VTE resolves them for drawing. The module `shown` follows no
+file of VTE: it is atomos's own, the row as shown, the damage as a scroll
+and rows, and their one encoding (roadmap M22.856; departures 48 to 50).
 
 ## 2. What the emulator reads, exactly
 
@@ -134,13 +140,14 @@ UUID of `uuid-test.cc` (2 of 8; the crate makes no UUID). Beside them:
   whole terminal, rows far above the screen read back with their text,
   attributes and hyperlinks, the history's bound, and a property that any
   lines written read back from the history (`tests/history.rs`);
-- seven fuzz targets in `fuzz/targets/`, each with its seeds in
+- eight fuzz targets in `fuzz/targets/`, each with its seeds in
   `fuzz/corpus/<target>/`:
   - `drive_terminal_parser`: the parser, against the sequence builder
     (REQ-TERMINAL-1, REQ-TERMINAL-2);
   - `drive_terminal`: the whole emulator, its cursor, rows and replies
-    bounded, every reply 7-bit ASCII (REQ-TERMINAL-2, REQ-TERMINAL-3,
-    REQ-TERMINAL-4);
+    bounded, every reply 7-bit ASCII, and a view that draws only the
+    damage holding every row as shown (REQ-TERMINAL-2, REQ-TERMINAL-3,
+    REQ-TERMINAL-4, REQ-TERMINAL-14 to REQ-TERMINAL-16);
   - `drive_terminal_operations`: the whole emulator driven as its
     daemon drives it, what a program writes between resizes, resets,
     changes of the history's length and of hyperlinks, and the end of
@@ -158,6 +165,9 @@ UUID of `uuid-test.cc` (2 of 8; the crate makes no UUID). Beside them:
   - `read_terminal_history`: a history read back from any bytes, its
     rows read and thawed, each a row or none, bounded by the bytes
     (REQ-TERMINAL-2, REQ-TERMINAL-18);
+  - `read_terminal_shown`: the one encoding of the screen as shown -- a
+    row, a damage, a hyperlink's URI and the cursor -- read or refused at
+    a byte, and an item read written again as its bytes (REQ-TERMINAL-16);
 - the parser held to VTE's own (D-20261224-1340; the study rustterminal,
   section 6): the oracle tests of `tests/parser.rs`, module `parser_cat`,
   build VTE 0.80.1's developers' program `parser-cat` from VTE's own files
@@ -275,6 +285,9 @@ those.
 | 44 | A hyperlink of a frozen row asked for | given an index of the pool, and hovered if asked (`Ring::get_hyperlink_at_position`, `ring.cc:692`) | its `id;uri` alone (`Ring::hyperlink_at`); the hovered index is set by `Ring::set_hyperlink_hover` | a question takes nothing of the pool; which hyperlink is hovered is the view's to say |
 | 46 | A screen made taller over the history | its rows stay frozen; `find_row_data` thaws each to be read as it is asked for, into the one row cached (`Ring::index`) | the ring thaws the rows the screen takes in, and the row above them, when it is told of more visible rows (`Ring::set_visible_rows`) | the emulator reads the screen's rows without changing the ring, as the writable rows: a screenful and one row stay writable, as VTE keeps them on every row it appends |
 | 47 | A bound lowered within the history | the dropped rows' bytes stay in the streams until the tails next advance, at most 255 rows later (`Ring::resize`, `discard_one_row`) | the streams let go of them at once (`Ring::resize`) | a holder lowers the bound to free memory: an idle terminal would keep every dropped row's text in the daemon's memory |
+| 48 | The damage | rows as a range of absolute rows; a scroll at the screen's bottom draws everything again (`scroll_text_up`'s `invalidate_all`); the cursor's old and new rows drawn again when it moves (`process_incoming`), and its row when its colour changes (`set_color`) | how far the screen's rows scrolled up and the set of rows drawn anew, from the screen's top and bounded by its rows, following the screen's top (`shown::Damage`); the cursor, no part of a shown row, told by `Changes::cursor` alone, its showing (DECTCEM), its colours the view set and a resize among it, and given as `shown::ShownCursor`; every row drawn anew when DECRC, SCORC or mode 1048 restore another reverse video, and when hyperlinks are turned on, as VTE does only when they are turned off or DECSCNM is set | the view draws in another process: a line feed at the bottom is one scroll and one row, not a screen (REQ-TERMINAL-15; codequality-r21-4) |
+| 49 | The colours as drawn | resolved in the widget when it draws (`determine_colors`) | resolved by `Terminal::shown_row` as `determine_colors` and `rgb_from_index` resolve them: the screen's reverse video, a legacy colour as the palette's, the bold colour for bold text in the default foreground, `bold-is-bright` off (VTE's default; atomos has no setting for it, as GNOME's Console has none), faint text's foreground of the palette at two thirds, the cell's reverse video, a direct colour widened as VTE widens it, the underline's colour not set as the foreground as drawn; invisible left to the view as an attribute; selection and the cursor's cell are the view's; a cell of more than one column given as many columns as its continuations and the row give it, each continuation of its head's look, as VTE draws a head over the cells it covers | a view in another process holds no palette (REQ-TERMINAL-14) |
+| 50 | A hyperlink a view names | a cell's index into the pool, given again to another hyperlink after a collection | each index of the pool given with a serial number, and a shown cell naming `HyperlinkId` -- the serial number, the screen and the index -- which no other hyperlink gets; its URI by `Terminal::hyperlink` | an id a view keeps may outlive the index (REQ-TERMINAL-14) |
 
 ## 10. Not in this block
 
