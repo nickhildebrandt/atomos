@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	129d836a9acac206
+inputs	18bf704d546e8997
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -21,6 +21,13 @@ workspace	atomos-access 0.1.0	-
 workspace	atomos-accounts 0.1.0	-
 workspace	atomos-acme 0.1.0	-
 workspace	atomos-activation 0.1.0	-
+workspace	atomos-aosh-fallback 0.1.0	-
+workspace	atomos-aosh-feature-flags 0.1.0	-
+workspace	atomos-aosh-printf 0.1.0	-
+workspace	atomos-aosh-util 0.1.0	-
+workspace	atomos-aosh-wcstringutil 0.1.0	-
+workspace	atomos-aosh-widecharwidth 0.1.0	-
+workspace	atomos-aosh-widestring 0.1.0	-
 workspace	atomos-app-id 0.1.0	-
 workspace	atomos-app-profile 0.1.0	-
 workspace	atomos-append 0.1.0	-
@@ -708,6 +715,7 @@ workspace	wayland-client 0.31.15	-
 workspace	wayland-scanner 0.31.11	-
 workspace	wayland-sys 0.31.11	-
 workspace	web_atoms 0.2.6	-
+workspace	widestring 1.2.1	alloc,default,std
 workspace	winnow 1.0.5	-
 workspace	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 workspace	writeable 0.6.4	alloc
@@ -741,6 +749,13 @@ workspace-tests	atomos-access 0.1.0	-
 workspace-tests	atomos-accounts 0.1.0	-
 workspace-tests	atomos-acme 0.1.0	-
 workspace-tests	atomos-activation 0.1.0	-
+workspace-tests	atomos-aosh-fallback 0.1.0	-
+workspace-tests	atomos-aosh-feature-flags 0.1.0	-
+workspace-tests	atomos-aosh-printf 0.1.0	-
+workspace-tests	atomos-aosh-util 0.1.0	-
+workspace-tests	atomos-aosh-wcstringutil 0.1.0	-
+workspace-tests	atomos-aosh-widecharwidth 0.1.0	-
+workspace-tests	atomos-aosh-widestring 0.1.0	-
 workspace-tests	atomos-app-id 0.1.0	-
 workspace-tests	atomos-app-profile 0.1.0	-
 workspace-tests	atomos-append 0.1.0	-
@@ -1433,6 +1448,7 @@ workspace-tests	wayland-client 0.31.15	-
 workspace-tests	wayland-scanner 0.31.11	-
 workspace-tests	wayland-sys 0.31.11	-
 workspace-tests	web_atoms 0.2.6	-
+workspace-tests	widestring 1.2.1	alloc,default,std
 workspace-tests	winnow 1.0.5	-
 workspace-tests	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 workspace-tests	writeable 0.6.4	alloc
