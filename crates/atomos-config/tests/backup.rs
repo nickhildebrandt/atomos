@@ -425,9 +425,8 @@ fn an_acknowledgement_of_a_short_evidence_lapses_once_the_hub_keeps_the_journal_
             ) {
                 Ok(()) => false,
                 Err(Error::Unacknowledged(unacknowledged)) => unacknowledged
-                    .findings
-                    .iter()
-                    .any(|stopped| stopped.warning.id() == KEPT_SHORT),
+                    .stops()
+                    .any(|(_, stop)| stop.warning.id() == KEPT_SHORT),
                 Err(other) => panic!("{other:?}"),
             }
         })

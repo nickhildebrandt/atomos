@@ -19,12 +19,29 @@
 //! person knows: the page that shows the service works, the name it
 //! answers, the file it reads.
 
-use atomos_brake::kept::NAME;
+use atomos_brake::kept;
 use serde::Serialize;
 
 use super::Item;
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
+
+/// The part a test proposed for a port over TCP leaves open: the page's
+/// path, which shows the service answers as it should.
+pub(crate) const PAGE: &str = "<page>";
+
+/// The part a test proposed for a resolver leaves open: a name it answers.
+pub(crate) const NAME: &str = "<name>";
+
+/// The part a test proposed for a path or a dataset leaves open: a file
+/// the service reads there.
+pub(crate) const FILE: &str = "<file>";
+
+/// Every part a proposed test leaves open, each what only the test's author
+/// knows (decision 0277 §9): what this writer writes, and what `validate`
+/// refuses until it is written
+/// ([`crate::schema::operator_tests::open_part`]).
+pub(crate) const OPEN_PARTS: [&str; 3] = [PAGE, NAME, FILE];
 
 /// Why no test is proposed for an item: no kind of test asks it yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -133,23 +150,23 @@ impl Proposing {
                 };
                 (
                     format!("{service}-{network}-tcp-{}", port.number),
-                    "<page>",
+                    PAGE,
                     format!(
                         "the page that shows {service} answers as it should on {} from \
                          {network}{serves}",
                         port.written()
                     ),
-                    format!("http: {scheme}://{authority}/<page>\n    from: {network}"),
+                    format!("http: {scheme}://{authority}/{PAGE}\n    from: {network}"),
                 )
             }
             Item::Port { network, port, .. } if port.number == atomos_dns::PORT => (
                 format!("{service}-{network}-udp-{}", atomos_dns::PORT),
-                "<name>",
+                NAME,
                 format!(
                     "a name {service} answers on udp/{} from {network}",
                     atomos_dns::PORT
                 ),
-                format!("resolves: <name>\n    from: {network}"),
+                format!("resolves: {NAME}\n    from: {network}"),
             ),
             Item::Port { .. } => return Err(Unproposed::Udp),
             Item::Unit { .. } => return Err(Unproposed::Unit),
@@ -162,9 +179,9 @@ impl Proposing {
             }
             Item::Path { path, .. } => (
                 format!("{service}-reads"),
-                "<file>",
+                FILE,
                 format!("a file {service} reads under {path}"),
-                format!("file: {}/<file>", path.trim_end_matches('/')),
+                format!("file: {}/{FILE}", path.trim_end_matches('/')),
             ),
             Item::Dataset {
                 pool,
@@ -173,9 +190,9 @@ impl Proposing {
                 ..
             } => (
                 format!("{service}-keeps"),
-                "<file>",
+                FILE,
                 format!("a file of {service}'s on the dataset {pool}/{dataset}"),
-                format!("file: {}/<file>", path.trim_end_matches('/')),
+                format!("file: {}/{FILE}", path.trim_end_matches('/')),
             ),
         };
         let name = self.unique(&name);
@@ -187,7 +204,7 @@ impl Proposing {
         })
     }
 
-    /// `wanted`, within a test name's length ([`NAME`]), and made unique
+    /// `wanted`, within a test name's length ([`kept::NAME`]), and made unique
     /// among the names taken by a number after it -- then taken.
     fn unique(&mut self, wanted: &str) -> String {
         let fitted = |name: &str, room: usize| -> String {
@@ -196,12 +213,12 @@ impl Proposing {
                 .trim_end_matches('-')
                 .to_owned()
         };
-        let mut name = fitted(wanted, NAME);
+        let mut name = fitted(wanted, kept::NAME);
         let mut number = 1;
         while self.taken.contains(&name) {
             number += 1;
             let suffix = format!("-{number}");
-            name = format!("{}{suffix}", fitted(wanted, NAME - suffix.len()));
+            name = format!("{}{suffix}", fitted(wanted, kept::NAME - suffix.len()));
         }
         self.taken.push(name.clone());
         name

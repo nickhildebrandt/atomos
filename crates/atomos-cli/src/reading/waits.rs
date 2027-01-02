@@ -196,11 +196,13 @@ pub(crate) fn unkept<T>(read: impl FnOnce() -> T) -> T {
 /// Each refusal the command's readings found waiting, said as information
 /// of the catalogue (`waits-for-the-build`) -- and kept, at its place, in
 /// `findings` where a report of them is asked for
-/// ([`crate::sarif::waited`]).
-pub(crate) fn said_waiting(output: &Output, findings: Option<&crate::sarif::Findings>) {
+/// ([`crate::findings::Findings::waited`]).
+pub(crate) fn said_waiting(output: &Output, findings: Option<&crate::findings::Findings>) {
     let waiting = waiting();
     for one in &waiting {
         output.finding(&atomos_config::warnings::WAITS_FOR_THE_BUILD, &one.said());
     }
-    crate::sarif::waited(findings, &waiting);
+    if let Some(findings) = findings {
+        findings.waited(&waiting);
+    }
 }

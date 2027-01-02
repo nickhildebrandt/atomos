@@ -90,6 +90,11 @@ pub struct Project {
     /// lines raise is acknowledged in its file.
     #[serde(default)]
     pub acknowledge: Vec<Acknowledgement>,
+    /// How the file writes its `acknowledge:`, where it does: read with the
+    /// file ([`read_with`]), so that a stop says where its items go. Never
+    /// in the file.
+    #[serde(skip)]
+    pub acknowledge_written: Option<crate::schema::acknowledge::Written>,
     /// Tests of its machines, each saying which with `on` (round 15).
     #[serde(default)]
     pub tests: Vec<crate::schema::operator_tests::Test>,
@@ -309,6 +314,7 @@ impl Described for Project {
                 key_value_stores,
                 buckets,
                 volumes,
+                acknowledge_written: _,
                 ends: _,
                 lone: _,
                 generations: _,
@@ -1643,6 +1649,11 @@ pub struct ImageFile {
     /// the machine is right anyway (Q-225).
     #[serde(default)]
     pub acknowledge: Vec<Acknowledgement>,
+    /// How the file writes its `acknowledge:`, where it does: read with the
+    /// file ([`image_with`]), so that a stop says where its items go. Never
+    /// in the file.
+    #[serde(skip)]
+    pub acknowledge_written: Option<crate::schema::acknowledge::Written>,
     /// A field the file writes with nothing in it: found as it is read
     /// ([`super::image`]) and said once the assembled machine's own fields are
     /// checked -- a field's own check says more of an empty list it
@@ -1721,6 +1732,7 @@ impl Described for ImageFile {
                 target,
                 updates,
                 acknowledge,
+                acknowledge_written: _,
                 written_empty: _,
                 ends: _,
             }) => (
@@ -2281,6 +2293,7 @@ pub fn read_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<Project,
     let (mut project, used): (Project, _) = crate::substitution::read(path, source, scope)?;
     project.used = used;
     project.ends = last_line(source);
+    project.acknowledge_written = crate::schema::acknowledge::key_written(source);
     project.check(path)?;
     crate::nothing_written(path, source)?;
     // After the check, which knows a pair by its name: everything after
@@ -2460,6 +2473,7 @@ pub fn image_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<ImageFi
     crate::schema::storage::lay_out_holds(source, &mut machine.pools);
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
     machine.ends = last_line(source);
+    machine.acknowledge_written = crate::schema::acknowledge::key_written(source);
     Ok(machine)
 }
 

@@ -237,12 +237,21 @@ pub struct Config {
     /// warning is said as one.
     pub acknowledge: Vec<acknowledge::Acknowledgement>,
 
+    /// How the machine's file writes its `acknowledge:`, where it does:
+    /// never in the file, read with it, so that a stop says where its items
+    /// go ([`crate::warnings::listed`]).
+    pub acknowledge_written: Option<acknowledge::Written>,
+
     /// The project's acknowledgements, for a machine of a project: never in
     /// a machine's file, taken from the project's as the machine is
     /// assembled ([`crate::project::assemble_every`]), and answering what is
     /// raised at a line of the project's file alone
     /// ([`crate::warnings::said`]).
     pub project_acknowledge: Vec<acknowledge::Acknowledgement>,
+
+    /// How the project's file writes its `acknowledge:`, where it does, as
+    /// [`Self::acknowledge_written`] for the machine's.
+    pub project_acknowledge_written: Option<acknowledge::Written>,
 
     /// The name of the project the machine is of, taken from it as the
     /// machine is assembled: what every finding raised at a line of the

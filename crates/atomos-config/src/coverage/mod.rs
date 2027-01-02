@@ -37,7 +37,7 @@
 //! machine of low risk nothing at all.
 
 mod asking;
-mod proposals;
+pub(crate) mod proposals;
 pub mod record;
 
 use serde::Serialize;

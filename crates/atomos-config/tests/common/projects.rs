@@ -45,13 +45,14 @@ pub(crate) fn of_a_project(blocks: &str) -> Result<Config, Error> {
 
 /// The finding `id` that holds `config` until it is acknowledged, where it
 /// does.
-pub(crate) fn held_by(config: &Config, id: &str) -> Option<atomos_config::warnings::Stopped> {
+pub(crate) fn held_by(config: &Config, id: &str) -> Option<atomos_config::warnings::Stop> {
     match atomos_config::warnings::acknowledged(FILE, &config.clone().into()) {
         Ok(()) => None,
         Err(Error::Unacknowledged(unacknowledged)) => unacknowledged
-            .findings
-            .into_iter()
-            .find(|stopped| stopped.warning.id() == id),
+            .stops()
+            .map(|(_, stop)| stop)
+            .find(|stop| stop.warning.id() == id)
+            .cloned(),
         Err(other) => panic!("{other:?}"),
     }
 }

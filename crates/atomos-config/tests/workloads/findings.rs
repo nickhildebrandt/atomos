@@ -136,7 +136,7 @@ fn local_state_is_raised_at_the_mount_and_answered_by_its_subject() {
         "an acknowledgement without the digest answers nothing"
     );
     assert_eq!(
-        said.lapsed,
+        said.lapsed.map(|lapsed| lapsed.why),
         Some(Lapse::Undigested {
             now: digest.clone()
         })

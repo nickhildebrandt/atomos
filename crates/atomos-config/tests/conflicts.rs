@@ -260,7 +260,7 @@ fn an_acknowledgement_answers_a_displacement_until_its_facts_change() {
         Some(Known::Tree),
     );
     assert!(matches!(
-        said[0].lapsed,
+        said[0].lapsed.as_ref().map(|lapsed| &lapsed.why),
         Some(atomos_config::schema::acknowledge::Lapse::FactsChanged { .. })
     ));
     assert!(warnings::held("gw.atomos.yaml", &answered, &said).is_err());
@@ -449,20 +449,20 @@ fn a_contradiction_no_check_words_still_stops_validate() {
     else {
         panic!("a contradiction stops validate");
     };
-    let refused: Vec<&str> = stopped
-        .findings
-        .iter()
-        .map(|stopped| stopped.warning.id())
-        .collect();
+    let refused: Vec<&atomos_config::warnings::Stop> =
+        stopped.stops().map(|(_, stop)| stop).collect();
     // Beside it, the pool's own held finding: data kept that nothing backs
     // up, which any pool of this gateway's raises.
     assert_eq!(
-        refused,
+        refused
+            .iter()
+            .map(|stop| stop.warning.id())
+            .collect::<Vec<_>>(),
         vec!["data-without-backup", "contradiction"],
         "{stopped:?}"
     );
     assert!(
-        stopped.findings[1]
+        refused[1]
             .warning
             .text
             .contains("the dataset scratch of pool data (pools.datasets.path, line "),

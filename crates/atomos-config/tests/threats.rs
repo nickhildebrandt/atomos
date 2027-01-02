@@ -516,6 +516,21 @@ fn an_allowance_that_is_no_name_twice_or_without_a_reason_is_refused() {
     );
     let silent = refused("  - name: a.example.net\n    because: \"  \"\n");
     assert_eq!(silent.field, "allowances.because");
+    // The reason `atomos dns` proposes, pasted unedited, is refused at its
+    // line as every placeholder atomos proposes is, by the field's one path
+    // and the one thing it takes.
+    let proposed = refused(&format!(
+        "  - name: a.example.net\n    because: {}\n",
+        atomos_config::schema::dns::ALLOWANCE_REASON_PROPOSED
+    ));
+    assert_eq!(
+        (proposed.field.as_str(), proposed.problem.as_str()),
+        (
+            "allowances.because",
+            atomos_config::diagnostic::PLACEHOLDER_LEFT_IN
+        )
+    );
+    assert_eq!(proposed.expected, silent.expected);
     let networks = refused("  - name: a.example.net\n    because: one\n    networks: [lan, lan]\n");
     assert_eq!(networks.field, "allowances.networks");
 }
@@ -1181,10 +1196,9 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
     else {
         panic!("refused until it is acknowledged");
     };
-    let left = refused
-        .findings
-        .iter()
-        .find(|stopped| stopped.warning.id() == "threat-feed-left-out")
+    let (_, left) = refused
+        .stops()
+        .find(|(_, stop)| stop.warning.id() == "threat-feed-left-out")
         .expect("held at the project's line");
     assert!(left.in_the_project);
     assert_eq!(

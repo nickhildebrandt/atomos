@@ -1,0 +1,37 @@
+exit: 1
+--- standard output
+--- standard error
+Validate ./web.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[finding-not-acknowledged]: ./web.atomos.yaml: warning[reached-from-the-internet] holds the build until it is acknowledged
+ --> ./web.atomos.yaml, line 13, services.speaks
+  = the service "console" speaks to the internet what has no business there (services.speaks) -- administration/9090 on tcp/9090 (line 13): an administration interface, the first thing every scanner tries -- a WireGuard access keeps it off the internet altogether
+  = severity: high -- what is at stake on the machine, against its project's scale
+  = mend it -- docs/warnings/reached-from-the-internet.md says how -- or acknowledge it in the machine's file, by the block below
+error[finding-not-acknowledged]: ./web.atomos.yaml: warning[application-without-tests] holds the build until it is acknowledged
+ --> ./web.atomos.yaml, line 6, services.name
+  = no test of the machine's asks anything of the service pages -- tcp/80 from wan, tcp/443 from wan, udp/443 from wan, the unit pages.service -- beyond what atomos derives, which shows that it runs, is confined and is reached where it is declared and nowhere else, never what it answers; this machine's risk is medium: the internet reaches service pages (http), which this file asked for on tcp/80, service pages (https), which this file asked for on tcp/443, service console (administration), which this file asked for on tcp/9090, service pages (http3), which this file asked for on udp/443, and on such a machine an application of the project's own is held to a test of its behaviour (decision 0277 §9): `atomos coverage show -m web` proposes the tests to copy into its `tests` -- pages-wan-tcp-80, its <page> the page that shows pages answers as it should on tcp/80 from wan; pages-wan-tcp-443, its <page> the page that shows pages answers as it should on tcp/443 from wan
+  = severity: low -- what is at stake on the machine, against its project's scale
+  = mend it -- docs/warnings/application-without-tests.md says how -- or acknowledge it in the machine's file, by the block below
+error[finding-not-acknowledged]: ./web.atomos.yaml: warning[application-without-tests] holds the build until it is acknowledged
+ --> ./web.atomos.yaml, line 11, services.name
+  = no test of the machine's asks anything of the service console -- tcp/9090 from wan, the unit console.service -- beyond what atomos derives, which shows that it runs, is confined and is reached where it is declared and nowhere else, never what it answers; this machine's risk is medium: the internet reaches service pages (http), which this file asked for on tcp/80, service pages (https), which this file asked for on tcp/443, service console (administration), which this file asked for on tcp/9090, service pages (http3), which this file asked for on udp/443, and on such a machine an application of the project's own is held to a test of its behaviour (decision 0277 §9): `atomos coverage show -m web` proposes the tests to copy into its `tests` -- console-wan-tcp-9090, its <page> the page that shows console answers as it should on tcp/9090 from wan, where it serves HTTP
+  = severity: low -- what is at stake on the machine, against its project's scale
+  = mend it -- docs/warnings/application-without-tests.md says how -- or acknowledge it in the machine's file, by the block below
+  = one block acknowledges the 3 findings above: write it into the machine's file, each `because:` a sentence of why it is right anyway
+  = an item may say until when it answers, `expires: YYYY-MM-DD`: from the day after, its finding holds again
+      acknowledge:
+        - warning: reached-from-the-internet
+          subject: service console
+          digest: 359151ade0142cf68cb33729245e29753610f0297aba0bf6357a2f58499758aa
+          because: <why it is right anyway>
+        - warning: application-without-tests
+          subject: pages
+          digest: 3ec233404e500e804582de70b89355c881943cd3ef6c49c7cc89b90a02af86b7
+          because: <why it is right anyway>
+        - warning: application-without-tests
+          subject: console
+          digest: ed0535e3e43c6857aa15c84da2070ef5bdbc14e75029e901e1a55fb74ce4b572
+          because: <why it is right anyway>
+error: refused: 3 refusals above, each of them to mend

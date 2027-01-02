@@ -1721,23 +1721,22 @@ fn checked(path: &str, test: &Test, kind: Kind<'_>) -> Result<(), Error> {
     }
 }
 
-/// The parts `atomos coverage show` leaves open in a test it proposes, each
-/// what only the test's author knows (decision 0277 §9): a page's path, a
-/// name the service answers, a file.
-pub const OPEN_PARTS: [&str; 3] = ["<page>", "<name>", "<file>"];
-
 /// The part of a test `atomos coverage show` proposed and left open, where
-/// `value` holds one ([`OPEN_PARTS`]): written as no URL, name or path a
+/// `value` holds one -- each of the parts its writer leaves open
+/// ([`crate::coverage`]'s proposals): written as no URL, name or path a
 /// person writes is (RFC 3986 has no angle brackets in a URL).
 #[must_use]
 pub fn open_part(value: &str) -> Option<&'static str> {
-    OPEN_PARTS.into_iter().find(|part| value.contains(part))
+    crate::coverage::proposals::OPEN_PARTS
+        .into_iter()
+        .find(|part| value.contains(part))
 }
 
 /// A test whose kind is written out: no part of it that a proposal left
 /// open ([`open_part`]) in the field a proposal writes it in -- refused at
 /// that field, since such a test asks nothing its author meant.
 fn written_out(path: &str, test: &Test) -> Result<(), Error> {
+    use crate::coverage::proposals::{FILE, NAME, PAGE};
     fn of(field: Option<&Spanned<String>>) -> Option<(Location, &str)> {
         field.map(|field| (at(field), field.value.as_str()))
     }
@@ -1763,9 +1762,11 @@ fn written_out(path: &str, test: &Test) -> Result<(), Error> {
         path,
         location,
         field,
-        "a part of a proposed test still to be written",
-        "what only you know in its place: for <page> the page's path, for <name> a name the \
-         service answers, for <file> the file",
+        crate::diagnostic::PLACEHOLDER_LEFT_IN,
+        &format!(
+            "what only you know in its place: for {PAGE} the page's path, for {NAME} a name the \
+             service answers, for {FILE} the file"
+        ),
         open.to_owned(),
         "write it: `atomos coverage show` proposed this test and left this part to you, \
          which nothing atomos derives can know",

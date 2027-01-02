@@ -981,6 +981,26 @@ acknowledge:
   until that day. Acknowledged, it is said as acknowledged, with its
   reason, at every build
   ([acknowledging a finding](../findings.md#acknowledging-a-finding)).
+  It is offered in one form: a refusal of a file that holds findings
+  prints one block for all of them -- an `acknowledge:` list, or the items
+  alone where the file writes one, to add to it; a list written in
+  brackets it takes the place of whole, writing its items again -- each
+  item written by the one writer of an acknowledgement, its reason the
+  placeholder `<why it is right anyway>` and, where its finding is
+  answered only for a while or it renews one whose last day passed, its
+  last day the placeholder `<last day as YYYY-MM-DD>`; each placeholder is
+  refused where it is read, so that a block pasted unedited is refused at
+  its line. A renewal keeps
+  every key of the acknowledgement it replaces. *Why:* `warning`, the
+  catalogue's identifier ([decision
+  0042](../decisions/0042-the-warnings-catalogue.md)); `subject`, one
+  acknowledgement for one finding, and `because`, Q-225 ([decision
+  0154](../decisions/0154-one-taxonomy-of-findings.md)); `digest`, the
+  facts it saw (evening item 3.4 (a); [decision
+  0276](../decisions/0276-conflicts-one-judgement-over-claimed-objects.md)
+  CD-F4 (a), a signed act once the ledger is built); `expires`, Q-412's
+  review date of a declared exception, a year ahead at the most; the one
+  form, decision 0154 as amended 2027-01-01.
 - **S-ACK-5. What cannot work is an error and never acknowledgeable**;
   neither is what is about the operation rather than the file -- the
   archive's answer, the cache, a recovery key's use, a test that did not

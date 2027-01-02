@@ -80,6 +80,10 @@ mod homes;
 // An acceptance fixture formed as its test forms it before it builds it.
 #[path = "validate/formed.rs"]
 mod formed;
+// A file held by three findings, acknowledged by the one block it prints,
+// held to its golden copies, a seam of its own.
+#[path = "validate/acknowledging.rs"]
+mod acknowledging;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -2746,6 +2750,14 @@ const TESTS: &[Test] = &[
     Test {
         name: "the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there",
         body: acknowledged::the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there,
+    },
+    Test {
+        name: "a_file_held_by_three_findings_is_acknowledged_by_the_one_block_it_prints",
+        body: acknowledging::a_file_held_by_three_findings_is_acknowledged_by_the_one_block_it_prints,
+    },
+    Test {
+        name: "two_machines_held_at_the_project_s_line_are_answered_by_its_one_block",
+        body: acknowledging::two_machines_held_at_the_project_s_line_are_answered_by_its_one_block,
     },
     Test {
         name: "a_workload_s_image_is_pinned_by_its_digest",

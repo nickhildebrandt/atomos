@@ -1811,7 +1811,10 @@ mod tests {
     fn acknowledging(warning: &crate::warnings::Warning) -> String {
         let mut list = "acknowledge:\n".to_owned();
         for line in warning
-            .acknowledgement_item("a lending laptop, which starts clean for its next person")
+            .acknowledgement_item(
+                "a lending laptop, which starts clean for its next person",
+                None,
+            )
             .lines()
         {
             list.push_str("  ");

@@ -37,19 +37,20 @@ fn gw_read(blocks: &str, serving: bool) -> Config {
 
 /// What of the brake holds `config` until it is acknowledged, as
 /// `validate` says it.
-fn holding(config: &Config) -> Option<atomos_config::warnings::Stopped> {
+fn holding(config: &Config) -> Option<atomos_config::warnings::Stop> {
     match atomos_config::warnings::acknowledged("gw.atomos.yaml", &config.clone().into()) {
         Ok(()) => None,
         Err(Error::Unacknowledged(unacknowledged)) => unacknowledged
-            .findings
-            .into_iter()
-            .find(|stopped| stopped.warning.id() == "brake-raised"),
+            .stops()
+            .map(|(_, stop)| stop)
+            .find(|stop| stop.warning.id() == "brake-raised")
+            .cloned(),
         Err(other) => panic!("{other:?}"),
     }
 }
 
 /// The field a finding that holds a configuration was raised at.
-fn field(stopped: &atomos_config::warnings::Stopped) -> &str {
+fn field(stopped: &atomos_config::warnings::Stop) -> &str {
     stopped
         .warning
         .at

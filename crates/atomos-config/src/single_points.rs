@@ -1417,9 +1417,8 @@ mod tests {
                     ) {
                         Ok(()) => Vec::new(),
                         Err(crate::error::Error::Unacknowledged(held)) => held
-                            .findings
-                            .iter()
-                            .map(|stop| (stop.warning.id(), stop.lapsed.is_some()))
+                            .stops()
+                            .map(|(_, stop)| (stop.warning.id(), stop.lapsed.is_some()))
                             .collect(),
                         Err(other) => panic!("{}", atomos_error::said(&other)),
                     }
@@ -1433,7 +1432,7 @@ mod tests {
         for point in &raised[0].single_points {
             // As its stop says it: raised at the project's line, the project named.
             for line in crate::warnings::of_its_project(&raised[0], point.warning())
-                .acknowledgement_item("one cabinet, whose loss the office waits out")
+                .acknowledgement_item("one cabinet, whose loss the office waits out", None)
                 .lines()
             {
                 acknowledge.push_str("  ");

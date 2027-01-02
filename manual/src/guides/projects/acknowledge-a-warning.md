@@ -38,7 +38,9 @@ Validate ./intranet.atomos.yaml · 6 steps
 error[finding-not-acknowledged]: ./intranet.atomos.yaml: warning[data-without-backup] holds the build until it is acknowledged
  --> ./intranet.atomos.yaml, line 11, pools
 ...
-  = mend it, or acknowledge it in the machine's file, with why it is right anyway:
+  = mend it, or acknowledge it in the machine's file, by the block below
+  = one block acknowledges the finding above: write it into the machine's file, each `because:` a sentence of why it is right anyway
+  = an item may say until when it answers, `expires: YYYY-MM-DD`: from the day after, its finding holds again
       acknowledge:
         - warning: data-without-backup
           digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
@@ -49,14 +51,19 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
 
 The warning says what it found, where -- the file and the line its finding
 is raised at -- and the two ways on: mend it, as the page the last
-note names explains, or acknowledge it, with the lines to write. Mend it where
+note names explains, or acknowledge it, by the block below it. Mend it where
 you can. Here the pages are kept in the office's repository too, and the
 pool mirrors its two disks, so the office accepts the warning.
 
 ## Acknowledge it
 
-Copy the lines the warning shows into the file it names, the machine's
-file here, and write your reason in place of `<why it is right anyway>`:
+Copy the block the refusal shows below its last warning into the file it
+names, the machine's file here, and write your reason in place of `<why it
+is right anyway>`. One block answers every warning of a file, one item
+each; into a file that has an `acknowledge:` list already, the refusal
+says the lines to add its items to. A list written in brackets is written
+anew: the refusal says its lines, and the block holds its items again
+among the new. A placeholder left in is refused at its line.
 
 ```yaml
 {{#include ../../../listings/projects/office-machines/intranet.atomos.yaml}}
@@ -84,8 +91,10 @@ warning is refused.
 
 An acknowledgement that is right for a while only says its last day, as
 `expires:` with a date. From the next day on, the warning holds the build
-again. Here the acknowledgement's last day, `expires: 2026-01-31`, is
-past:
+again, and the refusal proposes the item anew, with your reason as you
+wrote it and `expires: <last day as YYYY-MM-DD>` for the next last day, to
+put in place of the one that expired. Here the acknowledgement's last day,
+`expires: 2026-01-31`, is past:
 
 <!-- listing: refused/office-acknowledgement-expired -->
 ```console

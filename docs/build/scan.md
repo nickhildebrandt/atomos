@@ -384,14 +384,16 @@ in the machine's file with the one acknowledgement of atomos (its
 vulnerability, whether it is urgent; and `because`), and only the step runs again: an
 acknowledgement enters no step's key, so that every step, and the image,
 are as they were. A warning not acknowledged stops the step, as
-a held finding stops a build, each with the item to copy:
+a held finding stops a build, with the block to copy:
 
 ```text
 error[finding-not-acknowledged]: ./gw.atomos.yaml: warning[vulnerable-package] holds the image back until it is acknowledged
  --> ./gw.atomos.yaml
   = gw: CVE-2026-6 of zfs-linux (OpenZFS 2.4.5), rated medium by its sources: 2.4.6 mends it
   = severity: low -- what is at stake on the machine, against its project's scale
-  = mend it, or acknowledge it in the machine's file, with why it is right anyway:
+  = mend it, or acknowledge it in the machine's file, by the block below
+  = one block acknowledges the finding above: write it into the machine's file, each `because:` a sentence of why it is right anyway
+  = an item may say until when it answers, `expires: YYYY-MM-DD`: from the day after, its finding holds again
       acknowledge:
         - warning: vulnerable-package
           subject: zfs-linux 2.4.5

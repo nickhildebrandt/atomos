@@ -114,11 +114,14 @@ pub(super) fn one_machine_s_answer_to_a_place_s_finding_is_no_other_s() {
             && said.contains("the router stands on the building's own feed"),
         "{said}"
     );
+    // Held for the file server, at the project's line: said of the
+    // project's file once, with the one block that answers it for every
+    // machine (S-ACK-7), the machines it holds named in its text.
     assert!(
         said.contains(
-            "./files.atomos.yaml: warning[single-power-feed] holds the build until it is \
+            "./atomos.project.yaml: warning[single-power-feed] holds the build until it is \
              acknowledged"
-        ),
+        ) && said.contains("files (it hosts services)"),
         "{said}"
     );
     // The file server answers it too, with a reason of its own: each

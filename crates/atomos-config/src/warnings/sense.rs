@@ -224,8 +224,9 @@ note: what it means and what to do: https://atomos.ts13.de/manual/reference/warn
                acknowledgement answers it: none names it -- its identifier, and its subject where \
                its entry has one -- or the one that names it has lapsed. `validate` and `build` \
                say it for every such finding at once, each with the line that raised it, what the \
-               finding says, its severity, and the acknowledgement to copy into the file whose \
-               line raised it ([the example](#example) shows one).\n\nThe `digest` it prints is \
+               finding says and its severity, and below the last of each file's the one block to \
+               copy into that file, one item for each finding ([the example](#example) shows \
+               one).\n\nThe `digest` it prints is \
                SHA-256 of the finding named by its parts, in atomos's one framing of such a name \
                (CONTRIBUTING.md \u{a7}13) -- its identifier, its subject and its facts -- what its \
                producer names it raised for, the ports, the setting, the owner and the project's \
@@ -233,8 +234,7 @@ note: what it means and what to do: https://atomos.ts13.de/manual/reference/warn
                hexadecimal digits. A finding of the hardware is acknowledged for no facts, and \
                prints none. Its severity is the risk analysis's ([the \
                catalogue](README.md#severity)).\n\nWhere an acknowledgement names the finding and \
-               answers it no more, the error says why before the acknowledgement to \
-               copy:\n\n```text\n   = its acknowledgement answers it no more: the facts it was \
+               answers it no more, the error says why before the block to copy:\n\n```text\n   = its acknowledgement answers it no more: the facts it was \
                given for have changed: it names the digest 3f9a...c1, and theirs is now \
                7b20...e4\n```\n\n-- or `it names no digest of the facts it answers, which every \
                acknowledgement of a finding of the configuration does: theirs is ...`, or `it \
@@ -252,7 +252,7 @@ note: what it means and what to do: https://atomos.ts13.de/manual/reference/warn
                   after -- an exception granted for a while ends without anybody having to \
                   remember it.",
         example: {
-            shows: "A web server whose console, an administration interface, is reached from the internet, and whose file does not acknowledge it: the stop names the finding, its line, its severity and the acknowledgement to copy.",
+            shows: "A web server whose console, an administration interface, is reached from the internet, and whose file does not acknowledge it: the stop names the finding, its line, its severity and the block to copy.",
             listing: "docs/listings/refused/public/web.atomos.yaml",
             said: "? failed
 Validate docs/listings/refused/public/web.atomos.yaml \u{b7} 6 steps
@@ -262,22 +262,21 @@ error[finding-not-acknowledged]: docs/listings/refused/public/web.atomos.yaml: w
  --> docs/listings/refused/public/web.atomos.yaml, line 20, services.speaks
   = the service \"console\" speaks to the internet what has no business there (services.speaks) -- administration/9090 on tcp/9090 (line 20): an administration interface, the first thing every scanner tries -- a WireGuard access keeps it off the internet altogether
   = severity: high -- what is at stake on the machine, against its project's scale
-  = mend it, or acknowledge it in the machine's file, with why it is right anyway:
-      acknowledge:
-        - warning: reached-from-the-internet
-          subject: service console
-          digest: 359151ade0142cf68cb33729245e29753610f0297aba0bf6357a2f58499758aa
-          because: <why it is right anyway>
+  = mend it, or acknowledge it in the machine's file, by the block below
 ...
 error: refused: 3 refusals above, each of them to mend
 note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for finding-not-acknowledged, reached-from-the-internet, application-without-tests
 ",
         },
         remedy: "Mend what the finding names -- its page says how -- or acknowledge it in the file \
-                 the error names, with why it is right anyway: copy the lines it prints, the \
-                 `digest` among them, and write the reason. For a lapsed acknowledgement, read the \
-                 finding again: where the reason still holds, write the new digest or a later \
-                 `expires`; where it does not, mend the configuration.";
+                 the error names, with why it is right anyway: copy the block it prints where it \
+                 says -- the file's end, or the `acknowledge:` list the file writes -- and write \
+                 your reason in place of each `<why it is right anyway>`, and a day in place of \
+                 each `<last day as YYYY-MM-DD>`; a placeholder left in is refused at its line. \
+                 For a lapsed acknowledgement, read the finding again: where the reason still \
+                 holds, put the item the block renews it with in its place -- the new digest, the \
+                 reason as you wrote it, a later `expires` where it expired; where it does not, \
+                 mend the configuration.";
 
     /// Another machine's file of the project is refused, and the machine a
     /// command is about is told nothing it says (archreview-r82 R82-12,

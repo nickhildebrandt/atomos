@@ -924,6 +924,16 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "derived from the project's places and every machine of it once all are assembled, \
          never written; its findings are the risk analysis's tests' (Q-613, roadmap M4.95)",
     ),
+    (
+        "acknowledge_written",
+        "how the machine's file writes its acknowledgements, read with the file, never written \
+         as a block: the warnings' tests vary it (S-ACK-7)",
+    ),
+    (
+        "project_acknowledge_written",
+        "how the project's file writes its acknowledgements, read with the file as it is \
+         assembled, never written as a block: the warnings' tests vary it (S-ACK-7)",
+    ),
 ];
 
 /// Two levels the schema refuses together, each a factor's and a level's

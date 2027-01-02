@@ -79,11 +79,11 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
     let written: Vec<_> = read.acknowledge.clone();
     let mut answered = std::collections::BTreeSet::new();
     // Every machine's findings, not the first machine's alone.
-    let mut findings = Vec::new();
+    let mut files = Vec::new();
     for (_, display, config) in project::assemble_every(read, shown, machines)? {
         match atomos_config::warnings::acknowledged(&display, &config.clone().into()) {
             Err(atomos_config::error::Error::Unacknowledged(stopped)) => {
-                findings.extend(stopped.findings);
+                files.extend(stopped.files);
             }
             other => other?,
         }
@@ -105,31 +105,36 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::error::Error> 
     let (of_the_project, answered_here) =
         atomos_config::warnings::said_of_the_project(&written, platform.findings);
     answered.extend(answered_here);
-    findings.extend(
-        of_the_project
-            .into_iter()
-            .filter(atomos_config::warnings::stops)
-            .map(|said| atomos_config::warnings::Stopped {
-                path: shown.to_owned(),
-                in_the_project: true,
-                lapsed: said.lapsed,
-                warning: said.warning,
-            }),
-    );
-    findings.extend(
-        atomos_config::warnings::unanswered_by_the_project(shown, &written, &answered)
-            .into_iter()
-            .map(|warning| atomos_config::warnings::Stopped {
-                path: shown.to_owned(),
-                warning,
-                in_the_project: false,
-                lapsed: None,
-            }),
-    );
-    if findings.is_empty() {
+    let stops: Vec<atomos_config::warnings::Stop> = of_the_project
+        .into_iter()
+        .filter(atomos_config::warnings::stops)
+        .map(|said| atomos_config::warnings::Stop {
+            warning: said.warning,
+            in_the_project: true,
+            lapsed: said.lapsed,
+        })
+        .chain(
+            atomos_config::warnings::unanswered_by_the_project(shown, &written, &answered)
+                .into_iter()
+                .map(|warning| atomos_config::warnings::Stop {
+                    warning,
+                    in_the_project: false,
+                    lapsed: None,
+                }),
+        )
+        .collect();
+    if !stops.is_empty() {
+        files.push(atomos_config::warnings::Stopped {
+            path: shown.to_owned(),
+            in_the_project: true,
+            stops,
+            listed: atomos_config::warnings::listed(&written, read.acknowledge_written.as_ref()),
+        });
+    }
+    if files.is_empty() {
         Ok(())
     } else {
-        Err(atomos_config::warnings::Unacknowledged { findings }.at())
+        Err(atomos_config::warnings::Unacknowledged { files }.at())
     }
 }
 
@@ -297,12 +302,16 @@ fn the_acknowledgement_a_refusal_shows_is_the_same_yaml_at_every_width() {
     };
     // The finding whose acknowledgement carries a subject and a digest:
     // the most a block to copy holds.
-    let held = stopped
-        .findings
-        .iter()
-        .find(|stop| stop.warning.entry.id == "reached-from-the-internet")
+    let (file, held) = stopped
+        .stops()
+        .find(|(_, stop)| stop.warning.entry.id == "reached-from-the-internet")
         .unwrap_or_else(|| panic!("the console held: {stopped:?}"));
-    let diagnostic = held.diagnostic().rendered(&|_: &str| None);
+    let diagnostic = file
+        .diagnostics()
+        .into_iter()
+        .rfind(|said| said.block.is_some())
+        .expect("the file's block to copy")
+        .rendered(&|_: &str| None);
     // The block is the diagnostic's last lines, from `acknowledge:` on, a
     // step in from the text before it.
     let pasted = |width: Option<usize>| -> Acknowledgements {
@@ -320,13 +329,33 @@ fn the_acknowledgement_a_refusal_shows_is_the_same_yaml_at_every_width() {
             .unwrap_or_else(|error| panic!("{text}\n{}", atomos_error::said(&error)))
     };
     let logged = pasted(None);
-    let item = &logged["acknowledge"][0];
+    let item = logged["acknowledge"]
+        .iter()
+        .find(|item| item["warning"] == "reached-from-the-internet")
+        .expect("its item");
     assert_eq!(item["warning"], "reached-from-the-internet");
     assert_eq!(item["subject"], "service console");
     assert_eq!(Some(item["digest"].clone()), held.warning.digest());
     assert_eq!(item["because"], "<why it is right anyway>");
     for width in [40, 80, 120] {
         assert_eq!(pasted(Some(width)), logged, "at {width} columns");
+    }
+}
+
+/// What holds the project at `file`, shown as `shown`, each stop with the
+/// path of the file it is said of: none where it holds; any other refusal
+/// fails the test.
+fn stops_by_path(file: &Path, shown: &str) -> Vec<(String, atomos_config::warnings::Stop)> {
+    match project(file, shown) {
+        Ok(()) => Vec::new(),
+        Err(atomos_config::error::Error::Unacknowledged(stopped)) => stopped
+            .stops()
+            .map(|(file, stop)| (file.path.clone(), stop.clone()))
+            .collect(),
+        Err(other) => panic!(
+            "{shown}, its choices written, refused: {}",
+            atomos_error::said(&other)
+        ),
     }
 }
 
@@ -394,37 +423,31 @@ fn every_example_once_admitted_asks_for_its_choices_and_holds_with_them_written(
             .filter(|missing| missing.recommended.is_none())
             .map(|missing| machine(&missing.path))
             .collect();
-        let stopped = match project(&file, &shown) {
-            Ok(()) => Vec::new(),
-            Err(atomos_config::error::Error::Unacknowledged(stopped)) => stopped.findings,
-            Err(other) => panic!(
-                "{shown}, its choices written, refused: {}",
-                atomos_error::said(&other)
-            ),
-        };
-        let (stick_alone, left): (Vec<_>, Vec<_>) = stopped.into_iter().partition(|finding| {
-            finding.warning.id() == "updates-by-stick-alone"
-                && by_stick.contains(&machine(&finding.path))
-        });
+        let (stick_alone, left): (Vec<_>, Vec<_>) = stops_by_path(&file, &shown)
+            .into_iter()
+            .partition(|(path, finding)| {
+                finding.warning.id() == "updates-by-stick-alone"
+                    && by_stick.contains(&machine(path))
+            });
         assert_eq!(
             stick_alone
                 .iter()
-                .map(|finding| machine(&finding.path))
+                .map(|(path, _)| machine(path))
                 .collect::<std::collections::BTreeSet<_>>(),
             by_stick,
             "{shown}: each machine nothing reaches is by its stick alone"
         );
-        for finding in &stick_alone {
+        for (path, finding) in &stick_alone {
             acknowledged(
-                &machine(&finding.path),
+                &machine(path),
                 &finding.warning,
                 "versions reach it by its installation medium alone, the test's own answer",
             );
         }
         as_admitted(&name, &shown, &left);
-        for finding in &left {
+        for (path, finding) in &left {
             acknowledged(
-                &machine(&finding.path),
+                &machine(path),
                 &finding.warning,
                 "the test's own answer to what is not built yet",
             );
@@ -481,11 +504,11 @@ fn recommended_as_named(name: &str, shown: &str, asked: &[atomos_config::choices
 /// That `left`, the findings that stop the example `name` (shown as
 /// `shown`) once admitted and its choices written, are those [`ADMITTED`]
 /// names of it, by each finding's file and id.
-fn as_admitted(name: &str, shown: &str, left: &[atomos_config::warnings::Stopped]) {
+fn as_admitted(name: &str, shown: &str, left: &[(String, atomos_config::warnings::Stop)]) {
     let found: Vec<(&str, String, String)> = left
         .iter()
-        .map(|finding| {
-            let file = Path::new(&finding.path)
+        .map(|(path, finding)| {
+            let file = Path::new(path)
                 .file_name()
                 .and_then(|file| file.to_str())
                 .expect("a machine's file")
@@ -523,7 +546,7 @@ fn copied_tree(from: &Path, to: &Path) {
 /// facts as an administrator's acknowledgement does.
 fn acknowledged(machine: &Path, warning: &atomos_config::warnings::Warning, because: &str) {
     let text = std::fs::read_to_string(machine).expect("the machine's file");
-    let entry = common::listed(&warning.acknowledgement_item(because));
+    let entry = common::listed(&warning.acknowledgement_item(because, None));
     let written = match text.split_once("\nacknowledge:\n") {
         Some((before, after)) => format!("{before}\nacknowledge:\n{entry}{after}"),
         None => format!("{text}acknowledge:\n{entry}"),

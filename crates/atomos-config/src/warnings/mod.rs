@@ -218,27 +218,87 @@ impl Warning {
     }
 
     /// The item of an `acknowledge:` list that answers it, for the reason
-    /// `because`, one field a line: its identifier opening the item (`- `),
-    /// then its subject where it has one, the digest of its facts where it
-    /// has them ([`Warning::digest`]) and the reason, each indented beneath
-    /// it. The hardware's finding has no facts: the installer's record keeps
-    /// its reason alone, and a digest there is refused. The one text an acknowledgement of a finding is written as: what
-    /// the refusal of it says to copy ([`Stopped`]), and what every test that
+    /// `because` and, where given, until the last day `expires`, one field
+    /// a line: its identifier opening the item (`- `), then its subject
+    /// where it has one, the digest of its facts where it has them
+    /// ([`Warning::digest`]), the reason and the last day, each indented
+    /// beneath it and each value written so that it reads back as given,
+    /// a digest and a day plain. The hardware's finding has no facts: the
+    /// installer's record keeps its reason alone, and a digest there is
+    /// refused. The one text an acknowledgement of a finding is written as
+    /// -- what the refusal of it says to copy ([`Stopped`]), what the
+    /// hardware's refusal says (`atomos doctor`), and what every test that
     /// acknowledges a finding it raised writes -- so that a change of its
     /// facts changes the acknowledgement with them.
     #[must_use]
-    pub fn acknowledgement_item(&self, because: &str) -> String {
-        let subject = self
-            .subject
-            .as_ref()
-            .map(|subject| format!("  subject: {subject}\n"));
-        let digest = self.digest().map(|digest| format!("  digest: {digest}\n"));
-        format!(
-            "- warning: {}\n{}{}  because: {because}\n",
+    pub fn acknowledgement_item(&self, because: &str, expires: Option<&str>) -> String {
+        item_written(
             self.id(),
-            subject.unwrap_or_default(),
-            digest.unwrap_or_default()
+            (self.subject.as_deref(), self.digest().as_deref()),
+            because,
+            expires,
         )
+    }
+}
+
+/// The one text of an acknowledgement's item ([`Warning::acknowledgement_item`]):
+/// its `warning`, and beneath it its `subject` and `digest` where it has
+/// them, its reason and its last day, each value as [`acknowledged_value`]
+/// writes it.
+fn item_written(
+    id: &str,
+    (subject, digest): (Option<&str>, Option<&str>),
+    because: &str,
+    expires: Option<&str>,
+) -> String {
+    let line = |key: &str, value: &str| format!("  {key}: {}\n", acknowledged_value(value));
+    [
+        format!("- warning: {id}\n"),
+        subject.map_or_default(|subject| line("subject", subject)),
+        digest.map_or_default(|digest| line("digest", digest)),
+        line("because", because),
+        expires.map_or_default(|expires| line("expires", expires)),
+    ]
+    .concat()
+}
+
+/// `written`, an acknowledgement a file writes, as its item is written
+/// ([`item_written`]): what a block that takes the place of its list writes
+/// of it again.
+fn acknowledgement_written(written: &crate::schema::acknowledge::Acknowledgement) -> String {
+    item_written(
+        &written.warning.value,
+        (
+            written
+                .subject
+                .as_ref()
+                .map(|subject| subject.value.as_str()),
+            written.digest.as_ref().map(|digest| digest.value.as_str()),
+        ),
+        &written.because.value,
+        written
+            .expires
+            .as_ref()
+            .map(|expires| expires.value.as_str()),
+    )
+}
+
+/// `value` as an acknowledgement's line writes it. A digest and a day, the
+/// forms atomos makes -- digits first, then digits, letters and dashes --
+/// plain wherever atomos's reader reads them as text, as every file and
+/// page writes them: the configuration's editor quotes every text a digit
+/// begins, in case another reader takes it for a number. Anything else as
+/// that editor writes text ([`atomos_yaml_edit::one_line`]).
+fn acknowledged_value(value: &str) -> String {
+    let formed = value.starts_with(|character: char| character.is_ascii_digit())
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        && atomos_yaml::resolution(value) == atomos_yaml::Resolution::Text;
+    if formed {
+        value.to_owned()
+    } else {
+        atomos_yaml_edit::one_line(value)
     }
 }
 
@@ -344,9 +404,9 @@ pub struct Said {
     /// The configuration's reason, where an acknowledgement answers it
     /// (Q-225).
     pub because: Option<String>,
-    /// Why the acknowledgement that names it answers it no more: its facts
-    /// changed, or its last day passed.
-    pub lapsed: Option<crate::schema::acknowledge::Lapse>,
+    /// The acknowledgement that names it and answers it no more, and why:
+    /// its facts changed, or its last day passed.
+    pub lapsed: Option<Lapsed>,
 }
 
 /// Whether `warning` is raised at a line of the project's file: at a value a
@@ -405,8 +465,8 @@ pub fn acknowledgement<'a>(
 /// `acknowledged-but-not-raised` is said, by every command that knows.
 #[must_use]
 pub fn not_raised(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> Warning {
-    Warning::new(
-        &ACKNOWLEDGED_BUT_NOT_RAISED,
+    answering_nothing(
+        acknowledged,
         format!(
             "{} is acknowledged (acknowledge, line {}), and nothing raises it: take the \
              acknowledgement out",
@@ -414,18 +474,14 @@ pub fn not_raised(acknowledged: &crate::schema::acknowledge::Acknowledgement) ->
             acknowledged.warning.defined.line()
         ),
     )
-    .at(
-        "acknowledge.warning",
-        crate::schema::at(&acknowledged.warning),
-    )
 }
 
 /// `acknowledged`, which names a finding said without holding the build
 /// ([`Warning::said_alone`]): `acknowledged-but-not-raised` as well, as it
 /// answers nothing, in words of its own.
 fn holds_nothing(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> Warning {
-    Warning::new(
-        &ACKNOWLEDGED_BUT_NOT_RAISED,
+    answering_nothing(
+        acknowledged,
         format!(
             "{} is acknowledged (acknowledge, line {}), and here it is said without holding the \
              build, so the acknowledgement answers nothing -- and would silence it unread the \
@@ -434,8 +490,28 @@ fn holds_nothing(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> 
             acknowledged.warning.defined.line()
         ),
     )
-    .at(
-        "acknowledge.warning",
+}
+
+/// `acknowledged`, refused as answering nothing, in the words `text`:
+/// `acknowledged-but-not-raised`, raised at the acknowledgement's place
+/// ([`answering_nothing_at`]) -- the one way each refusal of an
+/// acknowledgement is made, so that the block that takes the place of its
+/// list knows it by the same entry and place ([`Stopped::written_again`]).
+fn answering_nothing(
+    acknowledged: &crate::schema::acknowledge::Acknowledgement,
+    text: String,
+) -> Warning {
+    let (field, at) = answering_nothing_at(acknowledged);
+    Warning::new(&ACKNOWLEDGED_BUT_NOT_RAISED, text).at(field, at)
+}
+
+/// Where a refusal of `acknowledged` as answering nothing is raised: at its
+/// `warning:`.
+fn answering_nothing_at(
+    acknowledged: &crate::schema::acknowledge::Acknowledgement,
+) -> (String, crate::error::Location) {
+    (
+        "acknowledge.warning".to_owned(),
         crate::schema::at(&acknowledged.warning),
     )
 }
@@ -557,22 +633,26 @@ fn said_where(
 /// exception is reviewed again or the build refuses it (Q-412).
 pub const EXCEPTION_REVIEWED_WITHIN: i64 = 365;
 
-/// Why `acknowledged` answers `warning` no more on `today`, if it does
-/// not: as every acknowledgement lapses
+/// `acknowledged`, where it answers `warning` no more on `today`, and why:
+/// as every acknowledgement lapses
 /// ([`crate::schema::acknowledge::Acknowledgement::lapse`]), and, for a
-/// declared cryptographic exception's, without a last day within
-/// [`EXCEPTION_REVIEWED_WITHIN`] days.
+/// finding answered only for a while ([`bounded`]), without a last day
+/// within [`EXCEPTION_REVIEWED_WITHIN`] days.
 fn lapsed(
     acknowledged: &crate::schema::acknowledge::Acknowledgement,
     warning: &Warning,
     today: atomos_vault::administrator::Day,
-) -> Option<crate::schema::acknowledge::Lapse> {
+) -> Option<Lapsed> {
     acknowledged
         .lapse(warning.digest().as_deref(), today)
         .or_else(|| {
-            (warning.id() == OLDER_CRYPTOGRAPHY_EXCEPTED.id)
+            bounded(warning.entry)
                 .then(|| acknowledged.reviewed(today, EXCEPTION_REVIEWED_WITHIN))
                 .flatten()
+        })
+        .map(|why| Lapsed {
+            why,
+            written: acknowledged.clone(),
         })
 }
 
@@ -666,8 +746,8 @@ pub fn unanswered_by_the_project(
                 })
         })
         .map(|acknowledged| {
-            Warning::new(
-                &ACKNOWLEDGED_BUT_NOT_RAISED,
+            answering_nothing(
+                acknowledged,
                 format!(
                     "{} is acknowledged ({path}: acknowledge, line {}), and no machine of the \
                      project raises it at a line of that file: take the acknowledgement out -- \
@@ -675,10 +755,6 @@ pub fn unanswered_by_the_project(
                     named(acknowledged),
                     acknowledged.warning.defined.line()
                 ),
-            )
-            .at(
-                "acknowledge.warning",
-                crate::schema::at(&acknowledged.warning),
             )
         })
         .collect()
@@ -751,51 +827,253 @@ pub const REMOVED: &[(&str, &str)] = &[
     ),
 ];
 
-/// One finding that stops a command.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Stopped {
-    /// The file it is said of.
-    pub path: String,
-    /// The finding.
-    pub warning: Warning,
-    /// Whether the project's file acknowledges it, raised at one of its
-    /// lines, rather than the machine's.
-    pub in_the_project: bool,
-    /// Why the acknowledgement that names it answers it no more, where one
-    /// lapsed.
-    pub lapsed: Option<crate::schema::acknowledge::Lapse>,
+/// The reason an acknowledgement atomos proposes stands with until the
+/// person writes theirs: what each item of a refusal's block to copy says in
+/// `because` ([`Stopped`]), refused where a configuration is read with it
+/// ([`crate::diagnostic::PLACEHOLDER_LEFT_IN`]).
+pub const BECAUSE_PROPOSED: &str = "<why it is right anyway>";
+
+/// The last day an acknowledgement atomos proposes stands with until the
+/// person writes theirs, where it is to name one: refused as
+/// [`BECAUSE_PROPOSED`] is.
+pub const EXPIRES_PROPOSED: &str = "<last day as YYYY-MM-DD>";
+
+/// Whether a finding of `entry` is answered only for a while, every
+/// acknowledgement of it naming its last day, a year ahead at the most
+/// ([`EXCEPTION_REVIEWED_WITHIN`]): a declared cryptographic exception's
+/// (Q-412).
+#[must_use]
+pub fn bounded(entry: &Entry) -> bool {
+    entry.id == OLDER_CRYPTOGRAPHY_EXCEPTED.id
 }
 
-impl Stopped {
+/// An acknowledgement that names a finding and answers it no more: why, and
+/// the acknowledgement as the file writes it, which a renewal replaces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lapsed {
+    /// Why it answers no more.
+    pub why: crate::schema::acknowledge::Lapse,
+    /// The acknowledgement, as written.
+    pub written: crate::schema::acknowledge::Acknowledgement,
+}
+
+impl fmt::Display for Lapsed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.why.fmt(formatter)
+    }
+}
+
+/// A file's `acknowledge:`, where it writes one: the lines its items stand
+/// on, and how far its items' dashes are indented -- where the items of a
+/// block that adds to it go, and how; or, where it is written otherwise
+/// than one item a line -- in brackets: the reader refuses it written with
+/// nothing in it, `acknowledge: []`, before any block is proposed -- the
+/// lines it takes from its key on and the items it writes, which the block
+/// writes again, one a line, to take its place whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// The line of its first item's first field -- or of its key, where it
+    /// is replaced.
+    pub first: u64,
+    /// The line its last item ends on -- or its value, where it is replaced.
+    pub last: u64,
+    /// The spaces before each item's dash.
+    pub indent: usize,
+    /// Where it is written otherwise than one item a line: the items it
+    /// writes, which the block that replaces it writes again; none for a
+    /// block list, which the block's items are added to.
+    pub replaced: Option<Vec<crate::schema::acknowledge::Acknowledgement>>,
+}
+
+/// The lines an acknowledgement's fields stand on, the first and the last.
+fn lines_of(acknowledged: &crate::schema::acknowledge::Acknowledgement) -> (u64, u64) {
+    let lines: Vec<u64> = [
+        Some(&acknowledged.warning),
+        acknowledged.subject.as_ref(),
+        acknowledged.digest.as_ref(),
+        Some(&acknowledged.because),
+        acknowledged.expires.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|field| field.defined.line())
+    .collect();
+    (
+        lines.iter().copied().min().unwrap_or_default(),
+        lines.iter().copied().max().unwrap_or_default(),
+    )
+}
+
+/// The `acknowledge:` list `acknowledge` is, as its file writes it --
+/// `written` says how, where the file was read for it: none where the file
+/// writes no such key. A list written otherwise than one item a line is
+/// replaced whole; a block's items' indentation is read from its first's
+/// `warning`, written `warning: <identifier>` as atomos writes it, and its
+/// end from `written`, where a last field runs over several lines.
+#[must_use]
+pub fn listed(
+    acknowledge: &[crate::schema::acknowledge::Acknowledgement],
+    written: Option<&crate::schema::acknowledge::Written>,
+) -> Option<Listed> {
+    if let Some(written) = written.filter(|written| !written.block) {
+        return Some(Listed {
+            first: written.lines.0,
+            last: written.lines.1,
+            indent: "  ".len(),
+            replaced: Some(acknowledge.to_vec()),
+        });
+    }
+    let first = acknowledge.first()?;
+    let (start, end): (Vec<u64>, Vec<u64>) = acknowledge.iter().map(lines_of).unzip();
+    // The key is indented two past the dash, and its value one space past
+    // its colon.
+    let key = usize::try_from(first.warning.defined.column())
+        .unwrap_or_default()
+        .saturating_sub(1 + "warning: ".len());
+    let last = end.into_iter().max().unwrap_or_default();
+    Some(Listed {
+        first: start.into_iter().min().unwrap_or_default(),
+        last: written.map_or(last, |written| written.lines.1.max(last)),
+        indent: key.saturating_sub("- ".len()),
+        replaced: None,
+    })
+}
+
+/// One finding that stops a command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stop {
+    /// The finding.
+    pub warning: Warning,
+    /// Whether it is raised at a line of the project's file, rather than
+    /// the machine's.
+    pub in_the_project: bool,
+    /// The acknowledgement that names it and answers it no more, where one
+    /// lapsed.
+    pub lapsed: Option<Lapsed>,
+}
+
+impl Stop {
     /// The entry its label names: the refused finding's own, or -- a held
     /// one no acknowledgement answers -- `finding-not-acknowledged`.
     #[must_use]
     pub fn entry(&self) -> &'static Entry {
-        if self.warning.entry.kind == Kind::Refused {
+        if self.refused() {
             self.warning.entry
         } else {
             &FINDING_NOT_ACKNOWLEDGED
         }
     }
+
+    /// What an acknowledgement answers it by: its identifier, its subject
+    /// and the digest of its facts -- one finding, however many machines of
+    /// a project raise it at a line of the project's file (S-ACK-7).
+    #[must_use]
+    pub fn named(&self) -> (&'static str, Option<&str>, Option<String>) {
+        (
+            self.warning.id(),
+            self.warning.subject.as_deref(),
+            self.warning.digest(),
+        )
+    }
+
+    /// Whether it is refused, which no acknowledgement answers: else it is
+    /// held until one does.
+    fn refused(&self) -> bool {
+        self.warning.entry.kind == Kind::Refused
+    }
+
+    /// The item of an `acknowledge:` list that answers it
+    /// ([`Warning::acknowledgement_item`]). New, its reason
+    /// [`BECAUSE_PROPOSED`], and its last day [`EXPIRES_PROPOSED`] where its
+    /// entry is answered only for a while ([`bounded`]). Renewing a lapsed
+    /// one, never fewer of its keys: its reason and its last day as written
+    /// -- a last day to write where its last day passed or it must name an
+    /// earlier one -- and the digest of the facts now.
+    #[must_use]
+    pub fn item(&self) -> String {
+        use crate::schema::acknowledge::Lapse;
+        let Some(Lapsed { why, written }) = &self.lapsed else {
+            return self.warning.acknowledgement_item(
+                BECAUSE_PROPOSED,
+                bounded(self.warning.entry).then_some(EXPIRES_PROPOSED),
+            );
+        };
+        let expires = match why {
+            Lapse::Expired { .. } | Lapse::Unbounded { .. } | Lapse::TooLate { .. } => {
+                Some(EXPIRES_PROPOSED)
+            }
+            _ => written
+                .expires
+                .as_ref()
+                .map(|expires| expires.value.as_str())
+                .or_else(|| bounded(self.warning.entry).then_some(EXPIRES_PROPOSED)),
+        };
+        self.warning
+            .acknowledgement_item(&written.because.value, expires)
+    }
+}
+
+/// The findings that stop a command, of one file: each said for itself,
+/// and the one block that acknowledges all those that are held, to copy
+/// into the file -- so that a file that holds several findings is answered
+/// by one `acknowledge:` list, as it takes only one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+    /// The file they are said of, as the command names it: the machine's,
+    /// or -- said of the project -- the project's; empty where the command
+    /// reads no such file and knows nothing of what it writes, as the
+    /// hardware's hold on a machine (`atomos doctor`, an update).
+    pub path: String,
+    /// Whether they are acknowledged in the project's file, rather than the
+    /// machine's.
+    pub in_the_project: bool,
+    /// Each, in the order they were raised.
+    pub stops: Vec<Stop>,
+    /// The file's `acknowledge:` list, where it writes one.
+    pub listed: Option<Listed>,
 }
 
 impl Stopped {
-    /// The diagnostic it is: what it holds, where it is raised, what it
-    /// says and weighs, and the acknowledgement that answers it, a block
-    /// to copy into the file it names.
+    /// The file its acknowledgements go in, in words.
+    fn its(&self) -> &'static str {
+        if self.in_the_project {
+            "the project's file"
+        } else {
+            "the machine's file"
+        }
+    }
+
+    /// The diagnostics it is: one for each finding -- what it holds, where
+    /// it is raised, what it says and weighs -- and, below its last held
+    /// one, the block that acknowledges every held one.
     #[must_use]
-    pub fn diagnostic(&self) -> crate::diagnostic::Diagnostic {
-        let Self {
-            path,
+    pub fn diagnostics(&self) -> Vec<crate::diagnostic::Diagnostic> {
+        let last = self.stops.iter().rposition(|stop| !stop.refused());
+        self.stops
+            .iter()
+            .enumerate()
+            .map(|(index, stop)| {
+                let mut said = self.said(stop);
+                if Some(index) == last {
+                    said.notes.extend(self.told());
+                    said.block = Some(atomos_output::Verbatim::new(&self.block()));
+                }
+                said
+            })
+            .collect()
+    }
+
+    /// `stop`, said.
+    fn said(&self, stop: &Stop) -> crate::diagnostic::Diagnostic {
+        let Stop {
             warning,
             in_the_project,
             lapsed,
-        } = self;
-        let id = warning.id();
-        let refused = warning.entry.kind == Kind::Refused;
-        // Its label, `error[<id>]`, is the entry's (`Stopped::entry`), said
+        } = stop;
+        let (path, id) = (&self.path, warning.id());
+        // Its label, `error[<id>]`, is the entry's (`Stop::entry`), said
         // where the command says it.
-        let header = if refused {
+        let header = if stop.refused() {
             format!("{path}: {}", warning.entry.title)
         } else {
             // What it holds: the build, or -- a finding of the finished
@@ -808,18 +1086,18 @@ impl Stopped {
             };
             format!("{path}: warning[{id}] holds {held} until it is acknowledged")
         };
-        let mut said = crate::diagnostic::Diagnostic::new(self.entry(), header);
-        let (file, its) = if *in_the_project {
-            ("the project's file", "the project's file")
+        let mut said = crate::diagnostic::Diagnostic::new(stop.entry(), header);
+        let file = if *in_the_project {
+            "the project's file"
         } else {
-            (path.as_str(), "the machine's file")
+            path.as_str()
         };
         said.at = Some(match &warning.at {
             Some((field, location)) => format!("{file}, line {}, {field}", location.line),
             None => file.to_owned(),
         });
         said.notes.push(warning.text.clone());
-        if refused {
+        if stop.refused() {
             return said;
         }
         if let Some(severity) = warning.severity {
@@ -835,34 +1113,182 @@ impl Stopped {
         // How to mend it is its page's, which the note after the last
         // finding names (`Output::read_on`).
         said.notes.push(format!(
-            "mend it, or acknowledge it in {its}, with why it is right anyway:"
+            "mend it, or acknowledge it in {}, by the block below",
+            self.its()
         ));
-        let item = warning.acknowledgement_item("<why it is right anyway>");
-        let indented: String = item.lines().flat_map(|line| ["  ", line, "\n"]).collect();
-        said.block = Some(atomos_output::Verbatim::new(&format!(
-            "acknowledge:\n{indented}"
-        )));
         said
+    }
+
+    /// The items of the block, one for each finding held -- a finding raised
+    /// the same way more than once is answered once -- in the order raised.
+    fn items(&self) -> Vec<&Stop> {
+        let mut items: Vec<&Stop> = Vec::new();
+        for stop in self.stops.iter().filter(|stop| !stop.refused()) {
+            if !items.iter().any(|item| item.named() == stop.named()) {
+                items.push(stop);
+            }
+        }
+        items
+    }
+
+    /// What is said above the block: what it answers, where it goes, what
+    /// each item holds, and -- where an item may name one -- its last day.
+    #[must_use]
+    pub fn told(&self) -> Vec<String> {
+        let items = self.items();
+        let answers = match items.len() {
+            1 => "the finding".to_owned(),
+            count => format!("the {count} findings"),
+        };
+        let renewed: Vec<String> = items
+            .iter()
+            .filter_map(|stop| stop.lapsed.as_ref())
+            .map(|lapsed| match lines_of(&lapsed.written) {
+                (first, last) if first == last => format!("line {first}"),
+                (first, last) => format!("lines {first} to {last}"),
+            })
+            .collect();
+        let placed = match (&self.listed, renewed.as_slice()) {
+            (
+                Some(
+                    listed @ Listed {
+                        replaced: Some(_), ..
+                    },
+                ),
+                _,
+            ) => format!(
+                "write it into {} in place of {}, where its `acknowledge:` is written otherwise \
+                 than one item a line: it writes that list's items again among its own",
+                self.its(),
+                match (listed.first, listed.last) {
+                    (first, last) if first == last => format!("line {first}"),
+                    (first, last) => format!("lines {first} to {last}"),
+                }
+            ),
+            (None, _) if self.path.is_empty() => format!(
+                "write it into {}, or -- where it writes an `acknowledge:` list -- its items \
+                 into that list",
+                self.its()
+            ),
+            (None, _) => format!("write it into {}", self.its()),
+            (Some(listed), []) => format!(
+                "add its items to the `acknowledge:` list of {}, lines {} to {}",
+                self.its(),
+                listed.first,
+                listed.last
+            ),
+            (Some(listed), renewed) => format!(
+                "add its items to the `acknowledge:` list of {}, lines {} to {}, in place of \
+                 the items that answer no more, at {}",
+                self.its(),
+                listed.first,
+                listed.last,
+                match renewed {
+                    [rest @ .., last] if !rest.is_empty() =>
+                        format!("{} and {last}", rest.join(", ")),
+                    _ => renewed.concat(),
+                }
+            ),
+        };
+        let mut told = vec![format!(
+            "one block acknowledges {answers} above: {placed}, each `because:` a sentence of why \
+             it is right anyway"
+        )];
+        if items
+            .iter()
+            .any(|stop| stop.warning.entry.known != Known::Hardware)
+        {
+            told.push(
+                "an item may say until when it answers, `expires: YYYY-MM-DD`: from the day \
+                 after, its finding holds again"
+                    .to_owned(),
+            );
+        }
+        told
+    }
+
+    /// Whether the block that takes the place of the file's list written
+    /// otherwise writes `written`, an item of that list, again: not where
+    /// an item of the block renews it, nor where this stop refuses it -- an
+    /// acknowledgement of nothing raised, said at its `warning:` to be taken
+    /// out -- so that the block pasted as told is accepted.
+    fn written_again(
+        &self,
+        items: &[&Stop],
+        written: &crate::schema::acknowledge::Acknowledgement,
+    ) -> bool {
+        let renewed = items
+            .iter()
+            .filter_map(|stop| stop.lapsed.as_ref())
+            .any(|lapsed| lapsed.written == *written);
+        let refused = self.stops.iter().any(|stop| {
+            stop.warning.entry.id == ACKNOWLEDGED_BUT_NOT_RAISED.id
+                && stop.warning.at == Some(answering_nothing_at(written))
+        });
+        !renewed && !refused
+    }
+
+    /// The block to copy: the `acknowledge:` list of its items, or -- into
+    /// a file that writes one a line -- its items alone, indented as that
+    /// list's; in place of a list written otherwise, the list of its items
+    /// after the file's own, each that answers still written again.
+    #[must_use]
+    pub fn block(&self) -> String {
+        let items = self.items();
+        let (head, indent, again) = match &self.listed {
+            None => ("acknowledge:\n", 2, Vec::new()),
+            Some(Listed {
+                replaced: Some(written),
+                ..
+            }) => (
+                "acknowledge:\n",
+                2,
+                written
+                    .iter()
+                    .filter(|written| self.written_again(&items, written))
+                    .map(acknowledgement_written)
+                    .collect(),
+            ),
+            Some(listed) => ("", listed.indent, Vec::new()),
+        };
+        let pad = " ".repeat(indent);
+        let lines: String = again
+            .into_iter()
+            .chain(items.iter().map(|stop| stop.item()))
+            .flat_map(|item| {
+                item.lines()
+                    .map(|line| format!("{pad}{line}\n"))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        format!("{head}{lines}")
     }
 }
 
 impl fmt::Display for Stopped {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}", self.diagnostic().rendered(&|_: &str| None))
+        for (index, said) in self.diagnostics().iter().enumerate() {
+            if index > 0 {
+                formatter.write_str("\n\n")?;
+            }
+            write!(formatter, "{}", said.rendered(&|_: &str| None))?;
+        }
+        Ok(())
     }
 }
 
 /// The findings that stop a command, every one at once (decision 0154):
-/// each held finding no acknowledgement answers, and each refused one.
+/// each held finding no acknowledgement answers, and each refused one, by
+/// the file each is acknowledged in.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub struct Unacknowledged {
-    /// Each, in the order they were raised.
-    pub findings: Vec<Stopped>,
+    /// Each file's, in the order their first finding was raised.
+    pub files: Vec<Stopped>,
 }
 
 impl fmt::Display for Unacknowledged {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for (index, stopped) in self.findings.iter().enumerate() {
+        for (index, stopped) in self.files.iter().enumerate() {
             if index > 0 {
                 formatter.write_str("\n\n")?;
             }
@@ -877,6 +1303,13 @@ impl Unacknowledged {
     #[must_use]
     pub fn at(self) -> crate::error::Error {
         crate::error::Error::Unacknowledged(Box::new(self))
+    }
+
+    /// Each finding, with the file it is said of.
+    pub fn stops(&self) -> impl Iterator<Item = (&Stopped, &Stop)> {
+        self.files
+            .iter()
+            .flat_map(|stopped| stopped.stops.iter().map(move |stop| (stopped, stop)))
     }
 }
 
@@ -899,7 +1332,10 @@ pub fn stops(said: &Said) -> bool {
 /// whether a finding exists, never that one stops being a stop. The one
 /// exception is a finding said alone ([`Warning::said_alone`]), which the
 /// catalogue's entry holds elsewhere and its facts here do not (the
-/// coordinator's ruling of 2026-12-28).
+/// coordinator's ruling of 2026-12-28). Each is said of the file it is
+/// acknowledged in: the file of the acknowledgement that lapsed, where one
+/// did, else the machine's, or the project's for what is raised at one of
+/// its lines.
 ///
 /// # Errors
 ///
@@ -909,44 +1345,63 @@ pub fn held(
     config: &crate::schema::Config,
     said: &[Said],
 ) -> Result<(), crate::error::Error> {
-    let findings: Vec<Stopped> = said
-        .iter()
-        .filter(|said| stops(said))
-        .map(|said| {
-            // A finding of an entry with subjects names its own, and one of
-            // an entry without names none: else no acknowledgement could
-            // answer it, as one names a subject exactly where its entry has
-            // them (decision 0154).
-            debug_assert_eq!(
-                said.warning.entry.subject.is_some(),
-                said.warning.subject.is_some(),
-                "{} raised with subject {:?}",
-                said.warning.id(),
-                said.warning.subject
-            );
-            let mut warning = said.warning.clone();
-            // Said as the project's file writes it: `threats`, not the
-            // machine's field it is assembled into.
-            let written = warning
-                .at
-                .as_ref()
-                .and_then(|(field, location)| config.written_in_the_project(field, *location));
-            let in_the_project = written.is_some();
-            if let (Some(written), Some((field, _))) = (written, warning.at.as_mut()) {
-                *field = written;
-            }
-            Stopped {
+    let mut files: Vec<Stopped> = Vec::new();
+    for said in said.iter().filter(|said| stops(said)) {
+        // A finding of an entry with subjects names its own, and one of
+        // an entry without names none: else no acknowledgement could
+        // answer it, as one names a subject exactly where its entry has
+        // them (decision 0154).
+        debug_assert_eq!(
+            said.warning.entry.subject.is_some(),
+            said.warning.subject.is_some(),
+            "{} raised with subject {:?}",
+            said.warning.id(),
+            said.warning.subject
+        );
+        let mut warning = said.warning.clone();
+        // Said as the project's file writes it: `threats`, not the
+        // machine's field it is assembled into.
+        let written = warning
+            .at
+            .as_ref()
+            .and_then(|(field, location)| config.written_in_the_project(field, *location));
+        let in_the_project = written.is_some();
+        if let (Some(written), Some((field, _))) = (written, warning.at.as_mut()) {
+            *field = written;
+        }
+        let of_the_project = match &said.lapsed {
+            Some(lapsed) => !config.acknowledge.contains(&lapsed.written),
+            None => in_the_project,
+        };
+        let stop = Stop {
+            warning,
+            in_the_project,
+            lapsed: said.lapsed.clone(),
+        };
+        match files
+            .iter_mut()
+            .find(|stopped| stopped.in_the_project == of_the_project)
+        {
+            Some(stopped) => stopped.stops.push(stop),
+            None => files.push(Stopped {
                 path: path.to_owned(),
-                in_the_project,
-                lapsed: said.lapsed.clone(),
-                warning,
-            }
-        })
-        .collect();
-    if findings.is_empty() {
+                in_the_project: of_the_project,
+                stops: vec![stop],
+                listed: if of_the_project {
+                    listed(
+                        &config.project_acknowledge,
+                        config.project_acknowledge_written.as_ref(),
+                    )
+                } else {
+                    listed(&config.acknowledge, config.acknowledge_written.as_ref())
+                },
+            }),
+        }
+    }
+    if files.is_empty() {
         Ok(())
     } else {
-        Err(Unacknowledged { findings }.at())
+        Err(Unacknowledged { files }.at())
     }
 }
 
@@ -1026,7 +1481,38 @@ pub fn of_its_project(config: &crate::schema::Config, warning: Warning) -> Warni
 mod tests {
     use atomos_catalogue::Category;
 
-    use super::{Entry, Kind, catalogue, entry};
+    use super::{Entry, Kind, acknowledged_value, catalogue, entry};
+
+    /// Verifies: a digest and a day are written plain, as every file and
+    /// page writes them, where atomos's reader reads them as text, and
+    /// everything else as the configuration's editor writes text.
+    /// Technique: equivalence partitioning -- a digest a digit begins and
+    /// one a letter begins, a digest that reads as a number, a day, free
+    /// text. Oracle: the reader's grammar of a plain scalar
+    /// (`atomos_yaml::resolution`).
+    #[test]
+    fn a_digest_and_a_day_are_written_plain_where_they_read_as_text() {
+        let digits = "6".repeat(64);
+        let exponent = format!("1e{}", "2".repeat(62));
+        for (value, written) in [
+            (
+                "68e5d9d4659470b85a3919e06b18ebdc8f21bfd29b5976fd215f070e4cc5f941",
+                "68e5d9d4659470b85a3919e06b18ebdc8f21bfd29b5976fd215f070e4cc5f941".to_owned(),
+            ),
+            (
+                "f01a7457a27e5d618fb14a15838d0b5eca0ef3f63cf29f93b1baf128b84dca1d",
+                "f01a7457a27e5d618fb14a15838d0b5eca0ef3f63cf29f93b1baf128b84dca1d".to_owned(),
+            ),
+            (digits.as_str(), format!("'{digits}'")),
+            (exponent.as_str(), format!("'{exponent}'")),
+            ("2027-06-30", "2027-06-30".to_owned()),
+            ("12", "'12'".to_owned()),
+            ("why: this", "'why: this'".to_owned()),
+            ("the pool is scratch", "the pool is scratch".to_owned()),
+        ] {
+            assert_eq!(acknowledged_value(value), written, "{value}");
+        }
+    }
 
     #[test]
     fn every_identifier_is_one_entry_s_and_written_as_a_page_is_named() {
@@ -1102,8 +1588,8 @@ mod tests {
     fn a_stop_fails_where_what_it_is_written_to_fails_at_any_of_its_lines() {
         use std::fmt::Write as _;
 
-        use super::{CLIENTS_NOT_ISOLATED, Severity, Stopped, Warning};
-        use crate::schema::acknowledge::Lapse;
+        use super::{CLIENTS_NOT_ISOLATED, Lapsed, Severity, Stop, Stopped, Warning, listed};
+        use crate::schema::acknowledge::{Acknowledgement, Lapse};
 
         /// Takes `left` writes, and refuses every one after.
         struct Taking {
@@ -1120,19 +1606,47 @@ mod tests {
                 Ok(())
             }
         }
+        let written = |value: &str, line: u64| {
+            atomos_yaml::Spanned::new(
+                value.to_owned(),
+                atomos_text_location::Location::new(line, 16, 0),
+            )
+        };
+        let acknowledged = Acknowledgement {
+            warning: written("clients-not-isolated", 14),
+            subject: Some(written("lan", 15)),
+            digest: None,
+            because: written("its phones call each other", 16),
+            expires: Some(written("2026-01-31", 17)),
+            signers: Vec::new(),
+            proposed_by: None,
+        };
+        let stop = |warning: Warning| Stop {
+            warning,
+            in_the_project: false,
+            lapsed: None,
+        };
         let stopped = Stopped {
             path: "gw.atomos.yaml".to_owned(),
-            warning: Warning::held(
-                &CLIENTS_NOT_ISOLATED,
-                "networks.isolation: none",
-                "the clients reach each other unfiltered",
-            )
-            .of("lan")
-            .weighed(Severity::High),
             in_the_project: false,
-            lapsed: Some(Lapse::Expired {
-                on: "2026-01-31".parse().expect("a day"),
-            }),
+            stops: vec![Stop {
+                lapsed: Some(Lapsed {
+                    why: Lapse::Expired {
+                        on: "2026-01-31".parse().expect("a day"),
+                    },
+                    written: acknowledged.clone(),
+                }),
+                ..stop(
+                    Warning::held(
+                        &CLIENTS_NOT_ISOLATED,
+                        "networks.isolation: none",
+                        "the clients reach each other unfiltered",
+                    )
+                    .of("lan")
+                    .weighed(Severity::High),
+                )
+            }],
+            listed: listed(std::slice::from_ref(&acknowledged), None),
         };
         let whole = stopped.to_string();
         assert!(
@@ -1159,33 +1673,131 @@ mod tests {
             accepted > 10,
             "every line is a write of its own: {accepted}"
         );
-        // A finding the risk analysis does not weigh -- the hardware's, the
-        // installer's -- is said with what it says and how to answer it.
-        let unweighed = Stopped {
-            path: "gw.atomos.yaml".to_owned(),
-            warning: Warning::new(&super::BELOW_RECOMMENDED_MEMORY, "4 GiB, and 8 recommended"),
+    }
+
+    /// Verifies: each refusal of an acknowledgement as answering nothing --
+    /// nothing raises it, it is said without holding, no machine raises it
+    /// at the project's lines -- is known by the block that takes the place
+    /// of the list written otherwise it stands in, which leaves its item out
+    /// (the interdiff reviews of acknowledgeform, finding 1 each: one entry
+    /// and place, by construction). Technique: partition -- each of the
+    /// three refusals. Oracle: the block's items, the held finding's alone.
+    #[test]
+    fn each_refusal_of_an_acknowledgement_leaves_its_item_out_of_a_replacing_block() {
+        use super::{
+            CLIENTS_NOT_ISOLATED, Stop, Stopped, Warning, holds_nothing, listed, not_raised,
+            unanswered_by_the_project,
+        };
+        use crate::schema::acknowledge::{Acknowledgement, Written};
+
+        let written = |value: &str, column: u64| {
+            atomos_yaml::Spanned::new(
+                value.to_owned(),
+                atomos_text_location::Location::new(3, column, 0),
+            )
+        };
+        let acknowledged = Acknowledgement {
+            warning: written("dns-without-dnssec", 24),
+            subject: None,
+            digest: None,
+            because: written("the resolvers upstream check it", 66),
+            expires: None,
+            signers: Vec::new(),
+            proposed_by: None,
+        };
+        let refusals = [
+            not_raised(&acknowledged),
+            holds_nothing(&acknowledged),
+            unanswered_by_the_project(
+                "atomos.project.yaml",
+                std::slice::from_ref(&acknowledged),
+                &std::collections::BTreeSet::new(),
+            )
+            .into_iter()
+            .next()
+            .expect("raised at no line of the project's"),
+        ];
+        let stop = |warning: Warning| Stop {
+            warning,
             in_the_project: false,
             lapsed: None,
+        };
+        for refusal in refusals {
+            let stopped = Stopped {
+                path: "gw.atomos.yaml".to_owned(),
+                in_the_project: false,
+                stops: vec![
+                    stop(refusal),
+                    stop(
+                        Warning::held(
+                            &CLIENTS_NOT_ISOLATED,
+                            "networks.isolation: none",
+                            "the clients reach each other unfiltered",
+                        )
+                        .of("lan"),
+                    ),
+                ],
+                listed: listed(
+                    std::slice::from_ref(&acknowledged),
+                    Some(&Written {
+                        lines: (3, 3),
+                        block: false,
+                    }),
+                ),
+            };
+            let block = stopped.block();
+            assert_eq!(block.matches("- warning: ").count(), 1, "{block}");
+            assert!(block.contains("- warning: clients-not-isolated"), "{block}");
+        }
+    }
+
+    /// Partition of the findings a stop says otherwise: one the risk
+    /// analysis does not weigh -- the hardware's, the installer's -- is said
+    /// with what it says and how to answer it, and its item names no last
+    /// day, which the hardware's takes none; a finding of the finished image
+    /// holds the image back, never the build (decision 0162).
+    #[test]
+    fn a_stop_of_the_hardware_or_of_the_image_says_what_it_holds() {
+        use super::{Stop, Stopped, Warning};
+
+        let stop = |warning: Warning| Stop {
+            warning,
+            in_the_project: false,
+            lapsed: None,
+        };
+        let unweighed = Stopped {
+            path: "gw.atomos.yaml".to_owned(),
+            in_the_project: false,
+            stops: vec![stop(Warning::new(
+                &super::BELOW_RECOMMENDED_MEMORY,
+                "4 GiB, and 8 recommended",
+            ))],
+            listed: None,
         };
         assert_eq!(
             unweighed.to_string(),
             "gw.atomos.yaml: warning[below-recommended-memory] holds the build until it is \
              acknowledged\n --> gw.atomos.yaml\n  = 4 GiB, and 8 recommended\n  = mend it, or \
-             acknowledge it in the machine's file, with why it is right anyway:\n      acknowledge:\n        - \
-             warning: below-recommended-memory\n          because: <why it is right anyway>"
+             acknowledge it in the machine's file, by the block below\n  = one block \
+             acknowledges the finding above: \
+             write it into the machine's file, each `because:` a sentence of why it is right \
+             anyway\n      acknowledge:\n        - warning: below-recommended-memory\n          \
+             because: <why it is right anyway>"
         );
-        assert_eq!(unweighed.entry().id, "finding-not-acknowledged");
-        let refused = Stopped {
-            warning: Warning::new(&super::ACKNOWLEDGED_BUT_NOT_RAISED, "nothing raises it"),
-            ..unweighed
-        };
+        assert_eq!(unweighed.stops[0].entry().id, "finding-not-acknowledged");
+        let refused = stop(Warning::new(
+            &super::ACKNOWLEDGED_BUT_NOT_RAISED,
+            "nothing raises it",
+        ));
         assert_eq!(refused.entry().id, "acknowledged-but-not-raised");
         // A finding of the finished image holds the image back, never the
         // build, which the step runs after (decision 0162).
         let of_the_image = Stopped {
-            warning: Warning::held(&super::VULNERABLE_PACKAGE, "openssh 1:9.2p1-2", "CVE-1")
-                .of("openssh 1:9.2p1-2"),
-            ..refused
+            stops: vec![stop(
+                Warning::held(&super::VULNERABLE_PACKAGE, "openssh 1:9.2p1-2", "CVE-1")
+                    .of("openssh 1:9.2p1-2"),
+            )],
+            ..unweighed
         };
         assert!(
             of_the_image.to_string().starts_with(
