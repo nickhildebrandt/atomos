@@ -30,7 +30,7 @@ use crate::{
     ast::{self, Ast, Keyword as _, Kind, Leaf as _, Node, Token as _, Traversal, is_same_node},
     builtins::builtin_exists,
     common::{valid_var_name, valid_var_name_char},
-    expand::{ExpandFlags, expand_one, expand_to_command_and_args},
+    expand::{ExpandFlags, expand_command_name_for_check, expand_one, holds_brace_expansion},
     operation_context::OperationContext,
     parse_constants::{
         ERROR_BAD_VAR_CHAR1, ERROR_BRACKETED_VARIABLE_QUOTED1, ERROR_BRACKETED_VARIABLE1,
@@ -202,7 +202,14 @@ pub fn get_cmdsubst_extent(buff: &wstr, cursor: usize) -> ops::Range<usize> {
     // The tightest command substitution found so far.
     let mut result = 0..buff.len();
     let mut pos = 0;
+    // Each level is a scan to its closing parenthesis: no deeper than the nesting bound, so
+    // that the extent costs the line's length times the bound, not its square (security review
+    // S2's S2-14); a cursor deeper still gets the substitution at the bound.
+    let mut levels = 0;
     loop {
+        if levels == NESTING_DEPTH_LIMIT {
+            break;
+        }
         let cmdsub = match locate_cmdsub(buff, pos, true, None, None) {
             // No subshell found, all done.
             Err(()) | Ok(None) => break,
@@ -213,6 +220,7 @@ pub fn get_cmdsubst_extent(buff: &wstr, cursor: usize) -> ops::Range<usize> {
         if command.start <= cursor && command.end >= cursor {
             // This command substitution surrounds the cursor, so it's a tighter fit.
             result = command;
+            levels += 1;
             // pos is where to begin looking for the next one. But if we reached the end there's no
             // next one.
             if result.start >= result.end {
@@ -778,6 +786,22 @@ fn error_for_character(c: char) -> WString {
     }
 }
 
+/// How deep command substitutions may nest in what the Shell checks, highlights and indents:
+/// the one nesting bound of the Shell's parsing (04-aoshparsedepth's parser takes it for blocks
+/// and brace groups). Each level of a substitution is a recursion of the check, the highlighter
+/// and the indenter, and the highlighter runs on threads of 2 MiB stacks: past the bound, the
+/// check refuses the line, and the highlighter and the indenter go no deeper, where 1,000
+/// nested levels pasted at the prompt overflowed a thread's stack and ended the session
+/// (security review S2's S2-02). Measured on a 2 MiB thread in the test build without the bound
+/// (2026-12-31, a build VM): the check overflowed between 1,024 and 2,048 levels, the
+/// highlighter between 512 and 1,024, the indenter between 256 and 512; 128 keeps the
+/// indenter, the deepest per level, at half of what it survived, and lies below the 500 levels
+/// a substitution may run at (REQ-SHELL-10).
+pub const NESTING_DEPTH_LIMIT: usize = 128;
+
+/// The error of a command substitution nested deeper than [`NESTING_DEPTH_LIMIT`].
+const NESTING_TOO_DEEP_MESSAGE: &wstr = L!("Command substitutions nest deeper than %d levels");
+
 /// Given a string, detect parse errors in it. If `allow_incomplete` is set, then if the string is
 /// incomplete (e.g. an unclosed quote), an error is not returned and `ParseIssue::incomplete`
 /// is set in the return value. If `allow_incomplete` is not set, then incomplete strings result in an
@@ -794,8 +818,18 @@ fn error_for_character(c: char) -> WString {
 /// which the parse it makes rules out (fish's assertion).
 pub fn detect_parse_errors(
     buff_src: &wstr,
-    mut out_errors: Option<&mut ParseErrorList>,
+    out_errors: Option<&mut ParseErrorList>,
     allow_incomplete: bool, /*=false*/
+) -> Result<(), ParseIssue> {
+    detect_parse_errors_at(buff_src, out_errors, allow_incomplete, 0)
+}
+
+/// [`detect_parse_errors`] of a script `depth` command substitutions deep.
+fn detect_parse_errors_at(
+    buff_src: &wstr,
+    mut out_errors: Option<&mut ParseErrorList>,
+    allow_incomplete: bool,
+    depth: usize,
 ) -> Result<(), ParseIssue> {
     // Whether there's an unclosed quote or subshell, and therefore unfinished. This is only set if
     // allow_incomplete is set.
@@ -844,7 +878,7 @@ pub fn detect_parse_errors(
     }
 
     // Defer to the tree-walking version.
-    detect_parse_errors_in_ast(&ast, buff_src, out_errors)
+    detect_parse_errors_in_ast_at(&ast, buff_src, out_errors, depth)
 }
 
 /// Like [`detect_parse_errors`] but accepts an already-parsed ast.
@@ -857,7 +891,17 @@ pub fn detect_parse_errors(
 pub fn detect_parse_errors_in_ast(
     ast: &Ast,
     buff_src: &wstr,
+    out_errors: Option<&mut ParseErrorList>,
+) -> Result<(), ParseIssue> {
+    detect_parse_errors_in_ast_at(ast, buff_src, out_errors, 0)
+}
+
+/// [`detect_parse_errors_in_ast`] of a script `depth` command substitutions deep.
+fn detect_parse_errors_in_ast_at(
+    ast: &Ast,
+    buff_src: &wstr,
     mut out_errors: Option<&mut ParseErrorList>,
+    depth: usize,
 ) -> Result<(), ParseIssue> {
     // The issue to return.
     // We break out various reasons for incompleteness to be explicit.
@@ -900,7 +944,8 @@ pub fn detect_parse_errors_in_ast(
                 }
             Kind::Argument(arg) => {
                 let arg_src = arg.source(buff_src);
-                if let Err(error) = detect_errors_in_argument(arg, arg_src, &mut out_errors) {
+                if let Err(error) = detect_errors_in_argument_at(arg, arg_src, &mut out_errors, depth)
+                {
                     issue.error |= error.error;
                     issue.incomplete |= error.incomplete;
                 }
@@ -1118,6 +1163,18 @@ pub fn detect_errors_in_argument(
     arg_src: &wstr,
     out_errors: &mut Option<&mut ParseErrorList>,
 ) -> Result<(), ParseIssue> {
+    detect_errors_in_argument_at(arg, arg_src, out_errors, 0)
+}
+
+/// [`detect_errors_in_argument`] of an argument `depth` command substitutions deep: one
+/// deeper than [`NESTING_DEPTH_LIMIT`] is refused at its opening parenthesis, its contents not
+/// checked.
+fn detect_errors_in_argument_at(
+    arg: &ast::Argument,
+    arg_src: &wstr,
+    out_errors: &mut Option<&mut ParseErrorList>,
+    depth: usize,
+) -> Result<(), ParseIssue> {
     let Some(source_range) = arg.try_source_range() else {
         return Ok(());
     };
@@ -1159,11 +1216,22 @@ pub fn detect_errors_in_argument(
                     checked_quoted,
                     out_errors,
                 );
+                if depth >= NESTING_DEPTH_LIMIT {
+                    issue.error = true;
+                    append_syntax_error(
+                        out_errors,
+                        source_start + cmdsub.opening_paren_offset(),
+                        1,
+                        || sprintf!(NESTING_TOO_DEEP_MESSAGE, NESTING_DEPTH_LIMIT),
+                    );
+                    return Err(issue);
+                }
                 let mut subst_errors = ParseErrorList::new();
-                if let Err(error) = detect_parse_errors(
+                if let Err(error) = detect_parse_errors_at(
                     &arg_src[cmdsub.command_range()],
                     Some(&mut subst_errors),
                     false,
+                    depth + 1,
                 ) {
                     issue.error |= error.error;
                     issue.incomplete |= error.incomplete;
@@ -1459,14 +1527,11 @@ fn detect_errors_in_decorated_statement(
         // Make a new error list so we can fix the offset for just those, then append later.
         let mut new_errors = ParseErrorList::new();
         let mut command = WString::new();
-        if expand_to_command_and_args(
+        if expand_command_name_for_check(
             unexp_command,
             &mut OperationContext::empty(),
             &mut command,
-            None,
             Some(&mut new_errors),
-            /*skip_cmdsubs=*/ true,
-            /*skip_wildcards=*/ true,
         )
         .failed()
         {
@@ -1491,8 +1556,13 @@ fn detect_errors_in_decorated_statement(
             );
         }
 
-        // Check that we don't do an invalid builtin (fish-shell issue 1252).
-        if !errored && decoration == StatementDecoration::Builtin {
+        // Check that we don't do an invalid builtin (fish-shell issue 1252). A name holding a
+        // brace expansion is the run's to check, as above: the check expands no brace
+        // (security review S2's S2-03), and `builtin {echo,printf} x` runs `echo`.
+        if !errored
+            && decoration == StatementDecoration::Builtin
+            && !holds_brace_expansion(unexp_command)
+        {
             let mut command = unexp_command.to_owned();
             if expand_one(
                 &mut command,
@@ -2138,6 +2208,192 @@ mod tests {
         /// What `detect_parse_errors` makes of `src`, errors not kept.
         fn verdict(src: &str, allow_incomplete: bool) -> Result<(), ParseIssue> {
             detect_parse_errors(&WString::from(src), None, allow_incomplete)
+        }
+
+        /// Runs `work` on a thread of the 2 MiB stack the highlighter's threads have, and
+        /// gives back what it returned: a stack overflow there would end the test process.
+        fn on_a_small_stack<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+            std::thread::Builder::new()
+                .stack_size(2 * 1024 * 1024)
+                .spawn(work)
+                .unwrap()
+                .join()
+                .unwrap()
+        }
+
+        /// `depth` command substitutions nested in one another on one line.
+        fn nested(depth: usize) -> WString {
+            WString::from(format!(
+                "{}echo x{}",
+                "echo (".repeat(depth),
+                ")".repeat(depth)
+            ))
+        }
+
+        /// Verifies: REQ-SHELL-505 (S2-02, its reproduction: probe 2, 1,000 levels pasted at the
+        /// prompt ended the session; without the bound the check overflowed a 2 MiB stack at
+        /// 2,048 levels, the highlighter at 1,024, the indenter at 512). Technique: boundary (the
+        /// bound, one past it, sixteen times it). Oracle: specification (past the bound the check
+        /// refuses the line at the first parenthesis past it, and nothing overflows).
+        #[test]
+        fn substitutions_nest_to_the_bound_and_past_it_are_refused_on_a_small_stack() {
+            let _serial = serial();
+            test_init();
+            let limit = crate::parse_util::NESTING_DEPTH_LIMIT;
+            let at_limit =
+                on_a_small_stack(move || detect_parse_errors(&nested(limit), None, false));
+            assert_eq!(at_limit, Ok(()));
+            for depth in [limit + 1, 16 * limit] {
+                let (issue, errors) = on_a_small_stack(move || {
+                    let mut errors = vec![];
+                    let issue = detect_parse_errors(&nested(depth), Some(&mut errors), false);
+                    (issue, errors)
+                });
+                assert_eq!(issue, ParseIssue::ERROR, "{depth}");
+                let found: Vec<(String, usize)> = errors
+                    .iter()
+                    .map(|error| (error.text.to_string(), error.source_start))
+                    .collect();
+                // The parenthesis of level `limit + 1` stands after `limit + 1` of `echo `
+                // and `limit` of `(`.
+                assert_eq!(
+                    found,
+                    [(
+                        format!("Command substitutions nest deeper than {limit} levels"),
+                        "echo (".len() * limit + "echo ".len()
+                    )],
+                    "{depth}"
+                );
+            }
+        }
+
+        /// Verifies: REQ-SHELL-505 (S2-02). Technique: boundary (sixteen times the bound).
+        /// Oracle: specification (the highlighter and the indenter go no deeper than the bound,
+        /// the highlighter colouring what lies past it as an error).
+        #[test]
+        fn the_highlighter_and_the_indenter_stop_at_the_bound_on_a_small_stack() {
+            let _serial = serial();
+            test_init();
+            let limit = crate::parse_util::NESTING_DEPTH_LIMIT;
+            let depth = 16 * limit;
+            let colours = on_a_small_stack(move || {
+                let text = nested(depth);
+                let mut colours = vec![];
+                let mut ctx = crate::operation_context::OperationContext::empty();
+                crate::highlight::highlight_shell(&text, &mut colours, &mut ctx, false, None);
+                colours
+            });
+            let deepest = "echo (".len() * depth;
+            assert_eq!(
+                colours[deepest],
+                crate::highlight::HighlightSpec::with_fg(crate::highlight::HighlightRole::Error)
+            );
+            let indents = on_a_small_stack(move || {
+                let lined = format!("{}echo x{}", "echo (\n".repeat(depth), "\n)".repeat(depth));
+                crate::parse_util::compute_indents(&WString::from(lined))
+            });
+            // The levels past the bound stand one level in from it, wherever the visitor of
+            // that level stood.
+            let deepest = indents.iter().copied().max().unwrap();
+            let limit = i32::try_from(limit).unwrap();
+            assert!((limit..=limit + 2).contains(&deepest), "{deepest}");
+        }
+
+        /// Verifies: REQ-SHELL-505 (S2-02, blocks within each level). Technique: boundary (two
+        /// levels, below the bound together; one level short of the bound, each within sixteen
+        /// blocks). Oracle: specification (the highlighter descends into a substitution only
+        /// while its blocks and substitutions together lie within the bound; past it the
+        /// substitution keeps its argument's colours, the check taking it).
+        #[test]
+        fn the_highlighter_counts_blocks_and_substitutions_together_on_a_small_stack() {
+            use crate::highlight::{HighlightRole, HighlightSpec};
+            let _serial = serial();
+            test_init();
+            let limit = crate::parse_util::NESTING_DEPTH_LIMIT;
+            let blocked = |levels: usize| {
+                let mut text = String::from("echo x");
+                for _ in 0..levels {
+                    text = format!(
+                        "{}echo ({text}){}",
+                        "begin; ".repeat(16),
+                        "; end".repeat(16)
+                    );
+                }
+                WString::from(text)
+            };
+            let innermost_colour = |levels: usize| {
+                on_a_small_stack(move || {
+                    let text = blocked(levels);
+                    let mut colours = vec![];
+                    let mut ctx = crate::operation_context::OperationContext::empty();
+                    crate::highlight::highlight_shell(&text, &mut colours, &mut ctx, false, None);
+                    let innermost = text.find(L!("echo x")).unwrap();
+                    colours[innermost]
+                })
+            };
+            assert_eq!(
+                innermost_colour(2),
+                HighlightSpec::with_fg(HighlightRole::Command)
+            );
+            assert_eq!(
+                innermost_colour(limit - 1),
+                HighlightSpec::with_fg(HighlightRole::Param)
+            );
+            let deep = blocked(limit - 1);
+            assert_eq!(detect_parse_errors(&deep, None, false), Ok(()));
+        }
+
+        /// Verifies: REQ-SHELL-505 (S2-14). Technique: boundary (sixteen times the bound, the
+        /// cursor in the innermost). Oracle: specification (the substitution under the cursor,
+        /// found no deeper than the bound).
+        #[test]
+        fn the_substitution_under_the_cursor_is_found_no_deeper_than_the_bound() {
+            let limit = crate::parse_util::NESTING_DEPTH_LIMIT;
+            let text = nested(16 * limit);
+            let extent = crate::parse_util::get_cmdsubst_extent(&text, text.len() / 2);
+            let start = "echo (".len() * limit;
+            assert_eq!(extent, start..text.len() - ")".len() * limit);
+            let shallow = nested(3);
+            let innermost = "echo (".len() * 3;
+            assert_eq!(
+                crate::parse_util::get_cmdsubst_extent(&shallow, innermost + 1),
+                innermost..innermost + "echo x".len()
+            );
+        }
+
+        /// Verifies: REQ-SHELL-500 (S2-03, its reproduction: probe 3, `aosh -n -c 'x{a,b}...'`
+        /// cost 4 GB at 24 lists). Technique: boundary (40 lists in a command's name, 2^40
+        /// words were they expanded). Oracle: specification (the check asks of a command's name
+        /// only what it is; its variables are checked as before, its braces are the run's).
+        #[test]
+        fn a_check_expands_no_brace_of_a_command_s_name() {
+            let _serial = serial();
+            test_init();
+            let lists = "{a,b}".repeat(40);
+            assert_eq!(verdict(&format!("x{lists} arg; echo done"), false), Ok(()));
+            assert_eq!(verdict(&format!("echo | x{lists}"), false), Ok(()));
+            // `break` written with braces is the run's to find outside a loop, as a name
+            // from a variable is.
+            assert_eq!(verdict("brea{k,}", false), Ok(()));
+            // A brace's spaces are kept as written too.
+            assert_eq!(verdict("x{a, b} arg", false), Ok(()));
+            let texts: Vec<String> = places(&format!("$foo[0]{lists}"))
+                .into_iter()
+                .map(|(text, _, _)| text)
+                .collect();
+            assert_eq!(texts, ["array indices start at 1, not 0."]);
+            // A builtin's name holding braces is the run's to check too: `builtin
+            // ech{o,} x` runs `echo ech x`. Quoted, a brace is the name's own.
+            assert_eq!(verdict(&format!("builtin x{lists}"), false), Ok(()));
+            assert_eq!(verdict("builtin ech{o,} x", false), Ok(()));
+            assert_eq!(
+                places("builtin 'x{a,b}'"),
+                [("Unknown builtin ''x{a,b}''".to_owned(), 0, 16)]
+            );
+            assert_eq!(
+                places("builtin nosuch"),
+                [("Unknown builtin 'nosuch'".to_owned(), 0, 14)]
+            );
         }
 
         /// Verifies: REQ-SHELL-7. Technique: partition. Oracle: reference.

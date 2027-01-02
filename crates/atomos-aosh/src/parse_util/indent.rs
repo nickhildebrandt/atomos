@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/parse_util.rs`; the indenter moved here from
 //! `parse_util`, its items documented and its test split by concern.
 //!
@@ -13,7 +13,7 @@
 
 use std::ops::Range;
 
-use super::locate_cmdsubst_range;
+use super::{NESTING_DEPTH_LIMIT, locate_cmdsubst_range};
 use crate::{
     ast::{self, Kind, Leaf as _, Node, NodeVisitor},
     parse_constants::{ParseTokenType, ParseTreeFlags, SourceRange},
@@ -236,9 +236,15 @@ impl<'a> IndentVisitor<'a> {
             let command = cmdsub.command_range();
             self.indent_string_part(done..range.start() + command.start, was_double_quoted);
             let cmdsub_contents = &node_src[command.clone()];
-            let indents = compute_indents_from(cmdsub_contents, self.indent + 1);
-            self.indents[range.start() + command.start..range.start() + command.end]
-                .copy_from_slice(&indents);
+            let indented =
+                &mut self.indents[range.start() + command.start..range.start() + command.end];
+            // Each level is a recursion: past the nesting bound, which the check refuses, a
+            // substitution's lines all stand one level in (security review S2's S2-02).
+            if usize::try_from(self.indent).is_ok_and(|indent| indent >= NESTING_DEPTH_LIMIT) {
+                indented.fill(self.indent + 1);
+            } else {
+                indented.copy_from_slice(&compute_indents_from(cmdsub_contents, self.indent + 1));
+            }
 
             done = range.start() + command.end;
             if cmdsub.closing_paren_range().is_empty() {
