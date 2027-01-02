@@ -401,7 +401,6 @@ fn handed_to_manual(path: &[&str]) -> bool {
                     | "icons",
                 "update",
             ]
-            | ["intrusion-rules", "traffic"]
             | ["__sandbox"]
             | ["rust-release", "verify"]
             | ["__generate", "build" | "verify"]
