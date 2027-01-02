@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/common.rs`; the Windows Subsystem for Linux code
 //! cut, the program's name falling back to `aosh`; its names by atomos's rules
 //! and its tests split by concern.
@@ -7,10 +7,8 @@
 //! What most parts of the Shell share and no single part owns: the
 //! program's name, the terminal modes the Shell runs with, the marks it
 //! draws for an omitted newline and hidden input, the names a variable and
-//! a function may have, a paragraph broken to the terminal's width, and the
-//! flush of the Shell's standard streams.
+//! a function may have, and a paragraph broken to the terminal's width.
 
-use std::io::Write as _;
 use std::sync::{MutexGuard, OnceLock, PoisonError, atomic::Ordering};
 
 use atomos_aosh_common::{OBFUSCATION_READ_CHAR, is_console_session};
@@ -92,18 +90,6 @@ pub fn init_special_chars_once() {
 #[must_use]
 pub fn valid_func_name(name: &wstr) -> bool {
     !(name.is_empty() || name.starts_with('-') || name.contains('/') || name.contains('\0'))
-}
-
-/// Writes out what Rust's standard streams keep, so that it reaches the
-/// Shell's standard output and error before what comes next: the screen's
-/// drawing, a builtin's output handed to its job, or the Shell's own exit.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the Shell's own standard streams, flushed before the screen draws, before a builtin's output is written to its redirections and after a job's summary was printed, so that nothing the Shell printed through them is left behind"
-)]
-pub(crate) fn flush_standard_streams() {
-    _ = std::io::stdout().flush();
-    _ = std::io::stderr().flush();
 }
 
 /// An [`Outputter`] taken as a writer of formatted text; its writes cannot
