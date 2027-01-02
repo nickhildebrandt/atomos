@@ -1197,6 +1197,7 @@ pub(crate) const RULE: Rule = Rule {
             name: "a key of the desktop's schema its row refuses, and a refusal resting on a \
                    proposed decision",
             files: &[
+                MODEL_WAYS,
                 SCHEMA,
                 PINNED_KEYS,
                 RECORDS[0],
