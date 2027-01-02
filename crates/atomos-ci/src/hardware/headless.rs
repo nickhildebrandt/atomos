@@ -25,7 +25,7 @@ use atomos_output::Output;
 
 use super::record::{Measure, Record, Row, Unit, Verdict};
 use super::remote::{CONNECT, Remote};
-use super::{DIRECTORY, Fault, STEP, cleared, identity, kept, now, renderer_of, step};
+use super::{DIRECTORY, Fault, STEP, cleared, drawn_in, identity, kept, now, step};
 
 /// The claim's word, in the trend.
 pub const CLAIM: &str = "headless-node";
@@ -208,7 +208,7 @@ fn asked(headless: &Headless) -> Result<Row, Fault> {
     cleared(remote, UNIT, [output, errors])?;
     let mut record = judged(&String::from_utf8_lossy(&said));
     record.evidence.extend(refused);
-    let renderer = renderer_of(remote, &before.boot);
+    let (renderer, record) = drawn_in(remote, &before.boot, record);
     Ok(Row {
         time: now(),
         machine: remote.destination.clone(),

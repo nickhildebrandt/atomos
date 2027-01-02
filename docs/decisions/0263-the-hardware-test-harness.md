@@ -311,9 +311,13 @@ point 8).
 a GPU's only where a GPU drew them. The session's compositor says once, as
 it opens the screen, `draws with <renderer> on <node>`, ending `, on the
 GPU` or `, in software` (`atomos_compositor::kms`). After each claim the
-controller reads the last such line of that boot from the session unit's
-journal (`atomos-desktop.service`) into the row's `renderer`, the
-compositor's own words, or `unknown` where no line in them names one. It
+controller reads the last such entry of that boot from the journal into the
+row's `renderer`, the compositor's own words, or `unknown` where no entry
+names one: by its `MESSAGE_ID`, and by the journal's trusted fields of its
+writer, the compositor's program (`_EXE`) in a logind session
+(`_SYSTEMD_SESSION`) -- by no unit, as logind moves the compositor from
+`atomos-desktop.service` into its session's scope. A journal that could not
+be read leaves `unknown` too, and the record's evidence says why. It
 never takes another boot's line, and never guesses. The pointer's and the
 touchpad's claims (decision 0289), whose budget is a GPU's frame, are then
 judged by it:
