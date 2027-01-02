@@ -2145,6 +2145,48 @@ fn each_cargo_step_is_held_to_its_own_deadline() {
     );
 }
 
+/// Verifies: REQ-CI-6118. Technique: equivalence partitioning -- a setup
+/// for the `deps` stage and for another, and a `cargo` that fetches and
+/// one that fails. Oracle: specification -- the stage resolves the
+/// workspace and the fuzz targets without the network, so a setup for it
+/// fetches what both locks name, and fails where it cannot.
+#[test]
+fn a_setup_fetches_what_the_deps_stage_resolves_without_the_network() {
+    let (directory, look) = pinned("", 0);
+    let root = directory.path();
+    let cargo = |status: u8| {
+        atomos_testkit::executable::write(
+            root.join("bin/cargo"),
+            format!("#!/bin/sh\necho \"$*\" >> fetched\nexit {status}\n"),
+            0o755,
+        );
+    };
+    let output = atomos_output::Output::new(false);
+    cargo(0);
+    assert_eq!(
+        super::fetched(root, &[Stage::Clippy], &output, &look).expect("asked"),
+        None
+    );
+    assert!(!root.join("fetched").exists(), "no other stage asks for it");
+    assert_eq!(
+        super::fetched(root, &[Stage::Deps], &output, &look).expect("asked"),
+        None
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("fetched")).expect("fetched"),
+        "--locked fetch --manifest-path Cargo.toml\n\
+         --locked fetch --manifest-path fuzz/Cargo.toml\n"
+    );
+    cargo(101);
+    let why = super::fetched(root, &[Stage::Deps], &output, &look)
+        .expect("asked")
+        .expect("it failed");
+    assert!(
+        why.ends_with("fetch --manifest-path Cargo.toml ended with status 101"),
+        "{why}"
+    );
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
