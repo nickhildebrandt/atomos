@@ -16382,8 +16382,18 @@ third-party notices what the manual carries. Its corresponding source is
 offered as the GPL, version 3, section 6(d), allows, from a designated
 place: the commit the program names (decision 0068) in the public
 repository, and the crates its lock pins, each on crates.io by the
-checksum the lock records. A program under the Affero GPL that people use
-over a network offers them that source as well (its section 13). Not
+checksum the lock records. The atomos Shell, the GPL-2.0-only program the
+release carries, is offered as the GPL, version 2, section 3, allows
+(the coordinator's ruling of 2026-12-31): its complete corresponding
+source, its crates and its build recipe, as one archive at the same place
+as the program -- a file of the same release, never only a commit's name
+in a repository elsewhere -- since "offering equivalent access to copy the
+source code from the same place counts as distribution of the source
+code" (`LICENSES/GPL-2.0-only.txt`); that archive, which the block
+06-shellsource makes, is a condition of the first release that carries
+the Shell, and of every image that carries it after. A program under the
+Affero GPL that people use over a network offers them that source as well
+(its section 13). Not
 written yet: the directions next to the program that section 6(d) asks
 for; the bill of materials naming each program's licence; the C library a
 `-sys` crate links, which the computation does not read -- only what

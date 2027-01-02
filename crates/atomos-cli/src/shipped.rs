@@ -355,7 +355,14 @@ mod tests {
         // program a link. Oracle: the Debian package's assets, an
         // independent list, and the bytes of the file each link leads to.
         let every = atomos_programs::beside();
-        let mut names: Vec<&str> = every.iter().map(|program| program.name).collect();
+        // But the atomos Shell, which no Debian package carries: the
+        // packages go, and none is written anew for one (D-20261225-0926-6;
+        // the coordinator's ruling of 2026-12-31 for roadmap M24.47).
+        let mut names: Vec<&str> = every
+            .iter()
+            .map(|program| program.name)
+            .filter(|name| *name != atomos_programs::AOSH.name)
+            .collect();
         names.sort_unstable();
         let mut packaged = super::released_for_images();
         packaged.sort();

@@ -1299,6 +1299,11 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
     ),
     ("packages", "it installs what the configuration lists"),
     (
+        "aosh",
+        "it names the Shell, which the build lays with its trees where the table of programs \
+         places them",
+    ),
+    (
         "zfs",
         "it installs the package it built, atomos-openzfs, and what it depends on",
     ),

@@ -187,6 +187,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the power service, which keeps the power profiles and powers the machine
   off on an empty battery, whatever the image ([sleep](../modules/sleep.md),
   [decision 0202](../decisions/0202-atomos-s-own-power-service.md)).
+- **`aosh`**, the atomos Shell, as `/usr/bin/aosh`, on every machine: the
+  standard interactive shell, which every account may run, with the
+  language's data at `/usr/share/aosh` and the system's configuration at
+  `/etc/aosh` ([aosh](../modules/aosh.md), D-20261223-0301).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

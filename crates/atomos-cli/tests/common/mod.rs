@@ -692,6 +692,17 @@ pub(crate) fn stand_ins_named(names: &[&str]) -> String {
     format!("programs-{}", atomos_hexadecimal::encode(&digest[..8]))
 }
 
+/// The names of the programs every image carries
+/// ([`atomos_programs::every_image`]): the init, and what every machine's
+/// modules run -- what a build of a machine that declares nothing more is
+/// handed.
+pub(crate) fn every_image() -> Vec<&'static str> {
+    atomos_programs::every_image()
+        .iter()
+        .map(|program| program.name)
+        .collect()
+}
+
 /// [`stand_ins`] of every program of atomos's own an image takes -- the
 /// init and every program a machine's modules may run, the table's
 /// ([`atomos_programs::beside`]) but the daemon a test lays -- but those

@@ -3,7 +3,7 @@
 # crates/atomos-programs/tests/table.rs, written again by it under
 # ATOMOS_BLESS=1: never edited by hand. A tool has no directory (-).
 # <program>	<package>	<directory>	<profile>	<set: desktop, preview, beside, tested, none>
-aosh	atomos-aosh	usr/bin	release	none
+aosh	atomos-aosh	usr/bin	release	beside
 atomos-archive-manager	atomos-archive-manager	usr/bin	release	desktop
 atomos-archive-reader	atomos-archive-reader	usr/libexec/atomos	release	desktop
 atomos-backup	atomos-backup	usr/lib/atomos	release	beside

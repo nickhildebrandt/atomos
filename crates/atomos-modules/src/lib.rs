@@ -15,6 +15,7 @@
 #![forbid(unsafe_code)]
 
 pub mod account;
+pub mod aosh;
 pub mod apt;
 pub mod backup;
 pub mod browser;
@@ -152,6 +153,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(ingress::Ingress),
             Box::new(setup::Setup),
             Box::new(reflect::Reflect),
+            Box::new(aosh::Aosh),
         ],
         derived,
     )?
