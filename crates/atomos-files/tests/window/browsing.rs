@@ -55,6 +55,10 @@ use super::{
 };
 
 /// The tests of this module, each named `browsing_...`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the module's list of its tests, one entry each, read best whole"
+)]
 pub(crate) fn browsing_tests() -> Vec<Test> {
     vec![
         Test::new("browsing_goes_back_forward_up_and_home", walked_history),
