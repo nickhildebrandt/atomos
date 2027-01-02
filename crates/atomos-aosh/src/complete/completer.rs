@@ -1952,10 +1952,10 @@ mod tests {
         let ctx = &mut OperationContext::test_only_foreground(parser, &vars, Box::new(no_cancel));
 
         assert_eq!(texts_of(ctx, "echo (scuttlebut", TAB), ["t"]);
-        // After `command`, fish's own completion file offers every command again
-        // (share/completions/command.fish, `__fish_complete_subcommand`); after
-        // `builtin`, its file offers the builtins alone (share/completions/builtin.fish).
-        assert_eq!(texts_of(ctx, "echo (command scuttlebut", TAB), ["t"]);
+        // Not after `command` or `builtin`, whose rules are the data directory's
+        // files (share/completions/command.fish, builtin.fish), which the crate's
+        // tests do not load.
+        assert_eq!(texts_of(ctx, "echo (command scuttlebut", TAB), NONE);
         assert_eq!(texts_of(ctx, "echo (builtin scuttlebut", TAB), NONE);
         // Not after a redirection.
         assert_eq!(texts_of(ctx, "echo hi > scuttlebut", TAB), NONE);

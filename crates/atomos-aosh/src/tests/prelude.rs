@@ -8,6 +8,7 @@
 //! A module of its own because tests in every part of the crate need the
 //! same start and the same environments (CONTRIBUTING §5d rule 30).
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::env::set_current_dir;
 use std::fmt::Debug;
@@ -36,6 +37,40 @@ const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 
 /// The FNV-1a prime each byte of a test's name is multiplied in by.
 const FNV_PRIME: u64 = 0x0100_0000_01b3;
+
+thread_local! {
+    /// Whether this test thread's autoloads hand out the data directory's files.
+    static DATA_DIRECTORY_REACHED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether this test thread's autoloads load the files of the Shell's data
+/// directory (autoload.rs): no, but while a [`DataDirectoryReached`] lives;
+/// the files are found all the same. Upstream loaded none of its embedded
+/// files in its tests: a function or completion a file defines stays defined
+/// for the whole process, so one test's load would change what every later
+/// test runs.
+pub(crate) fn data_directory_reached() -> bool {
+    DATA_DIRECTORY_REACHED.with(Cell::get)
+}
+
+/// While it lives, this test thread's autoloads hand out the data
+/// directory's files to be loaded, as the built program's do: for the tests
+/// of autoloading itself, which source none of them.
+pub(crate) struct DataDirectoryReached;
+
+impl DataDirectoryReached {
+    /// Lets this thread's autoloads hand out the data directory's files.
+    pub(crate) fn new() -> Self {
+        DATA_DIRECTORY_REACHED.with(|reached| reached.set(true));
+        Self
+    }
+}
+
+impl Drop for DataDirectoryReached {
+    fn drop(&mut self) {
+        DATA_DIRECTORY_REACHED.with(|reached| reached.set(false));
+    }
+}
 
 /// What `#[serial]` held before (`serial_test`): a test that touches the
 /// process's shared state -- the environment, the working directory, the
