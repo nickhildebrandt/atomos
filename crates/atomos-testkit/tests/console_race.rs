@@ -879,7 +879,7 @@ fn ended_by_the_test(mut child: Child) {
 /// The first line of `heard` that begins with `beginning`, within an
 /// answer's bound.
 fn heard_first(heard: &Receiver<String>, beginning: &str) -> String {
-    let until = Instant::now() + Timeout::Answer.duration();
+    let until = atomos_testkit::timeout::Deadline::after(Timeout::Answer);
     said_lines::first_matching(heard, |line| line.starts_with(beginning), until)
         .unwrap_or_else(|| panic!("no line {beginning:?} in time"))
 }
@@ -1097,7 +1097,7 @@ fn stood_until_done(
     );
     let pid = stand_in.id();
     let mark = format!("stand-in {way}: ");
-    let until = Instant::now() + Timeout::Answer.duration();
+    let until = atomos_testkit::timeout::Deadline::after(Timeout::Answer);
     let mut stood = Vec::new();
     while !stood
         .last()
