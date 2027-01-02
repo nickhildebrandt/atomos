@@ -829,12 +829,7 @@ fn every_machine_claims_its_command_line_english_and_a_foreign_one_its_words() {
             .collect()
     };
     // Each claim one program in run0's session, its own words, no shell.
-    let run0 = |words: &[&str]| {
-        std::iter::once("run0")
-            .chain(words.iter().copied())
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
-    };
+    let run0 = |words: &[&str]| Argv::new(std::iter::once("run0").chain(words.iter().copied()));
     // glibc's `locale`, every variable but LANG unset: its own order, each
     // category LANG's value between quotes.
     let said = "LANG=C.UTF-8\nLANGUAGE=\nLC_CTYPE=\"C.UTF-8\"\nLC_NUMERIC=\"C.UTF-8\"\n\

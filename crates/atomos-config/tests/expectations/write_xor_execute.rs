@@ -71,7 +71,7 @@ fn write_xor_execute_row(
         }
         breaker => panic!("{id} broken by a drop-in: {breaker:?}"),
     };
-    (argv.clone(), breaks.clone(), mends.clone())
+    (argv.to_vec(), breaks.clone(), mends.clone())
 }
 
 /// The control of `way`'s row of `hardening:write_xor_execute`: the

@@ -251,6 +251,21 @@ fn started() -> String {
     )
 }
 
+/// The claim that the member `name` is a node the cluster calls ready, with
+/// the command that asks it.
+fn node_ready(name: &str) -> (String, Argv) {
+    Scripted::K3sNode.claim(
+        "",
+        shell(
+            &kubectl(
+                "get node \"$0\" -o \
+                 'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'",
+            ),
+            &[name],
+        ),
+    )
+}
+
 /// The claims of a member of a site's cluster; none for another machine.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(cluster) = &config.cluster else {
@@ -267,16 +282,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     );
     let name = config.name.value.host_name();
     let (ready_id, ready) = Scripted::K3sReady.claim("", shell(&kubectl("get --raw=/readyz"), &[]));
-    let (node_id, node) = Scripted::K3sNode.claim(
-        "",
-        shell(
-            &kubectl(
-                "get node \"$0\" -o \
-                 'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'",
-            ),
-            &[name],
-        ),
-    );
+    let (node_id, node) = node_ready(name);
     vec![
         Expectation {
             breaker: Breaker::Unbreakable(

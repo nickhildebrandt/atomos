@@ -7,10 +7,11 @@
 //! coordinator's rulings put here as debts under the owner's
 //! D-20261231-1857-3, no grant -- the seven of his ruling on finding
 //! ordersheld-r12-1 (2027-01-01 04:0x) and the eleven of his ruling on this
-//! fence's review (2027-01-01 06:3x) --, nine written after it that are
-//! breaches of it, no debts and no grant, typed by 2027-01-15 by
-//! 02-shellninetyped (D-20270101-1950-2), each member's documentation
-//! saying which with its commit, and a person's own tests (Q-186): a closed set,
+//! fence's review (2027-01-01 06:3x) --, fourteen written after it that are
+//! breaches of it, no debts and no grant, which 02-shellninetyped types --
+//! nine by 2027-01-15 (D-20270101-1950-2), five cut 10 laid by 2027-01-09
+//! (D-20270102-0310-2) --, each member's documentation saying which with
+//! its commit, and a person's own tests (Q-186): a closed set,
 //! one member each family, the only place a claim's script is written.
 //!
 //! A family is its claim's id with its variable part taken out --
@@ -1930,10 +1931,10 @@ mod tests {
     /// The members when the fence was built, 2027-01-01 (finding
     /// ordersheld-r12-1): the families whose claims were scripts at the
     /// owner's word of 2026-12-27 15:26, those written after it that the
-    /// coordinator's ruling puts here as debts, and the nine written after it
-    /// that are breaches of it (D-20270101-1950-2); laid on cut 9's closed
-    /// tip. It only falls: a block that types a family's claims removes its
-    /// member and lowers it.
+    /// coordinator's ruling puts here as debts, and the fourteen written after
+    /// it that are breaches of it (D-20270101-1950-2, D-20270102-0310-2);
+    /// laid on cut 10's top. It only falls: a block that types a family's
+    /// claims removes its member and lowers it.
     const MEMBERS: usize = 251;
 
     /// Every member, in the order the enum declares them.

@@ -163,10 +163,12 @@ fn refusal<W: AsRef<str>>(words: &[W]) -> Option<Refused> {
     let mut runner = RUNNERS.iter().find(|(name, _)| *name == program)?;
     // Behind a runner every later word may be the command it starts: its
     // options' values are no interpreter's name, and a word that only
-    // happens to be one is refused with it, on the safe side.
+    // happens to be one is refused with it, on the safe side -- but for a
+    // whole path outside the directories programs are run from, which names
+    // a file the command reads, as a person's home `/home/ruby` does.
     for word in &words[1..] {
         let word = word.as_ref();
-        if let Some(interpreter) = interpreter(file_name(word)) {
+        if let Some(interpreter) = started_interpreter(word) {
             return Some(Refused::Interpreter(interpreter.to_owned()));
         }
         let (option, _) = word.split_once('=').unwrap_or((word, ""));
@@ -194,6 +196,36 @@ fn interpreter(program: &str) -> Option<&'static str> {
             })
         })
         .max_by_key(|name| name.len())
+}
+
+/// The interpreter a word behind a runner starts, where it may start one:
+/// its name, or a path to it from a directory programs are run from, with
+/// no more behind the interpreter's version than digits and dots -- so that
+/// a unit `php8-fpm.service` or a home `/home/ruby` is no interpreter.
+fn started_interpreter(word: &str) -> Option<&'static str> {
+    let name = started(word)?;
+    let interpreter = interpreter(name)?;
+    name[interpreter.len()..]
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == '.')
+        .then_some(interpreter)
+}
+
+/// The parts of a path by which it leads to a program: the directories
+/// programs are run from, the alternatives' links to them, and `..`.
+const PROGRAM_DIRECTORIES: [&str; 5] = ["bin", "sbin", "libexec", "alternatives", ".."];
+
+/// The program a word behind a runner may start, by its file name: a name,
+/// a relative path, or a whole path with a directory of
+/// `PROGRAM_DIRECTORIES` anywhere in it (`/usr/bin/perl`, `/usr/bin//sh`,
+/// `/etc/alternatives/awk`); none for another whole path, a file a command
+/// reads (`/home/ruby`).
+fn started(word: &str) -> Option<&str> {
+    let leads = |path: &str| {
+        let mut directories = path.rsplit('/').skip(1);
+        directories.any(|part| PROGRAM_DIRECTORIES.contains(&part))
+    };
+    (!word.starts_with('/') || leads(word)).then(|| file_name(word))
 }
 
 /// The file name a program's word names: `sh` of `/bin/sh`.
@@ -392,6 +424,56 @@ mod tests {
             refusal(&["timeout", "5", "test", "-x", "/usr/bin/perl"]),
             Some(Refused::Interpreter("perl".to_owned())),
         );
+    }
+
+    #[test]
+    fn a_word_behind_a_runner_that_names_a_file_or_a_unit_is_taken() {
+        // A person's home and a service's unit named by the configuration:
+        // `ruby`, `php8-fpm` are names an account and a service may have.
+        for taken in [
+            &[
+                "setpriv",
+                "--reuid=ruby",
+                "--",
+                "unshare",
+                "--user",
+                "--",
+                "mount",
+                "--bind",
+                "/home/ruby",
+                "/home/ruby",
+            ][..],
+            &[
+                "timeout",
+                "5",
+                "systemctl",
+                "show",
+                "--value",
+                "php8-fpm.service",
+            ],
+        ] {
+            assert_eq!(refusal(taken), None, "{taken:?}");
+        }
+        for (refused, interpreter) in [
+            (
+                &["timeout", "5", "/usr/local/bin/ruby", "-e", "1"][..],
+                "ruby",
+            ),
+            (&["env", "/usr/libexec/php8.2", "-r", "1"], "php"),
+            (&["nice", "python3.13", "-c", "1"], "python3"),
+            (&["nohup", "./sh", "-c", "true"], "sh"),
+            (&["timeout", "5", "/usr/bin//sh", "-c", "true"], "sh"),
+            (&["env", "/bin/./bash", "-c", "true"], "bash"),
+            (&["env", "/usr/bin/X11/sh", "-c", "true"], "sh"),
+            (&["nice", "/etc/alternatives/awk", "1"], "awk"),
+            (&["nice", "/home/ruby/../sh", "-c", "true"], "sh"),
+        ] {
+            assert_eq!(
+                refusal(refused),
+                Some(Refused::Interpreter(interpreter.to_owned())),
+                "{refused:?}",
+            );
+        }
     }
 
     #[test]
