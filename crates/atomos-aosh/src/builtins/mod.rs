@@ -206,17 +206,23 @@ mod tests {
     /// child and fails.
     const CHANGE_BOUND: Duration = Duration::from_secs(30);
 
-    /// Runs `wait` with a watchdog beside it that kills `child` where `wait`
-    /// has not returned within `bound`; answers what `wait` gave and
+    /// Runs `wait` with a watchdog beside it that kills `children` where
+    /// `wait` has not returned within `bound`; answers what `wait` gave and
     /// whether the watchdog killed. A `wait` that fails kills nothing: the
-    /// number may name no child of the test's by then. The watchdog has
+    /// numbers may name no child of the test's by then. The watchdog has
     /// ended when this returns or fails.
-    fn watched<T>(child: nix::unistd::Pid, bound: Duration, wait: impl FnOnce() -> T) -> (T, bool) {
+    fn watched<T>(
+        children: Vec<nix::unistd::Pid>,
+        bound: Duration,
+        wait: impl FnOnce() -> T,
+    ) -> (T, bool) {
         let (told, heard) = mpsc::channel::<()>();
         let watchdog = std::thread::spawn(move || {
             let late = matches!(heard.recv_timeout(bound), Err(RecvTimeoutError::Timeout));
             if late {
-                _ = kill(child, Signal::SIGKILL);
+                for child in children {
+                    _ = kill(child, Signal::SIGKILL);
+                }
             }
             late
         });
@@ -275,7 +281,7 @@ mod tests {
             });
             if !known {
                 let child = nix::unistd::Pid::from_raw(number);
-                let (status, late) = watched(child, CHANGE_BOUND, || {
+                let (status, late) = watched(vec![child], CHANGE_BOUND, || {
                     waitid(
                         Id::Pid(child),
                         WaitPidFlag::WSTOPPED | WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT,
@@ -293,29 +299,40 @@ mod tests {
             principal().post(Topic::SigChld);
         }
 
-        /// Waits for every job the script left; fails where `wait` does.
+        /// Waits for every job the script left; fails where `wait` does, or
+        /// where the jobs have not ended within `CHANGE_BOUND` (a `kill` of
+        /// the script's that reached no child), killing them then.
         pub(crate) fn done(mut self) {
-            let ran = self.shell.ran("wait");
+            let left = self.left();
+            let (ran, late) = watched(left.clone(), CHANGE_BOUND, || self.shell.ran("wait"));
+            assert!(
+                !late,
+                "the jobs of {left:?} did not end within {CHANGE_BOUND:?}"
+            );
             assert_eq!(ran.status, 0, "{}", ran.errors);
         }
-    }
 
-    impl Drop for Children {
-        fn drop(&mut self) {
-            // The processes of the jobs a failed test left, by their own
-            // IDs; `wait` then reaps them.
-            let left: Vec<i32> = self
-                .shell
+        /// The processes of the jobs the script left that have not ended,
+        /// by their own IDs.
+        fn left(&mut self) -> Vec<nix::unistd::Pid> {
+            self.shell
                 .parser()
                 .jobs()
                 .iter()
                 .flat_map(|job| job.external_procs())
                 .filter(|process| !process.is_completed())
                 .filter_map(Process::pid)
-                .map(|pid| pid.get())
-                .collect();
-            for number in left {
-                _ = kill(nix::unistd::Pid::from_raw(number), Signal::SIGKILL);
+                .map(|pid| nix::unistd::Pid::from_raw(pid.get()))
+                .collect()
+        }
+    }
+
+    impl Drop for Children {
+        fn drop(&mut self) {
+            // The processes of the jobs a failed test left; `wait` then
+            // reaps them.
+            for child in self.left() {
+                _ = kill(child, Signal::SIGKILL);
             }
             self.shell.ran("wait; status job-control interactive");
             crate::signal::signal_reset_handlers();
@@ -402,7 +419,7 @@ mod tests {
         /// How `child` ended, once it has ended, waited for within
         /// `CHANGE_BOUND` and left for the Shell to reap.
         fn ending(child: nix::unistd::Pid) -> WaitStatus {
-            let (ended, late) = watched(child, CHANGE_BOUND, || {
+            let (ended, late) = watched(vec![child], CHANGE_BOUND, || {
                 waitid(Id::Pid(child), WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT)
             });
             assert!(!late, "process {child} did not end in time");
@@ -415,7 +432,7 @@ mod tests {
             let mut children = Children::new();
             let child = sleeper(&mut children);
             let failed = std::panic::catch_unwind(|| {
-                watched(child, CHANGE_BOUND, || panic!("the wait fails"))
+                watched(vec![child], CHANGE_BOUND, || panic!("the wait fails"))
             });
             assert!(failed.is_err());
             // A watchdog that killed did so before `watched` failed on, and
@@ -432,7 +449,7 @@ mod tests {
         fn a_wait_that_returns_in_time_gives_its_answer_and_kills_nothing() {
             let mut children = Children::new();
             let child = sleeper(&mut children);
-            assert_eq!(watched(child, CHANGE_BOUND, || 7), (7, false));
+            assert_eq!(watched(vec![child], CHANGE_BOUND, || 7), (7, false));
             kill(child, Signal::SIGTERM).expect("the child is told to end");
             assert_eq!(
                 ending(child),
@@ -445,7 +462,7 @@ mod tests {
         fn a_wait_past_its_bound_has_its_child_killed_and_is_said_late() {
             let mut children = Children::new();
             let child = sleeper(&mut children);
-            let (ended, late) = watched(child, Duration::ZERO, || {
+            let (ended, late) = watched(vec![child], Duration::ZERO, || {
                 waitid(Id::Pid(child), WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT)
             });
             assert!(late);
