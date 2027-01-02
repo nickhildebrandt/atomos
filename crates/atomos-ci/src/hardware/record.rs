@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::headless::COMPOSITOR;
 use crate::json::Unparsed;
 
 /// What a claim concluded, in the harness's words.
@@ -254,9 +255,15 @@ impl Row {
 /// A row's renderer where nothing in its boot named one.
 pub const UNKNOWN: &str = "unknown";
 
-/// The systemd unit the session's compositor runs in, whose journal holds
-/// the entry that names its renderer.
-pub const SESSION_UNIT: &str = "atomos-desktop.service";
+/// The journal's field of the program that wrote an entry, which journald
+/// reads from the kernel and no program can write (systemd.journal-fields(7),
+/// "Trusted Journal Fields").
+const PROGRAM_FIELD: &str = "_EXE";
+
+/// The journal's field of the logind session whose scope the writer of an
+/// entry runs in, trusted as [`PROGRAM_FIELD`] is; an entry from no session
+/// has none.
+const SESSION_FIELD: &str = "_SYSTEMD_SESSION";
 
 /// The identifier of the compositor's entry where it draws on a GPU's own
 /// driver: `atomos_journal::message::compositor`'s
@@ -278,10 +285,37 @@ pub const RENDERER_FIELD: &str = "ATOMOS_COMPOSITOR_RENDERER";
 /// catalogue's `NODE`, written again here as [`DRAWS_ON_THE_GPU`] is.
 pub const NODE_FIELD: &str = "ATOMOS_COMPOSITOR_NODE";
 
-/// The fields of the session's unit's entries [`renderer`] reads, as
+/// The fields of the compositor's entries [`renderer`] reads, as
 /// `journalctl --output=export --output-fields=` is asked for them: none
 /// written as binary.
-pub const FIELDS: &str = "MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE";
+pub const FIELDS: &str =
+    "MESSAGE_ID,_EXE,_SYSTEMD_SESSION,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE";
+
+/// The matches `journalctl` is asked for those entries by: the compositor's
+/// program and either of its two messages that name a renderer -- matches
+/// of one field are alternatives, of two fields both hold (journalctl(1)).
+/// By no unit: the session's unit opens a session through PAM
+/// (`PAMName=`), and logind moves the compositor into the session's scope,
+/// `session-<id>.scope`, so that no entry of the compositor's names
+/// `atomos-desktop.service`.
+#[must_use]
+pub fn matches() -> [String; 3] {
+    [
+        format!("{PROGRAM_FIELD}={COMPOSITOR}"),
+        format!("MESSAGE_ID={DRAWS_ON_THE_GPU}"),
+        format!("MESSAGE_ID={DRAWS_IN_SOFTWARE}"),
+    ]
+}
+
+/// The option that holds `journalctl` to the entries of the boot `boot`, a
+/// UUID as the kernel names it ([`super::remote::BOOT`]): its 32 digits
+/// alone, as journald writes a boot (`_BOOT_ID`). A UUID's dashes are no
+/// boot descriptor to `journalctl`, which then ends with 1 and reads
+/// nothing.
+#[must_use]
+pub fn of_boot(boot: &str) -> String {
+    format!("--boot={}", boot.replace('-', ""))
+}
 
 /// How a row's renderer ends, after the renderer and its node, for a GPU's
 /// own driver.
@@ -317,16 +351,19 @@ pub enum Drawn {
     Unknown,
 }
 
-/// The renderer the session's compositor last named in `exported`, its
-/// unit's entries of one boot as `journalctl --output=export` writes them
-/// with [`FIELDS`] -- its bytes as written, nothing trimmed: a last field
-/// whose line's end is gone is a cut one, and not read -- read by the
-/// format's one reader ([`atomos_journal_export::entries`]): of the last
-/// entry that is an instance of one of the
-/// compositor's two messages that name it -- found by its `MESSAGE_ID`,
-/// never by its prose (decision 0256) -- the renderer and the node its
-/// fields name and how it drew, `softpipe on /dev/dri/card1, in software`;
-/// [`UNKNOWN`] where no such entry names both. Nothing is guessed.
+/// The renderer the session's compositor last named in `exported`, the
+/// entries of one boot as `journalctl --output=export` writes them for
+/// [`matches()`] with [`FIELDS`] -- its bytes as written, nothing trimmed: a
+/// last field whose line's end is gone is a cut one, and not read -- read
+/// by the format's one reader ([`atomos_journal_export::entries`]). An
+/// entry counts where the journal's trusted fields say that the
+/// compositor's program wrote it, in a session: neither another program's
+/// words nor those of a compositor started headless, which runs in none.
+/// Of the last of these that is an instance of one of the compositor's two
+/// messages that name it -- found by its `MESSAGE_ID`, never by its prose
+/// (decision 0256) -- the renderer and the node its fields name and how it
+/// drew, `softpipe on /dev/dri/card1, in software`; [`UNKNOWN`] where no
+/// such entry names both. Nothing is guessed.
 #[must_use]
 pub fn renderer(exported: &[u8]) -> String {
     let entries = atomos_journal_export::entries(exported);
@@ -335,6 +372,9 @@ pub fn renderer(exported: &[u8]) -> String {
     entries
         .iter()
         .rev()
+        .filter(|entry| {
+            entry.text(PROGRAM_FIELD) == Some(COMPOSITOR) && entry.text(SESSION_FIELD).is_some()
+        })
         .find_map(|entry| {
             let how = match entry.text("MESSAGE_ID")? {
                 DRAWS_ON_THE_GPU => ON_THE_GPU,
@@ -386,8 +426,8 @@ pub fn judged(mut record: Record, renderer: &str) -> Record {
         (Drawn::Unknown, Verdict::Held | Verdict::Recorded) => {
             record.verdict = Verdict::Invalid;
             record.evidence.push(
-                "the session's compositor named no renderer in this boot: the figure is not known \
-                 to be a GPU's, and is to be measured again where it names one"
+                "no renderer of this boot's session is known: the figure is not known to be a \
+                 GPU's, and is to be measured again where its compositor names one"
                     .to_owned(),
             );
         }
@@ -435,8 +475,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Drawn, Error, Record, Row, UNKNOWN, Unit, Verdict, append, drawn, judged, read, renderer,
-        trend,
+        Drawn, Error, Record, Row, UNKNOWN, Unit, Verdict, append, drawn, judged, of_boot, read,
+        renderer, trend,
     };
 
     /// The records the harness wrote on the test laptop, one of each verdict, a
@@ -542,13 +582,16 @@ mod tests {
     /// [`super::FIELDS`] (`atomos_compositor::kms`'s `drawn_with`), each
     /// with the export's own fields before it and an empty line after it.
     const GPU: &str = "__CURSOR=s=1\n__REALTIME_TIMESTAMP=1\nMESSAGE_ID=9b46257fa9d644dcaea644799095ce78\n\
+                       _EXE=/usr/lib/atomos/atomos-compositor\n_SYSTEMD_SESSION=c2\n\
                        ATOMOS_COMPOSITOR_RENDERER=Mesa Intel(R) Graphics (ADL GT2)\n\
                        ATOMOS_COMPOSITOR_NODE=/dev/dri/card0\n\n";
     const SOFTWARE: &str = "__CURSOR=s=2\nMESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
+                            _EXE=/usr/lib/atomos/atomos-compositor\n_SYSTEMD_SESSION=c2\n\
                             ATOMOS_COMPOSITOR_RENDERER=softpipe\n\
                             ATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n";
-    /// An entry of the unit of no message of those.
-    const OTHER: &str = "__CURSOR=s=3\nMESSAGE_ID=0123456789abcdef0123456789abcdef\n\n";
+    /// An entry of the compositor's of no message of those.
+    const OTHER: &str = "__CURSOR=s=3\nMESSAGE_ID=0123456789abcdef0123456789abcdef\n\
+                         _EXE=/usr/lib/atomos/atomos-compositor\n_SYSTEMD_SESSION=c2\n\n";
 
     /// Verifies: a row names what drew the frames, never a guess.
     /// Technique: equivalence classes of the session's entries -- a GPU's
@@ -574,6 +617,7 @@ mod tests {
             renderer(
                 format!(
                     "{GPU}MESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
+                     _EXE=/usr/lib/atomos/atomos-compositor\n_SYSTEMD_SESSION=c2\n\
                      ATOMOS_COMPOSITOR_RENDERER=softpipe\n\n"
                 )
                 .as_bytes()
@@ -585,6 +629,7 @@ mod tests {
             renderer(
                 format!(
                     "{GPU}MESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
+                     _EXE=/usr/lib/atomos/atomos-compositor\n_SYSTEMD_SESSION=c2\n\
                      ATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n"
                 )
                 .as_bytes()
@@ -594,7 +639,8 @@ mod tests {
         );
         assert_eq!(
             renderer(
-                b"ATOMOS_COMPOSITOR_RENDERER=softpipe\nATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n"
+                b"_EXE=/usr/lib/atomos/atomos-compositor\n_SYSTEMD_SESSION=c2\n\
+                  ATOMOS_COMPOSITOR_RENDERER=softpipe\nATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n"
             ),
             UNKNOWN
         );
@@ -603,6 +649,85 @@ mod tests {
         assert_eq!(drawn(&renderer(GPU.as_bytes())), Drawn::OnTheGpu);
         assert_eq!(drawn(&renderer(SOFTWARE.as_bytes())), Drawn::InSoftware);
         assert_eq!(drawn(UNKNOWN), Drawn::Unknown);
+    }
+
+    /// Verifies: what drew the frames is the session's compositor's word
+    /// alone. Technique: example, the entry the test laptop's compositor
+    /// wrote from its session's scope on 2027-01-01, and decision table --
+    /// that entry by another program, by one that wrote a field of the
+    /// compositor's path's own, by no program the journal names, and by the
+    /// compositor in no session, each alone and after the session's own;
+    /// oracle: the session's entry, or `unknown` where there is none.
+    #[test]
+    fn the_renderer_is_the_session_s_compositor_s_word_and_no_other_writer_s() {
+        let entry = |writer: &str, renderer: &str| {
+            format!(
+                "__CURSOR=s=4\n__REALTIME_TIMESTAMP=4\n\
+                 MESSAGE_ID=9b46257fa9d644dcaea644799095ce78\n{writer}\
+                 ATOMOS_COMPOSITOR_RENDERER={renderer}\n\
+                 ATOMOS_COMPOSITOR_NODE=/dev/dri/renderD128\n\n"
+            )
+        };
+        let session = entry(
+            "_EXE=/usr/lib/atomos/atomos-compositor\n_SYSTEMD_UNIT=session-c2.scope\n\
+             _SYSTEMD_SESSION=c2\n",
+            "Mesa Intel(R) Iris(R) Xe Graphics (RPL-U)",
+        );
+        let said = "Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/renderD128, on the GPU";
+        assert_eq!(renderer(session.as_bytes()), said);
+        for writer in [
+            "_EXE=/usr/bin/logger\n_SYSTEMD_SESSION=c2\n",
+            "_EXE=/usr/bin/logger\n_SYSTEMD_SESSION=c2\n\
+             EXE=/usr/lib/atomos/atomos-compositor\n",
+            "_SYSTEMD_SESSION=c2\n",
+            "_EXE=/usr/lib/atomos/atomos-compositor\n\
+             _SYSTEMD_UNIT=atomos-hardware-headless.service\n",
+        ] {
+            let other = entry(writer, "another");
+            assert_eq!(renderer(other.as_bytes()), UNKNOWN, "{writer}");
+            assert_eq!(
+                renderer(format!("{session}{other}").as_bytes()),
+                said,
+                "{writer}"
+            );
+        }
+    }
+
+    /// Verifies: the entry a machine's journal really gives is read, and by
+    /// the boot it is asked for. Technique: example -- what `journalctl
+    /// --output=export` with [`super::FIELDS`] and [`super::matches`] wrote
+    /// on the test laptop on 2027-01-02, every field in its order, the
+    /// boot's and the journal's own identifiers alone made others; oracle:
+    /// the renderer and the node the entry names, and the boot as the entry
+    /// itself writes it.
+    #[test]
+    fn the_test_laptop_s_entry_names_its_renderer_and_its_boot() {
+        let exported = "\
+__CURSOR=s=33333333333343338333333333333333;i=593;b=11111111111141118111111111111111;m=1b93d01;t=6640ab279c711;x=daaf9788fc568e25
+__REALTIME_TIMESTAMP=1798846967039761
+__MONOTONIC_TIMESTAMP=28916993
+__SEQNUM=1427
+__SEQNUM_ID=33333333333343338333333333333333
+_BOOT_ID=11111111111141118111111111111111
+_EXE=/usr/lib/atomos/atomos-compositor
+_SYSTEMD_SESSION=c1
+MESSAGE_ID=9b46257fa9d644dcaea644799095ce78
+ATOMOS_COMPOSITOR_RENDERER=Mesa Intel(R) Iris(R) Xe Graphics (RPL-U)
+ATOMOS_COMPOSITOR_NODE=/dev/dri/renderD128
+
+";
+        assert_eq!(
+            renderer(exported.as_bytes()),
+            "Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/renderD128, on the GPU"
+        );
+        let asked = of_boot("11111111-1111-4111-8111-111111111111");
+        let boot = asked.strip_prefix("--boot=").expect("the boot's option");
+        assert!(
+            exported
+                .lines()
+                .any(|line| line == format!("_BOOT_ID={boot}")),
+            "{asked}"
+        );
     }
 
     /// Verifies: a claim that judges a GPU's frames is judged by what drew
@@ -700,7 +825,10 @@ mod tests {
             if expected == verdict {
                 assert_eq!(judged.evidence, ["measured"], "{claim} {verdict:?} {drew}");
             } else if drew == UNKNOWN {
-                assert!(said.contains("named no renderer"), "{said}");
+                assert!(
+                    said.contains("no renderer of this boot's session is known"),
+                    "{said}"
+                );
             } else {
                 assert!(
                     said.contains("drawn with softpipe on /dev/dri/card1, in software"),
