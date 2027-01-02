@@ -338,7 +338,7 @@ where
                 &manager.id(),
                 atomos_motion_manager_v1::Error::TooManyMotions.into(),
             );
-            return refuse(data_init, id, &held.motions, ending);
+            return refuse(data_init, id, held.motions.bound(), ending);
         };
         let repeats = match request
             .motion
@@ -353,7 +353,7 @@ where
                     &manager.id(),
                     atomos_motion_manager_v1::Error::TooManyRepeating.into(),
                 );
-                return refuse(data_init, id, &held.repeating, ending);
+                return refuse(data_init, id, held.repeating.bound(), ending);
             }
         };
         let (object, taken) = data_init.init(

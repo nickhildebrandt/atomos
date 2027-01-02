@@ -352,7 +352,7 @@ fn more_frame_callbacks_than_the_bound_end_the_client_with_no_memory() {
     let message = world.assert_refused("wl_display", NO_MEMORY);
     assert_eq!(
         message,
-        "a surface may hold 64 frame callbacks not yet applied"
+        "at most 64 frame callbacks of one surface not yet applied"
     );
 }
 
@@ -389,7 +389,7 @@ fn a_region_past_its_bound_ends_the_client_with_no_memory() {
     world.assert_served();
     region.add(0, 0, 1, 1);
     let message = world.assert_refused("wl_display", NO_MEMORY);
-    assert_eq!(message, "a region may hold 1024 rectangles");
+    assert_eq!(message, "at most 1024 rectangles of one region");
 }
 
 #[test]
@@ -726,7 +726,7 @@ fn more_release_callbacks_than_the_bound_end_the_client_with_no_memory() {
     let message = world.assert_refused("wl_display", NO_MEMORY);
     assert_eq!(
         message,
-        "a surface may ask for 64 release callbacks in one commit"
+        "at most 64 release callbacks of one surface in one commit"
     );
 }
 

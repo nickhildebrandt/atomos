@@ -25,12 +25,27 @@ use atomos_wayland_server::{
 
 use crate::compositor::surface::is_ours;
 use crate::compositor::{
-    CompositorHandler, CompositorState, Layer, NO_MEMORY, Role, ancestry, apply_cached, extent,
-    give_role, is_ancestor_or_itself, left_tree, with_inner,
+    CompositorHandler, CompositorState, Layer, Role, ancestry, apply_cached, extent, give_role,
+    is_ancestor_or_itself, left_tree, with_inner,
 };
 use crate::geometry::Point;
-use crate::quota;
+use crate::quota::{self, Bound, Ending, refuse};
 use crate::retained::RetainedHandler;
+
+/// How deep subsurfaces may nest under their root.
+const DEPTH: Bound = Bound::new(
+    quota::SUBSURFACE_DEPTH,
+    "levels of subsurfaces nested under one root",
+);
+
+/// The subsurfaces one surface may have.
+const CHILDREN: Bound = Bound::new(quota::SUBSURFACE_CHILDREN, "subsurfaces of one surface");
+
+/// The surfaces one tree of subsurfaces may hold.
+const TREE: Bound = Bound::new(
+    quota::SUBSURFACE_TREE,
+    "surfaces in one tree of subsurfaces",
+);
 
 /// What a `wl_subsurface` carries: the surface it makes a subsurface of.
 #[derive(Debug)]
@@ -108,43 +123,28 @@ where
         }
         let (depth, root) = ancestry(&parent);
         let (height, surfaces) = extent(&surface);
-        if depth + 1 + height > quota::SUBSURFACE_DEPTH {
-            return data_init.refuse_on(
+        if !DEPTH.admits(depth + height) {
+            let bad_parent = wl_subcompositor::Error::BadParent.into();
+            return refuse(
+                data_init,
                 id,
-                &subcompositor.id(),
-                wl_subcompositor::Error::BadParent,
-                format!("subsurfaces may nest {} deep", quota::SUBSURFACE_DEPTH),
+                DEPTH,
+                Ending::Protocol(&subcompositor.id(), bad_parent),
             );
         }
-        let children = with_inner(&parent, |inner| {
-            inner
-                .pending_stack
-                .iter()
-                .filter(|layer| matches!(layer, Layer::Child(_)))
-                .count()
-        })
-        .unwrap_or_default();
-        if children >= quota::SUBSURFACE_CHILDREN {
-            return data_init.refuse_on_display(
-                id,
-                NO_MEMORY,
-                format!(
-                    "a surface may have {} subsurfaces",
-                    quota::SUBSURFACE_CHILDREN
-                ),
-            );
+        // The parent's order of itself and its subsurfaces holds the
+        // parent once and each subsurface once, from its make until it
+        // leaves: its length less one is how many it has.
+        let children = with_inner(&parent, |inner| inner.pending_stack.len().saturating_sub(1))
+            .unwrap_or_default();
+        if !CHILDREN.admits(children) {
+            return refuse(data_init, id, CHILDREN, Ending::NoMemory);
         }
         // The two trees joined -- the parent's, from its root, and the
         // surface's own -- may hold no more than the bound together.
-        if extent(&root).1 + surfaces > quota::SUBSURFACE_TREE {
-            return data_init.refuse_on_display(
-                id,
-                NO_MEMORY,
-                format!(
-                    "a tree of subsurfaces may hold {} surfaces",
-                    quota::SUBSURFACE_TREE
-                ),
-            );
+        // `surfaces` holds the surface itself, the one more asked for.
+        if !TREE.admits(extent(&root).1 + surfaces - 1) {
+            return refuse(data_init, id, TREE, Ending::NoMemory);
         }
         // A surface whose wl_subsurface lives is a subsurface already, its
         // parent alive or gone: wayland.xml calls a second one bad_surface.

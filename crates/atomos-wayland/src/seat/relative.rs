@@ -231,7 +231,7 @@ where
         let zwp_relative_pointer_manager_v1::Making::GetRelativePointer { id, .. } = making;
         let ticket = match ticket(&data.seat, &client.id()) {
             Ok(ticket) => ticket,
-            Err(count) => return refuse(data_init, id, &count, Ending::NoMemory),
+            Err(bound) => return refuse(data_init, id, bound, Ending::NoMemory),
         };
         let (relative, taken) = data_init.init(
             id,

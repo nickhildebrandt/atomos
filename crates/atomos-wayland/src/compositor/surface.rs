@@ -20,12 +20,12 @@ use atomos_wayland_server::{
 };
 
 use crate::compositor::{
-    BufferAssignment, CompositorHandler, CompositorState, Damage, Held, Inner, Layer, NO_MEMORY,
-    RegionData, add_damage, commit, data_of, with_inner,
+    BufferAssignment, CompositorHandler, CompositorState, Damage, Held, Inner, Layer, RegionData,
+    add_damage, commit, data_of, with_inner,
 };
 use crate::geometry::{Point, Rectangle, Size};
 use crate::locking::locked;
-use crate::quota;
+use crate::quota::{self, Bound, Ending, refuse};
 use crate::retained::{RetainedHandler, hold};
 
 /// What a `wl_surface` of this crate carries: its state and its place in
@@ -325,8 +325,10 @@ where
 
 /// What `surface` holds of its client's counted again, as [`recount`]
 /// counts it, its client and display read from the surface: nothing where
-/// its client is gone, which gives back all it held. What a destroyed
-/// parent's update gives back of its subsurface's cache calls.
+/// its client is gone, which gives back all it held. What moves a
+/// surface's state outside its client's requests calls: an update applied
+/// as the compositor releases it, and a destroyed parent's update giving
+/// back what it claimed of its subsurface's cache.
 pub(crate) fn recount_own<D: RetainedHandler>(state: &D, surface: &WlSurface) {
     let Some(client) = surface.client() else {
         return;
@@ -400,6 +402,18 @@ fn damaged<Kind>(
     }
 }
 
+/// The frame callbacks a surface may hold not yet applied.
+const FRAME_CALLBACKS: Bound = Bound::new(
+    quota::FRAME_CALLBACKS,
+    "frame callbacks of one surface not yet applied",
+);
+
+/// The release callbacks a surface may ask for in one commit.
+const RELEASE_CALLBACKS: Bound = Bound::new(
+    quota::RELEASE_CALLBACKS,
+    "release callbacks of one surface in one commit",
+);
+
 /// A frame callback asked for, held in the pending state where the
 /// surface's bound allows it; refused, the client ended as out of memory,
 /// otherwise.
@@ -420,16 +434,9 @@ where
             .cached
             .as_ref()
             .map_or(0, |cached| cached.state.frame_callbacks.len());
-    if held >= quota::FRAME_CALLBACKS {
+    if !FRAME_CALLBACKS.admits(held) {
         drop(inner);
-        return data_init.refuse_on_display(
-            callback,
-            NO_MEMORY,
-            format!(
-                "a surface may hold {} frame callbacks not yet applied",
-                quota::FRAME_CALLBACKS
-            ),
-        );
+        return refuse(data_init, callback, FRAME_CALLBACKS, Ending::NoMemory);
     }
     let (callback, taken) = data_init.init(callback, ());
     inner.pending.frame_callbacks.push(callback);
@@ -448,16 +455,9 @@ where
     D: Dispatch<WlCallback, ()> + 'static,
 {
     let mut inner = locked(&data.inner);
-    if inner.pending.release_callbacks.len() >= quota::RELEASE_CALLBACKS {
+    if !RELEASE_CALLBACKS.admits(inner.pending.release_callbacks.len()) {
         drop(inner);
-        return data_init.refuse_on_display(
-            callback,
-            NO_MEMORY,
-            format!(
-                "a surface may ask for {} release callbacks in one commit",
-                quota::RELEASE_CALLBACKS
-            ),
-        );
+        return refuse(data_init, callback, RELEASE_CALLBACKS, Ending::NoMemory);
     }
     let (callback, taken) = data_init.init(callback, ());
     inner.pending.release_callbacks.push(callback);
