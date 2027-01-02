@@ -1322,7 +1322,7 @@ mod tests {
                 item.item.due,
                 item.item.deadline
             ),
-            ("OPENED", "crates/atomos-xml", "3", TODAY, date(2099, 2, 15))
+            ("OPENED", "atomos-xml", "3", TODAY, date(2099, 2, 15))
         );
         assert!(
             item.item.what.ends_with("fail against it, a finding to mend or to set aside by the clause that lets a processor differ: 3 cases miss"),
