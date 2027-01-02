@@ -159,7 +159,7 @@ fn exit_event(
 
 /// The event of `--on-signal`: the signal `name` names.
 fn signal_event(streams: &mut IoStreams, name: &wstr) -> Result<EventDescription, ErrorCode> {
-    let Some(signal) = RawSignal::parse(name) else {
+    let Ok(signal) = RawSignal::read(name) else {
         error_format!("Unknown signal '%s'", name)
             .cmd(CMD)
             .finish(streams);

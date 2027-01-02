@@ -1,31 +1,38 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/fd_monitor.rs`; eventfd always used and every
-//! other platform's code cut.
+//! other platform's code cut; the end of the monitor's thread awaited as an
+//! event rather than polled for, the monitor's drop compiled for the tests
+//! alone, and its names, errors, documentation and tests by atomos's rules.
 
-use crate::fd_readable_set::{FdReadableSet, Timeout};
-use crate::flog::flog;
-use crate::threads::assert_is_background_thread;
-use crate::wutil::perror_nix;
+use std::collections::HashMap;
+use std::fmt;
+use std::os::unix::prelude::*;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::Duration;
+
 use atomos_aosh_common::exit_without_destructors;
 use atomos_aosh_util::perror;
 use libc::{EFD_CLOEXEC, EFD_NONBLOCK};
 use nix::errno::Errno;
 use nix::unistd;
-use std::collections::HashMap;
-use std::os::unix::prelude::*;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+
+use crate::fd_readable_set::{FdReadableSet, Timeout};
+use crate::fds::heightenise_fd;
+use crate::flog::flog;
+use crate::threads::assert_is_background_thread;
+use crate::wutil::perror_nix;
 
 /// An event signaller implemented using a file descriptor, so it can plug into
-/// [`select()`](libc::select).
+/// [`poll()`](libc::poll).
 ///
 /// This is like a binary semaphore. A call to [`post()`](FdEventSignaller::post) will
 /// signal an event, making the fd readable.  Multiple calls to `post()` may be coalesced.
 /// This uses eventfd.
 /// [`try_consume()`](FdEventSignaller::try_consume) may be used to consume the event.
 /// Importantly this is async signal safe. Of course it is `CLOEXEC` as well.
+#[derive(Debug)]
 pub struct FdEventSignaller {
     fd: OwnedFd,
 }
@@ -33,6 +40,12 @@ pub struct FdEventSignaller {
 impl FdEventSignaller {
     /// The default constructor will abort on failure (fd exhaustion).
     /// This should only be used during startup.
+    #[must_use]
+    #[expect(
+        clippy::new_without_default,
+        reason = "making one opens an eventfd and ends the program when no descriptor is left, \
+                  which a default value would hide"
+    )]
     pub fn new() -> Self {
         // Note we do not want to use EFD_SEMAPHORE because we are binary (not counting) semaphore.
         let fd = unsafe { libc::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK) };
@@ -40,7 +53,6 @@ impl FdEventSignaller {
             perror("eventfd");
             exit_without_destructors(1);
         }
-        use crate::fds::heightenise_fd;
         let Ok(fd) = heightenise_fd(unsafe { OwnedFd::from_raw_fd(fd) }, true) else {
             perror("eventfd");
             exit_without_destructors(1);
@@ -49,11 +61,13 @@ impl FdEventSignaller {
     }
 
     /// Return the fd to read from, for notification.
+    #[must_use]
     pub fn read_fd(&self) -> BorrowedFd<'_> {
         self.fd.as_fd()
     }
 
     /// Return the fd to read from, for notification.
+    #[must_use]
     pub fn read_fd_raw(&self) -> RawFd {
         self.fd.as_raw_fd()
     }
@@ -61,13 +75,17 @@ impl FdEventSignaller {
     /// If an event is signalled, consume it; otherwise return.
     /// This does not block.
     /// This retries on EINTR.
+    #[expect(
+        clippy::must_use_candidate,
+        reason = "a caller may consume the event only to clear it, without asking whether one was there"
+    )]
     pub fn try_consume(&self) -> bool {
         // We want to read a single uint64. We do not care about the data which is read.
-        const BUFFSIZE: usize = size_of::<u64>();
-        let mut buff = [0_u8; BUFFSIZE];
+        const BUFFER_SIZE: usize = size_of::<u64>();
+        let mut buffer = [0_u8; BUFFER_SIZE];
         loop {
-            return match nix::unistd::read(self.read_fd(), &mut buff) {
-                Ok(amt) => return amt > 0,
+            return match nix::unistd::read(self.read_fd(), &mut buffer) {
+                Ok(amount) => amount > 0,
                 Err(Errno::EINTR) => continue,
                 Err(error) => {
                     if ![Errno::EAGAIN, Errno::EWOULDBLOCK].contains(&error) {
@@ -88,27 +106,25 @@ impl FdEventSignaller {
         loop {
             let bytes = c.to_ne_bytes();
             ret = unistd::write(unsafe { BorrowedFd::borrow_raw(self.write_fd()) }, &bytes);
-
-            match ret {
-                Ok(_) => break,
-                Err(nix::Error::EINTR) => continue,
-                Err(_) => break,
+            if !matches!(ret, Err(Errno::EINTR)) {
+                break;
             }
         }
 
-        if let Err(err) = ret {
+        if let Err(error) = ret {
             // EAGAIN occurs if the eventfd overflows (very unlikely).
-            if ![nix::Error::EAGAIN, nix::Error::EWOULDBLOCK].contains(&err) {
-                perror_nix("write", err);
+            if ![Errno::EAGAIN, Errno::EWOULDBLOCK].contains(&error) {
+                perror_nix("write", error);
             }
         }
     }
 
     /// Perform a poll to see if an event is received.
     /// If `wait` is set, wait until it is readable; this does not consume the event
-    /// but guarantees that the next call to wait() will not block.
+    /// but guarantees that the next call to `wait()` will not block.
     /// Return true if readable, false if not readable, or not interrupted by a signal.
     #[cfg(test)]
+    #[must_use]
     pub fn poll(&self, wait: bool /* = false */) -> bool {
         let timeout = if wait {
             Timeout::Forever
@@ -124,20 +140,14 @@ impl FdEventSignaller {
     }
 }
 
-/// Each item added to FdMonitor is assigned a unique ID, which is not recycled. Items may have
-/// their callback triggered immediately by passing the ID. Zero is a sentinel.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+/// Each item added to [`FdMonitor`] is assigned a unique ID, which is not recycled. Items may
+/// have their callback triggered immediately by passing the ID. Zero is a sentinel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FdMonitorItemId(u64);
 
 impl From<FdMonitorItemId> for u64 {
     fn from(value: FdMonitorItemId) -> Self {
         value.0
-    }
-}
-
-impl From<u64> for FdMonitorItemId {
-    fn from(value: u64) -> Self {
-        FdMonitorItemId(value)
     }
 }
 
@@ -156,6 +166,15 @@ pub struct FdMonitorItem {
     callback: Callback,
 }
 
+impl fmt::Debug for FdMonitorItem {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("FdMonitorItem")
+            .field("fd", &self.fd)
+            .finish_non_exhaustive()
+    }
+}
+
 impl FdMonitorItem {
     /// Invoke this item's callback because the fd is readable.
     /// If the given fd is closed, it will be removed from the [`FdMonitor`] set.
@@ -167,12 +186,22 @@ impl FdMonitorItem {
 /// A thread-safe class which can monitor a set of fds, invoking a callback when any becomes
 /// readable (or has been HUP'd).
 pub struct FdMonitor {
-    /// Our self-signaller, used to wake up the background thread out of select().
+    /// Our self-signaller, used to wake up the background thread out of `poll()`.
     change_signaller: Arc<FdEventSignaller>,
     /// The data shared between the background thread and the `FdMonitor` instance.
     data: Arc<SharedData>,
     /// The last ID assigned or `0` if none.
     last_id: AtomicU64,
+}
+
+impl fmt::Debug for FdMonitor {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("FdMonitor")
+            .field("change_signaller", &self.change_signaller)
+            .field("last_id", &self.last_id)
+            .finish_non_exhaustive()
+    }
 }
 
 // We don't want to manually implement `Sync` for `FdMonitor` but we do want to make sure that it's
@@ -199,11 +228,15 @@ struct SharedData {
     /// When we do true multithreaded execution, we may want to make the locking more fine-grained (per-item).
     locked: Mutex<LockedSharedData>,
 
+    /// Notified, with `locked` held, when the background thread stops running: what dropping
+    /// the monitor waits for.
+    stopped: Condvar,
+
     /// Used to know when the monitor thread is done with an item, in particular, when
     /// it's safe to close its fd.
     /// Modification and reading a baseline value must be done within the `locked` context.
     /// Checking for changes against the baseline can be done without acquiring `locked`.
-    select_generation: (Mutex<usize>, Condvar),
+    poll_generation: (Mutex<usize>, Condvar),
 }
 
 /// The background half of the fd monitor, running on its own thread.
@@ -217,6 +250,11 @@ struct BackgroundFdMonitor {
 
 impl FdMonitor {
     /// Add an item to the monitor. Returns the [`FdMonitorItemId`] assigned to the item.
+    ///
+    /// # Panics
+    ///
+    /// When the id the monitor assigns is in its set already, which its
+    /// counter, never recycling an id, does not allow.
     pub fn add(&self, fd: OwnedFd, callback: Callback) -> FdMonitorItemId {
         let item_id = self.last_id.fetch_add(1, Ordering::Relaxed) + 1;
         let item_id = FdMonitorItemId(item_id);
@@ -226,7 +264,11 @@ impl FdMonitor {
         };
         let start_thread = {
             // Lock around a local region
-            let mut data = self.data.locked.lock().expect("Mutex poisoned!");
+            let mut data = self
+                .data
+                .locked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
 
             // Assign an id and add the item.
             let old_value = data.items.insert(item_id, item);
@@ -255,41 +297,83 @@ impl FdMonitor {
         item_id
     }
 
-    pub fn with_fd(&self, item_id: FdMonitorItemId, cb: impl FnOnce(BorrowedFd)) {
-        let data = self.data.locked.lock().expect("Mutex poisoned!");
-        if let Some(fd) = &data.items.get(&item_id).unwrap().fd {
-            cb(fd.as_fd());
+    /// Calls `callback` with the item's descriptor, while the monitor's
+    /// thread cannot service it, if the descriptor is still open.
+    ///
+    /// # Panics
+    ///
+    /// When `item_id` names no item: the caller hands only an id [`add`](Self::add)
+    /// gave it and [`remove_item`](Self::remove_item) has not taken back.
+    pub fn with_fd(&self, item_id: FdMonitorItemId, callback: impl FnOnce(BorrowedFd)) {
+        let data = self
+            .data
+            .locked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let Some(item) = data.items.get(&item_id) else {
+            panic!(
+                "item {} is not in the monitor: an id is used only between its add and its removal",
+                item_id.0
+            );
+        };
+        if let Some(fd) = &item.fd {
+            callback(fd.as_fd());
         }
     }
 
     /// Remove an item from the monitor and return its file descriptor.
-    /// Note we may remove an item whose fd is currently being waited on in select(); this is
+    /// Note we may remove an item whose fd is currently being waited on in `poll()`; this is
     /// considered benign because the underlying item will no longer be present and so its
     /// callback will not be invoked.
+    ///
+    /// # Panics
+    ///
+    /// When `item_id` is the sentinel 0 or names no item: the caller removes
+    /// only an id [`add`](Self::add) gave it, and once.
     pub fn remove_item(&self, item_id: FdMonitorItemId) -> Option<OwnedFd> {
         assert!(item_id.0 > 0, "Invalid item id!");
 
-        let (gen_lock, gen_cond) = &self.data.select_generation;
+        let (generation_lock, generation_changed) = &self.data.poll_generation;
 
-        let mut data = self.data.locked.lock().expect("Mutex poisoned!");
-        let removed = data.items.remove(&item_id).expect("Item ID not found");
-        let generation = *gen_lock.lock().expect("Mutex poisoned!");
+        let mut data = self
+            .data
+            .locked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let Some(removed) = data.items.remove(&item_id) else {
+            panic!(
+                "item {} is not in the monitor: an id is removed once, after its add",
+                item_id.0
+            );
+        };
+        let generation = *generation_lock
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         drop(data);
 
         // Allow it to recompute the wait set.
         self.change_signaller.post();
 
-        // Wait for select() to return since we do not know when the caller will close
-        // the descriptor and doing so has unspecified results (e.g. occasionally
-        // Cygwin returns EFAULT)
+        // Wait for poll() to return since we do not know when the caller will close
+        // the descriptor and doing so has unspecified results.
         {
-            let lock = gen_lock.lock().expect("Mutex poisoned!");
-            drop(gen_cond.wait_while(lock, |val| *val == generation));
+            let lock = generation_lock
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            drop(generation_changed.wait_while(lock, |polled| *polled == generation));
         }
 
         removed.fd
     }
 
+    /// A monitor with no items; its thread starts with the first item added.
+    /// It opens an eventfd and ends the program when no descriptor is left.
+    #[must_use]
+    #[expect(
+        clippy::new_without_default,
+        reason = "making one opens an eventfd and ends the program when no descriptor is left, \
+                  which a default value would hide"
+    )]
     pub fn new() -> Self {
         Self {
             data: Arc::new(SharedData {
@@ -298,7 +382,8 @@ impl FdMonitor {
                     running: false,
                     terminate: false,
                 }),
-                select_generation: Default::default(),
+                stopped: Condvar::new(),
+                poll_generation: Default::default(),
             }),
             change_signaller: Arc::new(FdEventSignaller::new()),
             last_id: AtomicU64::new(0),
@@ -317,12 +402,12 @@ impl BackgroundFdMonitor {
 
         loop {
             // Our general flow is that a client thread adds an item for us to monitor,
-            // and we use select() or poll() to wait on it. However, the client thread
-            // may then reclaim the item. We are currently blocked in select():
+            // and we use poll() to wait on it. However, the client thread
+            // may then reclaim the item. We are currently blocked in poll():
             // how then do we stop waiting on it?
             //
             // The safest, slowest approach is:
-            //  - The background thread waits on select() for the set of active file descriptors.
+            //  - The background thread waits on poll() for the set of active file descriptors.
             //  - The client thread records a request to remove an item.
             //  - The client thread wakes up the background thread via change_signaller.
             //  - The background thread check for any pending removals, and removes and returns them.
@@ -331,9 +416,9 @@ impl BackgroundFdMonitor {
             // plus additional blocking system calls. This slows down the client thread.
             //
             // A second possibility is that:
-            //  - The background thread waits on select() for the set of active file descriptors.
+            //  - The background thread waits on poll() for the set of active file descriptors.
             //  - The client thread directly removes an item (protected by the mutex).
-            //  - After select() returns the set of active file descriptors, we only invoke callbacks
+            //  - After poll() returns the set of active file descriptors, we only invoke callbacks
             //    for items whose file descriptors are still in the set.
             // However this risks the ABA problem: if the client thread reclaims an item, closes its
             // fd, and then adds a new item which happens to get the same fd, we might falsely
@@ -341,14 +426,14 @@ impl BackgroundFdMonitor {
             //
             // So we use the following approach:
             // - The background thread creates a snapshotted list of active ItemIDs.
-            // - The background thread waits in select() on the set of active file descriptors,
+            // - The background thread waits in poll() on the set of active file descriptors,
             //   without holding the lock.
             // - The client thread directly removes an item (protected by the mutex).
-            // - After select() returns the set of active file descriptors, we only invoke callbacks
+            // - After poll() returns the set of active file descriptors, we only invoke callbacks
             //   for items whose file descriptors are marked active, and whose ItemID was snapshotted.
             //
             // This avoids the ABA problem because ItemIDs are never recycled. It does have a race where
-            // we might select() on a file descriptor that has been closed or recycled. Thus we must be
+            // we might poll() on a file descriptor that has been closed or recycled. Thus we must be
             // prepared to handle EBADF. This race is otherwise considered benign.
 
             // Construct the set of fds to monitor.
@@ -358,7 +443,11 @@ impl BackgroundFdMonitor {
             fds.add(change_signal_fd);
 
             // Grab the lock and snapshot the item_ids. Skip items with invalid fds.
-            let mut data = self.data.locked.lock().expect("Mutex poisoned!");
+            let mut data = self
+                .data
+                .locked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             item_ids.clear();
             item_ids.reserve(data.items.len());
             for (item_id, item) in &data.items {
@@ -382,28 +471,32 @@ impl BackgroundFdMonitor {
                 None
             };
 
-            // Call select().
-            // We must release and then re-acquire the lock around select() to avoid deadlock.
-            // Note that while we are waiting in select(), the client thread may add or remove items;
+            // Call poll().
+            // We must release and then re-acquire the lock around poll() to avoid deadlock.
+            // Note that while we are waiting in poll(), the client thread may add or remove items;
             // in particular it may even close file descriptors that we are waiting on. That is why
             // we handle EBADF. Note that even if the file descriptor is recycled, we don't invoke
             // a callback for it unless its ItemID is still present.
-            //
-            // Note that WSLv1 doesn't throw EBADF if the fd is closed is mid-select.
             drop(data);
             let ret = fds.check_readable(timeout.map_or(Timeout::Forever, Timeout::Duration));
             if ret < 0 && !matches!(Errno::last(), Errno::EINTR | Errno::EAGAIN) {
                 // Surprising error
-                perror("select");
+                perror("poll");
             }
 
             // Re-acquire the lock.
-            data = self.data.locked.lock().expect("Mutex poisoned!");
+            data = self
+                .data
+                .locked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
 
             // Signal any thread waiting to remove an item
-            let (gen_lock, gen_cond) = &self.data.select_generation;
-            *gen_lock.lock().expect("Mutex poisoned!") += 1;
-            gen_cond.notify_all();
+            let (generation_lock, generation_changed) = &self.data.poll_generation;
+            *generation_lock
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) += 1;
+            generation_changed.notify_all();
 
             // For each item id that we snapshotted, if the corresponding item is still in our
             // set of active items and its fd was readable, then service it.
@@ -435,6 +528,7 @@ impl BackgroundFdMonitor {
                     );
                     flog!(fd_monitor, "Thread exiting");
                     data.running = false;
+                    self.data.stopped.notify_all();
                     break;
                 }
             }
@@ -442,21 +536,38 @@ impl BackgroundFdMonitor {
     }
 }
 
-/// In ordinary usage, we never invoke the destructor. This is used in the tests to not leave stale
-/// fds arounds; this is why it's very hacky!
+/// Only a test drops a monitor, so as to leave no stale descriptors behind:
+/// the program's own lives in a static for as long as the program
+/// (`io.rs`), and the drop is compiled for the tests alone. It waits for the
+/// background thread to stop, within the bound of an answer.
+#[cfg(test)]
 impl Drop for FdMonitor {
     fn drop(&mut self) {
-        #[allow(clippy::assertions_on_constants)]
-        {
-            assert!(cfg!(test));
-        }
-        self.data.locked.lock().expect("Mutex poisoned!").terminate = true;
+        self.data
+            .locked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .terminate = true;
         self.change_signaller.post();
 
-        // Safety: see note above.
-        while self.data.locked.lock().expect("Mutex poisoned!").running {
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        // The background thread says it stopped by `stopped`, with the lock held.
+        let data = self
+            .data
+            .locked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let (data, waited) = self
+            .data
+            .stopped
+            .wait_timeout_while(data, crate::timeout::Timeout::Answer.duration(), |data| {
+                data.running
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        drop(data);
+        assert!(
+            !waited.timed_out(),
+            "the monitor's thread stops once it sees `terminate`"
+        );
     }
 }
 
@@ -466,31 +577,35 @@ mod tests {
     use std::io::Write as _;
     use std::os::fd::OwnedFd;
     use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::sync::{Arc, Condvar, Mutex};
 
     use crate::fd_monitor::{FdEventSignaller, FdMonitor};
     use crate::fds::make_autoclose_pipes;
     use crate::tests::prelude::*;
+    use crate::timeout::Timeout;
 
     /// Helper to make an item which counts how many times its callback was invoked.
     ///
     /// This could be structured differently to avoid the `Mutex` on `writer`, but it's not worth it
     /// since this is just used for test purposes.
     struct ItemMaker {
-        pub length_read: AtomicUsize,
-        pub total_calls: AtomicUsize,
+        length_read: AtomicUsize,
+        total_calls: AtomicUsize,
         item_id: AtomicU64,
-        pub always_close: bool,
-        pub writer: Mutex<Option<File>>,
+        always_close: bool,
+        writer: Mutex<Option<File>>,
+        /// Held while `called` is notified, so that a waiter sees each call.
+        calls_lock: Mutex<()>,
+        /// Notified after each call of the callback.
+        called: Condvar,
     }
 
     impl ItemMaker {
-        pub fn insert_new_into(monitor: &FdMonitor) -> Arc<Self> {
+        fn insert_new_into(monitor: &FdMonitor) -> Arc<Self> {
             Self::insert_new_into2(monitor, |_| {})
         }
 
-        pub fn insert_new_into2<F: Fn(&mut Self)>(monitor: &FdMonitor, config: F) -> Arc<Self> {
+        fn insert_new_into2<F: Fn(&mut Self)>(monitor: &FdMonitor, config: F) -> Arc<Self> {
             let pipes = make_autoclose_pipes().expect("fds exhausted!");
 
             let mut result = ItemMaker {
@@ -499,6 +614,8 @@ mod tests {
                 item_id: 0.into(),
                 always_close: false,
                 writer: Mutex::new(Some(File::from(pipes.write))),
+                calls_lock: Mutex::new(()),
+                called: Condvar::new(),
             };
 
             config(&mut result);
@@ -516,32 +633,49 @@ mod tests {
         }
 
         fn callback(&self, fd: &mut Option<OwnedFd>) {
-            let mut buf = [0u8; 1024];
-            let res = nix::unistd::read(fd.as_ref().unwrap(), &mut buf);
-            let amt = res.expect("read error!");
-            self.length_read.fetch_add(amt, Ordering::Relaxed);
-            let was_closed = amt == 0;
+            let mut buffer = [0u8; 1024];
+            let read = nix::unistd::read(fd.as_ref().unwrap(), &mut buffer);
+            let amount = read.expect("read error!");
+            self.length_read.fetch_add(amount, Ordering::Relaxed);
+            let was_closed = amount == 0;
 
             self.total_calls.fetch_add(1, Ordering::Relaxed);
             if was_closed || self.always_close {
                 drop(fd.take());
             }
+            let _calls = self.calls_lock.lock().unwrap();
+            self.called.notify_all();
         }
 
         /// Write 42 bytes to our write end.
         fn write42(&self) {
-            let buf = [0u8; 42];
+            let buffer = [0u8; 42];
             let mut writer = self.writer.lock().expect("Mutex poisoned!");
             writer
                 .as_mut()
                 .unwrap()
-                .write_all(&buf)
+                .write_all(&buffer)
                 .expect("Error writing 42 bytes to pipe!");
+        }
+
+        /// Waits until the callback was called at least once.
+        fn await_a_call(&self) {
+            let calls = self.calls_lock.lock().unwrap();
+            let (_calls, waited) = self
+                .called
+                .wait_timeout_while(calls, Timeout::Answer.duration(), |()| {
+                    self.total_calls.load(Ordering::Relaxed) == 0
+                })
+                .unwrap();
+            assert!(
+                !waited.timed_out(),
+                "the monitor's thread calls an item back once its descriptor is readable"
+            );
         }
     }
 
     #[test]
-    fn fd_monitor_items() {
+    fn the_monitor_calls_each_item_back_for_what_it_reads_until_its_descriptor_closes() {
         let _serial = serial();
         test_init();
         let monitor = FdMonitor::new();
@@ -565,14 +699,9 @@ mod tests {
         *item42_then_close.writer.lock().expect("Mutex poisoned!") = None;
         item_oneshot.write42();
 
-        // May need to loop here to ensure our fd_monitor gets scheduled. See fish-shell
-        // issue 7699.
-        for _ in 0..100 {
-            std::thread::sleep(Duration::from_millis(84));
-            if item_oneshot.total_calls.load(Ordering::Relaxed) > 0 {
-                break;
-            }
-        }
+        // The monitor's thread may need time to be scheduled (fish-shell issue 7699): wait
+        // for the oneshot item's callback.
+        item_oneshot.await_a_call();
 
         drop(monitor);
 
@@ -588,27 +717,27 @@ mod tests {
     }
 
     #[test]
-    fn test_fd_event_signaller() {
-        let sema = FdEventSignaller::new();
-        assert!(!sema.try_consume());
-        assert!(!sema.poll(false));
+    fn posts_to_an_event_signaller_coalesce_until_one_consumes_them() {
+        let signaller = FdEventSignaller::new();
+        assert!(!signaller.try_consume());
+        assert!(!signaller.poll(false));
 
         // Post once.
-        sema.post();
-        assert!(sema.poll(false));
-        assert!(sema.poll(false));
-        assert!(sema.try_consume());
-        assert!(!sema.poll(false));
-        assert!(!sema.try_consume());
+        signaller.post();
+        assert!(signaller.poll(false));
+        assert!(signaller.poll(false));
+        assert!(signaller.try_consume());
+        assert!(!signaller.poll(false));
+        assert!(!signaller.try_consume());
 
         // Posts are coalesced.
-        sema.post();
-        sema.post();
-        sema.post();
-        assert!(sema.poll(false));
-        assert!(sema.poll(false));
-        assert!(sema.try_consume());
-        assert!(!sema.poll(false));
-        assert!(!sema.try_consume());
+        signaller.post();
+        signaller.post();
+        signaller.post();
+        assert!(signaller.poll(false));
+        assert!(signaller.poll(false));
+        assert!(signaller.try_consume());
+        assert!(!signaller.poll(false));
+        assert!(!signaller.try_consume());
     }
 }

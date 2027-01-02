@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/env/environment.rs`; the start split into
 //! functions it tests, the message catalogue's look-up cut and its names by
 //! atomos's rules.
@@ -875,7 +875,7 @@ pub fn env_init(paths: &ConfigPaths, no_config: bool) {
     );
 
     // Initialize termsize variables.
-    let termsize = termsize::SHARED_CONTAINER.initialize(vars as &dyn Environment);
+    let termsize = termsize::SHARED_CONTAINER.initialise(vars as &dyn Environment);
     if vars.get_unless_empty(L!("COLUMNS")).is_none() {
         vars.set_one(L!("COLUMNS"), global_mode, termsize.width().to_wstring());
     }

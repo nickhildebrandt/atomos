@@ -1,9 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `src/tty_handoff.rs`; its names by atomos's rules.
+//! Follows `fish-shell`: `src/tty_handoff.rs`; its names, errors,
+//! documentation and lints by atomos's rules, the program named `aosh`
+//! in its log and its assertion, and its version readers tested.
 //!
 //! Utility for transferring the tty to a child process in a scoped way,
 //! and reclaiming it after.
+
+use std::sync::{
+    OnceLock, PoisonError,
+    atomic::{AtomicPtr, Ordering},
+};
+
+use atomos_aosh_common::{STDIN_FD, write_loop};
+use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
+use atomos_aosh_util::perror;
+use nix::errno::Errno;
+use nix::sys::termios::tcgetattr;
+use nix::sys::wait::{WaitPidFlag, waitpid};
+use nix::unistd::{Pid as NullablePid, getpgrp, tcgetpgrp, tcsetpgrp};
 
 use crate::env::Environment;
 use crate::env_dispatch::MIDNIGHT_COMMANDER_SID;
@@ -21,17 +36,6 @@ use crate::terminal::TerminalCommand::{
 };
 use crate::threads::assert_is_main_thread;
 use crate::wutil::{perror_nix, wcstoi};
-use atomos_aosh_common::{STDIN_FD, write_loop};
-use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
-use atomos_aosh_util::perror;
-use nix::errno::Errno;
-use nix::sys::termios::tcgetattr;
-use nix::sys::wait::{WaitPidFlag, waitpid};
-use nix::unistd::{Pid as NullablePid, getpgrp, tcgetpgrp, tcsetpgrp};
-use std::sync::{
-    OnceLock,
-    atomic::{AtomicPtr, Ordering},
-};
 
 /// Whether kitty keyboard protocol support is present in the TTY.
 static KITTY_KEYBOARD_SUPPORTED: OnceLock<bool> = OnceLock::new();
@@ -41,14 +45,24 @@ pub fn maybe_set_kitty_keyboard_capability() {
     KITTY_KEYBOARD_SUPPORTED.get_or_init(|| true);
 }
 
+/// Whether the terminal scrolls its content up on the `indn` capability:
+/// set once, from the terminal's answer to the start-up query, or `false`
+/// where it gave none.
 pub(crate) static SCROLL_CONTENT_UP_SUPPORTED: OnceLock<bool> = OnceLock::new();
+
+/// The terminfo capability, `indn`, that the Shell asks the terminal about
+/// (XTGETTCAP) to learn whether it scrolls its content up.
 pub(crate) const SCROLL_CONTENT_UP_TERMINFO_CODE: &str = "indn";
 
-// Get the support capability for kitty keyboard protocol.
+/// Whether the terminal scrolls its content up (`indn`), or `None` while
+/// its answer is not known yet.
+#[must_use]
 pub fn get_scroll_content_up_capability() -> Option<bool> {
     SCROLL_CONTENT_UP_SUPPORTED.get().copied()
 }
 
+/// Records that the terminal scrolls its content up (`indn`), unless its
+/// support was settled already.
 pub fn maybe_set_scroll_content_up_capability() {
     SCROLL_CONTENT_UP_SUPPORTED.get_or_init(|| {
         flog!(reader, "SCROLL UP is supported");
@@ -56,33 +70,49 @@ pub fn maybe_set_scroll_content_up_capability() {
     });
 }
 
+/// The name of the operating system the terminal runs on, as the terminal
+/// answered the `query-os-name` query, or `None` where it gave none; what
+/// `status terminal-os` prints.
 pub static TERMINAL_OS_NAME: OnceLock<Option<WString>> = OnceLock::new();
+
+/// The XTGETTCAP name of the query that asks the terminal for the name of
+/// the operating system it runs on.
 pub(crate) const XTGETTCAP_QUERY_OS_NAME: &str = "query-os-name";
 
+/// The terminal's name and version as it answered the XTVERSION query, or
+/// empty where it gave none; the quirks of the terminal are told from it.
 pub static XTVERSION: OnceLock<WString> = OnceLock::new();
 
+/// The terminal's answer to the XTVERSION query, or `None` while it is not
+/// known yet.
+#[must_use]
 pub fn xtversion() -> Option<&'static wstr> {
-    XTVERSION.get().as_ref().map(|s| s.as_utfstr())
+    XTVERSION.get().as_ref().map(|version| version.as_utfstr())
 }
 
-// Facts that affect how we communicate with the TTY.
-#[derive(Debug, Copy, Clone, PartialEq)]
+/// Facts about the terminal that change how the Shell talks to it.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum TtyQuirks {
+    /// No quirk known.
     None,
-    // Running Midnight Commander which can't parse CSI u yet.
+    /// Running Midnight Commander, which cannot parse CSI u yet.
     PreCsiUMidnightCommander,
-    // Running in a terminal where the kitty keyboard protocol might cause problems.
+    /// Running in a terminal where the kitty keyboard protocol might cause
+    /// problems.
     BuggyKittyKeyboardProtocol,
-    // Whether we are running under tmux.
+    /// Running under tmux, of this major and minor version.
     Tmux((u32, u32)),
-    // Whether we are running under WezTerm.
+    /// Running under `WezTerm`.
     Wezterm,
 }
 
 impl TtyQuirks {
-    // Create a new TtyQuirks instance with the current environment.
+    /// The quirks of the terminal the Shell runs in, told from its
+    /// environment and its answer to the XTVERSION query.
     fn detect(vars: &dyn Environment, xtversion: &wstr) -> Self {
-        use TtyQuirks::*;
+        use TtyQuirks::{
+            BuggyKittyKeyboardProtocol, None, PreCsiUMidnightCommander, Tmux, Wezterm,
+        };
         if vars.get(MIDNIGHT_COMMANDER_SID).is_some()
             && vars.get(L!("__mc_kitty_keyboard")).is_none()
         {
@@ -104,7 +134,7 @@ impl TtyQuirks {
 }
 
 // Helper to determine which keyboard protocols to enable.
-#[derive(Debug, Copy, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 enum ProtocolKind {
     KittyKeyboard, // Kitty keyboard support, producing CSI-u style encoding.
     Other,         // Other protocols (e.g., modifyOtherKeys)
@@ -113,7 +143,7 @@ enum ProtocolKind {
 }
 
 // Commands to emit to enable or disable TTY protocols. Each of these contains
-// the full serialized command sequence as bytes.
+// the full serialised command sequence as bytes.
 struct ProtocolBytes {
     kitty_keyboard: Box<[u8]>,
     other: Box<[u8]>,
@@ -148,8 +178,8 @@ impl TtyProtocolsSet {
     }
 }
 
-// Serialize a sequence of terminal commands into a byte array.
-fn serialize_commands<'a>(cmds: impl Iterator<Item = TerminalCommand<'a>>) -> Box<[u8]> {
+// Serialise a sequence of terminal commands into a byte array.
+fn serialise_commands<'a>(cmds: impl Iterator<Item = TerminalCommand<'a>>) -> Box<[u8]> {
     let mut out = Outputter::new_buffering();
     for cmd in cmds {
         out.write_command(cmd);
@@ -203,27 +233,27 @@ impl TtyQuirks {
         let off_chain = || off_chain.clone().into_iter();
 
         let enablers = ProtocolBytes {
-            kitty_keyboard: serialize_commands(
+            kitty_keyboard: serialise_commands(
                 on_chain().chain([KittyKeyboardProgressiveEnhancementsEnable]),
             ),
-            other: serialize_commands(on_chain().chain([
+            other: serialise_commands(on_chain().chain([
                 ModifyOtherKeysEnable,       // XTerm's modifyOtherKeys
                 ApplicationKeypadModeEnable, // set application keypad mode, so the keypad keys send unique codes
             ])),
-            wezterm_workaround: serialize_commands(on_chain().chain([ApplicationKeypadModeEnable])),
-            none: serialize_commands(on_chain()),
+            wezterm_workaround: serialise_commands(on_chain().chain([ApplicationKeypadModeEnable])),
+            none: serialise_commands(on_chain()),
         };
         let disablers = ProtocolBytes {
-            kitty_keyboard: serialize_commands(
+            kitty_keyboard: serialise_commands(
                 off_chain().chain([KittyKeyboardProgressiveEnhancementsDisable]),
             ),
-            other: serialize_commands(
+            other: serialise_commands(
                 off_chain().chain([ModifyOtherKeysDisable, ApplicationKeypadModeDisable]),
             ),
-            wezterm_workaround: serialize_commands(
+            wezterm_workaround: serialise_commands(
                 off_chain().chain([ApplicationKeypadModeDisable]),
             ),
-            none: serialize_commands(off_chain()),
+            none: serialise_commands(off_chain()),
         };
         TtyProtocolsSet {
             quirks: self,
@@ -236,13 +266,17 @@ impl TtyQuirks {
 // The global tty protocols. This is set once at startup and not changed thereafter.
 static TTY_PROTOCOLS: AtomicPtr<TtyProtocolsSet> = AtomicPtr::new(std::ptr::null_mut());
 
-// Get the TTY protocols, without initializing it.
+// Get the TTY protocols, without initialising it.
 fn tty_protocols() -> Option<&'static TtyProtocolsSet> {
     // Safety: TTY_PROTOCOLS is never modified after initialization.
     unsafe { TTY_PROTOCOLS.load(Ordering::Acquire).as_ref() }
 }
 
-// Initialize serialized commands for enabling/disabling TTY protocols.
+/// Settles what the terminal answered to the start-up queries (a query
+/// it left unanswered counts as no support) and makes, once, the commands
+/// that enable and disable the terminal protocols its quirks allow; the
+/// reader's terminal set-up calls it as it ends, its queries answered or
+/// not asked.
 pub fn initialise_tty_protocols(vars: &dyn Environment) {
     // Default missing query responses.
     KITTY_KEYBOARD_SUPPORTED.get_or_init(|| false);
@@ -250,16 +284,23 @@ pub fn initialise_tty_protocols(vars: &dyn Environment) {
     TERMINAL_OS_NAME.get_or_init(|| None);
     let xtversion = XTVERSION.get_or_init(WString::new);
 
-    use std::sync::atomic::Ordering::{Acquire, Release};
     // Standard lazy-init pattern from rust-atomics-and-locks.
-    let mut p = TTY_PROTOCOLS.load(Acquire);
-    if p.is_null() {
+    let mut installed = TTY_PROTOCOLS.load(Ordering::Acquire);
+    if installed.is_null() {
         // Try to swap in a new TTY protocols set.
-        p = Box::into_raw(Box::new(TtyQuirks::detect(vars, xtversion).get_protocols()));
-        if let Err(_e) = TTY_PROTOCOLS.compare_exchange(std::ptr::null_mut(), p, Release, Acquire) {
-            // Safety: p comes from Box::into_raw right above,
+        installed = Box::into_raw(Box::new(TtyQuirks::detect(vars, xtversion).get_protocols()));
+        if TTY_PROTOCOLS
+            .compare_exchange(
+                std::ptr::null_mut(),
+                installed,
+                Ordering::Release,
+                Ordering::Acquire,
+            )
+            .is_err()
+        {
+            // Safety: installed comes from Box::into_raw right above,
             // and wasn't shared with any other thread.
-            drop(unsafe { Box::from_raw(p) });
+            drop(unsafe { Box::from_raw(installed) });
         }
     }
 }
@@ -271,10 +312,10 @@ static TTY_PROTOCOLS_ACTIVE: RelaxedAtomicBool = RelaxedAtomicBool::new(false);
 static TTY_INVALID: RelaxedAtomicBool = RelaxedAtomicBool::new(false);
 
 // Enable or disable TTY protocols by writing the appropriate commands to the tty.
-// Note this does NOT intialize the TTY protocols if not already initialized.
+// Note this does NOT initialise the TTY protocols if not already initialised.
 fn set_tty_protocols_active(on_write: fn(), enable: bool) {
     assert_is_main_thread();
-    // Have protocols at all? We require someone else to have initialized them.
+    // Have protocols at all? We require someone else to have initialised them.
     let Some(protocols) = tty_protocols() else {
         return;
     };
@@ -311,12 +352,16 @@ fn set_tty_protocols_active(on_write: fn(), enable: bool) {
     (on_write)();
 }
 
-// Helper to check if TTY protocols are active.
+/// Whether the terminal protocols (bracketed paste, the extended keys and
+/// the rest the terminal's quirks allow) are enabled now.
+#[must_use]
 pub fn get_tty_protocols_active() -> bool {
     TTY_PROTOCOLS_ACTIVE.load()
 }
 
-// Deactivate TTY protocols before exiting.
+/// Disables the terminal protocols the Shell enabled, before it exits or
+/// hands the terminal over for good; does nothing where none are enabled
+/// or the terminal is gone (SIGHUP).
 pub fn deactivate_tty_protocols() {
     if !cfg!(test) {
         assert_is_main_thread();
@@ -342,21 +387,26 @@ pub fn deactivate_tty_protocols() {
     TTY_PROTOCOLS_ACTIVE.store(false);
 }
 
-// Called from a signal handler to mark the tty as invalid (e.g. SIGHUP).
-// This suppresses any further attempts to write protocols to the tty,
+/// Marks the terminal as gone (SIGHUP), so that no further command to
+/// enable or disable its protocols is written to it. Async-signal-safe: the
+/// signal handler calls it.
 pub fn signal_safe_mark_tty_invalid() {
     TTY_INVALID.store(true);
 }
 
-// Allows transferring the tty to a job group, while it runs, in a scoped fashion.
-// This has several responsibilities:
-//   - Invoking tcsetpgrp() to transfer the tty to the job group.
-//     Note this is complex because it is inherently "racey."
-//   - Saving tty modes if a job stops. That is, if a job is running and
-//     then it stops in the background, we want to record the tty modes
-//     it has in the job, so that we can restore them when the job is resumed.
-//   - Managing enabling and disabling terminal protocols (bracketed paste, etc).
-//  Note it only ever makes sense to run this on the main thread.
+/// The terminal handed to a job group while it runs, and taken back when
+/// this is dropped. It has several responsibilities:
+///
+/// - Invoking `tcsetpgrp()` to transfer the tty to the job group. Note this
+///   is complex because it is inherently racy.
+/// - Saving tty modes if a job stops. That is, if a job is running and then
+///   it stops in the background, we want to record the tty modes it has in
+///   the job, so that we can restore them when the job is resumed.
+/// - Managing enabling and disabling terminal protocols (bracketed paste,
+///   etc).
+///
+/// It only ever makes sense to use this on the main thread.
+#[derive(Debug)]
 pub struct TtyHandoff {
     // The job group which owns the tty, or empty if none.
     owner: Option<JobGroupRef>,
@@ -372,6 +422,10 @@ pub struct TtyHandoff {
 }
 
 impl TtyHandoff {
+    /// A hand-off that owns no job group yet and keeps the terminal
+    /// protocols as they are now, restoring that state when dropped;
+    /// `on_write` is called after each write to the terminal.
+    #[must_use]
     pub fn new(on_write: fn()) -> Self {
         let protocols_active = get_tty_protocols_active();
         TtyHandoff {
@@ -401,11 +455,16 @@ impl TtyHandoff {
     }
 
     /// Transfer to the given job group, if it wants to own the terminal.
-    #[allow(clippy::wrong_self_convention)]
-    pub fn to_job_group(&mut self, jg: &JobGroupRef) {
+    ///
+    /// # Panics
+    ///
+    /// Panics if the terminal was transferred by this hand-off already, and
+    /// if a group that wants the terminal has no process group, or the
+    /// Shell's own.
+    pub fn to_job_group(&mut self, group: &JobGroupRef) {
         assert!(self.owner.is_none(), "Terminal already transferred");
-        if Self::try_transfer(jg) {
-            self.owner = Some(jg.clone());
+        if Self::try_transfer(group) {
+            self.owner = Some(group.clone());
         }
     }
 
@@ -416,31 +475,46 @@ impl TtyHandoff {
         };
         match tcgetattr(STDIN_FD) {
             Ok(modes) => {
-                *owner.tmodes().lock().unwrap() = Some(modes);
+                *owner
+                    .tmodes()
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(modes);
             }
-            Err(err) => {
-                if err != nix::Error::ENOTTY {
-                    perror_nix("tcgetattr", err);
+            Err(error) => {
+                if error != nix::Error::ENOTTY {
+                    perror_nix("tcgetattr", error);
                 }
             }
         }
     }
 
-    fn try_transfer(jg: &JobGroup) -> bool {
-        if !jg.wants_terminal() {
+    /// Hands the terminal to `group` if it wants it; whether it holds it
+    /// now.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a group that wants the terminal has no process group, or
+    /// the Shell's own.
+    fn try_transfer(group: &JobGroup) -> bool {
+        if !group.wants_terminal() {
             // The job doesn't want the terminal.
             return false;
         }
 
         // Get the pgid; we must have one if we want the terminal.
-        let pgid = jg.pgid().unwrap();
+        let Some(pgid) = group.pgid() else {
+            panic!(
+                "a job group that wants the terminal has job control (JobGroup::new), and its \
+                 process group is set as its first process starts, before the terminal is handed over"
+            );
+        };
 
-        // It should never be fish's pgroup.
-        let fish_pgrp = getpgrp();
+        // It should never be the Shell's process group.
+        let shell_process_group = getpgrp();
         assert_ne!(
             pgid.as_nullable_pid(),
-            fish_pgrp,
-            "Job should not have fish's pgroup"
+            shell_process_group,
+            "Job should not have aosh's process group"
         );
 
         // Ok, we want to transfer to the child.
@@ -467,7 +541,7 @@ impl TtyHandoff {
                 if current_owner == pgid.as_nullable_pid() {
                     // Case 2.
                     return true;
-                } else if current_owner != fish_pgrp {
+                } else if current_owner != shell_process_group {
                     // Case 3.
                     return false;
                 }
@@ -483,25 +557,25 @@ impl TtyHandoff {
         // 4.4.0), EPERM does indeed disappear on retry. The important thing is that we can
         // guarantee the process isn't going to exit while we wait (which would cause us to possibly
         // block indefinitely).
-        while let Err(err) = tcsetpgrp(STDIN_FD, pgid.as_nullable_pid()) {
-            flogf!(proc_termowner, "tcsetpgrp failed: %d", err as i32);
+        while let Err(error) = tcsetpgrp(STDIN_FD, pgid.as_nullable_pid()) {
+            flogf!(proc_termowner, "tcsetpgrp failed: %d", error as i32);
 
             // Before anything else, make sure that it's even necessary to call tcsetpgrp.
             // Since it usually _is_ necessary, we only check in case it fails so as to avoid the
             // unnecessary syscall and associated context switch, which profiling has shown to have
             // a significant cost when running process groups in quick succession.
-            let getpgrp_res = match tcgetpgrp(STDIN_FD) {
+            let terminal_owner = match tcgetpgrp(STDIN_FD) {
                 Ok(pgid) => pgid,
-                Err(err) => {
+                Err(error) => {
                     // This may come about if job control is enabled but we are not a tty -
                     // see fish-shell issue 6573.
-                    if err != Errno::ENOTTY {
-                        perror_nix("tcgetpgrp", err);
+                    if error != Errno::ENOTTY {
+                        perror_nix("tcgetpgrp", error);
                     }
                     return false;
                 }
             };
-            if getpgrp_res == pgid.as_nullable_pid() {
+            if terminal_owner == pgid.as_nullable_pid() {
                 flogf!(
                     proc_termowner,
                     "Process group %d already has control of terminal",
@@ -510,13 +584,13 @@ impl TtyHandoff {
                 return true;
             }
 
-            let pgroup_terminated;
-            if err == Errno::EINVAL {
+            let group_terminated;
+            if error == Errno::EINVAL {
                 // OS X returns EINVAL if the process group no longer lives. Probably other OSes,
                 // too. Unlike EPERM below, EINVAL can only happen if the process group has
                 // terminated.
-                pgroup_terminated = true;
-            } else if err == Errno::EPERM {
+                group_terminated = true;
+            } else if error == Errno::EPERM {
                 // Retry so long as this isn't because the process group is dead.
                 match waitpid(
                     NullablePid::from_raw(-pgid.as_pid_t()),
@@ -535,13 +609,13 @@ impl TtyHandoff {
                     Err(_) => {
                         // Note that -1 is technically an "error" for waitpid in the sense that an
                         // invalid argument was specified because no such process group exists any
-                        // longer. This is the observed behavior on Linux 4.4.0. a "success" result
+                        // longer. This is the observed behaviour on Linux 4.4.0. a "success" result
                         // would mean processes from the group still exist but is still running in some
                         // state or the other.
-                        pgroup_terminated = true;
+                        group_terminated = true;
                     }
                 }
-            } else if err == Errno::ENOTTY {
+            } else if error == Errno::ENOTTY {
                 // stdin is not a TTY. In general we expect this to be caught via the tcgetpgrp
                 // call's EBADF handler above.
                 return false;
@@ -549,15 +623,15 @@ impl TtyHandoff {
                 flogf!(
                     warning,
                     "Could not send job %d ('%s') with pgid %d to foreground",
-                    jg.job_id(),
-                    jg.command(),
+                    group.job_id(),
+                    group.command(),
                     pgid
                 );
                 perror("tcsetpgrp");
                 return false;
             }
 
-            if pgroup_terminated {
+            if group_terminated {
                 // All processes in the process group has exited.
                 // Since we delay reaping any processes in a process group until all members of that
                 // job/group have been started, the only way this can happen is if the very last
@@ -580,10 +654,10 @@ impl TtyHandoff {
 impl Drop for TtyHandoff {
     fn drop(&mut self) {
         if self.owner.is_some() {
-            flog!(proc_pgroup, "fish reclaiming terminal");
-            if let Err(err) = tcsetpgrp(STDIN_FD, getpgrp()) {
-                flog!(warning, "Could not return shell to foreground:", err);
-                perror_nix("tcsetpgrp", err);
+            flog!(proc_pgroup, "aosh reclaiming terminal");
+            if let Err(error) = tcsetpgrp(STDIN_FD, getpgrp()) {
+                flog!(warning, "Could not return shell to foreground:", error);
+                perror_nix("tcsetpgrp", error);
             }
             self.owner = None;
         }
@@ -596,11 +670,14 @@ impl Drop for TtyHandoff {
     }
 }
 
+/// Konsole's version as a tuple of (major, minor, patch), where the
+/// terminal's XTVERSION answer names Konsole; `None` otherwise.
 pub(crate) fn konsole_version(xtversion: &wstr) -> Option<(u32, u32, u32)> {
     patch_version(L!("Konsole "), xtversion)
 }
 
-// If we are running under iTerm2, get the version as a tuple of (major, minor, patch).
+// The version after `prefix` as a tuple of (major, minor, patch), where the
+// XTVERSION answer starts with `prefix` (iTerm2's, Konsole's).
 fn patch_version(prefix: &wstr, xtversion: &wstr) -> Option<(u32, u32, u32)> {
     let mut version = xtversion.strip_prefix(prefix)?.split('.');
     Some((
@@ -610,13 +687,48 @@ fn patch_version(prefix: &wstr, xtversion: &wstr) -> Option<(u32, u32, u32)> {
     ))
 }
 
-// If we are running under iTerm2, get the version as a tuple of (major, minor, patch).
+// If we are running under tmux, get the version as a tuple of (major, minor):
+// the XTVERSION answer's first word is "tmux", its second the version.
 fn get_tmux_version(xtversion: &wstr) -> Option<(u32, u32)> {
-    // TODO split_once
-    let mut xtversion = xtversion.split(' ');
-    if xtversion.next().unwrap() != "tmux" {
-        return None;
-    }
-    let mut version = xtversion.next()?.split('.');
+    let words = xtversion.strip_prefix(L!("tmux "))?;
+    let mut version = words.split(' ').next()?.split('.');
     Some((wcstoi(version.next()?).ok()?, wcstoi(version.next()?).ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{get_tmux_version, konsole_version, patch_version};
+    use crate::prelude::*;
+
+    /// Verifies: REQ-SHELL-495. Technique: partition. Oracle: specification.
+    ///
+    /// tmux's version is read from an answer that begins with `tmux ` and its
+    /// major and minor version, and from no other answer.
+    #[test]
+    fn the_tmux_version_is_read_from_an_answer_naming_tmux_and_its_numbers_alone() {
+        assert_eq!(get_tmux_version(L!("tmux 3.4")), Some((3, 4)));
+        assert_eq!(get_tmux_version(L!("tmux 3.7 extra")), Some((3, 7)));
+        assert_eq!(get_tmux_version(L!("tmux")), None);
+        assert_eq!(get_tmux_version(L!("tmuxx 3.4")), None);
+        assert_eq!(get_tmux_version(L!("tmux next-3.5")), None);
+        assert_eq!(get_tmux_version(L!("tmux 3")), None);
+        assert_eq!(get_tmux_version(L!("WezTerm 20240203")), None);
+    }
+
+    /// Verifies: REQ-SHELL-495. Technique: partition. Oracle: specification.
+    ///
+    /// Konsole's and iTerm2's versions are read as major, minor and patch from
+    /// an answer that begins with the program's name, and from no other answer.
+    #[test]
+    fn a_three_part_version_is_read_from_an_answer_naming_its_program_alone() {
+        assert_eq!(konsole_version(L!("Konsole 24.12.3")), Some((24, 12, 3)));
+        assert_eq!(konsole_version(L!("Konsole 24.12")), None);
+        assert_eq!(konsole_version(L!("Konsole")), None);
+        assert_eq!(konsole_version(L!("iTerm2 3.5.11")), None);
+        assert_eq!(
+            patch_version(L!("iTerm2 "), L!("iTerm2 3.5.11")),
+            Some((3, 5, 11))
+        );
+        assert_eq!(patch_version(L!("iTerm2 "), L!("tmux 3.4")), None);
+    }
 }
