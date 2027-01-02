@@ -1088,6 +1088,16 @@ fn released_and_started(port: u16, root: &Path, shell_part: &str) {
     );
 }
 
+/// `shell_part`'s unit held by [`stopped_and_held`] started at once: its
+/// holding file gone, its drop-in kept and no reload asked, for the
+/// drop-in's condition is read as the unit starts -- so that the start
+/// follows the call by the service manager's start alone. The drop-in goes
+/// with the next [`released_and_started`].
+fn let_go_and_started(port: u16, root: &Path, shell_part: &str) {
+    let (unit, held) = (unit(shell_part), holding_file(shell_part));
+    as_root(port, root, &format!("rm {held} && systemctl start {unit}"));
+}
+
 /// The panel's unit started anew, after `prepared`, where given, is run as
 /// root: the clock's width once the compositor served the new process and
 /// its bar is drawn still. The unit's start is held while it is stopped

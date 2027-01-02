@@ -19,8 +19,8 @@ use super::super::compositor::IDENTIFIER;
 use super::super::entries;
 use super::super::pooled::as_root;
 use super::{
-    OVERVIEW_SERVED, READ, entry_in_the_journal, found_in_the_followed_journal, machine_now,
-    property, released_and_started, stopped_and_held, unit,
+    OVERVIEW_SERVED, READ, entry_in_the_journal, found_in_the_followed_journal, let_go_and_started,
+    machine_now, property, released_and_started, stopped_and_held, unit,
 };
 
 /// The journals the compositor's lines of the overview are read in: the
@@ -120,10 +120,21 @@ impl Opening {
 /// at all --, and the screen proves the component's picture was its
 /// dock.
 fn an_opening(machine: &Machine, (port, root): (u16, &Path), what: &str) -> Opening {
+    an_opening_then(machine, (port, root), what, || {})
+}
+
+/// [`an_opening`], `then` done right after Super is pressed.
+fn an_opening_then(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    what: &str,
+    then: impl FnOnce(),
+) -> Opening {
     let pressed = machine_now(port, root);
     machine
         .press(&["meta_l"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    then();
     let screen = super::super::desktop::first_screen_that(machine, what, |picture| {
         picture.share_of(atomos_palette::BACKDROP, 2) > 0.15
     });
@@ -294,11 +305,14 @@ pub(crate) fn the_first_overview_of_a_session_opens_whole(
 
 /// The claim of the first overview broken by the preparation left out --
 /// its oracle, [`an_opening`], reads the opening not whole -- three times:
-/// the overview's component stopped and started again, Super pressed at
-/// once, as its unit says it started (`Type=exec`) -- before its first
-/// picture, which takes its toolkit's start, some hundreds of milliseconds
-/// on the machine -- opens the overview with its picture awaited, never
-/// ready; the component stopped, its start held ([`stopped_and_held`]) --
+/// the overview's component stopped, Super pressed, and its start let go
+/// of right after the press ([`let_go_and_started`]) -- its first picture,
+/// which takes its toolkit's start, comes within the opening's wait and
+/// never before the press, however quick the component is (pressed as
+/// its unit said it started, a component quicker than the press drew
+/// first: open-reds row 282) -- opens the overview with its picture
+/// awaited, never ready; the component stopped, its start held
+/// ([`stopped_and_held`]) --
 /// else the compositor's unit, which upholds it, would start it again
 /// before the press --, Super opens the overview once the wait for its
 /// component is over, said late, and no dock on the screen; and pressed
@@ -313,11 +327,11 @@ pub(crate) fn the_first_overview_breaks_without_its_component_held_ready(
     root: &Path,
 ) {
     component_stopped_and_gone(port, root);
-    released_and_started(port, root, "overview");
-    let early = an_opening(
+    let early = an_opening_then(
         machine,
         (port, root),
         "the overview as its component starts",
+        || let_go_and_started(port, root, "overview"),
     );
     println!("{READ} the overview's component pressed for as it starts: {early:?}");
     assert!(early.said.starts_with(OPENED_AWAITED), "{early:?}");
