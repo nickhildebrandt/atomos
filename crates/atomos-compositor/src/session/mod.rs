@@ -80,7 +80,6 @@ mod timing;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
-use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -102,6 +101,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_SWITCH_LEFT_UNSAID, COMPOSITOR_SWITCH_NOT_DONE, COMPOSITOR_WINDOW_FIRST_PRESENTED,
 };
 use atomos_journal::{Journal, Priority, Said};
+use atomos_peer::Caller;
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients, Unserved};
@@ -179,9 +179,6 @@ pub struct SessionLocations {
 /// Why the session could not start or go on.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The Wayland display could not be made.
-    #[error("the Wayland display could not be made")]
-    Display(#[from] atomos_wayland_server::Unmade),
     /// The renderer failed.
     #[error(transparent)]
     Graphics(#[from] atomos_graphics::Error),
@@ -504,9 +501,8 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the Wayland display, the keymap's file, the clients' waker
-    /// or the read backs' thread cannot be made, the clock cannot be read,
-    /// or the seat's devices cannot be read.
+    /// When the keymap's file or the read backs' thread cannot be made,
+    /// the clock cannot be read, or the seat's devices cannot be read.
     pub fn new(screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
         Self::on_machine(screen, keyboard, seat, Machine::of_this_process())
     }
@@ -525,7 +521,7 @@ impl<S: Screen> Session<S> {
         seat: Option<Seat>,
         machine: Machine,
     ) -> Result<Self, Error> {
-        let display = Display::<Desktop>::new(atomos_wayland::quota::IDS)?;
+        let display = Display::<Desktop>::new(atomos_wayland::quota::IDS);
         let readbacks = Readbacks::new(screen.renderer())?;
         let shown = screen.heads();
         let (heads, outputs, untold) = laid_out(&shown);
@@ -537,7 +533,7 @@ impl<S: Screen> Session<S> {
         desktop.time_reads_by(screen.clock());
         let mut session = Self {
             display,
-            clients: Clients::on_machine(machine)?,
+            clients: Clients::on_machine(machine),
             desktop,
             input: Input::new(keyboard),
             seat,
@@ -1102,7 +1098,7 @@ impl<S: Screen> Session<S> {
     /// # Errors
     ///
     /// [`Unserved`]: past a bound of the connections, or when the stream
-    /// cannot be duplicated or made non-blocking.
+    /// cannot be made non-blocking or watched by the loop it is served on.
     pub fn insert_client(&mut self, stream: UnixStream) -> Result<(), Unserved> {
         self.insert(stream, ClientAccess::public())
     }
@@ -1125,17 +1121,17 @@ impl<S: Screen> Session<S> {
     /// # Errors
     ///
     /// [`Unserved`]: past a bound of the connections, or when the stream
-    /// cannot be duplicated or made non-blocking.
+    /// cannot be made non-blocking or watched by the loop it is served on.
     #[cfg(feature = "harness")]
     pub fn insert_shell_client(
         &mut self,
         stream: UnixStream,
         role: shell::HandedRole,
-        process: Option<Arc<OwnedFd>>,
+        process: Option<Arc<std::os::fd::OwnedFd>>,
     ) -> Result<(), Unserved> {
         self.insert(
             stream,
-            ClientAccess::shell(role.shell_role()).with_process(process),
+            ClientAccess::shell(role.shell_role()).with_started(process),
         )
     }
 
@@ -1157,12 +1153,12 @@ impl<S: Screen> Session<S> {
     pub fn accept(&mut self, accepted: Accepted) {
         match accepted {
             // A kiosk serves its program alone, one connection at a time.
-            Accepted::Client { stream, process } if self.desktop.is_kiosk() => {
-                self.connect_kiosk_client(stream, process);
+            Accepted::Client { stream, caller } if self.desktop.is_kiosk() => {
+                self.connect_kiosk_client(stream, caller.ok());
             }
-            Accepted::Client { stream, process } => {
+            Accepted::Client { stream, caller } => {
                 let (access, said) = shell::grant::access(
-                    &stream,
+                    caller.as_ref(),
                     self.uid,
                     self.served,
                     Path::new(shell::grant::PROCESSES),
@@ -1171,7 +1167,7 @@ impl<S: Screen> Session<S> {
                 // A greeter's refuses every client but the greeter: the
                 // connection closed here, unread.
                 if let Some(access) = access {
-                    self.accept_as(Accepted::Client { stream, process }, || {
+                    self.accept_as(Accepted::Client { stream, caller }, || {
                         ClientAccess::new(access)
                     });
                 }
@@ -1214,19 +1210,17 @@ impl<S: Screen> Session<S> {
     }
 
     /// What a socket brought, a client served with the access `access`
-    /// makes, the process the kernel named as it connected, and where that
-    /// process runs, read once now: what the person's Force Quit ends
+    /// makes, its caller as the kernel named it as it connected -- its
+    /// process's number and pidfd, read once at the accept --, and where
+    /// that process runs, read once now: what the person's Force Quit ends
     /// (`desktop::liveness`, `desktop::termination`).
     fn accept_as(&mut self, accepted: Accepted, access: impl FnOnce() -> ClientAccess) {
         match accepted {
-            Accepted::Client { stream, process } => {
-                let placed = self.desktop.placed_as_connected(process.as_ref(), self.uid);
-                self.serve(
-                    stream,
-                    access()
-                        .with_process(process.map(Arc::new))
-                        .with_placed(placed),
-                );
+            Accepted::Client { stream, caller } => {
+                let caller = caller.ok();
+                let process = caller.as_ref().and_then(|caller| caller.pidfd().ok());
+                let placed = self.desktop.placed_as_connected(process, self.uid);
+                self.serve(stream, access().with_caller(caller).with_placed(placed));
             }
             Accepted::Resumed(said)
             | Accepted::Shut(said)
@@ -1284,10 +1278,10 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// Serves `stream`, connected by `process`, as the kiosk's program's
+    /// Serves `stream`, connected by `caller`, as the kiosk's program's
     /// client, where no client is connected; closes it at once where one
     /// is.
-    fn connect_kiosk_client(&mut self, stream: UnixStream, process: Option<OwnedFd>) {
+    fn connect_kiosk_client(&mut self, stream: UnixStream, caller: Option<Caller>) {
         self.kiosk_client_left();
         if self.kiosk_client.is_some() {
             drop(stream);
@@ -1304,10 +1298,11 @@ impl<S: Screen> Session<S> {
         let connected_us = self.now_us().unwrap_or(self.desktop.dispatched_us);
         // A client of the public socket, as every client of the kiosk's
         // is; what the display holds of it says once it left.
-        let placed = self.desktop.placed_as_connected(process.as_ref(), self.uid);
+        let process = caller.as_ref().and_then(|caller| caller.pidfd().ok());
+        let placed = self.desktop.placed_as_connected(process, self.uid);
         let access = Arc::new(
             ClientAccess::public()
-                .with_process(process.map(Arc::new))
+                .with_caller(caller)
                 .with_placed(placed),
         );
         match self.clients.insert(
@@ -1350,11 +1345,12 @@ impl<S: Screen> Session<S> {
 
     /// Hands on first what the seat's devices brought, where their
     /// descriptor says they brought something ([`Self::read_devices`]),
-    /// then reads every client's requests and acts on them, each client on
-    /// its own: a client whose request the compositor failed in, that held
-    /// it too long or that holds too much is disconnected, and that is
-    /// said; schedules a frame where something changed or a client waits
-    /// for one.
+    /// then reads the requests of every client the loop named ready since
+    /// the last dispatch ([`serve_clients`]), in the order they connected,
+    /// and acts on them, each client on its own: a client whose request the
+    /// compositor failed in, that held it too long or that holds too much
+    /// is disconnected, and that is said; schedules a frame where something
+    /// changed or a client waits for one.
     ///
     /// The devices go first so that a client's round trip (`wl_display.sync`)
     /// is answered only after what the devices brought before it was read:
@@ -1371,9 +1367,9 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the devices' events cannot be read, the clients' sockets cannot
-    /// be polled or the dispatching thread's processor clock cannot be read
-    /// ([`clients::Error`]), which ends the session. A message the server's
+    /// When the devices' events cannot be read or the dispatching thread's
+    /// processor clock cannot be read ([`clients::Error`]), which ends the
+    /// session. A message the server's
     /// side of the wire refuses, or a handler's panic, ends its client alone
     /// and is said, never the session.
     pub fn dispatch_clients(&mut self, now_us: i64) -> Result<(), Error> {
@@ -1840,8 +1836,9 @@ impl<S: Screen> Session<S> {
     /// Tells the shell's components what changed, each its next piece
     /// where its connection has room, sends every client what was queued
     /// for it, and awaits room on the connections of the components that
-    /// have more to be told: the loop wakes once one has
-    /// ([`serve_clients`]' source of [`Clients::room_waker`]).
+    /// have more to be told: the loop wakes once one has, the socket of
+    /// each a source of it watched for room while awaited
+    /// ([`serve_clients`], [`Clients::await_room`]).
     pub fn flush(&mut self) {
         // The login daemon and the observer are told what changed of the
         // session too: a click or a key that moved focus is followed by a flush.

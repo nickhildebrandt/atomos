@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `wayland-backend`: `src/rs/server_impl/common_poll.rs`,
-//! `src/types/server.rs`; `wayland-server`: `src/display.rs`; the dispatch of
-//! one client at a time and the clean-up of its own are atomos's own, and
-//! `InitError` is named `Unmade`.
+//! Follows `wayland-backend`: `src/rs/server_impl/common_poll.rs`;
+//! `wayland-server`: `src/display.rs`; the dispatch of one client at a time,
+//! of the clients its caller names ready, and the clean-up of its own are
+//! atomos's own.
 //!
 //! A display: the server's side of every client's connection, and the
 //! dispatch of their requests.
@@ -23,18 +23,24 @@
 //! An object a request makes and its handler destroys at once is as any
 //! other destroyed.
 //!
+//! The display waits for nothing and watches no socket: which clients have
+//! something to read is its user's to say, by the one loop every socket of
+//! the program is a source of (decision 0149) -- the compositor's, whose
+//! wait names each client ready by its own source (`atomos_wayland`'s
+//! clients) --, and the display dispatches the clients so named
+//! ([`Display::dispatch_clients`]) or one ([`Display::dispatch_client`]).
+//!
 //! A client ended -- by a protocol error, its hang-up, a bound -- is read
-//! and sent no more, and its socket shut for reading, which wakes the
-//! display's wait without another client's activity; its objects'
-//! destructors run at the next clean-up ([`Display::clean_up`]), outside
-//! the lock, which every dispatch ends with, and its socket is closed
-//! after them: the client reads its end once nothing of it is left, as
-//! libwayland's `wl_client_destroy` closes a connection after it destroyed
-//! the client's resources.
+//! and sent no more, and its socket shut for reading, which makes it
+//! readable to whatever watches it without another client's activity; its
+//! objects' destructors run at the next clean-up ([`Display::clean_up`]),
+//! outside the lock, which every dispatch ends with, and its socket is
+//! closed after them: the client reads its end once nothing of it is left,
+//! as libwayland's `wl_client_destroy` closes a connection after it
+//! destroyed the client's resources.
 
 use std::any::Any;
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 
@@ -53,15 +59,7 @@ use crate::{Client, ClientId, GlobalId, InvalidId, ObjectId, Resource};
 #[derive(Debug)]
 pub struct Display<D: 'static> {
     state: Arc<Mutex<State<D>>>,
-    /// The epoll instance its clients' sockets are watched by, which its
-    /// state adds each to and takes each out of.
-    poll: Arc<OwnedFd>,
 }
-
-/// Why a display could not be made.
-#[derive(Debug, thiserror::Error)]
-#[error("the display's epoll instance could not be made")]
-pub struct Unmade(#[source] pub io::Error);
 
 impl<D: 'static> Display<D> {
     /// A display of no client and no global, whose clients may each take
@@ -70,19 +68,11 @@ impl<D: 'static> Display<D> {
     /// owner states: a map of a client's objects grows to the highest id
     /// it named, so past the bound the next id ends the client with
     /// `wl_display.no_memory` (`atomos_wayland::quota::IDS`).
-    ///
-    /// # Errors
-    ///
-    /// Where no epoll instance can be made.
-    pub fn new(ids: usize) -> Result<Self, Unmade> {
-        let poll = Arc::new(
-            atomos_syscall::event::epoll::create()
-                .map_err(|errno| Unmade(io::Error::from(errno)))?,
-        );
-        Ok(Self {
-            state: Arc::new(Mutex::new(State::new(Arc::clone(&poll), ids))),
-            poll,
-        })
+    #[must_use]
+    pub fn new(ids: usize) -> Self {
+        Self {
+            state: Arc::new(Mutex::new(State::new(ids))),
+        }
     }
 
     /// The handle its objects reach it by.
@@ -100,30 +90,11 @@ impl<D: 'static> Display<D> {
         Handle { state }
     }
 
-    /// The clients whose sockets have something to read, or were hung up,
-    /// asked without a wait: the display's epoll instance names them, so
-    /// that a wake costs what the clients ready cost, whatever the number
-    /// served.
-    ///
-    /// # Errors
-    ///
-    /// Where the kernel refused the wait.
-    pub fn ready_clients(&self) -> Result<Vec<ClientId>, io::Error> {
-        locked(&self.state).ready().map_err(io::Error::from)
-    }
-
-    /// The descriptor readable while a client has something to read: a
-    /// source of the compositor's loop.
-    #[must_use]
-    pub fn poll_fd(&self) -> BorrowedFd<'_> {
-        self.poll.as_fd()
-    }
-
     /// Reads the requests of the client `id` and hands each to its
     /// object's handler with `data`, those whole in one read of its socket
     /// ([`crate::bounds::READS`]) -- what more it holds is read at the
-    /// client's next dispatch, the display's epoll instance naming it ready
-    /// meanwhile --; then the clean-up ([`Display::clean_up`]) of the destructors queued
+    /// client's next dispatch, its socket readable meanwhile --; then the
+    /// clean-up ([`Display::clean_up`]) of the destructors queued
     /// and of this client where it was ended, never of another ended
     /// meanwhile -- by an event this client's request sent it, say -- whose
     /// destructors are not this client's to run: that one waits for the
@@ -148,21 +119,19 @@ impl<D: 'static> Display<D> {
         dispatched
     }
 
-    /// Every client ready dispatched ([`Display::dispatch_client`]), each
-    /// once, in the order the epoll instance names them; then the
-    /// clean-up. How many requests were read, of them all.
-    ///
-    /// # Errors
-    ///
-    /// Where the kernel refused the wait for the clients ready; a client
-    /// ended or with nothing to read is no error.
-    pub fn dispatch_clients(&mut self, data: &mut D) -> Result<usize, io::Error> {
+    /// The clients `ready` names -- those whose sockets the caller's loop
+    /// named readable -- each dispatched ([`Display::dispatch_client`])
+    /// once, in the order named, under the bound of one dispatch
+    /// ([`crate::bounds::READS`]); then the clean-up. How many requests
+    /// were read, of them all: a client ended, gone or with nothing to
+    /// read adds none.
+    pub fn dispatch_clients(&mut self, data: &mut D, ready: &[ClientId]) -> usize {
         let mut dispatched = 0;
-        for id in self.ready_clients()? {
-            dispatched += self.dispatch_requests(data, &id, &()).unwrap_or(0);
+        for id in ready {
+            dispatched += self.dispatch_requests(data, id, &()).unwrap_or(0);
         }
         self.clean_up(data, &());
-        Ok(dispatched)
+        dispatched
     }
 
     /// The requests of the client `id`, read and handed on, each handler
@@ -350,14 +319,17 @@ impl DisplayHandle {
         self.handle.clone()
     }
 
-    /// `socket` served as a client of `data`.
+    /// `socket` served as a client of `data`: read and written here, and
+    /// watched by nothing here -- its user makes it a source of its loop,
+    /// which names it ready ([`Display::dispatch_clients`]), sharing it (an
+    /// `Arc`) rather than holding a second descriptor of it.
     ///
     /// # Errors
     ///
-    /// Where the socket cannot be watched.
+    /// Where the display serves as many clients as a slot's number counts.
     pub fn insert_client(
         &mut self,
-        socket: UnixStream,
+        socket: impl Into<Arc<UnixStream>>,
         data: Arc<dyn ClientData>,
     ) -> Result<Client, io::Error> {
         let id = self.handle.insert_client(socket, Arc::clone(&data))?;

@@ -16,36 +16,39 @@
 
 use std::convert::Infallible;
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_event_loop::{EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
 use atomos_journal::Said;
+use atomos_peer::{Caller, Refusal};
 use atomos_serving::accepting::{self, Accepting};
-use atomos_syscall::net::sockopt::socket_peerpidfd;
 use atomos_wayland_server::{ListeningSocket, Unheld};
 
 /// What the socket hands the compositor.
 #[derive(Debug)]
 pub enum Accepted {
-    /// A client connected: its end of the connection, and a pidfd of the
-    /// process that connected, as the kernel named it when the connection
-    /// was accepted (`SO_PEERPIDFD`) -- what the compositor ends the client's
-    /// program by, at the person's word, whatever has taken its process ID
-    /// since. `None` where the kernel names none: the process ended before
-    /// its connection was accepted. Only a connection made by `connect(2)`
-    /// names its maker: both ends of a pair from `socketpair(2)` name the
-    /// process that made the pair, so a client the compositor connected
-    /// itself is never one of these (Mutter issue 4038
+    /// A client connected: its end of the connection, and the process that
+    /// connected, as the kernel named it when the connection was accepted,
+    /// read once, by `atomos_peer`'s one reader (decision 0216): its pidfd
+    /// (`SO_PEERPIDFD`) -- what the compositor ends the client's program by,
+    /// at the person's word, whatever has taken its process ID since -- and
+    /// its number (`SO_PEERCRED`), what the connections' bounds count it by;
+    /// or why the kernel named nobody, as it does not for a connection
+    /// accepted but in its failure. A caller whose process ended before its
+    /// connection was accepted has no pidfd. Only a connection made by
+    /// `connect(2)` names its maker: both ends of a pair from
+    /// `socketpair(2)` name the process that made the pair, so a client the
+    /// compositor connected itself is never one of these (Mutter issue 4038
     /// (<https://gitlab.gnome.org/GNOME/mutter/-/issues/4038>) ended
     /// gnome-shell itself so).
     Client {
         /// The connection.
         stream: UnixStream,
         /// The process that connected.
-        process: Option<OwnedFd>,
+        caller: Result<Caller, Refusal>,
     },
     /// Connections are accepted again after a run of failures: the line
     /// that says so, with its message of the journal's catalogue.
@@ -70,8 +73,8 @@ impl From<accepting::Accepted<UnixStream>> for Accepted {
     fn from(accepted: accepting::Accepted<UnixStream>) -> Self {
         match accepted {
             accepting::Accepted::Connection(stream) => {
-                let process = socket_peerpidfd(&stream).ok();
-                Self::Client { stream, process }
+                let caller = Caller::of(&stream);
+                Self::Client { stream, caller }
             }
             accepting::Accepted::Resumed(said) => Self::Resumed(said),
             accepting::Accepted::Refused { pause, said } => Self::Refused { pause, said },

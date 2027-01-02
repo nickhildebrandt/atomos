@@ -26,8 +26,9 @@ use crate::token::Token;
 /// What a descriptor is waited for: something to read, room to write, both
 /// or neither -- a descriptor waited for with neither is told only of its
 /// hang-up or failure, which epoll reports however little it was asked.
-/// Level-triggered, as every descriptor of the loop is: a descriptor is
-/// told at every wait for as long as it is ready.
+/// Level-triggered unless its source is told by its edges
+/// ([`Generic::edge`](crate::Generic::edge)): a descriptor is told at every
+/// wait for as long as it is ready.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Interest {
     /// Something to read.
@@ -71,6 +72,18 @@ impl Interest {
         flags.set(EventFlags::OUT, self.writable);
         flags
     }
+}
+
+/// How a descriptor is watched beside what for: whether this loop is woken
+/// alone among the loops that wait on its file (`EPOLLEXCLUSIVE`), and
+/// whether it is told once each time it becomes ready rather than at
+/// every wait while it is (`EPOLLET`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Mode {
+    /// Woken alone among the loops that wait on its file.
+    pub(crate) exclusive: bool,
+    /// Told by its edges: once each time it becomes ready.
+    pub(crate) edge: bool,
 }
 
 /// What a descriptor was ready for at one wait, as its source is told: a
@@ -214,38 +227,29 @@ impl Poll {
         &self.timers
     }
 
-    /// `file` watched for `interest`, level-triggered: its events numbered
+    /// `file` watched for `interest` as `mode` says: its events numbered
     /// `token`.
     pub(crate) fn add(
         &self,
         file: impl AsFd,
         token: Token,
         interest: Interest,
+        mode: Mode,
     ) -> Result<(), Errno> {
-        epoll::add(&*self.epoll, file, Self::watched(token, interest))
-    }
-
-    /// `file` watched for `interest`, level-triggered, this loop woken alone
-    /// among the loops that wait on its file (`EPOLLEXCLUSIVE`): its events
-    /// numbered `token`.
-    pub(crate) fn add_exclusive(
-        &self,
-        file: impl AsFd,
-        token: Token,
-        interest: Interest,
-    ) -> Result<(), Errno> {
-        epoll::add(&*self.epoll, file, Self::watched_alone(token, interest))
+        epoll::add(&*self.epoll, file, Self::watched(token, interest, mode))
     }
 
     /// The number `file`'s events carry changed to `token`, and what it is
-    /// watched for to `interest`.
+    /// watched for to `interest`, as `mode` says -- never a mode woken
+    /// alone, which the kernel lets no change carry (`EINVAL`).
     pub(crate) fn modify(
         &self,
         file: impl AsFd,
         token: Token,
         interest: Interest,
+        mode: Mode,
     ) -> Result<(), Errno> {
-        epoll::modify(&*self.epoll, file, Self::watched(token, interest))
+        epoll::modify(&*self.epoll, file, Self::watched(token, interest, mode))
     }
 
     /// `file` no longer watched.
@@ -361,18 +365,12 @@ impl Poll {
     }
 
     /// What a descriptor is registered with.
-    pub(crate) fn watched(token: Token, interest: Interest) -> Event {
+    pub(crate) fn watched(token: Token, interest: Interest, mode: Mode) -> Event {
+        let mut flags = interest.flags();
+        flags.set(EventFlags::EXCLUSIVE, mode.exclusive);
+        flags.set(EventFlags::EDGE, mode.edge);
         Event {
-            flags: interest.flags(),
-            data: token.data(),
-        }
-    }
-
-    /// What a descriptor woken alone among the loops that wait on its file
-    /// is registered with.
-    pub(crate) fn watched_alone(token: Token, interest: Interest) -> Event {
-        Event {
-            flags: interest.flags() | EventFlags::EXCLUSIVE,
+            flags,
             data: token.data(),
         }
     }
@@ -400,7 +398,7 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Interest, Poll, Readiness};
+    use super::{Interest, Mode, Poll, Readiness};
     use crate::Error;
     use crate::token::Token;
 
@@ -417,7 +415,7 @@ mod tests {
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
         let descriptor = Token::first(1, 0);
         let timer = Token::first(2, 0);
-        poll.add(&reader, descriptor, Interest::READ)
+        poll.add(&reader, descriptor, Interest::READ, Mode::default())
             .expect("watched");
         poll.timers()
             .deadlines()
@@ -429,7 +427,7 @@ mod tests {
         assert_eq!(ready, [(descriptor, READABLE), (timer, Readiness::EMPTY)]);
         // Numbered anew, and then no longer watched.
         let renumbered = Token::first(3, 1);
-        poll.modify(&reader, renumbered, Interest::READ)
+        poll.modify(&reader, renumbered, Interest::READ, Mode::default())
             .expect("modified");
         poll.wait(Some(Duration::ZERO), &mut ready).expect("waited");
         assert_eq!(ready, [(renumbered, READABLE)]);
@@ -494,7 +492,7 @@ mod tests {
         let clock = Rc::new(atomos_monotonic::Moved::new());
         let mut poll = Poll::on(Box::new(Rc::clone(&clock))).expect("a poll");
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
-        poll.add(&reader, Token::first(1, 0), Interest::READ)
+        poll.add(&reader, Token::first(1, 0), Interest::READ, Mode::default())
             .expect("watched");
         writer.write_all(b"x").expect("written");
         let mut ready = Vec::new();
@@ -522,7 +520,7 @@ mod tests {
         let short = Duration::from_millis(200);
         // Armed for a short timeout, ended early by a descriptor.
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
-        poll.add(&reader, Token::first(1, 0), Interest::READ)
+        poll.add(&reader, Token::first(1, 0), Interest::READ, Mode::default())
             .expect("watched");
         writer.write_all(b"x").expect("written");
         poll.wait(Some(short), &mut ready).expect("waited");
@@ -544,7 +542,7 @@ mod tests {
             },
         )
         .expect("armed");
-        poll.add(&other, Token::first(2, 0), Interest::READ)
+        poll.add(&other, Token::first(2, 0), Interest::READ, Mode::default())
             .expect("watched");
         poll.wait(None, &mut ready).expect("waited");
         assert!(
@@ -559,7 +557,7 @@ mod tests {
     /// epoll's flags read as the polling crate reads them: something to
     /// read readable, room to write writable, a hang-up or a failure both
     /// and said apart as a hang-up; and an interest asks epoll for exactly
-    /// its flags.
+    /// its flags, a mode for its own beside them.
     #[test]
     fn epoll_s_flags_are_read_as_what_a_descriptor_is_ready_for() {
         use atomos_syscall::event::epoll::EventFlags;
@@ -596,6 +594,18 @@ mod tests {
             EventFlags::OUT
         );
         assert_eq!(Readiness::default(), Readiness::EMPTY);
+        // A mode adds its own flags to the interest's.
+        let token = Token::first(1, 0);
+        let plain = Poll::watched(token, Interest::READ, Mode::default());
+        assert_eq!((plain.flags, plain.data), (EventFlags::IN, token.data()));
+        let both = Mode {
+            exclusive: true,
+            edge: true,
+        };
+        assert_eq!(
+            Poll::watched(token, Interest::WRITE, both).flags,
+            EventFlags::OUT | EventFlags::EXCLUSIVE | EventFlags::EDGE
+        );
     }
 
     #[test]

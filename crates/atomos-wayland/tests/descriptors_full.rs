@@ -266,27 +266,24 @@ fn open_now() -> usize {
 }
 
 /// What one connection at its bounds holds: what it keeps, its own and
-/// what is queued for it.
+/// what is queued for it. Of its own, the second descriptor of its socket
+/// is open only while a send waits for its peer's reading, for descriptors
+/// passed it and unread ([`quota::CONNECTION_DESCRIPTORS`]): none here,
+/// where what is queued for it waits in the backend, behind what fills its
+/// socket. A send waits so only once its client, its holder or its part
+/// holds what it may in flight -- for every connection at once, the apps'
+/// part and the roles', `passing::IN_FLIGHT` in all --, which this run does
+/// not put in flight: the third descriptor is held whole, open while a send
+/// waits and closed once it went, by `descriptor_accounting`'s
+/// `a_connection_whose_reading_is_awaited_holds_its_three_descriptors_and_then_two`,
+/// and the run here holds that it is not open while only room is awaited.
 const AT_BOUNDS: usize =
-    quota::DESCRIPTORS + quota::CONNECTION_DESCRIPTORS + quota::OUTGOING_DESCRIPTORS;
-
-/// A source of the compositor's loop besides its listening socket.
-#[derive(Debug, Clone, Copy)]
-enum Source {
-    /// The display: a client has something to read.
-    Clients,
-    /// A connection awaited has room.
-    Room,
-    /// The test said a step.
-    Control,
-}
+    quota::DESCRIPTORS + (quota::CONNECTION_DESCRIPTORS - 1) + quota::OUTGOING_DESCRIPTORS;
 
 /// What a turn of the compositor's loop found.
 #[derive(Debug, Default)]
 struct Turn {
     accepted: Vec<Accepted>,
-    clients: bool,
-    room: bool,
     control: bool,
 }
 
@@ -320,7 +317,7 @@ impl LimitedCompositor {
             .dispatch(Some(Timeout::Answer.duration()), &mut turn)
             .expect("the loop turned");
         assert!(
-            !turn.accepted.is_empty() || turn.clients || turn.room || turn.control,
+            !turn.accepted.is_empty() || self.clients.woken() || turn.control,
             "nothing came within {:?}",
             Timeout::Answer
         );
@@ -330,13 +327,14 @@ impl LimitedCompositor {
     /// `accepted` served as the compositor serves it, with the access of
     /// the next index and its process.
     fn serve(&mut self, accepted: Accepted) {
-        let Accepted::Client { stream, process } = accepted else {
+        let Accepted::Client { stream, caller } = accepted else {
             panic!("a connection not accepted: {accepted:?}");
         };
-        assert!(process.is_some(), "the kernel named no process");
+        let caller = caller.expect("the kernel named the caller");
+        assert!(caller.pidfd().is_ok(), "the kernel named no process");
         let index = self.accepted;
         self.accepted += 1;
-        let access = access(index).with_process(process.map(Arc::new));
+        let access = access(index).with_caller(Some(caller));
         let client = self
             .clients
             .insert(&mut self.display.handle(), stream, Arc::new(access))
@@ -373,7 +371,7 @@ impl LimitedCompositor {
             for accepted in turn.accepted {
                 self.serve(accepted);
             }
-            if turn.clients || turn.room {
+            if self.clients.woken() {
                 self.dispatched();
             }
             if turn.control {
@@ -497,36 +495,31 @@ impl LimitedCompositor {
                 .try_clone_to_owned()
                 .expect("the test's control"),
         );
-        let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
+        let display = Display::<Server>::new(atomos_wayland::quota::IDS);
         let server = Server::made(&display.handle());
-        let clients = Clients::new().expect("the deadline's thread");
+        let mut clients = Clients::new();
         let event_loop = EventLoop::<Turn>::new().expect("an event loop");
         let handle = event_loop.handle();
+        clients
+            .serve_on(&handle)
+            .expect("the clients served on the loop");
         let socket = ListeningSocketSource::bind(directory, SOCKET).expect("the socket bound");
         handle
             .insert_source(socket, |accepted, turn: &mut Turn| {
                 turn.accepted.push(accepted);
             })
             .expect("the socket in the loop");
-        for (descriptor, source) in [
-            (display.poll_fd(), Source::Clients),
-            (clients.room_waker(), Source::Room),
-            (control.as_fd(), Source::Control),
-        ] {
-            let generic = Generic::<OwnedFd, std::io::Error>::new(
-                descriptor.try_clone_to_owned().expect("a duplicate"),
-            );
-            handle
-                .insert_source(generic, move |_, turn: &mut Turn| {
-                    match source {
-                        Source::Clients => turn.clients = true,
-                        Source::Room => turn.room = true,
-                        Source::Control => turn.control = true,
-                    }
-                    Ok(PostAction::Continue)
-                })
-                .expect("the source in the loop");
-        }
+        // The test's control, the loop's one source besides the listening
+        // socket and the clients' sockets.
+        let told = Generic::<OwnedFd, std::io::Error>::new(
+            control.as_fd().try_clone_to_owned().expect("a duplicate"),
+        );
+        handle
+            .insert_source(told, |_, turn: &mut Turn| {
+                turn.control = true;
+                Ok(PostAction::Continue)
+            })
+            .expect("the control in the loop");
         // The compositor's own: what it opened, and stand-ins up to its
         // share of the limit and for the sends' pipes waiting.
         let own = open_now();
@@ -651,16 +644,16 @@ impl LimitedCompositor {
                 break accepted;
             }
         };
-        let Accepted::Client { stream, process } = accepted else {
+        let Accepted::Client { stream, caller } = accepted else {
             panic!("the connection past the total not accepted: {accepted:?}");
         };
-        let named = process.is_some();
+        let named = caller.as_ref().is_ok_and(|caller| caller.pidfd().is_ok());
         let refused = self
             .clients
             .insert(
                 &mut self.display.handle(),
                 stream,
-                Arc::new(ClientAccess::shell(ShellRole::Lock).with_process(process.map(Arc::new))),
+                Arc::new(ClientAccess::shell(ShellRole::Lock).with_caller(caller.ok())),
             )
             .expect_err("every connection taken");
         assert!(
@@ -1172,18 +1165,22 @@ fn every_bound_at_once_stays_within_the_compositor_s_descriptor_limit() {
     }
 }
 
-/// The breaker of the run above: its limit one read lower, the kernel can
-/// no longer name the process of the connection past the total -- the
-/// descriptor its pidfd needs is past the limit.
+/// The breaker of the run above: its limit one read lower than what the
+/// run holds, the kernel can no longer name the process of the connection
+/// past the total -- the descriptor its pidfd needs is past the limit. What
+/// the run holds is short of `quota::DESCRIPTOR_LIMIT` by the connections'
+/// second descriptors of their sockets, open only while a send waits for
+/// their reading ([`AT_BOUNDS`]), one a connection.
 ///
 /// Verifies: R22.33. Technique: boundary, fault-injection. Oracle:
 /// specification, observation -- the run's most at `quota::DESCRIPTOR_LIMIT`
-/// less `quota::READ_DESCRIPTORS`, the kernel's answer to the pidfd.
+/// less `quota::READ_DESCRIPTORS` and a descriptor of each connection, the
+/// kernel's answer to the pidfd.
 #[test]
 fn one_read_below_the_compositor_s_limit_a_connection_past_the_total_loses_its_process() {
     match run(
         "one_read_below_the_compositor_s_limit_a_connection_past_the_total_loses_its_process",
-        quota::READ_DESCRIPTORS,
+        quota::READ_DESCRIPTORS + quota::CONNECTIONS,
     ) {
         Ran::LimitedCompositor(measured) => println!("{measured}"),
         Ran::Clients { said, words } => {

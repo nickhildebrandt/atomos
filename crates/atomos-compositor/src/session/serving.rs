@@ -56,18 +56,16 @@ impl<S: Screen> Session<S> {
         std::mem::take(&mut self.dropped)
     }
 
-    /// Whether a client has something to read or hung up: what makes the
-    /// clients' source of the loop ready ([`serve_clients`]),
-    /// level-triggered, so that a client one dispatch read once of a socket
-    /// that holds more ([`atomos_wayland_server::bounds::READS`]) is
-    /// dispatched again at the loop's next turn. The way a test that turns
-    /// the session itself dispatches until none is.
-    ///
-    /// # Errors
-    ///
-    /// When the clients' sockets cannot be polled.
-    pub fn clients_ready(&self) -> Result<bool, Error> {
-        Ok(!self.display.ready_clients()?.is_empty())
+    /// Whether the loop named a client readable since the last dispatch
+    /// of the clients -- something to read, hung up, or ended: its socket a
+    /// source of the loop ([`serve_clients`]), level-triggered, so that a
+    /// client one dispatch read once of a socket that holds more
+    /// ([`atomos_wayland_server::bounds::READS`]) is named again at the
+    /// loop's next turn. The way a test that turns the session's loop
+    /// itself dispatches until none is.
+    #[must_use]
+    pub fn clients_ready(&self) -> bool {
+        self.clients.ready()
     }
 
     /// Does what `signal`, one of [`signals`], asks: the session asked to
@@ -80,36 +78,31 @@ impl<S: Screen> Session<S> {
     }
 }
 
-/// Adds the sources of `session`'s clients to the loop of `handle`, each
-/// of which dispatches them ([`Session::dispatch_clients`]): their sockets,
-/// ready when one has something to read, and the room of the connections
-/// the shell's state waits on ([`Clients::room_waker`]), ready while one
-/// has room -- the dispatch's flush tells it its next piece. A connection
-/// awaited whose flush failed was ended ([`Clients::room`]) and stays
-/// ready until a dispatch forgets it: [`Clients::dispatch`] forgets the
-/// ended before it reads any.
+/// Makes each of `session`'s clients' sockets a source of the loop of
+/// `handle` ([`Clients::serve_on`]), from its insertion to its end: watched
+/// for something to read always, and for room while the shell's state
+/// waits on its connection ([`Clients::await_room`]) -- the dispatch's
+/// flush tells it its next piece. The loop's one wait names the clients
+/// ready, and a turn that woke for one dispatches them
+/// ([`Session::dispatch_clients`], [`turn`]). A connection awaited whose
+/// flush failed was ended ([`Clients::room`]) and wakes the loop until a
+/// dispatch forgets it: [`Clients::dispatch`] forgets the ended before it
+/// reads any, and takes its socket out of the loop. The clients of a
+/// session served on a loop before are moved to this one.
 ///
 /// # Errors
 ///
-/// When a descriptor cannot be duplicated or a source registered.
+/// When the loop refuses a client's socket.
 ///
+/// [`Clients::await_room`]: atomos_wayland::clients::Clients::await_room
 /// [`Clients::dispatch`]: atomos_wayland::clients::Clients::dispatch
 /// [`Clients::room`]: atomos_wayland::clients::Clients::room
-/// [`Clients::room_waker`]: atomos_wayland::clients::Clients::room_waker
-pub fn serve_clients<S: Screen + 'static>(
-    handle: &LoopHandle<Session<S>>,
+/// [`Clients::serve_on`]: atomos_wayland::clients::Clients::serve_on
+pub fn serve_clients<S: Screen, D: 'static>(
+    handle: &LoopHandle<D>,
     session: &mut Session<S>,
 ) -> Result<(), Error> {
-    let sockets = session.display.poll_fd().try_clone_to_owned()?;
-    let room = session.clients.room_waker().try_clone_to_owned()?;
-    for ready in [sockets, room] {
-        let ready = Generic::<_, Error>::new(ready);
-        handle.insert_source(ready, |_, session: &mut Session<S>| {
-            session.dispatch_clients(session.now_us()?)?;
-            Ok(PostAction::Continue)
-        })?;
-    }
-    Ok(())
+    Ok(session.clients.serve_on(handle)?)
 }
 
 /// The event loop of `session`, with the display, `signals` ([`signals`])
@@ -237,7 +230,10 @@ pub fn turn<S: Screen + 'static>(
 
 /// [`turn`], with `woken` handed the session and whether a source has
 /// events once the wait has ended, before anything is done: the loop's
-/// first act on waking ([`serve`]'s, telling systemd it is watched).
+/// first act on waking ([`serve`]'s, telling systemd it is watched). The
+/// clients are dispatched once the loop's sources were, where a client's
+/// socket woke it ([`serve_clients`]): each client it named ready, in the
+/// order they connected, once for the wake.
 ///
 /// # Errors
 ///
@@ -250,6 +246,9 @@ fn turn_woken<S: Screen + 'static>(
 ) -> Result<(), Error> {
     let wait = wait_of(session, session.now_us()?, longest);
     event_loop.dispatch_woken(Some(wait), session, woken)?;
+    if session.clients.woken() {
+        session.dispatch_clients(session.now_us()?)?;
+    }
     listen_on_sandboxes(&event_loop.handle(), session);
     watch_fences(&event_loop.handle(), session);
     // Whatever was asked of logind in the turn may have read its signals

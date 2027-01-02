@@ -214,8 +214,7 @@ fn a_compositor_keeping_the_defaults_leaves_each_window_its_parent_and_hint() {
 /// it.
 #[test]
 fn the_global_is_served_at_its_version() {
-    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
-        .expect("a display");
+    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS);
     let state = DialogState::new::<Server>(&display.handle());
     let info = display
         .handle()

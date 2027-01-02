@@ -278,17 +278,19 @@ fn a_client_is_handed_over_as_it_connects() {
     let _second = UnixStream::connect("atomos-0").expect("a client connected");
     dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 2);
     assert_eq!(seen.len(), 2, "{seen:?}");
-    // Each names the process that connected it -- this one -- by a pidfd
+    // Each names the process that connected it -- this one -- as its
+    // caller, read once: by its number (SO_PEERCRED) and by a pidfd
     // (SO_PEERPIDFD), whose `Pid:` the kernel's fdinfo gives.
     for accepted in &seen {
         let Accepted::Client {
-            process: Some(process),
-            ..
+            caller: Ok(caller), ..
         } = accepted
         else {
-            panic!("a client with its process: {accepted:?}");
+            panic!("a client with its caller: {accepted:?}");
         };
-        assert_eq!(pid_of(process), std::process::id());
+        let process = caller.pidfd().expect("its process's pidfd");
+        assert_eq!(pid_of(&process), std::process::id());
+        assert_eq!(caller.pid(), Some(std::process::id()));
     }
     // Taken out of the loop, the socket is dropped with it: no client
     // reaches it any more, and the loop goes on without it.

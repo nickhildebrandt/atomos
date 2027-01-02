@@ -14,9 +14,6 @@ use std::fs::File;
 use std::io::Write as _;
 use std::time::{Duration, Instant};
 
-use atomos_compositor::headless::Headless;
-use atomos_compositor::session::{Session, serve_clients, turn};
-use atomos_event_loop::EventLoop;
 use atomos_syscall::event::{EventfdFlags, eventfd};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::await_ready;
@@ -75,9 +72,7 @@ fn a_window_whose_buffer_is_not_ready_keeps_its_picture_and_holds_no_other_windo
     assert_eq!(world.session.desktop().paced_surfaces(), 1);
     // The session's loop watches the fence; signalled, the picture waits
     // no more.
-    let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
-    serve_clients(&event_loop.handle(), &mut world.session).expect("the clients' sources");
-    turn(&mut event_loop, &mut world.session, AT_ONCE).expect("a turn");
+    world.turn_on_its_loop(AT_ONCE);
     assert_eq!(world.session.desktop().paced_surfaces(), 1, "still waiting");
     end.write_all(&1_u64.to_ne_bytes()).expect("signalled");
     let since = Instant::now();
@@ -86,7 +81,7 @@ fn a_window_whose_buffer_is_not_ready_keeps_its_picture_and_holds_no_other_windo
             since.elapsed() < Timeout::Answer.duration(),
             "the signalled fence was never watched"
         );
-        turn(&mut event_loop, &mut world.session, AT_ONCE).expect("a turn");
+        world.turn_on_its_loop(AT_ONCE);
     }
     world.until(|told| told.done.len() > done + 1, "the late window's frame");
     assert!(

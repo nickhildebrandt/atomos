@@ -147,12 +147,14 @@ use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
+use std::time::Duration;
 
 use atomos_compositor::cursor;
 use atomos_compositor::desktop::{Desktop, ShellSurface};
 use atomos_compositor::input::keyboard::Keyboard;
 use atomos_compositor::input::layout::Layout;
 use atomos_display_scale::Scale;
+use atomos_event_loop::EventLoop;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_syscall::net::SendFlags;
 use atomos_testkit::wire;
@@ -312,6 +314,9 @@ struct Driven {
     display: Display<Desktop>,
     desktop: Desktop,
     clients: Clients,
+    /// The compositor's one loop, the clients' sockets its sources: its
+    /// wait names the clients ready.
+    event_loop: EventLoop<()>,
     client: Client,
     /// The role the client of the run was inserted in, `None` for the
     /// public socket's.
@@ -361,8 +366,7 @@ impl Driven {
     /// drivers' bound of ids for a client, which a seed of fresh ids meets,
     /// in place of the session's.
     fn new(pointer: Option<&cursor::Theme>, keyboard: &Keyboard) -> Self {
-        let display =
-            Display::<Desktop>::new(atomos_wayland::harness::wire::IDS).expect("a display");
+        let display = Display::<Desktop>::new(atomos_wayland::harness::wire::IDS);
         let output = Output::new(
             Identity {
                 name: carried("FUZZ-1"),
@@ -389,10 +393,16 @@ impl Driven {
             keyboard.typing(),
             pointer.cloned().ok_or_else(cursor::Error::absent),
         );
+        let mut clients = Clients::new();
+        let event_loop = EventLoop::new().expect("a loop");
+        clients
+            .serve_on(&event_loop.handle())
+            .expect("the clients served on the loop");
         let mut driven = Self {
             display,
             desktop,
-            clients: Clients::new().expect("the waker's epoll instance"),
+            clients,
+            event_loop,
             client: Client::connecting(),
             role: None,
         };
@@ -437,18 +447,26 @@ impl Driven {
     fn dispatch(&mut self) {
         for _ in 0..MOST_DISPATCHES {
             self.dispatch_once();
-            match self.display.ready_clients() {
-                Ok(ready) if ready.is_empty() => return,
-                Ok(_) => {}
-                Err(error) => panic!("the clients ready could not be asked: {error}"),
+            if !self.ready() {
+                return;
             }
         }
         panic!("a client stayed ready past {MOST_DISPATCHES} dispatches");
     }
 
-    /// One turn of the compositor's loop: it dispatches and sends; the
-    /// client reads.
+    /// The loop turned without a wait: whether it named a client ready --
+    /// something to read, hung up, or ended.
+    fn ready(&mut self) -> bool {
+        if let Err(error) = self.event_loop.dispatch(Some(Duration::ZERO), &mut ()) {
+            panic!("the loop could not turn: {error}");
+        }
+        self.clients.ready()
+    }
+
+    /// One turn of the compositor's loop: the clients it names ready
+    /// dispatched, and what they were told sent; the client reads.
     fn dispatch_once(&mut self) {
+        let _ready = self.ready();
         let dispatched = self.clients.dispatch(&mut self.display, &mut self.desktop);
         if let Err(error) = dispatched {
             panic!("the clients could not be dispatched: {error}");

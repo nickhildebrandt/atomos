@@ -35,6 +35,14 @@ makes one system call.)*
   and no reference -- on 2026-12-21 no machine of the project was quiet
   enough to take them again (the workstation at load 26 to 33, the build
   VMs at 14 to 82), so a run on an idle machine is still owed.
+  *(Amended 2027-01-01, block waylandoneloop: still owed. The adopted
+  loop before and after that block's change was taken again on a build
+  VM, which was not idle either -- none was --, and measures alike;
+  calloop's side could not be taken there, as the build VMs take crates
+  only from their store of the trees' locks, which hold no calloop. The
+  idle run against calloop falls to the measuring order of 2026-12-30,
+  whose row for it the coordinator lays -- none names it yet; see "Taken
+  again, 2027-01-01" below.)*
 - **System calls:** the Azure build VM `atomos-build` (Debian 13, Linux
   6.12), which has `strace`; the workstation has none.
 - **Before:** calloop 0.14.5 from crates.io, as the compositor used it
@@ -256,6 +264,48 @@ oracles of the mechanism stage, as strace is a program. The atomos side of
 the program above is the ignored measurement test of the same file, run by
 hand with `--ignored` on a quiet machine; calloop's side stays here as text,
 never a dependency.
+
+## Taken again, 2027-01-01
+
+Block waylandoneloop added an edge-triggered watch to `atomos-event-loop`
+(`Generic::edge`, one mode word in place of `add_exclusive`) and made
+each Wayland client's socket a source of the compositor's loop. It took
+this measurement again, the adopted loop as its base (695cd572984) had
+it against the loop as the block left it, interleaved, three rounds.
+
+- **Where:** the Azure build VM `atomos-build18` (64 cores, Debian 13,
+  Linux 6.12, Rust 1.101.0), in a run of `vm-run.sh`, which runs every
+  command at nice 19. The load was 50 at the start and 47 at the end
+  (about 0.7 to 0.8 a core): no build VM was idle that morning. The
+  timers' lateness below is that load's and the nice value's (a thread
+  of positive nice value is woken later); the comparison holds.
+- **The program:** the atomos side of the program above, as
+  `atomos-event-loop`'s ignored measurement test holds it
+  (`tests/cost.rs`, `a_timer_s_lateness_and_a_ready_dispatch_s_time_are_measured`),
+  built `--release` in each tree. calloop 0.14.5 is in no lock of the
+  tree any more, and the build VMs take crates only from their store of
+  the trees' locks, so calloop's side was not taken again: its figures
+  above stand, from the workstation.
+
+| Round | Base: timer p50 / p99 | Base: a ready dispatch | After: timer p50 / p99 | After: a ready dispatch |
+|---|---:|---:|---:|---:|
+| 1 | 28.3 us / 2,065 us | 1.952 us | 24.6 us / 1,379 us | 1.959 us |
+| 2 | 22.3 us / 1,891 us | 1.638 us | 21.1 us / 376 us | 1.460 us |
+| 3 | 11.6 us / 35.7 us | 1.360 us | 21.5 us / 49.8 us | 1.407 us |
+
+The system-call oracles of `tests/cost.rs` (under `strace -f -c`) passed
+on both trees in the same run: a ready dispatch still makes one wait and
+one arming, a timer's one wait, at most one arming and one read.
+
+The idle run owed since 2026-12-21 ("Input and hardware" above) is
+still owed: calloop's side and the adopted loop's, interleaved, on a
+machine at rest. It falls to the measuring order of 2026-12-30, taken
+once the base, the file system and the interface stand still (the
+coordinator's ruling of 2027-01-01 on the review of block
+waylandoneloop, decision 4), in a row of that order the coordinator
+lays -- on 2027-01-01 no row of the roadmap names it: calloop 0.14.5
+laid in the build VM's crate store for that measurement alone, and the
+run taken when a VM is quiet.
 
 ## Conclusion
 
