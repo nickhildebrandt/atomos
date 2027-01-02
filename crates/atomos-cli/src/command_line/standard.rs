@@ -177,6 +177,10 @@ pub const VERBS: &[Verb] = &[
         changes: true,
     },
     Verb {
+        word: "close",
+        changes: true,
+    },
+    Verb {
         word: "update",
         changes: true,
     },
@@ -272,6 +276,7 @@ pub const WORDS: &[&str] = &[
     "build",
     "cache",
     "clean",
+    "close",
     "commits",
     "completion",
     "confirm",

@@ -1003,7 +1003,7 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Life,
         rotation: Rotation::Planned(
-            "kept for the cluster's life: a rotation of its own is roadmap M18.13",
+            "kept for the cluster's life: a rotation of its own is roadmap M5.217",
         ),
         revocation: "the cluster made anew",
         loss: VAULT_ENTRY_LOST,
@@ -1021,7 +1021,7 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Life,
         rotation: Rotation::Planned(
-            "kept for the cluster's life: a rotation of its own is roadmap M18.13",
+            "kept for the cluster's life: a rotation of its own is roadmap M5.217",
         ),
         revocation: "the cluster made anew",
         loss: VAULT_ENTRY_LOST,
@@ -1039,7 +1039,7 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Life,
         rotation: Rotation::Planned(
-            "kept for the cluster's life: a rotation of its own is roadmap M18.13",
+            "kept for the cluster's life: a rotation of its own is roadmap M5.217",
         ),
         revocation: "the cluster made anew",
         loss: VAULT_ENTRY_LOST,

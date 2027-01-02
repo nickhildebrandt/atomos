@@ -231,6 +231,29 @@ enum Phase {
     Retire,
 }
 
+/// A value made for a workload: [`LENGTH`] random letters and digits.
+fn made() -> Result<Buffer, Error> {
+    let value = atomos_vault::random_secret(LENGTH).context("making the value")?;
+    Ok(Buffer::from(value.expose_secret().as_bytes()))
+}
+
+/// Phase 1 of a rotation of the workload's entry `entry` in `vault` at
+/// `now`: its next generation made and staged beside the active one --
+/// what `atomos key rotate workload-secret` asks, and a departure does in
+/// its act (`crate::admin::departure`). Answers the generation staged.
+///
+/// # Errors
+///
+/// Randomness the machine cannot produce, or generations that refuse the
+/// step: a rotation under way.
+pub(crate) fn staged(
+    vault: &mut atomos_vault::project::Vault,
+    entry: &str,
+    now: Instant,
+) -> Result<Generation, Error> {
+    Ok(vault.stage(entry, &made()?, now)?)
+}
+
 /// `phase` taken of `entry` in `vault` at `now`, `delivered` the evidence.
 fn taken(
     vault: &mut atomos_vault::project::Vault,
@@ -238,13 +261,9 @@ fn taken(
     phase: Phase,
     (now, delivered): (Instant, &Delivered),
 ) -> Result<Step, Error> {
-    let made = || -> Result<Buffer, Error> {
-        let value = atomos_vault::random_secret(LENGTH).context("making the value")?;
-        Ok(Buffer::from(value.expose_secret().as_bytes()))
-    };
     Ok(match phase {
         Phase::Make => Step::Made(vault.put_made(entry, &made()?, now)?),
-        Phase::Stage => Step::Staged(vault.stage(entry, &made()?, now)?),
+        Phase::Stage => Step::Staged(staged(vault, entry, now)?),
         Phase::Activate => Step::Activated(vault.activate(entry, delivered, now)?),
         Phase::Retire => Step::Retired(vault.retire(entry, delivered)?),
     })

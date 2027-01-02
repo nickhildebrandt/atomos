@@ -229,16 +229,16 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
 }
 
 /// Refused where `--yes` is given a name and the command confirms nothing
-/// by one -- a device written over, a machine's vault deleted, an
-/// infrastructure machine locked: a name nothing reads is a confirmation
-/// nobody checked.
+/// by one -- a device written over, a machine's vault deleted, an entry
+/// deleted already closed, an infrastructure machine locked: a name nothing
+/// reads is a confirmation nobody checked.
 fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
     match (cli.yes_to(), &cli.command) {
         (
             Some(_),
             Command::Installer { .. }
             | Command::Vault {
-                what: Secrets::Delete { .. },
+                what: Secrets::Delete { .. } | Secrets::Close { .. },
             }
             | Command::Device {
                 what: Devices::Lock { .. },
@@ -246,9 +246,9 @@ fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
         )
         | (None, _) => Ok(()),
         (Some(name), _) => anyhow::bail!(
-            "--yes={name} names a device to write over, a machine whose vault is deleted or an \
-             infrastructure machine to lock, and this command confirms none of these: --yes \
-             alone says nobody is there"
+            "--yes={name} names a device to write over, a machine whose vault is deleted, an \
+             entry to close or an infrastructure machine to lock, and this command confirms none \
+             of these: --yes alone says nobody is there"
         ),
     }
 }
@@ -471,6 +471,17 @@ fn secrets(
         Secrets::Accept { project, rehearsal } => {
             vault::written::accept(&found(&project.project)?, *rehearsal, output)
         }
+        Secrets::Close {
+            entry,
+            project,
+            rehearsal,
+        } => vault::close(
+            &reading::found(project.project.as_deref())?,
+            entry,
+            (named, rehearsal.dry_run),
+            &asking,
+            output,
+        ),
         Secrets::List { config } => vault::list(&found(config)?, output),
     }
 }

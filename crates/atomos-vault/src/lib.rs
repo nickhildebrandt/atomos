@@ -44,6 +44,7 @@
 
 pub mod administrator;
 pub mod compartment;
+pub mod departure;
 pub mod deposit;
 mod device;
 mod early;

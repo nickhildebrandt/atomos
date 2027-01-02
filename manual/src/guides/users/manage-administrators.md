@@ -91,9 +91,10 @@ command below that signs does.
 
 `atomos admin set` appoints an administrator anew: they hold the rights
 it names, and no others. Gaining `full` seals the vault for their key;
-losing it seals the vault anew without them. `--dry-run` says what would
-change, and changes and asks nothing. In the project where you admitted
-`bert`:
+losing it seals the vault anew without them, a departure as a removal is
+([Remove an administrator](#remove-an-administrator)). `--dry-run` says
+what would change, and changes and asks nothing. In the project where you
+admitted `bert`:
 
 ```console
 $ atomos admin add bert --right diagnostics --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
@@ -162,18 +163,44 @@ $ atomos admin remove bert
 └─[..]
 ```
 
-Where they held `full`, the vault is sealed anew for those who stay, and
-the summary names every secret they could read, with how to change it:
-removing them stops what they read from now on, not what they read before.
-Where they vouched for the recovery key, they may hold its paper: remove
-them with `--rotate-recovery`, which replaces the recovery key first, as
-[Replace the recovery key](#replace-the-recovery-key) describes, and has you
-type its words back between its boxes:
+Where they held `full`, they could read every secret of the vault, and a
+copy they kept opens with their key still. So the removal is a departure,
+said in full before your passphrase confirms it, and done in the same act:
+the vault is sealed anew for those who stay; every key atomos made -- the
+WireGuard keys, the backup's keys, the SSH host authority, at once -- is
+made anew; a service's password or a database's credential atomos made has
+its next generation staged, as `atomos key rotate workload-secret` stages
+it, and stays open until the builds that follow retire the one they read;
+and what atomos cannot change alone stays open in the vault until it is
+done, each with its next step: a secret a person put in, until `atomos
+vault set` writes its new value -- one you deleted counts too, as it holds
+still where it is used: the vault keeps it sealed, out of sight, until its
+name is set again, or, once it is used nowhere any more, until you close
+it with `atomos vault close`, confirmed by typing its name or with
+`--yes=<entry>`, which records that you closed it, signed with your key;
+the internal CA's root, until its rollover; a cluster's authorities; a
+machine's own vault, until its pools have a new encryption root (roadmap
+M19.40) -- deleting it changes its passphrase, never its pools' root; a
+machine's receiver's key, which `atomos publish` takes the machine by
+alone, so its new one reaches the machine on a new medium; each machine,
+until it runs a version built since, which `atomos publish` sees; and each
+device outside atomos given an access's new server key, until it is taken
+out of the project -- one given its new profile stays open, as atomos does
+not read yet that it answers under the new key. `atomos vault list` shows
+what is open, with no passphrase. Where they vouched for the recovery key,
+they may hold its paper: remove them with `--rotate-recovery`, which
+replaces the recovery key first, as [Replace the recovery
+key](#replace-the-recovery-key) describes, and has you type its words back
+between its boxes -- each key's departure made with its own write, the
+recovery key's first:
 
 ```console
 $ atomos admin add bert --right full --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
 ...
 $ atomos admin remove bert --rotate-recovery --recovery-key-file recovery.txt
+┌─ Departure ─[..]
+...
+└─[..]
 ┌─ Recovery key to write down ─[..]
 ...
 └─[..]
@@ -184,9 +211,9 @@ $ atomos admin remove bert --rotate-recovery --recovery-key-file recovery.txt
 │ Name         bert [..]
 │ Fingerprint  SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE [..]
 │ Vault        atomos.project.vault, encrypted anew to the 1 who stay, and to the recovery key [..]
-├─ To rotate ─[..]
-│ Why  bert could read every entry of atomos.project.vault, and a copy of the vault they kept [..]
-│      opens with their key still [..]
+├─ Made anew by atomos, in this act ─[..]
+...
+├─ Open until done ─[..]
 ...
 └─[..]
 ```
@@ -230,10 +257,14 @@ vouched for it leaves, with `atomos key rotate recovery`. The new key's 27
 words are shown once, and you type them back -- or they are written to a
 file, `--recovery-key-file`, with `--blank-sheet-output` for a sheet to
 write them on by hand. Only then is the vault sealed anew for the
-administrators and the new key:
+administrators and the new key -- a departure, as a removal is, since
+whoever saw the old paper could read every secret:
 
 ```console
 $ atomos key rotate recovery --recovery-key-file recovery.txt
+┌─ Departure ─[..]
+...
+└─[..]
 ┌─ Recovery key to write down ─[..]
 │ Key         PROJECT RECOVERY KEY: opens office's machines and backups [..]
 │ Written to  recovery.txt, for you alone [..]

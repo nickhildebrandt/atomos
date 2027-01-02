@@ -56,12 +56,12 @@ use atomos_vault::administrator::{
 use atomos_vault::project;
 use atomos_yaml_edit::Replacement;
 
+use super::departure::{self, Derives};
 use super::sheet::{self, Said};
 use super::{
     ADMITTING, READABLE, RECOVERY, Undoing, acting, admittee, applied, checked_write, read,
     readable, recipients, same_recipients, taken_away, together,
 };
-use crate::derived::Rotations;
 use crate::vault::{self, Asking, Performance};
 
 /// The question the recovery key is asked with, where no file holds it.
@@ -265,7 +265,7 @@ pub(crate) fn made_with(
         project::Vault::open(sealed.text(), key.key())
             .context("opening the vault with the new key")?;
         crate::register::pended(logging.as_ref())?;
-        put_in_place(project, (&original, changed), &sealed)?;
+        put_in_place(project, (&original, changed), &sealed, None)?;
         Ok((record, sealed.replacements(), logging))
     })();
     let (record, written, logging) =
@@ -319,12 +319,25 @@ pub(crate) fn rotated(
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    replaceable(project, writing, output)?;
+    let (_, recovery) = replaceable(project, writing, output)?;
     let replacing = replacing(project);
+    let old = atomos_config::schema::recovery::read(&project.display().to_string(), &recovery)?;
+    let path = vault::existing(project)?;
+    departure::preview(&path, &[leaver(&old.key)], &replacing.departing, output)?;
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     rotated_with(project, (&own, &replacing), writing, (asking, output))
+}
+
+/// The recovery key whose public half is `key`, as one who leaves the
+/// vault where it is replaced: whoever saw its paper could read every
+/// entry.
+pub(crate) fn leaver(key: &PublicKey) -> atomos_vault::departure::Leaver {
+    atomos_vault::departure::Leaver {
+        fingerprint: key.fingerprint(),
+        name: RECOVERY.to_owned(),
+    }
 }
 
 /// The project whose file is `project`, read, and its recovery key: refused
@@ -358,39 +371,34 @@ pub(crate) fn replaceable(
     Ok((before, recovery))
 }
 
-/// What a replacement of the project's recovery key reads of its machines
-/// before anything is changed, in one reading: how each key the project
-/// derives is made anew, and the devices whose unlock key the old key keeps.
-#[derive(Debug)]
+/// What a replacement of the project's recovery key reads of its project
+/// before anything is changed: what the departure of the key replaced reads
+/// of it, and the devices whose unlock key the old key keeps.
 pub(crate) struct Replacing {
-    /// How each key the project derives is made anew.
-    pub(crate) rotations: Rotations,
+    /// What the departure of the key replaced reads of the project.
+    pub(crate) departing: Derives,
     /// The devices whose unlock key is escrowed to the recovery key.
     escrowed: Escrowed,
 }
 
 /// The [`Replacing`] of the project whose file is `project`: its machines
-/// read once -- or, where they do not read, why, said by both.
+/// read -- or, where they do not read, why, said by both.
 pub(crate) fn replacing(project: &Path) -> Replacing {
-    let read = crate::reading::resolution(project).and_then(|read| {
-        let machines = read.machines()?;
-        Ok(Replacing {
-            rotations: crate::derived::rotations_of(machines),
-            escrowed: escrowed(&read.project().machines, machines),
-        })
-    });
-    read.unwrap_or_else(|error| {
-        let why = atomos_error::said(error.as_ref());
-        Replacing {
-            rotations: Rotations::Unread(why.clone()),
-            escrowed: Escrowed::Unread(why),
-        }
-    })
+    let escrowed = crate::reading::resolution(project)
+        .and_then(|read| Ok(escrowed(&read.project().machines, read.machines()?)))
+        .unwrap_or_else(|error| Escrowed::Unread(atomos_error::said(error.as_ref())));
+    Replacing {
+        departing: Derives::of(project),
+        escrowed,
+    }
 }
 
 /// [`rotated`], with the administrator's key open already and the project's
-/// machines read before anything was changed, as `replacing` says them: what
-/// `atomos admin remove --rotate-recovery` does before it removes.
+/// machines read before anything was changed, as `replacing` says them, and
+/// the departure of the key replaced made in the same act -- also where
+/// `atomos admin remove --rotate-recovery` does this before it removes: the
+/// vault is never written without the key it replaced, and with nothing
+/// made anew, should the removal not follow.
 ///
 /// # Errors
 ///
@@ -465,17 +473,17 @@ pub(crate) fn rotated_with(
         );
         let mut rekeyed = opened.rekeyed(&keys)?;
         rekeyed.anchored(&vault::anchor_for(project, &changed)?)?;
-        let sealed = guard.prepared(&rekeyed)?;
-        for opener in [own, key.key()] {
-            let again = project::Vault::open(sealed.text(), opener)
-                .context("opening the vault encrypted anew")?;
-            super::renew::alike(&opened, &again)?;
-        }
+        let (departed, sealed) = departed_and_sealed(
+            project,
+            (&opened, &mut rekeyed, &guard),
+            (&old.key, &replacing.departing),
+            [own, key.key()],
+        )?;
         crate::register::pended(logging.as_ref())?;
-        put_in_place(project, (&original, changed), &sealed)?;
-        Ok((record, guard.path().to_owned(), rekeyed, logging))
+        put_in_place(project, (&original, changed), &sealed, Some(&departed))?;
+        Ok((record, guard.path().to_owned(), departed, logging))
     })();
-    let (record, path, rekeyed, logging) =
+    let (record, path, departed, logging) =
         taken_back(taken_back(done, (file, HELD_KEY)), (sheet, HELD_SHEET))?;
     recorded.record(event);
 
@@ -506,12 +514,48 @@ pub(crate) fn rotated_with(
     // `rotated` and the pages that say the same.
     summary.row(["Still opens", &still_opened(&replacing.escrowed)]);
     summary.row(["Recorded", &recorded.said()]);
-    summary.section("To rotate, where the old key may have been seen");
-    super::each_to_rotate(&mut summary, &rekeyed, &replacing.rotations);
+    departure::said(
+        &mut summary,
+        &departed.plan,
+        &replacing.departing,
+        &[leaver(&old.key)],
+    );
     output.summary(&summary);
     // Logged once the key is said: a register that is not written now
     // logs it at its next write, and the key is never lost to it.
     crate::register::listed(project, logging, output)
+}
+
+/// The departure of the recovery key `old` from `rekeyed`, `opened`
+/// encrypted anew, as `departing` reads the project whose file is
+/// `project`, and the vault sealed by `guard` as it is written: sealed
+/// first, it opens with each of `openers` -- the administrator's key and
+/// the new recovery key -- as `opened` was, and once more after the
+/// departure, its keys in it.
+///
+/// # Errors
+///
+/// As [`departure::departed`], a vault that cannot be sealed, or one that
+/// does not open or differs.
+fn departed_and_sealed<'g>(
+    project: &Path,
+    (opened, rekeyed, guard): (&project::Vault, &mut project::Vault, &'g vault::Guard),
+    (old, departing): (&PublicKey, &Derives),
+    openers: [&PrivateKey; 2],
+) -> Result<(departure::Departed, vault::Prepared<'g>), Error> {
+    let sealed = guard.prepared(rekeyed)?;
+    for opener in openers {
+        let again = project::Vault::open(sealed.text(), opener)
+            .context("opening the vault encrypted anew")?;
+        super::renew::alike(opened, &again)?;
+    }
+    let departed = departure::departed(project, rekeyed, &[leaver(old)], departing)?;
+    let sealed = guard.prepared(rekeyed)?;
+    for opener in openers {
+        project::Vault::open(sealed.text(), opener)
+            .context("opening the vault encrypted anew, after the departure")?;
+    }
+    Ok((departed, sealed))
 }
 
 /// `keys`, the old recovery key `old` among them replaced by `new`.
@@ -1031,6 +1075,7 @@ fn put_in_place(
     project: &Path,
     (original, changed): (&str, String),
     sealed: &vault::Prepared<'_>,
+    departed: Option<&departure::Departed>,
 ) -> Result<(), Error> {
     let mut files = vec![Replacement {
         path: project.to_owned(),
@@ -1039,6 +1084,11 @@ fn put_in_place(
         mode: READABLE,
     }];
     files.extend(sealed.replacements());
+    files.extend(
+        departed
+            .into_iter()
+            .flat_map(|departed| departed.files.clone()),
+    );
     applied(&files, MAKING)
 }
 
@@ -1630,17 +1680,15 @@ mod tests {
             std::fs::write(at.join(format!("{machine}.atomos.yaml")), file).expect("a machine");
         }
         // Its choices not written yet, its machines do not read: every
-        // device of it is said, with why -- the same reason the rotations
-        // carry, as both come of one reading.
+        // device of it is said, with why.
         let Replacing {
-            rotations: super::Rotations::Unread(why),
-            escrowed: unread,
-        } = replacing(&project)
-        else {
+            escrowed: unread, ..
+        } = replacing(&project);
+        let Escrowed::Unread(why) = &unread else {
             panic!("machines that do not read");
         };
+        let why = why.clone();
         assert!(why.contains("is not written"), "{why}");
-        assert_eq!(unread, Escrowed::Unread(why.clone()));
         assert_eq!(
             still_opened(&unread),
             still(&format!(
@@ -1648,13 +1696,7 @@ mod tests {
             ))
         );
         atomos_config::recommended::write(at).expect("its choices written");
-        let Replacing {
-            rotations: super::Rotations::Read(_),
-            escrowed: read,
-        } = replacing(&project)
-        else {
-            panic!("its machines read");
-        };
+        let Replacing { escrowed: read, .. } = replacing(&project);
         assert_eq!(
             read,
             Escrowed::Read {

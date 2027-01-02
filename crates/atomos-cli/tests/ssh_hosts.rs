@@ -726,14 +726,24 @@ fn a_domain_below_another_trusted_project_s_is_refused_and_one_beside_it_is_not(
 }
 
 #[test]
-fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotation_keeps_its_transition()
- {
+fn a_holder_removed_makes_the_authority_anew_at_once_and_a_routine_rotation_keeps_its_transition() {
     let at = project("holder");
     built_until_it_stops(&at, "gw.atomos.yaml");
-    let at_once = "made by atomos, at once -- whoever holds it certifies a host every machine and \
-                   administrator of the project takes: `atomos key rotate ssh-host-authority \
-                   --at-once`, then `atomos build` of every machine, then `atomos ssh trust` on \
-                   each remaining administrator's computer";
+    // Made anew in the act, at once: no transition keeps the one they
+    // could read trusted beside it.
+    let authority = at.join("atomos.project.keys/ssh-host-authority.pub");
+    let previous = at.join("atomos.project.keys/ssh-host-authority.previous.pub");
+    let made_anew = |said: &str, before: &str| {
+        common::says_whole(
+            said,
+            "ssh_host_authority the project's SSH host authority, which certifies its machines' \
+             host keys",
+        ) && common::says_whole(
+            said,
+            "`atomos ssh trust` on every administrator's computer who stays",
+        ) && std::fs::read_to_string(&authority).expect("the authority") != before
+            && !previous.exists()
+    };
 
     // An owner removed: what they could read, the authority at once.
     let anna = at.join("anna/id_atomos");
@@ -755,11 +765,9 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
         &[PHRASE],
     );
     assert!(ok, "{said}");
+    let before = std::fs::read_to_string(&authority).expect("the authority");
     let (ok, said) = run(&at, &["admin", "remove", "anna"], &[PHRASE]);
-    assert!(
-        ok && common::says_whole(&said, &format!("ssh_host_authority {at_once}")),
-        "{said}"
-    );
+    assert!(ok && made_anew(&said, &before), "{said}");
 
     // The recovery key replaced: whoever saw its paper, likewise.
     let (first, second) = (at.join("first.txt"), at.join("second.txt"));
@@ -775,6 +783,7 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
         &[PHRASE],
     );
     assert!(ok, "{said}");
+    let before = std::fs::read_to_string(&authority).expect("the authority");
     let (ok, said) = run(
         &at,
         &[
@@ -786,10 +795,7 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
         ],
         &[PHRASE],
     );
-    assert!(
-        ok && common::says_whole(&said, &format!("ssh_host_authority {at_once}")),
-        "{said}"
-    );
+    assert!(ok && made_anew(&said, &before), "{said}");
 
     // A routine rotation keeps the transition.
     let (ok, said) = run(

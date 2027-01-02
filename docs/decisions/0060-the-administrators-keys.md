@@ -11,7 +11,8 @@ the project vault's generations amended 2026-12-30 (roadmap M5.37);
 the words' language named in English alone 2026-12-31 by
 [0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
 (roadmap M3.396); the emergency sheet's print signed, amended 2026-12-31
-(roadmap M18.28) ·
+(roadmap M18.28); a departure from the vault built 2026-12-31
+(roadmap M18.23) ·
 **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
@@ -500,3 +501,78 @@ admission signs, and the register's grants and renewals carry them. The
 key file of this record stays, in its PKCS#8 form, until its last use has
 moved to the seed's keys (M4.18, M4.20); M4.20 removes it with scrypt and
 CBC.
+
+**Amended 2026-12-31 (leaverrotation; roadmap M18.23, built; decision
+[0057](0057-the-administrators-trust-model.md): "atomos lists exactly the
+secrets to change, and changes those it generated itself", "leaving
+rotates what the leaver could read"):** what the consequence above left
+to M18.23 is built. A departure from the vault -- an administrator
+removed who held `full`, one appointed anew without it, or the recovery
+key replaced -- is one act. Before the passphrase that confirms it, it
+says what the one who left could read and what it does with each: every
+entry and compartment the vault holds as they leave it, and every entry a
+person took out, which the vault keeps sealed, out of sight, until its
+name is set again, as it holds still where it is used (the coordinator's
+ruling of 2026-12-31 on leaverrotation's review, decision 4 (a)), since
+every departure before made anew what it could in its own act. So `atomos
+vault delete` destroys an entry atomos made, and keeps one a person put
+in sealed, to every administrator -- those admitted later too -- until
+its name is set again: by the rule below an entered secret's line closes
+by its new value, and the old value is what a new one is compared with
+while a line is open (the reading of ruling 4 (a), its review's decision
+1 (a)). One no device uses any more is no line nobody can close (the
+coordinator's word on that decision, 2026-12-31), and closing it is an
+act of its own, never the repetition of the same command (the
+coordinator's ruling of 2027-01-01 on interdiff5's decision 1): deleted
+again, an entry so kept changes nothing, and the command says what is
+open of it and the act that closes it. `atomos vault close <entry>`,
+confirmed by the entry's name -- typed at the terminal, or
+`--yes=<entry>` where nobody is there -- is its administrator's act that
+it is used nowhere any more: it destroys its values and closes its lines
+in one write of the vault, as a device's line closes once it is taken out
+of the project, and keeps each as a closed line of the record -- who
+closed it and when, signed by their key over all of it -- which `atomos
+vault list` shows, naming who closed it by the administrator the project
+lists with the key that signed it -- or as the recovery key, which is no
+person's -- never by the name the line gives itself, and a key no
+administrator holds now by its fingerprint alone. In the same write as
+the vault sealed anew, atomos makes anew every key the project's machines
+derive, by its kind's own way, the SSH host authority at once (no
+transition keeps the one they read trusted, decision 0268), its public
+halves beside the project's keys with it -- but a machine's receiver's,
+which `atomos publish` takes the machine by alone (decision 0098): made
+anew in the act, it would cut the machine off from every push. A
+workload's secret atomos made -- a service's password, a database's
+credential -- has its next generation staged in the same act, as `atomos
+key rotate workload-secret` stages it. What atomos cannot change alone
+stays open in the vault itself, one line a thing after the entries and
+before the compartments, in the clear as the names are and under the seal
+as every line is:
+
+```text
+open entry <name> <generation> <instant> <fingerprint> <name of who left>
+open compartment machines/<machine> <instant> <fingerprint> <name>
+open machine <machine> <instant> <fingerprint> <name>
+open peer <network>/<device> <instant> <fingerprint> <name>
+closed <open line's words>\t<instant> <fingerprint> <signature> <name>
+```
+
+-- an entry whose values up to that generation they could read, a
+machine's compartment (its pools' keys are derived from it), a machine
+that runs a version from before, and a device outside atomos given an
+access's server key made anew. Done is a fact, never a word or a time: an
+entry's line goes when the vault keeps none of the values it names (a
+value written anew, those generations retired, an entry atomos made taken
+out -- a person's, taken out, holds still where it is used, and its old
+value set again closes nothing, until it is closed by `atomos vault
+close`), a compartment's once its pools' new encryption root is proven
+(roadmap M19.40; taken away, it closes nothing: the machine runs on the
+passphrase read, and the pools keep their root), a machine's once it
+runs, marked good, a version `atomos publish` built in the same run --
+what that build read held the departure, and an instant is information,
+never evidence (the amendment of 2026-12-30) -- and a device's once its
+router's version no longer names it -- one given its new profile stays
+open until its answer under the new key is read (01-wireguardpeers).
+`atomos vault list` shows what is open, each with its next step, with no
+passphrase.
+

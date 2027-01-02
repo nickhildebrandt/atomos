@@ -360,7 +360,9 @@ pub(crate) fn published(
     };
     let project_name = project.project().name.value.clone();
     let administrator = signer(project, asked.key)?;
-    pushable(&project.alone(name, output)?.machine.config, name)?;
+    let alone = project.alone(name, output)?;
+    let config = &alone.machine.config;
+    pushable(config, name)?;
     // The admission register before every push (decision 0379 item 15):
     // nothing to a machine it holds as locked, to be wiped or revoked.
     crate::register::pushable(project.file(), name, output)?;
@@ -397,18 +399,28 @@ pub(crate) fn published(
         (report.published.as_ref(), asked.following.as_ref()),
         output,
     )?;
-    let uki = match &asked.image {
-        Image::Finished(uki) => uki.to_path_buf(),
+    // What departures left open that a version built now proves done once
+    // the machine runs it, read before it is built: a finished build proves
+    // nothing of what it holds.
+    let (uki, departures) = match &asked.image {
+        Image::Finished(uki) => (uki.to_path_buf(), Vec::new()),
         Image::Built {
             machine,
             building,
             yes,
-        } => install::image(
-            *machine,
-            building,
-            (*yes, crate::build::Building::Publish),
-            output,
-        )?,
+        } => {
+            let awaiting = crate::admin::departure::awaiting(
+                project.file(),
+                (name, &crate::admin::departure::served(config)),
+            )?;
+            let uki = install::image(
+                *machine,
+                building,
+                (*yes, crate::build::Building::Publish),
+                output,
+            )?;
+            (uki, awaiting)
+        }
     };
     let uki = install::finished::verified(asked.place, &uki, output)?;
     let target = store.keep(&uki)?;
@@ -421,6 +433,7 @@ pub(crate) fn published(
             "{name} runs {} already, marked good: nothing is pushed",
             target.version
         ));
+        crate::admin::departure::closed(project.file(), (name, &departures), (asked.key, output))?;
         return Ok(target.version);
     }
     let (kept, passed) = store.kept()?;
@@ -461,6 +474,7 @@ pub(crate) fn published(
         }
     }
     output.note(&format!("{name} runs {}, marked good", target.version));
+    crate::admin::departure::closed(project.file(), (name, &departures), (asked.key, output))?;
     for unpruned in store.pruned(&target.version) {
         let warning = store::unpruned(name, &target.version, unpruned.as_ref());
         output.finding(warning.entry, &warning.text);

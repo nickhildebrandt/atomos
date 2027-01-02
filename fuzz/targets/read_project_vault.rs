@@ -4,9 +4,12 @@
 //! 0057): its first line, each recipient's fingerprint and its wrapped key,
 //! the anchor's sealed line where it keeps one, each entry's name, its
 //! generations' lines -- `<name>#<generation>`, each with its sealed value
-//! and its marks, `generated` and a state since an instant -- and each
+//! and its marks, `generated` and a state since an instant, or `removed`
+//! for a person's taken out -- and each
 //! compartment's name and sealed body (Q-489), read into one of the shapes
-//! a rotation passes. The file is committed beside
+//! a rotation passes, and each thing a departure left open (roadmap
+//! M18.23): its kind, its subject, the instant, the fingerprint and the
+//! name of who left. The file is committed beside
 //! the project and may be anyone's; the reading ends in what it holds, or
 //! in an error. Opening it needs an administrator's key, which the property
 //! tests of its crate hold. And the same bytes as a compartment's body as
@@ -35,8 +38,14 @@ fn exercise(data: &[u8]) {
                 .generations(name)
                 .map(|generations| generations.kept());
         }
+        for (_, generations) in sealed.removed() {
+            let _ = generations.kept();
+        }
         for compartment in sealed.compartments() {
             let _ = Compartment::named(&compartment.name());
+        }
+        for open in sealed.left_open().iter() {
+            let _ = open.subject.to_string();
         }
     }
     if let Ok(body) = Body::read(data) {

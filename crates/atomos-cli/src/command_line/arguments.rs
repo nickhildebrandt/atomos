@@ -36,11 +36,11 @@ pub struct Cli {
     /// Nobody is there to ask: every confirmation counts as given, and every
     /// answer comes from an argument, a file or standard input. What a run
     /// without a person would lack is said before the first step. Writing
-    /// over a device, or deleting a machine's vault, which a person would
-    /// confirm by typing its name, takes that name as the value,
-    /// `--yes=sdc`: given for another, or not given, nothing is changed.
-    /// Locking an infrastructure machine is confirmed by its name the same
-    /// way, `--yes=gw`.
+    /// over a device, deleting a machine's vault, or closing an entry of
+    /// the vault deleted already, which a person would confirm by typing its
+    /// name, takes that name as the value, `--yes=sdc`: given for another,
+    /// or not given, nothing is changed. Locking an infrastructure machine
+    /// is confirmed by its name the same way, `--yes=gw`.
     #[arg(
         short,
         long,
@@ -61,7 +61,8 @@ impl Cli {
     }
 
     /// The name `--yes` was given, which confirms writing over the device of
-    /// that name, or deleting the vault of the machine of that name.
+    /// that name, deleting the vault of the machine of that name, or
+    /// closing the entry of that name deleted already.
     #[must_use]
     pub fn yes_to(&self) -> Option<&str> {
         self.yes.as_ref().and_then(Option::as_deref)
@@ -1270,7 +1271,36 @@ pub enum Secrets {
         #[arg(long)]
         reveal: bool,
     },
-    /// Destroy an entry and the secret it holds, or a machine's compartment.
+    /// Close an entry deleted already, once nothing uses it
+    ///
+    /// An entry a person put in and deleted stays sealed in the vault, as
+    /// the secret holds still where it is used, and a departure keeps it
+    /// open until it is set anew. Where it is used nowhere any more, this
+    /// destroys its sealed value and closes each line departures left open
+    /// of it, for good: who closed it and when is signed with your key and
+    /// kept in the vault's record, which `atomos vault list` shows.
+    /// Confirmed by typing the entry's name, or with `--yes=<ENTRY>`.
+    Close {
+        /// The entry, by its name: one `atomos vault delete` took out.
+        #[arg(value_name = "ENTRY")]
+        entry: String,
+        /// The project.
+        #[command(flatten)]
+        project: Project,
+        /// Check what can be checked without the vault's key, and say what
+        /// would be done.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
+    },
+    /// Delete an entry -- a person's kept sealed -- or a machine's compartment.
+    ///
+    /// An entry atomos made is destroyed with its secret. One a person put
+    /// in goes out of sight but stays sealed in the vault, to every
+    /// administrator, until its name is set again: the secret holds still
+    /// where it is used, so a departure lists it to be changed there, and
+    /// its old value set again closes nothing. Deleted again, it is left as
+    /// it is; once it is used nowhere any more, `atomos vault close` closes
+    /// it for good.
     ///
     /// `machines/<machine>` destroys the machine's own vault and its
     /// passphrase, and its witness beside the project: the next build makes

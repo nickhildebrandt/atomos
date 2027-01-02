@@ -238,6 +238,13 @@ pub enum Error {
         /// What it could not do.
         what: String,
     },
+
+    /// The administrator's key could not sign a line it closes
+    /// ([`crate::departure::Closing`]), or say its public half: boxed, so
+    /// that every error of the vault's stays the size its other variants
+    /// give it.
+    #[error("the administrator's key cannot sign the closing")]
+    Unsigned(#[from] Box<crate::administrator::Error>),
 }
 
 /// A vault as it was read, before anything is opened: its master key as

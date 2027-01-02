@@ -303,6 +303,7 @@ test holds `atomos`'s verbs to the rows that name `atomos`.
 | `rotate` | yes | Replace key material by new, the identity kept, the old one recorded as replaced | `retire` | `renew`, `regenerate`, `roll` | `atomos` | `:rotate` |
 | `retire` | yes | Remove a replaced key once nothing needs it | `rotate` | `expire`, `discard` | `atomos` | `:retire` |
 | `confirm` | yes | Record a person's signed confirmation that something that happened was right | -- | `acknowledge`, `ack` | `atomos` | `:confirm` |
+| `close` | yes | End what stays open until an act closes it, the act signed and recorded: a line a departure left open of an entry of the vault, once nothing uses it | -- | `resolve`, `finish`; `forget` and `retire` of an entry | `atomos` | `:close` |
 | `update` | yes | Move what is pinned to the newest that upstream allows | -- | `upgrade`, `bump`, `refresh` | `atomos` | -- |
 | `write` | yes | Put an artefact onto a device | `read` | `flash`, `burn`, `dd` | `atomos`, `drive` | -- |
 | `read` | no | Take what a source holds out of it, as data, into a named file or standard output, the source unchanged: a drive's bytes, a picture's codes, a document's text, a scanner's pages | `write` | `scan`, `decode`, `dump`, `text`, `acquire` | `qr`, `pdf`, `scanner`, `drive` | -- |
@@ -335,22 +336,27 @@ top-level verb (holding a bill of materials to the advisories) and cannot
 mean a scanner's pages too. `render` makes pictures of pages and is not
 `read` (its result is a drawing, not what the source holds). `extract` is
 an archive's own act, in every archiver's word (`tar -x`, `7z x`, "Extract
-All"), and writes files where Files would place them, so it changes
-state. `unset` is `set`'s inverse for fields a file holds, such as a
-picture's place and camera; a field is no member of a collection, so it is
-not `remove`. An archive's members are copies of files the archive does
-not own, so `add` and `remove` keep their meaning there. An archive's
+All"), and writes files where Files would place them, so it changes state.
+`unset` is `set`'s inverse for fields a file holds, such as a picture's
+place and camera; a field is no member of a collection, so it is not
+`remove`. An archive's members are copies of files the archive does not
+own, so `add` and `remove` keep their meaning there. An archive's
 integrity is `verify`, never `test` (`atomos test` tests images); so is a
 drive's own self-test. `measure` is a drive's speed, never `benchmark`. A
 picture of a code is `create`d, refused where its file exists (CLI-013).
-`solve` is the Calculator's own word for what its window does. `sign`
-puts a person's signature into a document; `atomos approve` signs a
-statement for a second administrator and is a top-level verb. `mount`,
-`unmount` and `eject` are the words every system uses for a person's
-media; `umount` is no word. The session's commands (alarms, timers,
-the weather, the operations of a person's long work) and the Settings'
-commands bring their verbs with their blocks (08-sessioncommands,
-07-settingscommand), each argued here.
+`solve` is the Calculator's own word for what its window does. `sign` puts
+a person's signature into a document; `atomos approve` signs a statement
+for a second administrator and is a top-level verb. `mount`, `unmount` and
+`eject` are the words every system uses for a person's media; `umount` is
+no word. `close` ends a line a departure left open of an entry of the
+vault, once nothing uses it: an act of its own, never the same command
+repeated, confirmed by the entry's name and signed (leaverrotation, the
+coordinator's ruling of 2027-01-01); `delete` is done already, and
+`retire` is a replaced key's, which a vault's entry is not. An incident's
+`close` is the same word, ending its `open` (05-incidentverbs). The
+session's commands (alarms, timers, the weather, the operations of a
+person's long work) and the Settings' commands bring their verbs with
+their blocks (08-sessioncommands, 07-settingscommand), each argued here.
 
 `restore` is one act wherever what was kept goes back: a backup's data in
 place of a machine's (`backup restore`), and the vault this computer wrote
@@ -490,7 +496,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin`, `doc` |
 | acronym | `dns`, `json`, `sha256`, `ssh` |
-| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `following`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
+| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `close`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `following`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
 
 ### C.2 Verbs
 
@@ -705,7 +711,7 @@ lists above hold is marked built, and what it names is said there.
 | --- | --- | --- | --- | --- | --- |
 | `admin` | Project | `add init list remove set confirm lock unlock` | built | Q-422 | built; `confirm` as 01-onepermbrake leaves it; `lock`, `unlock` 47-lostdevice |
 | `key` | Project | `create rotate retire export` | built | Q-501 | built; `export` 05-keyescrow |
-| `vault` | Project | `init list show set rename delete verify restore accept` | built: the project's secrets alone -- a machine's is `machine recover`, a person's has no command (D-20261225-0846) | Q-422 | built |
+| `vault` | Project | `init list show set rename delete close verify restore accept` | built: the project's secrets alone -- a machine's is `machine recover`, a person's has no command (D-20261225-0846) | Q-422 | built |
 | `lock` | Project | `update` | built | Q-422 | built |
 | `cache` | Project | `show clean prune keep` | built | Q-422 | built |
 | `module` | Project | `list show add remove` | built | Q-464 | built; `add`, `remove` 47-assistantcommands |
@@ -840,7 +846,6 @@ each forbids:
 | `invite` | yes | Ask a person to join, giving what they need to accept (`person invite`) | `enrol`; `add` of a person not yet in | 08-identityinvite |
 | `open` | yes | Begin a thing that stays open until `close`: an incident | `declare`; `create` and `start` of an incident | 05-incidentverbs |
 | `record` | yes | Add a signed entry to an open thing: an incident's timeline | `log`, `note` | 05-incidentverbs |
-| `close` | yes | End an `open` | `resolve`, `finish` | 05-incidentverbs |
 | `find` | no | Name the things that match words, from an index | `search`, `locate`, `query` | 05-searchcommand |
 | `sync` | yes | Keep a thing the same in two places, both ways | `upload`, `download`, `mirror` | the drive's blocks |
 | `share` | yes | Give another person a part of something of one's own | `grant` (a permission, a noun), `publish` (a version) | the drive's blocks |

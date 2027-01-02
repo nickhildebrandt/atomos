@@ -339,6 +339,11 @@ atomos vault accept
     -p, --project <PATH>
     -n, --dry-run
 
+atomos vault close
+    <ENTRY>
+    -p, --project <PATH>
+    -n, --dry-run
+
 atomos vault delete
     <CONFIG> [ENTRY]  hidden
 

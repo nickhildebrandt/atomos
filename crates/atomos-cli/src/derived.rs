@@ -67,52 +67,31 @@ pub(crate) enum Rotation {
     /// By the command `atomos key rotate` of its kind.
     By(String),
     /// Never: a cluster's authorities, rotated by a procedure of their own
-    /// (roadmap M18.13).
+    /// (roadmap M5.217).
     Cluster,
     /// By the act that removes a holder of `full` or replaces the recovery
     /// key, keeping the old pair to open what was deposited to it
-    /// ([`atomos_vault::deposit::BackupKeys::rotated`]), once roadmap M18.23
-    /// wires the call -- neither act makes it anew yet: the project's backup
-    /// key pair, which no command makes anew in its place.
+    /// ([`atomos_vault::deposit::BackupKeys::rotated`]) -- which neither act
+    /// does yet: a departure (roadmap M18.23) keeps it open. The project's
+    /// backup key pair, which no command makes anew in its place.
     Leaving,
 }
 
-/// How each key a project derives is made anew -- or, where its machines,
-/// which say what it derives, do not read, why it cannot be said.
-#[derive(Debug)]
-pub(crate) enum Rotations {
-    /// By each key's vault entry: what it is, and how it is made anew.
-    Read(BTreeMap<String, (String, Rotation)>),
-    /// Why the project's machines do not read.
-    Unread(String),
-}
-
-/// The [`Rotations`] of the project whose file is `project`: found among the
-/// keys its machines derive, as `atomos key rotate` finds them -- never told
-/// from an entry's name.
-pub(crate) fn rotations(project: &Path) -> Rotations {
-    let read =
-        crate::reading::resolution(project).and_then(|read| Ok(rotations_of(read.machines()?)));
-    match read {
-        Ok(read) => read,
-        Err(error) => Rotations::Unread(atomos_error::said(error.as_ref())),
-    }
-}
-
-/// The [`Rotations`] of a project whose machines read as `machines`: what
-/// [`rotations`] finds, for a command that reads them once for more than
-/// this.
-pub(crate) fn rotations_of(machines: &[crate::reading::Machine]) -> Rotations {
-    Rotations::Read(
-        machines
-            .iter()
-            .flat_map(|machine| needed(&machine.config))
-            .map(|key| {
-                let rotation = key.rotation();
-                (key.entry, (key.what, rotation))
-            })
-            .collect(),
-    )
+/// Every key the machines of `project` derive, each once, by its entry in
+/// the vault: what [`needed`] says of each machine.
+///
+/// # Errors
+///
+/// A machine of the project that does not read.
+pub(crate) fn by_entry(
+    project: &crate::reading::Resolution,
+) -> Result<BTreeMap<String, Key>, Error> {
+    Ok(project
+        .machines()?
+        .iter()
+        .flat_map(|machine| needed(&machine.config))
+        .map(|key| (key.entry.clone(), key))
+        .collect())
 }
 
 /// One key the project derives: its entry in the vault, the file its public
@@ -136,7 +115,7 @@ pub(crate) struct Key {
 impl Key {
     /// The project's CA root, by the name it is rotated by: kept as the
     /// compartment `signing/ca_root`, never as an entry.
-    fn root() -> Self {
+    pub(crate) fn root() -> Self {
         Self {
             entry: CA_ROOT.to_owned(),
             file: CA_ROOT_FILE.to_owned(),
@@ -161,7 +140,7 @@ impl Key {
     }
 
     /// The server key of the `WireGuard` access to `network`.
-    fn access(network: &str) -> Self {
+    pub(crate) fn access(network: &str) -> Self {
         Self {
             entry: format!("wireguard_{network}"),
             file: format!("wireguard-{network}.pub"),
@@ -172,7 +151,7 @@ impl Key {
     }
 
     /// The key of `end`'s end of the link `link`.
-    fn end(link: &str, end: &str) -> Self {
+    pub(crate) fn end(link: &str, end: &str) -> Self {
         Self {
             entry: LinkEnd::entry_of(link, end),
             file: LinkEnd::public_file(link, end),
@@ -185,7 +164,7 @@ impl Key {
     /// An SSH key of the backup's of `kind`, kept under `entry`: an
     /// endpoint's host key, a key that logs in at one, or one that signs
     /// snapshots, as `what` says.
-    fn backup(kind: KeyKind, entry: String, what: String) -> Self {
+    pub(crate) fn backup(kind: KeyKind, entry: String, what: String) -> Self {
         Self {
             file: backup::public_file(&entry),
             by: entry.clone(),
@@ -197,7 +176,7 @@ impl Key {
 
     /// The key `machine`'s receiver answers with (decision 0098): the one
     /// key `atomos publish` takes the machine by.
-    fn receiver(machine: &str) -> Self {
+    pub(crate) fn receiver(machine: &str) -> Self {
         Self {
             entry: vault::receiver_entry(machine),
             file: vault::receiver_public_file(machine),
@@ -208,7 +187,7 @@ impl Key {
     }
 
     /// The authority of the router pair `pair` (decision 0128).
-    fn pair_authority(pair: &str) -> Self {
+    pub(crate) fn pair_authority(pair: &str) -> Self {
         Self {
             entry: vault::pair_authority_entry(pair),
             file: vault::pair_authority_file(pair),
@@ -220,7 +199,7 @@ impl Key {
 
     /// The token and authorities of the cluster of the site `site`
     /// (decision 0148).
-    fn cluster(site: &str) -> Self {
+    pub(crate) fn cluster(site: &str) -> Self {
         Self {
             entry: vault::cluster_entry(site),
             file: vault::cluster_file(site),
@@ -234,7 +213,7 @@ impl Key {
 
     /// The certificate `machine` proves who it is with to the project's
     /// telemetry receiver (roadmap M7.5).
-    fn telemetry(machine: &str) -> Self {
+    pub(crate) fn telemetry(machine: &str) -> Self {
         Self {
             entry: telemetry::entry(machine),
             file: telemetry::public_file(machine),
@@ -260,7 +239,7 @@ impl Key {
     }
 
     /// The project's SSH host authority (decision 0268).
-    fn ssh_host_authority() -> Self {
+    pub(crate) fn ssh_host_authority() -> Self {
         Self {
             entry: atomos_vault::ssh::ENTRY.to_owned(),
             file: SSH_HOST_AUTHORITY_FILE.to_owned(),
@@ -277,11 +256,11 @@ impl Key {
     /// holds its data encrypted under the token, every certificate k3s
     /// issued is signed by them, and a member that finds another authority
     /// than its own refuses to start -- the whole cluster would stop.
-    /// Rotating them is a procedure of its own, of roadmap M18.13. Nor is
+    /// Rotating them is a procedure of its own, of roadmap M5.217. Nor is
     /// the backup key pair: one made anew in its place would open nothing
     /// deposited before, so its rotation keeps every pair it had, in the act
-    /// that a holder of `full` leaving makes (decision 0057) -- once roadmap
-    /// M18.23 wires it into that act, which makes no new pair yet.
+    /// that a holder of `full` leaving makes (decision 0057) -- which the
+    /// departure of roadmap M18.23 makes no new pair in yet: it keeps it open.
     pub(crate) const fn rotated(&self) -> Option<Rotated> {
         match self.kind {
             KeyKind::InternalRoot | KeyKind::IssuingIntermediate | KeyKind::TelemetryClient => {
@@ -302,7 +281,7 @@ impl Key {
 
     /// How it is made anew: `atomos key rotate` of its kind, and what it is
     /// of where its kind has several -- or, of no kind, by what.
-    fn rotation(&self) -> Rotation {
+    pub(crate) fn rotation(&self) -> Rotation {
         match self.rotated() {
             Some(kind @ (Rotated::CaRoot | Rotated::SshHostAuthority)) => {
                 Rotation::By(format!("atomos key rotate {}", crate::key::word(kind)))
@@ -318,7 +297,7 @@ impl Key {
     }
 
     /// Whether it is the project's CA root.
-    fn is_root(&self) -> bool {
+    pub(crate) fn is_root(&self) -> bool {
         self.kind == KeyKind::InternalRoot
     }
 
@@ -332,10 +311,15 @@ impl Key {
         }
     }
 
+    /// Its kind in the register of keys.
+    pub(crate) const fn kind(&self) -> KeyKind {
+        self.kind
+    }
+
     /// A new one for `project`, whose vault -- open -- holds what it is
     /// issued from: what goes into the vault, and what goes into its public
     /// file.
-    fn made(
+    pub(crate) fn made(
         &self,
         project: &crate::reading::Resolution,
         vault: &atomos_vault::project::Vault,
@@ -618,7 +602,7 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>, Erro
                 Rotation::By(rotation) =>
                     format!("`{rotation}` makes both anew, and says what is to be built again"),
                 Rotation::Cluster => "A cluster's authorities are never made anew in its place: \
-                                      every member of the cluster refuses another (roadmap M18.13)"
+                                      every member of the cluster refuses another (roadmap M5.217)"
                     .to_owned(),
                 Rotation::Leaving => format!(
                     "Every key a machine deposited to it opens no more, so the backups of a \
@@ -1017,8 +1001,8 @@ mod tests {
     use atomos_vault::project;
 
     use super::{
-        CA_ROOT, CA_ROOT_FILE, Key, Made, Rotation, for_the_build, made_under_lock, missing,
-        needed, renewed, rotations, told,
+        CA_ROOT, CA_ROOT_FILE, Key, Made, Rotation, by_entry, for_the_build, made_under_lock,
+        missing, needed, renewed, told,
     };
     use crate::command_line::arguments::Rotated;
     use crate::vault::{Asking, Guard};
@@ -1312,7 +1296,7 @@ mod tests {
     #[test]
     fn every_key_but_a_cluster_s_authorities_and_the_backup_key_is_of_a_rotation_s_kind() {
         // Technique: partition over the forms a project derives. Oracle:
-        // roadmap M3.43 (one `key` noun, each key by its kind), M18.13 (a
+        // roadmap M3.43 (one `key` noun, each key by its kind), M5.217 (a
         // cluster's authorities are rotated by a procedure of their own) and
         // M10.16 (the backup key pair rotated by a holder of `full` leaving).
         let kinds = [
@@ -1355,7 +1339,7 @@ mod tests {
     }
 
     #[test]
-    fn a_projects_rotations_are_those_of_the_keys_its_machines_derive() {
+    fn a_projects_keys_by_entry_are_those_its_machines_derive() {
         let (_at, project, _, _) = a_project();
         let at = project.parent().expect("its directory");
         std::fs::write(
@@ -1372,17 +1356,17 @@ mod tests {
         )
         .expect("a router");
         // Its choices not written yet, its machines do not read: why is said.
-        let super::Rotations::Unread(why) = rotations(&project) else {
-            panic!("machines that do not read");
-        };
-        assert!(why.contains("is not written"), "{why}");
+        let why = by_entry(&as_read(&project)).expect_err("machines that do not read");
+        assert!(
+            atomos_error::said(why.as_ref()).contains("is not written"),
+            "{}",
+            atomos_error::said(why.as_ref())
+        );
         atomos_config::recommended::write(at).expect("its choices written");
-        let super::Rotations::Read(read) = rotations(&project) else {
-            panic!("its machines read");
-        };
-        let told: Vec<(&str, &super::Rotation)> = read
+        let read = by_entry(&as_read(&project)).expect("its machines read");
+        let told: Vec<(&str, super::Rotation)> = read
             .iter()
-            .map(|(entry, (_, rotation))| (entry.as_str(), rotation))
+            .map(|(entry, key)| (entry.as_str(), key.rotation()))
             .collect();
         assert_eq!(
             told,
@@ -1393,11 +1377,11 @@ mod tests {
             [
                 (
                     "ca_issuing_gw",
-                    &super::Rotation::By("atomos key rotate ca-root".to_owned())
+                    super::Rotation::By("atomos key rotate ca-root".to_owned())
                 ),
                 (
                     CA_ROOT,
-                    &super::Rotation::By("atomos key rotate ca-root".to_owned())
+                    super::Rotation::By("atomos key rotate ca-root".to_owned())
                 )
             ]
         );

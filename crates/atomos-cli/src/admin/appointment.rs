@@ -19,7 +19,8 @@ use atomos_output::{Output, Summary};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
 use atomos_vault::administrator::{Appointment, PublicKey};
 
-use super::{Recipient, Undoing, acting, read, recipients, same_recipients, together};
+use super::departure::{self, Derives};
+use super::{Recipient, Undoing, acting, read, recipients, same_recipients, together_with};
 use crate::vault::{self, Performance};
 
 /// What an appointment that fails says.
@@ -158,12 +159,7 @@ pub(crate) fn rights(
         }
         Performance::Performed(asking) => asking,
     };
-    // How what they could read is made anew, read before anything is asked:
-    // said where they lose the vault.
-    let rotations = match vaulted {
-        Some(Vault::Lost) => crate::derived::rotations(project),
-        _ => crate::derived::Rotations::Read(std::collections::BTreeMap::new()),
-    };
+    let (leaver, derives) = losing_said(project, (name, &record.key), vaulted, output)?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     let owner = acting(project, &own)?;
@@ -201,20 +197,21 @@ pub(crate) fn rights(
     let listed = recipients(project, &before)?;
     same_recipients(project, &opened, &listed)?;
     let anchor = vault::anchor_for(project, &changed)?;
-    let mut written = appointed(
-        opened,
+    let (mut written, departed) = appointed(
+        (project, opened),
         (vaulted, &record.key, &listed),
-        (name, path, &rotations),
+        (&leaver, path, &derives),
         &mut summary,
     )?;
     // Its anchor with the appointment as it is now, so that the one of
     // before put back differs from it.
     written.anchored(&anchor)?;
     crate::register::pended(logging.as_ref())?;
-    together(
+    together_with(
         project,
         (&original, changed),
         (&guard, &written),
+        departed,
         APPOINTING,
     )?;
     crate::register::listed(project, logging, output)?;
@@ -223,23 +220,31 @@ pub(crate) fn rights(
 }
 
 /// The project's vault `opened`, at `path`, as an appointment anew of the
-/// administrator `name`, whose key is `key`, leaves it -- as `vaulted` says:
-/// encrypted to the same owners still; to their key as well where they gain
-/// `full`; or anew, to a new key for those of `listed` who keep it, where
-/// they lose it, every secret they could read said in `summary` to be
-/// changed, with how `rotations` makes it anew.
+/// administrator `leaver`, whose key is `key`, leaves it -- as `vaulted`
+/// says: encrypted to the same owners still; to their key as well where
+/// they gain `full`; or anew, to a new key for those of `listed` who keep
+/// it, where they lose it, and their departure made in it as `derives`
+/// reads the project whose file is `project`, said in `summary`. The vault,
+/// and the public files the departure made anew.
 ///
 /// # Errors
 ///
-/// A vault that cannot be encrypted to their key, or anew.
+/// A vault that cannot be encrypted to their key, or anew, or a departure
+/// that cannot be made.
 fn appointed(
-    opened: atomos_vault::project::Vault,
+    (project, opened): (&Path, atomos_vault::project::Vault),
     (vaulted, key, listed): (Option<Vault>, &PublicKey, &[Recipient]),
-    (name, path, rotations): (&str, &Path, &crate::derived::Rotations),
+    (leaver, path, derives): (&atomos_vault::departure::Leaver, &Path, &Derives),
     summary: &mut Summary,
-) -> Result<atomos_vault::project::Vault, Error> {
+) -> Result<
+    (
+        atomos_vault::project::Vault,
+        Vec<atomos_yaml_edit::Replacement>,
+    ),
+    Error,
+> {
     Ok(match vaulted {
-        None => opened,
+        None => (opened, Vec::new()),
         Some(Vault::Gained) => {
             let mut opened = opened;
             opened.admit(key)?;
@@ -247,12 +252,27 @@ fn appointed(
                 "Vault",
                 &format!("{}, encrypted to their key as well", path.display()),
             ]);
-            opened
+            (opened, Vec::new())
         }
         Some(Vault::Lost) => {
-            let rekeyed = opened.rekeyed(&without(listed, key))?;
-            super::to_rotate(summary, (name, path, &rekeyed), (None, rotations));
-            rekeyed
+            let mut rekeyed = opened.rekeyed(&without(listed, key))?;
+            let departed =
+                departure::departed(project, &mut rekeyed, std::slice::from_ref(leaver), derives)?;
+            summary.row([
+                "Vault",
+                &format!(
+                    "{}, encrypted anew without them: they could read every entry, and a copy \
+                     they kept opens with their key still",
+                    path.display()
+                ),
+            ]);
+            departure::said(
+                summary,
+                &departed.plan,
+                derives,
+                std::slice::from_ref(leaver),
+            );
+            (rekeyed, departed.files)
         }
     })
 }
@@ -299,6 +319,32 @@ fn anew<'a>(
         "{name} is appointed so already: nothing was changed"
     );
     Ok((entry, was, appointment))
+}
+
+/// `name`, whose key is `key`, as one who leaves the vault of `project`,
+/// and the project as a departure reads it: where they lose it, as
+/// `vaulted` says, their departure said before the passphrase that
+/// confirms it.
+///
+/// # Errors
+///
+/// A vault that does not read.
+fn losing_said(
+    project: &Path,
+    (name, key): (&str, &PublicKey),
+    vaulted: Option<Vault>,
+    output: &Output,
+) -> Result<(atomos_vault::departure::Leaver, Derives), Error> {
+    let derives = Derives::of(project);
+    let leaver = atomos_vault::departure::Leaver {
+        fingerprint: key.fingerprint(),
+        name: name.to_owned(),
+    };
+    if matches!(vaulted, Some(Vault::Lost)) {
+        let path = vault::existing(project)?;
+        departure::preview(&path, std::slice::from_ref(&leaver), &derives, output)?;
+    }
+    Ok((leaver, derives))
 }
 
 /// Whether `name` may lose `full` in the project `read`: not where an

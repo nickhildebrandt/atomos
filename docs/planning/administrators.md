@@ -412,7 +412,9 @@ together -- is [R3](#residual-risk).
 - Plans and publishes signed and checked, as signed entries of the project
   store's ledger (M9.16, M9.39, M9.43).
 - Reads of the vault through a Management Server logged (Q-350).
-- What atomos generated changed by itself when an administrator leaves,
-  rather than listed (M18.23).
+- ~~What atomos generated changed by itself when an administrator leaves,
+  rather than listed (M18.23).~~ Built 2026-12-31: a departure makes anew
+  what atomos made and keeps the rest open in the vault until it is done
+  (decision 0060 as amended 2026-12-31).
 - Devices verifying the list's changes by a chain of trust, the recovery
   key's admissions among them (M18.27).

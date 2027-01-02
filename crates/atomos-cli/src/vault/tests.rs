@@ -14,12 +14,13 @@ use atomos_vault::administrator::PrivateKey;
 use atomos_vault::compartment::{Body, Compartment, Signing};
 use atomos_vault::{DeviceVault, Vault, project};
 
+use super::left_open::{closing_confirmed, forgotten};
 use super::{
     Asking, BuiltWith, Given, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
-    Reason, anchor_now, as_written, beside, carried, delete, existing, generations, held_to,
-    kept_off_the_machine, key_file_from, locked, machine_own, made_by, names, of_the_machine,
+    Reason, anchor_now, as_written, beside, carried, close, delete, existing, generations, held_to,
+    kept_off_the_machine, key_file_from, list, locked, machine_own, made_by, names, of_the_machine,
     of_the_project_keys, opened, opened_as_read, opened_for_a_test, passphrase_asked, read_secret,
-    rename, secret_of, set, shadow, strong, unasked, verify, witness, witnessed_as_kept,
+    removed, rename, secret_of, set, shadow, strong, unasked, verify, witness, witnessed_as_kept,
 };
 use crate::material::tests::let_go_while_waited;
 
@@ -217,6 +218,470 @@ pub(crate) fn the_project_s(project: &Path, key: &PrivateKey) -> project::Vault 
 /// opening (`testing::handing`).
 pub(crate) fn as_read(file: &Path) -> std::sync::Arc<crate::reading::Resolution> {
     crate::reading::resolution(file).expect("the project")
+}
+
+/// What was said, without its spaces and its frame: a summary's cell
+/// wraps where its column ends.
+fn bare(text: &str) -> String {
+    text.chars()
+        .filter(|character| {
+            !character.is_whitespace() && !('\u{2500}'..='\u{257f}').contains(character)
+        })
+        .collect()
+}
+
+/// `open`, the line of `name` a departure of bea's at 60 left open.
+fn left_by_bea(subject: atomos_vault::departure::Subject) -> atomos_vault::departure::Open {
+    atomos_vault::departure::Open {
+        subject,
+        since: 60,
+        leaver: atomos_vault::departure::Leaver {
+            fingerprint: "SHA256:bea".to_owned(),
+            name: "bea".to_owned(),
+        },
+    }
+}
+
+/// The entry `name`'s line, through its first generation.
+fn entry_line(name: &str) -> atomos_vault::departure::Subject {
+    atomos_vault::departure::Subject::Entry {
+        name: name.to_owned(),
+        through: atomos_vault::generation::Generation::FIRST,
+    }
+}
+
+/// Verifies: M18.23 (R3-2). Technique: partition of a deleted entry's
+/// maker (a person, `--generate`) x its first and its second deletion.
+/// Oracle: decision 0060's amendment and the coordinator's ruling of
+/// 2027-01-01 on interdiff5's decision 1 -- a person's entry is kept sealed
+/// out of sight, which the summary says with the act that closes it, and a
+/// drawn one goes, of which it says nothing kept; deleted again, a kept
+/// entry changes nothing, exits 0 and says what is still open and which
+/// command closes it. Breaker: the repeated command leaves the sealed value
+/// and the line.
+#[test]
+fn a_deleted_entry_a_person_set_is_kept_sealed_and_deleted_again_changes_nothing() {
+    let (_at, project, asking, key) = a_project_s_vault();
+    let mut vault = the_project_s(&project, &key);
+    vault
+        .put_generated("drawn", &secret("random"))
+        .expect("put");
+    vault.left_open(left_by_bea(entry_line("pppoe-isp")));
+    vault.left_open(left_by_bea(atomos_vault::departure::Subject::Machine(
+        "gw".to_owned(),
+    )));
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&vault)
+        .expect("written");
+    let deleted = |entry: &str| {
+        let (output, kept) = atomos_output::Output::kept(false);
+        delete(&project, entry, None, &asking, &output).expect("deleted");
+        bare(&(kept.status() + &kept.answered()))
+    };
+    let said = deleted("drawn");
+    assert!(
+        said.contains("Entrydeleted") && !said.contains("Kept"),
+        "{said}"
+    );
+    let vault = the_project_s(&project, &key);
+    assert!(!vault.names().any(|name| name == "drawn"));
+    assert_eq!(vault.removed().count(), 0);
+    let said = deleted("pppoe-isp");
+    assert!(
+        said.contains(&bare("Kept sealed, out of sight, until it is set again"))
+            && said.contains(&bare(
+                "once it is used nowhere, `atomos vault close pppoe-isp` closes it for good"
+            )),
+        "{said}"
+    );
+    let before = std::fs::read(beside(&project)).expect("the vault");
+    // Deleted again: nothing changes, and it says what closes it -- its
+    // step named for what it does either way, never a deletion
+    // (interdiff10's finding 2).
+    let said = deleted("pppoe-isp");
+    assert!(
+        said.contains("Nothingdeleted")
+            && said.contains(&bare("Take entry pppoe-isp out, or find it taken out"))
+            && !said.contains("Deleteentry")
+            && said.contains(&bare("Open 1 line(s) a departure left open of it"))
+            && said.contains(&bare(
+                "Closes it `atomos vault close pppoe-isp`, confirmed by its name"
+            )),
+        "{said}"
+    );
+    assert_eq!(std::fs::read(beside(&project)).expect("the vault"), before);
+    let vault = the_project_s(&project, &key);
+    let kept: Vec<&str> = vault.removed().map(|(name, _)| name).collect();
+    assert_eq!(kept, ["pppoe-isp"]);
+    assert_eq!(vault.open_things().iter().count(), 2);
+    let output = atomos_output::Output::new(false);
+    let none = delete(&project, "nothing", None, &asking, &output).expect_err("none");
+    let said = atomos_error::said(none.as_ref());
+    assert!(said.contains("the vault holds no entry called"), "{said}");
+}
+
+/// Verifies: M18.23 (R3-2). Technique: partition of the entry closed -- taken
+/// out, held, none -- x the name `--yes` is given -- none, another, its
+/// own. Oracle: the coordinator's ruling of 2027-01-01 on interdiff5's
+/// decision 1 -- closing is an act of its own, `atomos vault close`, which
+/// names the entry in its confirmation; who closed it and when is signed
+/// and kept in the vault's record, which `atomos vault list` shows.
+/// Breaker: the act without the right name is refused, and nothing changes.
+#[test]
+fn an_entry_taken_out_is_closed_by_its_own_act_confirmed_by_its_name() {
+    let (_at, project, asking, key) = a_project_s_vault();
+    let mut vault = the_project_s(&project, &key);
+    vault.left_open(left_by_bea(entry_line("pppoe-isp")));
+    assert!(vault.remove("pppoe-isp"));
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&vault)
+        .expect("written");
+    let output = atomos_output::Output::new(false);
+    let before = std::fs::read(beside(&project)).expect("the vault");
+    let refused = |entry: &str, named: Option<&str>| {
+        let refused =
+            close(&project, entry, (named, false), &asking, &output).expect_err("refused");
+        assert_eq!(std::fs::read(beside(&project)).expect("the vault"), before);
+        atomos_error::said(refused.as_ref())
+    };
+    assert_eq!(
+        refused("pppoe-isp", None),
+        "pppoe-isp was deleted already and is kept sealed, out of sight, as it holds still \
+         where it is used: closing it destroys its sealed value and ends the 1 line(s) a \
+         departure left open of it, for good, signed as yours, and no departure lists it again. \
+         Only where it is used nowhere any more, confirmed by its name: typed on a terminal, or \
+         `atomos vault close pppoe-isp --yes=pppoe-isp` -- nothing was changed"
+    );
+    assert!(refused("pppoe-isp", Some("tsig")).contains("--yes=pppoe-isp` -- nothing was changed"));
+    assert!(refused("tsig", Some("tsig")).starts_with("tsig is held in the vault"));
+    assert!(refused("nothing", Some("nothing")).contains("keeps no entry called \"nothing\""));
+    let vault = the_project_s(&project, &key);
+    assert_eq!(vault.removed().count(), 1);
+    assert_eq!(vault.open_things().iter().count(), 1);
+    // Rehearsed: said, nothing asked and nothing changed; under --yes, its
+    // name checked still.
+    let (rehearsing, rehearsed) = atomos_output::Output::kept(false);
+    close(
+        &project,
+        "pppoe-isp",
+        (Some("pppoe-isp"), true),
+        &asking,
+        &rehearsing,
+    )
+    .expect("rehearsed");
+    let rehearsed = bare(&(rehearsed.status() + &rehearsed.answered()));
+    assert!(
+        rehearsed.contains(&bare("Entry to close, nothing changed"))
+            && rehearsed.contains(&bare("closing it destroys its sealed value")),
+        "{rehearsed}"
+    );
+    assert!(close(&project, "pppoe-isp", (None, true), &asking, &output).is_err());
+    assert_eq!(std::fs::read(beside(&project)).expect("the vault"), before);
+    // A name is no confirmation of a deletion.
+    let named = delete(&project, "pppoe-isp", Some("pppoe-isp"), &asking, &output)
+        .expect_err("a name for an entry");
+    assert!(atomos_error::said(named.as_ref()).contains("which no name confirms"));
+    // Its own name: closed, who and when kept, signed.
+    let (output, said) = atomos_output::Output::kept(false);
+    close(
+        &project,
+        "pppoe-isp",
+        (Some("pppoe-isp"), false),
+        &asking,
+        &output,
+    )
+    .expect("closed");
+    let said = bare(&(said.status() + &said.answered()));
+    let fingerprint = key.public().expect("public").fingerprint();
+    assert!(
+        said.contains("Entryclosed")
+            && said.contains(&bare("Closed 1 line(s) a departure left open of it"))
+            && said.contains(&bare(&format!("By {fingerprint}, on"))),
+        "{said}"
+    );
+    let vault = the_project_s(&project, &key);
+    assert_eq!(vault.removed().count(), 0);
+    assert!(vault.open_things().is_empty());
+    let closings: Vec<_> = vault.open_things().closings().collect();
+    assert_eq!(closings.len(), 1);
+    assert_eq!(closings[0].open, left_by_bea(entry_line("pppoe-isp")));
+    assert_eq!(closings[0].by.fingerprint, fingerprint);
+    // Listed, without a passphrase: the project lists no administrator, so
+    // the key is said alone, whatever name the line gives.
+    let (output, listed) = atomos_output::Output::kept(false);
+    list(&project, &output).expect("listed");
+    let listed = bare(&(listed.status() + &listed.answered()));
+    assert!(
+        listed.contains("Closedbyanadministrator")
+            && listed.contains(&bare("pppoe-isp since bea left on 1970-01-01: closed on"))
+            && listed.contains(&bare(&format!(
+                "by a key no administrator of the project holds now, {fingerprint}"
+            )))
+            && listed.contains(&bare("its seal is checked where the vault is opened"))
+            && !listed.contains("theirkey"),
+        "{listed}"
+    );
+    let none = close(
+        &project,
+        "pppoe-isp",
+        (Some("pppoe-isp"), false),
+        &asking,
+        &output,
+    )
+    .expect_err("closed already");
+    assert!(atomos_error::said(none.as_ref()).contains("keeps no entry called"));
+}
+
+/// The project's file at `project`, admitting `name` alone, whose key
+/// `key` is, as an owner: its entry signed by themselves, as the first
+/// one's is.
+fn owned_by(project: &Path, name: &str, key: &PrivateKey) {
+    let today = atomos_vault::administrator::Day::today();
+    let record = atomos_vault::administrator::Administrator {
+        name: name.to_owned(),
+        key: key.public().expect("public"),
+        created: today,
+        expires: today.days_later(300),
+    };
+    let appointment = atomos_vault::administrator::Appointment {
+        mail: format!("{name}@example.org"),
+        external: false,
+        rights: atomos_vault::administrator::rights::Grants::new(vec![
+            atomos_vault::administrator::rights::Grant {
+                right: atomos_vault::administrator::rights::Right::read("full").expect("a right"),
+                scope: atomos_vault::administrator::rights::Scope::Project,
+            },
+        ])
+        .expect("granted"),
+    };
+    let signature: String = record
+        .admitted_by(key, &appointment)
+        .expect("signed")
+        .to_string()
+        .lines()
+        .fold(String::new(), |text, line| text + "        " + line + "\n");
+    std::fs::write(
+        project,
+        format!(
+            "name: office\norganisation: Example office\ntitle: The office's \
+             machines\nlanguage: en\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nmachines:\n  - name: gw\n    instances: one\nadministrators:\n  - \
+             name: {name}\n    mail: {}\n    key: {}\n    created: {}\n    expires: {}\n    \
+             rights:\n      - right: full\n    admitted:\n      by: {name}\n      signature: \
+             |\n{signature}",
+            appointment.mail, record.key, record.created, record.expires
+        ),
+    )
+    .expect("a project");
+}
+
+/// Verifies: M18.23 (R3-2). Technique: the register read from the
+/// project's file -- an owner it admits closes an entry with their key.
+/// Oracle: interdiff8's finding 1 -- `atomos vault close` writes the
+/// closing under the name the project knows the owner by, and `atomos
+/// vault list` reads it back by the same register, looked up by the key
+/// that signed it: by that name, signed with their key, never said to be
+/// by a key nobody holds.
+#[test]
+fn a_closing_by_an_owner_the_project_admits_is_said_by_their_name() {
+    let at = tempfile::Builder::new()
+        .prefix("atomos-vault-owned-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let project = at.path().join("atomos.project.yaml");
+    let key = PrivateKey::generate().expect("a key");
+    owned_by(&project, "ada", &key);
+    let fingerprint = key.public().expect("public").fingerprint();
+    assert_eq!(
+        crate::admin::departure::holders(&project).expect("the register"),
+        BTreeMap::from([(fingerprint.clone(), "ada".to_owned())])
+    );
+    let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+    made.anchored(&anchor_now(&project).expect("an anchor"))
+        .expect("anchored");
+    made.put("pppoe-isp", &secret("line")).expect("put");
+    made.left_open(left_by_bea(entry_line("pppoe-isp")));
+    assert!(made.remove("pppoe-isp"));
+    Guard::taken(&project)
+        .expect("taken")
+        .write(&made)
+        .expect("written");
+    let asking = Asking::holding(key.clone());
+    let (output, said) = atomos_output::Output::kept(false);
+    close(
+        &project,
+        "pppoe-isp",
+        (Some("pppoe-isp"), false),
+        &asking,
+        &output,
+    )
+    .expect("closed");
+    let said = bare(&(said.status() + &said.answered()));
+    assert!(said.contains(&bare("By ada, on")), "{said}");
+    let closings: Vec<_> = the_project_s(&project, &key)
+        .open_things()
+        .closings()
+        .map(|closing| closing.by.clone())
+        .collect();
+    assert_eq!(
+        closings,
+        [atomos_vault::departure::Leaver {
+            fingerprint,
+            name: "ada".to_owned(),
+        }]
+    );
+    let (output, listed) = atomos_output::Output::kept(false);
+    list(&project, &output).expect("listed");
+    let listed = bare(&(listed.status() + &listed.answered()));
+    assert!(
+        listed.contains(&bare(
+            "as used nowhere any more, by ada, signed with their key"
+        )) && !listed.contains(&bare("no administrator of the project holds")),
+        "{listed}"
+    );
+}
+
+/// Verifies: M18.23 (R3-2). Technique: decision table -- attended or under
+/// `--yes` x what was typed or named. Oracle: interdiff6's finding 1 and
+/// the coordinator's ruling of 2027-01-01 -- as a machine's compartment
+/// is, a closing is confirmed by the entry's name, typed by the person at
+/// the terminal, asked with what it destroys and closes, or given as
+/// `--yes=<entry>` where nobody is there.
+#[test]
+fn closing_an_entry_is_confirmed_by_its_name_typed_or_given() {
+    let attended = Asking::new(false);
+    let unattended = Asking::new(true);
+    let asked = std::cell::RefCell::new(Vec::<String>::new());
+    let typed = |answer: Result<bool, atomos_tui::Error>| {
+        let asked = &asked;
+        move |question: &str| {
+            asked.borrow_mut().push(question.to_owned());
+            answer
+        }
+    };
+    let said = |refused: anyhow::Error| atomos_error::said(refused.as_ref());
+    let taken_out = ("pppoe-isp", 2);
+    // At the terminal: the name typed confirms it, asked with what it does.
+    closing_confirmed(taken_out, None, (&attended, typed(Ok(true)))).expect("typed");
+    let question = asked.borrow_mut().pop().expect("asked");
+    assert!(
+        question.contains("closing it destroys its sealed value and ends the 2 line(s)"),
+        "{question}"
+    );
+    let refused = closing_confirmed(taken_out, None, (&attended, typed(Ok(false))))
+        .expect_err("another word");
+    assert_eq!(said(refused), "not confirmed, and nothing was changed");
+    let refused = closing_confirmed(
+        taken_out,
+        None,
+        (
+            &attended,
+            typed(Err(atomos_tui::Error::Unattended("it".to_owned()))),
+        ),
+    )
+    .expect_err("nobody there");
+    assert!(said(refused).starts_with(
+        "closing pppoe-isp is confirmed by typing pppoe-isp on a terminal, or with \
+         --yes=pppoe-isp: nothing was changed"
+    ));
+    asked.borrow_mut().clear();
+    // Under --yes: its name alone, nobody asked.
+    closing_confirmed(
+        taken_out,
+        Some("pppoe-isp"),
+        (&unattended, typed(Ok(false))),
+    )
+    .expect("named");
+    for named in [None, Some("tsig")] {
+        let refused = closing_confirmed(taken_out, named, (&unattended, typed(Ok(true))))
+            .expect_err("not its name");
+        assert!(
+            said(refused)
+                .ends_with("`atomos vault close pppoe-isp --yes=pppoe-isp` -- nothing was changed")
+        );
+    }
+    assert!(asked.borrow().is_empty(), "{:?}", asked.borrow());
+}
+
+/// Verifies: M18.23 (R3-2). Technique: state transition under the vault's
+/// guard -- the entry held, kept taken out, or gone when the vault is open.
+/// Oracle: interdiff6's finding 2 and the coordinator's ruling of
+/// 2027-01-01 -- the entry is read as the vault is open, whatever another
+/// run changed before: one taken out already is left as it is, its sealed
+/// value and its line, and said; a held one is taken out.
+#[test]
+fn an_entry_taken_out_already_is_left_as_it_is() {
+    let key = PrivateKey::generate().expect("a key");
+    let mut vault = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+    vault.put("pppoe-isp", &secret("line")).expect("put");
+    vault.put("tsig", &secret("zone")).expect("put");
+    vault.left_open(left_by_bea(entry_line("pppoe-isp")));
+    // Taken out already: by an earlier deletion, or by another run before
+    // the open.
+    assert!(vault.remove("pppoe-isp"));
+    let config = Path::new("atomos.project.yaml");
+    assert_eq!(
+        removed(&mut vault, "pppoe-isp", config).expect("left"),
+        Some(1)
+    );
+    assert_eq!(
+        vault.removed().map(|(name, _)| name).collect::<Vec<_>>(),
+        ["pppoe-isp"]
+    );
+    assert_eq!(vault.open_things().iter().count(), 1);
+    assert_eq!(
+        removed(&mut vault, "tsig", config).expect("taken out"),
+        None
+    );
+    let refused = removed(&mut vault, "nothing", config).expect_err("none");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(said.contains("the vault holds no entry called"), "{said}");
+}
+
+/// Verifies: M18.23 (R3-2). Technique: state transition under the vault's
+/// guard -- the entry the check in the clear found taken out set again, or
+/// closed, before the vault is open, then taken out once more. Oracle:
+/// interdiff10's finding 1 -- `atomos vault close` reads the entry as the
+/// vault is open: one no longer kept taken out is refused and nothing is
+/// changed, its value, its line and its record; one taken out is closed.
+#[test]
+fn an_entry_set_again_before_the_vault_is_opened_is_never_closed() {
+    let key = PrivateKey::generate().expect("a key");
+    let mut vault = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+    vault.put("pppoe-isp", &secret("line")).expect("put");
+    vault.left_open(left_by_bea(entry_line("pppoe-isp")));
+    assert!(vault.remove("pppoe-isp"));
+    // Set again by another run after the check found it taken out: its
+    // old value, which closes nothing, so that its line stays open.
+    vault.put("pppoe-isp", &secret("line")).expect("set again");
+    let closer = (&key, "ada", 120);
+    let refused = forgotten(&mut vault, "pppoe-isp", closer).expect_err("held");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(
+        said.contains(
+            "pppoe-isp is no longer kept taken out in the vault -- set again or closed \
+             meanwhile: nothing was changed"
+        ),
+        "{said}"
+    );
+    assert_eq!(
+        vault.get("pppoe-isp").expect("held").expose_secret(),
+        b"line"
+    );
+    assert_eq!(vault.open_things().iter().count(), 1);
+    assert_eq!(vault.open_things().closings().count(), 0);
+    // Taken out once more: closed, its one line with it.
+    assert!(vault.remove("pppoe-isp"));
+    assert_eq!(
+        forgotten(&mut vault, "pppoe-isp", closer).expect("closed"),
+        1
+    );
+    assert!(vault.open_things().is_empty());
+    assert_eq!(vault.open_things().closings().count(), 1);
+    // Closed already: refused alike.
+    assert!(forgotten(&mut vault, "pppoe-isp", closer).is_err());
 }
 
 /// Verifies: REQ-CLUSTER-141. Technique: partition of an entry's maker
@@ -2258,4 +2723,70 @@ fn a_vault_an_image_carries_is_refused_where_there_is_none_or_it_is_no_vault() {
         )),
         "{said}"
     );
+}
+
+/// Verifies: REQ-VAULT-176. Technique: example. Oracle: decision 0060 as
+/// amended 2026-12-31 -- `atomos vault delete` destroys what atomos made
+/// and keeps what a person put in sealed, out of sight, until its name is
+/// set again; its help says so, and never that the secret is destroyed --
+/// and `atomos vault close`, the act of its own that ends it (the
+/// coordinator's ruling of 2027-01-01), says what it destroys and keeps.
+#[test]
+fn the_help_of_vault_delete_says_a_person_s_entry_is_kept_sealed() {
+    use clap::CommandFactory as _;
+
+    let grammar = crate::command_line::arguments::Cli::command();
+    let delete = grammar
+        .find_subcommand("vault")
+        .and_then(|vault| vault.find_subcommand("delete"))
+        .expect("`atomos vault delete`");
+    let about = delete
+        .get_about()
+        .map(ToString::to_string)
+        .expect("its line");
+    assert_eq!(
+        about,
+        "Delete an entry -- a person's kept sealed -- or a machine's compartment"
+    );
+    let long = delete
+        .get_long_about()
+        .map(ToString::to_string)
+        .expect("its help");
+    for says in [
+        "An entry atomos made is destroyed with its secret",
+        "stays sealed in the vault, to every administrator, until its name is set again",
+        "Deleted again, it is left as it is; once it is used nowhere any more, `atomos vault \
+         close` closes it for good",
+    ] {
+        assert!(
+            long.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .contains(says),
+            "{long}"
+        );
+    }
+    // The act that closes it, of its own, says what it destroys and keeps.
+    let close = grammar
+        .find_subcommand("vault")
+        .and_then(|vault| vault.find_subcommand("close"))
+        .expect("`atomos vault close`");
+    assert_eq!(
+        close.get_about().map(ToString::to_string).as_deref(),
+        Some("Close an entry deleted already, once nothing uses it")
+    );
+    let long = close
+        .get_long_about()
+        .map(ToString::to_string)
+        .expect("its help")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    for says in [
+        "this destroys its sealed value and closes each line departures left open of it, for \
+         good: who closed it and when is signed with your key and kept in the vault's record",
+        "Confirmed by typing the entry's name, or with `--yes=<ENTRY>`",
+    ] {
+        assert!(long.contains(says), "{long}");
+    }
 }

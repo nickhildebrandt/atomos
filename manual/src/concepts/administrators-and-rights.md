@@ -352,17 +352,26 @@ administrator, you become the first.
 
 Sealing the vault anew stops future reads; it does not take back what the
 person could read, and a copy of the vault they kept still opens with their
-key. So the summary names every entry, with how to change it:
-
-- **A key the project derives** is made anew with `atomos key rotate`.
-  For the SSH host authority that is `--at-once`, never through a
-  transition; then every machine is built again, and every remaining
-  administrator runs `atomos ssh trust`.
-- **A machine's own vault and its passphrase** are made anew by `atomos
-  vault delete <project> machines/<machine>`, the next build and the
-  machine installed anew from it.
-- **A secret a person put in** is changed where it is used, and then put
-  in again with `atomos vault set`.
+key. So the removal is a departure: atomos makes anew in the same act what
+it can make anew alone, and the rest stays open in the vault, each with its
+next step, until it is done -- `atomos vault list` shows it. In the act,
+every key the project derives is made anew, the SSH host authority at once
+(every remaining administrator then runs `atomos ssh trust`) -- but not the
+internal CA's root, which stays open until its rollover, every machine
+trusting the old root meanwhile, nor a machine's receiver key, which stays
+open until a version holding its new one reaches the machine on a new
+medium. A workload's secret has its next generation staged in the act, and
+stays open until the builds that follow retire the one the person could
+read. These stay open too: a secret a person put in, deleted or not, until
+it is changed where it is used and set anew, or, used nowhere any more,
+closed by `atomos vault close`, which records who did so, signed; a
+cluster's authorities; each machine's own vault and passphrase, until its
+pools have a new encryption root (roadmap M19.40) -- deleting it and
+installing the machine anew changes the passphrase, never the pools' root;
+each machine, until it runs a version built since; and each device outside
+atomos given an access's new server key. [Remove an
+administrator](../guides/users/manage-administrators.md#remove-an-administrator)
+names each, with its next step.
 
 A person who vouched for the recovery key may still hold its paper. They
 are removed only with `--rotate-recovery`, which replaces the recovery key

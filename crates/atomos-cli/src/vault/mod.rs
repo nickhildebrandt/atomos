@@ -39,7 +39,10 @@ use atomos_vault::compartment::{Body, Compartment, Kept as Keeps, Signing};
 use atomos_vault::{Vault, project};
 use atomos_yaml_edit::Replacement;
 
+use self::left_open::{removed, said_kept};
 use crate::command_line::arguments::Rehearsal;
+
+pub(crate) use self::left_open::close;
 
 /// The refusal of `--yes` where standard input is the terminal: the
 /// answers it would read from it.
@@ -2290,9 +2293,7 @@ pub(crate) fn rename(
         // Again as the guard read it: another command may have written the
         // vault before the lock was taken.
         renamable(config, (from, to), |name| vault.holds(name))?;
-        let secret = vault.get(from).context("taking it out")?;
-        vault.put(to, &secret).context("putting it in")?;
-        vault.remove(from);
+        vault.rename(from, to).context("giving it the name")?;
         Ok::<_, anyhow::Error>(())
     })?;
     route.run(writing, || guard.write(&vault))?;
@@ -2556,9 +2557,15 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
     Ok(())
 }
 
-/// Destroy an entry and the secret it holds -- or, named
-/// `machines/<machine>`, a machine's compartment (`compartment_deleted`),
-/// confirmed by the machine's name: `named` is the name `--yes` was given.
+/// Delete an entry: one atomos made destroyed with its secret, one a
+/// person put in kept sealed, out of sight, until its name is set again --
+/// it holds still where it is used, and a departure lists it
+/// ([`project::Vault::remove`]) -- or, named `machines/<machine>`, a
+/// machine's compartment (`compartment_deleted`), confirmed by the
+/// machine's name: `named` is the name `--yes` was given. One so kept
+/// already is left as it is, said with what is open of it and the act that
+/// closes it ([`close`]): deleting again changes nothing (the coordinator's
+/// ruling of 2027-01-01 on interdiff5's decision 1).
 /// Never an entry atomos made for a workload ([`unmade`]).
 ///
 /// # Errors
@@ -2596,23 +2603,31 @@ pub(crate) fn delete(
 
     let route = output.route(format!("Delete {entry} from {}", path.display()));
     let opening = route.add(OPENING);
-    let removing = route.add(format!("Delete entry {entry}"));
+    let removing = route.add(format!("Take entry {entry} out, or find it taken out"));
     let writing = route.add("Seal and write the vault");
     route.plan();
     let (mut guard, mut vault) = route.run(opening, || guarded(config, asking))?;
-    route.run(removing, || {
-        anyhow::ensure!(
-            vault.remove(entry),
-            "the vault holds no entry called {entry:?}; `atomos vault list {}` says what it holds",
-            config.display()
-        );
-        Ok(())
-    })?;
+    let kept = !vault.is_generated(entry);
+    let taken = route.run(removing, || removed(&mut vault, entry, config))?;
+    if let Some(open) = taken {
+        said_kept((path, entry), open, output);
+        return Ok(());
+    }
     route.run(writing, || guard.write(&vault))?;
 
     let mut summary = Summary::new("Entry deleted");
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entry", entry]);
+    if kept {
+        summary.row([
+            "Kept",
+            &format!(
+                "sealed, out of sight, until it is set again: it holds still where it is used, so \
+                 a departure lists it to be changed there -- once it is used nowhere, `atomos \
+                 vault close {entry}` closes it for good"
+            ),
+        ]);
+    }
     summary.row(["Entries", &names(path)?.len().to_string()]);
     output.summary(&summary);
     Ok(())
@@ -2763,11 +2778,13 @@ fn confirmed_by_name(
     )
 }
 
-/// Every name in a vault, without opening it.
+/// Every name in a vault, without opening it, and what departures left
+/// open in it, each with its next step ([`crate::admin::departure`]).
 ///
 /// No passphrase: the names are stored in the clear on purpose, so that this
 /// and the check step can both answer "is that entry there" without anybody
-/// typing anything.
+/// typing anything -- and what is open beside them, so that nobody needs a
+/// key to see what is still to be changed.
 ///
 /// # Errors
 ///
@@ -2777,17 +2794,12 @@ pub(crate) fn list(config: &Path, output: &Output) -> Result<(), Error> {
     let route = output.route(format!("List {}", path.display()));
     let reading = route.add("Read the entry and compartment names, which are in the clear");
     route.plan();
-    let (names, compartments) = route.run(reading, || {
+    let sealed = route.run(reading, || {
         let written = read_vault(path)?;
-        let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
-        Ok::<_, Error>((
-            sealed.names().map(str::to_owned).collect::<Vec<_>>(),
-            sealed
-                .compartments()
-                .map(Compartment::name)
-                .collect::<Vec<_>>(),
-        ))
+        project::read(&written).context(format!("reading {}", path.display()))
     })?;
+    let names: Vec<&str> = sealed.names().collect();
+    let compartments: Vec<String> = sealed.compartments().map(Compartment::name).collect();
 
     let mut summary = Summary::new(format!("Vault {}", path.display()));
     summary.row(["Entries", &names.len().to_string()]);
@@ -2804,6 +2816,12 @@ pub(crate) fn list(config: &Path, output: &Output) -> Result<(), Error> {
         for compartment in compartments {
             summary.line(compartment);
         }
+    }
+    let record = sealed.left_open();
+    if !record.is_empty() || record.closings().next().is_some() {
+        let derives = crate::admin::departure::Derives::of(config);
+        let holders = crate::admin::departure::holders(config).ok();
+        crate::admin::departure::record_said(&mut summary, &sealed, (&derives, holders.as_ref()));
     }
     output.summary(&summary);
     Ok(())
@@ -2946,6 +2964,7 @@ fn locked(
     )
 }
 
+mod left_open;
 pub(crate) mod written;
 
 #[cfg(test)]

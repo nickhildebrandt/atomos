@@ -273,6 +273,49 @@ fn a_vault_for_a_configuration_that_is_not_there_is_refused() {
     assert!(!at.join("atomos.project.vault").exists());
 }
 
+/// Verifies: M18.23 (R3-2). Technique: the commands as a person runs them
+/// -- an entry set, deleted, deleted again, then closed with nobody at a
+/// terminal to type its name, with another name and with its own. Oracle:
+/// the coordinator's ruling of 2027-01-01 on interdiff5's decision 1 --
+/// deleting again changes nothing, exits 0 and names the act that closes
+/// it; that act is confirmed by the entry's name, typed or given to
+/// `--yes`, refused without it, and says who closed it by the name the
+/// project knows them by.
+fn an_entry_deleted_is_closed_by_its_own_command_confirmed_by_its_name() {
+    let at = filled("closed");
+    let deleting = ["vault", "delete", "gw.atomos.yaml", "pppoe-isp"];
+    let (ok, said) = run(&at, &deleting, &[PHRASE]);
+    assert!(ok && said.contains("Entry deleted"), "{said}");
+    let vault = at.join("atomos.project.vault");
+    let before = std::fs::read(&vault).expect("the vault");
+    let (ok, said) = run(&at, &deleting, &[PHRASE]);
+    assert!(
+        ok && said.contains("Nothing deleted") && said.contains("atomos vault close pppoe-isp"),
+        "{said}"
+    );
+    // Nobody at a terminal to type its name, then another name: refused.
+    let (ok, said) = run(&at, &["vault", "close", "pppoe-isp"], &[PHRASE]);
+    assert!(
+        !ok && said.contains("is confirmed by typing pppoe-isp on a terminal"),
+        "{said}"
+    );
+    let (ok, said) = run(
+        &at,
+        &["--yes=pppoe", "vault", "close", "pppoe-isp"],
+        &[PHRASE],
+    );
+    assert!(!ok && said.contains("--yes=pppoe-isp"), "{said}");
+    assert_eq!(std::fs::read(&vault).expect("the vault"), before);
+    let closing = ["--yes=pppoe-isp", "vault", "close", "pppoe-isp"];
+    let (ok, said) = run(&at, &closing, &[PHRASE]);
+    assert!(
+        ok && said.contains("Entry closed") && said.contains("ada, on 2"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &closing, &[PHRASE]);
+    assert!(!ok && said.contains("keeps no entry called"), "{said}");
+}
+
 fn an_entry_that_is_not_there_says_where_to_look() {
     let at = project_of_gw("unknown-entry");
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
@@ -2288,7 +2331,9 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
         "{said}"
     );
 
-    // The last administrator removed leaves a vault with nothing to rotate.
+    // The last administrator removed leaves a vault with nothing atomos
+    // makes anew: what stays open is its machine, until it runs a version
+    // built since.
     let anna = at.join("anna/id_atomos");
     common::asks(&at, &anna, "anna", PHRASE);
     let (ok, said) = run(
@@ -2305,7 +2350,90 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
     );
     assert!(ok, "{said}");
     let (ok, said) = run(&at, &["admin", "remove", "anna"], &[PHRASE]);
-    assert!(ok && said.contains("the vault holds no entry"), "{said}");
+    assert!(
+        ok && said.contains("nothing: the vault holds nothing atomos makes anew alone"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-VAULT-176, REQ-VAULT-272. Technique: state transition
+/// through the commands. Oracle: decision 0057:105-108 -- the departure is
+/// said before the passphrase that confirms it; what a person put in stays
+/// open in the vault, shown by `atomos vault list` with no passphrase,
+/// until its new value is written; nothing closes by time.
+fn what_a_removal_left_open_is_listed_until_it_is_set_anew() {
+    let at = project_of_gw("left-open");
+    let (ok, said) = run(
+        &at,
+        &["admin", "init", "ada", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let (ok, said) = stored(&at, &["vault", "set", "token"], (PHRASE, "a secret"));
+    assert!(ok, "{said}");
+    let anna = at.join("anna/id_atomos");
+    common::asks(&at, &anna, "anna", PHRASE);
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--right=full",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["admin", "remove", "anna"], &[PHRASE]);
+    let preview = said.find("Departure").unwrap_or(usize::MAX);
+    let removed = said.find("Administrator removed").unwrap_or(0);
+    assert!(ok && preview < removed, "said before it is done: {said}");
+    assert!(
+        common::says_whole(
+            &said,
+            "token put in by a person: change it where it is used, then `atomos vault set token` \
+             with the new one"
+        ),
+        "{said}"
+    );
+    let listed = |at: &std::path::Path| {
+        let (ok, said) = run(at, &["vault", "list"], &[]);
+        assert!(ok, "{said}");
+        said
+    };
+    let said = listed(&at);
+    assert!(
+        said.contains("Open since a departure")
+            && common::says_whole(&said, "token since anna left on")
+            && common::says_whole(&said, "gw since anna left on"),
+        "{said}"
+    );
+    // Taken out and put back with the value read: open still -- the
+    // breaker of two commands.
+    let (ok, said) = run(&at, &["vault", "delete", "token"], &[PHRASE]);
+    assert!(
+        ok && common::says_whole(&said, "sealed, out of sight, until it is set again"),
+        "{said}"
+    );
+    let (ok, said) = stored(&at, &["vault", "set", "token"], (PHRASE, "a secret"));
+    assert!(ok, "{said}");
+    assert!(
+        common::says_whole(&listed(&at), "token since anna left on"),
+        "taken out and put back"
+    );
+    // Its new value written: done. The machine stays until it runs a
+    // version built since.
+    let (ok, said) = stored(&at, &["vault", "set", "token"], (PHRASE, "another"));
+    assert!(ok, "{said}");
+    let said = listed(&at);
+    assert!(
+        !common::says_whole(&said, "token since anna left on")
+            && common::says_whole(&said, "gw since anna left on"),
+        "{said}"
+    );
 }
 
 /// Verifies: REQ-VAULT-287. Technique: scenario. Oracle: specification.
@@ -2595,6 +2723,10 @@ const TESTS: &[Test] = &[
         body: a_vault_for_a_configuration_that_is_not_there_is_refused,
     },
     Test {
+        name: "an_entry_deleted_is_closed_by_its_own_command_confirmed_by_its_name",
+        body: an_entry_deleted_is_closed_by_its_own_command_confirmed_by_its_name,
+    },
+    Test {
         name: "an_entry_that_is_not_there_says_where_to_look",
         body: an_entry_that_is_not_there_says_where_to_look,
     },
@@ -2747,6 +2879,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out",
         body: a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out,
+    },
+    Test {
+        name: "what_a_removal_left_open_is_listed_until_it_is_set_anew",
+        body: what_a_removal_left_open_is_listed_until_it_is_set_anew,
     },
     Test {
         name: "two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote",

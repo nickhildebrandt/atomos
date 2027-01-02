@@ -1,0 +1,9 @@
+atomos project vault
+recipient SHA256:a AAAA AAAA
+isp	AAAA
+open entry isp 1 60 SHA256:a bea
+open machine gw 60 SHA256:a the recovery key
+open peer vpn/phone 60 SHA256:a bea
+open compartment machines/gw 60 SHA256:a bea
+compartment machines/gw AAAA
+sealed AAAA

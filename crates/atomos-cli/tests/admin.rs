@@ -1083,7 +1083,7 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
     }
     let (ok, said) = run(&at, &["--yes", "validate"], &[]);
     assert!(ok && !said.contains("recovery-key-used"), "{said}");
-    // Replaced before the vault holds anything, nothing is to be rotated.
+    // Replaced before the vault holds anything, nothing is made anew.
     let paper = at.join("paper.txt").display().to_string();
     let (ok, said) = run(
         &at,
@@ -1091,7 +1091,7 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
         &[PHRASE],
     );
     assert!(
-        ok && said.contains("nothing: the vault holds no entry"),
+        ok && said.contains("nothing: the vault holds nothing atomos makes anew alone"),
         "{said}"
     );
     let (ok, said) = run(&at, &["admin", "list"], &[]);

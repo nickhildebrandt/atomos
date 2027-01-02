@@ -754,6 +754,15 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         }],
     ),
     (
+        "atomos vault close",
+        &[Example {
+            does: "Close a secret deleted already, once nothing uses it: you type its name to \
+                   confirm it.",
+            line: "atomos vault close pppoe-provider",
+            runs: Runs::Elsewhere(ATTENDED),
+        }],
+    ),
+    (
         "atomos vault delete",
         &[Example {
             does: "Delete a secret from the vault.",

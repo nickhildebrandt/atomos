@@ -14,8 +14,10 @@
 //! granted `full`. `set` appoints an administrator anew ([`appointment`]),
 //! and `confirm` signs a use of the recovery key ([`recovery`]).
 //! `remove` takes one out -- an owner removing another, or anyone
-//! themselves: the vault encrypted anew to those who stay where they held
-//! it, and every secret they could read said, to be changed.
+//! themselves: where they held the vault, it is encrypted anew to those
+//! who stay, and in the same act every secret they could read that atomos
+//! made is made anew, and the rest kept open in the vault until it is done
+//! ([`departure`]).
 //!
 //! `atomos key rotate administrator` makes an administrator's key anew,
 //! signed by the one before ([`renew`]); `list` shows who is one, and when
@@ -29,6 +31,7 @@
 //! place together or not at all.
 
 pub(crate) mod appointment;
+pub(crate) mod departure;
 pub(crate) mod recovery;
 pub(crate) mod renew;
 pub(crate) mod sheet;
@@ -49,7 +52,7 @@ use atomos_vault::administrator::{
 use atomos_vault::project;
 use atomos_yaml_edit::{self as edit, Replacement};
 
-use crate::derived::{Rotation, Rotations};
+use self::departure::{Departed, Derives};
 use crate::vault::{self, Asking};
 
 /// How often a recovery key was used.
@@ -1143,7 +1146,6 @@ pub(crate) fn remove(
         (rotate_recovery, writing),
         output,
     )?;
-    let rotations = &replacing.rotations;
     let held_the_vault = read_before
         .administrators
         .iter()
@@ -1151,9 +1153,17 @@ pub(crate) fn remove(
     // A register that takes no act now refuses the removal before anything
     // is asked (D-20261225-0413-3).
     crate::register::writable(project, output)?;
+    let derives = &replacing.departing;
+    leaving_said(
+        project,
+        (name, leaving, held_the_vault),
+        (&read_before, rotate_recovery),
+        (derives, output),
+    )?;
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
+    not_rotating_by_oneself((name, leaving), (&own, rotate_recovery))?;
     // The register's removal judged before anything is written: one it
     // refuses removes nobody. The vault's lock is held while it is judged,
     // as the register's checkpoint seed may be written into the vault, and
@@ -1168,7 +1178,7 @@ pub(crate) fn remove(
             project,
             (name, leaving),
             (held_the_vault, &own),
-            (rotations, logging.as_ref()),
+            (derives, logging.as_ref()),
             output,
         )?;
         return crate::register::listed(project, logging, output);
@@ -1188,6 +1198,7 @@ pub(crate) fn remove(
          admission would be nobody's"
     );
     if rotate_recovery {
+        // Its departure in its own write; the removal's below makes anew again.
         recovery::rotated_with(project, (&own, &replacing), writing, (asking, output))?;
         // The recovery key named anew is an act of the register's: the
         // removal judged again, after it.
@@ -1212,12 +1223,7 @@ pub(crate) fn remove(
         crate::register::pended(logging.as_ref())?;
         together(project, (&original, source), (&guard, &opened), REMOVING)?;
         crate::register::listed(project, logging, output)?;
-        removal_said(
-            (name, leaving),
-            (None, rotations),
-            (false, rotate_recovery),
-            output,
-        );
+        removal_said((name, leaving), None, (false, rotate_recovery), output);
         return Ok(());
     }
     // Those who stay are whom the vault is encrypted to, the one leaving
@@ -1230,16 +1236,89 @@ pub(crate) fn remove(
         .collect();
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
+    let leavers = [departure_of(name, leaving)];
+    let departed = departure::departed(project, &mut rekeyed, &leavers, derives)?;
     crate::register::pended(logging.as_ref())?;
-    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
+    together_with(
+        project,
+        (&original, source),
+        (&guard, &rekeyed),
+        departed.files.clone(),
+        REMOVING,
+    )?;
     crate::register::listed(project, logging, output)?;
     removal_said(
         (name, leaving),
-        (Some((path, &rekeyed, staying.len())), rotations),
+        Some(&Vaulted {
+            path,
+            staying: staying.len(),
+            departed: (&departed, derives, &leavers),
+        }),
         (before.recovery.is_some(), rotate_recovery),
         output,
     );
     Ok(())
+}
+
+/// Who leaves the vault of `project`, read as `read_before`, as `name`,
+/// whose key is `leaving`, is removed, and what that does, said before the
+/// passphrase that confirms it: they, where they `held` it, and the
+/// recovery key it replaces as they leave, where `rotate_recovery` says so
+/// -- each key's departure made in its own write, the recovery key's
+/// first -- as `derives` reads the project.
+///
+/// # Errors
+///
+/// A recovery key or a vault that does not read.
+fn leaving_said(
+    project: &Path,
+    (name, leaving, held): (&str, &Administrator, bool),
+    (read_before, rotate_recovery): (&atomos_config::project::Project, bool),
+    (derives, output): (&Derives, &Output),
+) -> Result<(), Error> {
+    let mut leavers = Vec::new();
+    if held {
+        leavers.push(departure_of(name, leaving));
+    }
+    if let Some(recovery) = read_before.recovery.as_ref().filter(|_| rotate_recovery) {
+        let old = atomos_config::schema::recovery::read(&project.display().to_string(), recovery)?;
+        leavers.push(recovery::leaver(&old.key));
+    }
+    if !leavers.is_empty() {
+        departure::preview(&vault::existing(project)?, &leavers, derives, output)?;
+    }
+    Ok(())
+}
+
+/// That `own`, removing `name`, whose key is `leaving`, does not replace
+/// the recovery key where `rotate_recovery` asks it and `own` is
+/// `leaving`: an owner who stays replaces it, and one who removes
+/// themselves takes nothing away from the others but themselves.
+///
+/// # Errors
+///
+/// One removing themselves with `--rotate-recovery`, before anything is
+/// written.
+fn not_rotating_by_oneself(
+    (name, leaving): (&str, &Administrator),
+    (own, rotate_recovery): (&PrivateKey, bool),
+) -> Result<(), Error> {
+    anyhow::ensure!(
+        !(rotate_recovery && own.public()? == leaving.key),
+        "you remove yourself, and the recovery key is replaced by an owner who stays: \
+         `atomos key rotate recovery` first, or `atomos admin remove {name} --rotate-recovery` \
+         by another owner -- nothing was written"
+    );
+    Ok(())
+}
+
+/// The administrator `name`, whose key was `leaving`, as one who leaves
+/// the vault.
+fn departure_of(name: &str, leaving: &Administrator) -> atomos_vault::departure::Leaver {
+    atomos_vault::departure::Leaver {
+        fingerprint: leaving.key.fingerprint(),
+        name: name.to_owned(),
+    }
 }
 
 /// What `atomos admin remove` of `name` from the project `project`, read
@@ -1247,9 +1326,9 @@ pub(crate) fn remove(
 /// where its words and its sheet go said only of one `rotate_recovery`
 /// makes anew, and that one refused where it cannot be made; and who
 /// vouched for it, who may hold its paper, leaving only with it replaced.
-/// How each key the project derives is made anew, read for what they could
-/// read, and the devices whose unlock key the recovery key keeps, read in
-/// the same reading of the machines ([`recovery::Replacing`]).
+/// What a departure reads of the project, and the devices whose unlock key
+/// the recovery key keeps, read before anything is changed
+/// ([`recovery::Replacing`]).
 ///
 /// # Errors
 ///
@@ -1339,15 +1418,16 @@ fn entry_held_the_vault(entry: &atomos_config::schema::administrators::Administr
 /// `atomos admin remove` of one's own entry, `leaving`, by its key -- one
 /// who admitted nobody: what takes effect at once, whatever else the
 /// project has (decision 0096). Where they held the vault, it is encrypted
-/// anew without them; their key, `own`, opens it for that, once more. Where
-/// they did not, its anchor keeps them until an owner next writes it, which
-/// a list without them is no difference from. The register's removal,
-/// `logging`, is kept pending right before the file is written.
+/// anew without them, their key, `own`, opening it for that once more, and
+/// their departure made in the same act as `derives` reads the project.
+/// Where they did not, its anchor keeps them until an owner next writes it,
+/// which a list without them is no difference from. The register's
+/// removal, `logging`, is kept pending right before the file is written.
 fn removed_by_themselves(
     project: &Path,
     (name, leaving): (&str, &Administrator),
     (held_the_vault, own): (bool, &PrivateKey),
-    (rotations, logging): (&Rotations, Option<&crate::register::Pending>),
+    (derives, logging): (&Derives, Option<&crate::register::Pending>),
     output: &Output,
 ) -> Result<(), Error> {
     let before = read(project)?;
@@ -1356,7 +1436,7 @@ fn removed_by_themselves(
     if !held_the_vault {
         crate::register::pended(logging)?;
         checked_write(project, &original, &source)?;
-        removal_said((name, leaving), (None, rotations), (false, false), output);
+        removal_said((name, leaving), None, (false, false), output);
         return Ok(());
     }
     let guard = vault::Guard::taken(project)?;
@@ -1371,35 +1451,63 @@ fn removed_by_themselves(
         .collect();
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
+    let leavers = [departure_of(name, leaving)];
+    let departed = departure::departed(project, &mut rekeyed, &leavers, derives)?;
     crate::register::pended(logging)?;
-    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
+    together_with(
+        project,
+        (&original, source),
+        (&guard, &rekeyed),
+        departed.files.clone(),
+        REMOVING,
+    )?;
     removal_said(
         (name, leaving),
-        (Some((path, &rekeyed, staying.len())), rotations),
+        Some(&Vaulted {
+            path,
+            staying: staying.len(),
+            departed: (&departed, derives, &leavers),
+        }),
         (before.recovery.is_some(), false),
         output,
     );
     Ok(())
 }
 
-/// What `atomos admin remove` says of `name`, whose key was `leaving`: where
-/// they held it, the vault at `path`, `rekeyed` to the `staying`, and every
-/// entry to rotate, as `rotations` says the project derives it -- the
-/// recovery key among them, where there is one and it was not `replaced` as
-/// they left.
+/// The vault a removal encrypted anew: where it is, how many it is
+/// encrypted to now, and the departure made in it.
+struct Vaulted<'a> {
+    /// Where it is.
+    path: &'a Path,
+    /// How many it is encrypted to, the recovery key among them.
+    staying: usize,
+    /// The departure, as the project was read for it, and who left.
+    departed: (
+        &'a Departed,
+        &'a Derives,
+        &'a [atomos_vault::departure::Leaver],
+    ),
+}
+
+/// What `atomos admin remove` says of `name`, whose key was `leaving`:
+/// where they held it, the vault `vaulted` encrypted anew and the
+/// departure made in it -- the recovery key said where there is one, they
+/// may have seen its paper, and it was not `replaced` as they left.
 fn removal_said(
     (name, leaving): (&str, &Administrator),
-    (vaulted, rotations): (
-        Option<(&Path, &atomos_vault::project::Vault, usize)>,
-        &Rotations,
-    ),
+    vaulted: Option<&Vaulted<'_>>,
     (recovered, replaced): (bool, bool),
     output: &Output,
 ) {
     let mut summary = Summary::new("Administrator removed");
     summary.row(["Name", name]);
     summary.row(["Fingerprint", &leaving.key.fingerprint()]);
-    let Some((path, rekeyed, staying)) = vaulted else {
+    let Some(&Vaulted {
+        path,
+        staying,
+        departed: (departed, derives, leavers),
+    }) = vaulted
+    else {
         summary.row([
             "Vault",
             "not encrypted anew: they held no `full`, and the vault was never theirs",
@@ -1420,173 +1528,14 @@ fn removal_said(
             }
         ),
     ]);
-    let recovery = (recovered && !replaced).then(|| {
-        format!("where {name} ever saw its paper: `atomos key rotate recovery` replaces it")
-    });
-    to_rotate(&mut summary, (name, path, rekeyed), (recovery, rotations));
+    if recovered && !replaced {
+        summary.row([
+            "Recovery key".to_owned(),
+            format!("where {name} ever saw its paper: `atomos key rotate recovery` replaces it"),
+        ]);
+    }
+    departure::said(&mut summary, &departed.plan, derives, leavers);
     output.summary(&summary);
-}
-
-/// What `summary` says of every secret `name` could read in the vault at
-/// `path`, now `rekeyed` without them: each entry, and how it is made anew,
-/// as `rotations` says the project derives it -- and the recovery key, where
-/// `recovery` says it is to be replaced.
-fn to_rotate(
-    summary: &mut Summary,
-    (name, path, rekeyed): (&str, &Path, &atomos_vault::project::Vault),
-    (recovery, rotations): (Option<String>, &Rotations),
-) {
-    summary.section("To rotate");
-    summary.row([
-        "Why",
-        &format!(
-            "{name} could read every entry of {}, and a copy of the vault they kept opens with \
-             their key still",
-            path.display()
-        ),
-    ]);
-    if let Some(recovery) = recovery {
-        summary.row(["Recovery key".to_owned(), recovery]);
-    }
-    each_to_rotate(summary, rekeyed, rotations);
-}
-
-/// A row of `summary` for each secret `vault` keeps -- each entry, as
-/// `rotations` says the project derives it, and each compartment (Q-489) --
-/// saying how it is made anew; one saying so where it keeps none.
-pub(super) fn each_to_rotate(
-    summary: &mut Summary,
-    vault: &atomos_vault::project::Vault,
-    rotations: &Rotations,
-) {
-    for row in rotated(vault, rotations) {
-        summary.row(row);
-    }
-}
-
-/// [`each_to_rotate`]'s rows.
-fn rotated(vault: &atomos_vault::project::Vault, rotations: &Rotations) -> Vec<[String; 2]> {
-    let entries = vault
-        .names()
-        .map(|entry| [entry.to_owned(), rotation(entry, rotations)]);
-    let compartments = vault
-        .compartments()
-        .map(|compartment| [compartment.name(), kept_anew(compartment)]);
-    let rows: Vec<[String; 2]> = entries.chain(compartments).collect();
-    if rows.is_empty() {
-        return vec![[
-            String::new(),
-            "nothing: the vault holds no entry".to_owned(),
-        ]];
-    }
-    rows
-}
-
-/// How what the compartment `compartment` keeps is made anew where somebody
-/// who could read it may hold a copy (Q-489): a machine's own vault and its
-/// passphrase, by taking the compartment out, the next build, and the
-/// machine installed anew from it; a key the project signs with, by its
-/// rotation.
-fn kept_anew(compartment: &atomos_vault::compartment::Compartment) -> String {
-    let machine = match compartment.kept() {
-        atomos_vault::compartment::Kept::Machine(machine) => machine,
-        atomos_vault::compartment::Kept::Signing(key) => {
-            return format!(
-                "the project's {}: made anew by `atomos key rotate {}`, then `atomos build` of \
-                 every machine, whose images carry what it issued",
-                crate::vault::signing_said(key),
-                crate::key::word(crate::vault::signing_rotated(key))
-            );
-        }
-    };
-    format!(
-        "{machine}'s own vault and the passphrase it opens with, from which its device \
-         vault's and its pools' keys are derived: made anew by `atomos vault delete <project> \
-         {compartment}` and the next build, with {machine} installed anew from it -- its \
-         backups made before open with the old one alone"
-    )
-}
-
-/// How the entry `entry` of a project's vault is made anew where somebody
-/// who could read it may hold a copy: the SSH host authority at once -- the
-/// transition a routine rotation keeps (decision 0268) would leave the key
-/// they could read trusted by every machine and client until it ends -- what
-/// a person put in -- by hand or drawn by `atomos vault set --generate` -- by
-/// them; and what the project derives as `rotations` says it: by `atomos
-/// key rotate`, a cluster's authorities never, and a key atomos kept that no
-/// machine derives now not at all -- or, where the machines do not read,
-/// why that cannot be said. A machine's own vault and passphrase are a
-/// compartment's ([`kept_anew`]). The entries the admission register and the
-/// project ledger keep ([`crate::register::ENTRIES`]) are none of these: the
-/// seeds of their checkpoint keys cannot be rotated yet, and what else they
-/// keep is no secret.
-fn rotation(entry: &str, rotations: &Rotations) -> String {
-    if entry == crate::register::SEED
-        || entry == crate::register::BEGUN
-        || entry == crate::ledger::SEED
-    {
-        return "the seed of the checkpoint key of the project's admission register or of its \
-                ledger, kept by atomos: it cannot be rotated yet -- whoever holds a copy signs \
-                checkpoints every replica takes, until its rotation is built (decision 0349, \
-                amended 2026-12-29; block keykinds) -- and the vault's commands refuse to delete \
-                or change it"
-            .to_owned();
-    }
-    if crate::register::ENTRIES.contains(&entry) {
-        return "kept by atomos for the project ledger -- what its replica is held to -- and no \
-                secret: nothing to rotate, and the vault's commands refuse to delete or change it"
-            .to_owned();
-    }
-    if entry == atomos_vault::ssh::ENTRY {
-        return "made by atomos, at once -- whoever holds it certifies a host every machine and \
-                administrator of the project takes: `atomos key rotate ssh-host-authority \
-                --at-once`, then `atomos build` of every machine, then `atomos ssh trust` on each \
-                remaining administrator's computer"
-            .to_owned();
-    }
-    if atomos_dns::name::is_name(entry, atomos_brake::kept::NAME) {
-        return format!(
-            "put in by a person: change it where it is used, then `atomos vault set {entry}`"
-        );
-    }
-    match rotations {
-        Rotations::Read(derived) => match derived.get(entry) {
-            Some((_, Rotation::By(rotation))) => format!("made by atomos: `{rotation}`"),
-            Some((what, Rotation::Cluster)) => {
-                format!("{what}: kept for the cluster's life, never rotated (roadmap M18.13)")
-            }
-            Some((what, Rotation::Leaving)) => leaving(what),
-            // The backup key no machine is backed up with now still opens
-            // what the machines deposited to it, a lost one's among them.
-            None if entry == atomos_vault::deposit::ENTRY => leaving(BACKUP_KEY),
-            None => format!(
-                "kept by atomos for what no machine of the project derives now: nothing reads \
-                 it, and `atomos vault delete {entry}` takes it out"
-            ),
-        },
-        Rotations::Unread(_) if entry == atomos_vault::deposit::ENTRY => leaving(BACKUP_KEY),
-        Rotations::Unread(why) => format!(
-            "kept by atomos, and made anew by `atomos key rotate` of its kind, which reads the \
-             project's machines -- they do not read now: {why}"
-        ),
-    }
-}
-
-/// What the project's backup key is, where no machine of the project says
-/// it.
-const BACKUP_KEY: &str = "the project's backup key";
-
-/// How the project's backup key pair, `what`, is rotated as a holder of
-/// `full` leaves -- not yet -- and why it is kept whatever the machines say
-/// now: it alone opens what was deposited to it (Q-397).
-fn leaving(what: &str) -> String {
-    format!(
-        "{what}: not made anew yet as a holder of `full` leaves (roadmap M18.23), so every key \
-         a machine deposited to it stays readable to them -- and a new pair keeps only what is \
-         deposited after it from them, never a pool they could open before (roadmap M10.16); \
-         kept, never deleted, while a backup of the project's is: it alone opens the keys \
-         deposited to it, a machine's that is lost or no longer the project's among them"
-    )
 }
 
 /// The directory the file `path` is in: the working directory for a bare
@@ -1676,6 +1625,29 @@ pub(crate) fn together(
     (guard, vault): (&vault::Guard, &project::Vault),
     undoing: Undoing,
 ) -> Result<(), Error> {
+    together_with(
+        project,
+        (original, changed),
+        (guard, vault),
+        Vec::new(),
+        undoing,
+    )
+}
+
+/// [`together`], and with them the public files a departure made anew,
+/// `departed` ([`departure::Departed::files`]): after the vault, which
+/// holds their private halves.
+///
+/// # Errors
+///
+/// As [`together`].
+pub(crate) fn together_with(
+    project: &Path,
+    (original, changed): (&str, String),
+    (guard, vault): (&vault::Guard, &project::Vault),
+    departed: Vec<Replacement>,
+    undoing: Undoing,
+) -> Result<(), Error> {
     readable(project, &changed)?;
     let mut files = guard.prepared(vault)?.replacements();
     files.push(Replacement {
@@ -1684,6 +1656,7 @@ pub(crate) fn together(
         after: Some(changed),
         mode: READABLE,
     });
+    files.extend(departed);
     applied(&files, undoing)
 }
 
@@ -1732,8 +1705,8 @@ mod tests {
     use atomos_yaml_edit::Replacement;
 
     use super::{
-        ADMITTING, Rotation, applied, confirmation, directory_of, expiry, keep_key, public_file,
-        rotation, same_recipients, taken_away, undone,
+        ADMITTING, applied, confirmation, directory_of, expiry, keep_key, not_rotating_by_oneself,
+        public_file, same_recipients, taken_away, undone,
     };
 
     /// Technique: an event -- another command's change of the
@@ -1935,189 +1908,14 @@ mod tests {
         assert!(said.starts_with("unattended"), "{said}");
     }
 
-    #[test]
-    fn every_kind_of_entry_is_said_with_how_it_is_made_anew() {
-        use atomos_vault::compartment::Compartment;
-
-        // As the project's machines derive them, whatever their entries are
-        // called.
-        let derived = |command: &str| ("a key".to_owned(), Rotation::By(command.to_owned()));
-        let rotations = crate::derived::Rotations::Read(
-            [
-                ("ca_issuing_gw", derived("atomos key rotate ca-root")),
-                (
-                    "wireguard_vpn",
-                    derived("atomos key rotate wireguard --of vpn"),
-                ),
-                (
-                    "tunnel_ber",
-                    derived("atomos key rotate wireguard --of ber"),
-                ),
-                (
-                    "ssh_host_authority",
-                    derived("atomos key rotate ssh-host-authority"),
-                ),
-                (
-                    "k3s_berlin",
-                    (
-                        "the authorities of berlin's cluster".to_owned(),
-                        Rotation::Cluster,
-                    ),
-                ),
-            ]
-            .into_iter()
-            .map(|(entry, how)| (entry.to_owned(), how))
-            .collect(),
-        );
-        // A machine's own vault and passphrase, kept in its compartment.
-        assert!(
-            super::kept_anew(&Compartment::machine("gw").expect("a machine's"))
-                .contains("gw's own vault and the passphrase it opens with")
-        );
-        assert!(
-            super::kept_anew(&Compartment::machine("gw").expect("a machine's"))
-                .contains("`atomos vault delete <project> machines/gw`")
-        );
-        assert_eq!(
-            super::kept_anew(&Compartment::signing(
-                atomos_vault::compartment::Signing::CaRoot
-            )),
-            "the project's CA root, which signs every machine's issuing intermediate: made anew \
-             by `atomos key rotate ca-root`, then `atomos build` of every machine, whose \
-             images carry what it issued"
-        );
-        // Each entry, then each compartment; and a vault of neither said.
-        let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
-        let mut vault = atomos_vault::project::Vault::create(&[key.public().expect("public")])
-            .expect("a vault");
-        assert_eq!(
-            super::rotated(&vault, &rotations),
-            [[
-                String::new(),
-                "nothing: the vault holds no entry".to_owned()
-            ]]
-        );
-        let mut body = atomos_vault::compartment::Body::default();
-        body.put("passphrase", b"p").expect("put");
-        vault
-            .keep(&Compartment::machine("gw").expect("a machine's"), &body)
-            .expect("kept");
-        vault
-            .put("isp", &atomos_secret::Buffer::from(&b"line"[..]))
-            .expect("put");
-        let rows = super::rotated(&vault, &rotations);
-        assert_eq!(
-            rows.iter()
-                .map(|[what, _]| what.as_str())
-                .collect::<Vec<_>>(),
-            ["isp", "machines/gw"]
-        );
-        let rotation = |entry| rotation(entry, &rotations);
-        // A machine's issuing intermediate, made anew with the root it is
-        // issued by.
-        assert!(rotation("ca_issuing_gw").contains("`atomos key rotate ca-root`"));
-        assert!(rotation("wireguard_vpn").contains("`atomos key rotate wireguard --of vpn`"));
-        // A form whose entry no prefix names is told by what derives it.
-        assert!(rotation("tunnel_ber").contains("`atomos key rotate wireguard --of ber`"));
-        assert!(rotation("isp").contains("atomos vault set isp"));
-        // One atomos kept, which no machine derives now: no rotation finds
-        // it, and `vault set` refuses its name.
-        let stale = rotation("wireguard_old");
-        assert!(
-            stale.contains("no machine of the project derives now")
-                && stale.contains("`atomos vault delete wireguard_old`"),
-            "{stale}"
-        );
-        // A holder removed: the SSH host authority at once, never through the
-        // transition a routine rotation keeps.
-        let authority = rotation("ssh_host_authority");
-        for step in [
-            "`atomos key rotate ssh-host-authority --at-once`",
-            "`atomos build` of every machine",
-            "`atomos ssh trust` on each remaining administrator's computer",
-        ] {
-            assert!(authority.contains(step), "{authority}");
-        }
-        assert!(rotation("k3s_berlin").contains("berlin's cluster: kept"));
-        // Where the project's machines do not read, why -- and nothing to
-        // run that would not.
-        let unread = crate::derived::Rotations::Unread("gw.atomos.yaml: unreadable".to_owned());
-        let said = super::rotation("wireguard_vpn", &unread);
-        assert!(
-            said.contains("they do not read now: gw.atomos.yaml: unreadable"),
-            "{said}"
-        );
-        assert!(super::rotation("isp", &unread).contains("atomos vault set isp"));
-    }
-
+    /// Technique: example. Oracle: OpenSSH's naming of a key's public
+    /// half, `<key>.pub` beside it.
     #[test]
     fn a_key_s_public_half_is_the_file_beside_it_with_pub_added() {
         assert_eq!(
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
             std::path::Path::new("/home/a/.ssh/id_atomos.pub")
         );
-    }
-
-    #[test]
-    fn the_backup_key_is_said_kept_with_what_one_who_leaves_still_opens() {
-        // The backup key pair, as the project's machines derive it: what the
-        // one leaving can still open, said.
-        let derived = crate::derived::Rotations::Read(
-            [(
-                "backup_key".to_owned(),
-                ("the project's backup key".to_owned(), Rotation::Leaving),
-            )]
-            .into_iter()
-            .collect(),
-        );
-        let backup = rotation("backup_key", &derived);
-        assert!(
-            backup.starts_with("the project's backup key: not made anew yet")
-                && backup.contains("stays readable to them"),
-            "{backup}"
-        );
-        // The backup key no machine derives now, or where the machines do
-        // not read: kept, and never offered to be deleted.
-        let empty = crate::derived::Rotations::Read(std::collections::BTreeMap::new());
-        let unread = crate::derived::Rotations::Unread("gw.atomos.yaml: unreadable".to_owned());
-        for rotations in [&empty, &unread] {
-            let kept = rotation("backup_key", rotations);
-            assert!(
-                kept.contains("kept, never deleted") && !kept.contains("vault delete"),
-                "{kept}"
-            );
-        }
-    }
-
-    #[test]
-    fn the_register_s_and_the_ledger_s_entries_are_said_as_not_rotated_yet() {
-        // Breaker of F3 of the review of 05c12a81901: the seeds of the
-        // register's and the ledger's checkpoint keys were said as kept for
-        // nothing, which `atomos vault delete` takes out -- and the vault's
-        // commands refuse that. Technique: partition of the entries
-        // `crate::register::ENTRIES` names; oracle: the coordinator's
-        // ruling of 2026-12-29 -- named as entries that cannot be rotated
-        // yet.
-        let rotations = crate::derived::Rotations::Read(std::collections::BTreeMap::new());
-        for seed in [
-            "register_checkpoint",
-            "register_checkpoint_begun",
-            "ledger_checkpoint",
-        ] {
-            let said = rotation(seed, &rotations);
-            assert!(said.contains("it cannot be rotated yet"), "{said}");
-            assert!(!said.contains("`atomos vault delete"), "{said}");
-        }
-        for kept in ["ledger_checkpoint_held", "ledger_checkpoint_origin"] {
-            let said = rotation(kept, &rotations);
-            assert!(said.contains("no secret: nothing to rotate"), "{said}");
-        }
-        for entry in crate::register::ENTRIES {
-            assert!(
-                !rotation(entry, &rotations).contains("nothing reads it"),
-                "{entry}"
-            );
-        }
     }
 
     #[test]
@@ -2196,5 +1994,29 @@ mod tests {
             on("2028-01-11"),
             "expired 2027-12-12, and renews itself no more"
         );
+    }
+
+    /// Verifies: M18.23 (R3-2). Technique: decision table -- own key or
+    /// another, the recovery key replaced or not. Oracle: decision 0060's
+    /// amendment: only one removing themselves with `--rotate-recovery` is
+    /// refused, before anything is written.
+    #[test]
+    fn only_one_removing_themselves_with_a_recovery_rotation_is_refused() {
+        let own = PrivateKey::generate().expect("a key");
+        let mut leaving = entry("ada");
+        leaving.key = own.public().expect("a public key");
+        let other = entry("bea");
+        let refused = not_rotating_by_oneself(("ada", &leaving), (&own, true))
+            .expect_err("oneself with --rotate-recovery");
+        let said = refused.to_string();
+        assert!(said.contains("you remove yourself"), "{said}");
+        assert!(
+            said.contains("atomos admin remove ada --rotate-recovery"),
+            "{said}"
+        );
+        assert!(said.contains("nothing was written"), "{said}");
+        not_rotating_by_oneself(("ada", &leaving), (&own, false)).expect("oneself alone");
+        not_rotating_by_oneself(("bea", &other), (&own, true)).expect("another, rotating");
+        not_rotating_by_oneself(("bea", &other), (&own, false)).expect("another alone");
     }
 }
