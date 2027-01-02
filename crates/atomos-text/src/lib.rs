@@ -16,9 +16,10 @@
 //!
 //! The bidirectional algorithm is run by unicode-bidi alone on
 //! [`bidirectional::Properties`] -- here, through
-//! [`bidirectional::Paragraphs`], and in the terminal once its own
-//! emulator replaces VTE, which runs fribidi meanwhile (REQ-TEXT-3, owed
-//! by the queued block 06-termemulator2):
+//! [`bidirectional::Paragraphs`], and in the terminal's emulator,
+//! `atomos-terminal-emulator`, through [`bidirectional::SingleParagraph`]
+//! (REQ-TEXT-3), where the console's VTE runs fribidi until the Console
+//! leaves it (roadmap M22.593):
 //!
 //! ```
 //! use atomos_text::bidirectional::Paragraphs;
@@ -45,8 +46,14 @@
 //! let offsets: Vec<(usize, Break)> = breaks.iter().map(|at| (at.offset, at.kind)).collect();
 //! assert_eq!(offsets, [(6, Break::Allowed), (12, Break::Mandatory)]);
 //! ```
+//!
+//! [`joining`] gives the form each character of a joining script takes --
+//! Arabic's, Syriac's, N'Ko's, Mongolian's and the others' -- by its
+//! `Joining_Type` of the tree's version, for a view that shows each
+//! character apart, as the terminal shows a cell.
 
 #![forbid(unsafe_code)]
 
 pub mod bidirectional;
+pub mod joining;
 pub mod segmentation;

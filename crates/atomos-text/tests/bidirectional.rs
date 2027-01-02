@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos_text::bidirectional::Paragraphs` held to Unicode's own
-//! conformance files of the tree's version, `BidiCharacterTest.txt` and
-//! `BidiTest.txt` of 18.0.0, which the database `atomos-terminal-text`
-//! carries holds to their SHA-256: every case's paragraph level, the
-//! level of each character and the order a line shows them in, read from
-//! the runs of a line that is the whole paragraph, every failure said
-//! together.
+//! `atomos_text::bidirectional::Paragraphs` and `SingleParagraph` held to
+//! Unicode's own conformance files of the tree's version,
+//! `BidiCharacterTest.txt` and `BidiTest.txt` of 18.0.0, which the
+//! database `atomos-terminal-text` carries holds to their SHA-256: every
+//! case's paragraph level, the level of each character and the order a line
+//! shows them in, read from the runs of a line that is the whole paragraph,
+//! every failure said together; and the direction of strong characters and
+//! the mirrors of characters held to the database.
 
 mod common;
 
 use std::ops::Range;
 
-use atomos_text::bidirectional::{Direction, Paragraphs, Properties, Run};
+use atomos_text::bidirectional::{
+    Direction, Paragraphs, Properties, Run, SingleParagraph, first_strong, mirror, strong,
+};
 use unicode_bidi::BidiClass;
 use unicode_bidi::data_source::BidiDataSource;
 
@@ -52,12 +55,25 @@ fn resolve(text: &str, direction: Option<Direction>) -> Resolved {
     let paragraphs = Paragraphs::new(text, direction);
     let all = paragraphs.paragraphs();
     assert_eq!(all.len(), 1, "one paragraph: {text:?}");
-    let runs = paragraphs.line(0..text.len());
+    resolved(text, all[0].level, &paragraphs.line(0..text.len()))
+}
+
+/// `text` resolved as a single paragraph in `direction` and laid out as
+/// one line.
+fn resolve_single(text: &str, direction: Option<Direction>) -> Resolved {
+    let paragraph = SingleParagraph::new(text, direction);
+    let level = u8::from(paragraph.is_right_to_left());
+    resolved(text, level, &paragraph.line(0..text.len()))
+}
+
+/// What the runs `runs` of the line that is the whole of `text`, a
+/// paragraph of the level `paragraph`, resolve it to.
+fn resolved(text: &str, paragraph: u8, runs: &[Run]) -> Resolved {
     let starts: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
     let index = |at: usize| starts.partition_point(|&start| start < at);
     let mut levels = vec![None; starts.len()];
     let mut order = Vec::new();
-    for Run { range, level } in &runs {
+    for Run { range, level } in runs {
         let characters: Range<usize> = index(range.start)..index(range.end);
         let mut shown: Vec<usize> = characters.clone().collect();
         if level % 2 == 1 {
@@ -76,7 +92,7 @@ fn resolve(text: &str, direction: Option<Direction>) -> Resolved {
     }
     order.retain(|&at| !removed(characters[at]));
     Resolved {
-        paragraph: all[0].level,
+        paragraph,
         levels,
         order,
     }
@@ -99,7 +115,8 @@ fn order(written: &str) -> Vec<usize> {
 }
 
 /// Verifies: REQ-TEXT-6. Technique: exhaustive (every case of Unicode's
-/// file of the tree's version). Oracle: specification (UAX #9 18.0.0,
+/// file of the tree's version, resolved by `Paragraphs` and by
+/// `SingleParagraph`). Oracle: specification (UAX #9 18.0.0,
 /// `BidiCharacterTest.txt`: brackets, numbers and isolates by their
 /// characters).
 #[test]
@@ -134,12 +151,16 @@ fn every_case_of_unicode_s_bidi_character_test_holds() {
             order: order(written_order),
         };
         count += 1;
-        let found = resolve(&text, direction);
-        if found != expected {
-            failed.push(format!(
-                "line {}: expected {expected:?} found {found:?}",
-                index + 1
-            ));
+        for (how, found) in [
+            ("paragraphs", resolve(&text, direction)),
+            ("single", resolve_single(&text, direction)),
+        ] {
+            if found != expected {
+                failed.push(format!(
+                    "line {} ({how}): expected {expected:?} found {found:?}",
+                    index + 1
+                ));
+            }
         }
     }
     assert_eq!(count, 91_707, "the cases of BidiCharacterTest 18.0.0");
@@ -300,4 +321,114 @@ fn a_line_is_taken_within_its_paragraph_and_on_characters() {
             .collect::<Vec<_>>(),
         [(0..2, 2)]
     );
+}
+
+/// Verifies: REQ-TEXT-3. Technique: boundary (a separator inside the
+/// text, a line past its end, inside a character and empty, an empty
+/// text). Oracle: specification (UAX #9: X8 and L1 resolve a separator;
+/// P2 and P3 find the direction; a line lies within its paragraph).
+#[test]
+fn a_single_paragraph_holds_its_separators_and_its_lines() {
+    // ALEF BET, a paragraph separator, then "ab": one paragraph, right to
+    // left by its first strong character, "ab" a run of level 2.
+    let text = "\u{5d0}\u{5d1}\u{2029}ab";
+    let paragraph = SingleParagraph::new(text, None);
+    assert!(paragraph.is_right_to_left());
+    assert!(!paragraph.is_uniform());
+    assert_eq!(paragraph.level_at(7), Some(2));
+    assert_eq!(paragraph.level_at(9), None);
+    let runs = |line: std::ops::Range<usize>| {
+        paragraph
+            .line(line)
+            .into_iter()
+            .map(|run| (run.range, run.level))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(runs(0..12), [(7..9, 2), (0..7, 1)]);
+    assert_eq!(runs(1..4), [(0..4, 1)]);
+    assert_eq!(runs(3..3), []);
+    assert_eq!(runs(9..12), []);
+    let uniform = SingleParagraph::new("\u{5d0} \u{5d1}", None);
+    assert!(uniform.is_uniform());
+    let forced = SingleParagraph::new("ab", Some(Direction::RightToLeft));
+    assert_eq!(
+        (forced.is_right_to_left(), forced.is_uniform()),
+        (true, false)
+    );
+    let left = SingleParagraph::new("ab", Some(Direction::LeftToRight));
+    assert_eq!((left.is_right_to_left(), left.is_uniform()), (false, true));
+    assert_eq!(SingleParagraph::new("", None).line(0..0), []);
+}
+
+/// Verifies: REQ-TEXT-3. Technique: partition (Latin first, Hebrew first,
+/// a strong character inside an isolate only, none, one after a paragraph
+/// separator, which ends an open isolate). Oracle: specification (UAX #9,
+/// P2 and P3; X8 ends every isolate at a paragraph separator).
+#[test]
+fn the_first_strong_character_outside_an_isolate_sets_the_direction() {
+    assert_eq!(first_strong("1 a \u{5d0}"), Some(Direction::LeftToRight));
+    assert_eq!(first_strong("! \u{627} a"), Some(Direction::RightToLeft));
+    assert_eq!(
+        first_strong("\u{2067}a\u{2069}\u{5d0}"),
+        Some(Direction::RightToLeft)
+    );
+    assert_eq!(first_strong("\u{2068}a"), None);
+    assert_eq!(first_strong("12 !"), None);
+    assert_eq!(
+        first_strong("1\u{2029}\u{5d0}"),
+        Some(Direction::RightToLeft)
+    );
+    assert_eq!(
+        first_strong("\u{2066}\u{5d0}\u{2029}a"),
+        Some(Direction::LeftToRight)
+    );
+}
+
+/// Verifies: REQ-TEXT-3. Technique: exhaustive (every code point).
+/// Oracle: differential (the class the source gives each character, held
+/// to the tree's database by `character_database.rs`: L left to right, R
+/// and AL right to left, every other class none).
+#[test]
+fn every_character_is_strong_as_its_class_says() {
+    let mut failed = Vec::new();
+    for character in (0..=0x10_ffff).filter_map(char::from_u32) {
+        let expected = match Properties.bidi_class(character) {
+            BidiClass::L => Some(Direction::LeftToRight),
+            BidiClass::R | BidiClass::AL => Some(Direction::RightToLeft),
+            _ => None,
+        };
+        if strong(character) != expected {
+            failed.push(u32::from(character));
+        }
+    }
+    assert_eq!(failed, Vec::<u32>::new());
+}
+
+/// Verifies: REQ-TEXT-3. Technique: exhaustive (every code point).
+/// Oracle: specification (the tree's `BidiMirroring.txt`: each
+/// character's `Bidi_Mirroring_Glyph`, none for every other).
+#[test]
+fn every_character_is_mirrored_as_the_database_says() {
+    let mut expected = std::collections::BTreeMap::new();
+    for line in database("BidiMirroring.txt").lines() {
+        let data = line.split('#').next().unwrap_or_default();
+        let Some((from, to)) = data.split_once(';') else {
+            continue;
+        };
+        let code = |field: &str| {
+            u32::from_str_radix(field.trim(), 16)
+                .ok()
+                .and_then(char::from_u32)
+                .unwrap_or_else(|| panic!("a character: {field}"))
+        };
+        expected.insert(code(from), code(to));
+    }
+    assert!(expected.len() > 400, "the file's pairs: {}", expected.len());
+    let mut failed = Vec::new();
+    for character in (0..=0x10_ffff).filter_map(char::from_u32) {
+        if mirror(character) != expected.get(&character).copied() {
+            failed.push(u32::from(character));
+        }
+    }
+    assert_eq!(failed, Vec::<u32>::new());
 }

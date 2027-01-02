@@ -6,28 +6,32 @@
 //! Unicode (decision 0205).
 //!
 //! unicode-bidi is atomos's one implementation of the algorithm, for the
-//! user interface, and for the terminal once its own emulator replaces VTE
-//! (design R27; REQ-TEXT-3). It is built without
-//! its own table of classes, which is of Unicode 16, so that it runs only on
-//! a data source it is given; its table of bracket pairs, of Unicode 16 too,
-//! is compiled in still and answers for a source that gives no pairs of its
-//! own. [`Properties`] is atomos's one source and gives both, reading
-//! ICU4X's compiled data, which the crate's tests hold to the tree's
-//! database for every code point: another source must give both as well,
-//! and ICU4X's own glue to unicode-bidi, which gives the classes alone, is
-//! refused (C-UNICODE-2).
+//! user interface and for the terminal's emulator (design R27; REQ-TEXT-3).
+//! It is built without its own table of classes, which is of Unicode 16, so
+//! that it runs only on a data source it is given; its table of bracket
+//! pairs, of Unicode 16 too, is compiled in still and answers for a source
+//! that gives no pairs of its own. [`Properties`] is atomos's one source and
+//! gives both, reading ICU4X's compiled data, which the crate's tests hold
+//! to the tree's database for every code point: another source must give
+//! both as well, and ICU4X's own glue to unicode-bidi, which gives the
+//! classes alone, is refused (C-UNICODE-2).
 //!
 //! [`Paragraphs`] runs the algorithm on [`Properties`] and nothing else:
 //! a text's paragraphs and their levels (rules P1 to I2), and each line's
 //! runs in the order they are shown (L1 and L2), the user interface's one
-//! way to it.
+//! way to it. [`SingleParagraph`] runs it on a text that is one paragraph
+//! whatever it holds -- a terminal's, whose paragraph ends at a hard line
+//! end and never at a character of a cell -- and [`first_strong`] finds a
+//! paragraph's direction where the caller, not rule P3, says what holds
+//! without one. [`mirror`] gives the character a right-to-left run shows in
+//! a mirrored one's place (rule L4).
 
 use std::ops::Range;
 
 use icu_properties::CodePointMapData;
 use icu_properties::props::{BidiClass, BidiMirroringGlyph, BidiPairedBracketType};
 use unicode_bidi::data_source::{BidiDataSource, BidiMatchedOpeningBracket};
-use unicode_bidi::{BidiInfo, Level, ParagraphInfo};
+use unicode_bidi::{BidiInfo, Level, LevelRun, ParagraphBidiInfo, ParagraphInfo};
 
 /// The bidirectional properties of every character: the data source of
 /// unicode-bidi's algorithm (`BidiInfo::new_with_data_source` and its
@@ -200,13 +204,123 @@ impl<'text> Paragraphs<'text> {
             },
             line,
         );
-        runs.into_iter()
-            .map(|run| Run {
-                level: levels[run.start].number(),
-                range: run,
-            })
-            .collect()
+        shown(&levels, runs)
     }
+}
+
+/// A text resolved as one paragraph by the Unicode Bidirectional Algorithm
+/// (UAX #9, rules X1 to I2) on [`Properties`], whatever characters it holds:
+/// a paragraph separator in it (class B) ends no paragraph, and is resolved
+/// as rule X8 and L1 resolve the one that ends a paragraph. A terminal's
+/// paragraph is its rows up to a hard line end, and a character written
+/// into a cell splits none.
+#[derive(Debug)]
+pub struct SingleParagraph<'text> {
+    /// unicode-bidi's resolution.
+    info: ParagraphBidiInfo<'text>,
+}
+
+impl<'text> SingleParagraph<'text> {
+    /// `text` as one paragraph, set in `direction`, or, without one, in the
+    /// direction [`first_strong`] finds, left to right where it finds none
+    /// (P2, P3).
+    #[must_use]
+    pub fn new(text: &'text str, direction: Option<Direction>) -> Self {
+        let level = match direction.or_else(|| first_strong(text)) {
+            Some(Direction::RightToLeft) => Level::rtl(),
+            _ => Level::ltr(),
+        };
+        Self {
+            info: ParagraphBidiInfo::new_with_data_source(&Properties, text, Some(level)),
+        }
+    }
+
+    /// Whether the paragraph is set right to left.
+    #[must_use]
+    pub fn is_right_to_left(&self) -> bool {
+        self.info.paragraph_level.is_rtl()
+    }
+
+    /// The embedding level the character beginning at byte `at` is
+    /// resolved to (rules X1 to I2, before the line's rule L1), or none past
+    /// the text's end.
+    #[must_use]
+    pub fn level_at(&self, at: usize) -> Option<u8> {
+        self.info.levels.get(at).map(Level::number)
+    }
+
+    /// Whether every character is resolved to the paragraph's own level: a
+    /// paragraph of one direction, with no embedding and nothing of the
+    /// other direction in it.
+    #[must_use]
+    pub fn is_uniform(&self) -> bool {
+        let level = self.info.paragraph_level;
+        self.info.levels.iter().all(|&each| each == level)
+    }
+
+    /// The runs of the line `line`, in the order they are shown, left to
+    /// right, with the levels of rule L1, as [`Paragraphs::line`] gives
+    /// them: a range past the text's end is taken to it, one that begins or
+    /// ends inside a character to that character's start, and an empty
+    /// line has no runs.
+    #[must_use]
+    pub fn line(&self, line: Range<usize>) -> Vec<Run> {
+        let text = self.info.text;
+        let start = text.floor_char_boundary(line.start);
+        let end = text.floor_char_boundary(line.end.min(text.len()));
+        if end <= start {
+            return Vec::new();
+        }
+        let (levels, runs) = self.info.visual_runs(start..end);
+        shown(&levels, runs)
+    }
+}
+
+/// The runs unicode-bidi orders, each with its level after rule L1.
+fn shown(levels: &[Level], runs: Vec<LevelRun>) -> Vec<Run> {
+    runs.into_iter()
+        .map(|run| Run {
+            level: levels[run.start].number(),
+            range: run,
+        })
+        .collect()
+}
+
+/// The direction of the first strong character of `text` (class L, R or
+/// AL) outside an isolate, as rules P2 and P3 find a paragraph's, a
+/// paragraph separator ending the isolates before it as rule X8 does and
+/// the search going on past it -- `text` read as one paragraph, as
+/// [`SingleParagraph`] reads it; none where it has none, so that the caller
+/// says which direction holds then (rule HL1: a terminal's detection falls
+/// back to the direction it was set to).
+#[must_use]
+pub fn first_strong(text: &str) -> Option<Direction> {
+    match unicode_bidi::get_base_direction_full_with_data_source(&Properties, text) {
+        unicode_bidi::Direction::Ltr => Some(Direction::LeftToRight),
+        unicode_bidi::Direction::Rtl => Some(Direction::RightToLeft),
+        unicode_bidi::Direction::Mixed => None,
+    }
+}
+
+/// The direction of `character` where it is strong: class L left to right,
+/// R and AL right to left; none for a weak or a neutral one.
+#[must_use]
+pub fn strong(character: char) -> Option<Direction> {
+    match CodePointMapData::<BidiClass>::new().get(character) {
+        BidiClass::LeftToRight => Some(Direction::LeftToRight),
+        BidiClass::RightToLeft | BidiClass::ArabicLetter => Some(Direction::RightToLeft),
+        _ => None,
+    }
+}
+
+/// The character shown in the place of `character` in a run set right to
+/// left (UAX #9, rule L4): its `Bidi_Mirroring_Glyph`, of the tree's
+/// version; none for a character with none.
+#[must_use]
+pub fn mirror(character: char) -> Option<char> {
+    CodePointMapData::<BidiMirroringGlyph>::new()
+        .get(character)
+        .mirroring_glyph
 }
 
 /// `bracket`, or the one character its canonical decomposition is where it

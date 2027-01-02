@@ -294,7 +294,7 @@ entered by the block that adds it.
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
 | [0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md) | amended 2027-01-01 | in force | REQ-NET-881, REQ-NET-882, REQ-TIME-287, REQ-TIME-288, REQ-VAULT-336, REQ-VAULT-339, REQ-VAULT-364, REQ-VAULT-365, REQ-VAULT-366 |
 | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | amended by [0459](../decisions/0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md) | in force | REQ-BUS-165, REQ-DEP-297, REQ-DISPLAY-12, REQ-RENDERER-1, REQ-RENDERER-2, REQ-RENDERER-3, REQ-RENDERER-4, REQ-RENDERER-5, REQ-RENDERER-6, REQ-RENDERER-7, REQ-RENDERER-8, REQ-RENDERER-9, REQ-GEOMETRY-4, REQ-SCENE-1, REQ-SCENE-2, REQ-SCENE-3, REQ-SCENE-4, REQ-SCENE-5, REQ-SCENE-6, REQ-SCENE-7, REQ-SCENE-8, REQ-SCENE-9, REQ-SCENE-10, REQ-SCENE-11, REQ-SCENE-14, REQ-SCENE-15, REQ-TEXT-3, REQ-SCENE-13, R8.5 |
-| [0397](../decisions/0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md) | - | in force | REQ-TEXT-1, REQ-TEXT-2, REQ-TEXT-3, REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |
+| [0397](../decisions/0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md) | - | in force | REQ-TERMINAL-19, REQ-TEXT-1, REQ-TEXT-2, REQ-TEXT-3, REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6, REQ-TEXT-7 |
 | [0414](../decisions/0414-one-system-for-testing-measuring-and-debugging.md) | amended by [0457](../decisions/0457-one-optional-ai-interface-over-the-model-context-protocol.md) | in force | none: no requirement of the TEST or CI pages names it yet |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
 | [0336](../decisions/0336-one-reader-of-http-heads.md) | amended by [0395](../decisions/0395-http-1-1-s-messages-adopted-from-ureq-proto.md) | in force | REQ-HTTP-1, REQ-HTTP-2, REQ-HTTP-3, REQ-HTTP-6, REQ-HTTP-7, REQ-HTTP-30 |
@@ -2663,7 +2663,7 @@ entered by the block that adds it.
 | M22.616 | - | in force | REQ-COMPOSITOR-4 |
 | M22.719 | - | in force | R21.9 |
 | M22.721 | - | in force | REQ-TEST-95, REQ-TEST-882 |
-| M22.722 | - | in force | REQ-TERMINAL-1, REQ-TERMINAL-2, REQ-TERMINAL-3, REQ-TERMINAL-4, REQ-TERMINAL-5, REQ-TERMINAL-6, REQ-TERMINAL-7, REQ-TERMINAL-8, REQ-TERMINAL-18, REQ-TERMINAL-21 |
+| M22.722 | - | in force | REQ-TERMINAL-1, REQ-TERMINAL-2, REQ-TERMINAL-3, REQ-TERMINAL-4, REQ-TERMINAL-5, REQ-TERMINAL-6, REQ-TERMINAL-7, REQ-TERMINAL-8, REQ-TERMINAL-18, REQ-TERMINAL-21, REQ-TERMINAL-19, REQ-TERMINAL-20, REQ-TEXT-7 |
 | M22.183 | amended 2026-12-23 | in force | REQ-BUS-107, REQ-IMAGE-237, REQ-IMAGE-247 |
 | M22.622 | - | in force | REQ-WATCH-1, REQ-WATCH-2, REQ-WATCH-3, REQ-WATCH-4, REQ-WATCH-5, REQ-WATCH-6, REQ-WATCH-7, REQ-WATCH-8, REQ-WATCH-9, REQ-WATCH-10, REQ-WATCH-11, REQ-WATCH-12 |
 | M23.1 | amended 2026-12-20 | in force | REQ-DEP-217, REQ-DEP-218, REQ-DEP-219, REQ-STORAGE-213, REQ-STORAGE-214, REQ-STORAGE-215 |

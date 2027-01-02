@@ -23,6 +23,7 @@
 //! [`Terminal::take_damage`], its rows read as a view draws them by
 //! [`Terminal::shown_row`].
 
+mod bidi;
 mod cursor;
 mod dispatch;
 mod edit;
@@ -54,6 +55,9 @@ pub use held::{HELD_BYTES_PER_BYTE_FED, HeldBytes};
 pub use osc::{Palette, Properties};
 pub use screen::{ALTERNATE, NORMAL, Position, Replacement, Saved, Screen, ScrollingRegion};
 pub use settings::CursorStyle;
+pub(crate) use settings::{
+    BIDI_FLAG_AUTO, BIDI_FLAG_BOX_MIRROR, BIDI_FLAG_IMPLICIT, BIDI_FLAG_RTL,
+};
 pub use size::{
     CELLS_MAX, COLUMNS_MAX, COLUMNS_MIN, DEFAULT_SIZE, ROWS_MAX, SIZE_MAX, Size, SizeRefused,
 };

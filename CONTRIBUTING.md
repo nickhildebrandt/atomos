@@ -11134,11 +11134,15 @@ dependency alone. A library of another version is not taken in, and the
 tree moves to a new version of Unicode with its libraries, rules and data
 together. The bidirectional algorithm is unicode-bidi's alone, without its
 own table of classes, on `atomos_text::bidirectional::Properties`, which
-gives the bracket pairs too: for the user interface now, through
-`atomos_text::bidirectional::Paragraphs`, and for the terminal once its
-own emulator replaces VTE, which runs fribidi meanwhile (REQ-TEXT-3); no
-second source, ICU4X's glue to unicode-bidi refused. Where a line may end
-and what a text's graphemes, words and sentences are is
+gives the bracket pairs too: for the user interface through
+`atomos_text::bidirectional::Paragraphs`, and for the terminal's emulator
+through `atomos_text::bidirectional::SingleParagraph`, a terminal's
+paragraph being its rows up to a hard line end (REQ-TEXT-3; the console's
+VTE runs fribidi until the Console leaves it, M22.593); no second source,
+ICU4X's glue to unicode-bidi refused. A letter of a joining script shown
+apart, as a terminal shows a cell, takes the form `atomos_text::joining`
+gives it from its `Joining_Type` (REQ-TEXT-7). Where a line may end and
+what a text's graphemes, words and sentences are is
 `atomos_text::segmentation`'s alone (decision 0426): ICU4X's `neo`
 machines of UAX #14 and #29, whose symbols the tests hold to the tree's
 properties over every code point, with ICU's dictionaries for Thai, Lao,

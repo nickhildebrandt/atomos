@@ -45,6 +45,8 @@ of what was planned.
 | `src/vteunistr.cc` | `cluster` | a cell's characters after its first |
 | `src/vterowdata.cc`, `src/vterowdata.hh` | `row` | a row of cells |
 | `src/ring.cc`, `src/ring.hh` | `ring` | the rows of a screen, writable or frozen into its history's streams, and the hyperlinks' pool |
+| `src/ringview.cc`, `src/ringview.hh` | `ringview` | the rows a view shows, laid out with the rows of their paragraphs around them (block termbidi) |
+| `src/bidi.cc`, `src/bidi.hh`, `src/bidiarrays.hh` | `bidi` | each shown row's bidirectional layout on atomos-text's one algorithm, its letters' joining forms and the mirrored characters (block termbidi) |
 | `src/vtestream-file.h`, `src/vtestream-base.h`, `src/vtestream.h` | `stream` | the history's streams, in blocks kept in memory |
 | `src/tabstops.hh` | `tabstops` | the tab stops |
 | `src/utf8.cc`, `src/utf8.hh` | `utf8` | the UTF-8 decoder |
@@ -52,6 +54,7 @@ of what was planned.
 | `src/color-parser.cc` | `colour::parse` | the reader of a colour's text |
 | `src/color-names.hh` | `colour::names` | the X11 colour names, generated from X.Org's `rgb.txt` |
 | `src/termprops.hh`, `src/uuid.cc`, `src/vte/vteglobals.h` | `termprops` | the terminal's properties (OSC 666) |
+| `src/vte.cc` (the ring view set up, the arrow keys swapped) | `terminal::bidi` | the view's layout of the terminal's rows, and whether Left and Right are swapped (block termbidi) |
 | `src/vte.cc`, `src/vteinternal.hh` | `terminal`, `terminal::screen`, `terminal::shown` | the terminal, the feeding of bytes, `insert_char`, `set_size`, `reset`, the screen's methods the handlers call, and the colours as drawn |
 | `src/vteseq.cc`, `src/sgr.hh` | `terminal::cursor`, `edit`, `settings`, `reports`, `window`, `osc`, `dispatch` | the handler of every sequence, by what it does |
 
@@ -141,6 +144,16 @@ UUID of `uuid-test.cc` (2 of 8; the crate makes no UUID). Beside them:
   whole terminal, rows far above the screen read back with their text,
   attributes and hyperlinks, the history's bound, and a property that any
   lines written read back from the history (`tests/history.rs`);
+- the bidirectional text (block termbidi, `tests/bidi.rs`; REQ-TERMINAL-19,
+  REQ-TERMINAL-20, REQ-TEXT-3): VTE's own worked example of
+  `implicit_paragraph`, each paragraph direction and mode, the context
+  rows, the bound of 500 rows, box drawing mirrored, the joining forms
+  and the swapped arrow keys; every case of Unicode's
+  `BidiCharacterTest.txt` whose characters take a cell each (91,586 of
+  91,707) through the emulator; and a property that the visual order of a
+  row is a permutation of its logical order that maps back to it,
+  whatever the rows, modes, sizes and view. VTE has no test program of
+  `bidi.cc` to port;
 - eight fuzz targets in `fuzz/targets/`, each with its seeds in
   `fuzz/corpus/<target>/`:
   - `drive_terminal_parser`: the parser, against the sequence builder
@@ -301,14 +314,29 @@ those.
 | 55 | DECSC and DECRC and the hyperlink | the rendition saved and restored with the hyperlink's index (`save_cursor`, `restore_cursor`) | the index not saved; DECRC keeps the hyperlink being written | the index saved could name another hyperlink, or one while hyperlinks are off, by the time it is restored (archreview-r192 R192-5 item 7); the hyperlink is no rendition, and OSC 8 alone opens and ends it |
 | 56 | What a terminal holds | not counted | one account, `Terminal::held_bytes`, of every store a program's output grows and what a full store refused, held to `HeldBytes::bound` of the screen's cells and the bytes fed by the fuzz targets | an addition (REQ-TERMINAL-21): the study rustterminal's Q6 (a), a fixed bound per terminal; the daemon's budget (06-termhistory) is set on the account with the history's blocks added |
 
+### The bidirectional text (block termbidi)
+
+Numbered from 57, after the rows of the blocks laid before it (termfreeze
+42 to 47, termshown 48 to 50, termheld 51 to 56).
+
+| # | Departure | VTE 0.80.1 | Here | Why |
+|---|---|---|---|---|
+| 57 | The bidirectional algorithm | fribidi, on its own tables of Unicode (`bidi.cc`, `fribidi_get_par_embedding_levels_ex`, `fribidi_reorder_line`) | unicode-bidi on `atomos_text::bidirectional::Properties`, through `SingleParagraph`: a paragraph is its rows up to a hard line end, a separator in a cell splitting none | decision 0397 §3 and REQ-TEXT-3: one algorithm on the one source the user interface runs it on, of the tree's Unicode 18.0; no second implementation |
+| 58 | Arabic shaping | each Arabic letter replaced by the presentation form fribidi shapes it to (`fribidi_shape_arabic`), Arabic's letters alone, ligatures left out | each visual cell given the joining form of its character -- isolated, initial, medial or final -- by `atomos_text::joining` from `Joining_Type` of the tree's version, for every joining script; the view's shaper draws that form of the character, as a cell apart | no table of presentation forms of the emulator's own (the brief: joining from `icu_properties`, no table of its own); Syriac, N'Ko, Mongolian, Adlam and the other joining scripts, which have no presentation forms, join too; no ligature across cells, as in VTE |
+| 59 | Right- and left-joining at a left-to-right level | fribidi swaps which side `Right_Joining` and `Left_Joining` join on at an even embedding level, so that Arabic an override sets left to right joins toward its neighbours on screen | the types read in logical order, as the Unicode Standard (section 9.2) defines them and HarfBuzz reads them; a letter at a level of the other direction than its script's -- Arabic under an override to left to right -- takes no form, as VTE's left-to-right shortcut gives it none | Mongolian and Phags-pa, set left to right, join as their text runs, in a paragraph of no right-to-left text too; a form for an overridden letter would join it on the side its glyph does not connect on |
+| 60 | The letters joined in an explicit row | Arabic letters (class AL) alone, read from the right (`explicit_line_shape`) | the letters of every script: a word of right-to-left letters (class R and AL) read from the right, one of left-to-right letters (class L) from the left | a program that orders N'Ko, Adlam or Mongolian itself sees them joined as Arabic is |
+| 61 | `enable-bidi` and `enable-shaping` | properties of the widget, on by default | not taken: the layout and the joining are always on | GNOME's terminals leave both on, and the desktop has no setting GNOME lacks |
+| 62 | When the layout is worked out | a mark of being out of date set by every change, the rows copied, the memory kept until the widget pauses the view | laid out anew at each `Terminal::update_ring_view`, the rows read where the ring holds them, the memory the view's | the view decides when it draws, and one path lays out; no copy of the rows |
+| 63 | A row of cells that breaks the rows' rule, a fragment first | an assertion (`g_assert`) | the fragment shown as a cell of its own | no input panics (REQ-TERMINAL-2): every column is shown once |
+
 ## 10. Not in this block
 
 The rest of the port's second part (block B3): the compression of the
 history's blocks and their bound in bytes, the reflow of rows on a resize
-(`Ring::rewrap`), bidirectional text (`bidi.cc`, `ringview.cc`), selection
-and search (`regex.cc`) with the writing out of the rows' text
-(`Ring::write_contents`, which reads the history whole as they do), and the
-table of OSC 133's commands.
+(`Ring::rewrap`), selection and search (`regex.cc`) with the writing out of
+the rows' text (`Ring::write_contents`, which reads the history whole as
+they do), and the table of OSC 133's commands. The bidirectional text
+(`bidi.cc`, `ringview.cc`) is block termbidi's, built.
 
 The comparison with VTE has its open parts too (roadmap M22.731, M22.736):
 

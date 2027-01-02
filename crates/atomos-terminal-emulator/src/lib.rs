@@ -15,7 +15,9 @@
 //! bounds it, and processing takes time and memory bounded per byte.
 //!
 //! The emulator draws nothing and reads no device: the terminal's daemon
-//! holds it beside the PTY, and its view draws what it shows.
+//! holds it beside the PTY, and its view draws what it shows -- each row
+//! laid out for it as [`ringview::RingView`] says, right-to-left and mixed
+//! text reordered by the one bidirectional algorithm of atomos-text.
 //!
 //! ```
 //! use atomos_terminal_emulator::terminal::{Size, Terminal};
@@ -36,12 +38,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bidi;
 pub mod cell;
 pub mod cluster;
 pub mod colour;
 pub mod modes;
 pub mod parser;
 pub mod ring;
+pub mod ringview;
 pub mod row;
 pub mod shown;
 mod stream;

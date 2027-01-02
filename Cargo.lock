@@ -6587,6 +6587,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
+ "atomos-text",
  "atomos-uri",
  "proptest",
  "tempfile",
