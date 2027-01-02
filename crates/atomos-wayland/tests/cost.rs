@@ -9,11 +9,13 @@
 //! program under `strace -f -c`, twice, for two numbers of turns: what the
 //! program makes besides the turns -- its start, libtest's threads, the
 //! clients connected -- is the same in both runs, so the difference is the
-//! turns' own, exactly. Each turn writes a `wl_display.sync`, dispatches the
-//! clients, sends what they were told and reads the answer. The calls
-//! counted are the server's -- the display's wait, its reads and writes of
-//! a socket, the dispatch's ask for its thread's number and the epoll
-//! changes; no thread of the clients' runs beside them.
+//! turns' own, exactly. Each turn writes a `wl_display.sync`, waits once on
+//! the program's one loop -- whose sources the clients' sockets are, the
+//! compositor's own way (decision 0149) --, dispatches the clients it named
+//! ready, sends what they were told and reads the answer. The calls
+//! counted are the server's -- the loop's wait, the reads and writes of a
+//! socket, the dispatch's ask for its thread's number and the changes of
+//! an epoll set; no thread of the clients' runs beside them.
 //! strace stops the child at every call, for as long as a loaded machine
 //! makes it: no count rests on a wait being short. A workload whose every
 //! client writes at every turn is the counts' breaker: the trace sees the
@@ -24,7 +26,9 @@ use std::io::Write as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
+use atomos_event_loop::EventLoop;
 use atomos_monotonic::Monotonic;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -38,8 +42,19 @@ use atomos_wayland_server::Display;
 /// turns it makes.
 const CHILD: &str = "ATOMOS_WAYLAND_COST_CHILD";
 
-/// The calls counted, as strace names them.
-const CALLS: [&str; 5] = ["epoll_pwait2", "recvmsg", "sendmsg", "gettid", "epoll_ctl"];
+/// The calls counted, as strace names them: the loop's wait and its
+/// arming of its timer, a wait on a second set (`ppoll`), the socket's
+/// reads and writes, the ask for the thread's number and the changes of an
+/// epoll set.
+const CALLS: [&str; 7] = [
+    "epoll_pwait2",
+    "timerfd_settime",
+    "ppoll",
+    "recvmsg",
+    "sendmsg",
+    "gettid",
+    "epoll_ctl",
+];
 
 /// The id each client gives the callback of its `wl_display.sync`: free
 /// again once the callback is done.
@@ -49,11 +64,18 @@ const CALLBACK: u32 = 2;
 /// workload `name` write a `wl_display.sync` at each of `turns` turns, and
 /// read its answer.
 fn workload(name: &str, connected: usize, turns: u32) {
-    let mut display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
+    let mut display = Display::<()>::new(atomos_wayland::quota::IDS);
     // A machine that takes nothing, none of its sources there.
     let none = Path::new("/nonexistent/atomos-wayland-test");
     let machine = Machine::at(none.join("stat"), none.join("task"), None);
-    let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
+    let mut clients = Clients::on(machine, Monotonic, ThreadClocks);
+    let mut event_loop = EventLoop::<()>::new().expect("a loop");
+    clients
+        .serve_on(&event_loop.handle())
+        .expect("the clients served on the loop");
+    // One end for every wait, as the compositor hands its next deadline as
+    // a moment: the loop's timer armed once, not at each turn.
+    let until = Instant::now() + Timeout::Start.duration();
     // Each client a sandboxed app's instance of its own: the bound of one
     // process's connections would refuse the seventeenth.
     let mut peers: Vec<UnixStream> = (0..connected)
@@ -79,6 +101,11 @@ fn workload(name: &str, connected: usize, turns: u32) {
         for peer in &mut peers[writing.clone()] {
             peer.write_all(&wire::sync(CALLBACK)).expect("written");
         }
+        // Something to read is there: the wait returns at once.
+        event_loop
+            .dispatch_until(Some(until), &mut ())
+            .expect("the loop's wait");
+        assert!(clients.ready(), "the loop named the clients that wrote");
         clients.dispatch(&mut display, &mut ()).expect("dispatched");
         display.flush_clients().expect("flushed");
         for peer in &mut peers[writing.clone()] {
@@ -160,7 +187,7 @@ fn hundred(test: &str, name: &str, connected: usize) -> BTreeMap<String, u64> {
 
 /// The counts of 100 turns that make `each` calls each, call by call in
 /// the order of [`CALLS`].
-fn counts(each: [u64; 5]) -> BTreeMap<String, u64> {
+fn counts(each: [u64; 7]) -> BTreeMap<String, u64> {
     CALLS
         .into_iter()
         .map(ToOwned::to_owned)
@@ -172,11 +199,13 @@ fn counts(each: [u64; 5]) -> BTreeMap<String, u64> {
 /// cost, whatever the number served). Technique: metamorphic -- 1, 10 and
 /// 50 clients connected, the last of them with a request at each turn.
 /// Oracle: reference, strace's count of the calls: at each turn one wait
-/// of the display's epoll, one read of the client's socket -- its request;
-/// a dispatch reads a client once (`atomos_wayland_server::bounds::READS`),
-/// where it read it twice before, the second finding nothing more --, one
-/// write of its answer and one ask for the dispatching thread's number,
-/// and no change of an epoll set, the same whatever the number connected.
+/// on the loop's epoll, its timer armed for none -- no second set of
+/// descriptors waited on beside it --, one read of the client's socket -- its request; a dispatch reads
+/// a client once (`atomos_wayland_server::bounds::READS`), where it read it
+/// twice before, the second finding nothing more --, one write of its
+/// answer and one ask for the dispatching thread's number, and no change
+/// of an epoll set for a request that awaits nothing, the same whatever
+/// the number connected.
 #[test]
 #[ignore = "an oracle: needs strace, and the mechanism stage runs it"]
 fn one_client_s_request_makes_the_same_calls_among_1_10_and_50_clients_in_a_trace() {
@@ -187,7 +216,7 @@ fn one_client_s_request_makes_the_same_calls_among_1_10_and_50_clients_in_a_trac
     for connected in [1, 10, 50] {
         assert_eq!(
             hundred(test, "one", connected),
-            counts([1, 1, 1, 1, 0]),
+            counts([1, 0, 0, 1, 1, 1, 0]),
             "among {connected} clients"
         );
     }
@@ -209,5 +238,5 @@ fn ten_clients_with_a_request_each_make_ten_times_the_calls_of_one_in_a_trace() 
         "every",
         10,
     );
-    assert_eq!(made, counts([1, 10, 10, 10, 0]));
+    assert_eq!(made, counts([1, 0, 0, 10, 10, 10, 0]));
 }

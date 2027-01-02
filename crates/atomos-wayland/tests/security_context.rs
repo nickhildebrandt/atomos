@@ -476,7 +476,7 @@ fn a_context_whose_socket_the_sandbox_shut_stops() {
 
 #[test]
 fn a_sandboxed_client_sees_the_public_globals_alone() {
-    let mut display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
+    let mut display = Display::<Server>::new(atomos_wayland::quota::IDS);
     let mut server = Server::made(&display.handle());
     let (theirs, ours) = UnixStream::pair().expect("a pair");
     let identity = SandboxIdentity {
@@ -485,7 +485,7 @@ fn a_sandboxed_client_sees_the_public_globals_alone() {
         instance_id: None,
     };
     let access = Arc::new(ClientAccess::sandboxed(identity.clone()));
-    let _client = display
+    let client = display
         .handle()
         .insert_client(theirs, access.clone())
         .expect("inserted");
@@ -496,7 +496,7 @@ fn a_sandboxed_client_sees_the_public_globals_alone() {
     let mut heard = Heard::default();
     for _ in 0..4 {
         connection.flush().expect("flushed");
-        display.dispatch_clients(&mut server).expect("dispatched");
+        let _read = display.dispatch_clients(&mut server, &[client.id()]);
         display.flush_clients().expect("flushed");
         if let Some(guard) = queue.prepare_read() {
             let _ = guard.read();

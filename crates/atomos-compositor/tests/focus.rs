@@ -487,9 +487,8 @@ fn a_client_gone_lends_its_app_to_none_that_takes_its_process_s_number() {
     let mut world = World::new(60_000);
     let _seat = world.seat();
     let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
-    let (process, pidfd) = world.placed_process(&atomos_app_id::app_unit(FILES));
-    let taken = pidfd.try_clone().expect("a second pidfd of the process");
-    let mut files = world.guest_by(pidfd);
+    let (process, [first, taken]) = world.placed_connections(&atomos_app_id::app_unit(FILES));
+    let mut files = world.guest_by(first);
     world.as_guest(&mut files, |world| {
         let window = world.window();
         window.toplevel.set_title(common::wire("Files"));
@@ -732,9 +731,8 @@ fn two_windows_of_one_process_stand_together_and_another_process_s_apart() {
     let mut world = World::new(60_000);
     let _seat = world.seat();
     let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
-    let (_process, pidfd) = world.placed_process(&terminal(3));
-    let second = pidfd.try_clone().expect("a second pidfd of the process");
-    let mut one = world.guest_by(pidfd);
+    let (_process, [first, second]) = world.placed_connections(&terminal(3));
+    let mut one = world.guest_by(first);
     let mut again = world.guest_by(second);
     let (mut other, _other) = world.placed_guest(&terminal(3));
     let _shown = [
@@ -778,8 +776,8 @@ fn a_process_that_forks_after_connecting_keeps_its_one_number() {
     let mut world = World::new(60_000);
     let _seat = world.seat();
     let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
-    let (process, pidfd) = world.placed_process(&terminal(5));
-    let mut forking = world.guest_by(pidfd);
+    let (process, [connection]) = world.placed_connections(&terminal(5));
+    let mut forking = world.guest_by(connection);
     let _parent_s = titled_by(&mut world, &mut forking, ("parent's", ""), (60, 40));
     // The process that connected ends; the connection lives on, held by the
     // test as by its fork.
@@ -1115,4 +1113,11 @@ proptest! {
     ) {
         focus_follows_the_person(&acts);
     }
+}
+
+/// The part of a process held still that clients connect as
+/// ([`common::world::Held`]): nothing in a run of the tests.
+#[test]
+fn a_held_process_connects_when_it_is_one() {
+    common::world::hold_where_asked();
 }

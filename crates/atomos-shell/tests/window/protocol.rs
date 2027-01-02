@@ -12,7 +12,7 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::os::fd::{AsFd as _, AsRawFd as _};
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
@@ -206,22 +206,26 @@ struct World {
     _application: UnixStream,
     /// The role the next client is inserted in.
     role: ShellRole,
+    /// Each client's socket, as the display holds it, named ready as the
+    /// compositor's loop names it: gone once the display let it go.
+    sockets: Vec<(ClientId, Weak<UnixStream>)>,
 }
 
 impl World {
     fn new() -> Self {
-        let display = Display::<Server>::new(atomos_wayland::quota::IDS)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let display = Display::<Server>::new(atomos_wayland::quota::IDS);
         let handle = display.handle();
         let shell = ShellState::new::<Server>(&handle);
         let _ = ViewporterState::new::<Server>(&handle);
         let (theirs, ours) =
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let theirs = Arc::new(theirs);
         let application = display
             .handle()
-            .insert_client(theirs, Arc::new(ClientAccess::public()))
+            .insert_client(Arc::clone(&theirs), Arc::new(ClientAccess::public()))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .id();
+        let sockets = vec![(application.clone(), Arc::downgrade(&theirs))];
         Self {
             display,
             server: Server {
@@ -237,6 +241,7 @@ impl World {
             application,
             _application: ours,
             role: ShellRole::Switcher,
+            sockets,
         }
     }
 
@@ -253,22 +258,33 @@ impl World {
     fn served_as(&mut self, access: ClientAccess) -> UnixStream {
         let (theirs, ours) =
             UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let _ = self
+        let theirs = Arc::new(theirs);
+        let client = self
             .display
             .handle()
-            .insert_client(theirs, Arc::new(access))
+            .insert_client(Arc::clone(&theirs), Arc::new(access))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        self.sockets.push((client.id(), Arc::downgrade(&theirs)));
         ours
     }
 
-    /// The display dispatches its clients, tells each component a piece
-    /// of the state and flushes what it said; the main context runs what
-    /// the client read.
+    /// The sockets of the clients the display still serves, with their
+    /// ids.
+    fn served(&self) -> Vec<(ClientId, Arc<UnixStream>)> {
+        self.sockets
+            .iter()
+            .filter_map(|(id, socket)| Some((id.clone(), socket.upgrade()?)))
+            .collect()
+    }
+
+    /// The display dispatches its clients -- each named, as a loop names
+    /// those ready: one with nothing to read reads nothing --, tells each
+    /// component a piece of the state and flushes what it said; the main
+    /// context runs what the client read.
     fn pump(&mut self) {
         for _ in 0..4 {
-            self.display
-                .dispatch_clients(&mut self.server)
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let named: Vec<ClientId> = self.served().into_iter().map(|(id, _)| id).collect();
+            let _read = self.display.dispatch_clients(&mut self.server, &named);
             self.server.shell.tell(|_| PIECE_BYTES);
             let _ = self.display.flush_clients();
             drained();
@@ -276,37 +292,58 @@ impl World {
     }
 
     /// Pumps until `done` holds of the world, within `bound`: woken by what the
-    /// display's clients send -- its poll descriptor, watched on the main
+    /// display's clients send -- each client's socket, watched on the main
     /// context -- and by what the main context runs for the client.
     fn pumped_until(&mut self, what: &str, bound: Timeout, done: impl Fn(&Self) -> bool) {
-        let descriptor = self.display.poll_fd().as_raw_fd();
-        // A watch that fires once and is set again: one left ready until
-        // the display reads its clients would keep `pump`'s run of the
-        // main context from ending.
-        let watch: RefCell<Option<(glib::SourceId, Rc<Cell<bool>>)>> = RefCell::new(None);
+        // Watches that fire once and are set again, all of them, once one
+        // fired: one left ready until the display reads its client would
+        // keep `pump`'s run of the main context from ending. Each holds its
+        // socket open for as long as it watches it.
+        let watches: RefCell<Vec<(glib::SourceId, Rc<Cell<bool>>)>> = RefCell::new(Vec::new());
+        let unwatched = |watches: Vec<(glib::SourceId, Rc<Cell<bool>>)>| {
+            for (id, fired) in watches {
+                if !fired.get() {
+                    id.remove();
+                }
+            }
+        };
         let world = RefCell::new(self);
         let held = waited(bound, || {
             world.borrow_mut().pump();
             if done(&world.borrow()) {
                 return true;
             }
-            if watch.borrow().as_ref().is_none_or(|(_, fired)| fired.get()) {
-                let fired = Rc::new(Cell::new(false));
-                let firing = fired.clone();
-                let id =
-                    glib_unix::unix_fd_add_local(descriptor, glib::IOCondition::IN, move |_, _| {
-                        firing.set(true);
-                        glib::ControlFlow::Break
-                    });
-                watch.replace(Some((id, fired)));
+            let rearmed = {
+                let watches = watches.borrow();
+                watches.is_empty() || watches.iter().any(|(_, fired)| fired.get())
+            };
+            if rearmed {
+                unwatched(watches.take());
+                let armed = world
+                    .borrow()
+                    .served()
+                    .into_iter()
+                    .map(|(_, socket)| {
+                        let fired = Rc::new(Cell::new(false));
+                        let firing = fired.clone();
+                        let descriptor = socket.as_raw_fd();
+                        let id = glib_unix::unix_fd_add_local(
+                            descriptor,
+                            glib::IOCondition::IN,
+                            move |_, _| {
+                                let _watched = &socket;
+                                firing.set(true);
+                                glib::ControlFlow::Break
+                            },
+                        );
+                        (id, fired)
+                    })
+                    .collect();
+                watches.replace(armed);
             }
             false
         });
-        if let Some((id, fired)) = watch.take()
-            && !fired.get()
-        {
-            id.remove();
-        }
+        unwatched(watches.take());
         if let Err(missed) = held {
             panic!("{what} {}", atomos_error::said(&missed));
         }
