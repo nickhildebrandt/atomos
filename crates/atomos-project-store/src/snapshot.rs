@@ -16,8 +16,11 @@
 //!
 //! [`Selection::survey`] reads each input with **the build's own reader of
 //! sources** (`atomos_modulekit::sources`), so that the version and the
-//! build cannot disagree about what a source is: a file and whether its
-//! owner may execute it, a directory, a link as it is. It walks a path a
+//! build cannot disagree about what a source is: a file and whether it is
+//! executable -- as Git records it, where it does, else as its owner's bit
+//! says (roadmap M2.42) --, a directory, a link as it is. A file whose bit
+//! on disk is not the one its checkout's index records is taken as Git
+//! records it, as the build would copy it (roadmap M9.111). It walks a path a
 //! name at a time and never through a link: a link on the way is held as a
 //! link, and the walk goes on where it leads, inside the project, or the
 //! input is refused. A link a version holds leads to a place inside the

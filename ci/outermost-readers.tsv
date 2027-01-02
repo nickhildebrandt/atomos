@@ -148,3 +148,5 @@ atomos_terminal_input::Decoder::decode	drive_terminal_input	-	a terminal's input
 atomos_git_object::advertisement::read	read_git_answer	-	a Git host over HTTPS: the capabilities it advertises before the build fetches one object of a repository (atomos-engine's git_object)
 atomos_git_object::answer::references	read_git_answer	-	a Git host over HTTPS: ls-refs's references, the tag the build's walk of a pinned object asks for
 atomos_git_object::answer::packfile	read_git_answer	-	a Git host over HTTPS: a fetch's answer, its shallow-info and its pack of one object through the side band, the pack read by atomos_git_object::pack::read
+atomos_git_object::index::Index::read	read_git_index	-	a file of a person's checkout: the index of the Git checkout a source of the project lies in, which the input check and the build's sources judge the source's mode by (roadmap M2.42)
+atomos_git_object::index::gitdir	read_git_index	-	a file of a person's checkout: the .git file at the top of a worktree or a submodule, naming the Git directory its index lies in (roadmap M2.42)

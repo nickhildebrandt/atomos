@@ -44,9 +44,12 @@ pub const LONGEST: usize = 255;
 /// What an entry of a tree is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Mode {
-    /// A file its owner may not execute: `0644` in an image.
+    /// A file that is not executable, as the build's reader of sources
+    /// decides it: `0644` in an image.
     File,
-    /// A file its owner may execute: `0755` in an image.
+    /// A file that is executable, as the build's reader of sources decides
+    /// it -- Git's bit where Git records the file (roadmap M2.42): `0755`
+    /// in an image.
     Executable,
     /// A directory, its entries a tree.
     Directory,

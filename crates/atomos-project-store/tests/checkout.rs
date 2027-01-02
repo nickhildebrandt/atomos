@@ -13,6 +13,7 @@ use std::path::Path;
 use atomos_project_store::checkout::{Error, MOST_DEPTH, Written, checkout};
 use atomos_project_store::object::{Kind, Objects};
 use atomos_project_store::tree::{Entry, Mode, Tree};
+use atomos_testkit::git_index;
 use proptest::collection::btree_map;
 use proptest::prelude::{Just, Strategy, any, prop_assert_eq, prop_oneof, proptest};
 
@@ -102,6 +103,56 @@ fn a_version_is_written_into_an_empty_directory_as_it_was_taken() {
         Written::default(),
         "a directory as the version has it is left as it is"
     );
+}
+
+#[test]
+fn a_version_written_against_an_index_of_another_bit_reads_back_as_git_records_it() {
+    // Technique: partition over what the index of the checkout written into
+    // records of a file; oracle: roadmap M2.42 and M9.111 (decided) -- the
+    // store reads a working directory as the build does, a file's
+    // executable bit as Git records it where Git records the file. The
+    // version's executable file is written at `0755`; where the index
+    // records it `100644` it reads back as not executable, a change of the
+    // person's the next checkout names and a snapshot takes, until it is
+    // added to Git as the version has it.
+    let within = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let (project, replica) = (
+        git_index::Checkout::new(within, "store-project"),
+        directory(),
+    );
+    let working = git_index::Checkout::new(within, "store-indexed");
+    lay(
+        project.path(),
+        &[("hook", Thing::File(b"#!/bin/sh\n".to_vec(), true))],
+    );
+    let root = version(project.path(), replica.path(), &everything());
+    git_index::recorded(working.top(), &[("checkout/hook", git_index::FILE)]);
+    checked_out(replica.path(), &root, None, working.path()).expect("written");
+    assert_eq!(
+        std::fs::metadata(working.path().join("hook"))
+            .expect("there")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o755,
+        "the version's mode on disk"
+    );
+    let again = checked_out(replica.path(), &root, None, working.path());
+    assert!(
+        matches!(&again, Err(Error::Differs { paths }) if paths == &["hook".to_owned()]),
+        "{again:?}"
+    );
+    assert_ne!(
+        version(working.path(), replica.path(), &everything()),
+        root,
+        "a snapshot takes Git's bit"
+    );
+    git_index::recorded(working.top(), &[("checkout/hook", git_index::EXECUTABLE)]);
+    assert_eq!(
+        checked_out(replica.path(), &root, None, working.path()).expect("again"),
+        Written::default()
+    );
+    assert_eq!(version(working.path(), replica.path(), &everything()), root);
 }
 
 #[test]

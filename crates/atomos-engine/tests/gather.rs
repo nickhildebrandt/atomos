@@ -103,9 +103,10 @@ fn a_file_in_a_tree_changes_the_trees_digest() {
 
 #[test]
 fn the_umask_a_project_was_checked_out_under_changes_no_digest() {
-    // A copy takes Git's mode -- the owner's executable bit and nothing else
-    // of a file's, nothing of a directory's -- so the rest of a mode is no
-    // input: a checkout under umask 002, 022 or 077 builds the same steps.
+    // A copy takes Git's mode -- the executable bit Git records, or of a
+    // file it does not the owner's, and nothing else of a file's, nothing of
+    // a directory's -- so the rest of a mode is no input: a checkout under
+    // umask 002, 022 or 077 builds the same steps.
     use std::os::unix::fs::PermissionsExt as _;
     let workspace = common::directory("umask");
     put(&workspace, "motd", "hello\n");

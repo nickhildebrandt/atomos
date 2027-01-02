@@ -76,8 +76,9 @@ A version is made of two kinds of object:
   digest of the object it is.
 
 The modes are `file`, `executable`, `directory` and `link`. A file is
-executable where its owner may execute it, the one bit Git records, and it
-becomes `0755` in the image; any other file becomes `0644`. A version
+executable where Git records it executable -- or, for a file Git does not
+record, where its owner may execute it, the one bit Git would record -- and
+it becomes `0755` in the image; any other file becomes `0644`. A version
 therefore changes nothing an image is built from.
 
 A tree is written one way only: a line for each entry, ordered by the

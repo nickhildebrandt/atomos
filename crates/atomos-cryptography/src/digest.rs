@@ -877,9 +877,10 @@ pub fn git_object_name(object: &[u8]) -> [u8; 20] {
 /// SHA-1 as Git's formats fix it, fed piece by piece, over what is not
 /// in memory at once: an object's name ([`GitHashing::object`]) -- a blob
 /// a pack carries, written to its file as it is inflated -- and a pack's
-/// trailer, the SHA-1 of every byte before it ([`GitHashing::pack`]). A
-/// name and a format's checksum, never a protection, as
-/// [`git_object_name`] is (the cryptography standard of 2026-12-13).
+/// or a checkout's index's trailer, the SHA-1 of every byte before it
+/// ([`GitHashing::pack`], [`GitHashing::index`]). A name and a format's
+/// checksum, never a protection, as [`git_object_name`] is (the
+/// cryptography standard of 2026-12-13).
 #[derive(Debug, Default)]
 pub struct GitHashing {
     /// OpenSSL's SHA-1, fed so far.
@@ -900,6 +901,13 @@ impl GitHashing {
     /// A pack's trailer, nothing of the pack fed yet.
     #[must_use]
     pub fn pack() -> Self {
+        Self::default()
+    }
+
+    /// A checkout's index's trailer, the SHA-1 of every byte before it
+    /// (`gitformat-index(5)`), nothing of the index fed yet.
+    #[must_use]
+    pub fn index() -> Self {
         Self::default()
     }
 
@@ -1795,6 +1803,10 @@ mod tests {
         let mut pack = GitHashing::pack();
         pack.update(b"abc");
         assert_eq!(pack.finish(), sha1_fingerprint(b"abc"));
+        // So is an index's.
+        let mut index = GitHashing::index();
+        index.update(b"DIRC");
+        assert_eq!(index.finish(), sha1_fingerprint(b"DIRC"));
         assert_eq!(
             atomos_hexadecimal::encode(git_object_name(b"blob 6\0hello\n")),
             "ce013625030ba8dba906f756967f9e9ca394464a"

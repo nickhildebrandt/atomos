@@ -6,23 +6,25 @@
 //! it is the only part that looks at the machine rather than at the text.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use atomos_config::error::Error;
 use atomos_config::inputs;
+use atomos_testkit::git_index;
 
-/// A directory of its own per test, so they can run in parallel.
-struct Workspace(tempfile::TempDir);
+/// A directory of its own per test, so they can run in parallel, in a
+/// checkout of its own whose index records nothing until the test says
+/// what Git records (`git_index::Checkout`): never the index of the
+/// checkout the tests are built in.
+struct Workspace(git_index::Checkout);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-inputs-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
+        Self(git_index::Checkout::new(
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            &format!("atomos-inputs-{name}-"),
+        ))
     }
 
     fn path(&self) -> &Path {
@@ -759,12 +761,13 @@ fn a_file_private_on_disk_needs_a_declared_mode() {
             "{}",
             invalid.remedy
         );
-        // A person's own checkout on an atomos machine, under 077
-        // (REQ-PERM-295), meets it too, and is told so.
+        // Git records nothing of it, and the remedy says the two ways on:
+        // a mode, or the file added to Git, which a person's own checkout
+        // under 077 (REQ-PERM-295) is judged by.
         assert!(
             invalid
                 .remedy
-                .contains("under 077 -- a person's own on an atomos machine -- does"),
+                .contains("declare the mode you mean, or add it to Git"),
             "{}",
             invalid.remedy
         );
@@ -872,6 +875,447 @@ fn a_private_file_in_a_tree_needs_a_declared_mode_unless_the_copy_leaves_it_out(
         invalid
             .found
             .ends_with("site/.env is a file at 0600 on disk"),
+        "{}",
+        invalid.found
+    );
+}
+
+// --- what Git records (roadmap M2.42) ----------------------------------------
+//
+// The coordinator's ruling of 2027-01-01 on archreview-r186 R186-8 (a): a
+// source Git records -- a file the index of its checkout holds, a directory
+// it holds a file below -- is judged by what Git records, never by its mode
+// on disk; one Git does not record, by its mode on disk, as before. Each
+// checkout's index is the test kit's writer's (`atomos_testkit::git_index`),
+// which the reader's own tests hold to indexes Git wrote; no test runs `git`.
+
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
+///
+/// The tests' own checkout: a workspace lies below a checkout of its own,
+/// whose index records nothing -- never the index of the checkout the tests
+/// are built in, which may be split, sparse or another's -- and a private
+/// file there is refused as one that index does not record.
+#[test]
+fn a_test_s_workspace_lies_in_a_checkout_of_its_own_that_records_nothing() {
+    let ws = Workspace::new("own-checkout");
+    let top = ws.path().parent().expect("its checkout's top");
+    assert_eq!(
+        fs::read(top.join(".git/index")).expect("the test's own index"),
+        git_index::written(&[], 2)
+    );
+    chmod(&ws.write("key", "key\n"), 0o600);
+    let invalid = expect_invalid_inputs(&ws.config("files:\n  - from: ./key\n    to: /etc/key\n"));
+    assert!(
+        invalid
+            .remedy
+            .contains("its checkout's index records nothing of it"),
+        "{}",
+        invalid.remedy
+    );
+}
+
+/// The checkout of the ruling: what a person's own program makes under the
+/// mask 077 (REQ-PERM-295) -- each file `0600`, the script `0700`, each
+/// directory `0700` -- with the index that records `motd`, `hook` executable
+/// and the tree `site`; and `tests/readings.csv`, a test's file.
+fn checked_out_under_077(ws: &Workspace) {
+    checked_out_under(ws, 0o077);
+}
+
+/// [`checked_out_under_077`]'s checkout, as a checkout under the mask
+/// `umask` makes it: each file `0666`, the script and each directory `0777`,
+/// less what the mask keeps.
+fn checked_out_under(ws: &Workspace, umask: u32) {
+    for directory in ["site", "site/keys", "tests"] {
+        fs::create_dir_all(ws.path().join(directory)).expect("mkdir");
+    }
+    for (name, made) in [
+        ("motd", 0o666),
+        ("hook", 0o777),
+        ("site/index.html", 0o666),
+        ("site/keys/host", 0o666),
+        ("tests/readings.csv", 0o666),
+    ] {
+        chmod(&ws.write(name, "checked out\n"), made & !umask);
+    }
+    for directory in ["site/keys", "site", "tests"] {
+        chmod(&ws.path().join(directory), 0o777 & !umask);
+    }
+    atomos_testkit::git_index::recorded(
+        ws.path(),
+        &[
+            ("motd", git_index::FILE),
+            ("hook", git_index::EXECUTABLE),
+            ("site/index.html", git_index::FILE),
+            ("site/keys/host", git_index::FILE),
+            ("tests/readings.csv", git_index::FILE),
+        ],
+    );
+}
+
+/// The copies of [`checked_out_under_077`]'s checkout, none with a mode:
+/// the two files named, and the tree.
+const COPIES_UNDER_077: &str = "files:\n  - from: ./motd\n    to: /etc/motd\n  - from: ./hook\n    \
+                                to: /usr/local/bin/hook\n  - from: ./site\n    to: /srv/site\n    \
+                                recursive: true\n    dot_files: false\n";
+
+/// Verifies: REQ-PERM-301. Technique: partition. Oracle: specification.
+///
+/// A file, an executable and a tree Git records, each private on disk,
+/// named and in a tree, and a test's file: taken, as the ruling says -- and
+/// taken alike under the masks a person's checkout is made under, `022`,
+/// `027` and `077`, whatever each leaves on disk.
+#[test]
+fn a_checkout_under_umask_077_is_taken_by_what_git_records() {
+    for umask in [0o022, 0o027, 0o077] {
+        let ws = Workspace::new(&format!("recorded-{umask:03o}"));
+        checked_out_under(&ws, umask);
+        ws.passes(COPIES_UNDER_077);
+        ws.passes(&importing("./tests/readings.csv", ""));
+    }
+}
+
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
+///
+/// Beside what Git records, a file and a directory it does not, private on
+/// disk, named, and one of each in a tree Git records: today's refusal, its
+/// problem line, and the remedy naming why Git records nothing of it.
+#[test]
+fn an_untracked_source_private_on_disk_is_refused_as_before() {
+    let ws = Workspace::new("untracked-077");
+    checked_out_under_077(&ws);
+    // `ssh-keygen`'s key (docs/modules/files.md), never added to Git, and a
+    // directory of its.
+    chmod(&ws.write("id_ed25519", "key\n"), 0o600);
+    fs::create_dir(ws.path().join("secrets")).expect("mkdir");
+    chmod(&ws.write("secrets/token", "token\n"), 0o644);
+    chmod(&ws.path().join("secrets"), 0o700);
+
+    for (copy, (path, what, on_disk), (mend, unrecorded)) in [
+        (
+            "  - from: ./id_ed25519\n    to: /etc/key\n",
+            ("id_ed25519", "file", "0600"),
+            (
+                "add it to Git",
+                "its checkout's index records nothing of it",
+            ),
+        ),
+        (
+            "  - from: ./secrets\n    to: /etc/secrets\n    recursive: true\n    dot_files: false\n",
+            ("secrets", "directory", "0700"),
+            (
+                "add a file below it to Git",
+                "its checkout's index records no file below it",
+            ),
+        ),
+    ] {
+        let invalid = expect_invalid_inputs(&ws.config(&format!("{COPIES_UNDER_077}{copy}")));
+        assert_eq!(invalid.field, "files.mode", "{path}");
+        assert_eq!(
+            invalid.problem,
+            "a source private on disk without a declared mode"
+        );
+        assert!(
+            invalid
+                .found
+                .ends_with(&format!("{path} is a {what} at {on_disk} on disk")),
+            "{}",
+            invalid.found
+        );
+        assert!(
+            invalid.remedy.starts_with(&format!(
+                "this {what} is private on disk; declare the mode you mean, or {mend}"
+            )),
+            "{}",
+            invalid.remedy
+        );
+        assert!(invalid.remedy.contains(unrecorded), "{}", invalid.remedy);
+    }
+
+    // In a tree Git records: a key left beside the pages, and a directory
+    // of nothing Git records.
+    chmod(&ws.write("site/keys/new", "key\n"), 0o600);
+    let invalid = expect_invalid_inputs(&ws.config(COPIES_UNDER_077));
+    assert!(
+        invalid
+            .found
+            .ends_with("site/keys/new is a file at 0600 on disk"),
+        "{}",
+        invalid.found
+    );
+    fs::remove_file(ws.path().join("site/keys/new")).expect("rm");
+    fs::create_dir(ws.path().join("site/drafts")).expect("mkdir");
+    chmod(&ws.path().join("site/drafts"), 0o700);
+    let invalid = expect_invalid_inputs(&ws.config(COPIES_UNDER_077));
+    assert!(
+        invalid
+            .found
+            .ends_with("site/drafts is a directory at 0700 on disk"),
+        "{}",
+        invalid.found
+    );
+
+    // A test's file Git does not record, as a copy's.
+    chmod(&ws.write("tests/private.csv", "4,2\n"), 0o600);
+    let invalid = expect_invalid_inputs(&ws.config(&importing("./tests/private.csv", "")));
+    assert_eq!(invalid.field, "tests.files.mode");
+    assert!(
+        invalid.remedy.contains("or add it to Git"),
+        "{}",
+        invalid.remedy
+    );
+}
+
+/// Verifies: REQ-PERM-301. Technique: partition. Oracle: specification.
+///
+/// A file Git records, each way, a regular file where the index records a
+/// link, one it does not record, and a directory where the index holds
+/// something below and nothing: as the index records each.
+#[test]
+fn what_git_records_of_a_place_is_the_one_version_its_index_holds() {
+    use atomos_config::inputs::{Recorded, Tracking, Untracked};
+
+    let ws = Workspace::new("recorded-places");
+    for directory in ["site", "empty"] {
+        fs::create_dir(ws.path().join(directory)).expect("mkdir");
+    }
+    for name in ["motd", "hook", "greeting", "site/page", "loose"] {
+        ws.write(name, "x\n");
+    }
+    atomos_testkit::git_index::recorded(
+        ws.path(),
+        &[
+            ("motd", git_index::FILE),
+            ("hook", git_index::EXECUTABLE),
+            ("greeting", git_index::LINK),
+            ("site/page", git_index::FILE),
+        ],
+    );
+    let top = fs::canonicalize(ws.path()).expect("the checkout's place");
+    let recorded = Recorded::default();
+    assert!(matches!(
+        recorded.file(&top.join("motd")),
+        Tracking::File { executable: false }
+    ));
+    assert!(matches!(
+        recorded.file(&top.join("hook")),
+        Tracking::File { executable: true }
+    ));
+    // A regular file where Git records a link is no file Git records.
+    for unrecorded in ["greeting", "loose", "site"] {
+        assert!(
+            matches!(
+                recorded.file(&top.join(unrecorded)),
+                Tracking::Untracked(Untracked::Unrecorded)
+            ),
+            "{unrecorded}"
+        );
+    }
+    assert!(matches!(
+        recorded.directory(&top.join("site")),
+        Tracking::Directory
+    ));
+    assert!(matches!(recorded.directory(&top), Tracking::Directory));
+    assert!(matches!(
+        recorded.directory(&top.join("empty")),
+        Tracking::Untracked(Untracked::Unrecorded)
+    ));
+}
+
+/// Verifies: REQ-PERM-33. Technique: partition. Oracle: specification.
+///
+/// A directory no checkout holds: its sources judged by the disk's mode,
+/// as before.
+#[test]
+fn a_source_in_no_checkout_is_judged_by_its_mode_on_disk() {
+    use atomos_config::inputs::{Recorded, Tracking, Untracked};
+
+    // The system's temporary directory, where no test's checkout lies, and
+    // which lies in none: what the case needs is checked first.
+    let outside = tempfile::Builder::new()
+        .prefix("atomos-inputs-outside-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let place = fs::canonicalize(outside.path()).expect("its place");
+    assert!(
+        matches!(
+            Recorded::default().directory(&place),
+            Tracking::Untracked(Untracked::Outside)
+        ),
+        "{} lies in a checkout: the case needs a directory that lies in none",
+        place.display()
+    );
+    let token = outside.path().join("token");
+    fs::write(&token, "secret\n").expect("write");
+    chmod(&token, 0o600);
+    let config = outside.path().join("gw.atomos.yaml");
+    fs::write(&config, "files:\n  - from: ./token\n    to: /etc/token\n").expect("write");
+    let Err(Error::Invalid(invalid)) = check(&config) else {
+        panic!("a private file in no checkout is refused");
+    };
+    assert!(
+        invalid.remedy.contains("it lies in no Git checkout"),
+        "{}",
+        invalid.remedy
+    );
+    chmod(&token, 0o644);
+    check(&config).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// Verifies: REQ-PERM-33, REQ-BUILD-811. Technique: fault-injection. Oracle: specification.
+///
+/// An index cut short, one with a wrong trailer, one of another format, a
+/// `.git` file naming nothing, one naming a directory that is not there,
+/// one naming a directory another owns: an index that is not read records
+/// nothing, and the refusal says which file was not read, and why.
+#[test]
+fn an_index_that_is_not_read_records_nothing_and_the_refusal_says_why() {
+    let ws = Workspace::new("index-unread");
+    checked_out_under_077(&ws);
+    let index = ws.path().join(".git/index");
+    let written = fs::read(&index).expect("the index");
+    let mut changed = written.clone();
+    changed[40] ^= 0x01;
+    let body = "files:\n  - from: ./motd\n    to: /etc/motd\n";
+    for (bytes, why) in [
+        (
+            written[..written.len() - 1].to_vec(),
+            "the index's trailer is",
+        ),
+        (changed, "the index's trailer is"),
+        (
+            b"not an index of Git's".to_vec(),
+            "does not begin with DIRC",
+        ),
+    ] {
+        fs::write(&index, &bytes).expect("write");
+        let invalid = expect_invalid_inputs(&ws.config(body));
+        assert!(
+            invalid.remedy.contains("its checkout's index was not read")
+                && invalid
+                    .remedy
+                    .contains("or mend what keeps its checkout's index from being read")
+                && invalid.remedy.contains(".git/index is refused")
+                && invalid.remedy.contains(why),
+            "{}",
+            invalid.remedy
+        );
+    }
+    fs::write(&index, &written).expect("write");
+    ws.passes(body);
+
+    // A `.git` file, as a worktree's top holds, naming no directory, and
+    // one naming a directory that is not there.
+    let git = ws.path().join(".git");
+    let kept = ws.path().join("kept");
+    fs::create_dir(&kept).expect("mkdir");
+    fs::write(kept.join("index"), &written).expect("write");
+    fs::remove_dir_all(&git).expect("rm");
+    for (file, why) in [
+        ("ref: refs/heads/main\n", ".git is refused"),
+        ("gitdir: gone\n", "gone cannot be read"),
+    ] {
+        fs::write(&git, file).expect("write");
+        let invalid = expect_invalid_inputs(&ws.config(body));
+        assert!(invalid.remedy.contains(why), "{}", invalid.remedy);
+    }
+    // One naming it, relative to the checkout's top, and absolute: its
+    // index is read there.
+    fs::write(&git, "gitdir: kept\n").expect("write");
+    ws.passes(body);
+    fs::write(&git, format!("gitdir: {}\n", kept.display())).expect("write");
+    ws.passes(body);
+
+    // One naming a Git directory another owns -- the root directory, the
+    // system's, where the test runs as a user of its own, as the case
+    // needs: not taken, as Git takes no repository of another's.
+    let (top, system) = (ws.path().metadata(), Path::new("/").metadata());
+    let (top, system) = (top.expect("the top").uid(), system.expect("/").uid());
+    assert_ne!(
+        top, system,
+        "the case needs a test that is not the system's"
+    );
+    fs::write(&git, "gitdir: /\n").expect("write");
+    let invalid = expect_invalid_inputs(&ws.config(body));
+    assert!(
+        invalid.remedy.contains(&format!(
+            "/ belongs to user {system}, not to user {top}, who reads it: as Git takes no \
+             repository of another's, it is not taken"
+        )),
+        "{}",
+        invalid.remedy
+    );
+}
+
+/// Verifies: REQ-BUILD-811, REQ-PERM-33. Technique: partition. Oracle: specification.
+///
+/// A checkout whose top and `.git` are the reading user's, read by that
+/// user and by another -- as a directory another owns, and the `.git` they
+/// laid in it, are read by a person whose project lies below: taken by the
+/// first alone, as Git takes no repository of another's; the other finds
+/// nothing recorded, and says whose the top is.
+#[test]
+fn a_checkout_s_git_is_taken_only_where_it_is_the_reading_user_s() {
+    use atomos_config::inputs::{Recorded, Tracking, Untracked};
+
+    let ws = Workspace::new("another-s-git");
+    checked_out_under_077(&ws);
+    let top = fs::canonicalize(ws.path()).expect("the checkout's place");
+    let own = top.metadata().expect("the top").uid();
+    let another = own.wrapping_add(1);
+    assert!(matches!(
+        Recorded::held_to(own).file(&top.join("motd")),
+        Tracking::File { executable: false }
+    ));
+    match Recorded::held_to(another).file(&top.join("motd")) {
+        Tracking::Untracked(Untracked::Unread(why)) => assert_eq!(
+            atomos_error::said(why.as_ref()),
+            format!(
+                "{} belongs to user {own}, not to user {another}, who reads it: as Git takes no \
+                 repository of another's, it is not taken",
+                top.display()
+            )
+        ),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Verifies: REQ-PERM-301. Technique: partition. Oracle: specification.
+///
+/// A submodule's top within a checkout: each source is looked up in the
+/// index of the nearest checkout above it.
+#[test]
+fn a_source_is_judged_by_the_checkout_it_lies_in() {
+    let ws = Workspace::new("nested-checkouts");
+    // The outer checkout records `vendor` as a submodule's commit, and
+    // nothing below it; the submodule's own index records `theme.css`.
+    fs::create_dir_all(ws.path().join("vendor")).expect("mkdir");
+    fs::create_dir_all(ws.path().join("modules/vendor")).expect("mkdir");
+    atomos_testkit::git_index::recorded(ws.path(), &[("vendor", 0o160_000)]);
+    let submodule = ws.path().join("modules/vendor");
+    atomos_testkit::git_index::recorded(&submodule, &[("theme.css", git_index::FILE)]);
+    fs::write(
+        ws.path().join("vendor/.git"),
+        "gitdir: ../modules/vendor/.git\n",
+    )
+    .expect("write");
+    chmod(&ws.write("vendor/theme.css", "body {}\n"), 0o600);
+    chmod(&ws.path().join("vendor"), 0o700);
+
+    ws.passes("files:\n  - from: ./vendor/theme.css\n    to: /srv/theme.css\n");
+    // The submodule's top, `0700` on disk: a directory its own index
+    // records a file below.
+    ws.passes(
+        "files:\n  - from: ./vendor\n    to: /srv/vendor\n    recursive: true\n    dot_files: \
+         false\n",
+    );
+    chmod(&ws.write("vendor/notes", "mine\n"), 0o600);
+    let invalid =
+        expect_invalid_inputs(&ws.config("files:\n  - from: ./vendor/notes\n    to: /srv/notes\n"));
+    assert!(
+        invalid
+            .found
+            .ends_with("vendor/notes is a file at 0600 on disk"),
         "{}",
         invalid.found
     );

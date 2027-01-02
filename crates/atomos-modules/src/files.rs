@@ -15,7 +15,7 @@
 //! | | |
 //! | --- | --- |
 //! | Contents | Byte for byte, including for a file nothing can read as text |
-//! | Mode | The declared one, or Git's: `0755` where the source's owner may execute it, `0644` otherwise -- never the umask of whoever checked the project out |
+//! | Mode | The declared one, or Git's: `0755` where the index of the checkout records the source executable -- for a file Git does not record, where its owner may execute it -- `0644` otherwise; never the umask of whoever checked the project out |
 //! | Directories | The declared mode with a search bit wherever it has a read bit, as `chmod X` gives one (`0600` makes `0700`), or `0755` |
 //! | Owner | The declared one, resolved against the image's own accounts, or `root` |
 //! | Directories on the way | Made where missing: below the owner's home the owner's, `0700` -- a copy into `~/.ssh` leaves `~/.ssh` the person's and closed -- elsewhere root's, `0755` |

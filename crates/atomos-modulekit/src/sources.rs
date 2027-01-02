@@ -31,14 +31,21 @@
 //! ## A source's mode is Git's, never the checkout's
 //!
 //! What a copy takes from the source's permissions is what Git records of
-//! them and nothing more: whether the owner may execute a file. A file is
-//! given [`FILE_MODE`] or, executable, [`EXECUTABLE_MODE`] ([`file_mode`]).
-//! The rest of a mode on the build machine is the umask of whoever checked
-//! the project out -- 0664 under 002, 0644 under 022, 0600 under 077 -- and
-//! an image that carried it would differ by who built it (§13). A setuid,
-//! setgid or sticky bit is not carried either: Git cannot record one, and a
-//! privilege bit reaching the image by inheritance is the one mode that must
-//! always be written down. A mode the configuration declares is the
+//! them and nothing more: whether a file is executable. A file is given
+//! [`FILE_MODE`] or, executable, [`EXECUTABLE_MODE`] ([`file_mode`]). For a
+//! file Git records -- one the index of the checkout it lies in holds --
+//! the bit is the one that index records, whatever the disk says, its
+//! content the checkout's, changed since it was added or not (the
+//! coordinator's ruling of 2027-01-01 on archreview-r186 R186-8; roadmap
+//! M2.42; [`atomos_config::inputs::Recorded`]); for any other, the owner's
+//! executable bit on disk, the one bit Git would record of it
+//! ([`executable`] decides it, in this one place). The rest of a mode on
+//! the build machine is the umask of whoever checked the project out --
+//! 0664 under 002, 0644 under 022, 0600 under 077 -- and an image that
+//! carried it would differ by who built it (§13). A setuid, setgid or
+//! sticky bit is not carried either: Git cannot record one, and a privilege
+//! bit reaching the image by inheritance is the one mode that must always
+//! be written down. A mode the configuration declares is the
 //! configuration's, and wins over all of this.
 //!
 //! A directory a copy makes has no mode of its own to take, because Git
@@ -54,7 +61,9 @@
 //! it worked.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use atomos_config::inputs::{Recorded, Tracking};
 use atomos_syscall_process::bounded;
 
 use crate::rootfs::IMPLIED_DIRECTORY_MODE;
@@ -112,8 +121,9 @@ pub const FILE_MODE: u32 = 0o644;
 /// image: Git's `100755`.
 pub const EXECUTABLE_MODE: u32 = 0o755;
 
-/// The owner's executable bit, the one bit of a mode Git records
-/// (`S_IXUSR`).
+/// The owner's executable bit (`S_IXUSR`): the one bit of a mode on disk
+/// a file Git does not record is executable by ([`executable`]), as Git
+/// would record it.
 const OWNER_EXECUTES: u32 = 0o100;
 
 /// One thing found in the source tree.
@@ -123,8 +133,10 @@ pub enum Source {
     File {
         /// What is in it.
         contents: Vec<u8>,
-        /// Whether its owner may execute it: the one bit of its mode Git
-        /// records, and the one a copy carries ([`file_mode`]).
+        /// Whether it is executable: the one bit of its mode Git records,
+        /// and the one a copy carries ([`file_mode`]) -- as the index of its
+        /// checkout records it, or, for a file Git does not record, as its
+        /// owner's bit on disk says ([`executable`]).
         executable: bool,
     },
     /// A directory.
@@ -137,9 +149,10 @@ pub enum Source {
 }
 
 /// The mode a file has in the image when the configuration declares none:
-/// [`EXECUTABLE_MODE`] where its owner may execute it, [`FILE_MODE`]
-/// otherwise. The one place that decides it, for the copy and for the cache
-/// key alike.
+/// [`EXECUTABLE_MODE`] where it is executable as [`executable`] decides it
+/// -- as Git records it, or, for a file Git does not record, as its owner's
+/// bit on disk says --, [`FILE_MODE`] otherwise. The one place that gives
+/// the mode, for the copy and for the cache key alike.
 #[must_use]
 pub const fn file_mode(executable: bool) -> u32 {
     if executable {
@@ -259,6 +272,9 @@ pub struct Sources {
     root: PathBuf,
     /// What may be read: every source, or only these.
     declared: Option<Vec<Need>>,
+    /// What Git records of the sources, looked up once for every view of
+    /// them.
+    recorded: Arc<Recorded>,
 }
 
 impl Sources {
@@ -269,6 +285,7 @@ impl Sources {
         Self {
             root: root.into(),
             declared: None,
+            recorded: Arc::default(),
         }
     }
 
@@ -290,6 +307,7 @@ impl Sources {
                     .cloned()
                     .collect(),
             ),
+            recorded: Arc::clone(&self.recorded),
         }
     }
 
@@ -321,7 +339,7 @@ impl Sources {
         self.admitted(&Need::file(path))?;
         let resolved = self.resolve(path)?;
         self.held(path, Followed::Above)?;
-        source_at(path, &resolved, None)
+        source_at((path, &resolved), None, || self.named(&resolved))
     }
 
     /// [`read`](Self::read) one thing of `most` bytes at most: a larger
@@ -338,7 +356,7 @@ impl Sources {
         self.admitted(&Need::file(path))?;
         let resolved = self.resolve(path)?;
         self.held(path, Followed::Above)?;
-        source_at(path, &resolved, Some(most))
+        source_at((path, &resolved), Some(most), || self.named(&resolved))
     }
 
     /// The directory a tree is copied from, as the walk below it sees it: a
@@ -392,6 +410,12 @@ impl Sources {
         self.admitted(&Need::tree(path, dot_files))?;
         let root = self.resolve(path)?;
         self.held(path, Followed::Whole)?;
+        // Where the tree is, every link on the way resolved: what its
+        // entries are looked up in Git's record by.
+        let place = std::fs::canonicalize(&root).map_err(|source| Error::Io {
+            path: path.to_owned(),
+            source,
+        })?;
         let mut out = Vec::new();
         let mut pending = vec![(String::new(), root)];
 
@@ -438,7 +462,9 @@ impl Sources {
                 // Named as the configuration would have written it, not as it
                 // sits in the tree: the person reading the message has the
                 // configuration in front of them and not this walk.
-                let found = source_at(&format!("{path}/{relative}"), &child, None)?;
+                let found = source_at((&format!("{path}/{relative}"), &child), None, || {
+                    Ok(self.recorded.file(&place.join(&relative)))
+                })?;
                 if found == Source::Directory {
                     pending.push((relative.clone(), child));
                 }
@@ -454,6 +480,18 @@ impl Sources {
     #[must_use]
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// What Git records of the file named at `resolved`, looked up by
+    /// where it is: the directories above it resolved, as every program
+    /// resolves them, and its own name as it is.
+    fn named(&self, resolved: &Path) -> Result<Tracking, std::io::Error> {
+        let above = resolved
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let place = std::fs::canonicalize(above)?.join(resolved.file_name().unwrap_or_default());
+        Ok(self.recorded.file(&place))
     }
 
     /// A source path, resolved against the configuration's directory.
@@ -516,10 +554,14 @@ enum Followed {
 }
 
 /// What is at one resolved path, without following a link: a file of `most`
-/// bytes at most, where a bound is given ([`Sources::read_at_most`]).
-fn source_at(path: &str, resolved: &Path, most: Option<u64>) -> Result<Source, Error> {
-    use std::os::unix::fs::PermissionsExt as _;
-
+/// bytes at most, where a bound is given ([`Sources::read_at_most`]), and
+/// executable as [`executable`] decides it by what `recorded` says Git
+/// records of it.
+fn source_at(
+    (path, resolved): (&str, &Path),
+    most: Option<u64>,
+    recorded: impl FnOnce() -> Result<Tracking, std::io::Error>,
+) -> Result<Source, Error> {
     let unreadable = |source| Error::Io {
         path: path.to_owned(),
         source,
@@ -548,11 +590,9 @@ fn source_at(path: &str, resolved: &Path, most: Option<u64>) -> Result<Source, E
             None => std::fs::read(resolved).map_err(unreadable)?,
             Some(most) => within((path, resolved), (metadata.len(), most), unreadable)?,
         };
-        // The owner's executable bit alone, as Git reads it: the group's
-        // and the others' bits are the checkout's umask, not the project.
         return Ok(Source::File {
             contents,
-            executable: metadata.permissions().mode() & OWNER_EXECUTES != 0,
+            executable: executable(&recorded().map_err(unreadable)?, &metadata),
         });
     }
     Err(Error::Unsupported {
@@ -562,6 +602,26 @@ fn source_at(path: &str, resolved: &Path, most: Option<u64>) -> Result<Source, E
         // quietly missing it.
         what: "not a file, a directory or a link",
     })
+}
+
+/// Whether a copy of a regular file takes it as executable, where the
+/// configuration declares no mode: the one place that decides it, for the
+/// copy, the cache key and the claim `files:mode` alike. A file Git
+/// records (`tracking`) is executable as the index of its checkout records
+/// it, whatever its mode on disk (`metadata`) says; any other is as its
+/// owner's executable bit on disk says, the one bit Git would record of it
+/// -- the group's and the others' bits are the checkout's umask, not the
+/// project.
+#[must_use]
+pub fn executable(tracking: &Tracking, metadata: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    match tracking {
+        Tracking::File { executable } => *executable,
+        Tracking::Directory | Tracking::Untracked(_) => {
+            metadata.permissions().mode() & OWNER_EXECUTES != 0
+        }
+    }
 }
 
 /// The bytes of the regular file at `resolved`, which said it holds `size`,

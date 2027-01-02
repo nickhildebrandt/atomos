@@ -3032,7 +3032,7 @@ can test.
 | `atomos-quantity-notation` | atomos's one writer of a quantity for a person, the desktop's and the command line's, on no GTK and no GLib: memory in binary units, what is stored or sent in decimal ones, a line's rate in bits, a share, a temperature in the locale's measurement system, a frequency, a power, a resolution, a paper's size by its PWG 5101.1 name and a count, each in the base it is sold and specified in, in the locale's numbers and the crate's own message domain, and the one reader of a size a person writes: a whole number and its unit's symbol written out (CONTRIBUTING §5d, roadmap M22.628) |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
-| `atomos-git-object` | One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- reading only, the transport the caller's |
+| `atomos-git-object` | One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- and a checkout's index, what Git records of each path, versions 2 to 4 with its trailer checked, and the Git directory a `.git` file names (roadmap M2.42) -- reading only, the transport and the files the caller's |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
 | `atomos-selinux-compiler` | atomos's SELinux policy compiler: the base policy every image holds, written as values of the typed policy model -- the kernel's classes and permissions, its initial security identifiers, the policy capabilities, the labelling of every file system atomos mounts and the categories' skeleton --; the typed policy model's names resolved as CIL resolves them, its attributes expanded to their types and its rules to the pairs of types they reach, and every neverallow proven over what the policy grants, a violation refused naming both rules by their reasons; linked by the policy module alone |
 | `atomos-web-model` | The browser's model, without an engine or a window: windows and tabs with their entries and page states, restored lazily and reopened, the policy that freezes and discards, the history as an append-only CBOR log with its index, bookmarks and their tags, downloads, each site's permissions and exceptions, the search engines, the address field's ranking and most visited, and the import of a Netscape bookmark file and a GNOME Web profile |
@@ -18847,25 +18847,33 @@ REQ-BUILD-717).
 ### The builder's umask reaches nothing
 
 **A file taken from the project has Git's mode, never the checkout's.** Git
-records one bit of a file's mode, its owner's executable bit, and nothing of a
+records one bit of a file's mode, its executable bit, and nothing of a
 directory's; every other bit on the build machine is the umask of whoever
-checked the project out -- the same `motd` is `0664` under 002 and `0644`
-under 022. So a copy without a declared mode is `0644`, or `0755` where the
-owner's executable bit is set, every directory it makes is `0755` -- or, with
-a mode declared, that mode with a search bit for each read bit, as `chmod X`
-gives one -- and the cache key reads the same bit and nothing more
+checked the project out -- the same `motd` is `0664` under 002, `0644` under
+022 and `0600` under a person's 077. So a copy without a declared mode is
+`0644`, or `0755` where the bit is set, every directory it makes is `0755` --
+or, with a mode declared, that mode with a search bit for each read bit, as
+`chmod X` gives one -- and the cache key reads the same bit and nothing more
 ([files](docs/modules/files.md#parameters); one module owns the rule,
-`atomos_modulekit::sources`, with `file_mode` and `directory_mode`). **Git's
-mode never widens what a source withholds**: a source outside the project --
-at an absolute path, or through a link leading out of it, judged where the link
-leads -- and one private on disk -- a file not everybody may read, a directory
-not everybody may enter, which no checkout under umask 002 or 022 is --
-declare their mode, or the input check refuses them (`atomos_config::inputs`).
-The check refuses; it never carries a mode across. The programs the build runs work
+`atomos_modulekit::sources`, with `file_mode`, `directory_mode` and
+`executable`). **The bit is the one Git records** (roadmap M2.42): for a file
+the index of the checkout it lies in holds, the bit that index records,
+whatever the disk says, read by the index's one reader
+(`atomos_git_object::index`; no `git` is run); for a file Git does not
+record, its owner's bit on disk. **Git's mode never widens what a source
+withholds**: a source outside the project -- at an absolute path, or through a
+link leading out of it, judged where the link leads -- and one Git does not
+record that is private on disk -- a file not everybody may read, a directory
+not everybody may enter -- declare their mode, or the input check refuses them
+(`atomos_config::inputs`); a source Git records is never refused for its mode
+on disk, so no checkout's umask decides whether a project builds. The check
+refuses; it never carries a mode across. The programs the build runs work
 under Debian's umask for the same reason ([the
 sandbox](docs/build/sandbox.md#why-there-is-one-at-all)). A test that writes a
-source at `0664`, `0600` and `0775` in a directory of its own holds it; a mode
-read off the working tree anywhere else is a defect.
+source at `0664`, `0600` and `0775` in a directory of its own holds it, with
+the index of a checkout the test kit writes beside it where the case is one
+Git records (`atomos_testkit::git_index`); a mode read off the working tree
+anywhere else is a defect.
 
 ### What the build relies on, it carries
 

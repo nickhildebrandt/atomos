@@ -22,10 +22,15 @@
 //! It is also where a source is held to the project (D-20261224-1424-2): a
 //! relative source whose links lead out of the configuration's directory is
 //! refused, whatever mode it declares. And where a copy without a declared
-//! mode is held to the one thing Git's mode, `0644` or `0755`, may never do:
-//! widen what its source withholds -- one private on disk, a file not
-//! everybody may read, a directory not everybody may enter, declares its
-//! mode.
+//! mode is judged by what Git records of its source ([`Recorded`]; the
+//! coordinator's ruling of 2027-01-01 on archreview-r186 R186-8, roadmap
+//! M2.42): a file the index of its checkout holds, and a directory it holds
+//! a file below, are the project's as Git records them, whatever the umask
+//! they were checked out under made of their modes on disk -- `0600` and
+//! `0700` under a person's `077`. A source Git does not record is held to
+//! the one thing Git's mode, `0644` or `0755`, may never do: widen what it
+//! withholds -- one private on disk, a file not everybody may read, a
+//! directory not everybody may enter, declares its mode.
 //!
 //! The boundary that stays: [`crate::project::read`],
 //! [`crate::project::image`], [`crate::project::assemble_every`] and
@@ -33,8 +38,12 @@
 //! requires a byte-identical expectation set from the same configuration, so
 //! nothing here may reach the derivation.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
+use atomos_git_object::index::Index;
+use atomos_git_object::object::Mode;
 use atomos_syscall_process::bounded;
 
 use crate::error::{Error, Invalid, Location};
@@ -61,12 +70,13 @@ pub fn check(
     // The project's directory: its file's, or the machine's own where it is
     // a project of one.
     let project = directory_of(project_path.unwrap_or(config_path));
+    let recorded = Recorded::default();
 
     for input in read_by_the_build(config, config_path, project_path) {
         let file = match input {
             Input::Copied { file, .. } => file,
             Input::Laid { named_in, file, .. } => {
-                placed(named_in, &file)?;
+                placed(named_in, &file, &recorded)?;
                 continue;
             }
             // A request's file is looked at where the test is read: one
@@ -136,10 +146,15 @@ pub fn check(
             &found,
         )?;
         if file.mode.is_none() {
-            undeclared(&display, location, "files.mode", &found)?;
+            undeclared(&display, (location, "files.mode"), &found, &recorded)?;
         }
         let copied = if file.is_recursive() {
-            check_tree(&display, (location, project), &resolved, file)?
+            check_tree(
+                &display,
+                (location, project),
+                (&resolved, &found.place),
+                (file, &recorded),
+            )?
         } else {
             if std::fs::symlink_metadata(&resolved).is_ok_and(|metadata| metadata.is_symlink()) {
                 inside_the_project(&display, location, project, &resolved)?;
@@ -429,9 +444,14 @@ fn directory_of(path: &Path) -> &Path {
 }
 
 /// A test's file's source (roadmap M3.151), as a copy's is looked at: there,
-/// one file, and declaring its mode where Git's would widen what it
-/// withholds -- relative to `named_in`, the file that names it.
-fn placed(named_in: &Path, file: &crate::schema::operator_tests::TestFile) -> Result<(), Error> {
+/// one file, and declaring its mode where Git does not record it and Git's
+/// mode would widen what it withholds -- relative to `named_in`, the file
+/// that names it, judged by what `recorded` says Git records.
+fn placed(
+    named_in: &Path,
+    file: &crate::schema::operator_tests::TestFile,
+    recorded: &Recorded,
+) -> Result<(), Error> {
     let base = directory_of(named_in);
     let display = named_in.display().to_string();
     let resolved = resolve(base, &file.from.value);
@@ -475,7 +495,7 @@ fn placed(named_in: &Path, file: &crate::schema::operator_tests::TestFile) -> Re
         &found,
     )?;
     if file.mode.is_none() {
-        undeclared(&display, location, "tests.files.mode", &found)?;
+        undeclared(&display, (location, "tests.files.mode"), &found, recorded)?;
     }
     Ok(())
 }
@@ -695,22 +715,32 @@ pub fn inside(base: &Path, relative: &Path, follow_last: bool) -> Result<PathBuf
     Ok(base.join(reached))
 }
 
-/// A copy without a declared mode whose source its owner keeps from
-/// somebody on disk ([`withheld`]), refused so that the copy does not give
-/// it to everybody without a word: a mode not written is Git's, `0644` or
-/// `0755`, and that rule rests on the source keeping nothing private Git's
-/// mode would open. A tree's root is judged here, everything below it in
-/// [`check_tree`].
-fn undeclared(display: &str, location: Location, field: &str, found: &Found) -> Result<(), Error> {
-    match withheld(&found.copied) {
-        Some(mode) => Err(private(
+/// A copy without a declared mode whose source Git does not record and its
+/// owner keeps from somebody on disk ([`withheld`]), refused so that the
+/// copy does not give it to everybody without a word: a mode not written is
+/// Git's, `0644` or `0755`, and for a source Git does not record that rule
+/// rests on the source keeping nothing private Git's mode would open. A
+/// source Git records -- a file its checkout's index holds, a directory it
+/// holds a file below -- is the project's as Git records it, and is never
+/// refused for its mode on disk ([`Recorded`]). A tree's root is judged
+/// here, everything below it in [`check_tree`].
+fn undeclared(
+    display: &str,
+    (location, field): (Location, &str),
+    found: &Found,
+    recorded: &Recorded,
+) -> Result<(), Error> {
+    let Some(mode) = withheld(&found.copied) else {
+        return Ok(());
+    };
+    match recorded.of(&found.place, &found.copied) {
+        Tracking::File { .. } | Tracking::Directory => Ok(()),
+        Tracking::Untracked(untracked) => Err(private(
             display,
             (location, field),
-            &found.place,
-            &found.copied,
-            mode,
+            (&found.place, &found.copied, mode),
+            &untracked,
         )),
-        None => Ok(()),
     }
 }
 
@@ -744,18 +774,41 @@ fn withheld(metadata: &std::fs::Metadata) -> Option<u32> {
     (mode & grants != grants).then_some(mode)
 }
 
-/// The refusal of a source private on disk, copied without a declared mode.
+/// The refusal of a source Git does not record, private on disk, copied
+/// without a declared mode: the source at `path`, what is there and its
+/// mode on disk, and why Git records nothing of it.
 fn private(
     display: &str,
     (location, field): (Location, &str),
-    path: &Path,
-    metadata: &std::fs::Metadata,
-    mode: u32,
+    (path, metadata, mode): (&Path, &std::fs::Metadata, u32),
+    untracked: &Untracked,
 ) -> Error {
-    let (what, git) = if metadata.is_dir() {
-        ("directory", "0755")
+    let (what, git, recorded, added) = if metadata.is_dir() {
+        (
+            "directory",
+            "0755",
+            "no file below it",
+            "add a file below it to Git",
+        )
     } else {
-        ("file", "0644, or 0755 where its owner may execute it")
+        (
+            "file",
+            "0644, or 0755 where its owner may execute it",
+            "nothing of it, or no one version of it where a merge of it stopped",
+            "add it to Git",
+        )
+    };
+    let (unrecorded, mend) = match untracked {
+        Untracked::Outside => ("it lies in no Git checkout".to_owned(), added),
+        Untracked::Unrecorded => (format!("its checkout's index records {recorded}"), added),
+        Untracked::Unread(why) => (
+            format!(
+                "its checkout's index was not read, so nothing of the checkout counts as \
+                 recorded: {}",
+                atomos_error::said(why.as_ref())
+            ),
+            "mend what keeps its checkout's index from being read",
+        ),
     };
     Invalid {
         path: display.to_owned(),
@@ -765,21 +818,328 @@ fn private(
         expected: "a `mode`, octal and quoted: \"0600\", \"0640\"".to_owned(),
         found: format!("{} is a {what} at {mode:04o} on disk", path.display()),
         remedy: format!(
-            "this {what} is private on disk; declare the mode you mean. A mode not written \
-             is Git's, {git}, and the copy would open to everybody in the image what its \
-             owner keeps from somebody here. A checkout under umask 002 or 022 never meets \
-             this; one under 027, or under 077 -- a person's own on an atomos machine -- \
-             does, and is checked out again under 022 or declares its modes"
+            "this {what} is private on disk; declare the mode you mean, or {mend}. A \
+             source Git records is taken as Git records it, whatever its mode on disk; Git \
+             records nothing of this one -- {unrecorded} -- so its mode on disk is all there \
+             is to judge it by. A mode not written is Git's, {git}, and the copy would open \
+             to everybody in the image what its owner keeps from somebody here"
         ),
     }
     .at()
 }
 
-/// Walk a directory that is about to be copied whole, for anything in it
-/// that would land where the hardening lives (Q-099): something deep in the
-/// tree landing there is the same switch as a copy named there, out of sight.
-/// And, for a copy without a declared mode, for anything private on disk
-/// ([`withheld`]), which Git's mode would open.
+/// The most bytes of a checkout's index that are read: an index of the
+/// largest repositories Git serves holds a few hundred thousand paths, and
+/// a hundred bytes or so each (`gitformat-index(5)`: 62 bytes and the
+/// path); one larger is no index of a project, and is refused by its size
+/// before it is read.
+const INDEX_BYTES: usize = 256 << 20;
+
+/// The most bytes of a `.git` file that are read: one line naming a
+/// directory, a path no longer than the kernel takes.
+const GIT_FILE_BYTES: usize = 8 << 10;
+
+/// What Git records of the project's sources (the coordinator's ruling of
+/// 2027-01-01 on archreview-r186 R186-8; roadmap M2.42): a person's
+/// checkout is judged by the executable bit Git records of a file, never by
+/// what the umask it was checked out under made of its modes on disk.
+///
+/// A source is looked up in the checkout it lies in: the nearest directory at
+/// or above it -- above a file, at or above a directory -- that holds `.git`, a
+/// Git directory or a file that names one, as the top of a worktree of another
+/// checkout's and of a submodule holds ([`atomos_git_object::index::gitdir`]),
+/// the top and each of its Git's files the user's the process acts as
+/// ([`Recorded::held_to`]). That checkout's index is read once, at most 256 MiB
+/// of it ([`Index::read`]), and the source looked up in it by its path below
+/// the checkout's top: a file by the mode the index records of it, a directory
+/// by whether it records a file below it. An index that is not there records
+/// nothing; one that cannot be read, or is refused -- another's, cut short,
+/// changed, a split or a sparse index, one of SHA-256 names -- records nothing
+/// either, and every source of its checkout is judged as one Git does not
+/// record, by its mode on disk: the refusal of one private there says why
+/// ([`Untracked::Unread`]). No `git` is run, and what the index records of a
+/// file's object is not read: the content is the checkout's, changed since it
+/// was added or not.
+///
+/// One for one reading of the project: the input check makes one for its
+/// run, and the build's sources one for the build
+/// (`atomos_modulekit::sources`), each shared by all who read through it.
+/// Its places are canonical paths -- absolute, every link resolved -- as
+/// the index names a path of the checkout.
+#[derive(Debug)]
+pub struct Recorded {
+    /// The user a checkout's Git is held to: the one the process acts as.
+    user: u32,
+    /// What was looked up so far.
+    looked: Mutex<Looked>,
+}
+
+impl Default for Recorded {
+    /// What Git records, as the user the process acts as reads it
+    /// (`geteuid(2)`).
+    fn default() -> Self {
+        Self::held_to(atomos_syscall::process::geteuid().as_raw())
+    }
+}
+
+/// What [`Recorded`] has looked up so far.
+#[derive(Debug, Default)]
+struct Looked {
+    /// Each directory looked at, and the top of the checkout it lies in,
+    /// where it lies in one.
+    tops: BTreeMap<PathBuf, Option<PathBuf>>,
+    /// Each checkout's top, and its index as it was read.
+    indexes: BTreeMap<PathBuf, Result<Arc<Index>, Arc<IndexUnread>>>,
+}
+
+/// What Git records of one place.
+#[derive(Debug, Clone)]
+pub enum Tracking {
+    /// A file the index of its checkout holds as a file, not executable
+    /// (`100644`) or executable (`100755`).
+    File {
+        /// Whether the index records it executable.
+        executable: bool,
+    },
+    /// A directory the index of its checkout holds a file below.
+    Directory,
+    /// Nothing Git records, and why.
+    Untracked(Untracked),
+}
+
+/// Why Git records nothing of a place.
+#[derive(Debug, Clone)]
+pub enum Untracked {
+    /// It lies in no checkout: no directory above it holds `.git`.
+    Outside,
+    /// Its checkout's index holds nothing of it: not the path, one version
+    /// of it -- a merge of it stopped --, or not as what it is on disk (a
+    /// link or a submodule where a file is); for a directory, no file below
+    /// it.
+    Unrecorded,
+    /// Its checkout's index was not read, and records nothing.
+    Unread(Arc<IndexUnread>),
+}
+
+/// Why a checkout's index was not read, and records nothing.
+#[derive(Debug, thiserror::Error)]
+pub enum IndexUnread {
+    /// A file of the checkout's Git -- its `.git` file, its Git directory
+    /// or its index -- cannot be read.
+    #[error("{} cannot be read", path.display())]
+    Unread {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: Unread,
+    },
+    /// A place of the checkout's Git -- its top, its `.git`, its Git
+    /// directory or its index -- belongs to another than the user who reads
+    /// it.
+    #[error(
+        "{} belongs to user {owner}, not to user {user}, who reads it: as Git takes no \
+         repository of another's, it is not taken",
+        path.display()
+    )]
+    Another {
+        /// The place.
+        path: PathBuf,
+        /// Its owner's user id.
+        owner: u32,
+        /// The user id the reading process acts as.
+        user: u32,
+    },
+    /// Its `.git` file or its index is none Git's reader takes.
+    #[error("{} is refused", path.display())]
+    Refused {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_git_object::Error,
+    },
+}
+
+impl Recorded {
+    /// What Git records, as the user `user` reads it: a checkout's top, its
+    /// `.git`, its Git directory and its index taken only where each is
+    /// that user's.
+    #[must_use]
+    pub fn held_to(user: u32) -> Self {
+        Self {
+            user,
+            looked: Mutex::default(),
+        }
+    }
+
+    /// What Git records of the place `place`, a canonical path, which is
+    /// what `metadata` says it is: a directory by what the index holds
+    /// below it, anything else as a file.
+    #[must_use]
+    pub fn of(&self, place: &Path, metadata: &std::fs::Metadata) -> Tracking {
+        if metadata.is_dir() {
+            self.directory(place)
+        } else {
+            self.file(place)
+        }
+    }
+
+    /// What Git records of the file at `place`, a canonical path.
+    #[must_use]
+    pub fn file(&self, place: &Path) -> Tracking {
+        // The root alone has no directory above it, and is none Git records.
+        let directory = place.parent().unwrap_or(place);
+        self.looked_up(directory, place, |index, path| match index.recorded(path) {
+            Some(Mode::File) => Tracking::File { executable: false },
+            Some(Mode::Executable) => Tracking::File { executable: true },
+            Some(Mode::Link | Mode::Submodule | Mode::Tree) | None => {
+                Tracking::Untracked(Untracked::Unrecorded)
+            }
+        })
+    }
+
+    /// What Git records of the directory at `place`, a canonical path.
+    #[must_use]
+    pub fn directory(&self, place: &Path) -> Tracking {
+        self.looked_up(place, place, |index, path| {
+            if index.holds_below(path) {
+                Tracking::Directory
+            } else {
+                Tracking::Untracked(Untracked::Unrecorded)
+            }
+        })
+    }
+
+    /// `place` looked up in the index of the checkout the directory `from`
+    /// lies in, as `judged` judges its path below the checkout's top.
+    fn looked_up(
+        &self,
+        from: &Path,
+        place: &Path,
+        judged: impl FnOnce(&Index, &[u8]) -> Tracking,
+    ) -> Tracking {
+        use std::os::unix::ffi::OsStrExt as _;
+
+        let index = {
+            let mut looked = self.looked.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(top) = looked.top(from) else {
+                return Tracking::Untracked(Untracked::Outside);
+            };
+            let index = looked
+                .indexes
+                .entry(top.clone())
+                .or_insert_with(|| index_of(&top, self.user).map(Arc::new).map_err(Arc::new))
+                .clone();
+            index.map(|index| (top, index))
+        };
+        match index {
+            Ok((top, index)) => judged(
+                &index,
+                place
+                    .strip_prefix(&top)
+                    .unwrap_or(place)
+                    .as_os_str()
+                    .as_bytes(),
+            ),
+            Err(unread) => Tracking::Untracked(Untracked::Unread(unread)),
+        }
+    }
+}
+
+impl Looked {
+    /// The top of the checkout the directory `directory`, a canonical path,
+    /// lies in: the nearest directory at or above it that holds `.git`.
+    fn top(&mut self, directory: &Path) -> Option<PathBuf> {
+        let mut passed = Vec::new();
+        let mut top = None;
+        for above in directory.ancestors().filter(|above| above.is_absolute()) {
+            if let Some(known) = self.tops.get(above) {
+                top.clone_from(known);
+                break;
+            }
+            passed.push(above.to_owned());
+            if std::fs::symlink_metadata(above.join(".git")).is_ok() {
+                top = Some(above.to_owned());
+                break;
+            }
+        }
+        for above in passed {
+            self.tops.insert(above, top.clone());
+        }
+        top
+    }
+}
+
+/// The index of the checkout whose top is `top`, read: from the Git
+/// directory its `.git` is or names, empty where that directory holds none.
+///
+/// Each of them -- the checkout's top, its `.git`, the Git directory and the
+/// index -- is taken only where it belongs to `user`, the user the process
+/// acts as, as Git itself takes a repository only of its user's
+/// (`safe.directory`, after CVE-2022-24765): a `.git` another put in a
+/// directory above the project, one everybody may write to, would
+/// otherwise say what of a person's private files their copy opens to
+/// everybody in the image.
+fn index_of(top: &Path, user: u32) -> Result<Index, IndexUnread> {
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::os::unix::fs::MetadataExt as _;
+
+    // A place of the checkout's Git, as the kernel says it is: there, and
+    // the user's.
+    let held = |path: &Path, metadata: std::io::Result<std::fs::Metadata>| {
+        let metadata = metadata.map_err(Unread::Io).map_err(unread_at(path))?;
+        if metadata.uid() == user {
+            Ok(metadata)
+        } else {
+            Err(IndexUnread::Another {
+                path: path.to_owned(),
+                owner: metadata.uid(),
+                user,
+            })
+        }
+    };
+    held(top, std::fs::metadata(top))?;
+    let dot_git = top.join(".git");
+    held(&dot_git, std::fs::symlink_metadata(&dot_git))?;
+    let directory = if std::fs::metadata(&dot_git).is_ok_and(|metadata| metadata.is_dir()) {
+        dot_git
+    } else {
+        let file = read_at_most(&dot_git, GIT_FILE_BYTES).map_err(unread_at(&dot_git))?;
+        let named =
+            atomos_git_object::index::gitdir(&file).map_err(|source| IndexUnread::Refused {
+                path: dot_git.clone(),
+                source,
+            })?;
+        top.join(std::ffi::OsStr::from_bytes(named))
+    };
+    held(&directory, std::fs::metadata(&directory))?;
+    let path = directory.join("index");
+    match std::fs::metadata(&path) {
+        // A repository nothing was added to yet has no index.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Index::default()),
+        metadata => held(&path, metadata)?,
+    };
+    let bytes = read_at_most(&path, INDEX_BYTES).map_err(unread_at(&path))?;
+    Index::read(&bytes).map_err(|source| IndexUnread::Refused { path, source })
+}
+
+/// What turns a file of the checkout's Git at `path` that was not read into
+/// the reason its index records nothing.
+fn unread_at(path: &Path) -> impl FnOnce(Unread) -> IndexUnread + '_ {
+    move |source| IndexUnread::Unread {
+        path: path.to_owned(),
+        source,
+    }
+}
+
+/// Walk a directory that is about to be copied whole, `root` -- at the
+/// canonical path `place` --, for anything in it that would land where the
+/// hardening lives (Q-099): something deep in the tree landing there is the
+/// same switch as a copy named there, out of sight. And, for a copy without
+/// a declared mode, for anything Git does not record that is private on
+/// disk ([`withheld`]), which Git's mode would open -- judged by what
+/// `recorded` says Git records, as [`undeclared`] judges the root.
 ///
 /// Symbolic links are not followed. A link inside the tree is copied as a
 /// link; following one would let a tree pull in whatever it points at, which
@@ -792,8 +1152,8 @@ fn private(
 fn check_tree(
     display: &str,
     (location, project): (Location, &Path),
-    root: &Path,
-    file: &crate::schema::FileCopy,
+    (root, place): (&Path, &Path),
+    (file, recorded): (&crate::schema::FileCopy, &Recorded),
 ) -> Result<Vec<PathBuf>, Error> {
     let dot_files = file.dot_files.as_ref().is_some_and(|answer| answer.value);
 
@@ -857,13 +1217,16 @@ fn check_tree(
             }
             if file.mode.is_none()
                 && let Some(mode) = withheld(&metadata)
+                && let Tracking::Untracked(untracked) = recorded.of(
+                    &place.join(child.strip_prefix(root).unwrap_or(&child)),
+                    &metadata,
+                )
             {
                 return Err(private(
                     display,
                     (location, "files.mode"),
-                    &child,
-                    &metadata,
-                    mode,
+                    (&child, &metadata, mode),
+                    &untracked,
                 ));
             }
             if metadata.is_symlink() {

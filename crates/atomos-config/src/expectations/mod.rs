@@ -398,7 +398,7 @@ pub enum Check {
         entry: String,
     },
     /// The file's permission bits are the ones its source gives it: `0755`
-    /// where the source's owner may execute it, `0644` otherwise.
+    /// where Git records it executable (untracked: its owner may), else `0644`.
     ///
     /// Derived when no mode was declared, because which of the two it is
     /// depends on the source, which the derivation does not read (§13). Like

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- reading only, the transport the caller's"
+description = "One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- and a checkout's index, what Git records of each path, versions 2 to 4 with its trailer checked, and the Git directory a `.git` file names (roadmap M2.42) -- reading only, the transport and the files the caller's"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -34,6 +34,8 @@ thiserror = { workspace = true }
 # The objects' zlib streams the tests' packs carry, written by the one
 # encoder of atomos (C-FORMATS-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# A refusal a test did not expect, said with every cause under it.
+atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

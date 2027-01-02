@@ -8,15 +8,19 @@
 //! configuration that carries payload stops being readable at a glance.
 //!
 //! **A mode not written is Git's.** A file copied without one is `0644`, or
-//! `0755` where its owner may execute it -- the one bit of a mode Git records
-//! -- and a directory `0755`. The rest of the source's mode is the umask of
-//! whoever checked the project out, so an image that carried it would differ
-//! by who built it (§13); a setuid or setgid bit is therefore never carried
-//! either (`atomos_modulekit::sources` reads the bit, in one place), and a
+//! `0755` where it is executable -- the one bit of a mode Git records, as
+//! the index of the checkout it lies in records it, or, for a file Git does
+//! not record, its owner's bit on disk (roadmap M2.42) -- and a directory
+//! `0755`. The rest of the source's mode is the umask of whoever checked the
+//! project out, so an image that carried it would differ by who built it
+//! (§13); a setuid or setgid bit is therefore never carried either
+//! (`atomos_modulekit::sources` decides the bit, in one place), and a
 //! written mode that has one is refused at its line: no file of an image
-//! raises a privilege (decision 0325). A source its owner keeps private on
-//! disk, where [`crate::inputs`] looks at it, declares its mode: Git's mode
-//! never widens what a source withholds.
+//! raises a privilege (decision 0325). A source Git does not record that its
+//! owner keeps private on disk, where [`crate::inputs`] looks at it,
+//! declares its mode: Git's mode never widens what a source withholds. One
+//! Git records is the project's as Git records it, whatever its mode on
+//! disk.
 //!
 //! **A source is a file of the project** (D-20261224-1424-2, Nick,
 //! 2026-12-24 14:24): relative to the configuration file, no `..` in it,
@@ -61,9 +65,11 @@ pub struct FileCopy {
 
     /// Permission bits, octal and quoted: `"0644"` (Q-337). An unquoted
     /// number is refused as it is read -- YAML reads `0644` as octal or as
-    /// decimal by its version. Absent means `0644`, or `0755` for a source
-    /// its owner may execute; required for a source private on disk
-    /// ([`crate::inputs`]). A tree's directories take it as `chmod X` does.
+    /// decimal by its version. Absent means Git's: `0644`, or `0755` for a
+    /// source Git records executable -- for one it does not record, one its
+    /// owner may execute; required for a source Git does not record that is
+    /// private on disk ([`crate::inputs`]). A tree's directories take it as
+    /// `chmod X` does.
     #[serde(default)]
     pub mode: Option<Spanned<Mode>>,
 
@@ -177,14 +183,16 @@ impl Described for FileCopy {
                     "mode",
                     Kind::Fact,
                     Absence::Derived(
-                        "derived: Git's, 0644, or 0755 where the source's owner may execute it; \
-                            refused without for a source private on disk",
+                        "derived: Git's, 0644, or 0755 where Git records the source executable \
+                            (untracked: where its owner may execute it); refused without for an \
+                            untracked source private on disk",
                     ),
                     "Permission bits, octal and quoted: `\"0644\"` (Q-337). An unquoted number is \
                         refused as it is read -- YAML reads `0644` as octal or as decimal by its \
-                        version. Absent means `0644`, or `0755` for a source its owner may \
-                        execute; required for a source private on disk. A tree's directories \
-                        take it as `chmod X` does.",
+                        version. Absent means `0644`, or `0755` for a source Git records \
+                        executable (untracked: one its owner may execute); required for an \
+                        untracked source private on disk. A tree's directories take it as \
+                        `chmod X` does.",
                 ),
                 Field::of(
                     owner,

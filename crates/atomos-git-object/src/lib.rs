@@ -37,6 +37,13 @@
 //! - **Commits and trees** ([`object`]): the tree a commit names, and the
 //!   entry a tree holds under a name, so that a path is walked object by
 //!   object.
+//! - **A checkout's index** ([`index`]): what Git records of each path of a
+//!   working tree -- its mode, its object and its stage -- versions 2, 3
+//!   and 4, its trailer held; and the Git directory a `.git` file names,
+//!   where a worktree's or a submodule's index lies. What a build judges a
+//!   person's checkout by (the coordinator's ruling of 2027-01-01 on
+//!   archreview-r186 R186-8; roadmap M2.42): the bytes are the caller's to
+//!   read, as a host's answers are.
 //!
 //! A host's advertisement read, and the fetch of one blob by its name
 //! written for it:
@@ -60,6 +67,7 @@
 
 pub mod advertisement;
 pub mod answer;
+pub mod index;
 pub mod line;
 pub mod object;
 pub mod pack;
@@ -331,6 +339,51 @@ pub enum Error {
     Tree {
         /// Where the entry begins.
         at: usize,
+    },
+    /// No index: its first bytes are not `DIRC`.
+    #[error("the index does not begin with DIRC")]
+    NotAnIndex,
+    /// An index of a version that is not read.
+    #[error("an index of version {version}, where versions 2, 3 and 4 are read")]
+    IndexVersion {
+        /// Its version.
+        version: u32,
+    },
+    /// The index ends where more of it must come.
+    #[error("the index ends inside {inside}")]
+    IndexCut {
+        /// What it ends inside of.
+        inside: &'static str,
+    },
+    /// The index's trailer is not the SHA-1 of what it closes.
+    #[error("the index's trailer is {written}, and its bytes' SHA-1 is {found}")]
+    IndexChecksum {
+        /// The trailer, in hexadecimal.
+        written: String,
+        /// The SHA-1 of the index's bytes, in hexadecimal.
+        found: String,
+    },
+    /// An entry of the index the format does not allow.
+    #[error("the index's entry {number} {why}")]
+    IndexEntry {
+        /// Its number, the first 0.
+        number: u32,
+        /// What it does that no entry does.
+        why: &'static str,
+    },
+    /// An extension the index needs read that is not read.
+    #[error("the index needs its extension `{signature}` read, which is not read{stands}")]
+    IndexExtension {
+        /// Its signature.
+        signature: String,
+        /// What the extension makes of the index, where it is one known.
+        stands: &'static str,
+    },
+    /// A `.git` file that names no Git directory.
+    #[error("a .git file that names no Git directory: {said}")]
+    Gitfile {
+        /// What it holds.
+        said: String,
     },
 }
 

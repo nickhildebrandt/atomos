@@ -990,10 +990,14 @@ impl Described for TestFile {
                     "mode",
                     registry::Kind::Fact,
                     Absence::Derived(
-                        "derived: Git's, 0644, or 0755 where the source's owner may execute it",
+                        "derived: Git's, 0644, or 0755 where Git records the source executable \
+                            (untracked: where its owner may execute it); refused without for an \
+                            untracked source private on disk",
                     ),
                     "Permission bits, octal and quoted: `\"0644\"`, as a copy's. Absent means \
-                        Git's -- `0644`, or `0755` where the source's owner may execute it.",
+                        Git's -- `0644`, or `0755` where Git records the source executable \
+                        (untracked: where its owner may execute it); required for an untracked \
+                        source private on disk.",
                 ),
                 Field::of(
                     owner,

@@ -65,7 +65,7 @@ is reached by naming the network it reaches into (Q-336).
 | `variables` | list | Values looked up once, before anything is built: a list of entries, each a `name` and one of `value`, `file` or `command`, each usable in the project's or machine's file as `${name}` ([below](#one-thing-a-configuration-may-look-up)) |
 | `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block, and each a choice ([decision 0100](../decisions/0100-no-implicit-choices.md)): the console's keyboard layout, written on every machine -- `us` the recommendation, which `atomos init` writes --; the locale, written on every machine -- `C.UTF-8` recommended, the same on every machine and in every log, a person's language where a desktop session is configured --; and `sleep`, written on a machine that provides nothing and refused on one that provides something, which never sleeps: `allowed`, the recommendation, or `never`, the lid, the keys and idling ignored ([sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in. A package of a sound server other than PipeWire is refused at its line ([below](#one-sound-stack)) |
-| `files` | list | `from`, `to`, `mode` (octal, quoted; absent is Git's: `0644`, or `0755` for a source its owner may execute; `from` a file of the project, never absolute, no `..`, no link on the way naming an absolute path or leading out), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos`; `security_documents`, the paths of what the supplier of what the copy brings in says of it (its CycloneDX bill, its OpenVEX or CycloneDX statements), each held to the bytes copied (decision 0281) |
+| `files` | list | `from`, `to`, `mode` (octal, quoted; absent is Git's: `0644`, or `0755` for a source Git records executable -- one Git does not record, where its owner may execute it; `from` a file of the project, never absolute, no `..`, no link on the way naming an absolute path or leading out), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos`; `security_documents`, the paths of what the supplier of what the copy brings in says of it (its CycloneDX bill, its OpenVEX or CycloneDX statements), each held to the bytes copied (decision 0281) |
 | `users` | list | `name`; `service`, whether it is a program's account or a person's, a fact written on every account; `groups`; and `shell`, a choice written on a person's account -- `/bin/bash` the recommendation -- and refused on a program's, which has none |
 | `pools` | list | Pools of ZFS, each with `disks`, `survives` (atomos's standard: the decision table's number for its disks, written only to depart from it), `headroom` (atomos's standard: a tenth of a pool of rotational disks and a twentieth of one of flash kept free of every dataset, written only below it, Q-509), `accelerate`, `encrypted`, `external` (default false: its members on the machine's own disks alone), `datasets` — each a `name`, the `path` it is mounted at, what it `holds` and its `zfs` properties —, on a virtual machine alone and there required, `capacity`: the room its partition offers on the virtual disk, sparse until written -- and `holds`, a list of words, each once: `backups`, which makes the pool the one its site's backups are pulled into and its machine the site's backup hub (Q-454, [`backup`](../modules/backup.md)), every pool of a machine it pulls `encrypted`; the project's `backup` says how often, `every`, and how long the hub keeps them, `keep` -- two choices, `1d` and `90d` the recommendations; `state`, the machine's own state on one of several pools; and `builds` and `tests`, which place a managed project's builds and tests on the machine, each written on a pool of a single machine there -- required once the plane's scheduler is built (roadmap M9.24) -- and refused in an image project, on a class and on a router pair ([the Management Plane](../../manual/src/concepts/the-management-plane.md)) |
 | `time` | map | **The project's**: `servers`, the time servers its machines keep time from, names -- written relative or absolute, with one final dot, and taken as one -- or IPv4 addresses, each asked over NTS: a choice written where a machine of the project reaches the internet, PTB's, Netnod's and TimeNL's, two each, the recommendation (decisions 0100 and 0207) -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
@@ -2057,18 +2057,22 @@ to have — a mode that means something different depending on a file nobody
 looked at.
 
 **A mode not written is Git's.** A file copied without one is `0644`, or
-`0755` where its owner may execute it, and every directory a copy makes is
-`0755`. Git records nothing else of a mode — no group or other bits, no
-directory's — so the rest of a mode on the build machine is the umask of
-whoever checked the project out: the same `motd` is `0664` under umask 002 and
-`0644` under 022. An image that carried it would differ by who built it, and a
-reproducible image does not depend on the builder's umask (§13). A declared
-mode reaches a tree's directories as `chmod X` takes it, a search bit for each
-read bit: `"0600"` makes them `0700`. **Git's mode never widens what a source
-withholds**, so a source private on disk declares its mode or the check
-refuses it: a file not everybody may read (`mode & 0444 != 0444`), a
-directory not everybody may list and enter (`0555`), which a checkout under
-umask 002 or 022 never is ([files](../modules/files.md#parameters)). **A
+`0755` where the index of its checkout records it executable, and every
+directory a copy makes is `0755`. Git records nothing else of a mode — no
+group or other bits, no directory's — so the rest of a mode on the build
+machine is the umask of whoever checked the project out: the same `motd` is
+`0664` under umask 002, `0644` under 022 and `0600` under a person's 077. An
+image that carried it would differ by who built it, and a reproducible image
+does not depend on the builder's umask (§13). A source Git records is
+therefore taken as Git records it, whatever its mode on disk (roadmap
+M2.42). A declared mode reaches a tree's directories as `chmod X` takes it, a
+search bit for each read bit: `"0600"` makes them `0700`. **Git's mode never
+widens what a source Git does not record withholds**: such a source — a file
+no index records, one in no checkout — is executable as its owner's bit on
+disk says, and one private on disk declares its mode or the check refuses it:
+a file not everybody may read (`mode & 0444 != 0444`), a directory not
+everybody may list and enter (`0555`)
+([files](../modules/files.md#parameters)). **A
 source is a file of the project** (D-20261224-1424-2): an absolute `from`, a
 `..`, and a link on the way that leads out of the configuration's directory,
 judged where the link leads, are refused, a mode written or not -- a

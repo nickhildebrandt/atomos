@@ -14,7 +14,7 @@ that carries payload stops being readable at a glance. Each entry is one step.
 | --- | --- | --- | --- | --- |
 | `files[].from` | path | — | yes | A file of the project, by its path from the configuration file. Never absolute, no `..` component, and no link on its way leading out of the project: a configuration takes no file from the build machine, and a secret file is the vault's |
 | `files[].to` | absolute path | — | yes | Where it goes in the image. Absolute and normalised: no `.` or `..`, no doubled or trailing slash |
-| `files[].mode` | string | Git's: `0644`, or `0755` where the source's owner may execute it | for a source private on disk | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The symbolic form `ls` prints, `rw-r--r--`, and relative forms such as `u+x` are refused |
+| `files[].mode` | string | Git's: `0644`, or `0755` where Git records the source executable (untracked: where its owner may execute it) | for an untracked source private on disk | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The symbolic form `ls` prints, `rw-r--r--`, and relative forms such as `u+x` are refused |
 | `files[].owner` | name | `root` | no | A name has to be an account the image will have: one declared under `users`, one every Debian image has, or one a package creates ([below](#pitfalls)). A number is refused (Q-337) |
 | `files[].group` | name | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is refused (Q-337) |
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
@@ -28,7 +28,7 @@ What a copy carries:
 | | |
 | --- | --- |
 | Contents | Byte for byte, including a file nothing can read as text |
-| Mode | The declared one, or Git's: `0755` where the source's owner may execute it, `0644` otherwise — never the umask of whoever checked the project out |
+| Mode | The declared one, or Git's: `0755` where the index of the checkout records the source executable -- for a file Git does not record, where its owner may execute it -- `0644` otherwise; never the umask of whoever checked the project out |
 | Owner and group | The declared ones, resolved against the **image's** accounts rather than the build machine's, or `root` |
 | Directories on the way | Those missing between the owner's home and the copy, the owner's with their own group and `0700`, as the home is, whatever the copy's `group` -- a copy into `~/.ssh` leaves `~/.ssh` the person's; elsewhere root's and `0755` |
 | Links | As links. Following one would let a tree pull in whatever it points at |
@@ -43,13 +43,15 @@ Without a declared mode every directory a copy makes is `0755`. Owner and
 group apply to files and directories alike.
 
 **A reproducible image does not depend on the builder's umask.** Git records
-one bit of a file's mode, its owner's executable bit, and nothing of a
+one bit of a file's mode, whether it is executable, and nothing of a
 directory's; every other bit on the build machine is the umask of whoever
-checked the project out. The same `motd` is `0664` under umask 002 and `0644`
-under 022, and an image that carried those bits would differ by who built it
+checked the project out. The same `motd` is `0664` under umask 002, `0644`
+under 022 and `0600` under 077, and an image that carried those bits would
+differ by who built it
 ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)). So a copy takes
-that one bit and nothing else, and the cache key does the same: a checkout
-under another umask builds nothing again. A source's setuid, setgid or sticky
+that one bit and nothing else -- as the index of its checkout records it, or,
+of a file Git does not record, as its owner's bit on disk says -- and the
+cache key does the same: a checkout under another umask builds nothing again. A source's setuid, setgid or sticky
 bit never reaches the image; a mode that means a sticky bit writes it, and a
 mode with a setuid or setgid bit is refused at its line: no file of an image
 raises a privilege ([decision
@@ -120,9 +122,10 @@ The source is read twice. The check step's third level, which `atomos
 validate` and `atomos build` both run, looks at it before anything is built —
 it is there, it is a file or a directory as `recursive` says, nothing in a
 tree lands where the hardening lives, and a copy without a `mode` is neither
-outside the project nor private on disk — and the step reads it into
-its cache key, so editing the file runs the step again rather than serving what
-the last build produced ([the cache key](../build/plan.md#the-cache-key)).
+outside the project nor, untracked by Git, private on disk — and the step
+reads it into its cache key, so editing the file runs the step again rather
+than serving what the last build produced ([the cache
+key](../build/plan.md#the-cache-key)).
 
 ## A supplier's documents
 
@@ -205,7 +208,8 @@ None.
 Nothing here loosens anything on its own:
 
 - **No privilege bit at all.** A copy without a `mode` takes only the
-  owner's executable bit from its source, so a setuid or setgid bit on the
+  executable bit from its source -- Git's, or the owner's on disk of a
+  source Git does not record --, so a setuid or setgid bit on the
   build machine never reaches the image — anywhere in a tree either. A mode
   that writes the bit, `"4755"`, is refused at its line, a test's file's as
   well: no file of an atomos image raises the privilege of whoever runs it
@@ -230,7 +234,7 @@ For a single file:
 | --- | --- | --- | --- |
 | `files:present<to>` | L1 | Is `<to>` there? — asked of the filesystem | The file is there |
 | `files:content<to>` | L1 | The file matches its source | `from` reached the image: without it, a copy that took the wrong source would leave no trace. For a copy that replaces a file atomos writes, also that the file is the copy's rather than atomos's: the claim names the `replaces_atomos` line beside `from`'s |
-| `files:mode<to>` | L1 | The declared bits — or, with no `mode`, `0755` where the source's owner may execute it and `0644` otherwise (`mode-from-source`, answered where the source is) | The filesystem holds the permissions asked for |
+| `files:mode<to>` | L1 | The declared bits — or, with no `mode`, `0755` where Git records the source executable (untracked: where its owner may execute it) and `0644` otherwise (`mode-from-source`, answered where the source is) | The filesystem holds the permissions asked for |
 | `files:owner<to>` | L2 | The owner's name, looked up in the image's `/etc/passwd` | The copy belongs to who it should, by the image's own numbering |
 | `files:group<to>` | L2 | The group's name, in the image's `/etc/group` | The same, for the group |
 
@@ -394,11 +398,24 @@ is named from there; a token is no file of the project, and belongs in the
 vault -- a `files` entry whose source is the vault comes next, and lays it
 at its path in memory when the machine starts.
 
-**A source private on disk without a `mode` is refused**: `ssh-keygen`'s
-`0600`, a `0700` directory in a tree, a group-only `0640`. The message says
-`this file is private on disk; declare the mode you mean`, and names the
-file and its bits. Writing `mode: "0600"` copies it as it was meant; making it
-everybody's on disk (`chmod 0644`) says that it is.
+**A source Git does not record, private on disk, without a `mode` is
+refused**: `ssh-keygen`'s `0600` never added to Git, a `0700` directory below
+which Git records no file, a group-only `0640`. The message says `this file is
+private on disk; declare the mode you mean, or add it to Git`, and names the
+file, its bits and why Git records nothing of it -- it lies in no checkout,
+its checkout's index does not hold it, or that index could not be read.
+Writing `mode: "0600"` copies it as it was meant; adding it to Git, or making
+it everybody's on disk (`chmod 0644`), says the copy may give it to everybody.
+
+**A source Git records is taken as Git records it**, whatever its mode on
+disk: a file the index of the checkout it lies in holds, and a directory it
+holds a file below (roadmap M2.42). A person's own checkout on an atomos
+machine, made under the mask `077` -- every file `0600`, every directory
+`0700` -- builds as one under `022`, and its image is the same. The
+executable bit is the one the index records: a file made executable since it
+was added (`chmod +x`) stays `0644` in the image until the change is added to
+Git (`git add`), as `git status` shows it; its content is the checkout's,
+added or not.
 
 ## Example
 

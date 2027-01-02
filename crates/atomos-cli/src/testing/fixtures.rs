@@ -253,8 +253,9 @@ mod tests {
     //! the test, its mode the test's or Git's. Technique: equivalence
     //! partitions of where a file is named and how its mode is had; the
     //! oracle is decision 0277 §4 and the `files` block's documented rule
-    //! for a mode not written (Git's: 0644, or 0755 where the source's owner
-    //! may execute it).
+    //! for a mode not written (Git's: 0644, or 0755 where Git records the
+    //! source executable -- one it does not record, where its owner may
+    //! execute it).
 
     use std::path::Path;
 

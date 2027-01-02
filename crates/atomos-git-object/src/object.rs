@@ -5,7 +5,8 @@
 //! tree's entries, each `<mode> <name>` in ASCII, a NUL, and its object's
 //! name in its 20 bytes -- read here, and written: an object's name, and
 //! the tree of a set of files, as Git names them. The one place Git's tree
-//! format and its modes are written and read.
+//! format and its modes are written and read, an index's modes
+//! ([`crate::index`]) among them.
 
 use std::collections::BTreeMap;
 
@@ -40,6 +41,20 @@ impl Mode {
             Self::Executable => b"100755",
             Self::Link => b"120000",
             Self::Submodule => b"160000",
+        }
+    }
+
+    /// The mode an entry of an index records as the number `bits`
+    /// (`gitformat-index(5)`): the same five, as Git writes them today --
+    /// a directory only in a sparse index.
+    pub(crate) const fn of_bits(bits: u32) -> Option<Self> {
+        match bits {
+            0o040_000 => Some(Self::Tree),
+            0o100_644 => Some(Self::File),
+            0o100_755 => Some(Self::Executable),
+            0o120_000 => Some(Self::Link),
+            0o160_000 => Some(Self::Submodule),
+            _ => None,
         }
     }
 

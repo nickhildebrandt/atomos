@@ -12,18 +12,21 @@ use std::path::Path;
 use atomos_modulekit::sources::{
     EXECUTABLE_MODE, Error, FILE_MODE, Need, Source, Sources, directory_mode, file_mode,
 };
+use atomos_testkit::git_index;
+use proptest::collection;
+use proptest::prelude::{Just, prop_assert_eq, prop_oneof, proptest};
 
-/// A directory of its own per test, cleaned up afterwards.
-struct Workspace(tempfile::TempDir);
+/// A directory of its own per test, cleaned up afterwards, in a checkout of
+/// its own whose index records nothing until the test says what Git
+/// records (`git_index::Checkout`).
+struct Workspace(git_index::Checkout);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-sources-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("create the workspace"),
-        )
+        Self(git_index::Checkout::new(
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            &format!("atomos-sources-{name}-"),
+        ))
     }
 
     fn path(&self) -> &Path {
@@ -116,6 +119,132 @@ fn a_files_mode_in_the_image_is_gits_whatever_the_checkout_made_it() {
         Source::Directory
     );
     assert_eq!(directory_mode(None), 0o755, "whatever the source's was");
+}
+
+/// Whether `source`, read, is executable as a copy takes it.
+fn executable(source: Source) -> bool {
+    match source {
+        Source::File { executable, .. } => executable,
+        other => panic!("{other:?} is no file"),
+    }
+}
+
+/// Verifies: REQ-PERM-31. Technique: partition. Oracle: specification.
+///
+/// A file Git records each way against the disk's bit each way, one changed
+/// since it was added, and one Git does not record, read alone and in a
+/// tree: the bit the index records, whatever the disk says, and the disk's
+/// owner bit for a file Git does not record.
+#[test]
+fn a_file_git_records_is_executable_as_its_index_records_it_whatever_the_disk_says() {
+    let workspace = Workspace::new("recorded-bit");
+    workspace
+        .file("tree/motd", "welcome\n", 0o700)
+        .file("tree/hook", "#!/bin/sh\n", 0o600)
+        .file("tree/changed", "#!/bin/sh\necho since\n", 0o600)
+        .file("tree/loose", "#!/bin/sh\n", 0o700);
+    // The index names each path's object by the bytes of its path, none of
+    // them the file's content: `changed` is changed since it was added,
+    // every one is, and the content is the checkout's all the same.
+    git_index::recorded(
+        workspace.path(),
+        &[
+            ("tree/motd", git_index::FILE),
+            ("tree/hook", git_index::EXECUTABLE),
+            ("tree/changed", git_index::EXECUTABLE),
+        ],
+    );
+    let sources = workspace.sources();
+    for (name, wanted) in [
+        ("motd", false),
+        ("hook", true),
+        ("changed", true),
+        ("loose", true),
+    ] {
+        assert_eq!(
+            executable(sources.read(&format!("tree/{name}")).expect("a file")),
+            wanted,
+            "{name}"
+        );
+    }
+    let walked: Vec<(String, bool)> = sources
+        .walk("tree", false)
+        .expect("the tree")
+        .into_iter()
+        .map(|(name, source)| (name, executable(source)))
+        .collect();
+    assert_eq!(
+        walked,
+        [
+            ("changed".to_owned(), true),
+            ("hook".to_owned(), true),
+            ("loose".to_owned(), true),
+            ("motd".to_owned(), false),
+        ]
+    );
+    assert_eq!(
+        sources.read("tree/changed").expect("a file"),
+        Source::File {
+            contents: b"#!/bin/sh\necho since\n".to_vec(),
+            executable: true,
+        },
+        "the checkout's content, the index's bit"
+    );
+    // A file Git does not record is as its owner's bit on disk says.
+    workspace.file("tree/loose", "#!/bin/sh\n", 0o600);
+    assert!(!executable(sources.read("tree/loose").expect("a file")));
+}
+
+/// The modes a checkout under `umask` gives a file its owner may execute,
+/// and one it may not: `0777` and `0666` less the mask.
+fn under(umask: u32, owner_executes: bool) -> u32 {
+    (if owner_executes { 0o777 } else { 0o666 }) & !umask
+}
+
+proptest! {
+    // Each case writes a checkout of its own, a few files and an index: a
+    // hundred cases keep the test to seconds and still draw every mask
+    // against every record many times over.
+    #![proptest_config(atomos_testkit::properties::with_cases(100))]
+
+    /// Verifies: REQ-PERM-31. Technique: property, metamorphic. Oracle: specification.
+    ///
+    /// One project checked out under drawn masks (roadmap M2.8), the owner's
+    /// bit on disk drawn, the set Git records drawn: a file Git records is
+    /// executable as its index records it, the same under every mask, and
+    /// any other as its owner's bit on disk says.
+    #[test]
+    fn what_a_copy_takes_of_a_recorded_file_is_a_function_of_the_index_alone(
+        umask in prop_oneof![Just(0o002_u32), Just(0o022), Just(0o027), Just(0o077)],
+        files in collection::vec(
+            (
+                prop_oneof![Just(None), Just(Some(false)), Just(Some(true))],
+                proptest::bool::ANY,
+            ),
+            1..6,
+        ),
+    ) {
+        let workspace = Workspace::new("recorded-property");
+        let mut entries = Vec::new();
+        let names: Vec<String> = (0..files.len()).map(|at| format!("file-{at}")).collect();
+        for (name, (recorded, owner_executes)) in names.iter().zip(&files) {
+            workspace.file(name, "contents", under(umask, *owner_executes));
+            if let Some(recorded) = recorded {
+                entries.push((
+                    name.as_str(),
+                    if *recorded { git_index::EXECUTABLE } else { git_index::FILE },
+                ));
+            }
+        }
+        git_index::recorded(workspace.path(), &entries);
+        let sources = workspace.sources();
+        for (name, (recorded, owner_executes)) in names.iter().zip(&files) {
+            prop_assert_eq!(
+                executable(sources.read(name).expect("a file")),
+                recorded.unwrap_or(*owner_executes)
+            );
+        }
+    }
 }
 
 #[test]
@@ -328,6 +457,23 @@ fn a_file_that_is_not_there_says_which_path_the_configuration_wrote() {
     };
     assert!(
         error.to_string().contains("./motd"),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+/// Verifies: REQ-PERM-31. Technique: partition. Oracle: specification.
+///
+/// A tree that is not there, whose place is looked for before what Git
+/// records of its entries: refused, by the path the configuration wrote.
+#[test]
+fn a_tree_that_is_not_there_says_which_path_the_configuration_wrote() {
+    let workspace = Workspace::new("missing-tree");
+    let Err(error) = workspace.sources().walk("site", false) else {
+        panic!("there is no such tree");
+    };
+    assert!(
+        matches!(&error, Error::Io { path, .. } if path == "site"),
         "{}",
         atomos_error::said(&error)
     );

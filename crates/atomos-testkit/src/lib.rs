@@ -155,7 +155,8 @@
 //! test may change it.
 //! And a Git [`repository`] a test makes, Git's housekeeping off in its
 //! own configuration, so that no command run in it leaves a process
-//! behind.
+//! behind; and a checkout's record without `git`, the index of
+//! [`git_index`] that a test writes for what it says Git records.
 //! And what a refusal withholds -- no part of a secret seeded where it
 //! follows, no run of the input that is no word of the reader's -- judged
 //! by the one oracle of every reader's property tests and fuzz targets:
@@ -207,6 +208,7 @@ pub mod evidence;
 pub mod executable;
 pub mod faults;
 pub mod floats;
+pub mod git_index;
 pub mod golden;
 pub mod heard;
 pub mod held_journald;

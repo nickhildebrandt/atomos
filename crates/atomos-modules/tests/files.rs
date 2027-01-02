@@ -17,19 +17,20 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-use atomos_modulekit::sources::Sources;
+use atomos_modulekit::sources::{self, Source, Sources};
+use atomos_testkit::git_index;
 
-/// A directory beside a configuration, with the files it ships.
-struct Shipped(tempfile::TempDir);
+/// A directory beside a configuration, with the files it ships, in a
+/// checkout of its own whose index records nothing until the test says
+/// what Git records (`git_index::Checkout`).
+struct Shipped(git_index::Checkout);
 
 impl Shipped {
     fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-files-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
+        Self(git_index::Checkout::new(
+            std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
+            &format!("atomos-files-{name}-"),
+        ))
     }
 
     fn path(&self) -> &std::path::Path {
@@ -168,8 +169,9 @@ fn a_file_that_is_not_text_survives_being_copied() {
 fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
     // The umask of whoever checked the project out made these modes; an
     // image that carried them would differ by who built it (§13). What a
-    // copy takes is the one bit Git records, the owner's executable bit, and
-    // a privilege bit never comes along unwritten. The 077 sources are
+    // copy takes of a source Git does not record -- none is, here -- is the
+    // one bit Git would record, the owner's executable bit, and a privilege
+    // bit never comes along unwritten. The 077 sources, untracked, are
     // private on disk, which the input check refuses before any build
     // (`atomos-config`'s tests/inputs.rs); here is the module's rule alone.
     let shipped = Shipped::new("mode-of-git");
@@ -201,6 +203,152 @@ fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
             "{name}, checked out at {on_disk:04o}"
         );
     }
+}
+
+/// The copies of a person's project, none with a mode: a file, a script
+/// and a tree of pages.
+const PROJECT_COPIES: &str = "  - from: motd\n    to: /usr/share/project/motd\n  - from: hook\n    \
+                              to: /usr/local/bin/hook\n  - from: site\n    to: /srv/site\n    \
+                              recursive: true\n    dot_files: false\n";
+
+/// Each path [`PROJECT_COPIES`] writes, with its mode in `image`.
+fn project_modes(image: &Rootfs) -> Vec<(&'static str, u32)> {
+    [
+        "/usr/share/project/motd",
+        "/usr/local/bin/hook",
+        "/srv/site",
+        "/srv/site/index.html",
+    ]
+    .into_iter()
+    .map(|path| (path, image.entry(path).expect("the copy").mode))
+    .collect()
+}
+
+/// Each claim `files:mode` of `source`'s copies whose mode the source
+/// gives it (`mode-from-source`), asked as the claim says: the mode
+/// `sources::file_mode` gives what `shipped`'s sources read of it -- and
+/// whether it holds of `image`.
+fn modes_from_source_hold(shipped: &Shipped, source: &str, image: &Rootfs) -> Vec<(String, bool)> {
+    use atomos_config::expectations::Check;
+
+    let sources = Sources::new(shipped.path());
+    atomos_config::expectations::derive(&common::alone(source))
+        .into_iter()
+        .filter_map(|claim| match claim.check {
+            Check::FileModeFromSource { path, source } => {
+                let Ok(Source::File { executable, .. }) = sources.read(&source) else {
+                    panic!("{source} is a file of the project");
+                };
+                let holds = image.entry(&path).map(|entry| entry.mode)
+                    == Some(sources::file_mode(executable));
+                Some((path, holds))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Verifies: REQ-PERM-31, REQ-PERM-301. Technique: metamorphic. Oracle: relation.
+///
+/// One project checked out under umask 022, 027 and a person's 077, with
+/// its index (roadmap M2.42): the image's modes are the same, 0644, 0755
+/// and 0755, whatever the disk's, and the claims `files:mode` hold of each.
+#[test]
+fn a_person_s_checkout_under_077_gives_the_image_what_one_under_022_does() {
+    let built = |umask: u32| {
+        let shipped = Shipped::new(&format!("checkout-{umask:03o}"));
+        shipped
+            .file("motd", b"welcome\n", 0o666 & !umask)
+            .file("hook", b"#!/bin/sh\n", 0o777 & !umask)
+            .file("site/index.html", b"page\n", 0o666 & !umask);
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the fixture's directory gets the mode the umask would give it"
+            )]
+            fs::set_permissions(
+                shipped.path().join("site"),
+                fs::Permissions::from_mode(0o777 & !umask),
+            )
+            .expect("the tree's mode");
+        }
+        git_index::recorded(
+            shipped.path(),
+            &[
+                ("hook", git_index::EXECUTABLE),
+                ("motd", git_index::FILE),
+                ("site/index.html", git_index::FILE),
+            ],
+        );
+        let image = shipped.build(&copy(PROJECT_COPIES));
+        let claims = modes_from_source_hold(&shipped, &copy(PROJECT_COPIES), &image);
+        (project_modes(&image), claims)
+    };
+    let (under_022, claims_022) = built(0o022);
+    assert_eq!(
+        under_022,
+        [
+            ("/usr/share/project/motd", 0o644),
+            ("/usr/local/bin/hook", 0o755),
+            ("/srv/site", 0o755),
+            ("/srv/site/index.html", 0o644),
+        ]
+    );
+    assert_eq!(
+        claims_022,
+        [
+            ("/usr/share/project/motd".to_owned(), true),
+            ("/usr/local/bin/hook".to_owned(), true),
+        ]
+    );
+    for umask in [0o027, 0o077] {
+        let (under, claims) = built(umask);
+        assert_eq!(under, under_022, "umask {umask:03o}");
+        assert_eq!(claims, claims_022, "umask {umask:03o}");
+    }
+}
+
+/// Verifies: REQ-PERM-31. Technique: partition. Oracle: specification.
+///
+/// The executable bit Git records against the disk's, each way (roadmap
+/// M2.42): the copy's mode is the index's, whatever the disk says, and the
+/// claim `files:mode` agrees with the copy.
+#[test]
+fn a_copy_takes_the_executable_bit_git_records_not_the_disk_s() {
+    let shipped = Shipped::new("bit-of-git");
+    shipped
+        .file("motd", b"welcome\n", 0o700)
+        .file("hook", b"#!/bin/sh\n", 0o600);
+    git_index::recorded(
+        shipped.path(),
+        &[("hook", git_index::EXECUTABLE), ("motd", git_index::FILE)],
+    );
+    let source = copy(
+        "  - from: motd\n    to: /usr/share/project/motd\n  - from: hook\n    to: \
+         /usr/local/bin/hook\n",
+    );
+    let image = shipped.build(&source);
+    assert_eq!(
+        image
+            .entry("/usr/share/project/motd")
+            .expect("the copy")
+            .mode,
+        0o644,
+        "recorded 100644, 0700 on disk"
+    );
+    assert_eq!(
+        image.entry("/usr/local/bin/hook").expect("the copy").mode,
+        0o755,
+        "recorded 100755, 0600 on disk"
+    );
+    assert_eq!(
+        modes_from_source_hold(&shipped, &source, &image),
+        [
+            ("/usr/share/project/motd".to_owned(), true),
+            ("/usr/local/bin/hook".to_owned(), true),
+        ]
+    );
 }
 
 #[test]

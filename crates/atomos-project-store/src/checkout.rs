@@ -18,7 +18,12 @@
 //! The working directory is read by the build's own reader of sources
 //! (`atomos_modulekit::sources`), as the snapshot reads it, so that "as the
 //! version has it" means what the snapshot would take: a file's bytes and
-//! whether its owner may execute it, a link's target, a directory's entries.
+//! whether it is executable -- as Git records it, where it does, else as
+//! its owner's bit says (roadmap M2.42) --, a link's target, a directory's
+//! entries. So a file the version has executable, written at `0755` into a
+//! checkout whose index records it `100644`, reads back as Git records it,
+//! not executable: the next checkout names it as a person's change, until
+//! the bit is added to Git as the version has it (roadmap M9.111).
 //! A file is written whole beside its place and put into it in one rename,
 //! synced with its directory, at the mode a copy without a declared one has
 //! in an image (`0644`, or `0755` where it is executable) -- by the one way

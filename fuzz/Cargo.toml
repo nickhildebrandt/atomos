@@ -330,7 +330,9 @@ atomos-files-thumbnailer = { path = "../crates/atomos-files-thumbnailer" }
 atomos-files-thumbnailer-interface = { path = "../crates/atomos-files-thumbnailer-interface" }
 # A host's answer to Git's protocol version 2 and a pack of one object,
 # as the build reads the one object it fetches of a repository
-# (`read_git_answer`, `read_git_pack`; D-20261230-2239).
+# (`read_git_answer`, `read_git_pack`; D-20261230-2239), and a checkout's
+# index and `.git` file, as the input check and the copy judge a person's
+# checkout by what Git records (`read_git_index`; roadmap M2.42).
 atomos-git-object = { path = "../crates/atomos-git-object" }
 # Any graph, every analysis of the dependency model's engine run on it
 # (`analyse_graph`, decision 0159), and a graph's canonical form read
@@ -4366,3 +4368,7 @@ path = "targets/read_status_call.rs"
 [[bin]]
 name = "read_status_view"
 path = "targets/read_status_view.rs"
+
+[[bin]]
+name = "read_git_index"
+path = "targets/read_git_index.rs"
