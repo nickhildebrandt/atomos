@@ -2150,6 +2150,10 @@ fn fuzzed(
 }
 
 /// `work` done as [`ran`] does it, where its stage counts no work.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm a kind of work, each its job's one call: apart, the kinds would be read apart"
+)]
 fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> Outcome {
     use plan::Work;
     // A program it runs ends on a signal this program noted, never on a
