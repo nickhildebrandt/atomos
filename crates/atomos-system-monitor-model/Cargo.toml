@@ -28,10 +28,17 @@ atomos-accounts = { workspace = true }
 # The one reader of command lines, whose model the program's tree is
 # declared in (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+# The memory's pressure judged by the runtime catalogue's one entry of it,
+# `memory-pressure`, its verdict and its sentence (roadmap M22.828).
+atomos-catalogue = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
 atomos-gettext = { workspace = true }
+# The machine's memory in parts that add up to all of it, the memory
+# installed, the ZFS cache and the stalls, read by the one hardware library,
+# toolkit-free (roadmap M22.828).
+atomos-hardware = { workspace = true }
 # The search's folding, the desktop's one (decision 0205).
 atomos-matching = { workspace = true }
 # The kernel's mount table, read by the one parser of the workspace (§5d
@@ -45,9 +52,7 @@ atomos-peer = { workspace = true }
 # a pidfd, so that a process ID reused meanwhile is never signalled.
 atomos-syscall = { workspace = true }
 # The error number a call fails with, a process's id and signals (decision
-# 0200), and the size of a page, which the kernel counts memory in; and
-# the machine's memory, read by the one reader of /proc/meminfo (§5d rule
-# 28).
+# 0200), and the size of a page, which the kernel counts memory in.
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 

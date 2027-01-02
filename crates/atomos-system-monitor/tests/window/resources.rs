@@ -60,6 +60,19 @@ pub(crate) fn resources_tests() -> Vec<Test> {
     ]
 }
 
+/// The memory legend of the laptop's figures the scripted machine reads:
+/// installed and usable, the part reserved at start, and what is in use
+/// in its parts, set in under it, beside the cache and the free.
+const LAPTOP_LEGEND: &str = "32\u{a0}GiB installed, 31.0\u{a0}GiB usable\n\
+     1.0\u{a0}GiB reserved at start by the firmware, the graphics and the kernel\n\
+     In use 1.8\u{a0}GiB (5.9%)\n\
+     \u{a0}\u{a0}\u{a0}\u{a0}Programs 0.9\u{a0}GiB\n\
+     \u{a0}\u{a0}\u{a0}\u{a0}System 0.3\u{a0}GiB\n\
+     \u{a0}\u{a0}\u{a0}\u{a0}Kept free by the system 0.4\u{a0}GiB\n\
+     \u{a0}\u{a0}\u{a0}\u{a0}Not named by the system 0.2\u{a0}GiB\n\
+     Cache 0.4\u{a0}GiB\n\
+     Free 28.8\u{a0}GiB";
+
 /// The graphs of `window`'s Resources page, in their order.
 fn graphs_of(window: &atomos_system_monitor::window::Window) -> Vec<graph::Graph> {
     descendants(window.resources_page().upcast_ref())
@@ -90,7 +103,7 @@ fn graphs() {
         "CPU4",
         "35.0%",
         "80.0%",
-        "6\u{a0}GiB (37.5%) of 16\u{a0}GiB\nCache 4.5\u{a0}GiB",
+        LAPTOP_LEGEND,
         "1\u{a0}GiB (25.0%) of 4\u{a0}GiB",
         "20\u{a0}Mbit/s",
         "3.2\u{a0}Mbit/s",
@@ -213,7 +226,7 @@ fn units() {
     let window = three_readings();
     let texts = labels(&window.resources_page());
     for expected in [
-        "6\u{a0}GiB (37.5%) of 16\u{a0}GiB\nCache 4.5\u{a0}GiB",
+        LAPTOP_LEGEND,
         "1\u{a0}GiB (25.0%) of 4\u{a0}GiB",
         "20\u{a0}Mbit/s",
         "3.2\u{a0}Mbit/s",

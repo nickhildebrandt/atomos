@@ -210,6 +210,59 @@ pub fn type_word(kind: u8) -> Option<&'static str> {
         .map(|(_, word)| *word)
 }
 
+/// Where the kernel hands the firmware's structures over, each whole, under
+/// the root: the module dmi-sysfs's.
+pub(crate) const ENTRIES: &str = "sys/firmware/dmi/entries";
+
+/// One Memory Device's entry, as [`devices`] read it.
+pub(crate) struct Entry {
+    /// Its entry's name, `17-<n>`.
+    pub name: std::ffi::OsString,
+    /// Its `raw` file.
+    pub raw: std::path::PathBuf,
+    /// The device its bytes describe, or why they were not read.
+    pub device: Result<MemoryDevice, crate::inventory::Unread>,
+}
+
+/// Each Memory Device the firmware hands over under `root`, in its entries'
+/// order, read by [`read`] -- the one reading of them that the parts' record
+/// and the installed memory ([`crate::installed`]) share. An entry that left
+/// while it was read is none.
+///
+/// # Errors
+///
+/// [`crate::inventory::Unread::File`] where the entries cannot be listed, or
+/// are not there while the firmware's tables are: the kernel has the
+/// structures, and the module that hands them over one by one is not
+/// loaded -- not read, never none.
+pub(crate) fn devices(root: &std::path::Path) -> Result<Vec<Entry>, crate::inventory::Unread> {
+    use crate::inventory::{Unread, bytes, entries};
+    let at = root.join(ENTRIES);
+    if !at.is_dir() && root.join("sys/firmware/dmi/tables").is_dir() {
+        return Err(Unread::File {
+            path: at,
+            source: std::io::ErrorKind::NotFound.into(),
+        });
+    }
+    let mut devices = Vec::new();
+    for name in entries(&at, true)? {
+        if !name.to_str().is_some_and(|name| name.starts_with("17-")) {
+            continue;
+        }
+        let raw = at.join(&name).join("raw");
+        let device = match bytes(&raw) {
+            Ok(None) => continue,
+            Ok(Some(bytes)) => read(&bytes).map_err(|source| Unread::MemoryDevice {
+                path: raw.clone(),
+                source,
+            }),
+            Err(error) => Err(error),
+        };
+        devices.push(Entry { name, raw, device });
+    }
+    Ok(devices)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::{Error, MemoryDevice, Size, read, type_word};

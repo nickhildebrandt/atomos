@@ -146,7 +146,7 @@ fn the_hardware_is_read_where_it_is_seen_and_recorded() {
     assert_eq!((status, said.as_str()), (0, ""), "held");
     let recorded = machine.updater().hardware().expect("recorded");
     let processor = atomos_hardware::cpuid::Processor::detected();
-    assert_eq!((recorded.memory, recorded.cores), (2 << 30, 1));
+    assert_eq!((recorded.judged_memory, recorded.cores), (2 << 30, 1));
     assert_eq!(
         recorded.had(),
         processor
@@ -195,7 +195,11 @@ fn the_hardware_is_read_where_it_is_seen_and_recorded() {
     }
     assert_eq!(ran(&context, &["hardware"]), 0, "recorded as it is");
     assert_eq!(
-        machine.updater().hardware().expect("recorded").memory,
+        machine
+            .updater()
+            .hardware()
+            .expect("recorded")
+            .judged_memory,
         512 << 20
     );
     // Secure Boot turned off: said, the unit failed, recorded.
@@ -329,7 +333,11 @@ fn a_machine_short_of_the_floor_its_image_carries_fails_the_reader_and_is_record
     machine.write(floor_file, floor_of(16 << 30, 256_000_000_000));
     assert_eq!(ran(&context, &["hardware"]), 1, "short of its floor");
     assert_eq!(
-        machine.updater().hardware().expect("recorded").memory,
+        machine
+            .updater()
+            .hardware()
+            .expect("recorded")
+            .judged_memory,
         2 << 30
     );
     // A floor that does not read, or none: failed.

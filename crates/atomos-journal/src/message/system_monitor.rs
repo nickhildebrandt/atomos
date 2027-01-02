@@ -23,7 +23,10 @@ messages! {
                       window then shows nothing of the machine -- and as a \
                       warning at a reading that failed later, after which \
                       the window keeps what it read last and a toast said \
-                      so.",
+                      so. A firmware's word on the memory installed that \
+                      does not read is said as a warning as the program \
+                      starts, after which the window says the memory the \
+                      system can use alone.",
         remedy: "See that /proc is mounted and /etc/passwd may be read. A \
                  file of the kernel's refused as larger than the System \
                  Monitor reads is a defect of atomos: report the entry, with \

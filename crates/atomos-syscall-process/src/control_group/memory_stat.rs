@@ -7,8 +7,10 @@
 //! Read here for what of it the kernel can take back at once: the pages
 //! of files on its reclaim lists, `active_file` and `inactive_file`, and
 //! the slab it can free, `slab_reclaimable` -- as `MemAvailable` counts
-//! them for the whole machine (proc(5)). Shared memory and tmpfs lie on
-//! the anonymous lists and locked pages on neither ("As these represent
+//! them for the whole machine (proc(5)); and for what of the rest the
+//! kernel holds for the group's processes, `kernel` less that slab.
+//! Shared memory and tmpfs lie on the anonymous lists and locked pages on
+//! neither ("As these represent
 //! internal list state (eg. shmem pages are on anon memory management
 //! lists), `inactive_foo` + `active_foo` may not be equal to the value for the
 //! foo counter"), so neither is counted. The kernel's
@@ -28,15 +30,29 @@ pub struct Error(&'static str);
 ///
 /// An [`Error`] naming the first of them it does not say as one count.
 pub fn reclaimable(text: &str) -> Result<u64, Error> {
-    let count = |key: &'static str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix(key)?.strip_prefix(' '))
-            .and_then(|bytes| bytes.parse::<u64>().ok())
-            .ok_or(Error(key))
-    };
-    Ok(count("active_file")?
-        .saturating_add(count("inactive_file")?)
-        .saturating_add(count("slab_reclaimable")?))
+    Ok(count(text, "active_file")?
+        .saturating_add(count(text, "inactive_file")?)
+        .saturating_add(count(text, "slab_reclaimable")?))
+}
+
+/// What `text` says the kernel holds for the group's processes that it
+/// cannot take back at once, in bytes: `kernel` -- its slab, the
+/// processes' stacks and page tables, per-processor and vmalloc'd memory,
+/// each page once (Linux 5.18 and later) -- less `slab_reclaimable`.
+///
+/// # Errors
+///
+/// An [`Error`] naming the first of the two it does not say as one count.
+pub fn kernel_held(text: &str) -> Result<u64, Error> {
+    Ok(count(text, "kernel")?.saturating_sub(count(text, "slab_reclaimable")?))
+}
+
+/// The count of bytes `text` says for `key`, on its line `<key> <bytes>`.
+fn count(text: &str, key: &'static str) -> Result<u64, Error> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix(' '))
+        .and_then(|bytes| bytes.parse::<u64>().ok())
+        .ok_or(Error(key))
 }
 
 #[cfg(test)]
@@ -46,7 +62,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, reclaimable};
+    use super::{Error, kernel_held, reclaimable};
 
     /// atomos-build17's gate slice at 2026-12-27T03:24:02Z, under
     /// `user.slice`'s bound, as QA's recorder kept it.
@@ -97,6 +113,20 @@ mod tests {
             Error("active_file").to_string(),
             "it says no `active_file` as one count of bytes"
         );
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition, boundary. Oracle:
+    /// specification (cgroup-v2.rst, "memory.stat": `kernel` holds the
+    /// group's slab, the reclaimable part among it).
+    #[test]
+    fn what_the_kernel_holds_for_a_group_is_its_kernel_less_the_reclaimable_slab() {
+        assert_eq!(kernel_held(GATE), Ok(810_414_080 - 194_557_800));
+        assert_eq!(kernel_held("kernel 5\nslab_reclaimable 9\n"), Ok(0));
+        assert_eq!(
+            kernel_held("kernel_stack 5\nslab_reclaimable 1\n"),
+            Err(Error("kernel"))
+        );
+        assert_eq!(kernel_held("kernel 5\n"), Err(Error("slab_reclaimable")));
     }
 
     proptest! {

@@ -6,9 +6,10 @@
 //! (`net/tcp` and its kin, `net/unix`), and `/proc/stat`, `/proc/meminfo`,
 //! `/proc/uptime`, `/proc/net/dev`, `/proc/diskstats` and `/etc/passwd` --
 //! read by `atomos-system-monitor-model` (§7: every parser boundary) -- a
-//! process's status by the one reader of its users, `atomos_peer::status`,
-//! and `/proc/meminfo` through the one reader of it, which
-//! `read_proc_status` and `read_meminfo` feed alone besides. A process's
+//! process's status by the one reader of its users and its own memory,
+//! `atomos_peer::status`, and `/proc/meminfo` by the hardware library's
+//! account of the memory, which `read_proc_status` and `read_meminfo` feed
+//! alone besides. A process's
 //! name and command line are written by whoever runs it, so every parser
 //! is held to any bytes: the first byte chooses
 //! the parser, the rest is its input, and the reading ends in a value or a
@@ -35,6 +36,7 @@ fn exercise(data: &[u8]) {
         }
         2 => {
             let _ = atomos_peer::status::read(input);
+            let _ = atomos_peer::status::private(input);
         }
         3 => {
             let _ = proc::io::read(input);
@@ -49,7 +51,7 @@ fn exercise(data: &[u8]) {
             }
         }
         6 => {
-            let _ = proc::meminfo::read(input);
+            let _ = atomos_hardware::usage::account::Account::read(input);
         }
         7 => {
             let _ = proc::uptime::read(input);

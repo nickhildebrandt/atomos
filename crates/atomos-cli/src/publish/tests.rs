@@ -423,7 +423,7 @@ fn hardware_at(
         .expect("a plain disk's line")
     };
     atomos_hardware::inventory::Inventory {
-        memory: minimum.memory.max(minimum.boot),
+        judged_memory: minimum.memory.max(minimum.boot),
         cores: minimum.cores,
         secure_boot: atomos_hardware::sysfs::SecureBoot::Absent,
         disks: minimum

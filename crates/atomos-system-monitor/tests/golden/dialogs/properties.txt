@@ -71,6 +71,7 @@ Dialog AtomosSystemMonitorProcessProperties [named]
                                 Generic GtkBox
                                   Generic GtkBox
                                     Label GtkLabel "Memory" [named]
+                                    Label GtkLabel "What it holds for itself and the shared memory it maps, which every process that maps it counts" [named]
                                   Generic GtkBox
                                     Label GtkLabel "1\u{a0}GiB" [named]
                               ListItem AdwActionRow [named] [described]

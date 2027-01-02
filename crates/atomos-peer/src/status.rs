@@ -11,6 +11,14 @@
 //! A process's name, the `Name:` line, is whoever runs it's to choose, but
 //! the kernel escapes a newline in it, so no line of the file but its own
 //! begins `Uid:`: the first is the kernel's.
+//!
+//! And the memory that is the process's own, [`private`]: its anonymous
+//! pages and its shared memory resident, the `RssAnon:` and `RssShmem:`
+//! lines, which the System Monitor shows a process by. Reading them takes
+//! no lock of the process, as `smaps_rollup`'s proportional share takes its
+//! memory map's -- a process stuck in a page fault would hold the reader
+//! up -- and the file is every user's to read, where another user's
+//! `smaps_rollup` is not.
 
 /// The four user IDs of a process, in the order the `Uid:` line gives
 /// them.
@@ -36,6 +44,10 @@ pub enum Error {
     /// The `Uid:` line is not four user IDs, each after a tab.
     #[error("the process's Uid line is not four user IDs, each a number after a tab")]
     Malformed,
+    /// An `RssAnon:` or `RssShmem:` line is not a size in kibibytes, or one
+    /// is there without the other.
+    #[error("the process's RssAnon and RssShmem lines are not two sizes in kB")]
+    Memory,
 }
 
 /// The users the status `input` says its process runs as.
@@ -72,6 +84,52 @@ pub fn read(input: &[u8]) -> Result<Uids, Error> {
     })
 }
 
+/// The memory the status `input` says is its process's own, in bytes: its
+/// resident anonymous pages and shared memory (`RssAnon:` and `RssShmem:`,
+/// each `<spaces><kibibytes> kB`, as the kernel's `task_mem` writes them);
+/// none for a process without an address space, a kernel's thread, whose
+/// status has neither line.
+///
+/// ```
+/// let status = b"Name:\tbash\nRssAnon:\t    2048 kB\nRssFile:\t    4096 kB\nRssShmem:\t      16 kB\n";
+/// assert_eq!(atomos_peer::status::private(status), Ok(Some((2048 + 16) << 10)));
+/// # Ok::<(), atomos_peer::status::Error>(())
+/// ```
+///
+/// # Errors
+///
+/// [`Error::Memory`] where a line is not a size in kibibytes, or one of
+/// them is there without the other.
+pub fn private(input: &[u8]) -> Result<Option<u64>, Error> {
+    let size = |key: &[u8]| {
+        input
+            .split(|byte| *byte == b'\n')
+            .find_map(|line| line.strip_prefix(key))
+            .map(|value| {
+                let digits = value
+                    .trim_ascii_start()
+                    .strip_suffix(b" kB")
+                    .ok_or(Error::Memory)?;
+                if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+                    return Err(Error::Memory);
+                }
+                std::str::from_utf8(digits)
+                    .ok()
+                    .and_then(|digits| digits.parse::<u64>().ok())
+                    .and_then(|kibibytes| kibibytes.checked_mul(1024))
+                    .ok_or(Error::Memory)
+            })
+            .transpose()
+    };
+    match (size(b"RssAnon:")?, size(b"RssShmem:")?) {
+        (Some(anonymous), Some(shared)) => {
+            anonymous.checked_add(shared).map(Some).ok_or(Error::Memory)
+        }
+        (None, None) => Ok(None),
+        _ => Err(Error::Memory),
+    }
+}
+
 /// A user ID as the line writes it: decimal digits within 32 bits, no
 /// zero before another digit, as the kernel's `seq_put_decimal_ull`
 /// writes a number.
@@ -92,7 +150,7 @@ fn id(field: &[u8]) -> Result<u32, Error> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, Uids, read};
+    use super::{Error, Uids, private, read};
 
     /// A status as Linux 6.12 writes it, its `Uid:` line `uid`.
     fn status(uid: &str) -> Vec<u8> {
@@ -158,6 +216,51 @@ mod tests {
         ] {
             assert_eq!(read(&status(wrong)), Err(Error::Malformed), "{wrong:?}");
         }
+    }
+
+    /// Verifies: M22.828. Technique: partition, boundary. Oracle:
+    /// specification -- `proc_pid_status(5)`: "`RssAnon`: Size of resident
+    /// anonymous memory", "`RssShmem`: Size of resident shared memory
+    /// (includes System V shared memory, mappings from tmpfs(5), and shared
+    /// anonymous mappings)", in kB.
+    #[test]
+    fn a_process_s_own_memory_is_its_anonymous_and_shared_memory() {
+        let with = |anonymous: &str, shared: &str| {
+            format!(
+                "Name:\tbash\nVmRSS:\t    6160 kB\nRssAnon:{anonymous}\n\
+                 RssFile:\t    4096 kB\nRssShmem:{shared}\nUid:\t0\t0\t0\t0\n"
+            )
+            .into_bytes()
+        };
+        assert_eq!(
+            private(&with("\t    2048 kB", "\t      16 kB")),
+            Ok(Some((2048 + 16) << 10))
+        );
+        assert_eq!(private(&with("\t0 kB", "\t0 kB")), Ok(Some(0)));
+        // A kernel's thread: neither line.
+        assert_eq!(private(&status("\t0\t0\t0\t0")), Ok(None));
+        for (anonymous, shared) in [
+            ("\t2048", "\t16 kB"),
+            ("\t-1 kB", "\t16 kB"),
+            ("\t kB", "\t16 kB"),
+            ("\t2048 kB", "\t18014398509481984 kB"),
+            ("\t9007199254740992 kB", "\t9007199254740992 kB"),
+        ] {
+            assert_eq!(
+                private(&with(anonymous, shared)),
+                Err(Error::Memory),
+                "{anonymous:?} {shared:?}"
+            );
+        }
+        assert_eq!(private(b"RssAnon:\t1 kB\n"), Err(Error::Memory));
+        assert_eq!(
+            Error::Memory.to_string(),
+            "the process's RssAnon and RssShmem lines are not two sizes in kB"
+        );
+        // This process has an address space.
+        let own = private(&std::fs::read("/proc/self/status").expect("this process's status"))
+            .expect("the kernel's own lines");
+        assert!(own.is_some_and(|bytes| bytes > 0), "{own:?}");
     }
 
     /// Verifies: M22.24, M22.29. Technique: partition. Oracle: specification

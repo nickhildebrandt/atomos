@@ -666,8 +666,8 @@ fn hardware(machine: &Machine, credentials: Option<&Path>) -> u8 {
         }
     };
     crate::journal::hardware_recorded(format_args!(
-        "the machine has {} of memory, {}, {} and {}, recorded for the writer",
-        Memory(read.memory).written_rounded(Rounding::Down, &Notation::ENGLISH),
+        "the machine has {} of memory as it is judged, {}, {} and {}, recorded for the writer",
+        Memory(read.judged_memory).written_rounded(Rounding::Down, &Notation::ENGLISH),
         PROCESSORS.english_counted(u64::from(read.cores)),
         DISKS.english_counted(read.disks.len() as u64),
         PORTS.english_counted(read.ports.len() as u64)

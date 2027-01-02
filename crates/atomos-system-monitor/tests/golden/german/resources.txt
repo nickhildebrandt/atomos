@@ -60,7 +60,7 @@ Window AtomosSystemMonitorWindow [named]
                                     None GtkImage
                               Generic GtkBox
                                 Label GtkLabel "Speicher" [named]
-                                Label GtkLabel "6\u{a0}GiB (37.5\u{a0}%) von 16\u{a0}GiB\nZwischenspeicher 4.5\u{a0}GiB" [named]
+                                Label GtkLabel "32\u{a0}GiB eingebaut, 31.0\u{a0}GiB nutzbar\n1.0\u{a0}GiB beim Start von Firmware, Grafik und Kernel reserviert\nBelegt 1.8\u{a0}GiB (5.9\u{a0}%)\n\u{a0}\u{a0}\u{a0}\u{a0}Programme 0.9\u{a0}GiB\n\u{a0}\u{a0}\u{a0}\u{a0}System 0.3\u{a0}GiB\n\u{a0}\u{a0}\u{a0}\u{a0}Vom System freigehalten 0.4\u{a0}GiB\n\u{a0}\u{a0}\u{a0}\u{a0}Vom System nicht benannt 0.2\u{a0}GiB\nZwischenspeicher 0.4\u{a0}GiB\nFrei 28.8\u{a0}GiB" [named]
                           GridCell GtkFlowBoxChild
                             Generic GtkBox
                               Group GtkColorDialogButton [named]

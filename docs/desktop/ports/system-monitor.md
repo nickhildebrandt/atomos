@@ -122,10 +122,10 @@ the preference "Divide CPU Usage by CPU Count" off, it is the share of one
 processor, up to 100 for each. Its CPU time is `utime + stime`, and its
 start `btime + starttime`, both in the kernel's clock ticks of 100 a second
 (`USER_HZ`, which the kernel hands every process as `AT_CLKTCK`; a test
-holds the constant to `/proc/self/auxv`). Its
-memory is upstream's "Memory": resident less shared. Memory in use is
-`MemTotal - MemAvailable`, as `free(1)` counts it; the cache is
-`Buffers + Cached + SReclaimable`.
+holds the constant to `/proc/self/auxv`). Its memory is its own: its
+resident anonymous pages and shared memory, `RssAnon + RssShmem` of its
+`status` (F26). The machine's memory is said in parts that add up to all of
+it (F13), read by the hardware library (`atomos_hardware::usage`).
 
 ## 4. Windows and dialogs
 
@@ -439,8 +439,25 @@ dropped dialogs leave the catalogues with them.
   The disk graph counts whole disks, never a partition beside its disk.
 - **F12** The rate graphs' scale is a 1-2-5 step at or above the minute's
   largest value, so it does not alternate between two scales (#380).
-- **F13** Memory in use is `MemTotal - MemAvailable`, the cache apart
-  (#222, #231).
+- **F13** The memory is said as a person understands it (#222, #231;
+  roadmap M22.828; the owner, 2026-12-26: "33.3 GB is a strange number,
+  if anything it's 32"): in binary units, the memory installed -- the
+  modules' sizes the firmware describes, the figure on the box -- and what
+  the system can use of it (`MemTotal`) apart, with what the firmware, the
+  graphics and the kernel reserve at the start between them; then its
+  parts, which add up to the installed memory by construction: in use
+  (`MemTotal - MemAvailable`, the ZFS cache's part above its least given
+  back) split into the programs' (what the control groups at the
+  hierarchy's top hold, less the kernel's memory charged to them), the
+  graphics drivers' where a card says it, the system's (the kernel's own
+  memory less what is charged to the groups), what the kernel keeps free
+  as a reserve and what no counter names; the cache the system gives back
+  (`MemAvailable - MemFree`); and the free. Upstream's cache,
+  `Buffers + Cached + SReclaimable`, overlapped the memory in use: the
+  three summed to 0.97 % above the total on a build machine. The memory's
+  pressure -- the runtime catalogue's `memory-pressure`, how long every
+  task waited for memory -- is judged beside it in the model; where the
+  window shows it is the own UI library's port's (M22.542).
 - **F14** The CPU legend wraps in a flow box to the window's width, so a
   machine of 128 processors does not force a wide window, nor 6 processors
   two rows (#383, #364).
@@ -475,6 +492,27 @@ dropped dialogs leave the catalogues with them.
   not read (no migration before 1.0). Upstream wrote the network's bytes
   in binary units whatever the preference said of memory; the network's
   totals are an amount sent, in decimal bytes.
+- **F26** A process's Memory column is its anonymous and shared memory,
+  `RssAnon + RssShmem` of its `status`, read by the one reader of the file
+  (`atomos_peer::status::private`; roadmap M22.828): what it holds that the
+  kernel cannot take back as it takes the page cache, as the machine's
+  programs are counted, its shared memory -- a compositor's and a graphics
+  program's buffers -- among it, which upstream's resident less shared left
+  out. Shared memory is in every process that maps it: a buffer the
+  compositor and a client both map is in both rows and once in the
+  machine's programs, so the rows can add up to more than those, as the
+  manual says. Not its proportional share (`Pss` of `smaps_rollup`):
+  reading that takes a lock of the process's memory map, which a process
+  stuck in a page fault holds, and another user's is withheld; the memory
+  budgets, counted in the proportional share (Q-686), are measured by the
+  tests, not shown here. The column keeps upstream's title, Memory: a title
+  such as "Own memory" would say wrong, since the figure holds shared
+  memory that several processes count (the coordinator's ruling on the
+  review's decision 3, 2027-01-01). What it counts, and that shared memory
+  is in every process that maps it, is said here, in the manual and in the
+  process's properties, the Memory row's subtitle, a message new in the
+  port translated in every language; the words beside the column are the
+  own UI library's port's (M22.541).
 
 ### 10.3 File systems
 

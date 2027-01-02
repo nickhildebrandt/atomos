@@ -10,13 +10,13 @@
 //! ([`memory_peak`]), `memory.stat` ([`memory_stat`]), `memory.events`
 //! ([`memory_events`]) and the pressure files ([`pressure`]) in atomos, and
 //! of what a group holds and has left of its bound ([`Group::memory_held`],
-//! [`Group::memory_left`], [`bounded`]) and of which group along a
-//! process's path leaves it least ([`tightest`]) (the coordinator's rulings
-//! of 2026-12-23 and 2026-12-27 and
-//! cioneworld's of 2026-12-24: every crate that reads them reads them
-//! here, the CI's driver among them, which links no atomos-syscall). The
-//! CI's driver still makes, moves and watches its tests' groups by its
-//! own `control_groups` module: the two are merged onto this one by block
+//! [`Group::memory_holding`], [`Group::memory_left`], [`bounded`]) and of
+//! which group along a process's path leaves it least ([`tightest`]) (the
+//! coordinator's rulings of 2026-12-23 and 2026-12-27 and cioneworld's of
+//! 2026-12-24: every crate that reads them reads them here, the CI's
+//! driver among them, which links no atomos-syscall). The CI's driver
+//! still makes, moves and watches its tests' groups by its own
+//! `control_groups` module: the two are merged onto this one by block
 //! cirust7, item 8 (the coordinator's ruling of 2026-12-24), until which
 //! the group operations have two implementations.
 //!
@@ -263,6 +263,28 @@ pub fn bounded(mount: &Path, group: &str) -> Result<Vec<(Group, u64)>, Error> {
     }
 }
 
+/// What a group holds that the kernel cannot take back at once, in bytes
+/// ([`Group::memory_holding`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Holding {
+    /// All of it ([`Group::memory_held`]).
+    pub held: u64,
+    /// Of that, what the kernel holds for the group's processes: never
+    /// more than [`Holding::held`].
+    pub kernel: u64,
+}
+
+/// One reading of a group's `memory.current` and `memory.stat`
+/// ([`Group::memory_read`]).
+struct MemoryRead {
+    /// What the group holds that the kernel cannot take back at once.
+    held: u64,
+    /// `memory.stat`, whole.
+    stat: String,
+    /// Where `memory.stat` was read.
+    path: PathBuf,
+}
+
 /// A group of the unified hierarchy, by its directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Group(PathBuf);
@@ -463,13 +485,54 @@ impl Group {
     /// [`Error::MemoryStatUnread`] where `memory.stat` says none of what
     /// the kernel takes back.
     pub fn memory_held(&self) -> Result<u64, Error> {
+        self.memory_read().map(|read| read.held)
+    }
+
+    /// What this group and those beneath it hold that the kernel cannot
+    /// take back at once ([`Group::memory_held`]), and of that what the
+    /// kernel holds for their processes ([`memory_stat::kernel_held`]):
+    /// their slab, stacks, page tables, per-processor and vmalloc'd
+    /// memory -- the one reading of both, from one reading of each file.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Group::memory_held`], and [`Error::MemoryStatUnread`]
+    /// where `memory.stat` says no `kernel`, which every kernel from 5.18
+    /// writes.
+    pub fn memory_holding(&self) -> Result<Holding, Error> {
+        let MemoryRead { held, stat, path } = self.memory_read()?;
+        let kernel = memory_stat::kernel_held(&stat)
+            .map_err(|source| Error::MemoryStatUnread { path, source })?;
+        Ok(Holding {
+            held,
+            kernel: kernel.min(held),
+        })
+    }
+
+    /// `memory.current` less what `memory.stat` says the kernel takes back
+    /// ([`memory_stat::reclaimable`]), with that `memory.stat` as read --
+    /// the one reckoning of what a group holds, which
+    /// [`Group::memory_held`] and [`Group::memory_holding`] both say.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Group::memory_held`].
+    fn memory_read(&self) -> Result<MemoryRead, Error> {
         let path = self.0.join("memory.current");
         let current =
             memory_peak::read(&read(&path)?).map_err(|source| Error::Uncounted { path, source })?;
         let path = self.0.join("memory.stat");
-        let reclaimable = memory_stat::reclaimable(&read(&path)?)
-            .map_err(|source| Error::MemoryStatUnread { path, source })?;
-        Ok(current.saturating_sub(reclaimable))
+        let stat = read(&path)?;
+        let reclaimable =
+            memory_stat::reclaimable(&stat).map_err(|source| Error::MemoryStatUnread {
+                path: path.clone(),
+                source,
+            })?;
+        Ok(MemoryRead {
+            held: current.saturating_sub(reclaimable),
+            stat,
+            path,
+        })
     }
 
     /// What this group and those beneath it may take more, in bytes: its
@@ -544,7 +607,7 @@ mod tests {
     //! The group's own files held on a stand-in directory, laid as the
     //! kernel lays them; the kernel's own are `tests/own.rs`'s claims.
 
-    use super::{Error, Group, Hierarchy, bounded, listed_group};
+    use super::{Error, Group, Hierarchy, Holding, bounded, listed_group};
 
     /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
     /// (cgroups(7): the unified hierarchy's line of a process's list).
@@ -887,6 +950,15 @@ mod tests {
              slab_reclaimable 194557800\n",
         );
         assert_eq!(gate.memory_held().expect("read"), 242_369_013_912);
+        // Of it, the kernel's for the group: its `kernel` less the
+        // reclaimable slab, read from the same files.
+        assert_eq!(
+            gate.memory_holding().expect("read"),
+            Holding {
+                held: 242_369_013_912,
+                kernel: 810_414_080 - 194_557_800,
+            }
+        );
         let left = gate.memory_left().expect("read").expect("bound");
         assert_eq!(left, 854_288_232);
         assert!(
@@ -921,6 +993,100 @@ mod tests {
             "active_file 1\ninactive_file 0\nslab_reclaimable 0\n",
         );
         assert_eq!(full.memory_left().expect("read"), Some(0));
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition, fault-injection.
+    /// Oracle: specification (cgroup-v2.rst, "memory.stat"): the kernel's
+    /// share is never more than what the group holds, and a file that says
+    /// neither is named.
+    #[test]
+    fn the_kernel_s_share_of_a_group_is_within_what_it_holds_and_else_named() {
+        let at = tempfile::tempdir().expect("a directory");
+        let group = Group::at(at.path().join("g"));
+        // All of its memory the kernel's, the page cache taken back first.
+        memory(
+            group.path(),
+            "max",
+            100,
+            "kernel 90\nactive_file 20\ninactive_file 0\nslab_reclaimable 0\n",
+        );
+        assert_eq!(
+            group.memory_holding().expect("read"),
+            Holding {
+                held: 80,
+                kernel: 80
+            }
+        );
+        let stat = group.path().join("memory.stat");
+        for (written, key) in [
+            (
+                "active_file 0\ninactive_file 0\nslab_reclaimable 0\n",
+                "kernel",
+            ),
+            ("kernel 1\n", "active_file"),
+        ] {
+            std::fs::write(&stat, written).expect("written");
+            assert!(
+                matches!(
+                    group.memory_holding(),
+                    Err(Error::MemoryStatUnread { ref path, ref source })
+                        if *path == stat && source.to_string().contains(key)
+                ),
+                "{written:?}"
+            );
+        }
+        std::fs::write(group.path().join("memory.current"), "max\n").expect("written");
+        assert!(matches!(
+            group.memory_holding(),
+            Err(Error::Uncounted { path, .. }) if path == group.path().join("memory.current")
+        ));
+        std::fs::write(group.path().join("memory.current"), "1\n").expect("written");
+        std::fs::remove_file(&stat).expect("removed");
+        assert!(matches!(group.memory_holding(), Err(Error::Io { .. })));
+        std::fs::remove_file(group.path().join("memory.current")).expect("removed");
+        assert!(matches!(group.memory_holding(), Err(Error::Io { .. })));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-SYSCALL-7. Technique: property (any count of each
+        /// figure, the kernel's written or not). Oracle: specification: what
+        /// a group holds is one reckoning -- the admission's
+        /// [`Group::memory_held`] is the System Monitor's
+        /// [`Holding::held`] wherever both read, and the held figure reads
+        /// wherever the kernel's share alone is missing.
+        #[test]
+        fn what_a_group_holds_is_one_reckoning_for_both_readers(
+            current in 0..u64::MAX / 4,
+            file in 0..u64::MAX / 4,
+            slab in 0..u64::MAX / 4,
+            kernel in proptest::option::of(0..u64::MAX / 4),
+        ) {
+            let at = tempfile::tempdir().expect("a directory");
+            let group = Group::at(at.path().join("g"));
+            let kernel_line = kernel.map_or_else(String::new, |k| format!("kernel {k}\n"));
+            memory(
+                group.path(),
+                "max",
+                current,
+                &format!(
+                    "{kernel_line}active_file {file}\ninactive_file 0\nslab_reclaimable {slab}\n"
+                ),
+            );
+            let held = group.memory_held().expect("read");
+            match group.memory_holding() {
+                Ok(holding) => {
+                    proptest::prop_assert!(kernel.is_some());
+                    proptest::prop_assert_eq!(holding.held, held);
+                }
+                Err(error) => {
+                    // Only the kernel's share, unwritten, is missing.
+                    let stat_unread = matches!(error, Error::MemoryStatUnread { .. });
+                    proptest::prop_assert!(kernel.is_none() && stat_unread);
+                }
+            }
+        }
     }
 
     /// Verifies: REQ-SYSCALL-7. Technique: fault-injection. Oracle:

@@ -12,8 +12,13 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
+use atomos_hardware::usage::account::Account;
+use atomos_hardware::usage::breakdown::Readings;
+use atomos_hardware::usage::{Memory, Stalled};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::control_group::Holding;
 use atomos_system_monitor_model::accounts::{self, Accounts};
 use atomos_system_monitor_model::file_systems::FileSystem;
 use atomos_system_monitor_model::open_files::{Kind, OpenFile};
@@ -21,7 +26,6 @@ use atomos_system_monitor_model::proc::cpu::{Cpus, Ticks};
 use atomos_system_monitor_model::proc::diskstats::Disk;
 use atomos_system_monitor_model::proc::io::Io;
 use atomos_system_monitor_model::proc::maps::Map;
-use atomos_system_monitor_model::proc::meminfo::Memory;
 use atomos_system_monitor_model::proc::net_dev::Interface;
 use atomos_system_monitor_model::proc::stat::{Stat, State};
 use atomos_system_monitor_model::proc::uptime::Uptime;
@@ -30,6 +34,8 @@ use atomos_system_monitor_model::sample::{
     Details, Extra, FileSystems, Found, ProcessFiles, ProcessSample, Sample, Source, Wanted,
 };
 use atomos_system_monitor_model::signal::{self, Action, Target};
+
+use crate::said;
 
 /// The person's own user ID on the scripted machine.
 pub(crate) const ADA: u32 = 1000;
@@ -365,6 +371,7 @@ fn process(
             start_ticks: u64::from(pid) * 10,
         },
         uid,
+        private: memory,
         virtual_size: memory * 4 + (64 << 20),
         resident: memory + 4096,
         shared: 4096,
@@ -380,6 +387,54 @@ fn process(
                 .then(|| "do_epoll_wait".to_owned()),
             control_group: extra(Extra::ControlGroup).then(|| format!("0::/scripted/{name}.scope")),
         },
+    }
+}
+
+/// `/proc/meminfo` of the test laptop at rest in its session, Linux 6.12:
+/// its `MemTotal` is the laptop's own, as its owner read it (32,494,712 kB,
+/// 2026-12-26); the other lines are laid to the figures measured beside it
+/// that day -- 1.9 GB in use, 1.1 GB of cache as the System Monitor summed
+/// it, the kernel's own about 0.4 GB and a reserve the kernel does not count
+/// as available about 0.4 GB --, as atomos-hardware's account lays them,
+/// since no capture of the whole file was kept; and a swap of 4 GiB, a
+/// quarter of it in use.
+const LAPTOP_MEMINFO: &str = "MemTotal:       32494712 kB\n\
+                              MemFree:        30149361 kB\n\
+                              MemAvailable:   30590712 kB\n\
+                              Buffers:           41000 kB\n\
+                              Cached:           920000 kB\n\
+                              Active(file):     380000 kB\n\
+                              Inactive(file):   339336 kB\n\
+                              Shmem:            241664 kB\n\
+                              KReclaimable:     112640 kB\n\
+                              SReclaimable:     112640 kB\n\
+                              SUnreclaim:       180000 kB\n\
+                              PageTables:        40000 kB\n\
+                              SwapTotal:       4194304 kB\n\
+                              SwapFree:        3145728 kB\n\
+                              Percpu:            14000 kB\n\
+                              VmallocUsed:      167797 kB\n";
+
+/// The laptop's memory at the reading `step`: its account, its 32 GiB
+/// installed, its groups holding 0.94 GiB, 58.6 MiB of it the kernel's for
+/// them, and every task waiting for memory a millisecond a reading.
+fn laptop_memory(step: u64) -> Memory {
+    Memory {
+        readings: Readings {
+            account: Account::read(LAPTOP_MEMINFO.as_bytes())
+                .unwrap_or_else(|error| panic!("{}", said(&error))),
+            installed: Some(32 << 30),
+            groups: Some(Holding {
+                held: 987_735 << 10,
+                kernel: 60_000 << 10,
+            }),
+            graphics: None,
+            arc: None,
+        },
+        stalled: Some(Stalled {
+            some: Duration::from_millis(2 * step),
+            full: Duration::from_millis(step),
+        }),
     }
 }
 
@@ -428,15 +483,7 @@ impl Source for Scripted {
                 each,
                 boot: boot(),
             },
-            memory: Memory {
-                total: 16 << 30,
-                available: 10 << 30,
-                buffers: 1 << 30,
-                cached: 3 << 30,
-                reclaimable: 1 << 29,
-                swap_total: 4 << 30,
-                swap_free: 3 << 30,
-            },
+            memory: laptop_memory(step),
             interfaces: vec![Interface {
                 name: "enp1s0".to_owned(),
                 received: 2_500_000 * step + 1_000_000 * (step / 4),

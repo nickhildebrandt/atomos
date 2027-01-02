@@ -4,10 +4,10 @@
 //! share, storage rates, state, name and user, and a row set against its
 //! own process only.
 
+use atomos_hardware::usage::Memory;
 use atomos_system_monitor_model::accounts;
 use atomos_system_monitor_model::proc::cpu::{Cpus, Ticks};
 use atomos_system_monitor_model::proc::io::Io;
-use atomos_system_monitor_model::proc::meminfo::Memory;
 use atomos_system_monitor_model::proc::stat::{Stat, State};
 use atomos_system_monitor_model::proc::uptime::Uptime;
 use atomos_system_monitor_model::processes::table;
@@ -31,6 +31,7 @@ fn process(pid: u32, start_ticks: u64, ticks: u64, bytes: Option<u64>) -> Proces
             start_ticks,
         },
         uid: 1000,
+        private: 6144,
         virtual_size: 65536,
         resident: 8192,
         shared: 4096,
@@ -100,7 +101,8 @@ fn a_row_s_share_and_rates_come_from_the_sample_before() {
     assert_eq!(row.user, "ada");
     assert_eq!(row.cpu, 25.0);
     assert_eq!(row.state, State::Running, "it used the processor");
-    assert_eq!(row.memory, 4096);
+    // Its own memory, anonymous and shared, not resident less shared.
+    assert_eq!(row.memory, 6144);
     assert_eq!(row.disk_read, Some(1000.0));
     assert_eq!(row.disk_write, Some(2000.0));
     assert_eq!(row.start_ticks, 1);

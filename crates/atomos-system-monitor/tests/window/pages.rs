@@ -180,10 +180,11 @@ fn german() {
 /// pattern with a no-break space; and the same writers in German's numbers
 /// -- the comma for a radix -- memory in "GiB" and the share "35,0 %"
 /// (§5d rule 55; clarity round 1's finding: "35.0 %" beside "(37.5%)" in
-/// one window). The legend's pattern is the app's own, German's "von"
-/// its catalogue carries over from upstream's; its share is the one
+/// one window). The legends' patterns are the app's own, German's "von"
+/// its catalogue carries over from upstream's; their shares are the one
 /// writer's, in German's percent pattern as every other share of the
-/// window (R9.9).
+/// window (R9.9). The memory's legend is the test laptop's (roadmap
+/// M22.828): installed and usable apart, and its parts adding up.
 fn german_quantities() {
     in_german(|| {
         let window = scripted_half_minute();
@@ -194,9 +195,19 @@ fn german_quantities() {
                 "{share:?} in {shown:?}"
             );
         }
+        // The laptop's memory: installed and usable, and the parts in use
+        // set in under it.
         assert!(
             shown.iter().any(|text| text
-                == "6\u{a0}GiB (37.5\u{a0}%) von 16\u{a0}GiB\nZwischenspeicher 4.5\u{a0}GiB"),
+                == "32\u{a0}GiB eingebaut, 31.0\u{a0}GiB nutzbar\n\
+                    1.0\u{a0}GiB beim Start von Firmware, Grafik und Kernel reserviert\n\
+                    Belegt 1.8\u{a0}GiB (5.9\u{a0}%)\n\
+                    \u{a0}\u{a0}\u{a0}\u{a0}Programme 0.9\u{a0}GiB\n\
+                    \u{a0}\u{a0}\u{a0}\u{a0}System 0.3\u{a0}GiB\n\
+                    \u{a0}\u{a0}\u{a0}\u{a0}Vom System freigehalten 0.4\u{a0}GiB\n\
+                    \u{a0}\u{a0}\u{a0}\u{a0}Vom System nicht benannt 0.2\u{a0}GiB\n\
+                    Zwischenspeicher 0.4\u{a0}GiB\n\
+                    Frei 28.8\u{a0}GiB"),
             "{shown:?}"
         );
         window.destroy();
