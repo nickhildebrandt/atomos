@@ -89,8 +89,16 @@ const HOW_LONG: &str = "durations";
 ///   [`HOW_LONG`].
 const HOW_IT_RAN: &str = "cost";
 
+/// What the record of the image's actions may say differently of two such
+/// builds, and why: how many blocks the pack's compressor made and was
+/// served, and how many index tables were derived and served -- which of
+/// them another machine's build, or the same build's at once, had made
+/// first decides, and nothing of what went into it.
+const HOW_IT_WAS_SERVED: [&str; 2] = ["blocks", "tables"];
+
 /// The record of the build at `at`, without [`WHEN_IT_RAN`], [`HOW_LONG`],
-/// each step's [`HOW_IT_RAN`] and the digest of its bill of materials, which
+/// [`HOW_IT_WAS_SERVED`], each step's [`HOW_IT_RAN`] and the digest of its
+/// bill of materials, which
 /// says `built` again: what two builds of one configuration must record
 /// alike.
 pub(crate) fn what_was_built(at: &Path) -> atomos_json::Value {
@@ -109,6 +117,13 @@ pub(crate) fn what_was_built(at: &Path) -> atomos_json::Value {
         "the record says how long each step took: {record}"
     );
     record[HOW_LONG] = atomos_json::Value::Null;
+    for counted in HOW_IT_WAS_SERVED {
+        assert!(
+            record["actions"][counted].is_object(),
+            "the record counts its {counted}: {record}"
+        );
+        record["actions"][counted] = atomos_json::Value::Null;
+    }
     // The bill of materials' digest: of a document that says `built` again
     // (its `metadata.timestamp`), so that it is when the build ran as well.
     // Held to the bill the build wrote beside its record, whose content but
@@ -233,6 +248,32 @@ pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, configuration: &str
         assert!(
             steps.iter().all(|step| step["from_cache"] == true),
             "the record says the same: {steps:?}"
+        );
+        // The image's caches, its pack and its UKI's assembly found each
+        // in the output index under the key the first build made it under
+        // (REQ-BUILD-810): none of the cache builders ran, no block was
+        // compressed nor served.
+        let actions = &record["actions"];
+        for action in ["caches", "pack", "assembly"] {
+            assert_eq!(
+                actions[action]["was"], "found",
+                "{action}, in the record: {actions}"
+            );
+            assert_eq!(
+                actions[action]["key"], before["actions"][action]["key"],
+                "{action}: the key the first build made it under"
+            );
+        }
+        assert_eq!(actions["blocks"]["compressed"], 0, "{actions}");
+        assert_eq!(actions["blocks"]["served"], 0, "{actions}");
+        // The system, its verity partition and the UKI, each the bytes the
+        // build before wrote, by the SHA-256 the record names.
+        for field in ["image", "outputs"] {
+            assert_eq!(record[field], before[field], "the record's {field}");
+        }
+        assert!(
+            report_line(&said, "Image").starts_with("0 made, 3 from the cache; "),
+            "the report says what the record does:\n{said}"
         );
         assert!(
             took < AGAIN_WITHIN,

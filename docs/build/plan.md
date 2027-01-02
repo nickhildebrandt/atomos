@@ -254,8 +254,15 @@ choice between machines:
   make, as the machine that ran it does (Q-082). A step whose result the
   cache will not serve (a build that keeps nothing, a step past packages
   whose archive's state is not known) is no other machine's: each runs its
-  own in its turn, and so are the image's actions. Where a result could not
-  be kept, a waiting machine runs the step itself, outside the list.
+  own in its turn. Where a result could not be kept, a waiting machine runs
+  the step itself, outside the list. The image's actions are each its
+  machine's node, not yet keyed before the steps: the caches', the pack's
+  and the assembly's keys are the content digests of the tree the steps
+  made, known when the machine reaches them ([the cache](cache.md#the-bases-one-store);
+  REQ-BUILD-810). Two machines whose trees come to one key make that
+  action once all the same: the first to reach it holds the key in the
+  cache while it makes it, and the other waits and finds it in the output
+  index.
 - **A machine's tree is memory of the run.** The tree is held in memory
   from the machine's first action to the end of its packing, and each of
   its actions holds memory besides, one after another. So a machine opens

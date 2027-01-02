@@ -93,6 +93,13 @@ pub struct Manifest {
     /// part of an epoch moved where a step ran because one did
     /// ([`crate::miss`]).
     pub epochs: Vec<Epoch>,
+    /// What became of the image's own actions after its steps -- its caches,
+    /// the pack and the unified kernel image's assembly, each made or found
+    /// in the output index -- and what the pack's compressor and the
+    /// package indexes made and were served (roadmap M15.79,
+    /// buildspeed-r40-1). Like `durations`, how the build ran: two builds
+    /// of the same inputs may say it differently.
+    pub actions: Actions,
     /// How long each step of the build took, the command's own -- reading
     /// the configuration, opening the cache -- and the plan's and the
     /// packing's alike, in its route's order: the times its
@@ -670,6 +677,130 @@ pub(crate) mod sha256 {
     }
 }
 
+/// What became of the image's own actions after its steps, and what the
+/// cache served of the pack's blocks and of the package indexes' tables.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct Actions {
+    /// The image's caches, where the plan has their stage: one that
+    /// installs nothing has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caches: Option<Action>,
+    /// The pack: the tree compressed into the system image and held to its
+    /// verity partition.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack: Option<Action>,
+    /// The unified kernel image's assembly, before its PCR policy and its
+    /// signature, which every build makes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assembly: Option<Action>,
+    /// What the pack's compressor compressed and what the store served it.
+    pub blocks: Blocks,
+    /// The package indexes' tables derived and served.
+    pub tables: Tables,
+}
+
+impl Actions {
+    /// What a build says of them, in one line: how many of the image's
+    /// actions it made and how many it found in the output index, the
+    /// blocks compressed and served with what they hold, the index tables
+    /// derived and served, and each action it made into other bytes than
+    /// the output index holds.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let actions = [&self.caches, &self.pack, &self.assembly];
+        let found = actions
+            .iter()
+            .filter(|action| {
+                action
+                    .as_ref()
+                    .is_some_and(|action| action.was == Was::Found)
+            })
+            .count();
+        let made = actions.iter().filter(|action| action.is_some()).count() - found;
+        let stored = |bytes: u64| {
+            atomos_quantity_notation::Stored(bytes)
+                .exactly(&atomos_quantity_notation::Notation::ENGLISH)
+        };
+        // Each action made into other bytes than the output index holds
+        // under its key: the irreproducibility finding, named.
+        let named = ["the image's caches", "the pack", "the UKI's assembly"];
+        let irreproducible: String = (named.into_iter().zip(actions))
+            .filter_map(|(name, action)| {
+                let action = action.as_ref()?;
+                let held = action.irreproducible.as_ref()?;
+                Some(format!(
+                    "; irreproducible: {name}, made {} where the output index holds {held}",
+                    action.output
+                ))
+            })
+            .collect();
+        let blocks = &self.blocks;
+        format!(
+            "{made} made, {found} from the cache; blocks: {} compressed ({}), {} served ({}); \
+             index tables: {} derived, {} served{irreproducible}",
+            blocks.compressed,
+            stored(blocks.compressed_bytes),
+            blocks.served,
+            stored(blocks.served_bytes),
+            self.tables.derived,
+            self.tables.served
+        )
+    }
+}
+
+/// One of the image's actions: its key, the digest of what it made, and
+/// whether this build made it or found it in the output index.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Action {
+    /// Its key, whole, in hexadecimal: the output index's name for it.
+    pub key: String,
+    /// The SHA-256 of what it made, in hexadecimal: the output index's
+    /// word for it.
+    pub output: String,
+    /// `made`, or `found` in the output index.
+    pub was: Was,
+    /// Where this build made other bytes than the output index holds
+    /// under the key -- the irreproducibility finding (roadmap M15.45) --
+    /// the SHA-256 the index holds and keeps, in hexadecimal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub irreproducible: Option<String>,
+}
+
+/// Whether an action's output was made by the build or found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Was {
+    /// The build made it.
+    Made,
+    /// The output index named it under its key, and its bytes held.
+    Found,
+}
+
+/// What the pack's compressor was given, block by block: compressed, or
+/// served by the store, compressed by a build before (Q-028) -- each count
+/// with the bytes those blocks hold uncompressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct Blocks {
+    /// How many blocks were compressed.
+    pub compressed: u64,
+    /// What they held, in bytes.
+    pub compressed_bytes: u64,
+    /// How many blocks the store served.
+    pub served: u64,
+    /// What they held, in bytes.
+    pub served_bytes: u64,
+}
+
+/// The package indexes' tables: derived from an index fetched and
+/// unpacked, or served by the store (Q-084).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct Tables {
+    /// How many were derived.
+    pub derived: u64,
+    /// How many the store served.
+    pub served: u64,
+}
+
 /// How long one step of a build took, as the build said it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Timing {
@@ -1223,6 +1354,7 @@ impl Manifest {
             steps: Vec::new(),
             tree_bytes: None,
             epochs: Vec::new(),
+            actions: Actions::default(),
             durations: Vec::new(),
             packages: Vec::new(),
             tooling: Tooling::default(),

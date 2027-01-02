@@ -344,8 +344,13 @@ fn names(path: &Path) -> Result<Vec<String>, io::Error> {
 /// milliseconds each: a change in the tick of the file's last change before
 /// it would not show. So nothing may change the tree for [`Fingerprint::SETTLE`]
 /// after it is taken, and every change after that is in a later tick.
+///
+/// Every name is kept in the order the walk met it, each read beside its
+/// directory rather than from the tree's top: every run of the sandbox walks
+/// the whole tree twice, and its start is mostly these walks (the image's
+/// caches, docs/build/image-caches.md).
 #[derive(Debug, PartialEq, Eq)]
-pub struct Fingerprint(BTreeMap<PathBuf, Stamp>);
+pub struct Fingerprint(Vec<(PathBuf, Stamp)>);
 
 /// One name's part of a [`Fingerprint`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -372,19 +377,19 @@ impl Fingerprint {
             size: metadata.size(),
             changed: (metadata.ctime(), metadata.ctime_nsec()),
         };
-        let mut stamps = BTreeMap::from([(PathBuf::new(), stamp(&fs::symlink_metadata(tree)?))]);
-        let mut directories = vec![tree.to_path_buf()];
-        while let Some(directory) = directories.pop() {
+        let mut stamps = vec![(PathBuf::new(), stamp(&fs::symlink_metadata(tree)?))];
+        let mut directories = vec![(tree.to_path_buf(), PathBuf::new())];
+        while let Some((directory, named)) = directories.pop() {
             for entry in fs::read_dir(&directory)? {
-                let path = entry?.path();
-                let metadata = fs::symlink_metadata(&path)?;
+                let entry = entry?;
+                // The name's own, never a link's target's: read beside the
+                // directory, as `lstat` reads it.
+                let metadata = entry.metadata()?;
+                let name = named.join(entry.file_name());
                 if metadata.is_dir() {
-                    directories.push(path.clone());
+                    directories.push((entry.path(), name.clone()));
                 }
-                let name = path
-                    .strip_prefix(tree)
-                    .map_or(path.clone(), Path::to_path_buf);
-                stamps.insert(name, stamp(&metadata));
+                stamps.push((name, stamp(&metadata)));
             }
         }
         Ok(Self(stamps))
@@ -393,16 +398,24 @@ impl Fingerprint {
     /// The first name, in order, that is not as it was: taken away, added,
     /// or changed -- and the tree itself last, which a change to a name in
     /// it changes too, so that the name is what is said. Nothing for a tree
-    /// that is as it was.
+    /// that is as it was: two walks of it meet its names in one order, and
+    /// only walks that differ are put in order to find which name does.
     #[must_use]
     pub fn first_difference(&self, now: &Self) -> Option<String> {
-        let names: BTreeSet<&PathBuf> = self.0.keys().chain(now.0.keys()).collect();
+        if self == now {
+            return None;
+        }
+        let was: BTreeMap<&PathBuf, &Stamp> =
+            self.0.iter().map(|(name, stamp)| (name, stamp)).collect();
+        let is: BTreeMap<&PathBuf, &Stamp> =
+            now.0.iter().map(|(name, stamp)| (name, stamp)).collect();
+        let names: BTreeSet<&PathBuf> = was.keys().chain(is.keys()).copied().collect();
         let (root, under): (Vec<_>, Vec<_>) = names
             .into_iter()
             .partition(|name| name.as_os_str().is_empty());
         under.into_iter().chain(root).find_map(|name| {
             let shown = name.display();
-            match (self.0.get(name), now.0.get(name)) {
+            match (was.get(name), is.get(name)) {
                 (Some(_), None) => Some(format!("/{shown} was taken away")),
                 (None, Some(_)) => Some(format!("/{shown} was added")),
                 (Some(was), Some(is)) if was != is => Some(format!("/{shown} was changed")),
@@ -415,11 +428,99 @@ impl Fingerprint {
 #[cfg(test)]
 mod tests {
     mod fingerprints {
+        use std::hash::{DefaultHasher, Hash as _, Hasher as _};
         use std::path::Path;
 
         use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-        use crate::sandbox::kept::Fingerprint;
+        use crate::sandbox::kept::{Fingerprint, Stamp};
+
+        /// A fingerprint of `names` met in that order, each with a stamp of
+        /// its own (its inode the name's hash), those in `changed` with
+        /// another size.
+        fn walked(names: &[&str], changed: &[&str]) -> Fingerprint {
+            Fingerprint(
+                names
+                    .iter()
+                    .map(|name| {
+                        let mut hasher = DefaultHasher::new();
+                        name.hash(&mut hasher);
+                        let stamp = Stamp {
+                            inode: hasher.finish(),
+                            size: if changed.contains(name) { 2 } else { 1 },
+                            changed: (0, 0),
+                        };
+                        (std::path::PathBuf::from(name), stamp)
+                    })
+                    .collect(),
+            )
+        }
+
+        /// Verifies: REQ-BUILD-440. Technique: metamorphic -- the same names
+        /// met in another order, as a directory's entries may be when it is
+        /// read again (overlayfs' merged directories, a directory rehashed).
+        /// Oracle: a fingerprint is what each name's stamp is, whatever the
+        /// order of the walk: the same stamps are no difference, and the
+        /// first name that differs is the first in the names' own order.
+        #[test]
+        fn names_met_in_another_order_are_no_difference_and_a_change_is_named_in_order() {
+            let walk = ["", "usr", "usr/bin", "usr/bin/sh", "etc"];
+            let again = ["", "etc", "usr", "usr/bin/sh", "usr/bin"];
+            assert_ne!(walked(&walk, &[]), walked(&again, &[]), "another order");
+            assert_eq!(
+                walked(&walk, &[]).first_difference(&walked(&again, &[])),
+                None
+            );
+            assert_eq!(
+                walked(&again, &[]).first_difference(&walked(&walk, &[])),
+                None
+            );
+            assert_eq!(
+                walked(&walk, &[]).first_difference(&walked(&again, &["usr/bin/sh"])),
+                Some("/usr/bin/sh was changed".to_owned())
+            );
+            // Two changed, the later name met first, by the tree before and
+            // by the tree after: the earlier name is said either way.
+            assert_eq!(
+                walked(&again, &[]).first_difference(&walked(&walk, &["usr/bin/sh", "etc"])),
+                Some("/etc was changed".to_owned())
+            );
+            assert_eq!(
+                walked(&walk, &[]).first_difference(&walked(&again, &["usr/bin/sh", "etc"])),
+                Some("/etc was changed".to_owned())
+            );
+        }
+
+        /// Verifies: REQ-BUILD-440. Technique: metamorphic -- two names of
+        /// the same length trade their stamps, as a rename over another name
+        /// leaves them. Oracle: each name keeps a stamp of its own, so the
+        /// trade is a change, named by the first of the two in order.
+        #[test]
+        fn two_names_that_trade_their_stamps_are_a_change() {
+            let walk = ["", "usr", "usr/bin", "usr/bin/sh", "etc"];
+            let before = walked(&walk, &[]);
+            let stamp_of = |name: &str| {
+                before
+                    .0
+                    .iter()
+                    .find(|(path, _)| path == Path::new(name))
+                    .map(|(_, stamp)| *stamp)
+                    .expect("a name of the walk")
+            };
+            let (usr, etc) = (stamp_of("usr"), stamp_of("etc"));
+            let mut traded = walked(&walk, &[]);
+            for (path, taken) in &mut traded.0 {
+                if path == Path::new("usr") {
+                    *taken = etc;
+                } else if path == Path::new("etc") {
+                    *taken = usr;
+                }
+            }
+            assert_eq!(
+                walked(&walk, &[]).first_difference(&traded),
+                Some("/etc was changed".to_owned())
+            );
+        }
 
         fn tree(name: &str) -> tempfile::TempDir {
             let temporary = tempfile::Builder::new()

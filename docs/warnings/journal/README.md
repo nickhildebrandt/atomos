@@ -47,6 +47,12 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`firmware-release-left-out`](#firmware-release-left-out) | `atomos` | A firmware release was left out by the consent |
 | [`firmware-file-not-held`](#firmware-file-not-held) | `atomos` | A firmware file the licence table names is not in the image |
 | [`recipe-references-not-kept`](#recipe-references-not-kept) | `atomos` | What a recipe was made of was not kept |
+| [`image-action-found`](#image-action-found) | `atomos` | One of the image's actions was found in the output index |
+| [`image-action-unkept`](#image-action-unkept) | `atomos` | One of the image's actions is recorded, and its bytes are not kept |
+| [`image-action-unvouched`](#image-action-unvouched) | `atomos` | An entry of the release's in the output index was refused |
+| [`image-action-irreproducible`](#image-action-irreproducible) | `atomos` | One of the image's actions made other bytes from the same inputs |
+| [`image-actions-done`](#image-actions-done) | `atomos` | The image's actions were made or found |
+| [`image-action-awaited`](#image-action-awaited) | `atomos` | One of the image's actions waits for another build making it |
 | [`archive-manager-operation-failed`](#archive-manager-operation-failed) | `atomos-archive-manager` | An operation of the Archive Manager failed |
 | [`archive-manager-not-opened`](#archive-manager-not-opened) | `atomos-archive-manager` | The Archive Manager could not open a member or a folder in another app |
 | [`archive-manager-opening-folder-not-made`](#archive-manager-opening-folder-not-made) | `atomos-archive-manager` | The folder a member is opened from could not be made |
@@ -1646,6 +1652,78 @@ A recipe's result is kept with the list of what it was made of, so that a collec
 ### What to do
 
 See why it was not kept: a cache directory that is full or not writable.
+
+## image-action-found
+
+**One of the image's actions was found in the output index.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5b9250392497f1ae11e26f9e37f94e69`
+
+### What it says
+
+One of the image's own actions after its steps -- its caches, the pack or the unified kernel image's assembly -- was found in the output index under its key, and what it made was laid from the cache, held to its digest, rather than made again. The line says which action, its key and the digest of what it made.
+
+### What to do
+
+Nothing.
+
+## image-action-unkept
+
+**One of the image's actions is recorded, and its bytes are not kept.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1f3e40bcde8795d3018002d4d9a8a235`
+
+### What it says
+
+The output index names what one of the image's actions made under its key, and the cache does not hold its bytes whole: collected since, or damaged and taken away as it was read. The action is made again, and its bytes kept.
+
+### What to do
+
+Nothing: the next build finds it.
+
+## image-action-unvouched
+
+**An entry of the release's in the output index was refused.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3376c5b44905bd7cbbd3078cf04d268`
+
+### What it says
+
+The output index holds an entry of the release's namespace under the key of one of the image's actions, and no base line index vouches for it: the release job alone writes that namespace, so an entry nobody vouches for is one somebody wrote into the cache. It is not taken, and the action is made.
+
+### What to do
+
+Find who wrote into the cache's output index: no build writes the release's namespace.
+
+## image-action-irreproducible
+
+**One of the image's actions made other bytes from the same inputs.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=866e965f3e97dcf7f9f61752d20ccf39`
+
+### What it says
+
+One of the image's own actions made an output whose digest is not the one the output index holds under its key: the same inputs made other bytes. The index keeps what it had (roadmap M15.45), and the line says both digests.
+
+### What to do
+
+Report it: an action keyed by everything it reads makes the same bytes every time, and one that does not reads something its key does not hold.
+
+## image-actions-done
+
+**The image's actions were made or found.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=51f85c1edcf73e3e026873d68869dbf4`
+
+### What it says
+
+The build says of the image's own actions after its steps -- its caches, the pack and the unified kernel image's assembly -- how many it made and how many it found in the output index, and how many blocks the pack's compressor compressed and the cache served, and how many of the package indexes' tables it derived and the cache served: what its record says under `actions`.
+
+### What to do
+
+Nothing.
+
+## image-action-awaited
+
+**One of the image's actions waits for another build making it.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a4f914739e9c6716f72fd8fcf590f7d6`
+
+### What it says
+
+Another build on the same cache -- a machine of the same run whose image is the same -- holds the key of one of the image's own actions while it makes it. This build waits, and finds what the other made once it is recorded, rather than making it a second time. The line says the action's key.
+
+### What to do
+
+Nothing.
 
 ## archive-manager-operation-failed
 

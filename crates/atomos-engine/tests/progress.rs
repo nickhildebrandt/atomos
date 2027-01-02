@@ -44,6 +44,7 @@ impl Progress for Recorded {
     fn ended(&self, position: usize, how: Ended) {
         let (how, key) = match how {
             Ended::Done => ("Done", None),
+            Ended::Found => ("Found", None),
             Ended::FromTheCache { key } => ("FromTheCache", Some(key)),
             Ended::Ran { key } => ("Ran", Some(key)),
         };

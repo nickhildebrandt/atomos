@@ -498,6 +498,108 @@ pub fn composer(composer: &Composer) -> Key {
     Key(key.finish())
 }
 
+/// The image's caches: its own cache builders run over the finished tree,
+/// the shared MIME database and the journal's catalogue atomos writes
+/// itself, and the stamps -- one action, made last (roadmap M15.102).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Caches {
+    /// The epochs of the code that makes them: the phase's, which runs the
+    /// builders, writes what atomos makes itself and writes down what it
+    /// changed, and the sandbox's, which confines the builders.
+    pub program: Program,
+    /// The content digest of the whole finished tree they are handed
+    /// (`atomos_tree_digest`): the builders declare no reads, so the whole
+    /// tree, which holds the catalogue's view too.
+    pub tree: [u8; SHA256],
+    /// The build's `SOURCE_DATE_EPOCH`, where it has one: the builders'
+    /// environment.
+    pub source_date: Option<u64>,
+}
+
+/// The content key of `caches`: the epochs of the code that makes them and
+/// confines their builders, the content digest of the tree they are handed
+/// and `SOURCE_DATE_EPOCH` (decision 0275 point 7, a program over the
+/// whole tree).
+#[must_use]
+pub fn caches(caches: &Caches) -> Key {
+    let mut key = Framed::new("atomos image caches");
+    key.field(&caches.program.realiser)
+        .field(&caches.program.sandbox)
+        .field(&caches.tree);
+    let date = caches.source_date.map(u64::to_le_bytes);
+    optional(&mut key, date.as_ref().map(<[u8; 8]>::as_slice));
+    Key(key.finish())
+}
+
+/// The pack: the finished tree compressed into the system image, and the
+/// image held to its verity partition, the hash tree and its parity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pack {
+    /// The epoch of the code that packs: the engine's packing, the
+    /// filesystem's writer and the verity partition's.
+    pub packer: [u8; SHA256],
+    /// The content digest of the tree it packs (`atomos_tree_digest`).
+    pub tree: [u8; SHA256],
+    /// The moment the tree is dated with as it is packed, in seconds.
+    pub dated: i64,
+    /// The compressor, as it describes itself: its library's version and
+    /// its level.
+    pub compressor: String,
+    /// The salt of the verity partition's digests.
+    pub salt: [u8; SHA256],
+}
+
+/// The content key of `pack`: the epoch of the code that packs, the
+/// content digest of the tree, the moment it is dated with, the compressor
+/// and the verity salt.
+#[must_use]
+pub fn pack(pack: &Pack) -> Key {
+    let mut key = Framed::new("atomos pack");
+    key.field(&pack.packer)
+        .field(&pack.tree)
+        .field(&pack.dated.to_le_bytes())
+        .field(pack.compressor.as_bytes())
+        .field(&pack.salt);
+    Key(key.finish())
+}
+
+/// The unified kernel image's assembly: its stub, its kernel and its
+/// initramfs laid out with the sections before them, not yet given its
+/// PCR policy nor signed -- no signature is any action's output, since a
+/// build holds no key (D-20261230-0055-4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Assembly {
+    /// The epoch of the code that assembles it.
+    pub assembler: [u8; SHA256],
+    /// The SHA-256 of the stub the firmware starts.
+    pub stub: [u8; SHA256],
+    /// The SHA-256 of the kernel.
+    pub kernel: [u8; SHA256],
+    /// The SHA-256 of the initramfs.
+    pub initramfs: [u8; SHA256],
+    /// Each section laid before the kernel, in its order, by its name and
+    /// the SHA-256 of what it carries: what the image says it is, the
+    /// command line with the system's root hash, the kernel's version and
+    /// the claims, networks, world and breakers a test reads.
+    pub sections: Vec<(String, [u8; SHA256])>,
+}
+
+/// The content key of `assembly`: the epoch of the code that assembles
+/// it, and the digest of each of its ingredients.
+#[must_use]
+pub fn assembly(assembly: &Assembly) -> Key {
+    let mut key = Framed::new("atomos unified kernel image");
+    key.field(&assembly.assembler)
+        .field(&assembly.stub)
+        .field(&assembly.kernel)
+        .field(&assembly.initramfs)
+        .field(&(assembly.sections.len() as u64).to_le_bytes());
+    for (name, digest) in &assembly.sections {
+        key.field(name.as_bytes()).field(digest);
+    }
+    Key(key.finish())
+}
+
 /// `packages`, counted, as fields of `key`: each its name, its version and
 /// its archive's SHA-256.
 fn packages(key: &mut Framed, packages: &BTreeSet<Package>) {
@@ -530,8 +632,9 @@ mod tests {
     use atomos_objects::{Aggregate, Line, Name, NormalPath, Object, PackageName, ProjectPath};
 
     use super::{
-        Composer, FactsRead, Generator, Key, Layer, Package, Program, Unkeyed, answered, by_epoch,
-        command, composer, generator, keyed, layer, resource, set_by_epoch,
+        Assembly, Caches, Composer, FactsRead, Generator, Key, Layer, Pack, Package, Program,
+        Unkeyed, answered, assembly, by_epoch, caches, command, composer, generator, keyed, layer,
+        pack, resource, set_by_epoch,
     };
     use crate::declaration::Resource;
     use crate::footprint::{Grants, Place, Read, Resolved};
@@ -1506,6 +1609,150 @@ mod tests {
             },
         ] {
             assert_ne!(composer(&changed), before, "{changed:?}");
+        }
+    }
+
+    /// Verifies: REQ-BUILD-810. Technique: metamorphic -- each part of the
+    /// image's caches' key changed alone, the date taken away too. Oracle:
+    /// decision 0275 point 7 (a program over the whole tree is keyed by the
+    /// epochs of the code that runs it and confines it, the tree's content
+    /// digest and `SOURCE_DATE_EPOCH`).
+    #[test]
+    fn each_part_of_the_image_s_caches_moves_their_key() {
+        let base = Caches {
+            program: Program {
+                realiser: [1; 32],
+                sandbox: [2; 32],
+            },
+            tree: [3; 32],
+            source_date: Some(1_766_000_000),
+        };
+        let before = caches(&base);
+        assert_eq!(before, caches(&base));
+        for changed in [
+            Caches {
+                program: Program {
+                    realiser: [9; 32],
+                    ..base.program
+                },
+                ..base
+            },
+            Caches {
+                program: Program {
+                    sandbox: [9; 32],
+                    ..base.program
+                },
+                ..base
+            },
+            Caches {
+                tree: [9; 32],
+                ..base
+            },
+            Caches {
+                source_date: Some(1_766_000_001),
+                ..base
+            },
+            Caches {
+                source_date: None,
+                ..base
+            },
+        ] {
+            assert_ne!(caches(&changed), before, "{changed:?}");
+        }
+    }
+
+    /// Verifies: REQ-BUILD-810. Technique: metamorphic -- each part of the
+    /// pack's key changed alone. Oracle: roadmap M15.79 (the pack is keyed
+    /// by the epoch of the code that packs, the tree as dated for packing,
+    /// the compressor and the verity salt).
+    #[test]
+    fn each_part_of_the_pack_moves_its_key() {
+        let base = Pack {
+            packer: [1; 32],
+            tree: [2; 32],
+            dated: 1_766_000_000,
+            compressor: "zstd 1.5.7 level 19".to_owned(),
+            salt: [3; 32],
+        };
+        let before = pack(&base);
+        assert_eq!(before, pack(&base.clone()));
+        for changed in [
+            Pack {
+                packer: [9; 32],
+                ..base.clone()
+            },
+            Pack {
+                tree: [9; 32],
+                ..base.clone()
+            },
+            Pack {
+                dated: base.dated + 1,
+                ..base.clone()
+            },
+            Pack {
+                compressor: "zstd 1.5.7 level 18".to_owned(),
+                ..base.clone()
+            },
+            Pack {
+                salt: [9; 32],
+                ..base.clone()
+            },
+        ] {
+            assert_ne!(pack(&changed), before, "{changed:?}");
+        }
+    }
+
+    /// Verifies: REQ-BUILD-810. Technique: metamorphic -- each ingredient of
+    /// the unified kernel image's assembly changed alone, a section's place
+    /// and name too. Oracle: roadmap M15.79 (the assembly is keyed by the
+    /// digests of its ingredients).
+    #[test]
+    fn each_ingredient_of_the_assembly_moves_its_key() {
+        let section = |name: &str, byte: u8| (name.to_owned(), [byte; 32]);
+        let base = Assembly {
+            assembler: [1; 32],
+            stub: [2; 32],
+            kernel: [3; 32],
+            initramfs: [4; 32],
+            sections: vec![section(".osrel", 5), section(".cmdline", 6)],
+        };
+        let before = assembly(&base);
+        assert_eq!(before, assembly(&base.clone()));
+        for changed in [
+            Assembly {
+                assembler: [9; 32],
+                ..base.clone()
+            },
+            Assembly {
+                stub: [9; 32],
+                ..base.clone()
+            },
+            Assembly {
+                kernel: [9; 32],
+                ..base.clone()
+            },
+            Assembly {
+                initramfs: [9; 32],
+                ..base.clone()
+            },
+            Assembly {
+                sections: vec![section(".osrel", 5), section(".cmdline", 9)],
+                ..base.clone()
+            },
+            Assembly {
+                sections: vec![section(".cmdline", 6), section(".osrel", 5)],
+                ..base.clone()
+            },
+            Assembly {
+                sections: vec![section(".osrel", 5), section(".uname", 6)],
+                ..base.clone()
+            },
+            Assembly {
+                sections: vec![section(".osrel", 5)],
+                ..base.clone()
+            },
+        ] {
+            assert_ne!(assembly(&changed), before, "{changed:?}");
         }
     }
 }

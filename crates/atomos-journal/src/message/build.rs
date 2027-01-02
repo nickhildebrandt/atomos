@@ -680,4 +680,109 @@ messages! {
                  not writable.",
         finding: None,
     };
+
+    /// One of the image's own actions found in the output index.
+    IMAGE_ACTION_FOUND = {
+        id: "image-action-found",
+        message_id: 0x5b92_5039_2497_f1ae_11e2_6f9e_37f9_4e69,
+        kind: Information,
+        category: Build,
+        title: "One of the image's actions was found in the output index",
+        explanation: "One of the image's own actions after its steps -- its \
+                      caches, the pack or the unified kernel image's assembly \
+                      -- was found in the output index under its key, and \
+                      what it made was laid from the cache, held to its \
+                      digest, rather than made again. The line says which \
+                      action, its key and the digest of what it made.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// One of the image's own actions recorded, and its bytes not kept.
+    IMAGE_ACTION_UNKEPT = {
+        id: "image-action-unkept",
+        message_id: 0x1f3e_40bc_de87_95d3_0180_02d4_d9a8_a235,
+        kind: Operational,
+        category: Build,
+        title: "One of the image's actions is recorded, and its bytes are not kept",
+        explanation: "The output index names what one of the image's actions \
+                      made under its key, and the cache does not hold its \
+                      bytes whole: collected since, or damaged and taken \
+                      away as it was read. The action is made again, and \
+                      its bytes kept.",
+        remedy: "Nothing: the next build finds it.",
+        finding: None,
+    };
+
+    /// One of the image's own actions found as the release's, and refused.
+    IMAGE_ACTION_UNVOUCHED = {
+        id: "image-action-unvouched",
+        message_id: 0xc337_6c5b_4490_5bd7_cbbd_3078_cf04_d268,
+        kind: Operational,
+        category: Build,
+        title: "An entry of the release's in the output index was refused",
+        explanation: "The output index holds an entry of the release's \
+                      namespace under the key of one of the image's actions, \
+                      and no base line index vouches for it: the release \
+                      job alone writes that namespace, so an entry nobody \
+                      vouches for is one somebody wrote into the cache. It \
+                      is not taken, and the action is made.",
+        remedy: "Find who wrote into the cache's output index: no build writes \
+                 the release's namespace.",
+        finding: None,
+    };
+
+    /// One of the image's own actions made other bytes than recorded.
+    IMAGE_ACTION_IRREPRODUCIBLE = {
+        id: "image-action-irreproducible",
+        message_id: 0x866e_965f_3e97_dcf7_f9f6_1752_d20c_cf39,
+        kind: Operational,
+        category: Build,
+        title: "One of the image's actions made other bytes from the same inputs",
+        explanation: "One of the image's own actions made an output whose \
+                      digest is not the one the output index holds under its \
+                      key: the same inputs made other bytes. The index keeps \
+                      what it had (roadmap M15.45), and the line says both \
+                      digests.",
+        remedy: "Report it: an action keyed by everything it reads makes the \
+                 same bytes every time, and one that does not reads \
+                 something its key does not hold.",
+        finding: None,
+    };
+
+    /// What became of the image's own actions, and what the cache served.
+    IMAGE_ACTIONS_DONE = {
+        id: "image-actions-done",
+        message_id: 0x51f8_5c1e_dcf7_3e3e_0268_73d6_8869_dbf4,
+        kind: Information,
+        category: Build,
+        title: "The image's actions were made or found",
+        explanation: "The build says of the image's own actions after its \
+                      steps -- its caches, the pack and the unified kernel \
+                      image's assembly -- how many it made and how many it \
+                      found in the output index, and how many blocks the \
+                      pack's compressor compressed and the cache served, \
+                      and how many of the package indexes' tables it \
+                      derived and the cache served: what its record says \
+                      under `actions`.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// One of the image's own actions awaited, another build making it.
+    IMAGE_ACTION_AWAITED = {
+        id: "image-action-awaited",
+        message_id: 0xa4f9_1473_9e9c_6716_f72f_d8fc_f590_f7d6,
+        kind: Information,
+        category: Build,
+        title: "One of the image's actions waits for another build making it",
+        explanation: "Another build on the same cache -- a machine of the \
+                      same run whose image is the same -- holds the key of \
+                      one of the image's own actions while it makes it. This \
+                      build waits, and finds what the other made once it is \
+                      recorded, rather than making it a second time. The \
+                      line says the action's key.",
+        remedy: "Nothing.",
+        finding: None,
+    };
 }

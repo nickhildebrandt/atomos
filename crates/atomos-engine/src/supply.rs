@@ -260,6 +260,8 @@ pub(crate) struct Read {
     catalogue: Result<Arc<Catalogue>, String>,
     unkept: Vec<Unstored>,
     used: BTreeSet<Reference>,
+    /// The index tables the reading derived and was served.
+    tables: crate::manifest::Tables,
 }
 
 /// What `plan` installs is installed from: the archive heard as `taken` -- an
@@ -297,7 +299,12 @@ pub(crate) fn supplied(
         })
     })?;
     progress::stage(progress, at.indexes, || {
-        let read = heard.read(|heard| read(heard, cache, fetch));
+        let mut own = false;
+        let read = heard.read(|heard| {
+            own = true;
+            read(heard, cache, fetch)
+        });
+        cache.counted().tables_taken(read.tables, own);
         supply((&heard, &read), plan, cache)
     })
 }
@@ -327,7 +334,8 @@ fn hear(
 /// the release files'.
 fn read(heard: &Heard, cache: &Cache, fetch: Fetch<'_>) -> Read {
     let scope = cache.scope();
-    let noting = cache.noting_through(scope.usage());
+    // Counted apart, for each machine that takes the reading to count.
+    let noting = cache.noting_through(scope.usage()).counted_afresh();
     let taken = |path: &str| {
         heard.origin.fetch(path, fetch, None).map(|(bytes, over)| {
             heard
@@ -346,6 +354,7 @@ fn read(heard: &Heard, cache: &Cache, fetch: Fetch<'_>) -> Read {
         catalogue,
         unkept,
         used: scope.ended(),
+        tables: noting.counted().tables(),
     }
 }
 
@@ -733,6 +742,7 @@ mod tests {
                 .ok_or_else(|| "the mirror timed out".to_owned()),
             unkept: Vec::new(),
             used: [Reference::new("steps", "table")].into(),
+            tables: crate::manifest::Tables::default(),
         }
     }
 

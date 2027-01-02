@@ -476,8 +476,10 @@ fn every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_ch
             example.name, first.said
         );
         // Again, where it was built: every root lives.
+        let before = images_recorded(&first.checkout);
         let again = checkout_built(&first.checkout, (example, None), &first.cache);
         every_step_from_the_cache(example.name, &first.checkout, &again);
+        every_image_action_found(example.name, &before, &first.checkout, &again);
         fetched_within_the_bound(example.name, &again);
         every_machine_joined(&first.checkout);
         // A fresh checkout elsewhere, the first one gone with its records,
@@ -1362,6 +1364,82 @@ fn every_step_from_the_cache(example: &str, project: &Path, said: &str) {
         summaries.iter().all(|line| line.contains(" 0 run, ")),
         "{example}: {}\n{said}",
         report_line(said, "Steps")
+    );
+}
+
+/// What each record of the build of the checkout at `project` says of the
+/// image it built, by the record's path: the image and every file written,
+/// each by its SHA-256, and what became of each of the image's actions.
+fn images_recorded(project: &Path) -> Vec<(PathBuf, [atomos_json::Value; 3])> {
+    let mut recorded: Vec<_> = build_records(project)
+        .into_iter()
+        .map(|path| {
+            let read: atomos_json::Value =
+                atomos_json::from_str(&std::fs::read_to_string(&path).expect("a record"))
+                    .expect("the record is JSON");
+            let said = ["image", "outputs", "actions"].map(|field| read[field].clone());
+            (path, said)
+        })
+        .collect();
+    recorded.sort_by(|(one, _), (other, _)| one.cmp(other));
+    recorded
+}
+
+/// The build of the checkout at `project` again, which said `said`, found
+/// each of its images' actions in the output index under the key the
+/// build `before` made or found it under, and wrote each image byte for
+/// byte as that build did, compressing no block (REQ-BUILD-810).
+fn every_image_action_found(
+    example: &str,
+    before: &[(PathBuf, [atomos_json::Value; 3])],
+    project: &Path,
+    said: &str,
+) {
+    let after = images_recorded(project);
+    assert_eq!(
+        after.iter().map(|(path, _)| path).collect::<Vec<_>>(),
+        before.iter().map(|(path, _)| path).collect::<Vec<_>>(),
+        "{example}: the same machines"
+    );
+    for ((path, [image, outputs, actions]), (_, [was_image, was_outputs, was_actions])) in
+        after.iter().zip(before)
+    {
+        let path = path.display();
+        assert_eq!(
+            (image, outputs),
+            (was_image, was_outputs),
+            "{example}, {path}"
+        );
+        for action in ["caches", "pack", "assembly"] {
+            assert_eq!(
+                actions[action]["was"], "found",
+                "{example}, {path}: {actions}"
+            );
+            assert_eq!(
+                (&actions[action]["key"], &actions[action]["output"]),
+                (&was_actions[action]["key"], &was_actions[action]["output"]),
+                "{example}, {path}: {action}"
+            );
+        }
+        assert_eq!(
+            actions["blocks"]["compressed"], 0,
+            "{example}, {path}: {actions}"
+        );
+    }
+    let summaries: Vec<&str> = said
+        .lines()
+        .filter(|line| line.contains("\u{2502} Image"))
+        .collect();
+    assert_eq!(
+        summaries.len(),
+        after.len(),
+        "{example}: a summary a machine:\n{said}"
+    );
+    assert!(
+        summaries
+            .iter()
+            .all(|line| line.contains(" 0 made, 3 from the cache; ")),
+        "{example}: {summaries:?}"
     );
 }
 

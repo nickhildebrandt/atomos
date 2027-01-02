@@ -359,7 +359,12 @@ the steps' is, sealed like every other entry. A block whose bytes are the same i
 compressed; a changed file is a changed block and nothing else moves; and the
 image is byte for byte what a cold build writes, because a block another libzstd
 made has another name. A build told to be fresh compresses everything and keeps
-it ([Q-028](../QUESTIONS.md)).
+it ([Q-028](../QUESTIONS.md)). A tree packed before, by the same code, dated
+and salted alike, is not packed at all: the pack is an action of the output
+index, and its image and verity partition are read back whole
+([below](#the-bases-one-store)). The record counts the blocks a build
+compressed and those it was served, each with the bytes they hold
+([the manifest](manifest.md), `actions`).
 
 ## A cache never fails a build
 
@@ -523,8 +528,8 @@ the same.
 one central, optimised store** (the owner, 2026-12-24 01:38,
 D-20261224-0138-5; roadmap M15.123; basebuildplan §3.4). Built so far, it
 is three places of the cache, `atomos_cache::content` -- with two fetched
-kinds still in places of their own, and no build writing it yet (both
-below):
+kinds still in places of their own, and of a build's actions only the
+image's own writing it yet (both below):
 
 - **`blobs`, every file by the SHA-256 of its bytes** -- the downloads, as
   above, and every file of every artefact. A download and a built file
@@ -551,7 +556,7 @@ below):
   build against; `debug`, the debug information split from its ELF files
   -- written in one canonical form and named by the framed SHA-256 of it.
 - **`outputs`, the output index**: for every action's key, the digest of
-  what it made.
+  what it made -- so far each of the image's own actions (below).
 
 **What is one store, and what is not yet.** `blobs` is shared: every
 download the engine fetches by digest and every file of every artefact.
@@ -647,18 +652,72 @@ fourteen days and each open pull request's namespace, and takes the rest
 above the origin's cap, the longest unused first: the same collection,
 with those records as its roots.
 
-**What it does not do yet** (roadmap M15.123): no build writes or reads
-this store yet -- the facility keeps a recipe's result as a layer in
-`recipes/` until the executor keeps it here, and 04-actiongraph wires the
-cutoff and the lookups onto its action kinds (M15.78); the index records
-how long each action took, and the executor is what decides to keep a
-result's bytes only where making it again costs more than restoring it
-(`t_compute > t_restore + epsilon`, primitivesplan §4.4); sources and Debian's
-packages keep their own places (M15.124, above); sources are not yet laid
-once as a build's read-only lower layer; the origin, its pull-through
-copies and the release job's emptying wait for the release path
-(basebuildplan §7.2, block 9); a warm build still asks the archive's
-release files until the signed base line index answers (M24.7).
+**The image's actions are its first** (roadmap M15.79;
+[REQ-BUILD-810](../specification/build.md)). After its steps a build does
+three dear things to the tree it holds, and each is an action of the
+index's: it makes **the image's caches** over it ([the caches an image
+carries](image-caches.md)), **packs** it -- the squashfs, its verity
+partition and their FEC -- and lays out **the unified kernel image's
+assembly**. Each is keyed as decision 0275 point 7 keys an action
+(`atomos_composition::key`): the epoch of the code that makes it, the
+reach of its own module (REQ-BUILD-728) -- the caches' with the build
+sandbox's, which confines their builders -- and the content digests of
+what it is handed, of the tree as the build holds it and never of the
+steps' keys: the caches by the whole finished tree and the date; the pack
+by the tree the caches left, the moment it is dated with, the compressor
+with its level and the verity salt; the assembly by the stub, the kernel,
+the initramfs and every section, the system's root hash on its command
+line among them. A build asks the index before it makes any of them, in
+its namespace (below): where an entry is found, its bytes are read from
+`blobs`, each held to its digest, and laid -- the paths the caches changed
+as a layer, the image and its partition, the assembly -- and nothing is
+made: no cache builder runs and no block is compressed; an entry whose
+bytes are gone or do not hold is no hit, and the action is made again.
+Where none is, the action is made, its bytes kept in `blobs`, reached by
+the build's root, and its output recorded once -- another output under
+a key it holds is the irreproducibility finding, said, and named in the
+record and on the summary's line. Two machines of a run
+with one key make it once: the first holds the key while it makes it,
+and the other waits and then finds it. A build told to be fresh, and each
+of the two builds a reproducibility test compares, finds nothing and
+makes every action.
+
+What it costs: a build that made them keeps, beside the image it writes
+out, its pack again -- for the office example's machine 285.5 MB of system
+image and 4.5 MB of verity partition -- its UKI's assembly, 39.3 MB, and
+the caches' layer; the pack's compressed blocks are kept as well, as
+above. What it gains, by the medians of three warm builds of that machine
+on an idle build VM against two builds of the same tree that made them
+(2027-01-02): the caches' stage 0.73 to 0.05 s, the pack's 3.01 to 0.29 s
+and 66.1 to 0.29 s of the processor -- a warm build before was served its
+blocks, a median 1.65 s on an idle host -- and the UKI's 0.98 to 0.78 s,
+of which the assembly is the smaller part ([the phases after the
+steps](image-caches.md#the-phases-after-the-steps)).
+
+Not an output: the verdict, which every build judges again; the UKI's PCR
+policy and the signatures of the loader and the UKI, made by every build
+over the assembly, made or found -- a build holds no key
+(D-20261230-0055-4) and no signature is kept; the record. The record says
+of each action whether it was made or found, under its key, with what the
+pack's compressor and the index tables made and were served ([the
+manifest](manifest.md), `actions`), and the build's summary counts them,
+on its line `Image`.
+
+**What it does not do yet** (roadmap M15.123): no step's or recipe's
+result is in this store yet -- the facility keeps a recipe's result as a
+layer in `recipes/` until the executor keeps it here, and 04-actiongraph
+wires the cutoff and the lookups onto its other action kinds (M15.78); a
+build writes `local` alone -- none knows the pull request it is built for
+until the gate VMs' builds say it (01-baseci2), and none can name
+`release`; the index records how long each action took, and the executor
+is what decides to keep a result's bytes only where making it again costs
+more than restoring it (`t_compute > t_restore + epsilon`, primitivesplan
+§4.4); sources and Debian's packages keep their own places (M15.124,
+above); sources are not yet laid once as a build's read-only lower layer;
+the origin, its pull-through copies and the release job's emptying wait
+for the release path (basebuildplan §7.2, block 9); a warm build still
+asks the archive's release files until the signed base line index answers
+(M24.7).
 
 ## It does not grow without bound
 

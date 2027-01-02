@@ -1144,6 +1144,8 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
         "Build complete",
         "trixie, the one this atomos builds on",
         "1 run, 1 from the cache",
+        // The image's actions, as its record counts them: none in a test's.
+        "0 made, 0 from the cache; blocks: 0 compressed (",
         "at least 0.0 s: the steps one after another took 0.0 s; their programs' processor \
              time is not known: a test of the summary",
         "signed with the db key in atomos.project.keys",
@@ -1663,6 +1665,7 @@ fn the_record_keeps_each_step_that_ended_with_the_time_its_line_said() {
         module: Some("packages"),
     };
     let installed = route.add_timed("Install packages: vim", step);
+    route.add_timed("Compress root filesystem", Timed::phase("image"));
     let recording = route.add_timed("Write build record and SBOM", Timed::phase("record"));
     route.plan();
     route.begin(read);
@@ -1687,6 +1690,9 @@ fn the_record_keeps_each_step_that_ended_with_the_time_its_line_said() {
     };
     atomos_engine::progress::Progress::spent(&leg, 0, &engine);
     let spent = atomos_engine::manifest::Spent::from(&engine);
+    // An action of the image, found in the output index: no step's key.
+    atomos_engine::progress::Progress::began(&leg, 1);
+    atomos_engine::progress::Progress::ended(&leg, 1, atomos_engine::progress::Ended::Found);
     route.begin(recording);
 
     let durations = super::durations(&route, &leg.keys(), &leg.spending());
@@ -1712,6 +1718,14 @@ fn the_record_keeps_each_step_that_ended_with_the_time_its_line_said() {
                 Some("packages"),
                 "cached",
                 Some(spent)
+            ),
+            (
+                "Compress root filesystem",
+                None,
+                "image",
+                None,
+                "cached",
+                None
             ),
         ],
         "the record's own step, still running, is not among them; the plan's under its key"

@@ -702,6 +702,7 @@ fn a_member_s_bill(modules: Option<&str>) -> String {
         steps: Vec::new(),
         tree_bytes: None,
         epochs: Vec::new(),
+        actions: atomos_engine::manifest::Actions::default(),
         durations: Vec::new(),
         packages: Vec::new(),
         tooling: atomos_engine::manifest::Tooling::default(),

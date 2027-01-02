@@ -12,22 +12,454 @@ fn the_image_s_caches_are_built_only_in_their_stage() {
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::Refusing;
 
+    let cache = crate::store::Cache::none();
+    let (mut digests, mut unstored) = (super::kept::Tree::default(), Vec::new());
     // A plan that installs nothing has no stage: nothing is laid.
     let mut none = Rootfs::new();
-    super::caches_built(&Refusing, (&mut none, None), None, &crate::progress::Silent)
-        .expect("no stage");
-    assert!(none.is_empty());
+    let action = super::caches_built(
+        (&Refusing, &cache),
+        (&mut none, None, &mut digests),
+        (None, &crate::progress::Silent),
+        &mut unstored,
+    )
+    .expect("no stage");
+    assert!(none.is_empty() && action.is_none());
     // In its stage, over a tree that holds none of the seven builders,
     // the stamps are laid and no sandbox is asked.
     let mut tree = Rootfs::new();
-    super::caches_built(
-        &Refusing,
-        (&mut tree, None),
-        Some(0),
-        &crate::progress::Silent,
+    let action = super::caches_built(
+        (&Refusing, &cache),
+        (&mut tree, None, &mut digests),
+        (Some(0), &crate::progress::Silent),
+        &mut unstored,
     )
     .expect("built");
     assert!(tree.exists("/etc/.updated") && tree.exists("/var/.updated"));
+    assert_eq!(
+        action.map(|action| action.was),
+        Some(crate::manifest::Was::Made)
+    );
+}
+
+/// A cache of the test's own, in a directory it removes.
+fn kept_cache() -> (tempfile::TempDir, crate::store::Cache) {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-build-kept-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let cache = crate::store::Cache::at(directory.path()).expect("a cache");
+    (directory, cache)
+}
+
+/// The moment the image's caches and its pack are dated with, in tests.
+const DATED: i64 = 1_796_774_400;
+
+/// The image's caches of `tree` made or found in `cache`, dated `dated`,
+/// the builders run in `building`: what became of them.
+fn caches_of(
+    cache: &crate::store::Cache,
+    tree: &mut atomos_modulekit::rootfs::Rootfs,
+    dated: u64,
+    building: &crate::image_caches::tests::Building,
+) -> crate::manifest::Action {
+    let mut unstored = Vec::new();
+    let action = super::caches_built(
+        (building, cache),
+        (tree, Some(dated), &mut super::kept::Tree::default()),
+        (Some(0), &crate::progress::Silent),
+        &mut unstored,
+    )
+    .expect("built")
+    .expect("in its stage");
+    assert!(unstored.is_empty(), "{unstored:?}");
+    action
+}
+
+/// Verifies: REQ-BUILD-810. Technique: scenario -- the caches of one
+/// finished tree made, then asked again over the same tree, then over the
+/// tree with each part of their key changed alone: a file's byte, a file
+/// added, the date. Oracle: docs/build/image-caches.md (a finished tree
+/// already built serves its caches): found, the tree is the one made, byte
+/// for byte, and no builder runs; each part moved, they are made again,
+/// into the tree a build with no cache makes.
+#[test]
+fn the_image_s_caches_found_are_the_tree_made_and_no_builder_runs() {
+    use crate::image_caches::tests::{Building, finished};
+    use crate::manifest::Was;
+    let (_directory, cache) = kept_cache();
+    let dated = DATED.unsigned_abs();
+    let building = Building::default();
+    let mut made = finished();
+    let first = caches_of(&cache, &mut made, dated, &building);
+    assert_eq!((first.was, building.runs()), (Was::Made, 1));
+    let mut found = finished();
+    let again = caches_of(&cache, &mut found, dated, &building);
+    assert_eq!((again.was, building.runs()), (Was::Found, 1));
+    assert_eq!((&again.key, &again.output), (&first.key, &first.output));
+    assert_eq!(found.entries(), made.entries(), "the tree made");
+    let breakers: [(&str, Change, u64); 3] = [
+        (
+            "a byte of a file",
+            |tree| {
+                tree.write(
+                    "/usr/share/icons/hicolor/index.theme",
+                    b"[Icon theme]\n",
+                    0o644,
+                )
+                .expect("written");
+            },
+            dated,
+        ),
+        (
+            "a file added",
+            |tree| {
+                tree.write("/etc/motd", b"hello\n", 0o644).expect("written");
+            },
+            dated,
+        ),
+        ("the date", |_| {}, dated + 1),
+    ];
+    for (runs, (what, change, dated)) in (2..).zip(breakers) {
+        let mut tree = finished();
+        change(&mut tree);
+        let action = caches_of(&cache, &mut tree, dated, &building);
+        assert_eq!((action.was, building.runs()), (Was::Made, runs), "{what}");
+        assert_ne!(action.key, first.key, "{what}");
+        // The tree a build with no cache makes.
+        let mut cold = finished();
+        change(&mut cold);
+        caches_of(
+            &crate::store::Cache::none(),
+            &mut cold,
+            dated,
+            &Building::default(),
+        );
+        assert_eq!(
+            tree.entries(),
+            cold.entries(),
+            "{what}: a cold build's tree"
+        );
+    }
+}
+
+/// Verifies: REQ-BUILD-810. Technique: fault injection -- bytes recorded
+/// under the caches' key of a tree: a layer the tree cannot take (a path
+/// beneath one of its files taken away), and bytes that are no layer.
+/// Oracle: the rule of a step's layer restored (`crate::layer::apply`,
+/// docs/build/cache.md, "A cache never fails a build"): a layer that reads
+/// back whole and fails midway leaves the tree changed part of the way, so
+/// the build fails, naming the path, and no builder runs; bytes that do not
+/// read as a layer leave the tree as it was, and the caches are made.
+#[test]
+fn a_found_caches_layer_the_tree_cannot_take_fails_and_one_that_is_none_is_made() {
+    use crate::image_caches::tests::{Building, finished};
+    let (_directory, cache) = kept_cache();
+    let dated = DATED.unsigned_abs();
+    // `bytes` kept and recorded as the caches of `tree`.
+    let planted = |tree: &atomos_modulekit::rootfs::Rootfs, bytes: &[u8]| {
+        let key = super::kept::kept_key(&atomos_composition::key::caches(
+            &atomos_composition::key::Caches {
+                program: atomos_composition::key::Program {
+                    realiser: crate::epoch::CACHES,
+                    sandbox: crate::epoch::SANDBOX,
+                },
+                tree: super::kept::Tree::default().digest(tree),
+                source_date: Some(dated),
+            },
+        ));
+        let digest = atomos_cache::content::Digest::of(bytes);
+        cache.keep_output_bytes(&digest, bytes).expect("kept");
+        cache
+            .output_recorded(
+                &key,
+                &atomos_cache::content::outputs::Output {
+                    digest,
+                    took: std::time::Duration::ZERO,
+                },
+            )
+            .expect("recorded");
+    };
+    let building = Building::default();
+    let caches = |tree: &mut atomos_modulekit::rootfs::Rootfs| {
+        super::caches_built(
+            (&building, &cache),
+            (tree, Some(dated), &mut super::kept::Tree::default()),
+            (Some(0), &crate::progress::Silent),
+            &mut Vec::new(),
+        )
+    };
+    let mut tree = finished();
+    tree.write("/etc/motd", b"hello\n", 0o644).expect("written");
+    planted(
+        &tree,
+        &crate::layer::encode_paths(
+            &atomos_modulekit::rootfs::Rootfs::new(),
+            &std::collections::BTreeSet::from(["etc/motd/beneath".to_owned()]),
+        ),
+    );
+    let failed = caches(&mut tree);
+    assert!(
+        matches!(&failed, Err(super::Error::CachesLaid(why)) if why.starts_with("/etc/motd/beneath: ")),
+        "{failed:?}"
+    );
+    assert_eq!(building.runs(), 0);
+    // Bytes that are no layer: the caches are made, into the tree a build
+    // with no cache makes.
+    let mut tree = finished();
+    planted(&tree, b"no layer");
+    let made = caches(&mut tree).expect("made").expect("in its stage");
+    assert_eq!((made.was, building.runs()), (crate::manifest::Was::Made, 1));
+    let mut cold = finished();
+    caches_of(
+        &crate::store::Cache::none(),
+        &mut cold,
+        dated,
+        &Building::default(),
+    );
+    assert_eq!(tree.entries(), cold.entries());
+}
+
+/// The salt of the machine named `name`'s verity partition.
+fn salt_of(name: &str) -> [u8; atomos_image::verity::SALT] {
+    super::salt(
+        &atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, "")
+            .expect("it reads"),
+    )
+}
+
+/// A finished tree that holds the clock's epoch, the one file whose time
+/// is the moment its image is dated with.
+fn packable() -> atomos_modulekit::rootfs::Rootfs {
+    let mut tree = crate::image_caches::tests::finished();
+    tree.write(atomos_config::schema::time::CLOCK_EPOCH, b"", 0o644)
+        .expect("written");
+    tree
+}
+
+/// How a tree is packed: the moment it is dated with, the name of the
+/// machine whose verity salt it takes, and the compressor's level.
+type Packing = (i64, &'static str, i32);
+
+/// A change made to a tree.
+type Change = fn(&mut atomos_modulekit::rootfs::Rootfs);
+
+/// A breaker of the pack's key: what it changes, the tree and how it is
+/// packed, and whether the tree moved and its files' bytes stayed.
+type Breaker = (&'static str, Change, Packing, bool, bool);
+
+/// How the build packs: dated [`DATED`], the salt of `gw`, level 15.
+const PACKED: Packing = (DATED, "gw", 15);
+
+/// `tree` packed or found in `cache` as `packing` says.
+fn pack_of(
+    cache: &crate::store::Cache,
+    tree: &atomos_modulekit::rootfs::Rootfs,
+    (dated, name, level): Packing,
+) -> (crate::packing::Packed, crate::manifest::Was) {
+    let mut unstored = Vec::new();
+    let (packed, action) = super::kept::pack_kept(
+        cache,
+        (tree, &mut super::kept::Tree::default()),
+        (
+            dated,
+            salt_of(name),
+            &atomos_image::squashfs::Zstd::at(level),
+        ),
+        &mut unstored,
+    )
+    .expect("packed");
+    assert!(unstored.is_empty(), "{unstored:?}");
+    (packed, action.was)
+}
+
+/// `change` made to a finished tree, its caches made or found in `cache`
+/// by `building`, then packed or found there as `packing` says, as the
+/// build does them one after the other: what became of the caches, the
+/// pack and what became of it.
+fn tree_packed(
+    cache: &crate::store::Cache,
+    (change, packing): (Change, Packing),
+    building: &crate::image_caches::tests::Building,
+) -> (
+    crate::manifest::Was,
+    (crate::packing::Packed, crate::manifest::Was),
+) {
+    let mut tree = packable();
+    change(&mut tree);
+    let caches = caches_of(cache, &mut tree, DATED.unsigned_abs(), building);
+    (caches.was, pack_of(cache, &tree, packing))
+}
+
+/// Verifies: REQ-BUILD-810. Technique: scenario -- one tree's caches made
+/// and packed, both again, then with each part of the pack's key changed
+/// alone: one byte of a packed file, one mode bit, the date, the salt of a
+/// machine of another name, the compressor's level. Oracle:
+/// docs/build/cache.md (what is found is what was made, held to its
+/// digest): found, the pack is the one made and no block is compressed or
+/// served; each part moved, the pack is made again into the pack a build
+/// with no cache makes, and only it and what comes after it: the caches
+/// are found where the tree is the same; a tree whose files' bytes are the
+/// same served the blocks it packed before.
+#[test]
+fn a_pack_found_is_the_pack_made_and_each_part_of_its_key_misses() {
+    use crate::image_caches::tests::Building;
+    use crate::manifest::Was;
+    let (_directory, cache) = kept_cache();
+    let building = Building::default();
+    let unchanged: Change = |_| {};
+    let (caches, (made, was)) = tree_packed(&cache, (unchanged, PACKED), &building);
+    assert_eq!((caches, was), (Was::Made, Was::Made));
+    let before = cache.counted().blocks();
+    assert!(before.compressed > 0, "{before:?}");
+    let (caches, (found, was)) = tree_packed(&cache, (unchanged, PACKED), &building);
+    assert_eq!((caches, was), (Was::Found, Was::Found));
+    assert!(found == made, "the pack found is not the pack made");
+    assert_eq!(cache.counted().blocks(), before, "no block compressed");
+    let (dated, name, level) = PACKED;
+    // Each breaker: what it changes, the tree and how it is packed, and
+    // whether the tree moved (its caches made again) and its files' bytes
+    // stayed (their blocks served).
+    let breakers: [Breaker; 5] = [
+        (
+            "one byte of a packed file",
+            |tree| {
+                tree.write("/usr/sbin/ldconfig", b"a Program", 0o644)
+                    .expect("written");
+            },
+            PACKED,
+            true,
+            false,
+        ),
+        (
+            "one mode bit",
+            |tree| {
+                tree.write("/usr/sbin/ldconfig", b"a program", 0o645)
+                    .expect("written");
+            },
+            PACKED,
+            true,
+            true,
+        ),
+        ("the date", unchanged, (dated + 1, name, level), false, true),
+        ("the salt", unchanged, (dated, "desk", level), false, true),
+        (
+            "the compressor's level",
+            unchanged,
+            (dated, name, 3),
+            false,
+            false,
+        ),
+    ];
+    for (what, change, packing, moved, same_bytes) in breakers {
+        let served = cache.counted().blocks().served;
+        let (caches, (packed, was)) = tree_packed(&cache, (change, packing), &building);
+        let caches_were = if moved { Was::Made } else { Was::Found };
+        assert_eq!((caches, was), (caches_were, Was::Made), "{what}");
+        assert!(packed != made, "{what}: the pack made before");
+        let (_, (cold, _)) = tree_packed(
+            &crate::store::Cache::none(),
+            (change, packing),
+            &Building::default(),
+        );
+        assert!(
+            packed == cold,
+            "{what}: not the pack a build with no cache makes"
+        );
+        // The files' bytes packed before by the same compressor: their
+        // blocks are served.
+        assert!(
+            !same_bytes || cache.counted().blocks().served > served,
+            "{what}"
+        );
+    }
+}
+
+/// The key of a UKI's assembly of `kernel`, with `line` its command line,
+/// the rest of its ingredients as one machine's.
+fn assembly_key(kernel: &[u8], line: &[u8]) -> atomos_composition::key::Key {
+    use atomos_cryptography::digest::content;
+    atomos_composition::key::assembly(&atomos_composition::key::Assembly {
+        assembler: crate::epoch::ASSEMBLY,
+        stub: content(b"the stub"),
+        kernel: content(kernel),
+        initramfs: content(b"the initramfs"),
+        sections: vec![
+            (".osrel".to_owned(), content(b"IMAGE_ID=gw")),
+            (".cmdline".to_owned(), content(line)),
+        ],
+    })
+}
+
+/// Verifies: REQ-BUILD-810. Technique: scenario -- a UKI's assembly laid
+/// out, asked again, then with its kernel and then its command line
+/// changed alone. Oracle: docs/build/cache.md (what is found is what was
+/// made, held to its digest): found, it is the bytes laid out before and
+/// nothing is laid out; each ingredient moved, it is laid out again, into
+/// the bytes a build with no cache lays out.
+#[test]
+fn the_uki_s_assembly_of_another_kernel_or_line_is_laid_out_again() {
+    use crate::manifest::Was;
+    let (_directory, cache) = kept_cache();
+    let laid = std::cell::Cell::new(0);
+    let lay = |kernel: &[u8], line: &[u8]| {
+        laid.set(laid.get() + 1);
+        Ok::<_, crate::deliver::Error>([b"the UKI of ".as_slice(), kernel, b" and ", line].concat())
+    };
+    let assembled = |cache: &crate::store::Cache, (kernel, line): (&[u8], &[u8])| {
+        let mut unstored = Vec::new();
+        let (bytes, action) = super::kept::assembly_kept(
+            cache,
+            &assembly_key(kernel, line),
+            || lay(kernel, line),
+            &mut unstored,
+        )
+        .expect("laid out");
+        assert!(unstored.is_empty(), "{unstored:?}");
+        (bytes, action.was)
+    };
+    let machine: (&[u8], &[u8]) = (b"a kernel", b"root=verity");
+    let (made, was) = assembled(&cache, machine);
+    assert_eq!((was, laid.get()), (Was::Made, 1));
+    let (found, was) = assembled(&cache, machine);
+    assert_eq!((was, laid.get()), (Was::Found, 1), "nothing laid out");
+    assert_eq!(found, made);
+    for (what, moved) in [
+        ("the kernel", (b"another kernel".as_slice(), machine.1)),
+        ("the command line", (machine.0, b"root=another".as_slice())),
+    ] {
+        let (bytes, was) = assembled(&cache, moved);
+        assert_eq!(was, Was::Made, "{what}");
+        let (cold, _) = assembled(&crate::store::Cache::none(), moved);
+        assert_eq!(
+            bytes, cold,
+            "{what}: not what a build with no cache lays out"
+        );
+        assert_ne!(bytes, made, "{what}");
+    }
+}
+
+/// Verifies: REQ-BUILD-810. Technique: scenario -- two machines of one
+/// image packed at once, each on a thread of its own, into one cache.
+/// Oracle: decision 0275 point 6 (no key is built twice at once): one
+/// makes it, the other finds it, and the packs are one.
+#[test]
+fn two_machines_of_one_image_at_once_pack_it_once() {
+    use crate::image_caches::tests::finished;
+    use crate::manifest::Was;
+    let (_directory, cache) = kept_cache();
+    let mut packed = std::thread::scope(|scope| {
+        let machines: Vec<_> = (0..2)
+            .map(|_| scope.spawn(|| pack_of(&cache, &finished(), PACKED)))
+            .collect();
+        machines
+            .into_iter()
+            .map(|machine| machine.join().expect("packed"))
+            .collect::<Vec<_>>()
+    });
+    packed.sort_by_key(|(_, was)| *was == Was::Found);
+    let was: Vec<Was> = packed.iter().map(|(_, was)| *was).collect();
+    assert_eq!(was, [Was::Made, Was::Found]);
+    assert!(packed[0].0 == packed[1].0, "the packs are one");
 }
 
 #[test]
@@ -41,18 +473,15 @@ fn the_verity_partition_is_made_again_byte_for_byte_from_the_system_and_its_line
     for name in ["gw", "desk"] {
         let config = atomos_config::recommended::alone(&format!("{name}.atomos.yaml"), name, "")
             .expect("it reads");
-        let system = super::slotted(
-            &config,
-            vec![3; 5 * atomos_image::verity::BLOCK],
-            ("20261223t0900z".to_owned(), b"MZ".to_vec()),
-        )
-        .expect("slotted");
-        let (root, salt) = atomos_image::verity::rooted(&system.verity.verity.cmdline())
+        let image = vec![3; 5 * atomos_image::verity::BLOCK];
+        let written =
+            atomos_image::verity::write(&image, super::salt(&config)).expect("whole blocks");
+        let (root, salt) = atomos_image::verity::rooted(&written.verity.cmdline())
             .expect("the line names the root and the salt");
-        assert_eq!(root, system.verity.verity.root);
-        let again = atomos_image::verity::write(&system.image, salt).expect("whole blocks");
+        assert_eq!(root, written.verity.root);
+        let again = atomos_image::verity::write(&image, salt).expect("whole blocks");
         assert!(
-            again.partition == system.verity.partition,
+            again.partition == written.partition,
             "{name}: Setup's partition is not the build's"
         );
     }

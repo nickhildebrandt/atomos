@@ -328,14 +328,24 @@ pub(super) fn at_shipped_times(root: &Path) -> Result<(), io::Error> {
         last_access: shipped,
         last_modification: shipped,
     };
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(path) = pending.pop() {
+    // Each path with whether it is a directory, as its directory says it
+    // -- a link's own kind, never its target's -- rather than asked of the
+    // path again: every cache builders' run walks the whole tree here. The
+    // top alone, which no directory here holds, is asked.
+    let mut pending = vec![(root.to_path_buf(), None)];
+    while let Some((path, directory)) = pending.pop() {
         let at = |source: io::Error| {
             io::Error::new(source.kind(), format!("{}: {source}", path.display()))
         };
-        if fs::symlink_metadata(&path).map_err(at)?.is_dir() {
+        let directory = match directory {
+            Some(directory) => directory,
+            None => fs::symlink_metadata(&path).map_err(at)?.is_dir(),
+        };
+        if directory {
             for child in fs::read_dir(&path).map_err(at)? {
-                pending.push(child.map_err(at)?.path());
+                let child = child.map_err(at)?;
+                let kind = child.file_type().map_err(at)?;
+                pending.push((child.path(), Some(kind.is_dir())));
             }
         }
         atomos_syscall::fs::utimensat(
@@ -864,6 +874,48 @@ mod tests {
         assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
         let said = atomos_error::said(&error);
         assert!(said.starts_with(&gone.display().to_string()), "{said}");
+    }
+
+    /// Verifies: every path of a tree is given the times it ships with, a
+    /// link its own. Technique: scenario -- a tree of a directory, a file
+    /// and a link to a directory outside it. Oracle: each path's times as
+    /// `lstat` reads them: the tree's at 0, and the directory the link
+    /// names, and what is in it, as they were.
+    #[test]
+    fn every_path_of_a_tree_ships_at_its_times_and_a_link_s_target_is_not_walked() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-shipped-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let (root, outside) = (
+            temporary.path().join("tree"),
+            temporary.path().join("outside"),
+        );
+        std::fs::create_dir_all(root.join("usr/share")).expect("a tree");
+        std::fs::write(root.join("usr/share/data"), b"data").expect("a file");
+        std::fs::create_dir_all(&outside).expect("a directory outside");
+        std::fs::write(outside.join("kept"), b"kept").expect("a file outside");
+        std::os::unix::fs::symlink(&outside, root.join("usr/linked")).expect("a link");
+        at_shipped_times(&root).expect("set");
+        let times = |path: &std::path::Path| {
+            let read = std::fs::symlink_metadata(path).expect("read");
+            (
+                read.accessed().expect("an access time"),
+                read.modified().expect("a modification time"),
+            )
+        };
+        for path in ["", "usr", "usr/share", "usr/share/data", "usr/linked"] {
+            assert_eq!(times(&root.join(path)), (UNIX_EPOCH, UNIX_EPOCH), "/{path}");
+        }
+        for path in [outside.clone(), outside.join("kept")] {
+            let (_, modified) = times(&path);
+            assert!(
+                modified > UNIX_EPOCH && modified <= SystemTime::now(),
+                "{}",
+                path.display()
+            );
+        }
     }
 
     #[test]

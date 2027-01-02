@@ -845,6 +845,7 @@ pub fn read(
 fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Table, Error> {
     let served = || {
         let table = cache.index_table(&index.sha256)?;
+        cache.counted().table(false);
         // The index it was read from is what the build is made of too,
         // and stays while the build's record does: a fresh build reads it
         // again from there rather than from the archive (Q-307).
@@ -871,6 +872,7 @@ fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Table, Error>
         path: index.path.clone(),
         why,
     })?;
+    cache.counted().table(true);
     // A store that cannot keep it costs the next build a download; this one
     // has what it needs.
     unkept.extend(

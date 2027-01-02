@@ -31,8 +31,10 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use atomos_cache::Store;
+use atomos_cache::content::Digest as ContentDigest;
+use atomos_cache::content::outputs::{self, Namespace, Outputs};
 use atomos_cache::lease::Lease;
-use atomos_cache::places::{BLOBS, RECIPES, SOURCES, STEPS, TESTS_ENDING};
+use atomos_cache::places::{BLOBS, OUTPUTS, RECIPES, SOURCES, STEPS, TESTS_ENDING};
 use atomos_cache::roots::Anchor;
 use atomos_cache::usage::{Reference, Usage};
 use atomos_cryptography::digest::{Framed, content, framed};
@@ -108,6 +110,14 @@ pub struct Cache {
     run: Option<RunSteps>,
     /// The pinned sources of recipes, by their SHA-256: kept for good.
     sources: Option<Store>,
+    /// The output index: for every kept action's key, the digest of what it
+    /// made, written once ([`atomos_cache::content::outputs`]) -- the
+    /// image's own actions' (roadmap M15.79), whose bytes are in `blobs`.
+    outputs: Option<Store>,
+    /// What the build's compressor and its index tables made and were
+    /// served, counted for its record ([`Counted`]): one count for every
+    /// clone of the cache.
+    counted: Arc<Counted>,
     /// What the results of the steps from the first one that installs packages
     /// are kept under besides their key — see [`Cache::beyond`].
     beyond: Beyond,
@@ -358,6 +368,8 @@ impl Cache {
             recipes_served_only: false,
             run: None,
             sources: None,
+            outputs: None,
+            counted: Arc::default(),
             beyond: Beyond::Nothing,
             serves: false,
             usage: Usage::new(),
@@ -408,6 +420,8 @@ impl Cache {
             recipes_served_only: root.join(RECIPES_SERVED_ONLY).exists(),
             run: RunSteps::named(root)?,
             sources: Some(store(SOURCES)?),
+            outputs: Some(store(OUTPUTS)?),
+            counted: Arc::default(),
             beyond: Beyond::Nothing,
             serves: true,
             usage: usage.clone(),
@@ -870,6 +884,7 @@ impl Cache {
             blobs: through(&self.blobs),
             recipes: through(&self.recipes),
             sources: through(&self.sources),
+            outputs: through(&self.outputs),
             usage: usage.clone(),
             ..self.clone()
         }
@@ -1439,6 +1454,9 @@ pub struct Remembering<'c> {
     serves: bool,
     /// Its number among the process's packs, which names its tally.
     pack: u64,
+    /// Where the blocks it compressed and the blocks the store served are
+    /// counted: the cache's, for the build's record.
+    counted: &'c Counted,
     /// Blocks that could not be kept. Counted rather than reported one by one:
     /// a cache that cannot keep a block costs the next build time, not this one
     /// anything.
@@ -1472,6 +1490,7 @@ impl Compressor for Remembering<'_> {
         // still once it ended (crate::spent).
         atomos_syscall_process::accounting::Scheduled::kept_past_its_end();
         let Some(own) = self.own else {
+            self.counted.block(Block::Compressed, data.len());
             return self.inner.compress(data);
         };
         let name = named(
@@ -1489,6 +1508,7 @@ impl Compressor for Remembering<'_> {
                 .flatten()
                 .find_map(|store| opened_from(store, &name))
         {
+            self.counted.block(Block::Served, data.len());
             return Ok(block);
         }
         // Held in the run's share while it is compressed and kept, and
@@ -1525,8 +1545,10 @@ impl Compressor for Remembering<'_> {
         if let Some((_, run)) = &held
             && let Some(block) = opened_from(&run.steps, &name)
         {
+            self.counted.block(Block::Served, data.len());
             return Ok(block);
         }
+        self.counted.block(Block::Compressed, data.len());
         let compressed = self.inner.compress(data)?;
         let entry = sealed(&name, &compressed);
         // Not synced: every block is checked against its hash when it is read.
@@ -1646,10 +1668,218 @@ impl Cache {
             run: self.run.as_ref(),
             serves: self.serves,
             pack,
+            counted: &self.counted,
             unkept: std::sync::atomic::AtomicUsize::new(0),
             tallying: Tallying::default(),
             written: std::sync::atomic::AtomicUsize::new(0),
             unnoted: std::sync::Mutex::new(begun.err().map_or((0, None), |error| (1, Some(error)))),
+        }
+    }
+
+    /// The same cache, counting what its compressor and its index tables
+    /// make and are served from nothing ([`Self::counted`]): a build's own
+    /// counts, where machines built at once share one cache.
+    #[must_use]
+    pub fn counted_afresh(self) -> Self {
+        Self {
+            counted: Arc::default(),
+            ..self
+        }
+    }
+
+    /// What the output index says the action of `key` made, as this build's
+    /// namespace, `local`, reads it ([`Namespace::reads`]): nothing for a
+    /// build that keeps no cache or serves nothing -- a build told to be
+    /// fresh -- nor
+    /// where the entry cannot be marked used, which is never served
+    /// unmarked (decision 0091). No base line index holds the release's
+    /// entries yet (roadmap M24.7): an entry of the release's is refused,
+    /// said, and the action runs.
+    #[must_use]
+    pub fn output_found(&self, key: &outputs::Key) -> outputs::Found {
+        let Some(store) = self.outputs.as_ref().filter(|_| self.serves) else {
+            return outputs::Found::Unrecorded;
+        };
+        Outputs::new(store.clone())
+            .found(NAMESPACE, key, None)
+            .unwrap_or(outputs::Found::Unrecorded)
+    }
+
+    /// `output` offered to the output index as what the action of `key`
+    /// made, in this build's namespace: recorded where nothing is, compared
+    /// where something is ([`outputs::Outputs::record`]) -- a fresh build's
+    /// too, which keeps what it makes. None for a build that keeps no
+    /// cache.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave, for the build report.
+    pub fn output_recorded(
+        &self,
+        key: &outputs::Key,
+        output: &outputs::Output,
+    ) -> Result<Option<outputs::Recorded>, Error> {
+        let Some(store) = &self.outputs else {
+            return Ok(None);
+        };
+        Outputs::new(store.clone())
+            .record(NAMESPACE, key, output)
+            .map(Some)
+            .map_err(|why| Error::Unkept { why })
+    }
+
+    /// The bytes of an action's output the blob store keeps under `digest`,
+    /// held to it, and `length` of them where the reader knows how many:
+    /// none where they are not there whole -- one damaged is taken away
+    /// ([`Cache::kept_file`]).
+    #[must_use]
+    pub fn output_bytes(&self, digest: &ContentDigest, length: Option<u64>) -> Option<Vec<u8>> {
+        self.kept_file(Retention::Collected, digest, length)
+    }
+
+    /// The action's key `key` held in the output index for this build, from
+    /// before its output is looked for until it is recorded
+    /// ([`atomos_cache::Store::making`]): a build that would make the same
+    /// action at once waits, and finds it recorded when its turn comes --
+    /// two machines of a run with one image make it once. None for a build
+    /// that keeps no cache or serves nothing, or where the key cannot be
+    /// held, which only costs the action a second making.
+    #[must_use]
+    pub fn output_making(&self, key: &outputs::Key) -> Option<atomos_cache::arriving::Lock> {
+        let store = self.outputs.as_ref().filter(|_| self.serves)?;
+        let held = atomos_hexadecimal::encode(key.0);
+        let waiting = || {
+            atomos_journal::event!(
+                Info,
+                &atomos_journal::message::build::IMAGE_ACTION_AWAITED,
+                "the action {held}: another build holds it; waiting for it"
+            );
+        };
+        store.making(&held, waiting).ok()
+    }
+
+    /// Keep `bytes`, an action's output or a part of one, in the blob store
+    /// under `digest`, the SHA-256 of them: reached by the build's root, so
+    /// that a collection keeps what the output index names.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave, for the build report.
+    pub fn keep_output_bytes(&self, digest: &ContentDigest, bytes: &[u8]) -> Result<(), Error> {
+        self.keep_file(Retention::Collected, digest, bytes)
+    }
+
+    /// What this build's compressor and its index tables made and were
+    /// served, so far.
+    #[must_use]
+    pub fn counted(&self) -> &Counted {
+        &self.counted
+    }
+}
+
+impl Held for ContentDigest {
+    /// Its sixty-four hexadecimal digits, as a download of the same bytes
+    /// is kept under.
+    fn key(&self) -> String {
+        self.hex()
+    }
+
+    fn holds(&self, bytes: &[u8]) -> bool {
+        Self::of(bytes) == *self
+    }
+}
+
+/// Whose word what a build writes into the output index is: a person's
+/// own, `local` -- never the release's, which the release job alone writes,
+/// on the release machine (`docs/build/cache.md`, "Namespaces, and whom a
+/// reader trusts"). No build knows the pull request it is built for until
+/// the gate machines' builds say it (01-baseci2), which then write and read
+/// `ci/<number>`.
+const NAMESPACE: Namespace = Namespace::Local;
+
+/// What became of one block the packing's compressor was given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Block {
+    /// Compressed: the store held no block of its bytes, or served none.
+    Compressed,
+    /// Served from the store, compressed by a build before.
+    Served,
+}
+
+/// What a build's compressor and its index tables made and were served,
+/// counted as it goes (buildspeed-r40-1): counts that run in every build,
+/// so that a change in what the store serves is seen in its record.
+#[derive(Debug, Default)]
+pub struct Counted {
+    /// Blocks compressed, and the bytes they held uncompressed.
+    compressed: [std::sync::atomic::AtomicU64; 2],
+    /// Blocks served, and the bytes they held uncompressed.
+    served: [std::sync::atomic::AtomicU64; 2],
+    /// Index tables derived from their indexes, and served.
+    tables: [std::sync::atomic::AtomicU64; 2],
+}
+
+impl Counted {
+    /// One block of `bytes`, `what` became of it.
+    pub fn block(&self, what: Block, bytes: usize) {
+        let counts = match what {
+            Block::Compressed => &self.compressed,
+            Block::Served => &self.served,
+        };
+        // Ordering: Relaxed -- counts whose own values are all that is read,
+        // once the packing has ended; no other data is published through them.
+        counts[0].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        counts[1].fetch_add(bytes as u64, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// One index table, derived from its index where `derived`, and served
+    /// by the store where not.
+    pub fn table(&self, derived: bool) {
+        // Ordering: Relaxed -- a count whose own value is all that is read.
+        self.tables[usize::from(!derived)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The index tables another reading counted, `tables`, taken by this
+    /// build: as they were counted where this build read them itself
+    /// (`own`), and every one of them served where it took another
+    /// machine's reading of the run (decision 0275 point 6).
+    pub fn tables_taken(&self, tables: crate::manifest::Tables, own: bool) {
+        let (derived, served) = if own {
+            (tables.derived, tables.served)
+        } else {
+            (0, tables.derived + tables.served)
+        };
+        for (count, taken) in self.tables.iter().zip([derived, served]) {
+            // Ordering: Relaxed -- a count whose own value is all that is read.
+            count.fetch_add(taken, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// The blocks, as the build's record counts them.
+    #[must_use]
+    pub fn blocks(&self) -> crate::manifest::Blocks {
+        let read = |count: &std::sync::atomic::AtomicU64| {
+            // Ordering: Relaxed -- a count whose own value is all that is read.
+            count.load(std::sync::atomic::Ordering::Relaxed)
+        };
+        crate::manifest::Blocks {
+            compressed: read(&self.compressed[0]),
+            compressed_bytes: read(&self.compressed[1]),
+            served: read(&self.served[0]),
+            served_bytes: read(&self.served[1]),
+        }
+    }
+
+    /// The index tables, as the build's record counts them.
+    #[must_use]
+    pub fn tables(&self) -> crate::manifest::Tables {
+        let read = |count: &std::sync::atomic::AtomicU64| {
+            // Ordering: Relaxed -- a count whose own value is all that is read.
+            count.load(std::sync::atomic::Ordering::Relaxed)
+        };
+        crate::manifest::Tables {
+            derived: read(&self.tables[0]),
+            served: read(&self.tables[1]),
         }
     }
 }

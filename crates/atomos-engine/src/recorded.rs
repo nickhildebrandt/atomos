@@ -134,6 +134,9 @@ struct Whole {
     steps: Vec<Stepped>,
     #[serde(default)]
     tree_bytes: Option<u64>,
+    // How the build ran, as `durations` says it: taken by no build.
+    #[serde(default, rename = "actions")]
+    _actions: Option<IgnoredAny>,
     // None where the build packed none: the record writes none then.
     #[serde(default)]
     containers: Option<Contained>,
