@@ -57,8 +57,8 @@ fn certified_in_its_project(at: &Path) -> PathBuf {
 /// its configuration read as written.
 const OWN_CLIENT: [&str; 3] = [
     "ssh:host_uncertified_refused",
-    "ssh:client_revoking",
-    "ssh:client",
+    "ssh:client_revoking/revokedhostkeys",
+    "ssh:client/kexalgorithms",
 ];
 
 #[test]

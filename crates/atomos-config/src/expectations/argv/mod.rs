@@ -22,7 +22,8 @@ mod scripted;
 
 /// The programs that read and run a script or a line of a shell: the
 /// shells, `awk`, the languages a Debian userland brings, and what hands
-/// a line to a shell -- `su` its account's, `ssh` the remote one's,
+/// a line to a shell -- `su` its account's, `ssh` the remote one's (but
+/// asked for its configuration alone, `ssh -G`, which connects to nobody),
 /// `watch` and `capsh` their own, `sg` its command to `sh -c` with or
 /// without `-c`, and `newgrp` no command at all but a login shell. By the
 /// program's file name, so that `/bin/sh` is `sh`, and by the name a
@@ -157,6 +158,9 @@ fn refusal<W: AsRef<str>>(words: &[W]) -> Option<Refused> {
         return Some(Refused::Empty);
     };
     let program = file_name(first.as_ref());
+    if reads_its_configuration_alone(words) {
+        return None;
+    }
     if let Some(interpreter) = interpreter(program) {
         return Some(Refused::Interpreter(interpreter.to_owned()));
     }
@@ -180,6 +184,23 @@ fn refusal<W: AsRef<str>>(words: &[W]) -> Option<Refused> {
         }
     }
     None
+}
+
+/// Whether `words` are OpenSSH's client asked for its configuration alone:
+/// `ssh -G` and one destination, no option after it and no command --
+/// which prints what the client reads for that destination and ends,
+/// connecting to nobody, so that no shell anywhere is handed a line
+/// (`ssh(1)`, `-G`; the machine's file, which the ssh module writes whole,
+/// has no `Match exec`).
+fn reads_its_configuration_alone<W: AsRef<str>>(words: &[W]) -> bool {
+    matches!(
+        words,
+        [program, option, destination]
+            if file_name(program.as_ref()) == "ssh"
+                && option.as_ref() == "-G"
+                && !destination.as_ref().is_empty()
+                && !destination.as_ref().starts_with('-')
+    )
 }
 
 /// The interpreter `program` is, where it is one: an interpreter's name
@@ -324,6 +345,28 @@ mod tests {
             ],
         ] {
             assert_eq!(refusal(taken), None, "{taken:?}");
+        }
+    }
+
+    #[test]
+    fn ssh_asked_for_its_configuration_alone_is_taken_and_any_other_ssh_refused() {
+        assert_eq!(refusal(&["ssh", "-G", "legacy.example.net"]), None);
+        assert_eq!(
+            refusal(&["/usr/bin/ssh", "-G", "atomos-claim.invalid"]),
+            None
+        );
+        let ssh = Some(Refused::Interpreter("ssh".to_owned()));
+        for refused in [
+            &["ssh", "legacy.example.net", "true"][..],
+            &["ssh", "-G", "legacy.example.net", "true"],
+            &["ssh", "-G", "-oProxyCommand=true", "x"],
+            &["ssh", "-G", "-v"],
+            &["ssh", "-G", ""],
+            &["ssh", "-G"],
+            &["ssh", "legacy.example.net", "-G"],
+            &["timeout", "5", "ssh", "-G", "legacy.example.net"],
+        ] {
+            assert_eq!(refusal(refused), ssh, "{refused:?}");
         }
     }
 

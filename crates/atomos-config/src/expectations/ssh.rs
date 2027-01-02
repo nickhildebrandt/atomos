@@ -467,7 +467,11 @@ pub const SSH_SERVER_CONFIGURATION: &str = "/etc/ssh/sshd_config";
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // The machine's own client, wherever the image carries it: with the
     // server, the backup's or a package named.
-    let client = ssh_client_carried(config).then(|| client(config));
+    let client = if ssh_client_carried(config) {
+        client(config)
+    } else {
+        Vec::new()
+    };
     let Some(ssh) = &config.ssh else {
         // SSH is off. That is itself a claim, and the strongest one here: if
         // nothing declared it, nothing may answer on 22 from anywhere.
@@ -528,19 +532,48 @@ fn read_by_the_client(keyword: &str, value: &str) -> String {
     format!("{} {value}", keyword.to_ascii_lowercase())
 }
 
-/// A shell's words that fail, saying which, unless the machine's own SSH
-/// client, asked how it reads its configuration for `name` (`ssh -G`, as
-/// any account's client reads it, none of which has a file of its own
-/// there), prints each of `lines` whole.
-fn the_client_reads(name: &str, lines: &[String]) -> String {
-    let quoted: Vec<String> = lines.iter().map(|line| super::quoted(line)).collect();
-    format!(
-        "name={}; read=$(ssh -G \"$name\" 2>&1) || {{ echo \"ssh -G $name read nothing: $read\"; \
-         exit 1; }}; for line in {}; do printf '%s\\n' \"$read\" | grep -qxF -- \"$line\" || \
-         {{ echo \"ssh -G $name does not say: $line\"; exit 1; }}; done",
-        super::quoted(name),
-        quoted.join(" ")
-    )
+/// The claims that the machine's own SSH client, asked how it reads its
+/// configuration for `name` (`ssh -G`, as any account's client reads it,
+/// none of which has a file of its own there), prints each of `lines`
+/// whole: one claim a line, `family` and the line's keyword its id, each
+/// asking `ssh -G` itself -- no shell -- whether its output holds the line
+/// as a line of its own, and each broken by `breaker`. `ssh -G` prints its
+/// configuration and ends: it connects to nobody.
+fn the_client_reads(
+    family: &str,
+    name: &str,
+    lines: &[String],
+    (breaker, origin): (&Breaker, &Origin),
+) -> Vec<Expectation> {
+    lines
+        .iter()
+        .map(|line| Expectation {
+            breaker: breaker.clone(),
+            id: format!(
+                "{family}/{}",
+                line.split_once(' ')
+                    .map_or(line.as_str(), |(keyword, _)| keyword)
+            ),
+            level: Level::Two,
+            origin: origin.clone(),
+            check: Check::CommandOutputContains {
+                argv: Argv::new(["ssh", "-G", name]),
+                needle: format!("\n{line}\n"),
+            },
+        })
+        .collect()
+}
+
+/// The `sed` script that renames the first `Host` line matching `pattern`
+/// -- a `sed` address -- to a name no server has, so that the block below
+/// it is read for no server.
+fn host_unread(pattern: &str) -> String {
+    format!("0,/^Host {pattern}$/s/^Host {pattern}$/Host atomos-broken.invalid/")
+}
+
+/// `name` as a `sed` address matches it: its dots and stars escaped.
+fn matched(name: &str) -> String {
+    name.replace('.', "\\.").replace('*', "\\*")
 }
 
 /// Where a breaker keeps the client's configuration it took a part of.
@@ -565,15 +598,19 @@ fn client_without(script: &str) -> Breaker {
 /// and RSA floor, a person's key Ed25519 alone, a first key asked about,
 /// and the names it learns hashed; and towards each server a declared
 /// exception over SSH names, the classical exchanges, ciphers and MACs
-/// after the profile's ([`SSH_CLIENT_EXCEPTED`]). Its
-/// oracle is the cryptography register, whose lists the module writes;
-/// broken by the file's `Host *` part left out, which leaves the client
-/// OpenSSH's own defaults -- twelve key exchanges, the classical among
-/// them, and `hmac-sha1`.
+/// after the profile's ([`SSH_CLIENT_EXCEPTED`]). One claim a line:
+/// `ssh:client/<keyword>` for the server outside, and
+/// `ssh:client/<server>/<keyword>` for each server excepted. Its oracle is
+/// the cryptography register, whose lists the module writes. The outside's
+/// are broken by the file's `Host *` part left out, which leaves the
+/// client OpenSSH's own defaults -- twelve key exchanges, the classical
+/// among them, and `hmac-sha1`; an excepted server's by its `Host` line
+/// renamed, which leaves it the `Host *` part's lists.
 ///
 /// Verifies: REQ-CRYPTO-157
 /// Class: P.
-fn client(config: &Config) -> Expectation {
+fn client(config: &Config) -> Vec<Expectation> {
+    let origin = Origin::defaulted("ssh");
     let outside: Vec<String> = ssh_client_outside()
         .iter()
         .map(|(keyword, value)| read_by_the_client(keyword, value))
@@ -586,23 +623,21 @@ fn client(config: &Config) -> Expectation {
         .iter()
         .map(|(keyword, value)| read_by_the_client(keyword, value))
         .collect();
-    let read = std::iter::once(the_client_reads(OUTSIDE, &outside))
-        .chain(
-            ssh_client_excepted(config)
-                .iter()
-                .map(|host| the_client_reads(host, &excepted)),
-        )
-        .collect::<Vec<_>>()
-        .join("; ");
-    Expectation {
-        breaker: client_without("/^Host \\*$/,$d"),
-        id: "ssh:client".to_owned(),
-        level: Level::Two,
-        origin: Origin::defaulted("ssh"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), read],
-        },
+    let mut out = the_client_reads(
+        "ssh:client",
+        OUTSIDE,
+        &outside,
+        (&client_without("/^Host \\*$/,$d"), &origin),
+    );
+    for host in ssh_client_excepted(config) {
+        out.extend(the_client_reads(
+            &format!("ssh:client/{host}"),
+            &host,
+            &excepted,
+            (&client_without(&host_unread(&matched(&host))), &origin),
+        ));
     }
+    out
 }
 
 /// What the image claims of the project's SSH host authority (decision
@@ -625,7 +660,7 @@ fn certified(config: &Config) -> Vec<Expectation> {
     if !hosts.revoked.is_empty() {
         out.push(revoked(config));
     }
-    out.push(client_revoking(config));
+    out.extend(client_revoking(config));
     out
 }
 
@@ -633,34 +668,41 @@ fn certified(config: &Config) -> Vec<Expectation> {
 /// revocation list, as OpenSSH reads its configuration (`ssh -G`) -- and,
 /// for the machine's own last name where it has one, taking a machine of
 /// the project by [`SSH_CLIENT_POLICY`] and [`SSH_CLIENT_TRANSPORT`]: by its
-/// certificate alone, never asked about, and the register's lists. Broken
-/// by the file without its `RevokedHostKeys` line, which leaves a revoked
-/// key unrefused.
-fn client_revoking(config: &Config) -> Expectation {
+/// certificate alone, never asked about, and the register's lists. One
+/// claim a line, `ssh:client_revoking/<keyword>`: the list's broken by the
+/// file without its `RevokedHostKeys` line, which leaves a revoked key
+/// unrefused; the project's lists by its `Host` block, the file's first,
+/// renamed, which leaves a machine of the project the outside's.
+fn client_revoking(config: &Config) -> Vec<Expectation> {
     let hosts = &config.ssh_hosts;
-    let listed = read_by_the_client("RevokedHostKeys", SSH_REVOKED_HOSTS);
-    let read = match hosts.principals.last() {
-        Some(name) => the_client_reads(
-            name,
-            &std::iter::once(listed)
-                .chain(
-                    SSH_CLIENT_POLICY
-                        .iter()
-                        .chain(SSH_CLIENT_TRANSPORT)
-                        .map(|(keyword, value)| read_by_the_client(keyword, value)),
-                )
-                .collect::<Vec<_>>(),
+    let origin = Origin::in_the_project("revoked_host_keys", hosts.revoked_at);
+    let listed = vec![read_by_the_client("RevokedHostKeys", SSH_REVOKED_HOSTS)];
+    let unlisted = client_without("/^RevokedHostKeys /d");
+    match hosts.principals.last() {
+        Some(name) => {
+            let project: Vec<String> = SSH_CLIENT_POLICY
+                .iter()
+                .chain(SSH_CLIENT_TRANSPORT)
+                .map(|(keyword, value)| read_by_the_client(keyword, value))
+                .collect();
+            let mut out =
+                the_client_reads("ssh:client_revoking", name, &listed, (&unlisted, &origin));
+            // The project's `Host` block, the file's first, read for no
+            // server.
+            out.extend(the_client_reads(
+                "ssh:client_revoking",
+                name,
+                &project,
+                (&client_without(&host_unread(".*")), &origin),
+            ));
+            out
+        }
+        None => the_client_reads(
+            "ssh:client_revoking",
+            OUTSIDE,
+            &listed,
+            (&unlisted, &origin),
         ),
-        None => the_client_reads(OUTSIDE, &[listed]),
-    };
-    Expectation {
-        breaker: client_without("/^RevokedHostKeys /d"),
-        id: "ssh:client_revoking".to_owned(),
-        level: Level::Two,
-        origin: Origin::in_the_project("revoked_host_keys", hosts.revoked_at),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), read],
-        },
     }
 }
 
