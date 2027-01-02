@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use super::tree::DEPTH;
 use super::{Fetch, dictionary, entry, named_as, put_entry, references, resolve, value_dictionary};
-use crate::draft::Draft;
+use crate::draft::Edit;
 use crate::object::{Dictionary, Indirect, Name, Object, Reference, Stream};
 
 /// How many steps a destination is followed through -- references, names,
@@ -210,7 +210,7 @@ fn settled(
 /// the `/Names /Dests` tree written anew as one node of the names that
 /// stay, the `/Dests` dictionary without them.
 pub(super) fn prune_named(
-    draft: &mut Draft,
+    draft: &mut Edit<'_>,
     catalogue: Reference,
     named: &Named,
     gone: &BTreeSet<Reference>,

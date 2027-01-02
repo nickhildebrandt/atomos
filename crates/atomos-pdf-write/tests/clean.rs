@@ -10,9 +10,10 @@ use atomos_pdf_syntax::document::Document;
 use atomos_pdf_write::clean::{Uncopied, clean_copy};
 use atomos_pdf_write::draft::Draft;
 use atomos_pdf_write::object::{self, Dictionary, Indirect, Object, Reference, read_indirect};
+use atomos_pdf_write::permissions::Forbidden;
 use atomos_pdf_write::reopen::{Reopen, Unopened};
 
-use common::files::{REOPEN, Section, file, misplaced, one_page, open};
+use common::files::{REOPEN, Section, edited, file, misplaced, one_page, open};
 
 /// Verifies: REQ-PDF-233. Technique: example. Oracle: the objects the
 /// catalogue reaches, counted by hand: catalogue, page tree, page, and the
@@ -31,10 +32,10 @@ fn a_clean_copy_holds_what_the_trailer_reaches_and_one_revision() {
         Section::Table,
     );
     let mut draft = Draft::new(open(&original));
-    let note = draft
+    let note = edited(&mut draft)
         .create(Dictionary::new().with("Title", object::String::text("Note")))
         .expect("a number");
-    draft.set_information(note);
+    edited(&mut draft).set_information(note);
     let copy = clean_copy(&draft, &REOPEN).expect("a copy");
     let document = &copy.document;
     let catalogue = document.cross_reference().catalogue();
@@ -93,11 +94,11 @@ fn a_signed_document_is_given_no_clean_copy() {
     );
     assert!(matches!(
         clean_copy(&Draft::new(open(&signed)), &REOPEN),
-        Err(Uncopied::Signed)
+        Err(Uncopied::Forbidden(Forbidden::Signed { .. }))
     ));
     assert!(matches!(
         clean_copy(&Draft::new(open(&permitted)), &REOPEN),
-        Err(Uncopied::Signed)
+        Err(Uncopied::Forbidden(Forbidden::Signed { .. }))
     ));
     assert!(clean_copy(&Draft::new(open(&unsigned)), &REOPEN).is_ok());
 }
@@ -135,9 +136,9 @@ fn a_form_without_fields_is_no_signature() {
 fn a_draft_without_a_catalogue_gets_no_copy() {
     let catalogue = Reference::new(1);
     let mut deleted = Draft::new(open(&one_page(Section::Table)));
-    deleted.delete(catalogue);
+    edited(&mut deleted).delete(catalogue);
     let mut numbered = Draft::new(open(&one_page(Section::Table)));
-    numbered.write(catalogue, Object::Integer(1));
+    edited(&mut numbered).write(catalogue, Object::Integer(1));
     assert!(matches!(
         (
             clean_copy(&deleted, &REOPEN),
@@ -155,19 +156,21 @@ fn a_copy_of_many_objects_spreads_them_over_several_object_streams() {
     let mut draft = Draft::new(open(&one_page(Section::Table)));
     let mut items = Vec::new();
     for value in 0..250_i64 {
-        let reference = draft
+        let reference = edited(&mut draft)
             .create(Dictionary::new().with("Value", value))
             .expect("a number");
         items.push(Object::Reference(reference));
     }
-    let list = draft.create(Object::Array(items)).expect("a number");
+    let list = edited(&mut draft)
+        .create(Object::Array(items))
+        .expect("a number");
     let catalogue = draft.catalogue();
     let with_list = draft
         .object(catalogue)
         .and_then(|catalogue| catalogue.dictionary().cloned())
         .expect("the catalogue")
         .with("List", list);
-    draft.write(catalogue, with_list);
+    edited(&mut draft).write(catalogue, with_list);
     let copy = clean_copy(&draft, &REOPEN).expect("a copy");
     let cross_reference = copy.document.cross_reference();
     let values: Vec<i64> = (1..=260)
@@ -213,7 +216,7 @@ fn an_unsaved_change_that_breaks_the_model_is_not_copied() {
         .and_then(|page| page.dictionary().cloned())
         .expect("the page")
         .with("MediaBox", "Letter");
-    draft.write(page, broken);
+    edited(&mut draft).write(page, broken);
     assert!(matches!(
         clean_copy(&draft, &REOPEN),
         Err(Uncopied::Unsaved(atomos_pdf_write::draft::Refused::Broken(
@@ -261,7 +264,7 @@ fn a_signature_typed_by_its_parent_and_valued_by_its_kid_is_signed() {
     );
     assert!(matches!(
         clean_copy(&Draft::new(open(&signed)), &REOPEN),
-        Err(Uncopied::Signed)
+        Err(Uncopied::Forbidden(Forbidden::Signed { .. }))
     ));
 }
 
@@ -287,7 +290,10 @@ fn a_deleted_signed_page_still_refuses_the_clean_copy() {
     assert_eq!(
         (
             loses,
-            matches!(clean_copy(&draft, &REOPEN), Err(Uncopied::Signed))
+            matches!(
+                clean_copy(&draft, &REOPEN),
+                Err(Uncopied::Forbidden(Forbidden::Signed { .. }))
+            )
         ),
         (vec![atomos_pdf_write::pages::Loses::Signatures], true)
     );

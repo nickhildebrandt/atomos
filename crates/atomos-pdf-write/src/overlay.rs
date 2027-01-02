@@ -6,12 +6,20 @@
 //! kit's history is a clone of the overlay that copies no object
 //! (decision 0254 §6).
 //!
+//! Each change is held with the kinds of change that made it since the
+//! last save ([`Kind`]), which a save asks the table of what the document
+//! permits ([`crate::permissions`]) before it writes a byte: every change
+//! is made through a draft's edit, which names its kind -- the overlay is
+//! changed by this crate alone -- so none is without one. The kinds are
+//! no part of what the overlay changes: two overlays that change the same
+//! objects the same way are equal whatever kinds made them.
+//!
 //! The numbers new objects take come from [`Numbers`], a counter beside
 //! the overlay and outside the history: undoing a step gives back the
 //! overlay before it, never a number, so no number is handed out twice in
 //! a session, and none any revision of the file used (REQ-PDF-227).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use atomos_pdf_syntax::Bytes;
@@ -19,6 +27,7 @@ use atomos_pdf_syntax::context::Context;
 use atomos_pdf_syntax::document::Document;
 
 use crate::object::{Indirect, Reference};
+use crate::permissions::Kind;
 
 /// What the overlay holds for an object number.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,12 +83,27 @@ impl Change {
     }
 }
 
-/// What a session changed: by object number, and the trailer's `/Info`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// What a session changed: by object number, and the trailer's `/Info`;
+/// each with the kinds of change that made it.
+#[derive(Debug, Clone, Default)]
 pub struct Overlay {
     objects: BTreeMap<u32, Change>,
     information: Option<Reference>,
+    /// The kinds of change that made each object as the overlay holds it.
+    kinds: BTreeMap<u32, BTreeSet<Kind>>,
+    /// The kinds of change that set the trailer's `/Info`.
+    information_kinds: BTreeSet<Kind>,
 }
+
+/// Equal where the two change the same objects the same way and give the
+/// same `/Info`, whatever kinds made them.
+impl PartialEq for Overlay {
+    fn eq(&self, other: &Self) -> bool {
+        self.objects == other.objects && self.information == other.information
+    }
+}
+
+impl Eq for Overlay {}
 
 impl Overlay {
     /// The overlay that changes nothing.
@@ -89,8 +113,8 @@ impl Overlay {
     }
 
     /// Object `reference` is `object`, in place of what the file or the
-    /// overlay held.
-    pub fn write(&mut self, reference: Reference, object: impl Into<Indirect>) {
+    /// overlay held, by a change of `kind`.
+    pub(crate) fn write(&mut self, kind: Kind, reference: Reference, object: impl Into<Indirect>) {
         self.objects.insert(
             reference.number,
             Change::Written {
@@ -98,16 +122,18 @@ impl Overlay {
                 object: Arc::new(object.into()),
             },
         );
+        self.kinds.entry(reference.number).or_default().insert(kind);
     }
 
-    /// Object `reference` is deleted.
-    pub fn delete(&mut self, reference: Reference) {
+    /// Object `reference` is deleted, by a change of `kind`.
+    pub(crate) fn delete(&mut self, kind: Kind, reference: Reference) {
         self.objects.insert(
             reference.number,
             Change::Deleted {
                 generation: reference.generation,
             },
         );
+        self.kinds.entry(reference.number).or_default().insert(kind);
     }
 
     /// What the overlay holds for object number `number`.
@@ -123,16 +149,45 @@ impl Overlay {
             .map(|(number, change)| (*number, change))
     }
 
+    /// The kinds of change that made object number `number` as the overlay
+    /// holds it: every kind that wrote or deleted it since the last save,
+    /// or since the file was opened.
+    pub fn kinds(&self, number: u32) -> impl Iterator<Item = &Kind> {
+        self.kinds.get(&number).into_iter().flatten()
+    }
+
     /// The document's `/Info` is `information`, in place of the
-    /// trailer's.
-    pub fn set_information(&mut self, information: Reference) {
+    /// trailer's, by a change of `kind`.
+    pub(crate) fn set_information(&mut self, kind: Kind, information: Reference) {
         self.information = Some(information);
+        self.information_kinds.insert(kind);
     }
 
     /// The `/Info` the overlay gives the document, where it gives one.
     #[must_use]
     pub fn information(&self) -> Option<Reference> {
         self.information
+    }
+
+    /// The kinds of change that set the trailer's `/Info`.
+    pub fn information_kinds(&self) -> impl Iterator<Item = &Kind> {
+        self.information_kinds.iter()
+    }
+
+    /// The kinds of what `saved` holds as the overlay holds it let go:
+    /// a save wrote those changes, and only what changes after it is a
+    /// change still to be asked.
+    pub(crate) fn settle(&mut self, saved: &Self) {
+        self.kinds.retain(|number, _| {
+            match (self.objects.get(number), saved.objects.get(number)) {
+                (Some(now), Some(then)) => !now.same(then),
+                (None, None) => false,
+                _ => true,
+            }
+        });
+        if self.information == saved.information {
+            self.information_kinds.clear();
+        }
     }
 }
 

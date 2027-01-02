@@ -13,6 +13,10 @@
 //!   ([`mod@file`]).
 //! - [`clean`]: "Save a clean copy", the document written whole, never
 //!   of a signed one.
+//! - [`permissions`]: what a document permits to be changed -- its
+//!   certification's level, its signatures' field locks -- the one table
+//!   every save asks before it writes a byte, and a signature's
+//!   validation asks for its verdict.
 //! - [`copy`]: objects copied from one document into another numbering,
 //!   up to a boundary.
 //! - [`compare`]: the change classification of two revisions, by which a
@@ -63,6 +67,7 @@
 
 #![forbid(unsafe_code)]
 
+mod explain;
 mod flate;
 mod incremental;
 mod whole;
@@ -77,6 +82,7 @@ pub mod model;
 pub mod object;
 pub mod overlay;
 pub mod pages;
+pub mod permissions;
 pub mod reopen;
 pub mod text;
 

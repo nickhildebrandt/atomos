@@ -3,7 +3,8 @@
 # read_pdf_revisions, decode_pdf_filter or read_pdf_encryption
 # (fuzz/targets/): AFL finds a keyword, a key that steers the reading, a
 # filter's name, an encryption dictionary's or an unencrypted wrapper's
-# slowly byte by byte.
+# slowly byte by byte. The keys of section 12.8's signatures that restrict
+# a save close the list, for a campaign on apply_pdf_overlay.
 header="%PDF-1.7"
 header_short="%PDF-"
 end_of_file="%%EOF"
@@ -127,3 +128,14 @@ ascii_85_zeros="z"
 ascii_85_end="~>"
 run_length_end="\x80"
 zlib_header="\x78\x9c"
+doc_mdp="/DocMDP"
+field_mdp="/FieldMDP"
+reference_key="/Reference"
+transform_method="/TransformMethod"
+transform_parameters="/TransformParams"
+lock="/Lock"
+lock_action="/Action"
+lock_fields="/Fields"
+lock_include="/Include"
+lock_exclude="/Exclude"
+field_type_signature="/FT /Sig"

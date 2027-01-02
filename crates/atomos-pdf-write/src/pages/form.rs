@@ -11,7 +11,7 @@ use super::tree::DEPTH;
 use super::{
     Fetch, dictionary, entry, named_as, put_entry, references, resolve, rewrite, value_dictionary,
 };
-use crate::draft::Draft;
+use crate::draft::Edit;
 use crate::object::{Dictionary, Object, Reference};
 
 /// What a page operation does to a form.
@@ -162,7 +162,7 @@ pub(super) fn is_widget(annotation: &Dictionary) -> bool {
 
 /// The pruned form written into the draft: the fields that stay with
 /// fewer kids, and `/Fields` where a root field went.
-pub(super) fn write_pruned(draft: &mut Draft, catalogue: Reference, fields: &Fields) {
+pub(super) fn write_pruned(draft: &mut Edit<'_>, catalogue: Reference, fields: &Fields) {
     for (reference, field) in &fields.rewrites {
         rewrite(draft, *reference, field.clone());
     }
@@ -329,7 +329,7 @@ pub(super) struct Joined {
 /// whose own entries are from now on `entries`; the form made where the
 /// draft had none.
 pub(super) fn join(
-    draft: &mut Draft,
+    draft: &mut Edit<'_>,
     catalogue: Reference,
     form: Option<(Option<Reference>, Dictionary)>,
     fields: &[Reference],

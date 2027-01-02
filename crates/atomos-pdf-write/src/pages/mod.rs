@@ -28,6 +28,17 @@
 //! as they are, are carried unjudged, as a save carries what it does not
 //! write.
 //!
+//! An operation on a draft is a change of one kind -- rotate, reorder,
+//! delete and insert arrange the pages ([`Kind::Arrangement`]), the
+//! document information is metadata ([`Kind::Metadata`]) -- and is
+//! refused, the draft as it was, where the document does not permit it
+//! ([`Unperformed::Forbidden`]): a certified document permits neither at
+//! any level (ISO 32000-2 Table 257). Extracting and merging write a new
+//! document and change no source: no signature's level refuses them, but
+//! an encrypted source gives its pages -- extracted, merged or inserted
+//! into a draft, written without its protection -- only to the one who
+//! opened it with the owner's password ([`Kind::Extraction`]).
+//!
 //! What an operation says beside its result ([`Loses`]) is what the user
 //! is told before the save: every operation on a signed document, or one
 //! taking pages from a signed source, says [`Loses::Signatures`] -- a
@@ -110,10 +121,11 @@ use std::sync::Arc;
 use atomos_pdf_syntax::Bytes;
 use atomos_pdf_syntax::document::{Document, Version};
 
-use crate::clean::{Uncopied, Whole, is_signed, prove_new};
-use crate::draft::Draft;
+use crate::clean::{Uncopied, Whole, prove_new};
+use crate::draft::{Draft, Edit};
 use crate::object::{Dictionary, Indirect, Name, Object, Reference, read_indirect};
 use crate::overlay::{Exhausted, Numbers};
+use crate::permissions::{Forbidden, Kind, Restrictions};
 use crate::reopen::Reopen;
 use crate::whole::whole;
 use destinations::{Cut, Named};
@@ -123,6 +135,27 @@ use tree::{Leaf, arrange, walk};
 
 /// The objects of a document as an operation reads them.
 type Fetch<'a> = dyn Fn(Reference) -> Option<Arc<Indirect>> + 'a;
+
+/// A page tree as [`tree_of`] reads it: its nodes, and its pages with
+/// what each inherits.
+pub(crate) type Walked = (Vec<Reference>, Vec<(Reference, Arc<Dictionary>)>);
+
+/// The page tree of the catalogue `catalogue` as `fetch` reads it: its
+/// nodes, the root among them, and its pages, each with the inheritable
+/// attributes it takes from the nodes above it; none where it cannot be
+/// walked.
+pub(crate) fn tree_of(fetch: &Fetch<'_>, catalogue: Reference) -> Option<Walked> {
+    let tree = walk(fetch, catalogue).ok()?;
+    let mut nodes = tree.nodes;
+    nodes.push(tree.root);
+    Some((
+        nodes,
+        tree.pages
+            .into_iter()
+            .map(|leaf| (leaf.reference, leaf.inherited))
+            .collect(),
+    ))
+}
 
 /// A document pages are taken from.
 #[derive(Debug, Clone, Copy)]
@@ -179,11 +212,11 @@ impl Source<'_> {
         }
     }
 
-    /// The file the source is, as it was opened.
-    fn opened(&self) -> &Document {
+    /// What the source's file restricts: a draft's, as it holds them.
+    fn restrictions(&self) -> Restrictions {
         match self {
-            Self::Draft(draft) => draft.original(),
-            Self::Document(document) => document,
+            Self::Draft(draft) => draft.restrictions().clone(),
+            Self::Document(document) => Restrictions::of(document),
         }
     }
 
@@ -254,6 +287,9 @@ pub enum Unperformed {
     /// The result would have no page.
     #[error("the result would have no page")]
     Pageless,
+    /// The document does not permit the operation's kind of change.
+    #[error(transparent)]
+    Forbidden(#[from] Forbidden),
     /// The page tree nests deeper than the walk reads, 64 levels; its
     /// deepest pages would be lost.
     #[error("the page tree nests deeper than 64 levels")]
@@ -278,10 +314,11 @@ pub fn rotate(
     pages: &[usize],
     quarter_turns: i64,
 ) -> Result<Vec<Loses>, Unperformed> {
-    let fetch = |reference| draft.object(reference);
-    let tree = walk(&fetch, draft.catalogue())?;
+    let mut edit = draft.edit(Kind::Arrangement)?;
+    let fetch = |reference| edit.object(reference);
+    let tree = walk(&fetch, edit.catalogue())?;
     tree.check(pages)?;
-    let loses = losses(draft.original());
+    let loses = losses(edit.restrictions());
     let turn = quarter_turns.rem_euclid(4) * 90;
     let turned: Vec<(Reference, Dictionary)> = pages
         .iter()
@@ -299,7 +336,7 @@ pub fn rotate(
         })
         .collect();
     for (reference, page) in turned {
-        rewrite(draft, reference, page);
+        rewrite(&mut edit, reference, page);
     }
     Ok(loses)
 }
@@ -311,6 +348,7 @@ pub fn rotate(
 ///
 /// [`Unperformed`] as named.
 pub fn reorder(draft: &mut Draft, order: &[usize]) -> Result<Vec<Loses>, Unperformed> {
+    let draft = &mut draft.edit(Kind::Arrangement)?;
     let survey = Survey::of(draft)?;
     if order.len() != survey.tree.pages.len() {
         return Err(Unperformed::Unpermuted);
@@ -344,6 +382,7 @@ pub fn reorder(draft: &mut Draft, order: &[usize]) -> Result<Vec<Loses>, Unperfo
 /// [`Unperformed`] as named; [`Unperformed::Pageless`] where every page
 /// would go.
 pub fn delete(draft: &mut Draft, pages: &[usize]) -> Result<Vec<Loses>, Unperformed> {
+    let draft = &mut draft.edit(Kind::Arrangement)?;
     let survey = Survey::of(draft)?;
     survey.tree.check(pages)?;
     let gone: BTreeSet<Reference> = pages
@@ -422,6 +461,7 @@ pub fn insert(
     from: Source<'_>,
     pages: &[usize],
 ) -> Result<Vec<Loses>, Unperformed> {
+    let draft = &mut draft.edit(Kind::Arrangement)?;
     let survey = Survey::of(draft)?;
     if at > survey.tree.pages.len() {
         return Err(Unperformed::NoPage(at));
@@ -501,7 +541,8 @@ pub fn set_information(
     draft: &mut Draft,
     information: Dictionary,
 ) -> Result<Vec<Loses>, Unperformed> {
-    let loses = losses(draft.original());
+    let draft = &mut draft.edit(Kind::Metadata)?;
+    let loses = losses(draft.restrictions());
     if let Some(reference) = draft
         .information()
         .filter(|reference| draft.object(*reference).is_some())
@@ -568,7 +609,7 @@ impl Survey {
         Ok(Self {
             before: reach(&fetch, &roots(draft), &BTreeSet::new()),
             labels,
-            loses: losses(draft.original()),
+            loses: losses(draft.restrictions()),
             tree,
         })
     }
@@ -786,9 +827,9 @@ fn say(loses: &mut Vec<Loses>, lose: Loses) {
     }
 }
 
-/// What changing `document`, as its file holds it, costs.
-fn losses(document: &Document) -> Vec<Loses> {
-    if is_signed(document) {
+/// What changing a document `restrictions` restrict costs.
+fn losses(restrictions: &Restrictions) -> Vec<Loses> {
+    if restrictions.is_signed() {
         vec![Loses::Signatures]
     } else {
         Vec::new()
@@ -796,7 +837,7 @@ fn losses(document: &Document) -> Vec<Loses> {
 }
 
 /// The catalogue's `/PageLabels` from now on: `labels`, one for each page.
-fn set_labels(draft: &mut Draft, labels: &[Label]) {
+fn set_labels(draft: &mut Edit<'_>, labels: &[Label]) {
     let catalogue = draft.catalogue();
     let entries = dictionary(&|reference| draft.object(reference), catalogue).unwrap_or_default();
     rewrite(
@@ -835,7 +876,7 @@ fn reach(
 }
 
 /// Every object reached before that the draft no longer reaches deleted.
-fn free(draft: &mut Draft, before: &BTreeSet<Reference>) {
+fn free(draft: &mut Edit<'_>, before: &BTreeSet<Reference>) {
     let after = reach(
         &|reference| draft.object(reference),
         &roots(draft),
@@ -851,7 +892,7 @@ fn free(draft: &mut Draft, before: &BTreeSet<Reference>) {
 /// destination and go-to action that leads to a page of `gone`; an
 /// object that is such a destination or action as a whole cut with them.
 fn scrub(
-    draft: &mut Draft,
+    draft: &mut Edit<'_>,
     named: &Named,
     gone: &BTreeSet<Reference>,
     mut cut: BTreeSet<Reference>,
@@ -883,7 +924,7 @@ fn scrub(
 }
 
 /// Object `reference` is `object` from now on, where it is not already.
-fn rewrite(draft: &mut Draft, reference: Reference, object: impl Into<Indirect>) {
+fn rewrite(draft: &mut Edit<'_>, reference: Reference, object: impl Into<Indirect>) {
     let object = object.into();
     if draft.object(reference).as_deref() != Some(&object) {
         draft.write(reference, object);
@@ -959,7 +1000,7 @@ fn entry(
 /// The dictionary `value` put where `holder`'s `key` held one: in its own
 /// object `at`, or inline in the holder.
 fn put_entry(
-    draft: &mut Draft,
+    draft: &mut Edit<'_>,
     holder: Reference,
     key: &str,
     at: Option<Reference>,

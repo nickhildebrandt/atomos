@@ -25,6 +25,7 @@ use super::{
 use crate::copy::{Becomes, Copier};
 use crate::object::{self, Dictionary, Indirect, Object, Reference};
 use crate::overlay::Exhausted;
+use crate::permissions::{Kind, permits};
 
 /// The page entries a copied page leaves behind: its `/Parent`, which the
 /// copy's tree gives it; its beads and its place in the structure tree,
@@ -82,6 +83,8 @@ struct Preparation {
 /// The pages `indexes` of `source` copied, numbered by `allocate`, each
 /// page's `/Parent` the node `parent`, with what `wanted` names; their
 /// form joined into `joined`, a root field whose name it has renamed.
+/// Every way pages leave a source passes here: asked first of the
+/// source's access ([`Kind::Extraction`]), before a number is taken.
 pub(super) fn take(
     source: Source<'_>,
     indexes: &[usize],
@@ -90,6 +93,7 @@ pub(super) fn take(
     wanted: Wanted,
     joined: &mut form::Joined,
 ) -> Result<Taken, Unperformed> {
+    permits(&source.restrictions(), &Kind::Extraction)?;
     let fetch = |reference| source.object(reference);
     let catalogue = source.catalogue();
     let tree = walk(&fetch, catalogue)?;
@@ -101,7 +105,7 @@ pub(super) fn take(
     let kept: BTreeSet<Reference> = chosen.iter().map(|leaf| leaf.reference).collect();
     let pages = allocated(allocate, chosen.len())?;
     let prepared = prepare(&fetch, catalogue, &tree, &kept, wanted, joined);
-    let mut loses = losses(source.opened());
+    let mut loses = losses(&source.restrictions());
     if dictionary(&fetch, catalogue).is_some_and(|entries| entries.get(b"StructTreeRoot").is_some())
     {
         say(&mut loses, Loses::Structure);

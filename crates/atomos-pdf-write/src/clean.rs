@@ -6,10 +6,14 @@
 //! reached left behind, the objects numbered anew from 1, in object
 //! streams with a cross-reference stream -- and proven by a fresh read
 //! that holds each object as written. Never of a signed document: a clean
-//! copy rewrites the bytes a signature covers, so it is refused. What
-//! the session changed and did not save is checked against the Arlington
-//! model as a save checks it; the file's own objects are copied as they
-//! are, renumbered.
+//! copy rewrites the bytes a signature covers, so the table of what a
+//! document permits ([`crate::permissions`]) refuses it. What the session
+//! changed and did not save is asked of the same table, kind by kind, and
+//! checked against the Arlington model, as a save asks and checks it; the
+//! file's own objects are copied as they are, renumbered. The copy is
+//! written without an encryption dictionary, so it takes an encrypted
+//! document's protection off: it is made only for the one who opened the
+//! document with the owner's password ([`crate::permissions::Access`]).
 
 use std::collections::BTreeSet;
 
@@ -18,17 +22,20 @@ use atomos_pdf_syntax::document::{Document, Version};
 
 use crate::copy::{Becomes, Copier};
 use crate::draft::Draft;
-use crate::object::{Dictionary, Indirect, Object, Reference, read_indirect};
+use crate::object::{Dictionary, Indirect, Reference, read_indirect};
 use crate::overlay::{Exhausted, Numbers};
+use crate::permissions::{Forbidden, Kind};
 use crate::reopen::{Reopen, Unopened};
 use crate::whole::whole;
 
 /// Why no clean copy was made.
 #[derive(Debug, thiserror::Error)]
 pub enum Uncopied {
-    /// The document is signed: a clean copy would break every signature.
-    #[error("the document is signed; a clean copy would break its signatures")]
-    Signed,
+    /// The document does not permit a clean copy -- it is signed, and a
+    /// clean copy would break every signature; or its access permissions
+    /// do not grant it -- or a change the session made and did not save.
+    #[error(transparent)]
+    Forbidden(#[from] Forbidden),
     /// What the session changed and has not saved breaks the Arlington
     /// model, or cannot be read: the copy would write it.
     #[error(transparent)]
@@ -70,13 +77,15 @@ pub struct Whole {
 ///
 /// [`Uncopied`] as named.
 pub fn clean_copy(draft: &Draft, reopen: &dyn Reopen) -> Result<Whole, Uncopied> {
-    if is_signed(draft.original()) {
-        return Err(Uncopied::Signed);
-    }
+    draft.permits(&Kind::CleanCopy)?;
     let source = |reference| draft.object(reference);
     // What the session changed since the last save is judged as a save
     // judges it; the rest is the file's own, copied as it is.
     let pending = draft.entries()?;
+    // What the session changed since the last save is a change of its own
+    // kind, which the copy writes: each is asked as a save asks it -- an
+    // encrypted document may permit the copy and not a change in it.
+    draft.permitted(&pending)?;
     crate::model::check(&pending, draft).map_err(crate::draft::Refused::from)?;
     let mut numbers = Numbers::from(1);
     let mut allocate = || numbers.take();
@@ -146,71 +155,4 @@ pub(crate) fn prove_new(
     let whole = prove_whole(bytes, objects, reopen)?;
     crate::model::check_whole(&whole.document, made)?;
     Ok(whole)
-}
-
-/// Whether `document`, as its file holds it, is signed: its catalogue
-/// reaches a field of the interactive form of type `/Sig` with a value,
-/// either inherited from the field's ancestors (section 12.7.4.1, Table
-/// 226), or `/Perms` (section 12.8.4). The file as opened is judged, not
-/// a session's view of it: a deleted page takes its widgets' fields out
-/// of `/Fields`, while the signature stays in the bytes every update
-/// keeps.
-pub(crate) fn is_signed(document: &Document) -> bool {
-    let cross_reference = document.cross_reference();
-    let source = |reference| read_indirect(cross_reference, reference).ok();
-    let identifier = cross_reference.catalogue();
-    let catalogue = Reference {
-        number: identifier.number,
-        generation: u16::try_from(identifier.generation).unwrap_or(0),
-    };
-    let resolve = |object: &Object| -> Option<Object> {
-        match object {
-            Object::Reference(reference) => match source(*reference)? {
-                Indirect::Object(object) => Some(object),
-                Indirect::Stream(_) => None,
-            },
-            other => Some(other.clone()),
-        }
-    };
-    let catalogue = resolve(&Object::Reference(catalogue));
-    let catalogue = catalogue.as_ref().and_then(Object::as_dictionary);
-    if catalogue.is_some_and(|catalogue| catalogue.get(b"Perms").is_some()) {
-        return true;
-    }
-    let mut fields = Vec::new();
-    if let Some(Object::Dictionary(form)) = catalogue
-        .and_then(|catalogue| catalogue.get(b"AcroForm"))
-        .and_then(resolve)
-        && let Some(Object::Array(roots)) = form.get(b"Fields").and_then(resolve)
-    {
-        fields = roots;
-    }
-    // The fields' tree, each field once, a cycle of /Kids ended; each
-    // field with the type and whether a value is set, inherited.
-    let mut seen = std::collections::BTreeSet::new();
-    let mut pending: Vec<(Object, bool, bool)> = fields
-        .into_iter()
-        .map(|field| (field, false, false))
-        .collect();
-    while let Some((field, signature, valued)) = pending.pop() {
-        if let Object::Reference(reference) = field
-            && !seen.insert(reference)
-        {
-            continue;
-        }
-        let Some(Object::Dictionary(field)) = resolve(&field) else {
-            continue;
-        };
-        let signature = field
-            .name(b"FT")
-            .map_or(signature, |kind| kind.as_bytes() == b"Sig");
-        let valued = valued || field.get(b"V").is_some();
-        if signature && valued {
-            return true;
-        }
-        if let Some(Object::Array(kids)) = field.get(b"Kids").and_then(resolve) {
-            pending.extend(kids.into_iter().map(|kid| (kid, signature, valued)));
-        }
-    }
-    false
 }

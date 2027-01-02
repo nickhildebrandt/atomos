@@ -4,8 +4,9 @@
 //! an earlier one, object by object, read from the two as any reader reads
 //! them -- a pure function of the two documents, which a save uses to
 //! prove that a fresh read of its file holds what it wrote and nothing
-//! else (REQ-PDF-229), and to which the signature's validation (M22.205)
-//! adds the rules of `DocMDP` and `FieldMDP`.
+//! else (REQ-PDF-229), and which the signature's validation (M22.205)
+//! sorts into kinds of change, each asked of the one table of what a
+//! document permits, `DocMDP` and `FieldMDP` ([`crate::permissions`]).
 //!
 //! An object whose entry is the same in both -- at the same byte offset,
 //! or in the same object stream, itself unchanged -- is the same object:

@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use super::{Fetch, dictionary, references, rewrite};
-use crate::draft::Draft;
+use crate::draft::Edit;
 use crate::object::{Dictionary, Object, Reference};
 
 /// A thread's beads that stay on their pages, and whether any went.
@@ -54,7 +54,7 @@ fn ring(fetch: &Fetch<'_>, thread: Reference, gone: &BTreeSet<Reference>) -> Opt
 /// thread left without a bead taken out of the catalogue's `/Threads`.
 /// The beads unlinked are returned.
 pub(super) fn prune(
-    draft: &mut Draft,
+    draft: &mut Edit<'_>,
     catalogue: Reference,
     gone: &BTreeSet<Reference>,
 ) -> BTreeSet<Reference> {

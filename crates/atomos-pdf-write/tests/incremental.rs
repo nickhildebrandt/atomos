@@ -16,8 +16,8 @@ use atomos_pdf_write::overlay::Numbers;
 use proptest::prelude::{prop, prop_assert, prop_assert_eq, proptest};
 
 use common::files::{
-    REOPEN, Section, file, file_trailed, last_section, linearised, misplaced, one_page, open,
-    turned,
+    REOPEN, Section, edited, file, file_trailed, last_section, linearised, misplaced, one_page,
+    open, turned,
 };
 
 /// The page of [`one_page`].
@@ -31,7 +31,7 @@ fn a_save_appends_a_section_of_the_file_s_own_kind_after_its_bytes_unchanged() {
     for section in [Section::Table, Section::Stream] {
         let original = one_page(section);
         let mut draft = Draft::new(open(&original));
-        draft.write(PAGE, turned());
+        edited(&mut draft).write(PAGE, turned());
         let prepared = draft.prepare(&REOPEN).expect("a save");
         let bytes = prepared.bytes();
         let appended = bytes.get(original.len()..).expect("an update");
@@ -90,7 +90,7 @@ fn a_new_object_takes_a_number_above_every_revision_s_even_a_freed_one() {
         let document = open(&bytes);
         assert_eq!(Numbers::of(&document).next(), 5, "{oldest}");
         let mut draft = Draft::new(document);
-        let created = draft
+        let created = edited(&mut draft)
             .create(Dictionary::new().with("Producer", Object::Null))
             .expect("a number");
         assert_eq!(created, Reference::new(5), "{oldest}");
@@ -102,10 +102,14 @@ fn a_new_object_takes_a_number_above_every_revision_s_even_a_freed_one() {
 #[test]
 fn an_undone_step_gives_back_its_overlay_but_never_its_numbers() {
     let mut draft = Draft::new(open(&one_page(Section::Table)));
-    let before = draft.overlay().clone();
-    let first = draft.create(Dictionary::new()).expect("a number");
-    draft.restore(before);
-    let second = draft.create(Dictionary::new()).expect("a number");
+    let before = draft.step();
+    let first = edited(&mut draft)
+        .create(Dictionary::new())
+        .expect("a number");
+    draft.restore(before).expect("its own step");
+    let second = edited(&mut draft)
+        .create(Dictionary::new())
+        .expect("a number");
     assert_eq!((first, second), (Reference::new(4), Reference::new(5)));
 }
 
@@ -114,16 +118,16 @@ fn an_undone_step_gives_back_its_overlay_but_never_its_numbers() {
 #[test]
 fn a_second_save_writes_only_what_changed_since_the_first() {
     let mut draft = Draft::new(open(&one_page(Section::Table)));
-    draft.write(PAGE, turned());
+    edited(&mut draft).write(PAGE, turned());
     let first = draft.prepare(&REOPEN).expect("a save");
     let first_length = first.bytes().len();
     draft.saved(first);
-    let note = draft
+    let note = edited(&mut draft)
         .create(
             Dictionary::new().with("Producer", atomos_pdf_write::object::String::text("second")),
         )
         .expect("a number");
-    draft.set_information(note);
+    edited(&mut draft).set_information(note);
     let second = draft.prepare(&REOPEN).expect("a save");
     let earlier = open(second.bytes().get(..first_length).expect("the first save"));
     let later = open(second.bytes());
@@ -145,11 +149,11 @@ fn a_second_save_writes_only_what_changed_since_the_first() {
 fn a_change_undone_after_a_save_writes_the_file_s_own_object_again() {
     let original = one_page(Section::Stream);
     let mut draft = Draft::new(open(&original));
-    let untouched = draft.overlay().clone();
-    draft.write(PAGE, turned());
+    let untouched = draft.step();
+    edited(&mut draft).write(PAGE, turned());
     let first = draft.prepare(&REOPEN).expect("a save");
     draft.saved(first);
-    draft.restore(untouched);
+    draft.restore(untouched).expect("its own step");
     let second = draft.prepare(&REOPEN).expect("a save");
     let page = read_indirect(open(second.bytes()).cross_reference(), PAGE).expect("the page");
     assert_eq!(
@@ -168,7 +172,7 @@ fn a_deletion_frees_the_number_and_says_that_earlier_revisions_keep_it() {
     for (section, next) in [(Section::Table, 4), (Section::Stream, 6)] {
         let original = one_page(section);
         let mut draft = Draft::new(open(&original));
-        draft.delete(PAGE);
+        edited(&mut draft).delete(PAGE);
         let prepared = draft.prepare(&REOPEN).expect("a save");
         let saved = open(prepared.bytes());
         assert_eq!(
@@ -190,7 +194,7 @@ fn a_deletion_frees_the_number_and_says_that_earlier_revisions_keep_it() {
 fn a_file_whose_cross_reference_data_was_rebuilt_is_not_updated() {
     let bytes = misplaced(&one_page(Section::Table));
     let mut draft = Draft::new(open(&bytes));
-    draft.write(PAGE, turned());
+    edited(&mut draft).write(PAGE, turned());
     assert!(matches!(
         draft.prepare(&REOPEN),
         Err(Refused::Unappendable(Unappendable::Damaged))
@@ -206,8 +210,10 @@ fn a_stream_reads_back_with_its_data_and_the_length_of_it() {
         Dictionary::new().with("Length", 1_i64),
         b"q 1 0 0 1 0 0 cm Q".to_vec(),
     );
-    let reference = draft.create(content.clone()).expect("a number");
-    draft.write(PAGE, turned().with("Contents", reference));
+    let reference = edited(&mut draft)
+        .create(content.clone())
+        .expect("a number");
+    edited(&mut draft).write(PAGE, turned().with("Contents", reference));
     let prepared = draft.prepare(&REOPEN).expect("a save");
     assert_eq!(
         read_indirect(open(prepared.bytes()).cross_reference(), reference).expect("the stream"),
@@ -222,7 +228,7 @@ fn a_stream_reads_back_with_its_data_and_the_length_of_it() {
 fn the_overlay_is_shared_by_its_steps_and_the_changed_state_follows_the_save() {
     let mut draft = Draft::new(open(&one_page(Section::Table)));
     assert!(!draft.is_changed());
-    draft.write(PAGE, turned());
+    edited(&mut draft).write(PAGE, turned());
     let step = draft.overlay().clone();
     let held = draft.object(PAGE).expect("the page");
     assert!(Arc::ptr_eq(&held, &step_object(&step, PAGE.number)));
@@ -262,7 +268,7 @@ proptest! {
         for (kind, value) in changes {
             match kind {
                 0 => {
-                    let reference = draft
+                    let reference = edited(&mut draft)
                         .create(Stream::new(Dictionary::new(), value.to_string().into_bytes()))
                         .expect("a number");
                     made.push((reference, value));
@@ -270,13 +276,13 @@ proptest! {
                 1 => unit = value + 1,
                 _ => {
                     if let Some((reference, _)) = made.pop() {
-                        draft.delete(reference);
+                        edited(&mut draft).delete(reference);
                     }
                 }
             }
         }
         let contents: Vec<Object> = made.iter().map(|(reference, _)| Object::Reference(*reference)).collect();
-        draft.write(PAGE, turned().with("UserUnit", unit).with("Contents", contents));
+        edited(&mut draft).write(PAGE, turned().with("UserUnit", unit).with("Contents", contents));
         let prepared = draft.prepare(&REOPEN).expect("a save");
         let saved = open(prepared.bytes());
         prop_assert_eq!(prepared.bytes().get(..original.len()), Some(original.as_slice()));
@@ -318,8 +324,8 @@ fn an_information_named_then_undone_is_written_and_taken_back() {
         Section::Table,
     );
     let mut draft = Draft::new(open(&original));
-    let untouched = draft.overlay().clone();
-    draft.set_information(Reference::new(4));
+    let untouched = draft.step();
+    edited(&mut draft).set_information(Reference::new(4));
     let first = draft.prepare(&REOPEN).expect("a save");
     let update = first
         .bytes()
@@ -333,7 +339,7 @@ fn an_information_named_then_undone_is_written_and_taken_back() {
     );
     assert_eq!(trailer_information(first.bytes()), Some(4));
     draft.saved(first);
-    draft.restore(untouched);
+    draft.restore(untouched).expect("its own step");
     let second = draft.prepare(&REOPEN).expect("a save");
     assert_eq!(
         (trailer_information(second.bytes()), draft.information()),
@@ -352,7 +358,7 @@ fn a_table_named_by_the_white_space_before_it_is_updated_by_a_table() {
     original.extend_from_slice(b"\n% before the table\n");
     original.extend_from_slice(&plain[at..]);
     let mut draft = Draft::new(open(&original));
-    draft.write(PAGE, turned());
+    edited(&mut draft).write(PAGE, turned());
     let prepared = draft.prepare(&REOPEN).expect("a save");
     let update = prepared.bytes().get(original.len()..).expect("an update");
     assert!(
@@ -369,14 +375,14 @@ fn a_table_named_by_the_white_space_before_it_is_updated_by_a_table() {
 #[test]
 fn an_object_created_saved_and_undone_is_freed() {
     let mut draft = Draft::new(open(&one_page(Section::Table)));
-    let untouched = draft.overlay().clone();
-    let information = draft
+    let untouched = draft.step();
+    let information = edited(&mut draft)
         .create(Dictionary::new().with("Producer", atomos_pdf_write::object::String::text("a")))
         .expect("a number");
-    draft.set_information(information);
+    edited(&mut draft).set_information(information);
     let first = draft.prepare(&REOPEN).expect("a save");
     draft.saved(first);
-    draft.restore(untouched);
+    draft.restore(untouched).expect("its own step");
     let second = draft.prepare(&REOPEN).expect("a save");
     let saved = open(second.bytes());
     assert_eq!(
@@ -384,7 +390,9 @@ fn an_object_created_saved_and_undone_is_freed() {
             information,
             read_indirect(saved.cross_reference(), information).is_err(),
             Numbers::of(&saved).next(),
-            draft.create(Dictionary::new()).expect("a number"),
+            edited(&mut draft)
+                .create(Dictionary::new())
+                .expect("a number"),
         ),
         (Reference::new(4), true, 5, Reference::new(5))
     );
@@ -395,7 +403,7 @@ fn an_object_created_saved_and_undone_is_freed() {
 #[test]
 fn object_zero_is_never_written() {
     let mut draft = Draft::new(open(&one_page(Section::Table)));
-    draft.write(Reference::new(0), Dictionary::new());
+    edited(&mut draft).write(Reference::new(0), Dictionary::new());
     assert!(matches!(draft.prepare(&REOPEN), Err(Refused::ObjectZero)));
 }
 
@@ -413,7 +421,7 @@ fn a_file_without_an_identifier_or_a_last_line_end_is_updated() {
     );
     assert_eq!(original.pop(), Some(b'\n'));
     let mut draft = Draft::new(open(&original));
-    draft.write(
+    edited(&mut draft).write(
         Reference::new(2),
         Dictionary::new()
             .with("Type", "Pages")
@@ -459,10 +467,10 @@ fn a_save_puts_the_proven_bytes_on_the_disk() {
     let original = one_page(Section::Table);
     std::fs::write(&path, &original).expect("written");
     let mut draft = Draft::new(open(&original));
-    draft.write(PAGE, turned());
+    edited(&mut draft).write(PAGE, turned());
     let notices = draft.save(&path, &REOPEN).expect("saved");
     let first = std::fs::read(&path).expect("read");
-    draft.write(PAGE, turned().with("Rotate", 180_i64));
+    edited(&mut draft).write(PAGE, turned().with("Rotate", 180_i64));
     let second = draft.save(&path, &REOPEN).expect("saved again");
     let last = std::fs::read(&path).expect("read");
     assert_eq!(
@@ -486,7 +494,7 @@ fn a_save_puts_the_proven_bytes_on_the_disk() {
 fn a_linearised_file_is_updated_after_its_first_page_section() {
     let (original, first) = linearised();
     let mut draft = Draft::new(open(&original));
-    draft.write(PAGE, turned());
+    edited(&mut draft).write(PAGE, turned());
     let prepared = draft.prepare(&REOPEN).expect("a save");
     let update = String::from_utf8_lossy(&prepared.bytes()[original.len()..]).into_owned();
     let saved = open(prepared.bytes());
@@ -507,10 +515,10 @@ fn a_linearised_file_is_updated_after_its_first_page_section() {
 #[test]
 fn a_change_made_while_a_save_was_proven_is_saved_next() {
     let mut draft = Draft::new(open(&one_page(Section::Table)));
-    draft.write(PAGE, turned());
+    edited(&mut draft).write(PAGE, turned());
     let prepared = draft.prepare(&REOPEN).expect("a save");
     let later = turned().with("Rotate", 180_i64);
-    draft.write(PAGE, later.clone());
+    edited(&mut draft).write(PAGE, later.clone());
     draft.saved(prepared);
     assert!(draft.is_changed());
     let next = draft.prepare(&REOPEN).expect("the next save");
@@ -527,16 +535,18 @@ fn a_change_made_while_a_save_was_proven_is_saved_next() {
 #[test]
 fn only_the_save_that_frees_a_held_object_gives_the_notice() {
     let mut draft = Draft::new(open(&one_page(Section::Table)));
-    draft.delete(PAGE);
+    edited(&mut draft).delete(PAGE);
     let first = draft.prepare(&REOPEN).expect("a save");
     let said = first.notices().to_vec();
     draft.saved(first);
-    let note = draft
+    let note = edited(&mut draft)
         .create(Dictionary::new().with("Producer", atomos_pdf_write::object::String::text("a")))
         .expect("a number");
-    draft.set_information(note);
-    let passing = draft.create(Dictionary::new()).expect("a number");
-    draft.delete(passing);
+    edited(&mut draft).set_information(note);
+    let passing = edited(&mut draft)
+        .create(Dictionary::new())
+        .expect("a number");
+    edited(&mut draft).delete(passing);
     let second = draft.prepare(&REOPEN).expect("a save");
     assert_eq!(
         (said, second.notices().to_vec()),

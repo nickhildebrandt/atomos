@@ -17,7 +17,7 @@ use super::choice::{Verdict, points};
 use super::evaluate::{all, any, compare, contains, date, object_of};
 use super::table::{self, Basic, Comparison, Expression, Indirection, Key, Kind, Value};
 use super::{Broken, Frame, Holder, Rule, Source, View, Walk, check, check_whole, written};
-use crate::draft::Draft;
+use crate::draft::{Draft, Edit};
 use crate::incremental::Entry;
 use crate::object::{Dictionary, Indirect, Name, Object, Real, Reference, Stream, String};
 
@@ -61,6 +61,14 @@ fn draft(version: &str, objects: &[&str]) -> Draft {
     let data = file(version, objects);
     let context = Context::new(Budget::new(BudgetLimits::UNLIMITED), Limits::DEFAULT);
     Draft::new(Document::read(data, context).expect("a document"))
+}
+
+/// A change to `draft`, a document no signature restricts, which permits
+/// a change of every kind: the tests that make one name an annotation.
+fn changing(draft: &mut Draft) -> Edit<'_> {
+    draft
+        .edit(crate::permissions::Kind::Annotation)
+        .expect("a document without a signature permits every change")
 }
 
 /// The draft of the one-page file of PDF `version`.
@@ -115,7 +123,7 @@ fn refusal(object: Reference, key: &str, definition: &'static str, rule: Rule) -
 #[test]
 fn a_page_whose_media_box_is_no_rectangle_is_refused() {
     let mut draft = one_page("1.7");
-    draft.write(PAGE_REFERENCE, page().with("MediaBox", "Letter"));
+    changing(&mut draft).write(PAGE_REFERENCE, page().with("MediaBox", "Letter"));
     let refused = checked(&draft, &[3]).expect_err("refused");
     assert_eq!(
         refused,
@@ -133,14 +141,14 @@ fn a_page_whose_media_box_is_no_rectangle_is_refused() {
 #[test]
 fn an_annotation_without_its_rectangle_is_refused() {
     let mut draft = one_page("1.7");
-    let annotation = draft
+    let annotation = changing(&mut draft)
         .create(
             Dictionary::new()
                 .with("Type", "Annot")
                 .with("Subtype", "Square"),
         )
         .expect("a number");
-    draft.write(
+    changing(&mut draft).write(
         PAGE_REFERENCE,
         page().with("Annots", vec![Object::Reference(annotation)]),
     );
@@ -156,7 +164,7 @@ fn an_annotation_without_its_rectangle_is_refused() {
 #[test]
 fn a_key_later_than_the_file_s_version_is_refused_until_the_save_raises_it() {
     let mut draft = one_page("1.4");
-    draft.write(PAGE_REFERENCE, page().with("UserUnit", 2_i64));
+    changing(&mut draft).write(PAGE_REFERENCE, page().with("UserUnit", 2_i64));
     let refused = checked(&draft, &[3]).expect_err("refused");
     assert_eq!(
         refused,
@@ -168,7 +176,7 @@ fn a_key_later_than_the_file_s_version_is_refused_until_the_save_raises_it() {
         )
     );
     assert!(refused.to_string().contains("from PDF 1.6 on"));
-    draft.write(
+    changing(&mut draft).write(
         Reference::new(1),
         Dictionary::new()
             .with("Type", "Catalog")
@@ -184,10 +192,10 @@ fn a_key_later_than_the_file_s_version_is_refused_until_the_save_raises_it() {
 #[test]
 fn a_key_the_file_s_version_deprecates_is_refused() {
     let mut draft = one_page("2.0");
-    let information = draft
+    let information = changing(&mut draft)
         .create(Dictionary::new().with("Title", text("Report")))
         .expect("a number");
-    draft.set_information(information);
+    changing(&mut draft).set_information(information);
     let refused = checked(&draft, &[information.number]).expect_err("refused");
     assert_eq!(
         refused,
@@ -203,7 +211,7 @@ fn a_key_the_file_s_version_deprecates_is_refused() {
             .to_string()
             .contains("deprecates it from PDF 2.0 on")
     );
-    draft.write(
+    changing(&mut draft).write(
         information,
         Dictionary::new().with("CreationDate", text("D:20261227120000Z")),
     );
@@ -221,7 +229,7 @@ fn an_entry_carried_from_the_file_is_not_judged() {
         .object(PAGE_REFERENCE)
         .and_then(|object| object.dictionary().cloned())
         .expect("the page");
-    draft.write(
+    changing(&mut draft).write(
         PAGE_REFERENCE,
         carried.with("CropBox", integers(&[0, 0, 100, 100])),
     );
@@ -237,7 +245,7 @@ fn a_required_key_the_save_takes_away_is_refused() {
     let mut draft = draft("1.7", &[CATALOGUE, pages, PAGE]);
     let mut taken = page();
     taken.remove(b"MediaBox");
-    draft.write(PAGE_REFERENCE, taken);
+    changing(&mut draft).write(PAGE_REFERENCE, taken);
     let refused = checked(&draft, &[3]).expect_err("refused");
     assert_eq!(
         refused,
@@ -259,7 +267,7 @@ fn a_page_takes_a_required_key_from_an_ancestor() {
     let page = "<< /Type /Page /Parent 4 0 R /Resources << >> >>";
     let node = "<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] /Count 1 >>";
     let mut draft = draft("1.7", &[CATALOGUE, root, page, node]);
-    draft.write(
+    changing(&mut draft).write(
         PAGE_REFERENCE,
         Dictionary::new()
             .with("Type", "Page")
@@ -278,7 +286,7 @@ fn a_page_takes_a_required_key_from_an_ancestor() {
 #[test]
 fn a_new_page_annotation_image_and_information_are_accepted() {
     let mut draft = one_page("1.7");
-    let annotation = draft
+    let annotation = changing(&mut draft)
         .create(
             Dictionary::new()
                 .with("Type", "Annot")
@@ -287,7 +295,7 @@ fn a_new_page_annotation_image_and_information_are_accepted() {
                 .with("P", PAGE_REFERENCE),
         )
         .expect("a number");
-    let image = draft
+    let image = changing(&mut draft)
         .create(Stream::new(
             Dictionary::new()
                 .with("Type", "XObject")
@@ -299,10 +307,10 @@ fn a_new_page_annotation_image_and_information_are_accepted() {
             vec![0_u8],
         ))
         .expect("a number");
-    let contents = draft
+    let contents = changing(&mut draft)
         .create(Stream::new(Dictionary::new(), b"q Q".to_vec()))
         .expect("a number");
-    let form = draft
+    let form = changing(&mut draft)
         .create(Stream::new(
             Dictionary::new()
                 .with("Subtype", "Form")
@@ -314,7 +322,7 @@ fn a_new_page_annotation_image_and_information_are_accepted() {
         .expect("a number");
     let objects = Dictionary::new().with("Im1", image).with("Fm1", form);
     let resources = Dictionary::new().with("XObject", objects);
-    let added = draft
+    let added = changing(&mut draft)
         .create(
             page()
                 .with("Resources", resources)
@@ -322,7 +330,7 @@ fn a_new_page_annotation_image_and_information_are_accepted() {
                 .with("Annots", vec![Object::Reference(annotation)]),
         )
         .expect("a number");
-    draft.write(
+    changing(&mut draft).write(
         Reference::new(2),
         Dictionary::new()
             .with("Type", "Pages")
@@ -332,7 +340,7 @@ fn a_new_page_annotation_image_and_information_are_accepted() {
             )
             .with("Count", 2_i64),
     );
-    let information = draft
+    let information = changing(&mut draft)
         .create(
             Dictionary::new()
                 .with("Title", text("Report"))
@@ -340,7 +348,7 @@ fn a_new_page_annotation_image_and_information_are_accepted() {
                 .with("CreationDate", text("D:20261227120000+01'00")),
         )
         .expect("a number");
-    draft.set_information(information);
+    changing(&mut draft).set_information(information);
     let numbers = [
         2,
         annotation.number,
@@ -358,7 +366,7 @@ fn a_new_page_annotation_image_and_information_are_accepted() {
 #[test]
 fn a_written_object_nothing_refers_to_is_refused() {
     let mut draft = one_page("1.7");
-    let lone = draft
+    let lone = changing(&mut draft)
         .create(Dictionary::new().with("Type", "Annot"))
         .expect("a number");
     let refused = checked(&draft, &[lone.number]).expect_err("refused");
@@ -382,7 +390,7 @@ fn a_written_object_nothing_refers_to_is_refused() {
 #[test]
 fn a_value_none_of_the_possible_ones_is_refused() {
     let mut draft = one_page("1.6");
-    draft.write(PAGE_REFERENCE, page().with("Tabs", "Q"));
+    changing(&mut draft).write(PAGE_REFERENCE, page().with("Tabs", "Q"));
     let refused = checked(&draft, &[3]).expect_err("refused");
     assert_eq!(
         refused,
@@ -393,13 +401,13 @@ fn a_value_none_of_the_possible_ones_is_refused() {
             .to_string()
             .contains("none of those the model lists")
     );
-    draft.write(PAGE_REFERENCE, page().with("Tabs", "W"));
+    changing(&mut draft).write(PAGE_REFERENCE, page().with("Tabs", "W"));
     assert_eq!(
         checked(&draft, &[3]).map_err(|broken| broken.rule),
         Err(Rule::Impossible),
         "W is possible in 1.7 by an extension, and from 2.0 on"
     );
-    draft.write(PAGE_REFERENCE, page().with("Tabs", "S"));
+    changing(&mut draft).write(PAGE_REFERENCE, page().with("Tabs", "S"));
     assert_eq!(checked(&draft, &[3]), Ok(()));
 }
 
@@ -409,7 +417,7 @@ fn a_value_none_of_the_possible_ones_is_refused() {
 #[test]
 fn a_kid_of_the_page_tree_held_direct_is_refused() {
     let mut draft = one_page("1.7");
-    draft.write(
+    changing(&mut draft).write(
         Reference::new(2),
         Dictionary::new()
             .with("Type", "Pages")
@@ -436,10 +444,10 @@ fn a_kid_of_the_page_tree_held_direct_is_refused() {
 #[test]
 fn a_value_the_model_holds_direct_given_as_a_reference_is_refused() {
     let mut draft = one_page("1.7");
-    let extensions = draft
+    let extensions = changing(&mut draft)
         .create(Dictionary::new().with("Type", "Extensions"))
         .expect("a number");
-    draft.write(
+    changing(&mut draft).write(
         Reference::new(1),
         Dictionary::new()
             .with("Type", "Catalog")
@@ -459,10 +467,10 @@ fn a_value_the_model_holds_direct_given_as_a_reference_is_refused() {
 #[test]
 fn a_date_out_of_its_form_is_refused() {
     let mut draft = one_page("1.7");
-    let information = draft
+    let information = changing(&mut draft)
         .create(Dictionary::new().with("CreationDate", text("yesterday")))
         .expect("a number");
-    draft.set_information(information);
+    changing(&mut draft).set_information(information);
     assert_eq!(
         checked(&draft, &[information.number]),
         Err(refusal(
@@ -487,7 +495,7 @@ fn an_array_element_its_type_does_not_define_is_refused() {
         integers(&[3, 2]),
         Object::Integer(7),
     ];
-    let annotation = draft
+    let annotation = changing(&mut draft)
         .create(
             Dictionary::new()
                 .with("Subtype", "Square")
@@ -495,7 +503,7 @@ fn an_array_element_its_type_does_not_define_is_refused() {
                 .with("Border", border),
         )
         .expect("a number");
-    draft.write(
+    changing(&mut draft).write(
         PAGE_REFERENCE,
         page().with("Annots", vec![Object::Reference(annotation)]),
     );
@@ -519,15 +527,15 @@ fn a_repeating_group_cut_short_is_refused() {
             .with("Rect", integers(&[0, 0, 1, 1]))
             .with("QuadPoints", integers(points))
     };
-    let annotation = draft
+    let annotation = changing(&mut draft)
         .create(highlight(&[0, 0, 1, 0, 0, 1, 1, 1]))
         .expect("a number");
-    draft.write(
+    changing(&mut draft).write(
         PAGE_REFERENCE,
         page().with("Annots", vec![Object::Reference(annotation)]),
     );
     assert_eq!(checked(&draft, &[3, annotation.number]), Ok(()));
-    draft.write(annotation, highlight(&[0, 0, 1, 0, 0, 1, 1, 1, 5]));
+    changing(&mut draft).write(annotation, highlight(&[0, 0, 1, 0, 0, 1, 1, 1, 5]));
     assert_eq!(
         checked(&draft, &[3, annotation.number]),
         Err(refusal(
@@ -556,9 +564,9 @@ fn an_image_needs_its_colour_space_unless_it_is_a_mask_or_jpx() {
         }
         Stream::new(dictionary, vec![0_u8])
     };
-    let picture = draft.create(image(&[])).expect("a number");
+    let picture = changing(&mut draft).create(image(&[])).expect("a number");
     let resources = Dictionary::new().with("XObject", Dictionary::new().with("Im1", picture));
-    draft.write(PAGE_REFERENCE, page().with("Resources", resources));
+    changing(&mut draft).write(PAGE_REFERENCE, page().with("Resources", resources));
     assert_eq!(
         checked(&draft, &[3, picture.number]),
         Err(refusal(
@@ -568,15 +576,15 @@ fn an_image_needs_its_colour_space_unless_it_is_a_mask_or_jpx() {
             Rule::Missing
         ))
     );
-    draft.write(picture, image(&[("ImageMask", Object::Boolean(true))]));
+    changing(&mut draft).write(picture, image(&[("ImageMask", Object::Boolean(true))]));
     assert_eq!(checked(&draft, &[3, picture.number]), Ok(()));
-    draft.write(
+    changing(&mut draft).write(
         picture,
         image(&[("Filter", Object::Array(vec![Object::from("JPXDecode")]))]),
     );
     assert_eq!(checked(&draft, &[3, picture.number]), Ok(()));
     let grey = ("ColorSpace", Object::from("DeviceGray"));
-    draft.write(
+    changing(&mut draft).write(
         picture,
         image(&[grey.clone(), ("BitsPerComponent", Object::Integer(3))]),
     );
@@ -589,7 +597,7 @@ fn an_image_needs_its_colour_space_unless_it_is_a_mask_or_jpx() {
             Rule::Impossible
         ))
     );
-    draft.write(
+    changing(&mut draft).write(
         picture,
         image(&[grey, ("BitsPerComponent", Object::Integer(16))]),
     );
@@ -610,8 +618,10 @@ fn the_type_a_link_offers_is_chosen_by_the_object_s_subtype() {
             .with("Open", true)
             .with("Name", icon)
     };
-    let annotation = draft.create(note("Bogus")).expect("a number");
-    draft.write(
+    let annotation = changing(&mut draft)
+        .create(note("Bogus"))
+        .expect("a number");
+    changing(&mut draft).write(
         PAGE_REFERENCE,
         page().with("Annots", vec![Object::Reference(annotation)]),
     );
@@ -619,7 +629,7 @@ fn the_type_a_link_offers_is_chosen_by_the_object_s_subtype() {
         checked(&draft, &[3, annotation.number]),
         Err(refusal(annotation, "/Name", "AnnotText", Rule::Impossible))
     );
-    draft.write(annotation, note("Comment"));
+    changing(&mut draft).write(annotation, note("Comment"));
     assert_eq!(checked(&draft, &[3, annotation.number]), Ok(()));
 }
 
@@ -629,14 +639,14 @@ fn the_type_a_link_offers_is_chosen_by_the_object_s_subtype() {
 #[test]
 fn objects_under_a_private_key_are_reached_without_a_type_and_cycles_end() {
     let mut draft = one_page("1.7");
-    let back = draft.reserve().expect("a number");
-    let stream = draft
+    let back = changing(&mut draft).reserve().expect("a number");
+    let stream = changing(&mut draft)
         .create(Stream::new(
             Dictionary::new().with("Next", back),
             b"private".to_vec(),
         ))
         .expect("a number");
-    draft.write(
+    changing(&mut draft).write(
         back,
         Dictionary::new()
             .with("Back", stream)
@@ -644,7 +654,7 @@ fn objects_under_a_private_key_are_reached_without_a_type_and_cycles_end() {
             .with("Gone", Reference::new(99)),
     );
     let private = vec![Object::Reference(stream), Object::Reference(back)];
-    draft.write(PAGE_REFERENCE, page().with("AtomosPrivate", private));
+    changing(&mut draft).write(PAGE_REFERENCE, page().with("AtomosPrivate", private));
     assert_eq!(checked(&draft, &[3, stream.number, back.number]), Ok(()));
 }
 
@@ -664,7 +674,7 @@ fn a_written_object_that_changes_its_kind_is_refused_unless_it_was_so() {
             "<< /Length 0 >>\nstream\n\nendstream",
         ],
     );
-    streamed.write(contents, Dictionary::new().with("Filter", "FlateDecode"));
+    changing(&mut streamed).write(contents, Dictionary::new().with("Filter", "FlateDecode"));
     let refused = checked(&streamed, &[4]).expect_err("refused");
     assert_eq!(
         refused,
@@ -684,10 +694,10 @@ fn a_written_object_that_changes_its_kind_is_refused_unless_it_was_so() {
             "<< /Filter /FlateDecode >>",
         ],
     );
-    sloppy.write(contents, Dictionary::new().with("Filter", "LZWDecode"));
+    changing(&mut sloppy).write(contents, Dictionary::new().with("Filter", "LZWDecode"));
     assert_eq!(checked(&sloppy, &[4]), Ok(()));
     let filtered = Dictionary::new().with("Filter", "FlateDecode");
-    streamed.write(contents, Stream::new(filtered, b"x".to_vec()));
+    changing(&mut streamed).write(contents, Stream::new(filtered, b"x".to_vec()));
     assert_eq!(checked(&streamed, &[4]), Ok(()));
 }
 
@@ -716,7 +726,7 @@ fn a_value_nested_deeper_than_a_reader_reads_is_refused() {
     let piece = Dictionary::new()
         .with("LastModified", text("D:20261227"))
         .with("Private", deep);
-    draft.write(
+    changing(&mut draft).write(
         PAGE_REFERENCE,
         page()
             .with("LastModified", text("D:20261227"))
@@ -758,7 +768,7 @@ fn a_name_tree_s_values_are_typed_by_its_link() {
         ],
     );
     let written = Reference::new(7);
-    draft.write(
+    changing(&mut draft).write(
         written,
         Dictionary::new().with("Type", "Filespec").with("F", 5_i64),
     );
@@ -1037,10 +1047,10 @@ fn a_key_scores_as_testgrammar_scores_it() {
 #[test]
 fn an_array_s_type_is_chosen_by_its_first_element() {
     let mut draft = one_page("1.7");
-    let profile = draft
+    let profile = changing(&mut draft)
         .create(Stream::new(Dictionary::new().with("N", 1_i64), vec![0_u8]))
         .expect("a number");
-    let picture = draft
+    let picture = changing(&mut draft)
         .create(Stream::new(
             Dictionary::new()
                 .with("Subtype", "Image")
@@ -1055,12 +1065,12 @@ fn an_array_s_type_is_chosen_by_its_first_element() {
         ))
         .expect("a number");
     let resources = Dictionary::new().with("XObject", Dictionary::new().with("Im1", picture));
-    draft.write(PAGE_REFERENCE, page().with("Resources", resources));
+    changing(&mut draft).write(PAGE_REFERENCE, page().with("Resources", resources));
     assert_eq!(
         checked(&draft, &[3, picture.number, profile.number]),
         Ok(())
     );
-    draft.write(profile, Stream::new(Dictionary::new(), vec![0_u8]));
+    changing(&mut draft).write(profile, Stream::new(Dictionary::new(), vec![0_u8]));
     assert_eq!(
         checked(&draft, &[3, picture.number, profile.number]),
         Err(refusal(profile, "/N", "ICCProfileStream", Rule::Missing))
@@ -1188,14 +1198,14 @@ fn a_row_reads_its_key_as_testgrammar_looks_it_up() {
 fn a_carried_kid_of_the_page_tree_that_is_no_dictionary_is_passed_over() {
     let pages = "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 1 >>";
     let mut draft = draft("1.7", &[CATALOGUE, pages, PAGE, "7"]);
-    let annotation = draft
+    let annotation = changing(&mut draft)
         .create(
             Dictionary::new()
                 .with("Subtype", "Square")
                 .with("Rect", integers(&[0, 0, 1, 1])),
         )
         .expect("a number");
-    draft.write(
+    changing(&mut draft).write(
         PAGE_REFERENCE,
         page().with("Annots", vec![Object::Reference(annotation)]),
     );
@@ -1216,10 +1226,10 @@ fn a_link_s_uri_is_ascii() {
             .with("Rect", integers(&[0, 0, 1, 1]))
             .with("A", action)
     };
-    let annotation = draft
+    let annotation = changing(&mut draft)
         .create(link(b"https://\xc3\xa9.example"))
         .expect("a number");
-    draft.write(
+    changing(&mut draft).write(
         PAGE_REFERENCE,
         page().with("Annots", vec![Object::Reference(annotation)]),
     );
@@ -1227,7 +1237,7 @@ fn a_link_s_uri_is_ascii() {
         checked(&draft, &[3, annotation.number]),
         Err(refusal(annotation, "/A/URI", "ActionURI", Rule::Mistyped))
     );
-    draft.write(annotation, link(b"https://example.org"));
+    changing(&mut draft).write(annotation, link(b"https://example.org"));
     assert_eq!(checked(&draft, &[3, annotation.number]), Ok(()));
 }
 
@@ -1237,8 +1247,12 @@ fn a_link_s_uri_is_ascii() {
 #[test]
 fn a_rectangle_s_number_may_be_indirect() {
     let mut draft = one_page("1.7");
-    let height = draft.create(Object::Integer(792)).expect("a number");
-    let name = draft.create(Object::from("Tall")).expect("a number");
+    let height = changing(&mut draft)
+        .create(Object::Integer(792))
+        .expect("a number");
+    let name = changing(&mut draft)
+        .create(Object::from("Tall"))
+        .expect("a number");
     let with = |last: Reference| {
         let numbers = vec![
             Object::Integer(0),
@@ -1248,9 +1262,9 @@ fn a_rectangle_s_number_may_be_indirect() {
         ];
         page().with("MediaBox", numbers)
     };
-    draft.write(PAGE_REFERENCE, with(height));
+    changing(&mut draft).write(PAGE_REFERENCE, with(height));
     assert_eq!(checked(&draft, &[3, height.number]), Ok(()));
-    draft.write(PAGE_REFERENCE, with(name));
+    changing(&mut draft).write(PAGE_REFERENCE, with(name));
     assert_eq!(
         checked(&draft, &[3, name.number]),
         Err(refusal(
@@ -1462,7 +1476,7 @@ proptest! {
     #[test]
     fn a_page_s_media_box_is_accepted_exactly_when_it_is_four_numbers(media_box in media_boxes()) {
         let mut draft = one_page("1.7");
-        draft.write(PAGE_REFERENCE, page().with("MediaBox", media_box.clone()));
+        changing(&mut draft).write(PAGE_REFERENCE, page().with("MediaBox", media_box.clone()));
         let rectangle = matches!(&media_box, Object::Array(items)
             if items.len() == 4 && items.iter().all(|item| matches!(item, Object::Integer(_) | Object::Real(_))));
         let expected = if rectangle {

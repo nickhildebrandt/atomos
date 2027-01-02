@@ -9,8 +9,9 @@ use std::sync::Arc;
 use atomos_pdf_write::draft::Draft;
 use atomos_pdf_write::object::{Dictionary, Indirect, Reference};
 use atomos_pdf_write::overlay::{Change, Exhausted, MOST_OBJECTS, Numbers};
+use atomos_pdf_write::permissions::Kind;
 
-use common::files::{Section, one_page, open};
+use common::files::{REOPEN, Section, edited, one_page, open, turned};
 
 /// Verifies: REQ-PDF-230. Technique: partition of the pairs of changes.
 /// Oracle: two deletions of one generation are one change; of two
@@ -69,12 +70,68 @@ fn a_deleted_object_is_none_of_the_draft_s() {
     let original = one_page(Section::Table);
     let mut draft = Draft::new(open(&original));
     let page = Reference::new(3);
-    draft.delete(page);
+    edited(&mut draft).delete(page);
     assert_eq!(
         (
             draft.object(page).is_none(),
             draft.original().cross_reference().data() == original.as_slice()
         ),
         (true, true)
+    );
+}
+
+/// Verifies: REQ-PDF-252. Technique: example. Oracle: every kind that
+/// wrote or deleted an object since the last save is held with it, and
+/// the kinds that set the trailer's `/Info`; two overlays that change the
+/// same objects alike are equal whatever kinds made them; a save lets go
+/// of the kinds of what it wrote.
+#[test]
+fn a_change_is_held_with_every_kind_that_made_it() {
+    let page = Reference::new(3);
+    let mut draft = Draft::new(open(&one_page(Section::Table)));
+    draft
+        .edit(Kind::Arrangement)
+        .expect("permitted")
+        .write(page, Dictionary::new());
+    draft
+        .edit(Kind::Annotation)
+        .expect("permitted")
+        .delete(page);
+    draft
+        .edit(Kind::Metadata)
+        .expect("permitted")
+        .set_information(Reference::new(4));
+    let mut alike = Draft::new(open(&one_page(Section::Table)));
+    alike.edit(Kind::Stamp).expect("permitted").delete(page);
+    alike
+        .edit(Kind::Stamp)
+        .expect("permitted")
+        .set_information(Reference::new(4));
+    let overlay = draft.overlay().clone();
+    let mut saved = Draft::new(open(&one_page(Section::Table)));
+    saved
+        .edit(Kind::Arrangement)
+        .expect("permitted")
+        .write(page, turned());
+    let prepared = saved.prepare(&REOPEN);
+    let settled = prepared.map(|prepared| {
+        saved.saved(prepared);
+        saved.overlay().kinds(page.number).count()
+    });
+    assert_eq!(
+        (
+            overlay.kinds(page.number).cloned().collect::<Vec<_>>(),
+            overlay.kinds(1).count(),
+            overlay.information_kinds().cloned().collect::<Vec<_>>(),
+            &overlay == alike.overlay(),
+            settled.ok(),
+        ),
+        (
+            vec![Kind::Annotation, Kind::Arrangement],
+            0,
+            vec![Kind::Metadata],
+            true,
+            Some(0),
+        )
     );
 }

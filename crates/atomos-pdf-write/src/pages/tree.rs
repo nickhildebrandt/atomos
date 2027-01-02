@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::{Fetch, Unperformed, dictionary, named_as, references, rewrite};
-use crate::draft::Draft;
+use crate::draft::Edit;
 use crate::object::{Dictionary, Object, Reference};
 
 /// How deep a tree is walked: the reader's nesting limit.
@@ -151,7 +151,7 @@ pub(super) fn explicit(page: &Dictionary, inherited: &Dictionary) -> Dictionary 
 /// `tree` written flat: its root holding `sequence`, in order, each page
 /// holding what it inherited as its own, its `/Parent` the root. The
 /// nodes that were below the root are left unreached.
-pub(super) fn arrange(draft: &mut Draft, tree: &Tree, sequence: &[Leaf]) {
+pub(super) fn arrange(draft: &mut Edit<'_>, tree: &Tree, sequence: &[Leaf]) {
     let fetch = |reference| draft.object(reference);
     let root = tree.root;
     let mut node = tree.node.clone();

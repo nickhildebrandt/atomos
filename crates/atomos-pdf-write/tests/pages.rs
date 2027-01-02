@@ -18,7 +18,7 @@ use atomos_pdf_write::object::{
 use atomos_pdf_write::pages::{self, Loses, Part, Source, Unperformed};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
 
-use common::files::{REOPEN, Section, file, file_trailed, open};
+use common::files::{REOPEN, Section, edited, file, file_trailed, open};
 
 /// The body of a stream object of `data`, its dictionary holding
 /// `entries` besides its length.
@@ -306,7 +306,7 @@ fn a_rotation_turns_the_page_s_own_or_inherited_rotate_by_quarter_turns() {
     let mut hostile = Draft::new(open(&of_widths(&[100])));
     let page = Reference::new(3);
     let tilted = entries(hostile.original(), page).with("Rotate", 45_i64);
-    hostile.write(page, tilted);
+    edited(&mut hostile).write(page, tilted);
     pages::rotate(&mut hostile, &[0], 5).expect("turned");
     assert_eq!(
         rotations(&saved_document(&mut hostile)),

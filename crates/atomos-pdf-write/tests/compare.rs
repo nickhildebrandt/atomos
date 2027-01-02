@@ -10,7 +10,7 @@ use atomos_pdf_write::compare::{Changed, Uncompared, classify};
 use atomos_pdf_write::draft::Draft;
 use atomos_pdf_write::object::{Dictionary, Indirect, Object, Reference};
 
-use common::files::{REOPEN, Section, file, last_section, one_page, open};
+use common::files::{REOPEN, Section, edited, file, last_section, one_page, open};
 
 /// Verifies: REQ-PDF-229. Technique: example over object streams. Oracle:
 /// the one object the test changed, of the objects a clean copy put in
@@ -33,7 +33,7 @@ fn a_member_of_an_object_stream_changed_by_an_update_is_the_one_change() {
         .and_then(|page| page.dictionary().cloned())
         .expect("the page")
         .with("Rotate", 180_i64);
-    draft.write(page, turned.clone());
+    edited(&mut draft).write(page, turned.clone());
     let prepared = draft.prepare(&REOPEN).expect("a save");
     let changes = classify(&copy.document, &open(prepared.bytes())).expect("compared");
     assert_eq!(changes.objects.keys().copied().collect::<Vec<_>>(), vec![3]);

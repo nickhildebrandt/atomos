@@ -12,7 +12,7 @@ use atomos_pdf_write::draft::{Disproof, Draft, Refused};
 use atomos_pdf_write::object::Reference;
 use atomos_pdf_write::reopen::{Reopen, Unopened};
 
-use common::files::{REOPEN, Section, last_section, misplaced, one_page, open, turned};
+use common::files::{REOPEN, Section, edited, last_section, misplaced, one_page, open, turned};
 
 /// A fresh read that reads other bytes than the save made: the save's,
 /// changed by `tamper`.
@@ -28,7 +28,7 @@ impl Reopen for Tampered {
 /// The save of the page turned, read back as `reopen` reads it.
 fn saved_through(reopen: &dyn Reopen) -> Result<(), Refused> {
     let mut draft = Draft::new(open(&one_page(Section::Table)));
-    draft.write(Reference::new(3), turned());
+    edited(&mut draft).write(Reference::new(3), turned());
     draft.prepare(reopen).map(|_| ())
 }
 

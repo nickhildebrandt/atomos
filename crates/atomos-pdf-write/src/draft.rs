@@ -1,24 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A document being edited: the file as it was opened, the file as it was
-//! last saved, the overlay of what the session changed, and the counter
-//! of numbers; and its save -- an incremental update of only what differs
-//! from the last saved state, checked against the Arlington model, proven
-//! by a fresh read and only then put on the disk (decision 0254 §6).
+//! last saved, the overlay of what the session changed, the counter of
+//! numbers, and what the file permits to be changed; and its save -- an
+//! incremental update of only what differs from the last saved state,
+//! refused where the file does not permit a kind of change it makes,
+//! checked against the Arlington model, proven by a fresh read and only
+//! then put on the disk (decision 0254 §6).
+//!
+//! A draft is changed only through an [`Edit`], which names the kind of
+//! change it makes ([`Kind`]) and is refused where the file does not
+//! permit it ([`crate::permissions::permits`]), or given back a [`Step`]
+//! of its history; each change is held with its kind, and the save asks
+//! the table again for every kind its update holds, before it writes a
+//! byte. Where something restricts the document, the save reads what
+//! each object is as well, from what it writes and where the file holds
+//! it: an object written beyond what its kinds write is asked as
+//! [`Kind::Other`]; a form field, or what its value or appearance is, as
+//! a change of the value of each of its names; the encryption, as a
+//! change of the protection.
+//!
+//! A step is of the draft it was taken of alone: another draft refuses
+//! it ([`ForeignStep`]).
+//!
+//! The kinds asked are those of the changes since the last save. A step
+//! taken before a save gives back what the save wrote: its changes are
+//! asked also of every kind a save wrote the object by since the file was
+//! opened.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
+use std::ops::Deref;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
+use atomos_cryptography::pdf::Authority;
 use atomos_pdf_syntax::Bytes;
 use atomos_pdf_syntax::document::Document;
 
 use crate::compare::{Uncompared, classify};
+use crate::explain::{Places, Update};
 use crate::incremental::{Appended, Entry, Unappendable, append};
 use crate::model::{self, Broken};
 use crate::object::{Indirect, Object, Reference, read_dictionary, read_indirect};
 use crate::overlay::{Change, Exhausted, Numbers, Overlay, current};
+use crate::permissions::{Forbidden, Kind, Restrictions, permits};
 use crate::reopen::{Reopen, Unopened};
 
 /// A document being edited.
@@ -34,6 +61,63 @@ pub struct Draft {
     overlay: Overlay,
     /// The numbers new objects take.
     numbers: Numbers,
+    /// What the file permits to be changed: the stricter of what it says
+    /// as it was opened and as it was last saved, the access as it was
+    /// opened.
+    restrictions: Restrictions,
+    /// The saves made.
+    saves: u64,
+    /// Every kind a save wrote each object by, and the `/Info` by.
+    made: Made,
+    /// Whether the overlay was given back from a step taken before a
+    /// save.
+    given_back: bool,
+    /// The draft's own number among the drafts of the process.
+    identity: u64,
+    /// The first number the counter handed out.
+    first: u32,
+}
+
+/// The identity the next draft takes.
+static DRAFTS: AtomicU64 = AtomicU64::new(0);
+
+/// The kinds of change the saves wrote, since the file was opened.
+#[derive(Debug, Clone, Default)]
+struct Made {
+    /// By object number.
+    objects: BTreeMap<u32, BTreeSet<Kind>>,
+    /// Of the trailer's `/Info`.
+    information: BTreeSet<Kind>,
+}
+
+/// A step of a draft's history: its overlay as it was, given back by
+/// [`Draft::restore`]. It is made by a draft alone, of changes its edits
+/// made, and given back to that draft alone.
+#[derive(Debug, Clone)]
+pub struct Step {
+    /// The draft it was taken of.
+    identity: u64,
+    /// The overlay.
+    overlay: Overlay,
+    /// The saves the draft had made when the step was taken.
+    saves: u64,
+    /// Whether the overlay was given back from a step taken before a
+    /// save.
+    given_back: bool,
+}
+
+/// A step given back to a draft other than the one it was taken of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the step is of another draft")]
+pub struct ForeignStep;
+
+/// A change being made to a draft, of one kind: the one way its overlay
+/// is changed, each object it writes or deletes held with the kind. It
+/// reads the draft as the draft reads itself.
+#[derive(Debug)]
+pub struct Edit<'a> {
+    draft: &'a mut Draft,
+    kind: Kind,
 }
 
 /// What a save says beside the file it wrote.
@@ -85,6 +169,9 @@ pub enum Refused {
     /// An object the overlay reverts could not be read from the file.
     #[error("an object the save restores could not be read from the file")]
     Unread(#[source] crate::object::Unread),
+    /// The file does not permit a kind of change the save makes.
+    #[error(transparent)]
+    Forbidden(#[from] Forbidden),
     /// The fresh read could not open the file the save made.
     #[error(transparent)]
     Unopened(#[from] Unopened),
@@ -133,13 +220,47 @@ impl Draft {
     #[must_use]
     pub fn new(document: Document) -> Self {
         let numbers = Numbers::of(&document);
+        let restrictions = Restrictions::of(&document);
         Self {
+            // Ordering: Relaxed -- it orders nothing else; each draft takes its own.
+            identity: DRAFTS.fetch_add(1, Ordering::Relaxed),
+            first: numbers.next(),
             original: document,
             base: None,
             saved: Overlay::new(),
             overlay: Overlay::new(),
             numbers,
+            restrictions,
+            saves: 0,
+            made: Made::default(),
+            given_back: false,
         }
+    }
+
+    /// What the file permits to be changed.
+    #[must_use]
+    pub fn restrictions(&self) -> &Restrictions {
+        &self.restrictions
+    }
+
+    /// Whether the file permits a change of `kind`.
+    ///
+    /// # Errors
+    ///
+    /// [`Forbidden`] where it does not, with the reason.
+    pub fn permits(&self, kind: &Kind) -> Result<(), Forbidden> {
+        permits(&self.restrictions, kind)
+    }
+
+    /// A change of `kind` begun, where the file permits it.
+    ///
+    /// # Errors
+    ///
+    /// [`Forbidden`] where the file does not permit it, with the reason;
+    /// nothing is changed.
+    pub fn edit(&mut self, kind: Kind) -> Result<Edit<'_>, Forbidden> {
+        self.permits(&kind)?;
+        Ok(Edit { draft: self, kind })
     }
 
     /// The file as it was opened.
@@ -160,10 +281,31 @@ impl Draft {
         &self.overlay
     }
 
+    /// The overlay now as a step of the history.
+    #[must_use]
+    pub fn step(&self) -> Step {
+        Step {
+            identity: self.identity,
+            overlay: self.overlay.clone(),
+            saves: self.saves,
+            given_back: self.given_back,
+        }
+    }
+
     /// The overlay a step of the history kept, made the overlay now. The
     /// counter of numbers is not set back.
-    pub fn restore(&mut self, overlay: Overlay) {
-        self.overlay = overlay;
+    ///
+    /// # Errors
+    ///
+    /// [`ForeignStep`] where the step was taken of another draft; the
+    /// draft stays as it was.
+    pub fn restore(&mut self, step: Step) -> Result<(), ForeignStep> {
+        if step.identity != self.identity {
+            return Err(ForeignStep);
+        }
+        self.given_back = step.given_back || step.saves < self.saves;
+        self.overlay = step.overlay;
+        Ok(())
     }
 
     /// The catalogue, as the file's trailer names it.
@@ -181,42 +323,6 @@ impl Draft {
     #[must_use]
     pub fn object(&self, reference: Reference) -> Option<Arc<Indirect>> {
         current(&self.overlay, &self.original, reference)
-    }
-
-    /// Object `reference` is `object` from now on.
-    pub fn write(&mut self, reference: Reference, object: impl Into<Indirect>) {
-        self.overlay.write(reference, object);
-    }
-
-    /// Object `reference` is deleted from now on.
-    pub fn delete(&mut self, reference: Reference) {
-        self.overlay.delete(reference);
-    }
-
-    /// A new object, numbered by the counter.
-    ///
-    /// # Errors
-    ///
-    /// [`Exhausted`] where no number is left.
-    pub fn create(&mut self, object: impl Into<Indirect>) -> Result<Reference, Exhausted> {
-        let reference = self.numbers.take()?;
-        self.overlay.write(reference, object);
-        Ok(reference)
-    }
-
-    /// A number for an object to be written later, as one that refers to
-    /// another must be known before the other is.
-    ///
-    /// # Errors
-    ///
-    /// [`Exhausted`] where no number is left.
-    pub fn reserve(&mut self) -> Result<Reference, Exhausted> {
-        self.numbers.take()
-    }
-
-    /// The document's `/Info` from now on.
-    pub fn set_information(&mut self, information: Reference) {
-        self.overlay.set_information(information);
     }
 
     /// The document's `/Info` now.
@@ -251,6 +357,7 @@ impl Draft {
             return Err(Refused::Unchanged);
         }
         let entries = self.entries()?;
+        self.permitted(&entries)?;
         let information = self.information();
         model::check(&entries, self)?;
         let base = self.base.as_ref().unwrap_or(&self.original);
@@ -290,8 +397,27 @@ impl Draft {
     /// saved: the next save writes only what differs from the overlay it
     /// was made of -- a change made since it was prepared among that.
     pub fn saved(&mut self, prepared: Prepared) {
+        // The fresh read opens an encrypted file without a password: what
+        // it grants is not what the file was opened with.
+        let access = self.restrictions.access;
+        self.restrictions =
+            std::mem::take(&mut self.restrictions).joined(Restrictions::of(&prepared.document));
+        self.restrictions.access = access;
+        for (number, _) in prepared.overlay.changes() {
+            self.made
+                .objects
+                .entry(number)
+                .or_default()
+                .extend(prepared.overlay.kinds(number).cloned());
+        }
+        self.made
+            .information
+            .extend(prepared.overlay.information_kinds().cloned());
+        self.overlay.settle(&prepared.overlay);
         self.base = Some(prepared.document);
         self.saved = prepared.overlay;
+        self.saves += 1;
+        self.given_back = self.given_back && self.overlay != self.saved;
     }
 
     /// The save of what differs from the last saved state, proven by
@@ -344,6 +470,103 @@ impl Draft {
         Ok(entries.into_values().collect())
     }
 
+    /// Whether the file permits every kind of change the update of
+    /// `entries` makes: the kinds that made each entry's object since the
+    /// last save, and the kinds that set the trailer's `/Info` where it
+    /// changes. Where the overlay was given back from a step taken before
+    /// a save, or an entry was made by no kind since, the kinds every save
+    /// wrote the object by are asked too: an object given back is a change
+    /// of the kinds that changed it. Where something restricts the
+    /// document, an object written beyond what its kinds write, and an
+    /// `/Info` set by no change of metadata, are asked as [`Kind::Other`]
+    /// too; a form field, or an object its value or appearance is, as a
+    /// change of the value of each name the field is read by; and the
+    /// encryption dictionary, or an object it refers to, as a change of
+    /// the protection.
+    ///
+    /// # Errors
+    ///
+    /// [`Forbidden`] for the first kind the file does not permit.
+    pub(crate) fn permitted(&self, entries: &[Entry]) -> Result<(), Forbidden> {
+        let mut kinds: BTreeSet<Kind> = entries
+            .iter()
+            .flat_map(|entry| self.kinds_of(entry.reference.number))
+            .cloned()
+            .collect();
+        let information = self.information_kinds();
+        kinds.extend(information.iter().copied().cloned());
+        if self.is_restricted() {
+            let base = self.base();
+            let update = Update {
+                entries,
+                handed: (self.first, self.numbers.next()),
+                information: self.information(),
+            };
+            let places = Places::of(base, self.catalogue(), &update);
+            for entry in entries {
+                let number = entry.reference.number;
+                let before = places
+                    .held(number)
+                    .and_then(|held| read_indirect(base.cross_reference(), held).ok());
+                // A field, or its value or appearance, is a change of each
+                // name it is read by; the encryption, of the protection.
+                kinds.extend(places.names(number).cloned().map(Kind::FormValue));
+                if places.protects(number) {
+                    kinds.insert(Kind::Protection);
+                }
+                if !places.explains(
+                    &self.kinds_of(number),
+                    number,
+                    before.as_ref(),
+                    entry.object.as_deref(),
+                ) {
+                    kinds.insert(Kind::Other);
+                }
+            }
+            if !information.is_empty()
+                && !information
+                    .iter()
+                    .any(|kind| matches!(kind, Kind::Metadata | Kind::Other))
+            {
+                kinds.insert(Kind::Other);
+            }
+        }
+        kinds.iter().try_for_each(|kind| self.permits(kind))
+    }
+
+    /// Whether something restricts the document: a signature, or an
+    /// encryption it was opened under without its owner's password.
+    fn is_restricted(&self) -> bool {
+        self.restrictions.is_signed()
+            || self
+                .restrictions
+                .access
+                .is_some_and(|access| access.permissions.authority == Authority::User)
+    }
+
+    /// The kinds a change of the trailer's `/Info` in the update is asked
+    /// of, as [`Self::permitted`] says; none where the update leaves it.
+    fn information_kinds(&self) -> BTreeSet<&Kind> {
+        let mut kinds = BTreeSet::new();
+        if self.overlay.information() != self.saved.information() {
+            kinds.extend(self.overlay.information_kinds());
+            if self.given_back || kinds.is_empty() {
+                kinds.extend(&self.made.information);
+            }
+        }
+        kinds
+    }
+
+    /// The kinds a change of object number `number` in the update is
+    /// asked of, as [`Self::permitted`] says.
+    fn kinds_of(&self, number: u32) -> BTreeSet<&Kind> {
+        let mut kinds: BTreeSet<&Kind> = self.overlay.kinds(number).collect();
+        if self.given_back || kinds.is_empty() {
+            kinds.extend(self.made.objects.get(&number).into_iter().flatten());
+        }
+        kinds
+    }
+
     /// The entry that gives back the file's own object `reference`, which
     /// an earlier save changed and the overlay no longer does: the object
     /// as the file was opened with it, or free where it had none. An
@@ -377,6 +600,56 @@ impl Draft {
                 object: None,
             },
         })
+    }
+}
+
+impl Deref for Edit<'_> {
+    type Target = Draft;
+
+    fn deref(&self) -> &Draft {
+        self.draft
+    }
+}
+
+impl Edit<'_> {
+    /// Object `reference` is `object` from now on.
+    pub fn write(&mut self, reference: Reference, object: impl Into<Indirect>) {
+        self.draft
+            .overlay
+            .write(self.kind.clone(), reference, object);
+    }
+
+    /// Object `reference` is deleted from now on.
+    pub fn delete(&mut self, reference: Reference) {
+        self.draft.overlay.delete(self.kind.clone(), reference);
+    }
+
+    /// A new object, numbered by the counter.
+    ///
+    /// # Errors
+    ///
+    /// [`Exhausted`] where no number is left.
+    pub fn create(&mut self, object: impl Into<Indirect>) -> Result<Reference, Exhausted> {
+        let reference = self.draft.numbers.take()?;
+        self.write(reference, object);
+        Ok(reference)
+    }
+
+    /// A number for an object to be written later, as one that refers to
+    /// another must be known before the other is.
+    ///
+    /// # Errors
+    ///
+    /// [`Exhausted`] where no number is left.
+    pub fn reserve(&mut self) -> Result<Reference, Exhausted> {
+        self.draft.numbers.take()
+    }
+
+    /// The document's `/Info` from now on.
+    pub fn set_information(&mut self, information: Reference) {
+        self.draft
+            .overlay
+            .set_information(self.kind.clone(), information);
     }
 }
 
@@ -438,4 +711,109 @@ fn prove(
         return Err(Refused::Disproved(Disproof::Trailer));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write as _;
+
+    use atomos_budget::{Budget, Limits as BudgetLimits};
+    use atomos_cryptography::pdf::{Authority, protect};
+    use atomos_pdf_syntax::context::{Context, Limits};
+    use atomos_pdf_syntax::document::Document;
+
+    use super::Draft;
+    use crate::object::{Dictionary, Object, Reference};
+    use crate::permissions::Kind;
+    use crate::reopen::InProcess;
+
+    /// A file of one page (3) encrypted by the standard handler's
+    /// revision 6 (4), its user's password empty and its owner's "owner",
+    /// granting a user nothing: it opens, with no password, for a user.
+    fn encrypted() -> Vec<u8> {
+        let (_, protection) = protect(b"", b"owner", 0, true).expect("sealed");
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".to_owned(),
+            format!(
+                "<< /Filter /Standard /V 5 /R 6 /Length 256 /P {} /O <{}> /U <{}> /OE <{}> \
+                 /UE <{}> /Perms <{}> /CF << /StdCF << /CFM /AESV3 /Length 32 >> >> \
+                 /StmF /StdCF /StrF /StdCF >>",
+                protection.permissions,
+                atomos_hexadecimal::encode(protection.owner),
+                atomos_hexadecimal::encode(protection.user),
+                atomos_hexadecimal::encode(protection.owner_key),
+                atomos_hexadecimal::encode(protection.user_key),
+                atomos_hexadecimal::encode(protection.permissions_sealed),
+            ),
+        ];
+        let mut file = b"%PDF-1.7\n".to_vec();
+        let mut offsets = Vec::new();
+        for (at, body) in objects.iter().enumerate() {
+            offsets.push(file.len());
+            file.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", at + 1).as_bytes());
+        }
+        let start = file.len();
+        let mut table = String::from("xref\n0 5\n0000000000 65535 f\r\n");
+        for offset in offsets {
+            let _ = write!(table, "{offset:010} 00000 n\r\n");
+        }
+        let _ = write!(
+            table,
+            "trailer\n<< /Size 5 /Root 1 0 R /Encrypt 4 0 R \
+             /ID [<00112233445566778899AABBCCDDEEFF> <00112233445566778899AABBCCDDEEFF>] >>\n\
+             startxref\n{start}\n%%EOF\n"
+        );
+        file.extend_from_slice(table.as_bytes());
+        file
+    }
+
+    /// Verifies: REQ-PDF-257. Technique: state-transition, a save of a
+    /// document its owner opened. Oracle: section 7.6.1, the owner's
+    /// password lifts the restrictions for the session; the fresh read of
+    /// a save, which opens the file without a password -- as a user here
+    /// -- takes nothing of that.
+    #[test]
+    fn the_owner_s_access_outlasts_a_save() {
+        let context = Context::new(Budget::new(BudgetLimits::UNLIMITED), Limits::DEFAULT);
+        let mut draft = Draft::new(Document::read(encrypted(), context).expect("a document"));
+        // As the owner's password opens it: the test holds no password.
+        let opened = draft.restrictions.access.as_mut().map(|access| {
+            access.permissions.authority = Authority::Owner;
+        });
+        let page = Dictionary::new()
+            .with("Type", "Page")
+            .with("Parent", Reference::new(2))
+            .with(
+                "MediaBox",
+                vec![
+                    Object::Integer(0),
+                    Object::Integer(0),
+                    Object::Integer(612),
+                    Object::Integer(792),
+                ],
+            )
+            .with("Rotate", 90_i64);
+        draft
+            .edit(Kind::Annotation)
+            .expect("the owner's")
+            .write(Reference::new(3), page);
+        let reopen = InProcess {
+            budget: BudgetLimits::UNLIMITED,
+        };
+        let prepared = draft.prepare(&reopen).expect("a save");
+        draft.saved(prepared);
+        assert_eq!(
+            (
+                opened,
+                draft
+                    .restrictions
+                    .access
+                    .map(|access| access.permissions.authority),
+                draft.permits(&Kind::Annotation),
+            ),
+            (Some(()), Some(Authority::Owner), Ok(()))
+        );
+    }
 }

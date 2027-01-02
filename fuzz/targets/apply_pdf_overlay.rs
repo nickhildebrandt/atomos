@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-PDF-226, REQ-PDF-227, REQ-PDF-229, REQ-PDF-230.
+//! Verifies: REQ-PDF-226, REQ-PDF-227, REQ-PDF-229, REQ-PDF-230,
+//! REQ-PDF-252, REQ-PDF-253.
 //!
 //! An overlay made of operations the input names, applied to a document
 //! and saved by atomos-pdf-write's incremental update, then read back.
@@ -12,17 +13,24 @@
 //! dictionary over an object number, delete a number, create a stream of
 //! the value's bytes, keep the overlay as a step of the history, go back
 //! to the step kept, and save in memory, so that the next save writes only
-//! what differs. Before each save the catalogue's page tree's first page
+//! what differs. A change is made by an edit of the kind of change the
+//! value names, which the file may refuse (a certified or locked file of
+//! the input's). Before each save the catalogue's page tree's first page
 //! is written with the streams made as its contents, so that the save
 //! reaches them.
 //!
 //! What must hold: no panic, no loop; a save is made or refused by name;
 //! a save made starts with the document's bytes unchanged, gives no new
 //! object a number the file used, and reads back, by a fresh read, with
-//! every object the session created as it was created; on the target's
-//! own document a save is refused only where an object breaks the
-//! Arlington model (a dictionary written over the catalogue or the page
-//! tree), object 0 is written, or nothing changed since the last save.
+//! every object the session created as it was created; an edit is begun
+//! exactly where the table of what the file permits, read from the file
+//! as it was opened, permits its kind; on the target's own document a
+//! save is refused only where an object breaks the Arlington model (a
+//! dictionary written over the catalogue or the page tree), object 0 is
+//! written, the catalogue is deleted -- the trailer's `/Root` then names
+//! a free object, which the fresh read finds only by rebuilding the
+//! cross references, and the proof refuses -- or nothing changed since
+//! the last save.
 //!
 //! Dictionary: `fuzz/dict/pdf.dict`, given to AFL with `-x`.
 //!
@@ -30,12 +38,15 @@
 //!
 //! Checksums: none.
 
+use std::sync::Arc;
+
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::document::Document;
-use atomos_pdf_write::draft::{Draft, Refused};
+use atomos_pdf_write::draft::{Disproof, Draft, Edit, Refused};
 use atomos_pdf_write::object::{Dictionary, Indirect, Object, Reference, Stream, read_indirect};
-use atomos_pdf_write::overlay::Numbers;
+use atomos_pdf_write::overlay::{Change, Numbers};
+use atomos_pdf_write::permissions::{Kind, Restrictions, permits};
 use atomos_pdf_write::reopen::InProcess;
 
 /// The budget each read of a run draws on: the inputs AFL makes stay far
@@ -61,6 +72,36 @@ trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n186\n%%EOF\n";
 /// The operations applied to a file the input is.
 const FIXED: &[u8] = &[0, 7, 1, 3, 4, 0, 2, 1, 3, 9, 6, 0, 5, 0, 0, 2];
 
+/// The kind of change the value `value` names: every kind an edit of the
+/// overlay makes.
+fn kind(value: u8) -> Kind {
+    match value % 8 {
+        0 => Kind::Annotation,
+        1 => Kind::Stamp,
+        2 => Kind::FormValue(Arc::from("field")),
+        3 => Kind::Signature(None),
+        4 => Kind::PageTemplate,
+        5 => Kind::Arrangement,
+        6 => Kind::Metadata,
+        _ => Kind::Validation,
+    }
+}
+
+/// An edit of `draft` of the kind `value` names, where the file permits
+/// it: begun exactly where the table, read from the file as it was
+/// opened, says so.
+fn edit(draft: &mut Draft, value: u8) -> Option<Edit<'_>> {
+    let kind = kind(value);
+    let table = permits(&Restrictions::of(draft.original()), &kind);
+    let edit = draft.edit(kind);
+    assert_eq!(
+        edit.is_ok(),
+        table.is_ok(),
+        "the edit and the table disagree"
+    );
+    edit.ok()
+}
+
 fn open(bytes: &[u8]) -> Option<Document> {
     let context = Context::new(
         Budget::new(BudgetLimits {
@@ -80,7 +121,10 @@ fn reach(draft: &mut Draft, created: &[(Reference, Indirect)]) {
         .iter()
         .map(|(reference, _)| Object::Reference(*reference))
         .collect();
-    draft.write(
+    let Some(mut edit) = edit(draft, 0) else {
+        return;
+    };
+    edit.write(
         Reference::new(3),
         Dictionary::new()
             .with("Type", "Page")
@@ -119,32 +163,42 @@ fn exercise(input: &[u8]) {
                     Dictionary::new(),
                     value.to_string().into_bytes(),
                 ));
-                if let Ok(reference) = draft.create(object.clone()) {
+                if let Some(reference) =
+                    edit(&mut draft, value).and_then(|mut edit| edit.create(object.clone()).ok())
+                {
                     created.push((reference, object));
                 }
             }
-            1 => draft.write(
-                Reference::new(u32::from(value) % used.max(1)),
-                Dictionary::new().with("Value", i64::from(value)),
-            ),
+            1 => {
+                if let Some(mut edit) = edit(&mut draft, value) {
+                    edit.write(
+                        Reference::new(u32::from(value) % used.max(1)),
+                        Dictionary::new().with("Value", i64::from(value)),
+                    );
+                }
+            }
             2 => {
                 let reference = Reference::new(u32::from(value) % used.max(1));
-                created.retain(|(made, _)| *made != reference);
-                draft.delete(reference);
+                if let Some(mut edit) = edit(&mut draft, value) {
+                    created.retain(|(made, _)| *made != reference);
+                    edit.delete(reference);
+                }
             }
             3 => {
                 let object = Indirect::from(Stream::new(
                     Dictionary::new(),
                     vec![value; usize::from(value)],
                 ));
-                if let Ok(reference) = draft.create(object.clone()) {
+                if let Some(reference) =
+                    edit(&mut draft, value).and_then(|mut edit| edit.create(object.clone()).ok())
+                {
                     created.push((reference, object));
                 }
             }
-            4 => kept.push((draft.overlay().clone(), created.clone())),
+            4 => kept.push((draft.step(), created.clone())),
             5 => {
-                if let Some((overlay, before)) = kept.pop() {
-                    draft.restore(overlay);
+                if let Some((step, before)) = kept.pop() {
+                    draft.restore(step).expect("the draft's own step");
                     created = before;
                 }
             }
@@ -159,6 +213,7 @@ fn exercise(input: &[u8]) {
     reach(&mut draft, &created);
     let base = draft.base().cross_reference().data().to_vec();
     let changed = draft.is_changed();
+    let uncatalogued = matches!(draft.overlay().get(1), Some(Change::Deleted { .. }));
     match draft.prepare(&REOPEN) {
         Ok(prepared) => {
             assert_eq!(prepared.bytes().get(..base.len()), Some(base.as_slice()));
@@ -175,6 +230,7 @@ fn exercise(input: &[u8]) {
         }
         Err(refused) => assert!(
             !own || matches!(refused, Refused::Broken(_) | Refused::ObjectZero)
+                || (uncatalogued && matches!(refused, Refused::Disproved(Disproof::Repaired)))
                 || (!changed && matches!(refused, Refused::Unchanged)),
             "the target's own document refused: {refused}"
         ),

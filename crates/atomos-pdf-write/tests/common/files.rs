@@ -11,7 +11,9 @@ use std::fmt::Write as _;
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::document::Document;
+use atomos_pdf_write::draft::{Draft, Edit};
 use atomos_pdf_write::object::{Dictionary, Object, Reference};
+use atomos_pdf_write::permissions::Kind;
 use atomos_pdf_write::reopen::InProcess;
 
 /// The fresh read every test proves its saves with.
@@ -26,6 +28,15 @@ pub(crate) fn open(data: &[u8]) -> Document {
         Context::new(Budget::new(BudgetLimits::UNLIMITED), Limits::DEFAULT),
     )
     .expect("a document")
+}
+
+/// A change to `draft`, a document no signature restricts, which
+/// permits a change of every kind: the tests that make one name an
+/// annotation.
+pub(crate) fn edited(draft: &mut Draft) -> Edit<'_> {
+    draft
+        .edit(Kind::Annotation)
+        .expect("a document without a signature permits every change")
 }
 
 /// The kinds of cross-reference section a file is written with.
