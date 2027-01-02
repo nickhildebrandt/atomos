@@ -328,6 +328,22 @@ pub(crate) fn root_logs_in(machine: &Machine, port: u16, key: &Path) {
     );
 }
 
+/// [`root_logs_in`] on a connection made anew for this one login, never a
+/// session on the one kept for the machine: where the login itself is the
+/// subject -- after the SSH server, its host key agent or a key changed
+/// under a connection kept from before, which needs no new handshake
+/// ([`super::connection::Anew::Login`]).
+pub(crate) fn root_logs_in_anew(machine: &Machine, port: u16, key: &Path) {
+    said_on_the_console(machine, &[SSHD_STARTED], Timeout::Boot.duration());
+    let (root, said) =
+        super::login::logged_in_anew("root", port, key, "true", super::connection::Anew::Login);
+    assert!(
+        root,
+        "root could not log in anew: {said}\n{}",
+        tail(&plain(&machine.said()))
+    );
+}
+
 /// The common name of the certificate at `path`, as `openssl` reads it.
 pub(crate) fn common_name(path: &str) -> String {
     let subject = atomos_testkit::run::command("openssl")

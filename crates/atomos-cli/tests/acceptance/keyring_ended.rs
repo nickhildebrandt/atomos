@@ -18,11 +18,12 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::device_vault_lost::{host_key_fingerprint, started_again};
+use super::connection::Anew;
+use super::device_vault_lost::{greeted_at, host_key_fingerprint, started_again};
 use super::kept::vault_secret;
-use super::login::{logged_in_as, output_as};
+use super::login::{logged_in_anew, output_as};
 use super::pooled::{AT_ERROR_LEVEL, as_root, booted_on_its_pool};
-use super::vm::root_logs_in;
+use super::vm::{root_logs_in, root_logs_in_anew};
 
 /// The keyring's unit.
 const KEYRING: &str = "atomos-keyring.service";
@@ -153,14 +154,17 @@ pub(crate) fn the_keyring_s_end_is_said_and_ssh_goes_on(at: &Path) {
     let invocation = String::from_utf8_lossy(&invocation);
     let console = machine.until(&[SAID], Timeout::Start.duration());
     said_once_critical(&machine, &console, port, &root, invocation.trim());
-    root_logs_in(&machine, port, &root);
+    // Each login after a kill on a connection of its own: a session on the
+    // one kept from before needs no handshake, and proves nothing of the
+    // server or its host key agent since.
+    root_logs_in_anew(&machine, port, &root);
     for (restarts, killed) in [(1, Killed::Agent), (2, Killed::Unit)] {
         assert_eq!(
             agent_killed(port, &root, killed),
             restarts.to_string(),
             "the agent's restarts, killed as {killed:?}"
         );
-        root_logs_in(&machine, port, &root);
+        root_logs_in_anew(&machine, port, &root);
         assert_eq!(
             host_key_fingerprint(port, &root),
             fingerprint,
@@ -354,7 +358,9 @@ fn out_of_reach(port: u16, root: &Path) {
 /// the name of the unit's main process (`FDSTOREREMOVE=1`), as systemd
 /// lets root -- it holds no record, and the agent killed with the keyring
 /// ended, its start finds neither: it says it holds no host key, and root
-/// does not log in.
+/// does not log in on a connection made anew -- refused because no SSH
+/// server answers at the port, not for another cause: the kept connection
+/// outlives the server's stop and needs no handshake.
 fn store_emptied(port: u16, root: &Path) {
     let said = as_root(
         port,
@@ -374,9 +380,15 @@ fn store_emptied(port: u16, root: &Path) {
         ["0", "1"],
         "the agent's store emptied and the agent killed with the keyring ended:\n{said}"
     );
-    let (ran, said) = logged_in_as("root", port, root, "true");
+    let (ran, said) = logged_in_anew("root", port, root, "true", Anew::Login);
     assert!(
         !ran,
         "root logged in with the agent's store emptied and no keyring:\n{said}"
+    );
+    let greeted = greeted_at(port);
+    assert!(
+        !greeted.starts_with(b"SSH-"),
+        "root's login was refused, but an SSH server answers at its port: {}\n{said}",
+        String::from_utf8_lossy(&greeted)
     );
 }

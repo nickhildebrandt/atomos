@@ -420,6 +420,28 @@ pub(crate) fn host_key_fingerprint(port: u16, root: &Path) -> String {
         .to_owned()
 }
 
+/// What answers a connection made anew to the machine's forwarded SSH
+/// port `port` before it ends: an SSH server's greeting (`SSH-2.0-...`)
+/// where one listens, nothing where the hypervisor accepts and ends what
+/// the machine does not answer -- what tells a login refused because no
+/// server is there from one refused for another cause. Its first line is
+/// read, as far as it came: a server that greets waits for the client's
+/// own, so the connection does not end, and the greeting is kept where the
+/// wait for more ends it (a read's error keeps what was read before it).
+pub(crate) fn greeted_at(port: u16) -> Vec<u8> {
+    let mut greeting = Vec::new();
+    if let Ok(stream) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+        let stream =
+            atomos_cryptography::tls::Uninterrupted::new(stream, Timeout::Start.duration());
+        let _ = std::io::BufRead::read_until(
+            &mut std::io::BufReader::new(stream),
+            b'\n',
+            &mut greeting,
+        );
+    }
+    greeting
+}
+
 /// That the start of the pooled machine `machine` reached through `port`,
 /// which said `said`, holds the SSH server -- never started, the host key
 /// agent skipped by its condition on the device vault open and the server
@@ -484,17 +506,7 @@ fn held_without_its_device_vault(
     }
     // The hypervisor accepts at the forwarded port and ends what the
     // machine does not answer: no SSH server's greeting.
-    let greeted = std::net::TcpStream::connect(("127.0.0.1", port))
-        .ok()
-        .and_then(|stream| {
-            let mut stream =
-                atomos_cryptography::tls::Uninterrupted::new(stream, Timeout::Start.duration());
-            let mut greeting = Vec::new();
-            std::io::Read::read_to_end(&mut stream, &mut greeting)
-                .map(|_| greeting)
-                .ok()
-        })
-        .unwrap_or_default();
+    let greeted = greeted_at(port);
     if greeted.starts_with(b"SSH-") {
         wrong.push(format!(
             "an SSH server greeted at its port: {}",
