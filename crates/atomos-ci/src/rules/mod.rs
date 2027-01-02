@@ -1348,6 +1348,15 @@ mod tests {
                 "crates/atomos-wayland-protocols/src/generated/mod.rs",
                 "//! Generated.\n".to_owned(),
             ),
+            // R1.8's words have one home, which the rule reads whole.
+            (
+                "crates/atomos-preferences-model/src/definition.rs",
+                "//! The model.\n\n/// The way people differ.\npub enum Way {\n    /// Each person's.\n    \
+                 Own,\n}\n\nimpl Way {\n    /// The way's word.\n    #[must_use]\n    \
+                 pub const fn word(self) -> &'static str {\n        match self {\n            \
+                 Self::Own => \"own\",\n        }\n    }\n}\n"
+                    .to_owned(),
+            ),
             (
                 "crates/atomos-program-manifest/src/baseline.rs",
                 UNITS.to_owned(),
