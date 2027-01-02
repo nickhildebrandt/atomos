@@ -338,7 +338,10 @@ Runs the test target of the package named -- with --only, its one test of that
 name, by libtest's filter -- with ATOMOS_BLESS=1, so that it writes its golden
 files, then lists every file of the work tree the run changed, made or took
 away -- its Git object, or deleted -- in target/bless/written.tsv, and says the
-list.
+list. With no --test it runs every test target of the package so, at the
+release's tier with its ignored tests, a target at a time, and takes away each
+golden file of the package no test read, where every test ran and passed;
+otherwise it names each and keeps it.
 
       --ignored               the tests the program ignores, alone
       --package=CRATE         the package of the test program
@@ -358,6 +361,8 @@ Examples:
       the calculator's translation template and list of languages written again
   $ cargo xtask build golden --package atomos-ci --test lib
       the golden files of the driver's unit tests written again
+  $ cargo xtask build golden --package atomos-calculator
+      every test of the calculator run, and its goldens no test read taken away
 
 ==> cargo xtask build branch <==
 Usage: cargo xtask build branch [OPTION]...
@@ -1821,15 +1826,15 @@ Merge conflicted files three ways, as their kind is merged
 
 Merges each file a pick left in conflict three ways, from the base, ours and
 theirs as Git's index holds them: an index's rows row by row, a Cargo lock
-package by package, a file of counts number by number. A file merged whole is
-written and staged; one with a conflict left is written with Git's markers and
-not staged, and a lock that does not merge is left as it was. With --ancestor,
---ours and --theirs it is Git's merge driver of the one path named: the merge
-is written into ours's file, and the exit is Git's verdict, 0 merged and 1 in
-conflict. .gitattributes names which merge each path takes.
+package by package. A file merged whole is written and staged; one with a
+conflict left is written with Git's markers and not staged, and a lock that
+does not merge is left as it was. With --ancestor, --ours and --theirs it is
+Git's merge driver of the one path named: the merge is written into ours's
+file, and the exit is Git's verdict, 0 merged and 1 in conflict. .gitattributes
+names which merge each path takes.
 
-      --kind=KIND             merge the files as KIND is merged; KIND is
-                              'rows', 'locks', or 'numbers'
+      --kind=KIND             merge the files as KIND is merged; KIND is 'rows'
+                              or 'locks'
       --ancestor=FILE         the common ancestor's version of the path, a file
                               Git hands its merge driver (%O)
       --ours=FILE             ours's version of the path, a file Git hands its
@@ -1852,8 +1857,8 @@ Exit status:
 Examples:
   $ cargo xtask fold merge --kind rows docs/QUESTIONS.md
       the index's rows both sides changed, merged row by row
-  $ cargo xtask fold merge --kind numbers --ancestor %O --ours %A --theirs %B %P
-      the merge driver Git's configuration defines for a file of counts
+  $ cargo xtask fold merge --kind locks --ancestor %O --ours %A --theirs %B %P
+      the merge driver Git's configuration defines for a Cargo lock
 
 ==> cargo xtask frame <==
 Usage: cargo xtask frame [OPTION]... COMMAND [ARGUMENT]...

@@ -167,3 +167,5 @@ Then it breaks each claim on purpose and checks that the test notices.
   of the project's own, with its addresses and its VLAN.
 - [Closed by default](../concepts/closed-by-default.md) explains why the
   machine answers on nothing else.
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test manual`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

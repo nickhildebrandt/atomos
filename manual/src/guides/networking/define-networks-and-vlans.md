@@ -170,3 +170,5 @@ $ atomos validate intranet
 - [VLANs, tags and trunks](../../foundations/networking/vlans.md)
 - `atomos validate` and
   `atomos build`
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test manual`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

@@ -308,3 +308,5 @@ with its answer. A claim that does not hold fails the test and says why.
 - [How atomos works](../overview/how-atomos-works.md) explains the path from
   configuration to tested machine.
 - [Commands](../reference/commands.md) lists every command and option.
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test manual`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

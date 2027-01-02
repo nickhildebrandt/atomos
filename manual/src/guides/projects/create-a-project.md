@@ -188,3 +188,5 @@ explains what it checks and what its summary says.
 - `atomos init`,
   `atomos validate` and
   `atomos key create`
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test manual`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

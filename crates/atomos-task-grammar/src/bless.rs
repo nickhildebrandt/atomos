@@ -12,7 +12,8 @@ use crate::grammar::{IGNORED, ONLY, TASK_EXITS};
 pub static PACKAGE: Flag = Flag::long("package", "the package of the test program")
     .takes(Argument::new("CRATE", Kind::Text).read_as::<String>());
 
-/// `--test`: the package's test target that writes them.
+/// `--test`: the package's test target that writes them; none names every
+/// test of the package.
 pub static TEST: Flag = Flag::long("test", "the package's test target, lib for its unit tests")
     .takes(Argument::new("TEST", Kind::Text).read_as::<String>());
 
@@ -23,18 +24,25 @@ pub static LIST_FLAG: Flag = Flag::long(
 )
 .takes(Argument::new("FILE", Kind::Path));
 
-/// `build golden`: a test run with its golden files written, attached
-/// beneath `build`.
+/// `build golden`: a test run with its golden files written -- with no
+/// `--test`, every test of the package, and its goldens no test read taken
+/// away -- attached beneath `build`.
 pub static BUILD_GOLDEN: Command = Command {
     description: "Runs the test target of the package named -- with --only, its one test \
                   of that name, by libtest's filter -- with ATOMOS_BLESS=1, so that it \
                   writes its golden files, then lists every file of the work tree the run \
                   changed, made or took away -- its Git object, or deleted -- in \
-                  target/bless/written.tsv, and says the list.",
+                  target/bless/written.tsv, and says the list. With no --test it runs \
+                  every test target of the package so, at the release's tier with its \
+                  ignored tests, a target at a time, and takes away each golden file of \
+                  the package no test read, where every test ran and passed; otherwise \
+                  it names each and keeps it.",
     flags: &[&IGNORED, &PACKAGE, &TEST, &ONLY],
     relations: &[
         Relation::AtLeastOne(&[&PACKAGE]),
-        Relation::AtLeastOne(&[&TEST]),
+        // One test's run alone is filtered, or its ignored tests alone.
+        Relation::Requires(&ONLY, &TEST),
+        Relation::Requires(&IGNORED, &TEST),
     ],
     examples: &[
         Example {
@@ -44,6 +52,10 @@ pub static BUILD_GOLDEN: Command = Command {
         Example {
             line: "cargo xtask build golden --package atomos-ci --test lib",
             says: "the golden files of the driver's unit tests written again",
+        },
+        Example {
+            line: "cargo xtask build golden --package atomos-calculator",
+            says: "every test of the calculator run, and its goldens no test read taken away",
         },
     ],
     exits: TASK_EXITS,

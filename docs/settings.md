@@ -371,3 +371,5 @@ installer, which has the image in front of it.
 - [The installer](planning/the-installer.md) — the steps that write this file
 - [The network phase](planning/the-network-phase.md) — what the bindings become
 - [The first boot](planning/the-first-boot.md) — what reads them, and in what order
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test documented`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

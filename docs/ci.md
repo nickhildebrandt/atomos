@@ -2690,12 +2690,14 @@ outside the repository.
 1. `git cherry-pick <commit>` onto the stack. Git runs the fold's merges
    itself on every file `.gitattributes` names a driver for (below), so a
    pick stops only where they leave a conflict.
-2. Where it stops on a conflict: each conflicted index, lock, file of
-   counts or derived file merged by its tool, `cargo xtask fold merge
-   --kind rows`, `--kind locks` or `--kind numbers` with the paths, and a
-   derived file kept as ours's, as `.gitattributes` names it;
-   whatever is left resolved by hand and staged. A lock that does not
-   merge is made again by Cargo, from the manifests once they are settled.
+2. Where it stops on a conflict: each conflicted index, lock or derived
+   file merged by its tool, `cargo xtask fold merge --kind rows` or
+   `--kind locks` with the paths, and a derived file kept as ours's, as
+   `.gitattributes` names it; whatever is left resolved by hand and
+   staged. A lock that does not merge is made again by Cargo, from the
+   manifests once they are settled. A page whose transcripts show counts
+   is no merge's: the cut's one bless writes its counts again from a run
+   on the merged tree, never their sum (CONTRIBUTING §8).
 3. `cargo xtask validate fold --onto STACK COMMIT`, `STACK` the stack before
    the pick -- after every pick, whether Git stopped or not -- and the pick committed
    or amended only once it passes.
@@ -2725,7 +2727,6 @@ file left unstaged and the reason said.
 | Tool | A line is keyed by | Both changed apart |
 | --- | --- | --- |
 | `rows` | a table row's first cell, or a `.tsv` line's, where it names one row in every version; any other line by its text | a row deleted on one side and left on the other is deleted, deleted and changed is a conflict, a row the base never had is added after the row it follows; a row neither side kept, where each side put a row of its own at its place, is a conflict that shows the base's row too (`||||||| base`), never two rows; a row both changed is merged cell by cell and a cell sentence by sentence -- item by item where it is a list of names -- never word by word; a table ordered by its keys stays ordered; lines both inserted where the base held nothing are both kept, ours first, each side's run of lines that are no rows whole and a run both inserted alike once |
-| `numbers` | its skeleton, its digits one placeholder, where no version holds that skeleton twice; any other line by its text | a line both changed only in its numbers is `ours + (theirs - base)` for each -- a count both raised alike raised twice -- and is said |
 | `locks` | -- (a package is its name, version and source) | every version of a name kept; a package merged field by field, its dependencies as a set of the packages they name, so a dependency each side added is kept; a version one side moved kept and the base's it left dropped; a name both sides moved apart, and a dependency on a package the merge took out, a conflict; the merged lock is staged only once `cargo metadata --locked` takes it for its workspace |
 
 **Git's own merge drivers.** The merges are the same whoever merges: Git
@@ -2733,24 +2734,24 @@ runs them as merge drivers (gitattributes(5), "Defining a custom merge
 driver"; decision 0252, amended 2026-12-28) at every merge, cherry-pick
 and rebase in a clone set up for them -- a lane's rebase onto develop and
 a fold on a build machine alike -- so the shared files most blocks change
-stop none of them where the merge resolves them. `.gitattributes` is the one table:
-it names each shared file's driver -- `atomos-rows` for the indices, the
-roadmap, `CONTRIBUTING.md` and the lists of `ci/`, `atomos-numbers` for
-the command reference whose counts each block raises, `atomos-locks` for
-the two Cargo locks, `atomos-derived` for each file `ci/generated.tsv`
-marks `derived:` -- and each driver is the fold's own merge of that kind,
-`timeout --kill-after=30 600 cargo --locked xtask fold merge --kind KIND
---ancestor %O --ours %A --theirs %B %P` (a derived file's, `cargo --locked
-xtask build derived --ancestor %O --ours %A --theirs %B %P`): Git waits on a driver without a deadline of its own, so the
-command holds one, about eleven times a cold build of the task on a
+stop none of them where the merge resolves them. `.gitattributes` is the
+one table: it names each shared file's driver -- `atomos-rows` for the
+indices, the roadmap, `CONTRIBUTING.md` and the lists of `ci/`,
+`atomos-locks` for the two Cargo locks, `atomos-derived` for each file
+`ci/generated.tsv` marks `derived:` -- and each driver is the fold's own
+merge of that kind, `timeout --kill-after=30 600 cargo --locked xtask
+fold merge --kind KIND --ancestor %O --ours %A --theirs %B %P` (a derived
+file's, `cargo --locked xtask build derived --ancestor %O --ours %A
+--theirs %B %P`): Git waits on a driver without a deadline of its own, so
+the command holds one, about eleven times a cold build of the task on a
 loaded build machine (52 s, 2026-12-28).
 
 Git hands a driver the base, ours and theirs as files and the path, takes
 the result from ours's file, and the verdict from its exit: 0 merged, 1 in
 conflict, the path then left with its three stages for the index form. A
-row or count both sides changed apart is written with Git's markers at
-that place, the rest merged; a lock whose packages do not merge, and a
-version the fold cannot read, are left as Git's own text merge leaves them.
+row both sides changed apart is written with Git's markers at that place,
+the rest merged; a lock whose packages do not merge, and a version the
+fold cannot read, are left as Git's own text merge leaves them.
 A driver sees one file, so whether Cargo takes a merged lock is judged
 after the whole merge, by the tree's commit tier, which reads every lock
 `--locked`. The drivers are defined in the repository's own configuration,
@@ -2887,6 +2888,41 @@ needs what this machine lacks, the bless runs on a build VM, and exactly
 the listed files come back; `cargo xtask validate golden --list
 target/bless/written.tsv` then holds each where it arrived to its object,
 and a file the list took away to being gone.
+
+Each run names its tests a record, `ATOMOS_GOLDEN_RECORD`, a directory out
+of the work tree in which `atomos_testkit::golden` writes the whole path of
+each golden it holds an output to, a file each; the bless writes every
+golden file of a crate's that was read into `ci/goldens.tsv`, with the test
+target that read it (`<package>/<lib|bin|test>/<target>`), and drops the row
+of a golden that is gone; a bless of one target that ran its every test at
+the release's tier (`ATOMOS_TIER=release`, which the bless hands on to the
+test), with no filter, passed, skipped none and read a golden also drops its
+rows of the goldens it no longer read -- a library's run runs its
+documentation's examples too (`cargo test --doc`), which `--lib` leaves out,
+and the goldens they read are the library's; any other bless of one target
+keeps those rows and names each as kept, with why. Stage 1's `lint` refuses
+a file beneath a crate's `golden/` directory -- a `README` that says what
+they are aside -- that no row names, no QEMU test of its crate declares and
+no generator of `ci/generated.tsv` writes, and a row whose file is not there
+(C-GOLDEN-2): a golden no test reads is no golden. `cargo xtask build golden
+--package PACKAGE`, with no test named, runs every test target of the
+package so, at the release's tier with its ignored tests
+(`ATOMOS_TIER=release`, `-- --include-ignored`), a target at a time, its
+library with its documentation's examples (an example marked `ignore` runs
+in no stage, and is no skip); a target that needs a machine of QEMU's (its
+gate holds `qemu`) is not run, and holds the goldens its root file and the
+modules it takes in (`mod`, `#[path]`) name in a string, by their path after
+`golden/`, each with a row naming that test unless a test that ran read it;
+where one of them cannot be read or lexed, or includes a file (`include!`),
+no golden of its crate is taken away, and none is given a row it does not
+name, though each no test read is named; another test file of its crate
+holds none. Every golden of the package that no test read, and no row names
+as another package's test's or as a test's that ran and read none through
+the compare (one that replays its goldens as inputs, or skipped itself as it
+ran), is named; where every test ran and passed and none was skipped, it is
+taken away and listed `deleted`, and otherwise it is kept, and the run says
+why -- as where Cargo tests a benchmark or an example, which the bless does
+not run, or a QEMU test's source is not read whole.
 
 ## A release, built once and signed as tested
 

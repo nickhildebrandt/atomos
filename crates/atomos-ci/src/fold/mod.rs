@@ -3,15 +3,14 @@
 //! `cargo xtask fold`: the tools a batch of blocks is folded with, each a
 //! cherry-pick onto the batch's stack (decision 0252).
 //!
-//! - `fold merge --kind rows|locks|numbers <FILE>...` -- conflicted files
-//!   merged three ways as their kind is: an index whose rows both sides
-//!   changed, row by row ([`rows`]); a Cargo lock, package by package
-//!   ([`locks`]); a file of counts, number by number ([`numbers`]);
-//! - `fold merge --kind rows|locks|numbers --ancestor <FILE> --ours <FILE>
-//!   --theirs <FILE> <FILE>` -- the same merge as Git's merge driver runs
-//!   it, at every merge, cherry-pick and rebase ([`driver`]); a derived
-//!   file's driver is `cargo xtask build derived` in the same form, which
-//!   keeps ours's version until the tree is put together ([`crate::derive`]);
+//! - `fold merge --kind rows|locks <FILE>...` -- conflicted files merged
+//!   three ways as their kind is: an index whose rows both sides changed,
+//!   row by row ([`rows`]); a Cargo lock, package by package ([`locks`]);
+//! - `fold merge --kind rows|locks --ancestor <FILE> --ours <FILE> --theirs
+//!   <FILE> <FILE>` -- the same merge as Git's merge driver runs it, at
+//!   every merge, cherry-pick and rebase ([`driver`]); a derived file's
+//!   driver is `cargo xtask build derived` in the same form, which keeps
+//!   ours's version until the tree is put together ([`crate::derive`]);
 //! - `validate fold --onto <STACK> <COMMIT>` -- the stack with a block's
 //!   commit picked onto it, checked before it goes on ([`check`]);
 //! - `validate fold --base <BASE> <PIN>` -- a pin's translations held to its
@@ -30,7 +29,7 @@
 //!
 //! `.gitattributes` names how each path is merged (`merge=atomos-rows`, and
 //! so on), and the fold reads it: a path is merged only as the table says,
-//! and only in a clone whose configuration defines the four drivers as the
+//! and only in a clone whose configuration defines the three drivers as the
 //! fold's, which `cargo xtask setup` writes -- where it does not, Git would
 //! have merged the path as text without a word.
 
@@ -39,7 +38,6 @@ pub mod check;
 pub mod driver;
 pub mod locks;
 pub mod merge;
-pub mod numbers;
 pub mod rows;
 pub mod translations;
 
@@ -54,7 +52,7 @@ use atomos_task_grammar::fold::{KIND, VALIDATE_FOLD};
 use crate::repository;
 use crate::task::grammar::ONTO;
 use crate::task::{Misread, operand, operands, required};
-use merge::{Lines, Piece};
+use merge::Lines;
 
 /// How a file is merged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,11 +61,9 @@ pub enum Merge {
     Rows,
     /// Package by package ([`locks`]).
     Locks,
-    /// Number by number ([`numbers`]).
-    Numbers,
     /// Not at all: a derived file, kept as ours had it, derived again once
     /// the tree is put together -- by `cargo xtask build derived`, never by
-    /// `fold merge`, whose kinds are the three above.
+    /// `fold merge`, whose kinds are the two above.
     Derived,
 }
 
@@ -75,7 +71,7 @@ pub enum Merge {
 // `Merge::word`, which a test holds.
 impl atomos_arguments::Choice for Merge {
     const NAMES: &'static [&'static [&'static str]] = &atomos_task_grammar::fold::MERGES;
-    const VALUES: &'static [Self] = &[Self::Rows, Self::Locks, Self::Numbers];
+    const VALUES: &'static [Self] = &[Self::Rows, Self::Locks];
 }
 
 impl Merge {
@@ -85,7 +81,6 @@ impl Merge {
         match self {
             Self::Rows => "rows",
             Self::Locks => "locks",
-            Self::Numbers => "numbers",
             Self::Derived => "derived",
         }
     }
@@ -360,15 +355,6 @@ pub fn merged(
             let pieces = merge::merged(&b, &o, &t, &rows::Rows { kind });
             rows::twice_placed(kind, [base, ours, theirs], pieces)
         }
-        Merge::Numbers => {
-            let [b, o, t] = numbers::elements([base, ours, theirs]);
-            merge::merged(&b, &o, &t, &numbers::Numbers)
-        }
-    };
-    let notes = if merge == Merge::Numbers {
-        counted(&pieces, ours, theirs)
-    } else {
-        Vec::new()
     };
     let conflicts = merge::conflicts(&pieces)
         .into_iter()
@@ -377,7 +363,10 @@ pub fn merged(
     let terminated = lines[1].terminated || lines[2].terminated;
     Ok((
         merge::written(&pieces, terminated),
-        Merged { conflicts, notes },
+        Merged {
+            conflicts,
+            notes: Vec::new(),
+        },
     ))
 }
 
@@ -419,20 +408,6 @@ fn lock_merged(path: &str, texts: [&str; 3]) -> Result<(String, Merged), Error> 
             },
         ),
     })
-}
-
-/// Each line of `pieces` neither side wrote: made by arithmetic.
-fn counted(pieces: &[Piece], ours: &[String], theirs: &[String]) -> Vec<String> {
-    pieces
-        .iter()
-        .filter_map(|piece| match piece {
-            Piece::Taken(texts) => Some(texts),
-            Piece::Conflict(_) => None,
-        })
-        .flatten()
-        .filter(|line| !ours.contains(line) && !theirs.contains(line))
-        .map(|line| format!("counted: {line}"))
-        .collect()
 }
 
 /// `path`, conflicted in the repository at `root`, merged as `merge` merges
@@ -623,8 +598,7 @@ mod tests {
     use atomos_arguments::{Asked as Read, Choice, Environment, Refusal};
 
     use super::driver::Misused;
-    use super::{Asked, Merge, asked, counted, merged};
-    use crate::fold::merge::Piece;
+    use super::{Asked, Merge, asked, merged};
 
     /// The words of `line`, read by the driver's tree: what `fold merge`'s
     /// or `validate fold`'s handler reads of them -- or how they misuse the
@@ -715,8 +689,8 @@ mod tests {
             Asked::Merge(Merge::Locks, vec!["Cargo.lock".to_owned()])
         );
         assert_eq!(
-            read("fold merge --kind num a").expect("read"),
-            Asked::Merge(Merge::Numbers, vec!["a".to_owned()])
+            read("fold merge --kind lo a").expect("read"),
+            Asked::Merge(Merge::Locks, vec!["a".to_owned()])
         );
         let verify = Asked::Verify {
             onto: "HEAD~1".to_owned(),
@@ -788,15 +762,15 @@ mod tests {
     fn the_driver_s_form_of_fold_reads_one_path_and_no_former_spelling_is_taken() {
         // Git's driver: its three versions and the one path.
         assert_eq!(
-            read("fold merge --kind numbers --ancestor o --ours a --theirs b docs/cli.md")
+            read("fold merge --kind rows --ancestor o --ours a --theirs b docs/QUESTIONS.md")
                 .expect("read"),
             Asked::Drive(
-                Merge::Numbers,
+                Merge::Rows,
                 super::driver::Arguments {
                     base: "o".to_owned(),
                     ours: "a".to_owned(),
                     theirs: "b".to_owned(),
-                    path: "docs/cli.md".to_owned(),
+                    path: "docs/QUESTIONS.md".to_owned(),
                 }
             )
         );
@@ -836,6 +810,13 @@ mod tests {
         );
         assert!(
             matches!(
+                refused("fold merge --kind numbers docs/cli.md"),
+                Refusal::InvalidArgument { of, .. } if of == "--kind"
+            ),
+            "the merge number by number is gone: a page of counts is blessed again"
+        );
+        assert!(
+            matches!(
                 refused("fold numbers --driver o a b docs/cli.md"),
                 Refusal::UnknownCommand { .. }
             ),
@@ -851,7 +832,7 @@ mod tests {
         let words: Vec<&str> = Merge::NAMES.iter().map(|group| group[0]).collect();
         let written: Vec<&str> = Merge::VALUES.iter().map(|merge| merge.word()).collect();
         assert_eq!(words, written);
-        assert_eq!(words, ["rows", "locks", "numbers"]);
+        assert_eq!(words, ["rows", "locks"]);
         assert_eq!(Merge::Derived.word(), "derived");
     }
 
@@ -899,27 +880,6 @@ mod tests {
             said.as_ref()
                 .is_err_and(|said| said.starts_with("Cargo.lock: theirs's version is no lock: ")),
             "{said:?}"
-        );
-    }
-
-    #[test]
-    fn a_line_neither_side_wrote_is_said_as_counted() {
-        let pieces = [
-            Piece::Taken(vec!["a 3".to_owned(), "b".to_owned()]),
-            Piece::Conflict(crate::fold::merge::Conflict {
-                base: Vec::new(),
-                ours: Vec::new(),
-                theirs: Vec::new(),
-                why: String::new(),
-            }),
-        ];
-        assert_eq!(
-            counted(
-                &pieces,
-                &["a 2".to_owned(), "b".to_owned()],
-                &["a 1".to_owned()]
-            ),
-            ["counted: a 3"]
         );
     }
 }

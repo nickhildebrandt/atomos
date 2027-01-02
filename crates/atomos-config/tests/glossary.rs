@@ -24,9 +24,9 @@ use serde::Deserialize;
 use common::words::key_form;
 
 /// The line the generated tables begin after.
-const BEGIN: &str = "<!-- The glossary's tables are generated from glossary.yaml: \
-                     `ATOMOS_BLESS=1 cargo test -p atomos-config --test glossary` \
-                     writes them again. -->";
+const BEGIN: &str = "<!-- @generated in part by `cargo xtask build golden --package atomos-config --test glossary` \
+                     from glossary.yaml: the glossary's tables, from here to the end of the \
+                     generated glossary; never edited by hand. -->";
 
 /// The line the generated tables end before.
 const END: &str = "<!-- The end of the generated glossary. -->";

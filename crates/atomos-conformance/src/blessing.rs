@@ -37,6 +37,19 @@
 //! bare names and the mode made by `of`, a golden whose path is made
 //! (`golden(name)`) or read into a binding first, and a comparison inside
 //! another macro's body but an assertion's; review holds them.
+//!
+//! C-GOLDEN-2, beside it: every golden file is a test's. A golden file is a
+//! file of the crates beneath a directory named `golden`, but a `README`
+//! that says what its directory's goldens are ([`is_golden`]);
+//! `golden::compared` records each it holds an output to where a blessing
+//! run names a record, and `cargo xtask build golden` writes each it read
+//! into the register [`REGISTER`] with the test that read it -- and a run
+//! of every test of a crate takes away the crate's goldens no test read,
+//! with their rows. The rule holds the goldens and the rows to one set
+//! (class P): a golden no row names is one no blessing run saw a test read,
+//! and a row whose golden is not there names nothing.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::spanned::Spanned as _;
@@ -47,6 +60,472 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-GOLDEN-1";
+
+/// The id of the rule that every golden file is a test's.
+const REGISTERED_ID: &str = "C-GOLDEN-2";
+
+/// The register of the goldens: each golden file of the crates, and a
+/// test a blessing run saw read it.
+pub const REGISTER: &str = "ci/goldens.tsv";
+
+/// What the register says of itself, above its rows.
+const HEAD: &str = "\
+# Every golden file of the crates -- a file beneath a directory named
+# `golden` -- with a test a blessing run saw hold an output to it, by the
+# lists' identity of a test target: <crate>/<lib|bin|test>/<target>
+# (CONTRIBUTING \u{a7}5d rule 32). `cargo xtask build golden` writes the
+# rows: a run adds each golden its tests read; a run of every test of one
+# target at the release's tier that passed, skipped none and read a golden
+# drops that target's rows of goldens it no longer read, and any other run
+# of one target keeps them and names each, with why; a run of every test
+# of a crate, `cargo xtask build golden --package PACKAGE` with no test
+# named, takes away the crate's goldens that no test read, with their
+# rows; and a row whose golden is gone goes at any run. The lint stage
+# holds the goldens and the rows to one set (C-GOLDEN-2).
+# kind: data
+# columns:\tgolden\ttest
+";
+
+/// The names of a file beside goldens that says what they are, and is
+/// none of them.
+const READMES: &[&str] = &["README", "README.md"];
+
+/// Whether `path`, from the repository's root, is a golden file: a file
+/// of a crate beneath a directory named `golden`, but a `README` there.
+#[must_use]
+pub fn is_golden(path: &str) -> bool {
+    path.strip_prefix("crates/").is_some_and(|within| {
+        let mut parts: Vec<&str> = within.split('/').collect();
+        // The file's own name, and the crate's directory, are no
+        // directory beneath the crate.
+        let name = parts.pop().unwrap_or_default();
+        !READMES.contains(&name) && parts.iter().skip(1).any(|part| *part == "golden")
+    })
+}
+
+/// The places beneath a `golden` directory that the Rust `source` names in
+/// a string it writes out, read by its tokens as the compiler reads them:
+/// each string's text after its last `golden/`, the rest of a golden's
+/// path -- a file, or a directory's every file --, cut to its directory
+/// where a format's field `{` stands for a name; and the empty place,
+/// every golden, for a string that ends in `golden` or names a field in
+/// no directory beneath it (`.join("golden")`,
+/// `format!("tests/golden/{case}")`). None where the source does not lex.
+#[must_use]
+pub fn declared(source: &str) -> Option<BTreeSet<String>> {
+    fn strings(tokens: TokenStream, found: &mut Vec<String>) {
+        for tree in tokens {
+            match tree {
+                TokenTree::Group(group) => strings(group.stream(), found),
+                TokenTree::Literal(literal) => {
+                    if let Ok(text) = syn::parse_str::<syn::LitStr>(&literal.to_string()) {
+                        found.push(text.value());
+                    }
+                }
+                TokenTree::Ident(_) | TokenTree::Punct(_) => {}
+            }
+        }
+    }
+    let mut found = Vec::new();
+    strings(source.parse::<TokenStream>().ok()?, &mut found);
+    Some(
+        found
+            .iter()
+            .filter_map(|text| {
+                if text.ends_with("golden") {
+                    return Some(String::new());
+                }
+                let at = text.rfind(GOLDEN)?;
+                let rest = &text[at + GOLDEN.len()..];
+                // A field stands for any name: its directory is the place.
+                Some(match rest.find('{') {
+                    Some(field) => rest[..field]
+                        .rfind('/')
+                        .map_or_else(String::new, |slash| rest[..=slash].to_owned()),
+                    None => rest.to_owned(),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// The rows of the register `text`, in their order: each golden's path,
+/// the test that read it, and the row's line, read as every list of `ci/`
+/// a program writes is, without a reason ([`crate::lists`]): a row out of
+/// its declaration is C-LISTS-1's finding and no row here.
+#[must_use]
+pub fn registered(text: &str) -> Vec<(usize, String, String)> {
+    let Ok(declaration) = atomos_tsv::declaration::declared(text, true) else {
+        return Vec::new();
+    };
+    atomos_tsv::list::rows(text, &declaration)
+        .0
+        .into_iter()
+        .filter_map(|row| {
+            let named: Vec<&str> = row.named().collect();
+            let [golden, reader] = named.as_slice() else {
+                return None;
+            };
+            Some((row.line, (*golden).to_owned(), (*reader).to_owned()))
+        })
+        .collect()
+}
+
+/// The register written of `rows`, each golden and the test that read it,
+/// in the order of the goldens' paths.
+#[must_use]
+pub fn register(rows: &BTreeMap<String, String>) -> String {
+    let mut text = HEAD.to_owned();
+    for (golden, test) in rows {
+        text.push_str(golden);
+        text.push('\t');
+        text.push_str(test);
+        text.push('\n');
+    }
+    text
+}
+
+/// The feature a test target that needs a machine of QEMU's is gated on.
+pub const QEMU: &str = "qemu";
+
+/// Whether `golden`, a golden file's path, is beneath one of `places`, as
+/// [`declared`] says them: the rest of its path after its `golden/` is
+/// one, or begins with one that is a directory, or the place is empty.
+#[must_use]
+pub fn held_by_declaration(golden: &str, places: &BTreeSet<String>) -> bool {
+    golden.split_once("/golden/").is_some_and(|(_, rest)| {
+        places.iter().any(|place| {
+            rest == place.as_str()
+                || place.is_empty()
+                || rest
+                    .strip_prefix(place.as_str())
+                    .is_some_and(|after| place.ends_with('/') || after.starts_with('/'))
+        })
+    })
+}
+
+/// The path `relative` names from the directory `directory`, its `.` and
+/// `..` read: a path of the tree, as Cargo and the compiler resolve it.
+fn joined(directory: &str, relative: &str) -> String {
+    let mut parts: Vec<&str> = directory
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .collect();
+    for part in relative.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    let path = parts.join("/");
+    if directory.starts_with('/') {
+        format!("/{path}")
+    } else {
+        path
+    }
+}
+
+/// The modules a file's `tokens` declare to be read from files, each with
+/// the file it is read from as the compiler finds it through `read` --
+/// `<base>/<name>.rs` or `<base>/<name>/mod.rs`, or its `#[path]` from
+/// `directory` -- and whether that file is read as a `mod.rs` is, whose
+/// modules lie beside it; an inline module's, `mod name { ... }`, beneath
+/// its name.
+fn modules_declared(
+    tokens: TokenStream,
+    directory: &str,
+    base: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    found: &mut Vec<(String, bool)>,
+) {
+    let trees: Vec<TokenTree> = tokens.into_iter().collect();
+    let mut path: Option<String> = None;
+    let mut at = 0;
+    while let Some(tree) = trees.get(at) {
+        match tree {
+            TokenTree::Punct(punct) if punct.as_char() == '#' => {
+                if let Some(TokenTree::Group(attribute)) = trees.get(at + 1) {
+                    let words: Vec<TokenTree> = attribute.stream().into_iter().collect();
+                    if let [
+                        TokenTree::Ident(name),
+                        TokenTree::Punct(_),
+                        TokenTree::Literal(value),
+                    ] = words.as_slice()
+                        && name == "path"
+                    {
+                        path = syn::parse_str::<syn::LitStr>(&value.to_string())
+                            .ok()
+                            .map(|text| text.value());
+                    }
+                    at += 1;
+                }
+            }
+            TokenTree::Ident(word) if word == "mod" => {
+                let (Some(TokenTree::Ident(name)), next) = (trees.get(at + 1), trees.get(at + 2))
+                else {
+                    at += 1;
+                    continue;
+                };
+                if let Some(TokenTree::Group(body)) = next {
+                    let beneath = format!("{base}/{name}");
+                    modules_declared(body.stream(), &beneath, &beneath, read, found);
+                } else if let Some(path) = path.take() {
+                    found.push((joined(directory, &path), true));
+                } else {
+                    let alone = format!("{base}/{name}.rs");
+                    if read(&alone).is_some() {
+                        found.push((alone, false));
+                    } else {
+                        found.push((format!("{base}/{name}/mod.rs"), true));
+                    }
+                }
+                path = None;
+                at += 2;
+            }
+            TokenTree::Punct(punct) if punct.as_char() == ';' => path = None,
+            _ => {}
+        }
+        at += 1;
+    }
+}
+
+/// Every Rust file of the crate root `root` -- a test target's file -- and
+/// the files of the modules it takes in, by `mod` and `#[path]`, as
+/// `read` gives each file's bytes: what a target compiles, and no file of
+/// its directory it does not take in.
+#[must_use]
+pub fn modules_of(root: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> BTreeSet<String> {
+    modules_and_unread(root, read).0
+}
+
+/// What [`modules_of`] gives, and beside it each file the walk took in
+/// that `read` gave no bytes of -- the root, or a module's file, missing
+/// or not readable.
+#[must_use]
+pub fn modules_and_unread(
+    root: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> (BTreeSet<String>, BTreeSet<String>) {
+    let (mut taken, mut unread) = (BTreeSet::new(), BTreeSet::new());
+    let mut waiting = vec![(root.to_owned(), true)];
+    while let Some((file, beside)) = waiting.pop() {
+        if taken.contains(&file) || unread.contains(&file) {
+            continue;
+        }
+        let Some(bytes) = read(&file) else {
+            unread.insert(file);
+            continue;
+        };
+        taken.insert(file.clone());
+        let Ok(tokens) = String::from_utf8_lossy(&bytes).parse::<TokenStream>() else {
+            continue;
+        };
+        let directory = file.rsplit_once('/').map_or("", |(directory, _)| directory);
+        let base = if beside {
+            directory.to_owned()
+        } else {
+            file.strip_suffix(".rs").unwrap_or(&file).to_owned()
+        };
+        modules_declared(tokens, directory, &base, read, &mut waiting);
+    }
+    (taken, unread)
+}
+
+/// The places beneath `golden` that a crate's test targets needing a
+/// machine of QEMU's declare, by the crate's directory (`crates/<crate>/`):
+/// for each test target gated on [`QEMU`] -- its root file,
+/// `tests/<target>.rs`, by its attributes, or its manifest's `[[test]]` by
+/// `required-features` --, what its root file and the modules it takes in
+/// declare ([`modules_of`]), every golden where one does not lex (fail
+/// closed); another test's files declare nothing. A golden of a QEMU test
+/// is held by the path its test declares, as no run of the commit's tiers
+/// boots it.
+#[must_use]
+pub fn declared_by_qemu(files: &[(&str, &[u8])]) -> BTreeMap<String, BTreeSet<String>> {
+    let bytes_of: BTreeMap<&str, &[u8]> = files.iter().copied().collect();
+    let read = |path: &str| bytes_of.get(path).map(|bytes| bytes.to_vec());
+    let mut places: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for &(path, bytes) in files {
+        let Some((name, rest)) = path
+            .strip_prefix("crates/")
+            .and_then(|within| within.split_once('/'))
+        else {
+            continue;
+        };
+        let directory = format!("crates/{name}/");
+        let roots: Vec<String> = if rest == "Cargo.toml" {
+            qemu_tests(bytes)
+                .into_iter()
+                .map(|root| format!("{directory}{root}"))
+                .collect()
+        } else {
+            let is_root = rest
+                .strip_prefix("tests/")
+                .is_some_and(|root| !root.contains('/') && is_rust(root));
+            let gated = is_root
+                && crate::target_gates::of_file(path, bytes).is_ok_and(|gate| gate.contains(QEMU));
+            if gated {
+                vec![path.to_owned()]
+            } else {
+                Vec::new()
+            }
+        };
+        for root in roots {
+            // A target of a directory of its own: its `main.rs`.
+            let root = if bytes_of.contains_key(root.as_str()) {
+                root
+            } else {
+                format!("{}/main.rs", root.strip_suffix(".rs").unwrap_or(&root))
+            };
+            for file in modules_of(&root, &read) {
+                let named = bytes_of
+                    .get(file.as_str())
+                    .and_then(|bytes| declared(&String::from_utf8_lossy(bytes)))
+                    .unwrap_or_else(|| BTreeSet::from([String::new()]));
+                places.entry(directory.clone()).or_default().extend(named);
+            }
+        }
+    }
+    places
+}
+
+/// The root files, from the crate's directory, of the test targets a
+/// crate's manifest `bytes` gates on [`QEMU`]: each `[[test]]` whose
+/// `required-features` hold it, by its `path` or `tests/<name>.rs`.
+#[must_use]
+pub fn qemu_tests(bytes: &[u8]) -> Vec<String> {
+    let Ok(manifest) = toml::from_str::<toml::Table>(&String::from_utf8_lossy(bytes)) else {
+        return Vec::new();
+    };
+    let tests = manifest.get("test").and_then(toml::Value::as_array);
+    tests
+        .into_iter()
+        .flatten()
+        .filter(|test| {
+            test.get("required-features")
+                .and_then(toml::Value::as_array)
+                .is_some_and(|features| {
+                    features
+                        .iter()
+                        .any(|feature| feature.as_str() == Some(QEMU))
+                })
+        })
+        .filter_map(|test| {
+            let path = test.get("path").and_then(toml::Value::as_str);
+            let name = test.get("name").and_then(toml::Value::as_str)?;
+            Some(path.map_or_else(|| format!("tests/{name}.rs"), str::to_owned))
+        })
+        .collect()
+}
+
+/// The files and directories `ci/generated.tsv`'s `text` names, each its
+/// first column: a golden beneath one is its generator's, compared by it,
+/// as a test's code generated and compiled in is read by no compare.
+#[must_use]
+pub fn generated(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
+        .filter_map(|line| line.split('\t').next())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether `golden` is one of `places` or beneath one that is a directory.
+#[must_use]
+pub fn is_generated(golden: &str, places: &[String]) -> bool {
+    places.iter().any(|place| {
+        golden == place || (place.ends_with('/') && golden.starts_with(place.as_str()))
+    })
+}
+
+/// The registry of generated files, whose goldens their generators hold.
+pub const GENERATED: &str = "ci/generated.tsv";
+
+/// Every golden file of `tree` no row of the register names, no QEMU test
+/// of its crate declares and no generator of `ci/generated.tsv` writes,
+/// and every row whose golden is not one of the tree's.
+fn unregistered(tree: &Tree) -> Vec<Finding> {
+    let finding = |path: &str, line: usize, message: String| Finding {
+        path: path.to_owned(),
+        line,
+        column: 0,
+        rule: REGISTERED_ID,
+        message,
+    };
+    let goldens: BTreeSet<&str> = tree
+        .under(&["crates/"])
+        .map(|(path, _)| path)
+        .filter(|path| is_golden(path))
+        .collect();
+    let Some((_, text)) = tree.under(&[REGISTER]).next() else {
+        return if goldens.is_empty() {
+            Vec::new()
+        } else {
+            vec![finding(
+                REGISTER,
+                0,
+                "the register of goldens is not in the tree: every golden file is a row of it, \
+                 which a blessing run writes"
+                    .to_owned(),
+            )]
+        };
+    };
+    let rows = registered(&String::from_utf8_lossy(text));
+    let named: BTreeSet<&str> = rows.iter().map(|(_, golden, _)| golden.as_str()).collect();
+    let sources: Vec<(&str, &[u8])> = tree
+        .under(&["crates/"])
+        .filter(|(path, _)| {
+            (path.contains("/tests/") && is_rust(path)) || path.ends_with("/Cargo.toml")
+        })
+        .collect();
+    let booted = declared_by_qemu(&sources);
+    let written = tree
+        .under(&[GENERATED])
+        .next()
+        .map_or_else(Vec::new, |(_, bytes)| {
+            generated(&String::from_utf8_lossy(bytes))
+        });
+    let held = |golden: &str| {
+        is_generated(golden, &written)
+            || booted.iter().any(|(directory, places)| {
+                golden.starts_with(directory.as_str()) && held_by_declaration(golden, places)
+            })
+    };
+    let mut findings: Vec<Finding> = goldens
+        .iter()
+        .filter(|golden| !named.contains(**golden) && !held(golden))
+        .map(|golden| {
+            finding(
+                golden,
+                0,
+                "a golden no blessing run saw a test read, no QEMU test of its crate declares \
+                 and no generator of ci/generated.tsv writes: the test that holds an output to \
+                 it writes its row when blessed, `cargo xtask build golden --package PACKAGE \
+                 --test TEST`; one no test reads goes, `cargo xtask build golden --package \
+                 PACKAGE` takes it away"
+                    .to_owned(),
+            )
+        })
+        .collect();
+    findings.extend(
+        rows.iter()
+            .filter(|(_, golden, _)| !goldens.contains(golden.as_str()))
+            .map(|(line, golden, _)| {
+                finding(
+                    REGISTER,
+                    *line,
+                    format!(
+                        "{golden} is no golden file of the tree: its row goes with it, as a \
+                         blessing run writes the register"
+                    ),
+                )
+            }),
+    );
+    findings
+}
 
 /// The crates.
 const PLACES: &[&str] = &["crates/"];
@@ -655,9 +1134,102 @@ pub(crate) const RULE: Rule = Rule {
     }],
 };
 
+/// The rule that every golden file is a test's.
+pub(crate) const REGISTERED: Rule = Rule {
+    id: REGISTERED_ID,
+    paragraph: "\u{a7}5d rule 32 blessing",
+    holds: "every golden file of the crates is a row of ci/goldens.tsv, which a blessing run \
+            writes for the test it saw read it, and every row's golden is there",
+    // It holds two declarations of one set equal: the goldens the tree
+    // holds and the register's rows.
+    class: Class::Positive,
+    set: Set::Lint,
+    reach: Reach::Tree,
+    places: &["crates/", REGISTER, GENERATED],
+    // A QEMU test's root file is read for its gate by its syntax tree.
+    reads: Reads::Rust,
+    check: unregistered,
+    breakers: &[
+        Case {
+            name: "a golden no row names",
+            files: &[
+                (REGISTER, "# kind: data\n# columns:\tgolden\ttest\n"),
+                ("crates/atomos-alpha/tests/golden/case/out.txt", "out\n"),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a row whose golden is not there",
+            files: &[(
+                REGISTER,
+                "# kind: data\n# columns:\tgolden\ttest\n\
+                 crates/atomos-alpha/tests/golden/gone.txt\tatomos-alpha/test/a\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "goldens and no register",
+            files: &[("crates/atomos-alpha/src/golden/case.txt", "out\n")],
+            links: &[],
+        },
+    ],
+    passers: &[Case {
+        name: "every golden a row or a QEMU test's declared, every row a golden, beside files \
+               named golden that are none and a README beside the goldens",
+        files: &[
+            (
+                REGISTER,
+                "# kind: data\n# columns:\tgolden\ttest\n\
+                 crates/atomos-alpha/tests/golden/case/out.txt\tatomos-alpha/test/a\n",
+            ),
+            ("crates/atomos-alpha/tests/golden/case/out.txt", "out\n"),
+            (
+                "crates/atomos-alpha/tests/golden/README",
+                "What the goldens are.\n",
+            ),
+            (
+                "crates/atomos-alpha/tests/qemu.rs",
+                "//! Booted.\n#![cfg(feature = \"qemu\")]\nmod shared;\n",
+            ),
+            (
+                "crates/atomos-alpha/tests/shared/mod.rs",
+                "//! Shared.\nconst SCREEN: &str = \"tests/golden/desktop/\";\n",
+            ),
+            (
+                "crates/atomos-alpha/tests/golden/desktop/screen.ppm",
+                "P3\n",
+            ),
+            (
+                GENERATED,
+                "# kind: data\ncrates/atomos-alpha/tests/golden/made/\tcargo xtask generate made\n",
+            ),
+            ("crates/atomos-alpha/tests/golden/made/code.rs", "// made\n"),
+            (
+                "crates/atomos-beta/Cargo.toml",
+                "[package]\nname = \"atomos-beta\"\n\n[[test]]\nname = \"booted\"\n\
+                 required-features = [\"qemu\"]\n",
+            ),
+            (
+                "crates/atomos-beta/tests/booted.rs",
+                "const S: &str = \"tests/golden/serial.tsv\";\n",
+            ),
+            ("crates/atomos-beta/tests/golden/serial.tsv", "a\n"),
+            ("crates/atomos-alpha/tests/golden.rs", "// the test\n"),
+            ("crates/golden/README.md", "# A crate\n"),
+            ("docs/golden/out.txt", "out\n"),
+        ],
+        links: &[],
+    }],
+};
+
 #[cfg(test)]
 mod tests {
-    use super::RULE;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::{
+        REGISTER, REGISTERED, RULE, declared, declared_by_qemu, held_by_declaration, is_golden,
+        modules_and_unread, modules_of, register, registered,
+    };
 
     /// Verifies: REQ-CI-797. Technique: fault-injection. Oracle: specification.
     #[test]
@@ -743,5 +1315,305 @@ mod tests {
                 ("crates/atomos-alpha/tests/read.rs".to_owned(), 4, 18),
             ]
         );
+    }
+
+    /// Verifies: REQ-CI-6260. Technique: partition over a path's place --
+    /// beneath a directory named `golden` of a crate, a file so named, a
+    /// crate so named, outside the crates. Oracle: specification.
+    #[test]
+    fn a_golden_is_a_file_of_a_crate_beneath_a_directory_named_golden() {
+        for golden in [
+            "crates/a/tests/golden/case/out.txt",
+            "crates/a/tests/golden/out.png",
+            "crates/a/src/x/golden/t.txt",
+        ] {
+            assert!(is_golden(golden), "{golden}");
+        }
+        for none in [
+            "crates/a/tests/golden.rs",
+            "crates/golden/README.md",
+            "crates/a/tests/goldens/x.txt",
+            "docs/golden/x.txt",
+            "crates/a/tests/golden",
+            "crates/a/tests/golden/machine/README",
+            "crates/a/tests/golden/README.md",
+        ] {
+            assert!(!is_golden(none), "{none}");
+        }
+    }
+
+    /// Verifies: REQ-CI-6260. Technique: partition over a golden's path
+    /// against a place declared -- the file itself, a longer name, beneath
+    /// a directory with and without its slash, a name that only begins
+    /// alike, another file, the empty place. Oracle: specification.
+    #[test]
+    fn a_qemu_test_holds_the_goldens_beneath_the_places_its_source_declares() {
+        let places = BTreeSet::from(["pictures/".to_owned(), "boot.txt".to_owned()]);
+        for (golden, held) in [
+            ("crates/a/tests/golden/boot.txt", true),
+            ("crates/a/tests/golden/boot.txt.old", false),
+            ("crates/a/tests/golden/pictures/desk.png", true),
+            ("crates/a/tests/golden/picturesque.png", false),
+            ("crates/a/tests/golden/other.txt", false),
+        ] {
+            assert_eq!(held_by_declaration(golden, &places), held, "{golden}");
+        }
+        // A directory named without its slash holds what is beneath it,
+        // and the empty place every golden.
+        let directory = BTreeSet::from(["pictures".to_owned()]);
+        assert!(held_by_declaration(
+            "crates/a/tests/golden/pictures/desk.png",
+            &directory
+        ));
+        let every = BTreeSet::from([String::new()]);
+        assert!(held_by_declaration(
+            "crates/a/tests/golden/other.txt",
+            &every
+        ));
+    }
+
+    /// Verifies: REQ-CI-6260. Technique: partition over a crate's test
+    /// roots -- one gated on QEMU by its file, one by its manifest in a
+    /// directory of its own, one not gated -- and the files of the crate:
+    /// a module the QEMU test takes in, one only another test takes in, a
+    /// file of another crate and of the library, a module that does not
+    /// lex, a manifest that is no TOML and a file outside the crates.
+    /// Oracle: specification.
+    #[test]
+    fn a_qemu_test_declares_what_it_and_the_modules_it_takes_in_name() {
+        let files: [(&str, &[u8]); 12] = [
+            ("crates/a/tests/qemu.rs", b"#![cfg(feature = \"qemu\")]\nmod common;\n"),
+            ("crates/a/tests/common/mod.rs", b"const S: &str = \"tests/golden/screen/\";\n"),
+            ("crates/a/tests/plain.rs", b"mod other;\nconst P: &str = \"tests/golden/p.txt\";\n"),
+            ("crates/a/tests/other.rs", b"const O: &str = \"tests/golden/o.txt\";\n"),
+            ("crates/b/tests/plain.rs", b"const Q: &str = \"tests/golden/q.txt\";\n"),
+            ("crates/a/src/lib.rs", b"const L: &str = \"tests/golden/l.txt\";\n"),
+            (
+                "crates/c/Cargo.toml",
+                b"[package]\nname = \"c\"\n\n[[test]]\nname = \"booted\"\nrequired-features = [\"qemu\"]\n",
+            ),
+            ("crates/c/tests/booted/main.rs", b"const B: &str = \"tests/golden/serial.tsv\";\n"),
+            // A module that does not lex holds every golden (fail closed).
+            ("crates/d/tests/qemu.rs", b"#![cfg(feature = \"qemu\")]\nmod broken;\n"),
+            ("crates/d/tests/broken.rs", b"const OPEN: &str = \"\n"),
+            // A manifest that is no TOML names no test; a file outside the
+            // crates, none.
+            ("crates/e/Cargo.toml", b"[[test"),
+            ("Cargo.toml", b"[workspace]\n"),
+        ];
+        assert_eq!(
+            declared_by_qemu(&files),
+            BTreeMap::from([
+                (
+                    "crates/a/".to_owned(),
+                    BTreeSet::from(["screen/".to_owned()])
+                ),
+                (
+                    "crates/c/".to_owned(),
+                    BTreeSet::from(["serial.tsv".to_owned()])
+                ),
+                ("crates/d/".to_owned(), BTreeSet::from([String::new()])),
+            ])
+        );
+    }
+
+    /// Verifies: REQ-CI-6260. Technique: partition over how a module is
+    /// taken in -- beside a crate root, `<name>/mod.rs`, beneath a file that
+    /// is no `mod.rs`, by `#[path]` with `..` and `.`, inside an inline
+    /// module, one file taken in twice, a root named by its whole path --
+    /// and a module whose file is not there, said as not read with a root
+    /// that is not there, one that does not lex and a `mod` naming
+    /// nothing. Oracle: the compiler's rules of module files (the Rust
+    /// reference, "Modules").
+    #[test]
+    fn a_root_takes_in_the_files_its_modules_name_as_the_compiler_finds_them() {
+        let files: BTreeMap<&str, &str> = BTreeMap::from([
+            (
+                "t/qemu.rs",
+                "mod a;\nmod b;\n#[path = \"../shared/./c.rs\"]\nmod c;\nmod gone;\n\
+                 mod d { mod e; }\n#[path = \"b/mod.rs\"]\nmod again;\nmod broken;\nmod\n",
+            ),
+            ("t/broken.rs", "const OPEN: &str = \"\n"),
+            ("t/a.rs", "mod inner;\n"),
+            ("t/a/inner.rs", "// beneath a.rs\n"),
+            ("t/b/mod.rs", "mod beside;\n"),
+            ("t/b/beside.rs", "// beside mod.rs\n"),
+            ("shared/c.rs", "// by its path\n"),
+            ("t/d/e.rs", "// in an inline module\n"),
+            ("t/unused.rs", "// taken in by none\n"),
+        ]);
+        let read = |path: &str| files.get(path).map(|text| text.as_bytes().to_vec());
+        assert_eq!(
+            modules_of("t/qemu.rs", &read),
+            [
+                "shared/c.rs",
+                "t/a.rs",
+                "t/a/inner.rs",
+                "t/b/beside.rs",
+                "t/broken.rs",
+                "t/b/mod.rs",
+                "t/d/e.rs",
+                "t/qemu.rs",
+            ]
+            .map(str::to_owned)
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+        );
+        // A root named by its whole path takes in its modules by theirs.
+        let whole = |path: &str| match path {
+            "/r/q.rs" => Some(b"#[path = \"p.rs\"]\nmod p;\n".to_vec()),
+            "/r/p.rs" => Some(b"mod gone;\n".to_vec()),
+            _ => None,
+        };
+        assert_eq!(
+            modules_of("/r/q.rs", &whole),
+            BTreeSet::from(["/r/p.rs".to_owned(), "/r/q.rs".to_owned()])
+        );
+        // The files a walk took in and could not read are said beside, a
+        // missing root among them.
+        let unread = |root: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>| {
+            modules_and_unread(root, read)
+                .1
+                .into_iter()
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(unread("t/qemu.rs", &read), ["t/gone/mod.rs"]);
+        // A file a `#[path]` takes in is a `mod.rs`: its module is beside.
+        assert_eq!(unread("/r/q.rs", &whole), ["/r/gone/mod.rs"]);
+        assert_eq!(unread("t/none.rs", &read), ["t/none.rs"]);
+    }
+
+    /// Verifies: REQ-CI-6260. Technique: partition over how a source names
+    /// a golden's place -- a whole path, a directory, a format's field, a
+    /// directory joined by its name, a raw string, a quote in a character
+    /// or a comment -- and a source that does not lex. Oracle:
+    /// specification.
+    #[test]
+    fn a_source_declares_the_places_its_strings_name_beneath_golden() {
+        let source = r##"
+            // A quote in a comment: " is no string's start.
+            const QUOTE: char = '"';
+            const SHOWN: &str = "tests/golden/boot.txt";
+            const PICTURES: &str = r#"tests/golden/desktop/"#;
+            fn case(name: &str) -> String { format!("tests/golden/cases/{name}.txt") }
+            fn other() -> &'static str { "no place" }
+        "##;
+        assert_eq!(
+            declared(source),
+            Some(BTreeSet::from(
+                ["boot.txt", "desktop/", "cases/"].map(str::to_owned)
+            ))
+        );
+        assert_eq!(
+            declared(r#"fn at() { root.join("golden").join(name) }"#),
+            Some(BTreeSet::from([String::new()]))
+        );
+        assert_eq!(
+            declared(r#"fn at() { format!("golden/{case}") }"#),
+            Some(BTreeSet::from([String::new()]))
+        );
+        assert_eq!(
+            declared(r#"fn at() { format!("golden/a/b-{case}.txt") }"#),
+            Some(BTreeSet::from(["a/".to_owned()]))
+        );
+        assert_eq!(declared("fn unclosed() { \"golden/"), None);
+    }
+
+    /// Verifies: REQ-CI-6261. Technique: partition over what a run of one
+    /// target does with its rows -- drops them, keeps them. Oracle:
+    /// specification (REQ-CI-6261 as it reads, interdiff 10's finding 1):
+    /// the register's head, which a lane follows to drop rows, says each
+    /// condition of the run that drops them, a golden read among them, and
+    /// that any other run keeps them and names each, with why.
+    #[test]
+    fn the_register_s_head_says_which_run_of_a_target_drops_its_rows_and_which_keeps_them() {
+        let head = super::HEAD
+            .lines()
+            .map(|line| line.trim_start_matches('#').trim())
+            .collect::<Vec<_>>()
+            .join(" ");
+        for said in [
+            "a run of every test of one target at the release's tier that passed, skipped none \
+             and read a golden drops that target's rows of goldens it no longer read",
+            "any other run of one target keeps them and names each, with why",
+        ] {
+            assert!(head.contains(said), "{said}: {head}");
+        }
+    }
+
+    /// Verifies: REQ-CI-6260. Technique: round trip, and partition over a
+    /// text that is no register. Oracle: the lists' reader, C-LISTS-1's.
+    #[test]
+    fn the_register_written_reads_as_its_rows() {
+        let rows: BTreeMap<String, String> = [
+            ("crates/b/tests/golden/y.txt", "b/lib/b"),
+            ("crates/a/tests/golden/x.txt", "a/test/x"),
+        ]
+        .into_iter()
+        .map(|(golden, test)| (golden.to_owned(), test.to_owned()))
+        .collect();
+        let text = register(&rows);
+        assert!(
+            text.contains("# kind: data\n# columns:\tgolden\ttest\n"),
+            "{text}"
+        );
+        let read = registered(&text);
+        assert_eq!(
+            read.iter()
+                .map(|(_, golden, test)| (golden.as_str(), test.as_str()))
+                .collect::<Vec<_>>(),
+            [
+                ("crates/a/tests/golden/x.txt", "a/test/x"),
+                ("crates/b/tests/golden/y.txt", "b/lib/b"),
+            ],
+            "in the order of the goldens"
+        );
+        assert_eq!(registered(&register(&BTreeMap::new())), Vec::new());
+        // A text declaring no list, and a row of other columns, are no
+        // rows of the register (C-LISTS-1's findings).
+        assert_eq!(
+            registered("crates/a/tests/golden/x.txt\ta/test/x\n"),
+            Vec::new()
+        );
+        assert_eq!(
+            registered(
+                "# kind: data\n# columns:\tgolden\ttest\tmore\n\
+                 crates/a/tests/golden/x.txt\ta/test/x\tmore\n"
+            ),
+            Vec::new()
+        );
+    }
+
+    /// Verifies: REQ-CI-6260. Technique: fault-injection, one breaker a
+    /// case. Oracle: specification.
+    #[test]
+    fn a_golden_without_its_row_and_a_row_without_its_golden_are_said_at_their_place() {
+        let said = |case: usize| -> Vec<String> {
+            (REGISTERED.check)(&REGISTERED.breakers[case].tree())
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        assert_eq!(
+            said(0),
+            [
+                "crates/atomos-alpha/tests/golden/case/out.txt:0:0: a golden no blessing run saw a \
+                 test read, no QEMU test of its crate declares and no generator of \
+                 ci/generated.tsv writes: the test that holds an output to it writes its row when \
+                 blessed, `cargo xtask build golden --package PACKAGE --test TEST`; one no test \
+                 reads goes, `cargo xtask build golden --package PACKAGE` takes it away \
+                 (C-GOLDEN-2, \u{a7}5d rule 32 blessing)"
+            ]
+        );
+        assert_eq!(
+            said(1),
+            [format!(
+                "{REGISTER}:3:0: crates/atomos-alpha/tests/golden/gone.txt is no golden file of the \
+                 tree: its row goes with it, as a blessing run writes the register (C-GOLDEN-2, \
+                 \u{a7}5d rule 32 blessing)"
+            )]
+        );
+        assert_eq!(said(2).len(), 1, "{:?}", said(2));
+        assert!(said(2)[0].contains("the register of goldens is not in the tree"));
     }
 }

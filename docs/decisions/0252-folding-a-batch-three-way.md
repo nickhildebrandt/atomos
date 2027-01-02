@@ -427,3 +427,17 @@ added twice, and two rows that differ are neither.
   place -- and rows no side changed both of merge without one (a property
   test); the real row of train T, as the fold read it, stops the fold end
   to end.
+
+## Amended 2026-12-31: the merge of counts went with its one file
+
+The number-by-number merge (`cargo xtask fold merge --kind numbers`,
+the driver `atomos-numbers`) named one path, the command reference
+`docs/cli.md`, which went on 2026-12-28 (11273fc7124) when its
+transcripts moved to `site/terminals.md`. The merge, its driver, its row of `.gitattributes`
+and its part of the fuzz target went with it (block `blessedcounts`,
+roadmap M0.242; finding simpler-r60-2). A sum of two blocks' counts is no
+count either has run: B3-450 found cut 3 landing 248 expectations where a
+run said 250. A page whose transcripts show counts is now blessed again
+after a merge, by the cut's one bless from a run on the merged tree
+(CONTRIBUTING §8); a merge that leaves two counts in conflict is red in
+the page's test until that bless. Measurement 0177 stays as recorded.

@@ -85,3 +85,5 @@ fails where a requirement that refuses is short, and says one that only warns.
 - [Your first image](../../get-started/first-image.md)
 - [Manage the build cache](manage-the-build-cache.md)
 - `atomos build`
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test manual`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

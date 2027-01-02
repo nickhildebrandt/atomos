@@ -18,7 +18,7 @@ pub static KIND: Flag = Flag::long("kind", "merge the files as KIND is merged")
 pub static MERGE: Command = Command {
     description: "Merges each file a pick left in conflict three ways, from the base, ours and \
                   theirs as Git's index holds them: an index's rows row by row, a Cargo lock \
-                  package by package, a file of counts number by number. A file merged whole \
+                  package by package. A file merged whole \
                   is written and staged; one with a conflict left is written with Git's markers \
                   and not staged, and a lock that does not merge is left as it was. With \
                   --ancestor, --ours and --theirs it is Git's merge driver of the one path \
@@ -43,8 +43,8 @@ pub static MERGE: Command = Command {
             says: "the index's rows both sides changed, merged row by row",
         },
         Example {
-            line: "cargo xtask fold merge --kind numbers --ancestor %O --ours %A --theirs %B %P",
-            says: "the merge driver Git's configuration defines for a file of counts",
+            line: "cargo xtask fold merge --kind locks --ancestor %O --ours %A --theirs %B %P",
+            says: "the merge driver Git's configuration defines for a Cargo lock",
         },
     ],
     exits: TASK_EXITS,
@@ -124,5 +124,5 @@ pub static THEIRS: Flag = Flag::long(
 
 /// The kinds `fold merge` merges a file as, by their words, in the order
 /// of the driver's `Merge`, each its `Merge::word`, which a test of its
-/// holds: row by row, package by package, number by number.
-pub const MERGES: [&[&str]; 3] = [&["rows"], &["locks"], &["numbers"]];
+/// holds: row by row, package by package.
+pub const MERGES: [&[&str]; 2] = [&["rows"], &["locks"]];

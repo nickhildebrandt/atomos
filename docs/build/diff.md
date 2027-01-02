@@ -190,3 +190,5 @@ the running machine alike. The picture of the network in the project's
 generated documentation, which shows the same data and marks what changed,
 is drawn by the documentation's figures from these answers
 ([roadmap](../planning/roadmap.md), the rows of `atomos diff` and M21.55).
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test documented`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

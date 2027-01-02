@@ -1,15 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Every transcript the documentation beside the code shows is run, or
-//! named as one that is not (CONTRIBUTING.md §8): a block of a page of the
-//! brain, `docs/`, of the website's sources, `site/` -- the transcripts its
-//! start page plays -- or of an example project's README, `examples/`, that
-//! begins with `$ atomos `, read by the reader of the
-//! manual's transcripts, `common::transcript`, and held by the one rule of
+//! named as one that is not (CONTRIBUTING.md §8): a fenced block of a page
+//! of the brain, `docs/`, of the website's sources, `site/` -- the
+//! transcripts its start page plays -- or of an example project's README,
+//! `examples/`, one of whose commands, after `$ `, is atomos's, whatever
+//! comes before it on its line (`mkdir office && cd office && atomos
+//! init`); read by the reader of the manual's transcripts,
+//! `common::transcript`, and held by the one rule of
 //! `atomos_testkit::transcript` -- each `[..]` one field of its line, `...`
 //! on a line of its own lines left out, every other line whole and in
 //! order. The manual's own are run by `tests/manual.rs`.
 //!
+//! - **A page is a golden file:** what each command run here printed is
+//!   written into its page as `atomos_testkit::transcript::written` writes
+//!   it, and the page held whole by `atomos_testkit::golden`
+//!   (`common::transcript::Pages`). A count the program says -- of claims,
+//!   of steps -- is shown as it says it: where it moves, this test fails
+//!   with the page's difference, and `cargo xtask build golden --package
+//!   atomos-cli --test documented` writes it, in the commit that moves it,
+//!   and again after a merge of two that each moved it, never their sum. A
+//!   finding's page, beneath `docs/warnings/`, is held so and never written
+//!   here: a writer of its own writes it whole.
 //! - **What is run:** a transcript whose every command reads and writes
 //!   nothing but files the repository holds or a page shows --
 //!   `atomos validate`, `atomos validate --settings`, `atomos coverage show`,
@@ -21,8 +33,11 @@
 //!   fenced block whose first line names it, `# <file>` -- written to a
 //!   directory of its own, where the command is then run.
 //! - **What is not run:** a transcript of a command that builds, boots,
-//!   writes a key or asks a person. Each is named in this test's output, so
-//!   that what is not run here is never a silent count.
+//!   writes a key or asks a person, or of another program beside atomos's.
+//!   Each is named in this test's output, so that what is not run here is
+//!   never a silent count; and since nothing holds what it shows, it shows
+//!   no count of steps or of claims ([`shows_a_count`]): a line that would
+//!   is left out, `...`, until a run that builds and boots holds it.
 //! - **The network it runs in:** one of its own
 //!   (`atomos_testkit::network_namespace`), entered by `main` before any
 //!   thread is made. `atomos validate` asks every resolver a configuration
@@ -60,13 +75,16 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_conformance::command_line::shown::{named_in_prose, shown_in};
+use atomos_conformance::command_line::shown::{
+    commands_of, named_in_prose, program_words, shown_in,
+};
+use atomos_terminal_text::transcript::{FIELD, Transcript};
 use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 
 use common::command_lines::refused;
 use common::manual::{Block, blocks_of, planned, reader};
-use common::transcript::{Shown, held};
+use common::transcript::{Pages, page_written, status_held};
 
 fn main() -> ExitCode {
     atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
@@ -89,6 +107,18 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_transcript_that_cannot_be_run_or_says_another_thing_is_named",
         body: a_transcript_that_cannot_be_run_or_says_another_thing_is_named,
+    },
+    Test {
+        name: "a_page_whose_count_moved_is_red_with_its_difference_and_written_by_its_bless",
+        body: a_page_whose_count_moved_is_red_with_its_difference_and_written_by_its_bless,
+    },
+    Test {
+        name: "a_count_of_steps_or_claims_is_found_in_a_line_of_its_shapes",
+        body: a_count_of_steps_or_claims_is_found_in_a_line_of_its_shapes,
+    },
+    Test {
+        name: "a_finding_s_page_is_held_to_its_transcripts_and_never_written_here",
+        body: a_finding_s_page_is_held_to_its_transcripts_and_never_written_here,
     },
     Test {
         name: "a_resolver_that_says_nothing_is_said_as_a_note_and_the_check_still_passes",
@@ -140,9 +170,6 @@ const QUESTIONS: &str = "docs/QUESTIONS.md";
 /// READMEs are pages of their own, by the path the affected selection reads to run
 /// this test again when one of them changes.
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
-
-/// What a transcript's command begins with, for it to be one of atomos's.
-const ATOMOS: &str = "$ atomos ";
 
 /// The repository's root, from which every transcript is run as its reader
 /// runs it: where `docs/` is.
@@ -284,8 +311,10 @@ fn prepared(command: &[String], blocks: &[Block], own: &Path) -> Result<PathBuf,
 }
 
 /// What is wrong with running one transcript, a line each: every command
-/// as the page writes it, where [`prepared`] runs it.
-fn run_transcript(block: &Block, blocks: &[Block]) -> Vec<String> {
+/// as the page writes it, where [`prepared`] runs it, its status held to
+/// the page's, and what it printed kept in `pages`, which holds the page
+/// whole.
+fn run_transcript(block: &Block, blocks: &[Block], printed: &mut Pages) -> Vec<String> {
     let own = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
@@ -294,7 +323,10 @@ fn run_transcript(block: &Block, blocks: &[Block]) -> Vec<String> {
     let files = own.path().join("files");
     std::fs::create_dir(&files).expect("a directory for the files a page shows");
     let mut wrong = Vec::new();
-    for shown in common::transcript::shown(&block.text) {
+    for (index, shown) in common::transcript::shown(&block.text)
+        .into_iter()
+        .enumerate()
+    {
         let directory = match prepared(&shown.command, blocks, &files) {
             Ok(directory) => directory,
             Err(why) => {
@@ -307,19 +339,129 @@ fn run_transcript(block: &Block, blocks: &[Block]) -> Vec<String> {
             .timeout(Timeout::Start)
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        wrong.extend(held(&block.at, &shown, &ran));
+        wrong.extend(status_held(&block.at, &shown, &ran));
+        printed.record(block, index, &ran.stdout);
     }
     wrong
 }
 
-/// The transcripts among `blocks`: each fenced block that begins with
-/// atomos's command, and the commands it shows.
-fn transcripts(blocks: &[Block]) -> Vec<(&Block, Vec<Shown>)> {
+/// The transcripts among `blocks`: each fenced block one of whose
+/// commands, after its prompt, is atomos's, whatever comes before it on
+/// its line; with what each of its prompted lines types, as a shell reads
+/// it, a command a list.
+fn transcripts(blocks: &[Block]) -> Vec<(&Block, Vec<Vec<Vec<String>>>)> {
     blocks
         .iter()
-        .filter(|block| block.fenced && block.text.starts_with(ATOMOS))
-        .map(|block| (block, common::transcript::shown(&block.text)))
+        .filter(|block| block.fenced)
+        .map(|block| {
+            let typed: Vec<Vec<Vec<String>>> = Transcript::read(&block.text)
+                .commands
+                .iter()
+                .map(|command| commands_of(command.typed))
+                .collect();
+            (block, typed)
+        })
+        .filter(|(_, typed)| {
+            typed
+                .iter()
+                .flatten()
+                .any(|words| program_words(words, common::command_lines::ATOMOS).is_some())
+        })
         .collect()
+}
+
+/// Whether a block whose prompted lines type `typed` is run here: each
+/// line one command, and that one [`runnable`].
+fn run_here(typed: &[Vec<Vec<String>>]) -> bool {
+    typed.iter().all(|line| match line.as_slice() {
+        [command] => runnable(command),
+        _ => false,
+    })
+}
+
+/// Whether `word`, a word of a line, is a number a run prints or a field
+/// standing where one is printed.
+fn a_number(word: &str) -> bool {
+    word == FIELD || (!word.is_empty() && word.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+/// Whether `line`, a line a transcript shows, shows a count of steps or of
+/// claims, in one of the shapes atomos's output gives one:
+///
+/// - a list of steps' head, `Validate ./a.yaml · 6 steps`;
+/// - a step's place among them, `[3/6]`, `[ 3/40]`;
+/// - a claim's place among those asked, at the line's end, `1 of 136`;
+/// - claims counted, `136 claims`;
+/// - a box's row whose value is a number alone, `│ Claims     136 │`.
+///
+/// A field standing where the number is printed is a count all the same:
+/// a count is shown as the program says it, never as `[..]`.
+fn shows_a_count(line: &str) -> bool {
+    let words: Vec<&str> = line.split_whitespace().collect();
+    let head = words
+        .windows(3)
+        .any(|three| three[0] == "\u{b7}" && a_number(three[1]) && three[2].starts_with("step"));
+    let claims = words
+        .windows(2)
+        .any(|two| a_number(two[0]) && two[1].starts_with("claim"));
+    let place = words.len() >= 3 && {
+        let last = &words[words.len() - 3..];
+        a_number(last[0]) && last[1] == "of" && a_number(last[2])
+    };
+    let step = line.match_indices('[').any(|(at, _)| {
+        line[at + 1..].split_once(']').is_some_and(|(inside, _)| {
+            inside
+                .split_once('/')
+                .is_some_and(|(done, all)| a_number(done.trim()) && a_number(all.trim()))
+        })
+    });
+    let row = line
+        .trim()
+        .strip_prefix('\u{2502}')
+        .and_then(|inner| inner.strip_suffix('\u{2502}'))
+        .is_some_and(|inner| {
+            let cells: Vec<&str> = inner
+                .trim()
+                .split("  ")
+                .map(str::trim)
+                .filter(|cell| !cell.is_empty())
+                .collect();
+            cells.len() >= 2 && cells.last().is_some_and(|value| a_number(value))
+        });
+    head || claims || place || step || row
+}
+
+/// Each line of a transcript nobody runs here, `block`, that shows a count
+/// of steps or of claims, by its place: what nothing holds.
+fn counts_unheld(block: &Block) -> Vec<String> {
+    let page = block
+        .at
+        .rsplit_once(':')
+        .map_or(block.at.as_str(), |(page, _)| page);
+    let read = Transcript::read(&block.text);
+    let mut found = Vec::new();
+    // The line of the page each line of the block stands on: the block's
+    // text begins on the line after its fence.
+    for (offset, line) in block.text.lines().enumerate() {
+        let output = read.commands.iter().any(|command| {
+            command
+                .output
+                .iter()
+                .any(|shown| std::ptr::eq(*shown, line))
+        });
+        // The reader hands each command the very lines of the text, so a
+        // line is the output's where it is one of them.
+        if output && shows_a_count(line) {
+            found.push(format!(
+                "{page}:{}: `{}` shows a count of steps or claims, and no run here holds it: \
+                 left out by a line of `...`, or held by a run that builds and boots \
+                 (CONTRIBUTING.md \u{a7}8)",
+                block.line + 1 + offset,
+                line.trim_end()
+            ));
+        }
+    }
+    found
 }
 
 #[expect(
@@ -328,23 +470,28 @@ fn transcripts(blocks: &[Block]) -> Vec<(&Block, Vec<Shown>)> {
 )]
 fn every_transcript_the_documentation_shows_is_run_or_named() {
     let blocks = every_block(&pages());
-    let (mut run_here, mut wrong, mut elsewhere) = (0, Vec::new(), Vec::new());
-    for (block, commands) in transcripts(&blocks) {
-        if commands.iter().all(|shown| runnable(&shown.command)) {
-            run_here += 1;
-            wrong.extend(run_transcript(block, &blocks));
+    let (mut ran, mut wrong, mut elsewhere) = (0, Vec::new(), Vec::new());
+    let mut printed = Pages::new(root());
+    for (block, typed) in transcripts(&blocks) {
+        if run_here(&typed) {
+            ran += 1;
+            wrong.extend(run_transcript(block, &blocks, &mut printed));
         } else {
+            wrong.extend(counts_unheld(block));
             elsewhere.push(format!(
                 "{}: {}",
                 block.at,
-                commands
+                Transcript::read(&block.text)
+                    .commands
                     .iter()
-                    .map(|shown| shown.command.join(" "))
+                    .map(|command| command.typed.trim())
                     .collect::<Vec<_>>()
                     .join("; ")
             ));
         }
     }
+    // Each page whose transcripts ran held whole to what they printed.
+    wrong.extend(printed.held());
     // What is not run here, by name: never a silent count (§10).
     for named in &elsewhere {
         println!(
@@ -352,8 +499,8 @@ fn every_transcript_the_documentation_shows_is_run_or_named() {
              stated: {named}"
         );
     }
-    println!("{run_here} transcripts run, and each says what the program says");
-    assert!(run_here > 0, "the documentation shows no transcript to run");
+    println!("{ran} transcripts run, and each says what the program says");
+    assert!(ran > 0, "the documentation shows no transcript to run");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -390,16 +537,26 @@ fn a_transcript_is_run_where_its_commands_read_nothing_but_files() {
     }
     let found = documentation_page(
         "# A\n\n```\n$ atomos validate\n```\n\n```\n$ ls\n```\n\n    $ atomos validate\n\n\
-         ```\n$ atomos validate\n$ atomos build\n```\n",
+         ```\n$ atomos validate\n$ atomos build\n```\n\n\
+         ```\n$ mkdir office && cd office && atomos init\nwords\n```\n\n\
+         ```\n$ cargo test -p atomos-cli\n```\n",
     );
     let read = transcripts(&found);
     assert_eq!(
         read.len(),
-        2,
-        "a fenced block that begins with atomos's command: {read:#?}"
+        3,
+        "a fenced block one of whose commands is atomos's: {read:#?}"
     );
     assert_eq!(read[0].0.at, "docs/test.md:3");
+    assert!(run_here(&read[0].1));
     assert_eq!(read[1].1.len(), 2, "every command of a block");
+    assert!(!run_here(&read[1].1), "one of them builds");
+    assert_eq!(read[2].0.at, "docs/test.md:18", "atomos's after another's");
+    assert_eq!(read[2].1[0].len(), 3, "three commands on its one line");
+    assert!(
+        !run_here(&read[2].1),
+        "a line of three commands is not run here"
+    );
 }
 
 fn a_file_named_alone_is_the_one_a_page_shows_under_its_name() {
@@ -465,44 +622,190 @@ fn a_file_named_alone_is_the_one_a_page_shows_under_its_name() {
 }
 
 fn a_transcript_that_cannot_be_run_or_says_another_thing_is_named() {
-    let found = documentation_page(
-        "# A\n\n```\n$ atomos validate examples/nowhere\n```\n\n\
-         ```\n$ atomos --version\natomos [..]\n```\n\n\
-         ```\n$ atomos --version\natomos [..] ([..] [..])\n```\n",
-    );
+    let text = "# A\n\n```\n$ atomos validate examples/nowhere\n```\n\n\
+                ```\n$ atomos --version\natomos [..]\n```\n\n\
+                ```\n$ atomos --version\natomos [..] ([..] [..])\n```\n";
+    let found = documentation_page(text);
+    let mut pages = Pages::new(root());
     assert_eq!(
-        run_transcript(&found[0], &found),
+        run_transcript(&found[0], &found, &mut pages),
         [
             "docs/test.md:3: examples/nowhere is no file of docs/ or examples/, and a transcript run \
           here reads those or the ones a page shows"
         ]
     );
-    let wide = run_transcript(&found[1], &found);
-    assert_eq!(wide.len(), 1, "{wide:#?}");
-    assert!(
-        wide[0].starts_with(
-            "docs/test.md:7: `atomos --version` says something else than the page shows: its \
-             line 1, `atomos [..]`, is not printed where it stands"
-        ),
-        "a field is one field and never the rest of the line: {}",
-        wide[0]
+    assert_eq!(pages.of(Path::new("docs/test.md")), [], "nothing ran");
+    // A field is one field and never the rest of the line: the page does
+    // not hold, and is written with the line the program said, its one
+    // field kept, standing for one word of it.
+    assert_eq!(
+        run_transcript(&found[1], &found, &mut pages),
+        Vec::<String>::new()
     );
-    // The line of a build stated its revision; a build stated none says
-    // `unknown`, which the page does not show.
-    let stated = run_transcript(&found[2], &found);
-    if atomos_version::COMMIT.is_some() {
-        assert_eq!(stated, Vec::<String>::new());
-    } else {
-        assert_eq!(stated.len(), 1, "{stated:#?}");
-        assert!(
-            stated[0].starts_with(&format!(
-                "{}: `atomos --version` says something else than the page shows",
-                found[2].at
-            )),
-            "{}",
-            stated[0]
-        );
+    let written = page_written(text, pages.of(Path::new("docs/test.md"))).expect("written");
+    let line = written.lines().nth(8).expect("the version's line");
+    assert!(
+        line.starts_with("atomos ") && line.matches("[..]").count() == 1 && line != "atomos [..]",
+        "{written}"
+    );
+    // The line of a build stated its revision holds the page; a build
+    // stated none says `unknown`, which the page does not show.
+    let mut stated = Pages::new(root());
+    assert_eq!(
+        run_transcript(&found[2], &found, &mut stated),
+        Vec::<String>::new()
+    );
+    let written = page_written(text, stated.of(Path::new("docs/test.md"))).expect("written");
+    assert_eq!(
+        written == text,
+        atomos_version::COMMIT.is_some(),
+        "{written}"
+    );
+}
+
+/// Verifies: REQ-CI-6250, REQ-CI-6262.
+fn a_page_whose_count_moved_is_red_with_its_difference_and_written_by_its_bless() {
+    // Technique: scenario -- two blocks each added a claim, their merge
+    // shows the count one of them ran, and the run on the merged tree says
+    // the sum's; then blessed, then blessed again. Oracle: the page held to
+    // what the program said, never to a sum of the two sides.
+    let merged = "# A\n\nBefore.\n\n  ```\n  $ atomos validate x.yaml\n  Validate \
+                  [..]\n  \u{2502} Expectations  497 \u{2502}\n  \u{2502} Steps  [..] s\n  \
+                  ```\n\nAfter, ```\n";
+    let block = documentation_page(merged).remove(0);
+    assert_eq!(block.line, 5, "the fence's line");
+    let printed = |said: &str| common::transcript::Printed {
+        block: block.line,
+        command: 0,
+        said: said.to_owned(),
+    };
+    let ran = printed(
+        "Validate x.yaml \u{b7} 6 steps\n\u{2502} Expectations  498 \u{2502}\n\u{2502} Steps  0.1 \
+         s\n",
+    );
+    let blessed = page_written(merged, std::slice::from_ref(&ran)).expect("written");
+    assert_eq!(
+        blessed,
+        "# A\n\nBefore.\n\n  ```\n  $ atomos validate x.yaml\n  Validate [..] \u{b7} 6 steps\n  \
+         \u{2502} Expectations  498 \u{2502}\n  \u{2502} Steps  [..] s\n  ```\n\nAfter, ```\n",
+        "the count as the run says it, at the block's indentation, the prose and the field kept"
+    );
+    // Held as a golden: red with the page's difference where it does not
+    // hold, and a page that holds is written as it is -- blessing twice
+    // writes nothing.
+    let difference = atomos_testkit::golden::difference(
+        Path::new("docs/a.md"),
+        merged.as_bytes(),
+        blessed.as_bytes(),
+    );
+    for changed in [
+        "\n-  \u{2502} Expectations  497 \u{2502}\n",
+        "\n+  \u{2502} Expectations  498 \u{2502}\n",
+    ] {
+        assert!(difference.contains(changed), "{difference}");
     }
+    assert_eq!(page_written(&blessed, &[ran]).expect("written"), blessed);
+    // A block not where its fence is said to be, and a command it does
+    // not show, are said, never written.
+    let mut astray = printed("x\n");
+    astray.block = 3;
+    assert_eq!(
+        page_written(merged, &[astray]),
+        Err("line 3: no fence starts a block there".to_owned())
+    );
+    let mut second = printed("x\n");
+    second.command = 1;
+    assert_eq!(
+        page_written(merged, &[second]),
+        Err("line 5: the block shows no command 2".to_owned())
+    );
+}
+
+/// Verifies: REQ-CI-6250.
+fn a_count_of_steps_or_claims_is_found_in_a_line_of_its_shapes() {
+    // Technique: partition over the shapes of a count and lines of none.
+    // Oracle: atomos's output as `site/terminals.md` shows it.
+    for counted in [
+        "Build [..]/.cache/atomos/prober/prober.atomos.yaml \u{b7} 40 steps",
+        "Test gw.efi \u{b7} 1 step",
+        " \u{2713} [ 1/40] Read configuration and resolve variables        0.0 s",
+        " \u{2713} [1/4] Start the prober                      6.0 s",
+        "     \u{2713} system:hostname/live [hostname:4] 1 of 136",
+        "note: [..] claims, each said as it is answered",
+        "\u{2502} Claims     136                                \u{2502}",
+        "\u{2502} Build steps   [..]                            \u{2502}",
+        "note: gw counts 1 publications by ada: the project's 1 of 10 and 1 of 40",
+        "Verify the build at build/gw.efi \u{b7} [..] steps",
+    ] {
+        assert!(shows_a_count(counted), "{counted}");
+    }
+    for uncounted in [
+        "\u{2502} 1      balance  2      child    3      anger      \u{2502}",
+        "\u{2502} Image      gw.efi                                \u{2502}",
+        "\u{251c}\u{2500} The 27 words \u{2500}\u{2500}\u{2500}\u{2524}",
+        "note: gw runs 20261216T0900Z, marked good",
+        "\u{2502} Fingerprint  SHA256:hmkAbP2roVdDQodIUuqcRlfy5AS \u{2502}",
+        "error: refused: 1 refusal above",
+        "  | ^^^^^^^ [x]",
+        "...",
+    ] {
+        assert!(!shows_a_count(uncounted), "{uncounted}");
+    }
+    // A block not run here: each line of its output that shows one named
+    // with its place, its commands' lines never.
+    let found = documentation_page(
+        "# A\n\n```\n$ atomos test gw.efi\nTest gw.efi \u{b7} 4 steps\n...\n\
+         \u{2502} Image   gw.efi \u{2502}\n```\n",
+    );
+    assert_eq!(
+        counts_unheld(&found[0]),
+        [
+            "docs/test.md:5: `Test gw.efi \u{b7} 4 steps` shows a count of steps or claims, and \
+             no run here holds it: left out by a line of `...`, or held by a run that builds and \
+             boots (CONTRIBUTING.md \u{a7}8)"
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-6250, REQ-CI-6262.
+fn a_finding_s_page_is_held_to_its_transcripts_and_never_written_here() {
+    // Technique: partition -- a finding's page beneath docs/warnings/, and
+    // another page -- over a transcript whose output moved. Oracle:
+    // specification (the review's decision 1 (a)): a finding's page is its
+    // own writer's, red with its difference and left as it is, in either
+    // mode the run was asked for; another page is the bless's, never said
+    // to be another writer's.
+    let own = tempfile::Builder::new()
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let text = "# A\n\n```\n$ atomos validate\nold\n```\n";
+    let mut held = Vec::new();
+    for page in ["docs/warnings/a.md", "docs/a.md"] {
+        let path = own.path().join(page);
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(&path, text).expect("written");
+        let block = blocks_of(Path::new(page), text).remove(0);
+        let mut pages = Pages::new(own.path());
+        pages.record(&block, 0, b"new\n");
+        let wrong = pages.held();
+        let now = std::fs::read_to_string(&path).expect("read");
+        held.push((wrong, now));
+    }
+    let (finding, finding_now) = &held[0];
+    assert_eq!(finding.len(), 1, "{finding:#?}");
+    assert!(
+        finding[0].starts_with("docs/warnings/a.md: ")
+            && finding[0].contains("its own writer writes it, never this test's bless")
+            && finding[0].contains("+new"),
+        "{}",
+        finding[0]
+    );
+    assert_eq!(finding_now, text, "a finding's page is left as it is");
+    let (other, _) = &held[1];
+    assert!(
+        other.iter().all(|wrong| !wrong.contains("its own writer")),
+        "{other:#?}"
+    );
 }
 
 /// What `atomos validate` says of a resolver that takes the question and

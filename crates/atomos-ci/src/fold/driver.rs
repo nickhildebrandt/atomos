@@ -7,15 +7,15 @@
 //! never a person's second one.
 //!
 //! - **The table.** `.gitattributes` says how each shared file is merged,
-//!   `merge=atomos-rows`, `merge=atomos-locks`, `merge=atomos-numbers` or
-//!   `merge=atomos-derived`, and it is the one table: Git reads it to choose
-//!   the driver, and `cargo xtask fold merge` reads it, by `git check-attr`,
-//!   to refuse merging a path as another kind than the table says.
+//!   `merge=atomos-rows`, `merge=atomos-locks` or `merge=atomos-derived`,
+//!   and it is the one table: Git reads it to choose the driver, and `cargo
+//!   xtask fold merge` reads it, by `git check-attr`, to refuse merging a
+//!   path as another kind than the table says.
 //! - **The configuration.** A driver is a command Git's configuration
 //!   defines (`merge.<name>.driver`), which no clone carries over: `cargo
-//!   xtask setup` writes the four into the repository's own configuration,
-//!   shared by all its worktrees -- `fold merge --kind <KIND>` for the
-//!   three merges and `build derived` for a derived file, each with Git's
+//!   xtask setup` writes the three into the repository's own configuration,
+//!   shared by all its worktrees -- `fold merge --kind <KIND>` for the two
+//!   merges and `build derived` for a derived file, each with Git's
 //!   versions as `--ancestor`, `--ours` and `--theirs` and the path named.
 //!   Git falls back to its text merge without a word where a named driver
 //!   is undefined: `fold merge` says so in one line
@@ -30,10 +30,10 @@
 //! - **A driver's run.** Git hands it the base, ours and theirs as files of
 //!   its own and the path they are of (`%O %A %B %P`), and takes the result
 //!   from ours's file and the verdict from the exit: 0 merged, 1 left in
-//!   conflict ([`drive`]). Rows and numbers are written with Git's markers
-//!   at each place still in conflict, the rest merged. A lock whose packages
-//!   do not merge, and a version the fold cannot read -- no text, no lock --
-//!   are left as Git's own text merge leaves them, by `git merge-file`: a
+//!   conflict ([`drive`]). Rows are written with Git's markers at each
+//!   place still in conflict, the rest merged. A lock whose packages do not
+//!   merge, and a version the fold cannot read -- no text, no lock -- are
+//!   left as Git's own text merge leaves them, by `git merge-file`: a
 //!   driver that cannot merge never leaves less than Git would. Whether
 //!   Cargo takes a merged lock is judged once the whole merge is done, by the
 //!   tree's commit tier, never inside a driver, which sees one file.
@@ -91,7 +91,7 @@ pub const DEADLINE: u32 = 600;
 
 impl Merge {
     /// Every merge, each a driver of its own.
-    pub const ALL: [Self; 4] = [Self::Rows, Self::Locks, Self::Numbers, Self::Derived];
+    pub const ALL: [Self; 3] = [Self::Rows, Self::Locks, Self::Derived];
 
     /// The driver's name, as `.gitattributes` says it (`merge=<name>`) and
     /// Git's configuration defines it (`merge.<name>.driver`).
@@ -100,7 +100,6 @@ impl Merge {
         match self {
             Self::Rows => "atomos-rows",
             Self::Locks => "atomos-locks",
-            Self::Numbers => "atomos-numbers",
             Self::Derived => "atomos-derived",
         }
     }
@@ -114,7 +113,7 @@ impl Merge {
     pub fn command(self) -> String {
         let task = match self {
             Self::Derived => "build derived".to_owned(),
-            Self::Rows | Self::Locks | Self::Numbers => {
+            Self::Rows | Self::Locks => {
                 format!("fold merge --kind {}", self.word())
             }
         };
@@ -135,10 +134,6 @@ impl Merge {
                 "atomos's merge of a Cargo lock, package by package (cargo xtask fold merge --kind \
                  locks)"
             }
-            Self::Numbers => {
-                "atomos's merge of a file of counts, number by number (cargo xtask fold merge \
-                 --kind numbers)"
-            }
             Self::Derived => {
                 "atomos's derived file, kept as ours and derived after the merge (cargo xtask \
                  build derived)"
@@ -158,7 +153,7 @@ fn key(merge: Merge, field: &str) -> String {
     format!("merge.{}.{field}", merge.driver())
 }
 
-/// What the configuration of the repository at `root` lacks of the four
+/// What the configuration of the repository at `root` lacks of the three
 /// drivers, each said: one undefined, or defined as another command than
 /// the fold's. Empty where every one is the fold's.
 ///
@@ -194,7 +189,7 @@ pub fn unconfigured(root: &Path) -> Result<Vec<String>, Error> {
     Ok(lacking)
 }
 
-/// The four drivers written into the configuration of the repository at
+/// The three drivers written into the configuration of the repository at
 /// `root` -- its own, which every worktree of it reads -- each its command
 /// and its name.
 ///
@@ -465,11 +460,11 @@ mod tests {
     /// Technique: partition over the configuration's states. Oracle:
     /// git-config(1): `--get` exits 1 where the key is not there.
     #[test]
-    fn the_configuration_is_held_to_the_four_drivers() {
+    fn the_configuration_is_held_to_the_three_drivers() {
         let directory = repository();
         let root = directory.path();
         let lacking = unconfigured(root).expect("asked");
-        assert_eq!(lacking.len(), 4, "{lacking:?}");
+        assert_eq!(lacking.len(), 3, "{lacking:?}");
         assert_eq!(lacking[0], "merge.atomos-rows.driver is not defined");
         configure(root).expect("written");
         assert_eq!(unconfigured(root).expect("asked"), Vec::<String>::new());
@@ -593,7 +588,7 @@ mod tests {
 
     /// Verifies: the drivers' names and commands are one per merge, and
     /// each command runs the fold's own merge of that kind, a derived
-    /// file's `build derived`. Technique: exhaustive over the four merges.
+    /// file's `build derived`. Technique: exhaustive over the three merges.
     /// Oracle: gitattributes(5): a driver's command takes `%O %A %B %P`.
     #[test]
     fn each_merge_is_a_driver_of_its_own_name_and_command() {
@@ -654,49 +649,6 @@ mod tests {
         let driven = drive(Merge::Derived, &derived).expect("driven");
         assert!(driven.merged, "{driven:?}");
         assert_eq!(std::fs::read_to_string(&derived.ours).expect("read"), "b\n");
-    }
-
-    /// Verifies: counts merged by arithmetic are said, as the fold says
-    /// them, and a count line both sides changed apart in its words is left
-    /// in conflict. Technique: example. Oracle: `ours + (theirs - base)`;
-    /// gitattributes(5), a conflict's exit and markers.
-    #[test]
-    fn a_count_merged_by_arithmetic_is_said() {
-        let (_kept, counts) = handed(
-            [
-                "Expectations 10\n",
-                "Expectations 12\n",
-                "Expectations 11\n",
-            ],
-            "docs/cli.md",
-        );
-        let driven = drive(Merge::Numbers, &counts).expect("driven");
-        assert!(driven.merged, "{driven:?}");
-        assert_eq!(
-            std::fs::read_to_string(&counts.ours).expect("read"),
-            "Expectations 13\n"
-        );
-        assert_eq!(
-            driven.said,
-            ["docs/cli.md: counted: Expectations 13".to_owned()]
-        );
-        // A count line both sides changed apart in its words: left with
-        // Git's markers, in conflict.
-        let (_kept, apart) = handed(
-            [
-                "The 120 crates.\n",
-                "The 121 crates, all built.\n",
-                "The 122 members.\n",
-            ],
-            "docs/cli.md",
-        );
-        let driven = drive(Merge::Numbers, &apart).expect("driven");
-        assert!(!driven.merged, "{driven:?}");
-        assert_eq!(
-            std::fs::read_to_string(&apart.ours).expect("read"),
-            "<<<<<<< ours\nThe 121 crates, all built.\n=======\nThe 122 members.\n>>>>>>> \
-             theirs\n"
-        );
     }
 
     /// Verifies: what the fold cannot read -- a version that is no lock,

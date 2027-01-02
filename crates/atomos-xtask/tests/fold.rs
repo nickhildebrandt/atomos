@@ -12,7 +12,7 @@
 //!
 //! The merges as Git's merge drivers (decision 0252, amended 2026-12-28;
 //! roadmap M0.538): the repository's `.gitattributes` names a driver for
-//! each kind of file, and where its configuration defines the four as
+//! each kind of file, and where its configuration defines the three as
 //! `cargo xtask setup` writes them, Git runs the program itself at the
 //! pick -- through the script, which hands `cargo --locked xtask ...` to
 //! the program as cargo's alias does.
@@ -33,7 +33,11 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 /// compile failing where the test asks, with an error or without saying
 /// one; a graph of no package where its metadata is asked; a test writing
 /// a golden file where it is asked to bless -- drawn anew each run where
-/// the test asks --, and writing one it holds back as committed.
+/// the test asks --, and writing one it holds back as committed; the
+/// members of a workspace of one package where the test asks, whose test
+/// records the golden it reads as `atomos_testkit::golden` does and skips
+/// a test where the test asks, and whose benchmark Cargo tests where the
+/// test asks.
 const CARGO: &str = r#"#!/bin/bash
 echo "$*" >> "$FIXTURE_CARGO_LOG"
 # The alias `cargo xtask`, as Git's merge driver runs it.
@@ -46,9 +50,41 @@ case "$1" in
         [ -z "$FIXTURE_BROKEN" ] || { echo "error[E0425]: cannot find value \`x\` in this scope" >&2; exit 101; } ;;
     metadata)
         [ -z "$FIXTURE_STALE" ] || { echo "error: the lock file needs to be updated but --locked was passed" >&2; exit 101; }
-        echo '{"packages":[],"workspace_members":[],"resolve":{"nodes":[]}}' ;;
+        if [ -n "$FIXTURE_MEMBERS" ]; then
+            alpha="$PWD/crates/alpha"
+            echo '{"packages":[{"id":"alpha","name":"atomos-alpha","version":"0.1.0","source":null,'\
+'"manifest_path":"'"$alpha"'/Cargo.toml","targets":['\
+'{"name":"machine","kind":["test"],"src_path":"'"$alpha"'/tests/machine.rs","required-features":["qemu"],"test":true},'\
+'{"name":"atomos_alpha","kind":["cdylib","rlib"],"src_path":"'"$alpha"'/src/lib.rs","test":true,"doctest":true},'\
+'{"name":"answers","kind":["test"],"src_path":"'"$alpha"'/tests/answers.rs","test":true},'\
+'{"name":"replay","kind":["test"],"src_path":"'"$alpha"'/tests/replay.rs","test":true},'\
+'{"name":"alpha","kind":["bin"],"src_path":"'"$alpha"'/src/main.rs","test":true},'\
+'{"name":"speed","kind":["bench"],"src_path":"'"$alpha"'/benches/speed.rs","test":'"${FIXTURE_BENCHED:-false}"'}]}],'\
+'"workspace_members":["alpha"],"workspace_root":"'"$PWD"'","target_directory":"'"$PWD"'/target"}'
+        else
+            echo '{"packages":[],"workspace_members":[],"resolve":{"nodes":[]}}'
+        fi ;;
     test)
-        if [ "$ATOMOS_BLESS" = 1 ]; then
+        if [ -n "$ATOMOS_GOLDEN_RECORD" ] && [ -d crates/alpha ]; then
+            filtered="${FIXTURE_FILTERED:-0}" ignored=0
+            case " $* " in
+                # The replay reads its golden as an input, past the compare.
+                *" --test replay "*) ;;
+                # The library's examples read a golden of their own; one is
+                # marked ignore, which no stage runs.
+                *" --doc "*)
+                    echo "$PWD/crates/alpha/tests/golden/documented.txt" > "$ATOMOS_GOLDEN_RECORD/$$-0"
+                    filtered=0 ignored=1 ;;
+                *)
+                    echo "$PWD/crates/alpha/tests/golden/read.txt" > "$ATOMOS_GOLDEN_RECORD/$$-0"
+                    # A compare only the release's tier makes, as the test is told.
+                    if [ "$ATOMOS_TIER" = release ] && [ -f crates/alpha/tests/golden/released.txt ]; then
+                        echo "$PWD/crates/alpha/tests/golden/released.txt" > "$ATOMOS_GOLDEN_RECORD/$$-1"
+                    fi ;;
+            esac
+            echo "test result: ok. 1 passed; 0 failed; $ignored ignored; 0 measured; $filtered filtered out; finished in 0.00s"
+        fi
+        if [ "$ATOMOS_BLESS" = 1 ] && [ -d tests/golden ]; then
             if [ -n "$FIXTURE_DRAWN" ]; then echo "drawn $(date +%s%N)" > tests/golden/answer.txt; else echo "blessed" > tests/golden/answer.txt; fi
             rm -f tests/golden/stale.txt
             [ ! -f tests/golden/restored.txt ] || echo "committed" > tests/golden/restored.txt
@@ -75,12 +111,11 @@ const RECORDS: [(&str, &str); 5] = [
 /// How the tests' repositories merge each kind of file, as the
 /// repository's own `.gitattributes` names the drivers.
 const ATTRIBUTES: &str = "*.md merge=atomos-rows\n*.tsv merge=atomos-rows\n\
-                          Cargo.lock merge=atomos-locks\ndocs/counts.md merge=atomos-numbers\n\
-                          data/derived.tsv merge=atomos-derived\n";
+                          Cargo.lock merge=atomos-locks\ndata/derived.tsv merge=atomos-derived\n";
 
-/// The four drivers, each its name and its command, as `cargo xtask setup`
+/// The three drivers, each its name and its command, as `cargo xtask setup`
 /// writes them into a repository's configuration.
-const DRIVERS: [(&str, &str); 4] = [
+const DRIVERS: [(&str, &str); 3] = [
     (
         "atomos-rows",
         "timeout --kill-after=30 600 cargo --locked xtask fold merge --kind rows --ancestor %O \
@@ -90,11 +125,6 @@ const DRIVERS: [(&str, &str); 4] = [
         "atomos-locks",
         "timeout --kill-after=30 600 cargo --locked xtask fold merge --kind locks --ancestor %O \
          --ours %A --theirs %B %P",
-    ),
-    (
-        "atomos-numbers",
-        "timeout --kill-after=30 600 cargo --locked xtask fold merge --kind numbers --ancestor \
-         %O --ours %A --theirs %B %P",
     ),
     (
         "atomos-derived",
@@ -124,7 +154,7 @@ impl Repository {
         fixture
     }
 
-    /// The four drivers defined in the repository's configuration, as
+    /// The three drivers defined in the repository's configuration, as
     /// `cargo xtask setup` defines them: from now on Git runs them.
     fn configure(&self) {
         for (name, command) in DRIVERS {
@@ -837,30 +867,6 @@ fn a_lock_that_does_not_merge_is_left_as_it_was() {
     assert_eq!(fixture.unmerged(), "Cargo.lock\n");
 }
 
-#[test]
-fn counts_both_sides_raised_are_raised_by_both_and_said() {
-    let fixture = Repository::new(&[("docs/counts.md", "The 120 crates.\n\nExpectations 7\n")]);
-    let (_, applied) = fixture.pick(
-        &[("docs/counts.md", "The 121 crates.\n\nExpectations 7\n")],
-        &[("docs/counts.md", "The 122 crates.\n\nExpectations 8\n")],
-    );
-    assert!(!applied);
-    let said = fixture.xtask(
-        &["fold", "merge", "--kind", "numbers", "docs/counts.md"],
-        &[],
-    );
-    assert_eq!(said.code, Some(0), "{said:?}");
-    assert_eq!(
-        fixture.read("docs/counts.md"),
-        "The 123 crates.\n\nExpectations 8\n"
-    );
-    assert!(
-        said.all()
-            .contains("docs/counts.md: counted: The 123 crates."),
-        "{said:?}"
-    );
-}
-
 /// A pick Git applies without a word, which loses the deletion: the stack
 /// moved the line, the block deleted it where it was.
 fn silently_kept() -> (Repository, String) {
@@ -1493,10 +1499,502 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
             .expect("asked")
             .ends_with("--locked test --package atomos-alpha --all-features --lib\n")
     );
-    let said = fixture.xtask(&["build", "golden", "--package", "atomos-alpha"], &[]);
+    let said = fixture.xtask(
+        &["build", "golden", "--ignored", "--package", "atomos-alpha"],
+        &[],
+    );
     assert_eq!(said.code, Some(3), "{said:?}");
     let missing = fixture.xtask(&["validate", "golden", "--list", "nowhere.tsv"], &[]);
     assert_eq!(missing.code, Some(1), "{missing:?}");
+}
+
+/// A workspace of one package, atomos-alpha, as the fake cargo says its
+/// members -- its QEMU test first, a library of two crate types, a
+/// program, two more tests and a benchmark: a golden
+/// its library and test read, one its library's examples read, one its
+/// QEMU test declares, one its replay reads past the compare, with its
+/// row, and one no test reads, though a test that runs names it.
+fn alpha() -> Repository {
+    Repository::new(&[
+        (
+            "crates/alpha/Cargo.toml",
+            "[package]\nname = \"atomos-alpha\"\n",
+        ),
+        ("crates/alpha/src/lib.rs", "//! The library.\n"),
+        ("crates/alpha/src/main.rs", "//! The program.\n"),
+        // A test that runs names a golden in a string, which holds it no
+        // more than a comment would: only a QEMU test's source declares.
+        (
+            "crates/alpha/tests/answers.rs",
+            "//! The answers.\n\nconst NAMED: &str = \"tests/golden/orphan.txt\";\n",
+        ),
+        (
+            "crates/alpha/tests/machine.rs",
+            "//! A test on a machine of QEMU's.\n\nconst SHOWN: &str = \"tests/golden/boot.txt\";\n",
+        ),
+        ("crates/alpha/tests/golden/read.txt", "read\n"),
+        ("crates/alpha/tests/golden/documented.txt", "an example's\n"),
+        ("crates/alpha/tests/golden/boot.txt", "booted\n"),
+        ("crates/alpha/tests/golden/orphan.txt", "no test reads me\n"),
+        ("crates/alpha/tests/replay.rs", "//! A replay.\n"),
+        ("crates/alpha/tests/golden/replayed.txt", "an input\n"),
+        (
+            "ci/goldens.tsv",
+            "# kind: data\n# columns:\tgolden\ttest\n\
+             crates/alpha/tests/golden/replayed.txt\tatomos-alpha/test/replay\n",
+        ),
+    ])
+}
+
+/// Verifies: REQ-CI-6251. Technique: state-transition over two runs of
+/// every test of a package -- one that skipped a test, one that ran every
+/// test -- partition over its targets' kinds, and an unknown package.
+/// Oracle: specification; the register as
+/// `atomos_conformance::blessing::register` writes it.
+#[test]
+fn a_golden_no_test_reads_is_named_and_taken_away_where_every_test_ran() {
+    let fixture = alpha();
+    let members = [("FIXTURE_MEMBERS", "1")];
+    // A run that skipped a test names the golden no test read, and keeps it.
+    let said = fixture.xtask(
+        &["build", "golden", "--package", "atomos-alpha"],
+        &[("FIXTURE_MEMBERS", "1"), ("FIXTURE_FILTERED", "1")],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(
+            "crates/alpha/tests/golden/orphan.txt: no test of atomos-alpha read it, and it is \
+             kept, as 4 test(s) were skipped"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        fixture
+            .root()
+            .join("crates/alpha/tests/golden/orphan.txt")
+            .is_file()
+    );
+    // Every target Cargo tests but the one QEMU runs is run -- its library
+    // with its documentation's examples, its tests, its program -- at the
+    // release's tier with its ignored tests, the examples' ignored one no
+    // skip; a benchmark Cargo does not test is not.
+    let asked = std::fs::read_to_string(fixture.cargo_log()).expect("cargo was asked");
+    assert!(
+        asked.contains(
+            "--locked test --package atomos-alpha --all-features --lib -- --include-ignored\n\
+             --locked test --package atomos-alpha --all-features --doc\n\
+             --locked test --package atomos-alpha --all-features --test answers -- \
+             --include-ignored\n"
+        ) && asked.contains(
+            "--locked test --package atomos-alpha --all-features --bin alpha -- \
+             --include-ignored\n"
+        ) && !asked.contains("--test machine")
+            && !asked.contains("speed"),
+        "{asked}"
+    );
+    // A run of every test: the golden no test read is named and taken away,
+    // listed as the run's, though a test that is no QEMU test's names it;
+    // the register holds what was read, and what the QEMU test's source
+    // declares.
+    let said = fixture.xtask(&["build", "golden", "--package", "atomos-alpha"], &members);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(
+            "crates/alpha/tests/golden/orphan.txt: taken away, as no test of atomos-alpha read it"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        !fixture
+            .root()
+            .join("crates/alpha/tests/golden/orphan.txt")
+            .exists()
+    );
+    // A golden its test replays as an input, past the compare, is held by
+    // its row while that test reads none: neither named nor taken away.
+    assert!(
+        fixture
+            .root()
+            .join("crates/alpha/tests/golden/replayed.txt")
+            .is_file()
+            && !said.all().contains("replayed.txt"),
+        "{said:?}"
+    );
+    let list = fixture.read("target/bless/written.tsv");
+    assert!(
+        list.contains("deleted\tcrates/alpha/tests/golden/orphan.txt\n"),
+        "{list}"
+    );
+    assert_eq!(
+        fixture.read("ci/goldens.tsv"),
+        atomos_conformance::blessing::register(
+            &[
+                ("boot.txt", "test/machine"),
+                ("documented.txt", "lib/atomos_alpha"),
+                ("read.txt", "lib/atomos_alpha"),
+                ("replayed.txt", "test/replay"),
+            ]
+            .map(|(golden, test)| {
+                (
+                    format!("crates/alpha/tests/golden/{golden}"),
+                    format!("atomos-alpha/{test}"),
+                )
+            })
+            .into_iter()
+            .collect()
+        )
+    );
+    // A package the workspace does not hold is said.
+    let said = fixture.xtask(&["build", "golden", "--package", "atomos-beta"], &members);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("the workspace holds no package atomos-beta"),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6251. Technique: partition, a benchmark Cargo tests,
+/// which the run does not. Oracle: specification: the golden no test read
+/// is named and kept, and the run says the target (fail closed).
+#[test]
+fn a_golden_no_test_reads_is_kept_where_cargo_tests_a_target_the_run_does_not() {
+    let fixture = alpha();
+    let said = fixture.xtask(
+        &["build", "golden", "--package", "atomos-alpha"],
+        &[("FIXTURE_MEMBERS", "1"), ("FIXTURE_BENCHED", "true")],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(
+            "crates/alpha/tests/golden/orphan.txt: no test of atomos-alpha read it, and it is \
+             kept, as cargo test runs the bench target speed, which this run does not"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        fixture
+            .root()
+            .join("crates/alpha/tests/golden/orphan.txt")
+            .is_file()
+    );
+}
+
+/// Verifies: REQ-CI-6251. Technique: state-transition over two runs of
+/// every test of a package whose QEMU test is the first of its targets:
+/// one whose source includes a file, and so is not read whole, one whose
+/// source names a golden another test reads. Oracle: specification: a
+/// golden no test read, which a source not read whole may hold, is named,
+/// kept and given no row; a golden a test read is that test's, whatever a
+/// QEMU test names.
+#[test]
+fn a_qemu_test_not_read_whole_names_and_keeps_every_golden_and_registers_only_what_it_names() {
+    let fixture = alpha();
+    let members = [("FIXTURE_MEMBERS", "1")];
+    let registered = atomos_conformance::blessing::register(
+        &[
+            ("boot.txt", "test/machine"),
+            ("documented.txt", "lib/atomos_alpha"),
+            ("read.txt", "lib/atomos_alpha"),
+            ("replayed.txt", "test/replay"),
+        ]
+        .map(|(golden, test)| {
+            (
+                format!("crates/alpha/tests/golden/{golden}"),
+                format!("atomos-alpha/{test}"),
+            )
+        })
+        .into_iter()
+        .collect(),
+    );
+    fixture.write(
+        "crates/alpha/tests/machine.rs",
+        "//! A test on a machine of QEMU's.\n\ninclude!(\"shown.rs\");\n\
+         const SHOWN: &str = \"tests/golden/boot.txt\";\n",
+    );
+    let said = fixture.xtask(&["build", "golden", "--package", "atomos-alpha"], &members);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(
+            "crates/alpha/tests/golden/orphan.txt: no test of atomos-alpha read it, and it is \
+             kept, as a source of atomos-alpha/test/machine is not read whole"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        fixture
+            .root()
+            .join("crates/alpha/tests/golden/orphan.txt")
+            .is_file()
+    );
+    assert_eq!(fixture.read("ci/goldens.tsv"), registered);
+    // Read whole, naming a golden the library reads too: the orphan goes,
+    // and the library keeps its row.
+    fixture.write(
+        "crates/alpha/tests/machine.rs",
+        "//! A test on a machine of QEMU's.\n\n\
+         const SHOWN: [&str; 2] = [\"tests/golden/boot.txt\", \"tests/golden/read.txt\"];\n",
+    );
+    let said = fixture.xtask(&["build", "golden", "--package", "atomos-alpha"], &members);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        !fixture
+            .root()
+            .join("crates/alpha/tests/golden/orphan.txt")
+            .exists()
+    );
+    assert_eq!(fixture.read("ci/goldens.tsv"), registered);
+}
+
+/// Verifies: REQ-CI-6251. Technique: fault-injection, a test of the
+/// package that fails. Oracle: specification: the run fails, and names
+/// the golden no test read and keeps it.
+#[test]
+fn a_golden_no_test_reads_is_named_and_kept_where_a_test_failed() {
+    let fixture = alpha();
+    let said = fixture.xtask(
+        &["build", "golden", "--package", "atomos-alpha"],
+        &[("FIXTURE_MEMBERS", "1"), ("FIXTURE_FAILING", "1")],
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains(
+            "crates/alpha/tests/golden/orphan.txt: no test of atomos-alpha read it, and it is \
+             kept, as a test failed"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        fixture
+            .root()
+            .join("crates/alpha/tests/golden/orphan.txt")
+            .is_file()
+    );
+}
+
+/// Verifies: REQ-CI-6261. Technique: state-transition of the register over
+/// runs of one test -- filtered, one that reads no golden, one at a tier
+/// below the release's, one that ran every test of its target at the
+/// release's tier, that tier handed on to the test, and read -- and
+/// decision over what makes a run its target's whole word. Oracle:
+/// specification; the register as `atomos_conformance::blessing::register`
+/// writes it.
+#[test]
+fn a_test_run_whole_drops_its_rows_of_the_goldens_it_no_longer_read() {
+    let fixture = alpha();
+    let golden = |test| {
+        [
+            "build",
+            "golden",
+            "--package",
+            "atomos-alpha",
+            "--test",
+            test,
+        ]
+    };
+    let registered = |rows: &[(&str, &str)]| {
+        atomos_conformance::blessing::register(
+            &rows
+                .iter()
+                .map(|(golden, test)| {
+                    (
+                        format!("crates/alpha/tests/golden/{golden}"),
+                        format!("atomos-alpha/test/{test}"),
+                    )
+                })
+                .collect(),
+        )
+    };
+    // A golden its test compares at the release's tier alone, with its row.
+    fixture.write("crates/alpha/tests/golden/released.txt", "released\n");
+    let before = registered(&[
+        ("orphan.txt", "answers"),
+        ("released.txt", "answers"),
+        ("replayed.txt", "replay"),
+    ]);
+    fixture.write("ci/goldens.tsv", &before);
+    // A run of some of its tests, or one that read no golden, is no whole
+    // word: rows are added, none drop.
+    let released = ("ATOMOS_TIER", "release");
+    let said = fixture.xtask(&golden("answers"), &[released, ("FIXTURE_FILTERED", "1")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let added = registered(&[
+        ("orphan.txt", "answers"),
+        ("read.txt", "answers"),
+        ("released.txt", "answers"),
+        ("replayed.txt", "replay"),
+    ]);
+    assert_eq!(fixture.read("ci/goldens.tsv"), added);
+    let said = fixture.xtask(&golden("replay"), &[released]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(fixture.read("ci/goldens.tsv"), added);
+    // Nor is a run of every test at a tier below the release's, at which a
+    // test may leave out a compare of a golden it holds.
+    let said = fixture.xtask(&golden("answers"), &[("ATOMOS_TIER", "commit")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(fixture.read("ci/goldens.tsv"), added);
+    // A run of every test of its target asked at the release's tier, the
+    // tier handed on to the test, passing, skipping none: its row of the
+    // golden it no longer read drops, the one it compares at that tier alone
+    // stays, and so does another test's.
+    let said = fixture.xtask(&golden("answers"), &[released]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(said.all().contains("ATOMOS_TIER=release"), "{said:?}");
+    let renewed = registered(&[
+        ("read.txt", "answers"),
+        ("released.txt", "answers"),
+        ("replayed.txt", "replay"),
+    ]);
+    assert_eq!(fixture.read("ci/goldens.tsv"), renewed);
+    // A library's whole word holds its documentation's examples: such a
+    // run of its unit tests runs them too, and the golden they read is the
+    // library's. A run of its unit tests at a lower tier leaves them out.
+    let said = fixture.xtask(&golden("lib"), &[("ATOMOS_TIER", "commit")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(!said.all().contains("--doc"), "{said:?}");
+    assert_eq!(fixture.read("ci/goldens.tsv"), renewed);
+    let said = fixture.xtask(&golden("lib"), &[released]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all()
+            .contains("--locked test --package atomos-alpha --all-features --doc"),
+        "{said:?}"
+    );
+    assert_eq!(
+        fixture.read("ci/goldens.tsv"),
+        renewed.replace(
+            "crates/alpha/tests/golden/read.txt",
+            "crates/alpha/tests/golden/documented.txt\tatomos-alpha/lib/atomos_alpha\n\
+             crates/alpha/tests/golden/read.txt"
+        )
+    );
+}
+
+/// Verifies: REQ-CI-6261. Technique: decision over the run's tier -- the
+/// commit tier, and the release's. Oracle: specification (the review's decision
+/// 2 (b)): below the release's tier a run of one test drops no row and
+/// names each row of its target whose golden it did not read as kept; at
+/// the release's tier, its target's whole word, it names none.
+#[test]
+fn a_test_run_below_the_release_s_tier_names_each_row_it_keeps_unread() {
+    let fixture = alpha();
+    fixture.write("crates/alpha/tests/golden/released.txt", "released\n");
+    let rows = atomos_conformance::blessing::register(
+        &[
+            ("orphan.txt", "answers"),
+            ("read.txt", "answers"),
+            ("released.txt", "answers"),
+            ("replayed.txt", "replay"),
+        ]
+        .map(|(golden, test)| {
+            (
+                format!("crates/alpha/tests/golden/{golden}"),
+                format!("atomos-alpha/test/{test}"),
+            )
+        })
+        .into_iter()
+        .collect(),
+    );
+    fixture.write("ci/goldens.tsv", &rows);
+    let answers = [
+        "build",
+        "golden",
+        "--package",
+        "atomos-alpha",
+        "--test",
+        "answers",
+    ];
+    let said = fixture.xtask(&answers, &[("ATOMOS_TIER", "commit")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let kept = |golden: &str| {
+        format!(
+            "crates/alpha/tests/golden/{golden}: kept, as the run was not at the release's tier"
+        )
+    };
+    // The golden no test reads, and the one compared at the release's tier
+    // alone: each its target's, unread, named; the one read and another
+    // test's are not.
+    for golden in ["orphan.txt", "released.txt"] {
+        assert!(said.all().contains(&kept(golden)), "{golden}: {said:?}");
+    }
+    for golden in ["read.txt", "replayed.txt"] {
+        assert!(!said.all().contains(&kept(golden)), "{golden}: {said:?}");
+    }
+    assert_eq!(fixture.read("ci/goldens.tsv"), rows);
+    let said = fixture.xtask(&answers, &[("ATOMOS_TIER", "release")]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        !said
+            .all()
+            .contains("kept, as the run was not at the release's tier"),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6261. Technique: partition over runs at the release's
+/// tier that are no whole word -- one with a filter, one of a target that
+/// read no golden. Oracle: specification (review 2's finding 2, interdiff
+/// 9's finding 2): each drops no row and names each row of its target
+/// whose golden it did not read as kept, with why; another target's rows
+/// and a golden it read are not named.
+#[test]
+fn a_release_tier_run_that_is_no_whole_word_names_each_row_it_keeps_and_why() {
+    let fixture = alpha();
+    let rows = atomos_conformance::blessing::register(
+        &[
+            ("orphan.txt", "answers"),
+            ("read.txt", "answers"),
+            ("replayed.txt", "replay"),
+        ]
+        .map(|(golden, test)| {
+            (
+                format!("crates/alpha/tests/golden/{golden}"),
+                format!("atomos-alpha/test/{test}"),
+            )
+        })
+        .into_iter()
+        .collect(),
+    );
+    fixture.write("ci/goldens.tsv", &rows);
+    let released = [("ATOMOS_TIER", "release")];
+    let golden = |test: &'static str, only: &'static [&'static str]| {
+        let mut words = vec![
+            "build",
+            "golden",
+            "--package",
+            "atomos-alpha",
+            "--test",
+            test,
+        ];
+        words.extend_from_slice(only);
+        words
+    };
+    for (words, kept, unnamed) in [
+        (
+            golden("answers", &["--only", "answer"]),
+            "crates/alpha/tests/golden/orphan.txt: kept, as the run was filtered to some of \
+             its tests",
+            ["read.txt", "replayed.txt"],
+        ),
+        (
+            golden("replay", &[]),
+            "crates/alpha/tests/golden/replayed.txt: kept, as the run read no golden",
+            ["orphan.txt", "read.txt"],
+        ),
+    ] {
+        let said = fixture.xtask(&words, &released);
+        assert_eq!(said.code, Some(0), "{words:?}: {said:?}");
+        assert!(said.all().contains(kept), "{words:?}: {said:?}");
+        for golden in unnamed {
+            assert!(
+                !said
+                    .all()
+                    .contains(&format!("crates/alpha/tests/golden/{golden}: kept")),
+                "{words:?}: {golden}: {said:?}"
+            );
+        }
+        assert_eq!(fixture.read("ci/goldens.tsv"), rows, "{words:?}");
+    }
 }
 
 /// A registry of generated files: the driver's three pages, its list and
@@ -1888,62 +2386,6 @@ fn a_row_both_blocks_altered_is_left_in_conflict_by_the_driver() {
     assert_eq!(fixture.read("README.md"), written);
 }
 
-/// Verifies: counts both blocks raised are raised by both at the pick
-/// itself, and the pick applies. Technique: scenario, a real cherry-pick.
-/// Oracle: the fold's index form over the same versions
-/// (`counts_both_sides_raised_are_raised_by_both_and_said`).
-#[test]
-fn counts_both_blocks_raised_are_merged_by_the_pick_itself() {
-    let fixture = Repository::new(&[("docs/counts.md", "The 120 crates.\n\nExpectations 7\n")]);
-    let (applied, said) = fixture.pick_driven(
-        &[("docs/counts.md", "The 121 crates.\n\nExpectations 7\n")],
-        &[("docs/counts.md", "The 122 crates.\n\nExpectations 8\n")],
-    );
-    assert!(applied, "{said}");
-    assert_eq!(
-        fixture.read("docs/counts.md"),
-        "The 123 crates.\n\nExpectations 8\n"
-    );
-    assert!(
-        said.contains("docs/counts.md: counted: The 123 crates."),
-        "{said}"
-    );
-    assert!(
-        std::fs::read_to_string(fixture.cargo_log())
-            .expect("the driver ran through cargo")
-            .contains("--locked xtask fold merge --kind numbers --ancestor "),
-        "{said}"
-    );
-}
-
-/// Verifies: a count line both blocks changed apart in its words is left
-/// in conflict by the driver, with Git's markers at that line, and the
-/// pick stops. Technique: scenario, a real cherry-pick. Oracle:
-/// specification (a driver that cannot merge leaves the conflict as Git
-/// does).
-#[test]
-fn counts_both_blocks_altered_are_left_in_conflict_by_the_driver() {
-    let fixture = Repository::new(&[("docs/counts.md", "The 120 crates.\n\nExpectations 7\n")]);
-    let (applied, said) = fixture.pick_driven(
-        &[(
-            "docs/counts.md",
-            "The 121 crates, all built.\n\nExpectations 7\n",
-        )],
-        &[("docs/counts.md", "The 122 members.\n\nExpectations 8\n")],
-    );
-    assert!(!applied, "{said}");
-    assert_eq!(
-        fixture.read("docs/counts.md"),
-        "<<<<<<< ours\nThe 121 crates, all built.\n=======\nThe 122 members.\n>>>>>>> theirs\n\n\
-         Expectations 8\n"
-    );
-    assert_eq!(
-        fixture.unmerged(),
-        "docs/counts.md\n",
-        "Git left it in conflict"
-    );
-}
-
 /// Verifies: where the driver cannot run -- Cargo not there, its deadline
 /// passed -- Git leaves the path in conflict with ours's text and no
 /// markers, and a `git add` of that text, which loses theirs's row, is
@@ -2142,13 +2584,13 @@ fn a_clone_without_the_drivers_is_said_and_a_path_the_table_names_otherwise_is_r
         "{said:?}"
     );
     fixture.configure();
-    fixture.git(&["config", "--local", "merge.atomos-numbers.driver", "true"]);
+    fixture.git(&["config", "--local", "merge.atomos-locks.driver", "true"]);
     let said = fixture.xtask_unconfigured(&["validate", "fold", "--onto", "HEAD", "HEAD"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(
-            "merge.atomos-numbers.driver is `true`, not the fold's `timeout --kill-after=30 600 cargo \
-             --locked xtask fold merge --kind numbers --ancestor %O --ours %A --theirs %B %P`"
+            "merge.atomos-locks.driver is `true`, not the fold's `timeout --kill-after=30 600 cargo \
+             --locked xtask fold merge --kind locks --ancestor %O --ours %A --theirs %B %P`"
         ),
         "{said:?}"
     );

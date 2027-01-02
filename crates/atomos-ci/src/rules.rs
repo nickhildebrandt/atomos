@@ -1096,8 +1096,9 @@ mod tests {
 
     /// What the rules of errors and tests pass beside the records
     /// ([`RECORDS`]): the lists they hold the tree to, a crate a secret
-    /// passes through, a module with its golden cases, and the test kinds'
-    /// table, a row for each crate [`linted`] holds.
+    /// passes through, a module with its golden cases and their register's
+    /// row, and the test kinds' table, a row for each crate [`linted`]
+    /// holds.
     const LINTED: &[(&str, &str)] = &[
         (
             "ci/core-paths.tsv",
@@ -1139,6 +1140,11 @@ mod tests {
             "#[test]\nfn each_module_writes_its_cases() {\n    let _ = \"time\";\n}\n",
         ),
         ("crates/atomos-modules/tests/golden/time/a.txt", "x\n"),
+        (
+            "ci/goldens.tsv",
+            "# The goldens a blessing run saw read.\n# kind: data\n# columns:\tgolden\ttest\n\
+             crates/atomos-modules/tests/golden/time/a.txt\tatomos-modules/test/golden\n",
+        ),
         (
             "docs/test-kinds.md",
             "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\

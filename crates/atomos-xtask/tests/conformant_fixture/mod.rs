@@ -305,8 +305,9 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          ## Hardening\n\n## Tests\n\n## Pitfalls\n\n## Example\n\n## See also\n",
     ),
     // The lists and the table the lint rules hold the tree to, and the
-    // module's golden cases; the crate a secret passes through is the deps
-    // fixture's member, its manifest the one the workspace's lock holds.
+    // module's golden cases with their register's row; the crate a secret
+    // passes through is the deps fixture's member, its manifest the one the
+    // workspace's lock holds.
     (
         "ci/core-paths.tsv",
         "# The core.\n# kind: data\n# columns:\tpath\twhy\ncrates/atomos-modules/src/ssh.rs\tthe module\n",
@@ -321,6 +322,11 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          let _ = \"ssh\";\n}\n",
     ),
     ("crates/atomos-modules/tests/golden/ssh/a.txt", "x\n"),
+    (
+        "ci/goldens.tsv",
+        "# The goldens a blessing run saw read.\n# kind: data\n# columns:\tgolden\ttest\n\
+         crates/atomos-modules/tests/golden/ssh/a.txt\tatomos-modules/test/golden\n",
+    ),
     (
         "docs/test-kinds.md",
         concat!(

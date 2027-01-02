@@ -80,9 +80,8 @@ fn a_clone_without_the_merge_drivers_fails_only_a_whole_checkout_s_check() {
             "error: the check fails: this repository's configuration lacks the fold's merge \
              drivers, which a checkout set up without --for is held to, since Git runs them at \
              every merge, pick and rebase in it: merge.atomos-rows.driver is not defined; \
-             merge.atomos-locks.driver is not defined; merge.atomos-numbers.driver is not \
-             defined; merge.atomos-derived.driver is not defined; `cargo xtask setup` writes \
-             them"
+             merge.atomos-locks.driver is not defined; merge.atomos-derived.driver is not \
+             defined; `cargo xtask setup` writes them"
         ),
         "{said:?}"
     );

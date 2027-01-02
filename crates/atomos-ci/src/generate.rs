@@ -302,6 +302,18 @@ pub enum Error {
         /// Its generator.
         generator: String,
     },
+    /// A row's generator builds the goldens of every test of a package: no
+    /// one test's file.
+    #[error(
+        "{path}: `{generator}` runs every test of a package, and names no test that writes the \
+         file: name it"
+    )]
+    Whole {
+        /// The row's path.
+        path: String,
+        /// Its generator.
+        generator: String,
+    },
     /// A row's command of `cargo xtask` that the driver's tree refuses.
     #[error("{path}: `{generator}` is no command line {NAME} takes")]
     Unreadable {
@@ -424,7 +436,8 @@ enum Writer {
 /// # Errors
 ///
 /// [`Error::Unreadable`] for a command line the tree refuses,
-/// [`Error::Verifying`] for one that verifies a list and writes nothing.
+/// [`Error::Verifying`] for one that verifies a list and writes nothing,
+/// [`Error::Whole`] for one that runs every test of a package.
 fn row_command(row: &Registered) -> Result<Option<Writer>, Error> {
     let Some(rest) = row
         .generator
@@ -461,6 +474,10 @@ fn row_command(row: &Registered) -> Result<Option<Writer>, Error> {
     }
     match bless::asked(&invocation)? {
         bless::Asked::Update(test) => Ok(Some(Writer::Test(test))),
+        bless::Asked::Whole { .. } => Err(Error::Whole {
+            path: row.path.clone(),
+            generator: row.generator.clone(),
+        }),
         bless::Asked::Verify { .. } => Err(Error::Verifying {
             path: row.path.clone(),
             generator: row.generator.clone(),
@@ -474,8 +491,9 @@ fn row_command(row: &Registered) -> Result<Option<Writer>, Error> {
 ///
 /// [`Error::Unknown`] for a generator no row names;
 /// [`Error::Unregistered`] where no row names a generator of the driver's
-/// own; [`Error::Unreadable`] and [`Error::Verifying`] for a row whose
-/// command of `cargo xtask` the tree refuses, or that writes nothing.
+/// own; [`Error::Unreadable`], [`Error::Verifying`] and [`Error::Whole`]
+/// for a row whose command of `cargo xtask` the tree refuses, that writes
+/// nothing, or that names no one test.
 pub fn plan(rows: &[Registered], asked: &Asked) -> Result<Plan, Error> {
     let mut read = Vec::with_capacity(rows.len());
     for row in rows {
@@ -1361,7 +1379,6 @@ mod tests {
         );
         for broken in [
             "cargo xtask build golden --package a --test translations --features qemu",
-            "cargo xtask build golden --package a",
             "cargo xtask bless a translations",
             "cargo xtask golden regenerate --package a --test translations",
             "cargo xtask build generated --check",
@@ -1383,6 +1400,17 @@ mod tests {
                 atomos_error::said(&refused)
             );
         }
+        // A package's every test names none that writes the file.
+        let rows = ROWS.replace(
+            "cargo xtask build golden --package a --test translations",
+            "cargo xtask build golden --package a",
+        );
+        let refused = plan(&registered(&rows), &Asked::default()).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "crates/a/po/a.pot: `cargo xtask build golden --package a` runs every test of a \
+             package, and names no test that writes the file: name it"
+        );
         let rows = ROWS.replace(
             "cargo xtask build golden --package a --test translations",
             "cargo xtask validate golden --list list",

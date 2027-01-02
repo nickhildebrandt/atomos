@@ -3,11 +3,11 @@
 //! The three versions of a file a fold merges, and the four trees its
 //! check reads (decision 0252): each side written by another block. The
 //! input is the versions, split at each NUL byte. Whatever they are, the
-//! merge of rows -- Markdown's and a tab-separated list's -- and of counts
-//! ends, and where ours is the base it is theirs, whole and without a
-//! conflict; a cell merged is made of units each standing whole in a side,
-//! and the sentences of a text are the text end to end; the check's counts
-//! of deleted and doubled lines end too.
+//! merge of rows -- Markdown's and a tab-separated list's -- ends, and
+//! where ours is the base it is theirs, whole and without a conflict; a
+//! cell merged is made of units each standing whole in a side, and the
+//! sentences of a text are the text end to end; the check's counts of
+//! deleted and doubled lines end too.
 //!
 //! Checksums: none.
 
@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use atomos_ci::fold::check::{Versions, deleted, doubled, kept};
 use atomos_ci::fold::merge::{self, Lines, Piece};
-use atomos_ci::fold::{cell, numbers, rows};
+use atomos_ci::fold::{cell, rows};
 
 /// The text of `pieces`, a conflict's place said as one.
 fn texts(pieces: &[Piece]) -> Option<Vec<String>> {
@@ -39,7 +39,8 @@ fn exercise(data: &[u8]) {
     for kind in [rows::Kind::Markdown, rows::Kind::Tabulated] {
         let [b, o, t] = rows::elements(kind, [&base, &ours, &theirs]);
         let pieces = merge::merged(&b, &o, &t, &rows::Rows { kind });
-        let _ = rows::twice_placed(kind, [&base, &ours, &theirs], pieces);
+        let placed = rows::twice_placed(kind, [&base, &ours, &theirs], pieces);
+        let _ = merge::written(&placed, true);
         let [b, _, t] = rows::elements(kind, [&base, &base, &theirs]);
         let pieces = merge::merged(&b, &b, &t, &rows::Rows { kind });
         let pieces = rows::twice_placed(kind, [&base, &base, &theirs], pieces);
@@ -49,16 +50,6 @@ fn exercise(data: &[u8]) {
             "ours left as the base"
         );
     }
-    let [b, o, t] = numbers::elements([&base, &ours, &theirs]);
-    let pieces = merge::merged(&b, &o, &t, &numbers::Numbers);
-    let _ = merge::written(&pieces, true);
-    let [b, _, t] = numbers::elements([&base, &base, &theirs]);
-    let pieces = merge::merged(&b, &b, &t, &numbers::Numbers);
-    assert_eq!(
-        texts(&pieces).as_ref(),
-        Some(&theirs),
-        "ours left as the base"
-    );
     let [base_text, our_text, their_text] = [&base, &ours, &theirs].map(|lines| lines.join("\n"));
     assert_eq!(
         cell::sentences(&base_text).concat(),

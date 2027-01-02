@@ -66,6 +66,8 @@ pub(crate) struct Block {
     pub(crate) at: String,
     /// The page's file.
     pub(crate) page: PathBuf,
+    /// The line of the page the block starts at, its fence's, from 1.
+    pub(crate) line: usize,
     /// The words of its fence's info string -- `console`, `ignore` -- or
     /// none for an unfenced block or a fence that names nothing.
     pub(crate) info: Vec<String>,
@@ -175,12 +177,11 @@ pub(crate) fn blocks_of(page: &Path, text: &str) -> Vec<Block> {
                     .as_deref()
                     .and_then(|said| said.strip_prefix(LISTING))
                     .map(|listing| listing.trim().to_owned());
+                let line = skipped + body[..range.start].matches('\n').count() + 1;
                 found.push(Block {
-                    at: format!(
-                        "{name}:{}",
-                        skipped + body[..range.start].matches('\n').count() + 1
-                    ),
+                    at: format!("{name}:{line}"),
                     page: page.to_owned(),
+                    line,
                     info,
                     fenced,
                     text: String::new(),

@@ -24,6 +24,12 @@
 //! difference is shown as `diff -u` shows it, the golden the old text and
 //! the output the new, where both are text; otherwise by the first byte
 //! that differs.
+//!
+//! Every golden a test holds an output to is recorded, where the run names
+//! a record ([`RECORD`]): its path, a file each, in the directory the
+//! variable names. [`COMMAND`] names one, and so learns which goldens its
+//! run read: a golden no test of its crate reads in a blessing run of
+//! every test is no test's, and goes (CONTRIBUTING §5d rule 32).
 
 use std::ffi::OsStr;
 use std::fmt::Write as _;
@@ -31,6 +37,11 @@ use std::path::{Path, PathBuf};
 
 /// The variable a person sets to bless: `ATOMOS_BLESS`.
 pub const VARIABLE: &str = "ATOMOS_BLESS";
+
+/// The variable that names the directory a run records each golden it holds
+/// an output to in, a file each: `ATOMOS_GOLDEN_RECORD`, which
+/// [`COMMAND`] sets.
+pub const RECORD: &str = "ATOMOS_GOLDEN_RECORD";
 
 /// The command that writes golden files: one spelling for every mark a
 /// generated file opens with and for [`REMEDY`], which the driver's test
@@ -177,6 +188,17 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The golden read could not be recorded in the run's record.
+    #[error("{} could not be recorded in {}", path.display(), record.display())]
+    Unrecorded {
+        /// The golden.
+        path: PathBuf,
+        /// The record [`RECORD`] names.
+        record: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
 }
 
 /// `made` held to the golden file at `path` byte for byte, in the mode the
@@ -211,6 +233,18 @@ pub fn held_by(
     held_in(Mode::asked(), path.as_ref(), made.as_ref(), judged)
 }
 
+/// `made` held to the golden file at `path` as [`held`] holds it, its
+/// refusal returned rather than raised: for a test that holds many outputs
+/// to their goldens -- every page whose transcripts it runs -- and names
+/// each that does not hold, not only the first.
+///
+/// # Errors
+///
+/// As [`compared`] says, in the mode the run was asked for.
+pub fn checked(path: impl AsRef<Path>, made: impl AsRef<[u8]>) -> Result<Held, Error> {
+    said_where_written(Mode::asked(), path.as_ref(), made.as_ref(), |_| None)
+}
+
 /// [`held_by`], in `mode`.
 #[track_caller]
 fn held_in(
@@ -219,20 +253,27 @@ fn held_in(
     output: &[u8],
     judged: impl FnOnce(&[u8]) -> Option<Judged>,
 ) -> Held {
-    match compared(mode, path, output, judged) {
-        Ok(held) => {
-            if held.written {
-                atomos_journal::event!(
-                    Info,
-                    &atomos_journal::message::test_kit::GOLDEN_WRITTEN,
-                    fields = &[(GOLDEN, &path.display().to_string())],
-                    "{held}"
-                );
-            }
-            held
-        }
-        Err(error) => panic!("{}", atomos_error::said(&error)),
+    said_where_written(mode, path, output, judged)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// [`compared`], and a golden written said in the test's log.
+fn said_where_written(
+    mode: Mode,
+    path: &Path,
+    output: &[u8],
+    judged: impl FnOnce(&[u8]) -> Option<Judged>,
+) -> Result<Held, Error> {
+    let held = compared(mode, path, output, judged)?;
+    if held.written {
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::test_kit::GOLDEN_WRITTEN,
+            fields = &[(GOLDEN, &path.display().to_string())],
+            "{held}"
+        );
     }
+    Ok(held)
 }
 
 /// `output` held to the golden file at `path` in `mode`: the same bytes, or
@@ -240,20 +281,24 @@ fn held_in(
 /// that differs from the golden, or has none, is written as it, its
 /// directory made where there is none, and what the comparison found is
 /// said all the same; a golden that holds -- the same bytes, or alike -- is
-/// left as it is.
+/// left as it is. The golden is recorded first, where the run names a
+/// record ([`RECORD`]).
 ///
 /// # Errors
 ///
 /// Not blessing, [`Error::Differs`] where the output does not hold,
 /// [`Error::Missing`] where there is no golden; [`Error::Unreadable`]
 /// where it cannot be read, and blessing, [`Error::Unwritten`] where it
-/// cannot be written.
+/// cannot be written; [`Error::Unrecorded`] where the record cannot be
+/// written.
 pub fn compared(
     mode: Mode,
     path: &Path,
     output: &[u8],
     judged: impl FnOnce(&[u8]) -> Option<Judged>,
 ) -> Result<Held, Error> {
+    let record = std::env::var_os(RECORD).map(PathBuf::from);
+    recorded(record.as_deref(), path)?;
     let found = match std::fs::read(path) {
         Ok(golden) if golden == output => Found::Same,
         Ok(golden) => match judged(&golden) {
@@ -289,6 +334,37 @@ pub fn compared(
             })
         }
     }
+}
+
+/// How many goldens this process has recorded: each record's own name,
+/// beside the process's number, so that the tests of a program running at
+/// once, and the test programs of a run, never write one file.
+static RECORDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The golden at `path` recorded in the directory `record`, where the run
+/// names one: its whole path, its directory read through its links and
+/// without a `.` or `..` where it is there -- the file itself, which may
+/// not be there yet, keeps its name; a directory not there yet is kept as
+/// written, which the bless reads through its links again after the run --
+/// a file of its own, named by the process and its count, written whole.
+fn recorded(record: Option<&Path>, path: &Path) -> Result<(), Error> {
+    let Some(record) = record else {
+        return Ok(());
+    };
+    let unrecorded = |source: std::io::Error| Error::Unrecorded {
+        path: path.to_owned(),
+        record: record.to_owned(),
+        source,
+    };
+    let whole = std::path::absolute(path).map_err(unrecorded)?;
+    let directory = whole.parent().unwrap_or(&whole);
+    let named = match (std::fs::canonicalize(directory), whole.file_name()) {
+        (Ok(directory), Some(name)) => directory.join(name),
+        _ => whole.clone(),
+    };
+    let count = RECORDED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let file = record.join(format!("{}-{count}", std::process::id()));
+    std::fs::write(file, named.into_os_string().into_encoded_bytes()).map_err(unrecorded)
 }
 
 /// `made` written as the golden at `path`, its directory made where there
@@ -352,7 +428,10 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::Path;
 
-    use super::{Error, Found, Held, Judged, Mode, REMEDY, compared, difference, held_in};
+    use super::{
+        Error, Found, Held, Judged, Mode, REMEDY, checked, compared, difference, held_in, recorded,
+        said_where_written,
+    };
 
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
     #[test]
@@ -392,6 +471,87 @@ mod tests {
             .clone();
         assert!(said.contains(REMEDY), "{said}");
         assert!(said.contains("-one\n+two\n"), "{said}");
+    }
+
+    /// Verifies: REQ-CI-796, REQ-CI-6250. Technique: partition. Oracle:
+    /// specification.
+    #[test]
+    fn a_refusal_is_returned_to_a_test_that_names_every_one() {
+        // Partitions of what a test holding many outputs is handed: the
+        // same bytes held, other bytes refused with their difference and
+        // nothing raised; blessing, written and said.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("page.md");
+        std::fs::write(&path, "a\n").expect("a golden");
+        assert_eq!(
+            checked(&path, "a\n").expect("held").found,
+            Found::Same,
+            "the same bytes hold in either mode"
+        );
+        let refused =
+            said_where_written(Mode::Compare, &path, b"b\n", |_| None).expect_err("other bytes");
+        assert!(
+            matches!(&refused, Error::Differs { difference, .. } if difference.contains("-a\n+b\n")),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let log = crate::heard::listen();
+        let written = said_where_written(Mode::Bless, &path, b"b\n", |_| None).expect("written");
+        assert!(written.written);
+        assert_eq!(log.said().len(), 1, "the golden written is said");
+        assert_eq!(std::fs::read(&path).expect("read"), b"b\n");
+    }
+
+    /// Verifies: REQ-CI-6261. Technique: partition over what is recorded
+    /// -- nothing where no record is named, a golden there, one not there
+    /// yet, a path through `..`, two at once -- and a record that cannot be
+    /// written. Oracle: specification.
+    #[test]
+    fn each_golden_read_is_recorded_by_its_whole_path_where_a_record_is_named() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = std::fs::canonicalize(directory.path()).expect("its whole path");
+        let record = root.join("read");
+        std::fs::create_dir(&record).expect("the record's directory");
+        let golden = root.join("golden/a.txt");
+        std::fs::create_dir(root.join("golden")).expect("a golden directory");
+        std::fs::write(&golden, "a\n").expect("a golden");
+        recorded(None, &golden).expect("nothing to record");
+        assert_eq!(
+            std::fs::read_dir(&record).expect("read").count(),
+            0,
+            "no record named, none written"
+        );
+        recorded(Some(&record), &golden).expect("recorded");
+        recorded(Some(&record), &golden).expect("recorded again");
+        recorded(Some(&record), &root.join("golden/../golden/new.txt")).expect("recorded");
+        recorded(Some(&record), &root.join("nowhere/../b.txt")).expect("recorded");
+        let held = compared(Mode::Compare, &golden, b"a\n", |_| None).expect("held");
+        assert_eq!(held.found, Found::Same);
+        let mut read: Vec<String> = std::fs::read_dir(&record)
+            .expect("read")
+            .map(|entry| std::fs::read_to_string(entry.expect("an entry").path()).expect("read"))
+            .collect();
+        read.sort();
+        assert_eq!(
+            read,
+            [
+                golden.display().to_string(),
+                golden.display().to_string(),
+                root.join("golden/new.txt").display().to_string(),
+                root.join("nowhere/../b.txt").display().to_string(),
+            ],
+            "each read a file of its own, a directory that is not there as written"
+        );
+        let unwritten = recorded(Some(&root.join("nowhere")), &golden)
+            .expect_err("no directory for the record");
+        assert!(
+            unwritten.to_string().ends_with(&format!(
+                "could not be recorded in {}",
+                root.join("nowhere").display()
+            )),
+            "{}",
+            atomos_error::said(&unwritten)
+        );
     }
 
     /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.

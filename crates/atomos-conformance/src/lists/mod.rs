@@ -456,11 +456,14 @@ const OPEN: &[&str] = &[
 /// code (roadmap M0.691), `cargo xtask build generated pins` the tree's
 /// pins, which C-PINS-1 holds to their sources (roadmap M0.792); the
 /// regions critical code keeps unrun where the lines cannot see them by
-/// the coverage's writer of the gaps (M0.132).
+/// the coverage's writer of the gaps (M0.132); `cargo xtask build golden`
+/// the goldens its tests read, which C-GOLDEN-2 holds to the tree (roadmap
+/// M0.242).
 const WRITTEN: &[(&str, &str)] = &[
     ("ci/coverage-regions.tsv", "cargo xtask build coverage-gaps"),
     ("ci/effect-times.tsv", "cargo xtask build part-times"),
     ("ci/fuzz-crashes.tsv", "cargo xtask __continuous import"),
+    ("ci/goldens.tsv", "cargo xtask build golden"),
     ("ci/mutants-survived.tsv", "cargo xtask __continuous import"),
     (MODULE_SCORES, "cargo xtask __continuous import"),
     ("ci/mutation-scores.tsv", "cargo xtask __continuous import"),

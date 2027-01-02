@@ -492,3 +492,5 @@ its section *What a machine is held to at least*.
 - [The velocity brake](the-velocity-brake.md)
 - [Trust and keys](trust-and-keys.md)
 - [Router pairs](router-pairs.md)
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test manual`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

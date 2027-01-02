@@ -6,13 +6,16 @@ shows. The command reference is generated from the grammar, and the manual
 shows the transcripts its own tests run; these are the site's own.
 
 The transcripts of `atomos validate` here are run by atomos-cli's
-`tests/documented.rs`, as every such transcript of `docs/` is, and held to
-what the program says. The others -- a project made, a machine tested
-and a version published -- are held by no test yet: their commands make
-keys, boot or reach a machine, which only stage 3 does, and stage 3 keeps
-no transcript of its own to cut them from. That the start page shows them
-as written here departs from CONTRIBUTING §8b ("none is typed by hand")
-until stage 3's runs give them.
+`tests/documented.rs`, as every such transcript of `docs/` is, held to
+what the program says, and written by its bless where that moves. The
+others -- a project made, a machine tested and a version published -- are
+held by no test yet: their commands make keys, boot or reach a machine,
+which only stage 3 does, and stage 3 keeps no transcript of its own to cut
+them from. So they show no count of steps or of claims, which nothing
+would hold: those lines are left out (`...`), as the test requires of
+every transcript it does not run. That the start page shows the rest as
+written here departs from CONTRIBUTING §8b ("none is typed by hand") until
+stage 3's runs give them.
 
 ## A project made
 
@@ -283,32 +286,10 @@ error: refused: 1 refusal above
 
 ```
 $ atomos test gw.efi
-Build [..]/.cache/atomos/prober/prober-[..].atomos.yaml · 40 steps
- ✓ [ 1/40] Read configuration and resolve variables                                            0.0 s
- ...
- ✓ [38/40] Update lock list [..]/.cache/atomos/prober/prober.atomos.lock                       0.0 s
- ...
- ✓ [40/40] Move outputs into place                                                             0.2 s
-Test gw.efi · 5 steps
-note: [..] claims, each said as it is answered
- ✓ [1/5] Start the prober on 3 wires                                                           6.0 s
- ✓ [2/5] Start gw.efi                                                                          0.0 s
-     ✓ system:hostname/live [hostname:4] 1 of 136
-     ✓ hardening:ptrace [hardening:-] 2 of 136
-     ...
- ✓ [3/5] Wait for its answers to what is asked from inside                                    16.8 s
-     ✓ ssh:reachable/private [ssh.reachable_from:20] 97 of 136
-     ...
- ✓ [4/5] Wait for the prober's answers from every network                                     36.6 s
- ✓ [5/5] Ask each lease's name again once it reloaded its resolver                            [..] s
+...
 ┌─ Test passed ────────────────────────────────────────────────────────────────────────────────────┐
 │ Image      gw.efi                                                                                │
-│ Asked      from inside, by its daemon, and from its 3 networks                                   │
-│ Claims     136                                                                                   │
-│ Held       136                                                                                   │
-│ Failed     0                                                                                     │
-│ Not asked  0                                                                                     │
-│ Not built  0                                                                                     │
+...
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -316,10 +297,7 @@ note: [..] claims, each said as it is answered
 
 ```
 $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.example.com
-Verify the build at build/gw.efi · 2 steps
- ✓ [1/2] Hold it to build/gw.manifest.json                                                     0.0 s
- ✓ [2/2] Hold its UKI to office/atomos.project.keys/secure-boot-db.crt                         0.0 s
-note: gw counts 1 publication by ada (20261216T0900Z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
+...
 note: Push 20261216T0900Z to gw
 note: Waiting for 20261216T0900Z: it was not reached: [..]
 note: Waiting for 20261216T0900Z: it runs 20261216T0900Z, on trial
@@ -396,3 +374,5 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
 ```
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test documented`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

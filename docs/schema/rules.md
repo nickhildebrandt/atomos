@@ -1128,7 +1128,7 @@ its shape (S-SHAPE-1), and, where it has any, its stated variations
 (S-WORD-4, S-WORD-6); *departs* marks a word that departs from a rule
 today, with what ends it.
 
-<!-- The glossary's tables are generated from glossary.yaml: `ATOMOS_BLESS=1 cargo test -p atomos-config --test glossary` writes them again. -->
+<!-- @generated in part by `cargo xtask build golden --package atomos-config --test glossary` from glossary.yaml: the glossary's tables, from here to the end of the generated glossary; never edited by hand. -->
 
 ### Keys
 

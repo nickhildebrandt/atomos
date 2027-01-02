@@ -158,3 +158,5 @@ which `atomos validate` says among its decisions as `address`.
 - [Closed by default](../../concepts/closed-by-default.md), why SSH answers
   on the networks it names alone.
 - `atomos validate`
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test manual`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->

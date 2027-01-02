@@ -49,7 +49,7 @@ mod attributes;
 mod beneath;
 mod binaries;
 pub mod bindings;
-mod blessing;
+pub mod blessing;
 pub mod budgets;
 mod calendar;
 pub mod calls;
@@ -804,6 +804,7 @@ pub const RULES: &[Rule] = &[
     rule_ids::RULE,
     api::RULE,
     blessing::RULE,
+    blessing::REGISTERED,
     escapes::WORDS_RULE,
     escapes::ENTRIES_RULE,
     threat_model::RULE,
@@ -1351,6 +1352,7 @@ mod tests {
         "C-RULES-1",
         "C-API-2",
         "C-GOLDEN-1",
+        "C-GOLDEN-2",
         "C-ESCAPES-1",
         "C-ESCAPES-2",
         "C-THREATS-1",

@@ -24,7 +24,11 @@
 //!   left out. Each is run here, in a project made as its
 //!   reader makes one -- `atomos init`, then the listing the page or the
 //!   comment above the block names -- and what the program says is held to
-//!   what the page shows.
+//!   what the page shows: the page is a golden file, each output written
+//!   into it as the bless writes it and the page held whole
+//!   (`common::transcript::Pages`), so that a count the program says moves
+//!   fails here with the page's difference and is written by `cargo xtask
+//!   bless atomos-cli manual` in the commit that moves it.
 //! - A transcript fenced ```` ```console,ignore ```` is not run here: it
 //!   builds, boots or asks a person, and the line above it says why, after
 //!   `stage 3:`. Stage 3 follows its page (`tests/acceptance/manual.rs`),
@@ -47,7 +51,7 @@ use common::manual::{
     Block, LANGUAGES, MANUAL, PASSPHRASE, STAGE_3, blocks, blocks_of, listing_fault, pages,
     prepared, reader, readers_own,
 };
-use common::transcript::{SAID_LINES, Shown, held, said_on, shown};
+use common::transcript::{Pages, SAID_LINES, Shown, page_written, said_on, shown, status_held};
 
 /// The programs a transcript run in stage 3 may run: atomos, and how its
 /// reader makes and enters the project's directory.
@@ -305,8 +309,10 @@ fn own_of_a_reader() -> String {
 }
 
 /// What is wrong with running one transcript, a line each: in a project
-/// made as its reader makes it, every command as the page writes it.
-fn run(block: &Block) -> Vec<String> {
+/// made as its reader makes it, every command as the page writes it, its
+/// status held to the page's, and what it printed kept in `pages`, which
+/// holds the page whole.
+fn run(block: &Block, pages: &mut Pages) -> Vec<String> {
     let Some(listing) = &block.listing else {
         return vec![format!("{}: runs in no listing", block.at)];
     };
@@ -322,7 +328,7 @@ fn run(block: &Block) -> Vec<String> {
     std::fs::create_dir(&home).expect("a home of the reader's own");
     let project = prepared(listing, directory.path(), &home);
     let mut wrong = Vec::new();
-    for shown in block.shown() {
+    for (index, shown) in block.shown().into_iter().enumerate() {
         let Some((program, arguments)) = shown.command.split_first() else {
             continue;
         };
@@ -347,7 +353,8 @@ fn run(block: &Block) -> Vec<String> {
         let ran = command
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        wrong.extend(held(&block.at, &shown, &ran));
+        wrong.extend(status_held(&block.at, &shown, &ran));
+        pages.record(block, index, &ran.stdout);
     }
     wrong
 }
@@ -356,6 +363,7 @@ fn run(block: &Block) -> Vec<String> {
 fn every_block_the_manual_shows_is_run_or_read() {
     let mut wrong = Vec::new();
     let (mut run_here, mut read, mut elsewhere) = (0, 0, Vec::new());
+    let mut printed = Pages::new(Path::new(MANUAL));
     let own = own_of_a_reader();
     for page in pages() {
         for block in blocks(&page) {
@@ -369,7 +377,7 @@ fn every_block_the_manual_shows_is_run_or_read() {
                 wrong.extend(configuration_fault(&block, &own));
             } else if block.run_here() {
                 run_here += 1;
-                wrong.extend(run(&block));
+                wrong.extend(run(&block, &mut printed));
             } else if block.is_transcript() {
                 elsewhere.push(format!(
                     "{}: {}",
@@ -379,6 +387,8 @@ fn every_block_the_manual_shows_is_run_or_read() {
             }
         }
     }
+    // Each page whose transcripts ran held whole to what they printed.
+    wrong.extend(printed.held());
     // What is run elsewhere, by name: never a silent count (§10).
     for named in &elsewhere {
         println!("not run here: {named}");
@@ -391,6 +401,16 @@ fn every_block_the_manual_shows_is_run_or_read() {
 /// The blocks of a page of the test's own, `text`.
 fn read_as_a_page(text: &str) -> Vec<Block> {
     blocks_of(&Path::new(MANUAL).join("src/test/page.md"), text)
+}
+
+/// The first block of a page of the test's own, `text`, run: what is
+/// wrong, and the page as the bless writes it from what the block printed.
+fn run_alone(text: &str) -> (Vec<String>, String) {
+    let block = read_as_a_page(text).remove(0);
+    let mut pages = Pages::new(Path::new(MANUAL));
+    let wrong = run(&block, &mut pages);
+    let written = page_written(text, pages.of(&block.page)).expect("the page written");
+    (wrong, written)
 }
 
 #[test]
@@ -686,28 +706,31 @@ fn a_quoted_value_of_a_transcript_s_command_is_one_word() {
 #[test]
 fn a_transcript_without_a_listing_or_of_another_program_is_refused() {
     let page = |text: &str| read_as_a_page(text).remove(0);
+    let mut printed = Pages::new(Path::new(MANUAL));
     let nowhere = page("# A\n\n```console\n$ atomos validate\n```\n");
-    assert_eq!(run(&nowhere), ["test/page.md:3: runs in no listing"]);
+    assert_eq!(
+        run(&nowhere, &mut printed),
+        ["test/page.md:3: runs in no listing"]
+    );
     let other = page("---\nlisting: get-started/first-image\n---\n# A\n\n```console\n$ ls\n```\n");
     assert_eq!(
-        run(&other),
+        run(&other, &mut printed),
         ["test/page.md:6: runs `ls`, and a transcript that is run here runs atomos alone"]
     );
+    assert_eq!(printed.of(&other.page), [], "nothing ran, nothing to write");
 }
 
 #[test]
 fn a_transcript_that_says_another_status_or_another_output_is_named() {
     let page = |listing: &str, block: &str| {
-        read_as_a_page(&format!(
-            "---\nlisting: {listing}\n---\n# A\n\n```console\n{block}```\n"
-        ))
-        .remove(0)
+        format!("---\nlisting: {listing}\n---\n# A\n\n```console\n{block}```\n")
     };
-    let found = run(&page(
+    let shown = page(
         "get-started/first-image",
         "$ atomos validate\n? 3\nsomething else\n",
-    ));
-    assert_eq!(found.len(), 2, "{found:#?}");
+    );
+    let (found, written) = run_alone(&shown);
+    assert_eq!(found.len(), 1, "{found:#?}");
     assert_eq!(
         found[0].lines().next(),
         Some("test/page.md:6: `atomos validate` exits with Some(0), and the page says 3")
@@ -720,8 +743,16 @@ fn a_transcript_that_says_another_status_or_another_output_is_named() {
         "{}",
         found[0]
     );
-    assert!(found[1].starts_with("test/page.md:6: `atomos validate` says something else"));
-    let refused = run(&page(
+    // The other output is the page's difference: the page as the bless
+    // writes it shows what the program said, its status line as it was.
+    assert!(
+        written.starts_with(
+            "---\nlisting: get-started/first-image\n---\n# A\n\n```console\n$ atomos validate\n? \
+             3\nValidate ./first-image.atomos.yaml \u{b7} 6 steps\n"
+        ) && !written.contains("something else"),
+        "{written}"
+    );
+    let (refused, _) = run_alone(&page(
         "refused/first-image-mistake",
         "$ atomos validate\n...\n",
     ));
@@ -739,7 +770,7 @@ fn a_transcript_that_says_another_status_or_another_output_is_named() {
         "{}",
         refused[0]
     );
-    let passed = run(&page(
+    let (passed, _) = run_alone(&page(
         "get-started/first-image",
         "$ atomos validate\n? failed\n...\n",
     ));
@@ -753,25 +784,19 @@ fn a_transcript_that_says_another_status_or_another_output_is_named() {
 #[test]
 fn a_field_on_a_page_is_one_field_and_never_the_rest_of_a_line() {
     let page = |block: &str| {
-        read_as_a_page(&format!(
-            "---\nlisting: get-started/first-image\n---\n# A\n\n```console\n{block}```\n"
-        ))
-        .remove(0)
+        format!("---\nlisting: get-started/first-image\n---\n# A\n\n```console\n{block}```\n")
     };
+    let holding = page("$ atomos validate\nValidate [..] \u{b7} 6 steps\n...\n");
+    assert_eq!(run_alone(&holding), (Vec::new(), holding.clone()));
+    // What a wide `[..]` passed: a line of several words, as one. The page
+    // does not hold, and the bless writes the line as the program said it,
+    // the field standing for its one word.
+    let wide = page("$ atomos validate\n[..]\n...\n");
+    let (wrong, written) = run_alone(&wide);
+    assert_eq!(wrong, Vec::<String>::new());
     assert_eq!(
-        run(&page("$ atomos validate\nValidate [..] · 6 steps\n...\n")),
-        Vec::<String>::new()
-    );
-    // What a wide `[..]` passed: a line of several words, as one.
-    let wide = run(&page("$ atomos validate\n[..]\n...\n"));
-    assert_eq!(wide.len(), 1, "{wide:#?}");
-    assert!(
-        wide[0].starts_with(
-            "test/page.md:6: `atomos validate` says something else than the page shows: its \
-             line 1, `[..]`, is not printed where it stands"
-        ),
-        "{}",
-        wide[0]
+        written,
+        page("$ atomos validate\n[..] ./first-image.atomos.yaml \u{b7} 6 steps\n...\n")
     );
 }
 

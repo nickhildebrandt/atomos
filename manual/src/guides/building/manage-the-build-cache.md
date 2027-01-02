@@ -155,3 +155,5 @@ cache is under it.
 - [The build cache](../../concepts/the-build-cache.md) -- why atomos keeps
   what it keeps
 - [Troubleshoot a build](troubleshoot-a-build.md)
+
+<!-- @generated in part by `cargo xtask build golden --package atomos-cli --test manual`: the output of each transcript above that its test runs, written from what the program printed; the rest is written by hand. -->
