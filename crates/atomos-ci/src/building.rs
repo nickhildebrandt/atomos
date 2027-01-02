@@ -81,7 +81,11 @@ impl Job {
             | Work::Models
             | Work::Selection
             | Work::Outstanding
-            | Work::Looks => Building::Nothing,
+            | Work::Looks
+            // The release set's repetition builds the set twice to compare
+            // it: a run that builds alone builds no set twice, and its plan
+            // leaves the repetition out ([`crate::plan`]).
+            | Work::Repeated => Building::Nothing,
             Work::Legacy { .. }
             | Work::Deps(_)
             | Work::Binding
@@ -91,10 +95,7 @@ impl Job {
             | Work::Candidate
             | Work::Mutation
             | Work::Fuzz
-            | Work::Sanitizer(_)
-            // The release set's repetition builds and compares in one step
-            // of its own, and asks each program its revision.
-            | Work::Repeated => Building::Unseparated,
+            | Work::Sanitizer(_) => Building::Unseparated,
         }
     }
 

@@ -24,8 +24,8 @@
 //! D-20261229-2152-19).
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Why, kernel_setting, quoted,
-    setting_written, unreachable,
+    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Why, kernel_setting,
+    quoted, setting_written, unreachable,
 };
 use crate::error::Location;
 use crate::schema::Config;
@@ -278,14 +278,12 @@ fn preshared_from_vault(config: &Config, access: &WireGuard, device: &str) -> Ve
             level: Level::Three,
             origin: written(config, KEY, Some(crate::schema::at(&peer.key))),
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::new([
                     "journalctl",
                     &format!("--unit={}", crate::schema::vault::KEYRING_UNIT),
                     "--output=cat",
                     "--no-pager",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 // The keyring's stream names the message, then the tunnel
                 // and the peer's group with its key (decision 0256), as
                 // the journal's one form of the line says it.
