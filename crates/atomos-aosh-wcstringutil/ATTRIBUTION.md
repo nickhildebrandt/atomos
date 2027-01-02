@@ -26,11 +26,12 @@ GNU General Public License, version 2.
 
 This crate is conveyed under the GNU General Public License, version 2
 only (`GPL-2.0-only`), as fish is (decision D-20261223-0426: the atomos
-Shell keeps fish's licence). It links nothing of atomos, whose own licence,
-Apache-2.0, cannot be joined with it (D-20261223-0532), and nothing of
-atomos links it. Every file atomos changed carries, as section 2(a) of that
-licence asks, a notice that it was changed and the date; the list below
-marks each changed file.
+Shell keeps fish's licence). It links of atomos's crates, through
+atomos-aosh-widestring, only its shared parts, each offered under MIT
+beside Apache-2.0 (D-20261223-0532 as D-20261230-0011-4 amends it), and
+nothing of atomos links it. Every file atomos changed carries, as section
+2(a) of that licence asks, a notice that it was changed and the date; the
+list below marks each changed file.
 
 ## What atomos changed
 
@@ -68,4 +69,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/wcstringutil/src/lib.rs` -> `src/lib.rs` -- `#![forbid(unsafe_code)]` at its root, as a crate with no `unsafe` carries it (C-UNSAFE-1); `strip_executable_suffix` cut: it serves only Cygwin, and every other platform's code is cut; its items documented and named in British spelling, its `expect` and `unwrap` made constructions that cannot fail (`fish_wcwidth_visible` bounded at `isize::MAX`), `#[inline(always)]` made `#[inline]`, and its tests named as the sentences they prove, their macros functions, beside new tests of ranks, backslashes, visible widths and prefixes
+- `fish-shell:crates/wcstringutil/src/lib.rs` -> `src/lib.rs` -- tests added that run every line (the prefix and suffix tests, the subsequence, the fuzzy match's kinds, the reading of a switch, the split's fields and limits, the cut with an ellipsis), and `truncate` to a length of nought answering no character where fish subtracted one from nought and panicked (a fault fish has too, mended): every line of the crate is held by a test; `#![forbid(unsafe_code)]` at its root, as a crate with no `unsafe` carries it (C-UNSAFE-1); `strip_executable_suffix` cut: it serves only Cygwin, and every other platform's code is cut; its items documented and named in British spelling, its `expect` and `unwrap` made constructions that cannot fail (`fish_wcwidth_visible` bounded at `isize::MAX`), `#[inline(always)]` made `#[inline]`, and its tests named as the sentences they prove, their macros functions, beside new tests of ranks, backslashes, visible widths and prefixes; not-forwarded: waits for the owner

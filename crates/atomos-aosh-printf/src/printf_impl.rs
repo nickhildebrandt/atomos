@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/printf/src/printf_impl.rs`; wide strings
 //! always formatted, the standard `matches!` in place of the `assert_matches`
 //! crate and its examples' crate paths renamed; its names by atomos's
 //! rules, the conversions named for what they write, its items documented,
 //! its one long loop parted into the reading of a directive, the text a
-//! conversion makes and its padding, and its error derived by `thiserror`.
+//! conversion makes and its padding, each writer handed by one mapping a
+//! conversion of its own kind alone, its error derived by `thiserror`, a
+//! `*` width beyond C's `int` refused as overflow, and the columns of a
+//! field counted by atomos-terminal-text's width, each character's summed:
+//! a control character none, a flag of two regional indicators four, a
+//! sequence joined by ZERO WIDTH JOINERs its characters' sum, where the
+//! `unicode-width` crate counted a control one and such a sequence two.
+//! So a precision keeps more of a text with control characters (`%.3s` of
+//! `a<TAB>bcd` writes `a<TAB>bc`, fish `a<TAB>b`), and a text's newlines
+//! no longer count against its precision.
 //!
 //! Rust printf implementation, based on musl: a format read directive by
 //! directive (ISO C 7.21.6.1), each argument written as its conversion
@@ -16,11 +25,10 @@ use std::mem;
 use std::slice;
 
 use unicode_segmentation::UnicodeSegmentation as _;
-use unicode_width::UnicodeWidthStr as _;
 use widestring::Utf32Str as wstr;
 
 use super::arg::Arg;
-use super::fmt_fp::format_float;
+use super::fmt_fp::{DecimalStyle, FloatingConversion, FloatingStyle, format_float};
 use super::locale::Locale;
 
 /// Possible errors from printf.
@@ -187,7 +195,7 @@ impl ConversionSpec {
     /// Whether the conversion's letter is lower case, which writes its
     /// letters and digits in lower case too.
     #[inline]
-    pub(super) fn is_lower(self) -> bool {
+    fn is_lower(self) -> bool {
         match self {
             Self::Signed
             | Self::Octal
@@ -233,6 +241,76 @@ impl ConversionSpec {
         };
         Some(res)
     }
+
+    /// The kind of writing this conversion asks for, holding the
+    /// conversion its writer takes: the one mapping `sprintf_locale`
+    /// dispatches by.
+    fn kind(self) -> ConversionKind {
+        use ConversionKind::{Count, Floating, IntegerOrText};
+        use IntegerOrTextConversion as Conversion;
+        let floating = |style| {
+            Floating(FloatingConversion {
+                style,
+                lower: self.is_lower(),
+            })
+        };
+        match self {
+            Self::Signed => IntegerOrText(Conversion::Signed),
+            Self::Octal => IntegerOrText(Conversion::Octal),
+            Self::Unsigned => IntegerOrText(Conversion::Unsigned),
+            Self::Hexadecimal => IntegerOrText(Conversion::Hexadecimal),
+            Self::HexadecimalUpper => IntegerOrText(Conversion::HexadecimalUpper),
+            Self::Pointer => IntegerOrText(Conversion::Pointer),
+            Self::Character => IntegerOrText(Conversion::Character),
+            Self::String => IntegerOrText(Conversion::String),
+            Self::Count => Count,
+            Self::FloatHexadecimal | Self::FloatHexadecimalUpper => {
+                floating(FloatingStyle::Hexadecimal)
+            }
+            Self::Exponent | Self::ExponentUpper => {
+                floating(FloatingStyle::Decimal(DecimalStyle::Exponent))
+            }
+            Self::Fixed | Self::FixedUpper => floating(FloatingStyle::Decimal(DecimalStyle::Fixed)),
+            Self::General | Self::GeneralUpper => {
+                floating(FloatingStyle::Decimal(DecimalStyle::General))
+            }
+        }
+    }
+}
+
+/// How `sprintf_locale` writes a conversion, as [`ConversionSpec::kind`]
+/// maps it, each kind holding the conversion its writer takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConversionKind {
+    /// `n`: nothing written; the count of characters written so far stored.
+    Count,
+    /// A floating conversion, which `format_float` writes and pads.
+    Floating(FloatingConversion),
+    /// An integer, pointer, character or string conversion, which
+    /// `format_integer_or_text` writes and pads.
+    IntegerOrText(IntegerOrTextConversion),
+}
+
+/// A conversion `format_integer_or_text` writes: an integer, a pointer, a
+/// character or a string, each as the [`ConversionSpec`] of its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IntegerOrTextConversion {
+    /// `d` and `i`: a signed decimal integer.
+    Signed,
+    /// `o`: an unsigned octal integer.
+    Octal,
+    /// `u`: an unsigned decimal integer.
+    Unsigned,
+    /// `x`: an unsigned hexadecimal integer, in lower case.
+    Hexadecimal,
+    /// `X`: an unsigned hexadecimal integer, in upper case.
+    HexadecimalUpper,
+    /// `p`: a pointer, in hexadecimal.
+    Pointer,
+    /// `c` and `C`: a character.
+    Character,
+    /// `s` and `S`: a string.
+    String,
 }
 
 /// A format string printf reads: a `&str` or a wide `&wstr`, read by
@@ -401,9 +479,10 @@ pub(super) fn pad(
 
 /// A conversion specification as read from a format after its `%` (ISO C
 /// 7.21.6.1p4): its flags, its minimum field width, its precision and its
-/// conversion.
+/// conversion `C` -- a [`ConversionSpec`] as read, and the conversion of
+/// its kind as handed to the writer of that kind.
 #[derive(Clone, Copy)]
-struct Directive {
+struct Directive<C> {
     /// The flags.
     flags: ModifierFlags,
     /// The minimum field width, 0 where none is given.
@@ -412,7 +491,26 @@ struct Directive {
     /// taken from the arguments.
     precision: Option<usize>,
     /// The conversion.
-    conversion: ConversionSpec,
+    conversion: C,
+}
+
+impl<C> Directive<C> {
+    /// This directive with `conversion`, the one its own maps to, in its
+    /// place.
+    fn with_conversion<K>(self, conversion: K) -> Directive<K> {
+        let Directive {
+            flags,
+            width,
+            precision,
+            ..
+        } = self;
+        Directive {
+            flags,
+            width,
+            precision,
+            conversion,
+        }
+    }
 }
 
 /// Reads the directive after a `%`, advancing `format` past it, and takes
@@ -420,7 +518,7 @@ struct Directive {
 fn read_directive(
     format: &mut impl FormatString,
     args: &mut slice::IterMut<'_, Arg<'_>>,
-) -> Result<Directive, Error> {
+) -> Result<Directive<ConversionSpec>, Error> {
     // Read modifier flags. '-' and '0' flags are mutually exclusive.
     let mut flags = ModifierFlags::default();
     while flags.try_set(format.at(0).unwrap_or('\0')) {
@@ -432,15 +530,16 @@ fn read_directive(
 
     // Read field width. We do not support $.
     let width = if format.at(0) == Some('*') {
-        let arg_width = args.next().ok_or(Error::MissingArg)?.as_sint()?;
+        // The width a `*` takes is C's `int` (ISO C 7.21.6.1p5): one beyond
+        // it is refused as overflow, as a precision beyond it is.
+        let arg_width = i32::try_from(args.next().ok_or(Error::MissingArg)?.as_sint()?)
+            .map_err(|_| Error::Overflow)?;
         format.advance_by(1);
         if arg_width < 0 {
             flags.left_adj = true;
         }
-        arg_width
-            .unsigned_abs()
-            .try_into()
-            .map_err(|_| Error::Overflow)?
+        // An `int`'s magnitude: a `usize` holds every one.
+        arg_width.unsigned_abs() as usize
     } else {
         get_int(format)?
     };
@@ -556,19 +655,12 @@ pub fn sprintf_locale(
         }
 
         // Apply the formatting.
-        let written = match directive.conversion {
-            CS::Count => {
+        let written = match directive.conversion.kind() {
+            ConversionKind::Count => {
                 arg.set_count(out_len)?;
                 0
             }
-            CS::Exponent
-            | CS::Fixed
-            | CS::General
-            | CS::FloatHexadecimal
-            | CS::ExponentUpper
-            | CS::FixedUpper
-            | CS::GeneralUpper
-            | CS::FloatHexadecimalUpper => {
+            ConversionKind::Floating(conversion) => {
                 // Floating point types handle output on their own.
                 let float = arg.as_float()?;
                 format_float(
@@ -578,11 +670,14 @@ pub fn sprintf_locale(
                     directive.precision,
                     directive.flags,
                     locale,
-                    directive.conversion,
+                    conversion,
                     buffer,
                 )?
             }
-            _ => format_integer_or_text(f, directive, arg, locale, buffer)?,
+            ConversionKind::IntegerOrText(conversion) => {
+                let directive = directive.with_conversion(conversion);
+                format_integer_or_text(f, directive, arg, locale, buffer)?
+            }
         };
         out_len = out_len.checked_add(written).ok_or(Error::Overflow)?;
     }
@@ -599,7 +694,7 @@ pub fn sprintf_locale(
 /// written.
 fn format_integer_or_text(
     f: &mut impl Write,
-    directive: Directive,
+    directive: Directive<IntegerOrTextConversion>,
     arg: &Arg<'_>,
     locale: &Locale,
     buffer: &mut String,
@@ -616,12 +711,12 @@ fn format_integer_or_text(
     // the 0 flag is ignored." p is included here.
     let spec_is_numeric = matches!(
         conversion,
-        ConversionSpec::Signed
-            | ConversionSpec::Unsigned
-            | ConversionSpec::Octal
-            | ConversionSpec::Pointer
-            | ConversionSpec::Hexadecimal
-            | ConversionSpec::HexadecimalUpper
+        IntegerOrTextConversion::Signed
+            | IntegerOrTextConversion::Unsigned
+            | IntegerOrTextConversion::Octal
+            | IntegerOrTextConversion::Pointer
+            | IntegerOrTextConversion::Hexadecimal
+            | IntegerOrTextConversion::HexadecimalUpper
     );
     if spec_is_numeric && desired_precision.is_some() {
         flags.zero_pad = false;
@@ -640,7 +735,7 @@ fn format_integer_or_text(
         // We assume that text representing numbers is ASCII, so len == width.
         body.len() + locale.separator_count(body.len())
     } else {
-        body.width()
+        atomos_terminal_text::width(body)
     };
 
     // Resolve the precision.
@@ -652,7 +747,7 @@ fn format_integer_or_text(
         desired_precision.unwrap_or(body_width)
     };
 
-    let prefix_width = prefix.width();
+    let prefix_width = atomos_terminal_text::width(prefix);
     let unpadded_width = prefix_width
         .checked_add(desired_precision)
         .ok_or(Error::Overflow)?;
@@ -695,7 +790,7 @@ fn format_integer_or_text(
 /// is cleared for a character and a string, and the precision set to what
 /// a conversion writes where it decides it.
 fn converted<'s>(
-    conversion: ConversionSpec,
+    conversion: IntegerOrTextConversion,
     flags: &mut ModifierFlags,
     desired_precision: &mut Option<usize>,
     arg: &'s Arg<'_>,
@@ -703,7 +798,7 @@ fn converted<'s>(
 ) -> Result<(&'static str, &'s str), Error> {
     let mut prefix = "";
     match conversion {
-        ConversionSpec::Pointer => {
+        IntegerOrTextConversion::Pointer => {
             const POINTER_DIGITS: usize = 2 * mem::size_of::<*const u8>();
             *desired_precision = desired_precision.map(|p| p.max(POINTER_DIGITS));
             let uint = arg.as_uint()?;
@@ -712,10 +807,10 @@ fn converted<'s>(
                 write!(buffer, "{uint:x}")?;
             }
         }
-        ConversionSpec::Hexadecimal | ConversionSpec::HexadecimalUpper => {
+        IntegerOrTextConversion::Hexadecimal | IntegerOrTextConversion::HexadecimalUpper => {
             // If someone passes us a negative value, format it with the width
             // we were given.
-            let lower = conversion.is_lower();
+            let lower = conversion == IntegerOrTextConversion::Hexadecimal;
             let uint = arg.as_wrapping_sint()?;
             if uint != 0 {
                 if flags.alt_form {
@@ -728,7 +823,7 @@ fn converted<'s>(
                 }
             }
         }
-        ConversionSpec::Octal => {
+        IntegerOrTextConversion::Octal => {
             let uint = arg.as_uint()?;
             if uint != 0 {
                 write!(buffer, "{uint:o}")?;
@@ -737,13 +832,13 @@ fn converted<'s>(
                 *desired_precision = Some(buffer.len() + 1);
             }
         }
-        ConversionSpec::Unsigned => {
+        IntegerOrTextConversion::Unsigned => {
             let uint = arg.as_uint()?;
             if uint != 0 {
                 write!(buffer, "{uint}")?;
             }
         }
-        ConversionSpec::Signed => {
+        IntegerOrTextConversion::Signed => {
             let arg_i = arg.as_sint()?;
             if arg_i < 0 {
                 prefix = "-";
@@ -756,12 +851,12 @@ fn converted<'s>(
                 write!(buffer, "{}", arg_i.unsigned_abs())?;
             }
         }
-        ConversionSpec::Character => {
+        IntegerOrTextConversion::Character => {
             // also 'C'
             flags.zero_pad = false;
             buffer.push(arg.as_char()?);
         }
-        ConversionSpec::String => {
+        IntegerOrTextConversion::String => {
             // also 'S'
             let s = arg.as_str(buffer)?;
             flags.zero_pad = false;
@@ -780,7 +875,7 @@ fn converted<'s>(
             while width < precision {
                 match graphemes.next() {
                     Some(grapheme) => {
-                        let grapheme_width = grapheme.width();
+                        let grapheme_width = atomos_terminal_text::width(grapheme);
                         if width + grapheme_width <= precision {
                             byte_len += grapheme.len();
                             width += grapheme_width;
@@ -794,17 +889,6 @@ fn converted<'s>(
             *desired_precision = Some(precision.min(width));
             return Ok((prefix, &s[..byte_len]));
         }
-        ConversionSpec::Count
-        | ConversionSpec::FloatHexadecimal
-        | ConversionSpec::FloatHexadecimalUpper
-        | ConversionSpec::Exponent
-        | ConversionSpec::ExponentUpper
-        | ConversionSpec::Fixed
-        | ConversionSpec::FixedUpper
-        | ConversionSpec::General
-        | ConversionSpec::GeneralUpper => unreachable!(
-            "sprintf_locale writes the count and the floating conversions itself, and hands on the rest alone"
-        ),
     }
     Ok((prefix, buffer.as_str()))
 }

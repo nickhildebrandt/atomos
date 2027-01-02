@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/printf/src/fmt_fp/tests.rs`; its imports
-//! named, its tests named as the sentences they prove, and its shifts
-//! counted in `u32`, its widths in `u8`, as the module's are.
+//! named, its tests named as the sentences they prove, its shifts
+//! counted in `u32`, its widths in `u8`, as the module's are, and a test
+//! of the `%f` writer's precision added.
 //!
 //! The tests of the floating conversions' parts: `frexp`, the decimal
-//! logarithm, and the digits of a [`Decimal`].
+//! logarithm, the digits of a [`Decimal`], and the writer of `%f`'s digits.
 
 use std::collections::VecDeque;
 
 use super::decimal::{DIGIT_WIDTH, Decimal, DigitLimit, divmod_floor};
-use super::{frexp, log10u};
+use super::{format_mantissa_f, frexp, log10u};
+use crate::locale::C_LOCALE;
+use crate::printf_impl::ModifierFlags;
 
 /// Verifies: REQ-SHELL-224. Technique: partition, boundary (zero of
 /// either sign, normal values, the largest double, infinities, NaN and the
@@ -324,4 +327,34 @@ fn the_decimal_exponent_counts_the_digits_before_the_point() {
         negative: false,
     };
     assert_eq!(decimal.exponent(), 0);
+}
+
+/// Verifies: REQ-SHELL-224. Technique: boundary (a precision used up at
+/// the end of a digit of base 10^9, with a digit after it, and the
+/// precision 0), partition (a precision beyond the digits). Oracle:
+/// specification (ISO C 7.21.6.1p8, `f`: as many digits after the
+/// decimal-point character as the precision, none and no point where it
+/// is zero and `#` is not given; the writer is handed digits already
+/// rounded, and writes those its precision keeps, cutting the rest:
+/// 1.1234567894 gives 1.123456789 at nine digits and 1 at none).
+#[test]
+fn the_fixed_writer_stops_at_its_precision_though_digits_follow() {
+    for (precision, expected) in [(0, "1"), (9, "1.123456789"), (18, "1.123456789400000000")] {
+        let mut decimal = Decimal {
+            digits: VecDeque::from(vec![1, 123_456_789, 400_000_000]),
+            radix: 0,
+            negative: false,
+        };
+        let mut written = String::new();
+        format_mantissa_f(
+            &mut decimal,
+            precision,
+            ModifierFlags::default(),
+            &C_LOCALE,
+            &mut written,
+            &mut String::new(),
+        )
+        .expect("a string takes every digit");
+        assert_eq!(written, expected, "precision {precision}");
+    }
 }

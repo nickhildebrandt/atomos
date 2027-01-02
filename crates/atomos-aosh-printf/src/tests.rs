@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/printf/src/tests.rs`; the wide-string tests
 //! always run; the i586 exemptions cut; its macros written as functions,
 //! its tests named as the sentences they prove, its non-ASCII text written
-//! as escapes, and its comparisons with the C library ignored as the
-//! measurements they are.
+//! as escapes, and its comparisons with the C library replaced by the C
+//! standard's rules over drawn values and a table of `%a`.
 //!
 //! The tests of printf as a whole: each conversion with its flags, field
 //! width and precision, its refusals, the locale, and `sprintf!`.
 
-use std::f64::consts::{E, PI, TAU};
-use std::ffi::CStr;
+use std::f64::consts::PI;
 use std::fmt;
 
-use unicode_width::UnicodeWidthStr as _;
+use atomos_aosh_util::{RngExt as _, SmallRng, property};
 use widestring::{Utf32String, utf32str};
 
 use crate::locale::{C_LOCALE, EN_US_LOCALE, Locale};
@@ -27,17 +26,26 @@ impl fmt::Write for NullOutput {
     }
 }
 
-/// What `format` makes of `args` in the C locale, the width printf answers
-/// held to the width of what it wrote.
+/// What `format` makes of `args` in the C locale, the count printf answers
+/// held, where what it wrote is printable ASCII, to its characters: a
+/// character of the format counts one, as C counts it (ISO C 7.21.6.1p14),
+/// and a field its columns, which a printable ASCII character's are one (a
+/// field of other text, or of a control character, is held by its own
+/// tests).
 #[track_caller]
 fn formatted(format: &str, args: &mut [Arg<'_>]) -> String {
     let mut target = String::new();
-    let width = printf_c_locale(&mut target, format, args).expect("printf formats its arguments");
-    assert_eq!(
-        width,
-        target.width(),
-        "the width printf answers for {format:?}"
-    );
+    let count = printf_c_locale(&mut target, format, args).expect("printf formats its arguments");
+    if target
+        .bytes()
+        .all(|byte| byte == b' ' || byte.is_ascii_graphic())
+    {
+        assert_eq!(
+            count,
+            target.len(),
+            "the count printf answers for {format:?}"
+        );
+    }
     target
 }
 
@@ -1021,41 +1029,53 @@ fn the_largest_precision_in_general_style_writes_only_the_digits_there_are() {
 }
 
 /// Verifies: REQ-SHELL-224. Technique: partition (a letter of one column,
-/// clusters of two columns, of two code points and of seven, a letter
-/// outside the Basic Multilingual Plane). Oracle: specification (fish
-/// 4.10.0: a precision counts the columns of whole grapheme clusters, and a
-/// field width columns).
+/// a cluster of two characters and of seven, a letter outside the Basic
+/// Multilingual Plane). Oracle: specification (fish 4.10.0: a precision
+/// counts the columns of whole grapheme clusters, and a field width
+/// columns; the columns atomos-terminal-text's, each character's summed:
+/// a regional indicator two, a ZERO WIDTH JOINER none).
 #[test]
 fn strings_are_measured_and_cut_by_grapheme_clusters_and_their_columns() {
     // LATIN SMALL LETTER O WITH DIAERESIS, one column; the flag of the
     // United Nations (REGIONAL INDICATOR SYMBOL LETTERS U and N), one
-    // cluster of two columns; CUNEIFORM SIGN LUGAL OPPOSING LUGAL, a letter
-    // outside the Basic Multilingual Plane, of one column; and a family (MAN, MAN,
-    // GIRL, GIRL joined by ZERO WIDTH JOINERs), one cluster of two columns.
+    // cluster of four columns; CUNEIFORM SIGN LUGAL OPPOSING LUGAL, a letter
+    // outside the Basic Multilingual Plane, of one column; and a family (MAN,
+    // MAN, GIRL, GIRL joined by ZERO WIDTH JOINERs), one cluster of eight.
     formats("%3s", &mut ["\u{f6}".to_arg()], "  \u{f6}");
     formats(
-        "%3s",
+        "%5s",
         &mut ["\u{1f1fa}\u{1f1f3}".to_arg()],
         " \u{1f1fa}\u{1f1f3}",
     );
     formats(
-        "%.3s",
-        &mut ["\u{1f1fa}\u{1f1f3}\u{1f1fa}\u{1f1f3}".to_arg()],
+        "%3s",
+        &mut ["\u{1f1fa}\u{1f1f3}".to_arg()],
         "\u{1f1fa}\u{1f1f3}",
     );
     formats(
-        "%.3s",
+        "%.4s",
+        &mut ["\u{1f1fa}\u{1f1f3}\u{1f1fa}\u{1f1f3}".to_arg()],
+        "\u{1f1fa}\u{1f1f3}",
+    );
+    formats("%.3s", &mut ["\u{1f1fa}\u{1f1f3}".to_arg()], "");
+    formats(
+        "%.5s",
         &mut ["a\u{1f1fa}\u{1f1f3}".to_arg()],
         "a\u{1f1fa}\u{1f1f3}",
     );
     formats("%.3s", &mut ["aa\u{1f1fa}\u{1f1f3}".to_arg()], "aa");
     formats("%3.3s", &mut ["aa\u{1f1fa}\u{1f1f3}".to_arg()], " aa");
     formats("%.1s", &mut ["\u{12219}a".to_arg()], "\u{12219}");
-    formats(
-        "%3.3s",
-        &mut ["\u{1f468}\u{200d}\u{1f468}\u{200d}\u{1f467}\u{200d}\u{1f467}".to_arg()],
-        " \u{1f468}\u{200d}\u{1f468}\u{200d}\u{1f467}\u{200d}\u{1f467}",
-    );
+    let family = "\u{1f468}\u{200d}\u{1f468}\u{200d}\u{1f467}\u{200d}\u{1f467}";
+    formats("%9.8s", &mut [family.to_arg()], &format!(" {family}"));
+    formats("%3.3s", &mut [family.to_arg()], "   ");
+    // A control character takes no column: its field is padded whole.
+    assert_eq!(width_of("%c", &mut [0.to_arg()]), 0);
+    formats("%2c", &mut [0.to_arg()], "  \0");
+    // A precision counts no column for a control character either: it keeps
+    // more of a text with tabs or newlines than fish's widths kept.
+    formats("%.3s", &mut ["a\tbcd".to_arg()], "a\tbc");
+    formats("%.2s", &mut ["a\nbc".to_arg()], "a\nb");
 }
 
 /// Verifies: REQ-SHELL-227. Technique: partition (each refusal), boundary
@@ -1091,6 +1111,17 @@ fn invalid_directives_missing_or_extra_arguments_and_misfits_are_refused() {
     refuses("%.*d", &mut ["s".to_arg(), 5.to_arg()], &BadArgType);
     refuses("%18446744073709551616d", &mut [5.to_arg()], &Overflow);
     refuses("%.18446744073709551616d", &mut [5.to_arg()], &Overflow);
+    // A `*` width is C's `int`: one beyond it, of either sign, is refused.
+    refuses(
+        "%*d",
+        &mut [2_147_483_648_i64.to_arg(), 5.to_arg()],
+        &Overflow,
+    );
+    refuses(
+        "%*d",
+        &mut [(-2_147_483_649_i64).to_arg(), 5.to_arg()],
+        &Overflow,
+    );
 
     // We allow passing an int for a float, but not a float for an int.
     formats("%f", &mut [3.to_arg()], "3.000000");
@@ -1169,134 +1200,305 @@ fn a_locale_gives_the_decimal_point_and_groups_the_digits_by_its_separator() {
     );
 }
 
-/// Verifies: REQ-SHELL-224. Technique: differential (each precision from 1
-/// to 200 of seven values of either sign). Oracle: reference (the C
-/// library's `snprintf`, read by a person where the last digit is rounded
-/// apart).
+/// A finite double drawn from every bit pattern, so that subnormal, huge and
+/// tiny values come as often as their share of the patterns; a pattern that
+/// is no finite number is drawn again.
+fn drawn_finite(random: &mut SmallRng) -> f64 {
+    loop {
+        let value = f64::from_bits(random.random::<u64>());
+        if value.is_finite() {
+            return value;
+        }
+    }
+}
+
+/// C's `%.*f` of `value` (ISO C 7.21.6.1p8: the decimal digits, `precision`
+/// of them after the point, correctly rounded), by the standard library's
+/// exact decimal formatting, which rounds a tie to even as C's default
+/// rounding mode does.
+fn c_fixed(value: f64, precision: usize) -> String {
+    format!("{value:.precision$}")
+}
+
+/// C's `%.*e` of `value` (ISO C 7.21.6.1p8: one digit before the point,
+/// `precision` after, then `e`, the exponent's sign and at least two of its
+/// digits), from the standard library's exact `{:e}`, which writes the
+/// exponent bare (`1.5e2` for C's `1.5e+02`).
+fn c_exponent(value: f64, precision: usize) -> String {
+    let written = format!("{value:.precision$e}");
+    let (mantissa, exponent) = written
+        .split_once('e')
+        .expect("the standard library writes an exponent");
+    let exponent: i32 = exponent.parse().expect("the exponent is a number");
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{mantissa}e{sign}{:02}", exponent.unsigned_abs())
+}
+
+/// `text` without the zeros that end its fraction, and without the point
+/// where no digit of the fraction remains: `%g`'s cut, its `#` flag unset.
+fn without_trailing_zeros(text: &str) -> &str {
+    if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        text
+    }
+}
+
+/// C's `%.*g` of `value`, by the standard's own rule (ISO C 7.21.6.1p8):
+/// with P the precision (1 where it is 0) and X the exponent `%e` writes at
+/// precision P - 1, the style `f` at precision P - 1 - X where P > X >= -4,
+/// else `e` at precision P - 1; then the zeros that end the fraction cut,
+/// and the point with them where nothing follows it.
+fn c_general(value: f64, precision: usize) -> String {
+    let significant = precision.max(1);
+    let exponent_style = c_exponent(value, significant - 1);
+    let (mantissa, exponent) = exponent_style
+        .split_once('e')
+        .expect("an exponent style has its exponent");
+    let exponent: i64 = exponent.parse().expect("the exponent is a number");
+    let significant = i64::try_from(significant).expect("a precision of the tests is small");
+    if significant > exponent && exponent >= -4 {
+        let fraction = usize::try_from(significant - 1 - exponent)
+            .expect("P > X makes P - 1 - X no less than nought");
+        without_trailing_zeros(&c_fixed(value, fraction)).to_owned()
+    } else {
+        format!(
+            "{}e{}",
+            without_trailing_zeros(mantissa),
+            &exponent_style[mantissa.len() + 1..]
+        )
+    }
+}
+
+/// Verifies: REQ-SHELL-224. Technique: property, differential (finite
+/// doubles of every bit pattern, precisions 0 to 24). Oracle: reference
+/// (the standard library's exact decimal digits, correctly rounded) under
+/// specification (ISO C 7.21.6.1p8's forms of `f`, `e` and `g` written from
+/// them: `c_fixed`, `c_exponent`, `c_general`).
 #[test]
-#[ignore = "a measurement: run it with --ignored when the formatting of %a changes, and read each difference by hand: the C library may round the last digit apart"]
-fn hexadecimal_floating_numbers_agree_with_the_c_library_at_each_precision() {
-    // Check that libc and our hex float formatting agree for each precision.
-    // Note that our hex float formatting rounds according to the rounding mode,
-    // while libc may not; as a result we may differ in the last digit. So this
-    // requires manual comparison.
-    let mut rust_str = String::with_capacity(256);
-
-    let mut c_storage = [0u8; 256];
-    let mut libc_sprintf = libc_sprintf_one_float_with_precision(&mut c_storage, c"%.*a");
-
-    let mut failed = false;
-    for sign in [1.0, -1.0] {
-        for mut v in [0.0, 0.5, 1.0, 1.5, PI, TAU, E] {
-            v *= sign;
-            for preci in 1..=200_usize {
-                rust_str.clear();
-                crate::sprintf!(=> &mut rust_str, "%.*a", preci, v);
-
-                let printf_str = libc_sprintf(preci, v);
-                if rust_str != printf_str {
-                    println!(
-                        "Our printf and libc disagree on hex formatting of float: {v}
-                        with precision: {preci}
-                            our output: <{rust_str}>
-                           libc output: <{printf_str}>"
-                    );
-                    failed = true;
+fn every_decimal_floating_conversion_writes_the_digits_the_c_standard_defines() {
+    property(
+        "every_decimal_floating_conversion_writes_the_digits_the_c_standard_defines",
+        |random| (drawn_finite(random), random.random_range(0..=24_usize)),
+        |&(value, precision)| {
+            for (format, upper, expected) in [
+                ("%.*f", "%.*F", c_fixed(value, precision)),
+                ("%.*e", "%.*E", c_exponent(value, precision)),
+                ("%.*g", "%.*G", c_general(value, precision)),
+            ] {
+                let written = formatted(format, &mut [precision.to_arg(), value.to_arg()]);
+                if written != expected {
+                    return Err(format!("{format}: {written} where C writes {expected}"));
+                }
+                let written = formatted(upper, &mut [precision.to_arg(), value.to_arg()]);
+                if written != expected.to_uppercase() {
+                    return Err(format!("{upper}: {written}"));
                 }
             }
-        }
-    }
-    assert!(!failed);
+            Ok(())
+        },
+    );
 }
 
-/// A formatter of one double at a precision by the C library's `snprintf`
-/// and `fmt`, into `storage`.
-#[expect(
-    clippy::cast_sign_loss,
-    reason = "snprintf's count is asserted not negative the line before it is made a length"
-)]
-fn libc_sprintf_one_float_with_precision<'a>(
-    storage: &'a mut [u8],
-    fmt: &'a CStr,
-) -> impl FnMut(usize, f64) -> &'a str {
-    |preci, float_val| unsafe {
-        let storage_ptr = storage.as_mut_ptr();
-        let len = libc::snprintf(
-            storage_ptr.cast(),
-            storage.len(),
-            fmt.as_ptr(),
-            preci,
-            float_val,
-        );
-        assert!(len >= 0);
-        let sl = std::slice::from_raw_parts(storage_ptr, len as usize);
-        std::str::from_utf8(sl).unwrap()
-    }
+/// Verifies: REQ-SHELL-224. Technique: boundary (ties of the last
+/// digit, nought of either sign, the precision 0, the `#` flag). Oracle:
+/// specification (ISO C 7.21.6.1p8: a value rounded to its precision as
+/// the rounding mode, to nearest with ties to even, rounds it; `%g` keeps
+/// the trailing zeros and the point under `#`).
+#[test]
+fn decimal_conversions_round_a_tie_to_even_and_keep_the_sign_of_nought() {
+    formats("%.0f", &mut [0.5.to_arg()], "0");
+    formats("%.0f", &mut [1.5.to_arg()], "2");
+    formats("%.0f", &mut [2.5.to_arg()], "2");
+    formats("%.1f", &mut [0.25.to_arg()], "0.2");
+    formats("%.1f", &mut [0.375.to_arg()], "0.4");
+    formats("%.0e", &mut [2.5.to_arg()], "2e+00");
+    formats("%.2f", &mut [(-0.0).to_arg()], "-0.00");
+    formats("%e", &mut [(-0.0).to_arg()], "-0.000000e+00");
+    formats("%g", &mut [(-0.0).to_arg()], "-0");
+    formats("%g", &mut [100_000.0.to_arg()], "100000");
+    formats("%g", &mut [1_000_000.0.to_arg()], "1e+06");
+    formats("%g", &mut [0.0001.to_arg()], "0.0001");
+    formats("%g", &mut [0.000_01.to_arg()], "1e-05");
+    formats("%#g", &mut [1.0.to_arg()], "1.00000");
+    formats("%#.0f", &mut [1.0.to_arg()], "1.");
+    formats("%e", &mut [1e300.to_arg()], "1.000000e+300");
+    // The digits beyond the precision count in its rounding, however small
+    // the value: fish computed too few of them and wrote ...187 here.
+    formats(
+        "%.8e",
+        &mut [1.546_031_876_613_831_2e-196.to_arg()],
+        "1.54603188e-196",
+    );
 }
 
-/// Compares the formatting of every `f32`, at each precision from 0 to 10,
-/// by `rust_fmt` with the C library's by `c_fmt`, failing at the first
-/// difference.
-fn compare_every_float_with_the_c_library(rust_fmt: &str, c_fmt: &CStr) {
-    // "There's only 4 billion floats so test them all."
-    // This tests a format string expected to be of the form "%.*g" or "%.*e".
-    // That is, it takes a precision and a double.
-    println!("Testing {rust_fmt}");
-    let mut rust_str = String::with_capacity(128);
-    let mut c_storage = [0u8; 128];
-    let mut libc_sprintf = libc_sprintf_one_float_with_precision(&mut c_storage, c_fmt);
+/// The double the C standard's `%a` text `written` stands for: `[-]0xh.hhhp+-d`
+/// read back, its digits by the standard library's digit values. `None`
+/// where the text has not that form.
+fn hexadecimal_value(written: &str) -> Option<f64> {
+    let (negative, unsigned) = match written.strip_prefix('-') {
+        Some(unsigned) => (true, unsigned),
+        None => (false, written),
+    };
+    let (digits, exponent) = unsigned.strip_prefix("0x")?.split_once('p')?;
+    let exponent: i32 = exponent.parse().ok()?;
+    let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+    let mut mantissa = 0_u64;
+    for digit in whole.chars().chain(fraction.chars()) {
+        mantissa = mantissa * 16 + u64::from(digit.to_digit(16)?);
+    }
+    let fraction_bits = 4 * i32::try_from(fraction.len()).ok()?;
+    // Scaled in two halves, each a power of two a double holds exactly, so
+    // that no step rounds or leaves the range of the normal numbers early.
+    let scale = exponent - fraction_bits;
+    let half = scale / 2;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "at most 14 hexadecimal digits of 53 bits: a double holds the mantissa exactly"
+    )]
+    let magnitude = mantissa as f64 * 2.0_f64.powi(half) * 2.0_f64.powi(scale - half);
+    Some(if negative { -magnitude } else { magnitude })
+}
 
-    for i in 0..=u32::MAX {
-        if i % 1_000_000 == 0 {
-            println!("{:.2}%", f64::from(i) / f64::from(u32::MAX) * 100.0);
-        }
-        let f = f32::from_bits(i);
-        let ff = f64::from(f);
-        for preci in 0..=10 {
-            rust_str.clear();
-            crate::sprintf!(=> &mut rust_str, rust_fmt, preci, ff);
-
-            let printf_str = libc_sprintf(preci, ff);
-            if rust_str != printf_str {
-                println!(
-                    "Rust and libc disagree on formatting float {i:x}: {ff}\n
-                             with precision: {preci}
-                              format string: {rust_fmt}
-                             rust output: <{rust_str}>
-                             libc output: <{printf_str}>"
-                );
-                assert_eq!(rust_str, printf_str);
+/// Verifies: REQ-SHELL-224. Technique: property (normal doubles of every
+/// exponent). Oracle: specification (ISO C 7.21.6.1p8: `%a` without a
+/// precision writes the value exactly, one hexadecimal digit before the
+/// point, the exponent of two in decimal).
+#[test]
+fn a_hexadecimal_floating_conversion_without_a_precision_writes_the_value_exactly() {
+    property(
+        "a_hexadecimal_floating_conversion_without_a_precision_writes_the_value_exactly",
+        |random| loop {
+            let value = drawn_finite(random);
+            if value.is_normal() {
+                return value;
             }
-        }
+        },
+        |&value| {
+            let written = formatted("%a", &mut [value.to_arg()]);
+            if !written.trim_start_matches('-').starts_with("0x1") {
+                return Err(format!("{written}: not one digit 1 before the point"));
+            }
+            match hexadecimal_value(&written) {
+                Some(read) if read.to_bits() == value.to_bits() => Ok(()),
+                read => Err(format!("{written} reads back as {read:?}")),
+            }
+        },
+    );
+}
+
+/// Verifies: REQ-SHELL-224. Technique: boundary (the least
+/// subnormal, the greatest double, a power of two, ties of the last digit
+/// either way, a carry into the leading digit, the `#` flag and the
+/// capitals). Oracle: specification (ISO C 7.21.6.1p8's `a` and `A`; ties
+/// to even as the default rounding mode; musl's leading digit 1 for every
+/// value but nought, as fish documents its printf after musl).
+#[test]
+fn a_hexadecimal_floating_conversion_rounds_to_its_precision_as_c_defines() {
+    for (format, value, expected) in [
+        ("%a", 1.0, "0x1p+0"),
+        ("%a", 0.5, "0x1p-1"),
+        ("%a", -2.0, "-0x1p+1"),
+        ("%a", 1.5, "0x1.8p+0"),
+        ("%a", f64::from_bits(1), "0x1p-1074"),
+        ("%a", f64::MAX, "0x1.fffffffffffffp+1023"),
+        ("%a", PI, "0x1.921fb54442d18p+1"),
+        ("%a", -0.0, "-0x0p+0"),
+        ("%A", 1.5, "0X1.8P+0"),
+        ("%.0a", 1.5, "0x2p+0"),
+        ("%.0a", 1.25, "0x1p+0"),
+        ("%.1a", 1.031_25, "0x1.0p+0"),
+        ("%.1a", 1.093_75, "0x1.2p+0"),
+        ("%.1a", 1.968_75, "0x2.0p+0"),
+        ("%.3a", 1.0, "0x1.000p+0"),
+        ("%#a", 1.0, "0x1.p+0"),
+        ("%#.0a", 2.0, "0x1.p+1"),
+        ("%+a", 1.0, "+0x1p+0"),
+        ("% a", 1.0, " 0x1p+0"),
+        ("%10a", 1.0, "    0x1p+0"),
+        ("%-10a", 1.0, "0x1p+0    "),
+        ("%010a", 1.0, "0x00001p+0"),
+    ] {
+        formats(format, &mut [value.to_arg()], expected);
     }
 }
 
-/// Verifies: REQ-SHELL-224. Technique: differential, exhaustive (every
-/// `f32` with the precisions 0 to 10). Oracle: reference (the C library's
-/// `snprintf`).
+/// Verifies: REQ-SHELL-224. Technique: partition (a negative value, the
+/// flags `+` and space, and neither). Oracle: specification (ISO C
+/// 7.21.6.1p6 and p8, `A`: a minus sign before a negative value, a `+` or
+/// a space before a positive one as the flags ask, then `0X`, the digits
+/// and `P` in upper case; 0.75 is 0x1.8p-1).
 #[test]
-#[ignore = "a measurement: run it with --ignored when the formatting of %g changes, in a release build: it compares every float with the C library's, for hours"]
-fn every_float_in_general_style_agrees_with_the_c_library() {
-    // To run: cargo test every_float_in_general_style_agrees_with_the_c_library --release -- --ignored --nocapture
-    compare_every_float_with_the_c_library("%.*g", c"%.*g");
+fn the_capital_hexadecimal_floating_conversion_takes_the_sign_and_its_flags() {
+    formats("%A", &mut [(-2.0).to_arg()], "-0X1P+1");
+    formats("%+A", &mut [2.0.to_arg()], "+0X1P+1");
+    formats("% A", &mut [2.0.to_arg()], " 0X1P+1");
+    formats("%A", &mut [0.75.to_arg()], "0X1.8P-1");
+    formats("%+A", &mut [(-0.75).to_arg()], "-0X1.8P-1");
 }
 
-/// Verifies: REQ-SHELL-224. Technique: differential, exhaustive (every
-/// `f32` with the precisions 0 to 10). Oracle: reference (the C library's
-/// `snprintf`).
+/// Verifies: REQ-SHELL-224. Technique: partition (an infinity of either
+/// sign and a NaN, under each floating conversion in either case). Oracle:
+/// specification (ISO C 7.21.6.1p8: an infinity written in the style
+/// `[-]inf` and a NaN in the style `[-]nan`, by `e`, `g` and `a` as by
+/// `f`, and as `INF` and `NAN` by `F`, `E`, `G` and `A`; the styles musl
+/// chooses, as fish documents its printf after musl).
 #[test]
-#[ignore = "a measurement: run it with --ignored when the formatting of %e changes, in a release build: it compares every float with the C library's, for hours"]
-fn every_float_in_exponent_style_agrees_with_the_c_library() {
-    // To run: cargo test every_float_in_exponent_style_agrees_with_the_c_library --release -- --ignored --nocapture
-    compare_every_float_with_the_c_library("%.*e", c"%.*e");
+fn infinities_and_nans_are_written_in_the_case_of_their_conversion() {
+    for (lower, upper) in [("%f", "%F"), ("%e", "%E"), ("%g", "%G"), ("%a", "%A")] {
+        formats(lower, &mut [f64::INFINITY.to_arg()], "inf");
+        formats(lower, &mut [f64::NEG_INFINITY.to_arg()], "-inf");
+        formats(lower, &mut [f64::NAN.to_arg()], "nan");
+        formats(upper, &mut [f64::INFINITY.to_arg()], "INF");
+        formats(upper, &mut [f64::NEG_INFINITY.to_arg()], "-INF");
+        formats(upper, &mut [f64::NAN.to_arg()], "NAN");
+    }
 }
 
-/// Verifies: REQ-SHELL-224. Technique: differential, exhaustive (every
-/// `f32` with the precisions 0 to 10). Oracle: reference (the C library's
-/// `snprintf`).
+/// Verifies: REQ-SHELL-224. Technique: partition (an unsigned integer),
+/// boundary (`u64::MAX`, beyond a double's 53 bits). Oracle: specification
+/// (ISO C 6.3.1.4p2: an integer converted to a floating type is the value
+/// itself where the type holds it, else a neighbouring value, here the
+/// nearest as Rust's `as` rounds: 2^64 = 18446744073709551616 for
+/// `u64::MAX`).
 #[test]
-#[ignore = "a measurement: run it with --ignored when the formatting of %f changes, in a release build: it compares every float with the C library's, for hours"]
-fn every_float_in_fixed_style_agrees_with_the_c_library() {
-    // To run: cargo test every_float_in_fixed_style_agrees_with_the_c_library --release -- --ignored --nocapture
-    compare_every_float_with_the_c_library("%.*f", c"%.*f");
+fn an_unsigned_integer_is_written_by_a_floating_conversion_as_its_nearest_double() {
+    formats("%f", &mut [3_u32.to_arg()], "3.000000");
+    formats("%.1e", &mut [u64::MAX.to_arg()], "1.8e+19");
+    formats("%.0f", &mut [u64::MAX.to_arg()], "18446744073709551616");
+}
+
+/// Verifies: REQ-SHELL-224. Technique: partition (each kind of string
+/// argument: borrowed and owned, narrow and wide, and an I/O error).
+/// Oracle: specification (ISO C 7.21.6.1p8, `s`: the characters of the
+/// string, no more than the precision, padded to the field; an
+/// `std::io::Error` made by `other` displays the message it was made
+/// with).
+#[test]
+fn a_string_conversion_writes_borrowed_owned_narrow_and_wide_strings_and_an_error() {
+    formats("%s", &mut [utf32str!("wide").to_arg()], "wide");
+    formats("%5.2s", &mut [utf32str!("wide").to_arg()], "   wi");
+    formats("%s", &mut [Arg::String("owned".to_owned())], "owned");
+    formats(
+        "%s",
+        &mut [Arg::WString(Utf32String::from_str("owned wide"))],
+        "owned wide",
+    );
+    let error = std::io::Error::other("disk full");
+    formats("%s!", &mut [(&error).to_arg()], "disk full!");
+}
+
+/// Verifies: REQ-SHELL-227. Technique: partition (a count, a hexadecimal
+/// and a floating conversion, each handed an argument of another type).
+/// Oracle: specification (ISO C 7.21.6.1p9: an argument not of the type
+/// its conversion asks for is undefined, and fish refuses it).
+#[test]
+fn a_count_hexadecimal_or_floating_conversion_refuses_an_argument_of_another_type() {
+    use Error::BadArgType;
+
+    refuses("%n", &mut [5.to_arg()], &BadArgType);
+    refuses("%x", &mut ["ff".to_arg()], &BadArgType);
+    refuses("%X", &mut [1.5.to_arg()], &BadArgType);
+    refuses("%f", &mut ["1.5".to_arg()], &BadArgType);
+    refuses("%a", &mut ["1.5".to_arg()], &BadArgType);
 }

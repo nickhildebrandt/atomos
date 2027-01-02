@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/wgetopt/src/lib.rs`; the standard `matches!`
 //! in place of the `assert_matches` crate, its items documented and named by
-//! atomos's rules, and its tests named as the sentences they prove.
+//! atomos's rules, tests added that hold every line, and its tests named as
+//! the sentences they prove.
 //!
 //! A version of the getopt library for use with wide character strings, rewritten in
 //! Rust.
@@ -720,30 +721,29 @@ mod tests {
             L!("-nw"),
         ];
         let mut getopter = WGetopter::new(short_options, long_options, &mut argv);
-        let mut a_count = 0;
-        let mut arguments = vec![];
+        let mut read = vec![];
         while let Some(opt) = getopter.next_opt() {
-            match opt {
-                'a' => {
-                    a_count += 1;
-                }
-                '\x01' => {
-                    // non-option argument
-                    arguments.push(getopter.woptarg.as_ref().unwrap().to_owned());
-                }
-                '?' => {
-                    // unrecognised option
-                    if let Some(arg) = getopter.argv.get(getopter.wopt_index - 1) {
-                        arguments.push(arg.to_owned());
-                    }
-                }
-                _ => {
-                    panic!("unexpected option: {opt:?}");
-                }
-            }
+            // An unknown option is named by its word, the one before the reader's index.
+            let word = if opt == '?' {
+                Some(getopter.argv[getopter.wopt_index - 1])
+            } else {
+                getopter.woptarg
+            };
+            read.push((opt, word.map(ToOwned::to_owned)));
         }
-        assert_eq!(a_count, 1);
-        assert_eq!(arguments.len(), 3);
+        assert_eq!(
+            read,
+            [
+                option('a', None),
+                option(NON_OPTION_CHAR, Some("emacsnw")),
+                option(NON_OPTION_CHAR, Some("emacs")),
+                option('?', Some("-nw")),
+            ]
+        );
+        let arguments: Vec<WString> = read[1..]
+            .iter()
+            .filter_map(|(_, word)| word.clone())
+            .collect();
         assert_eq!(join_strings(&arguments, ' '), "emacsnw emacs -nw");
     }
 
@@ -907,5 +907,42 @@ mod tests {
         assert_eq!(getopter.woptarg, Some(L!("v")));
         assert_eq!(getopter.next_opt_indexed(), None);
         assert!(format!("{getopter:?}").starts_with("WGetopter"));
+    }
+
+    /// Verifies: REQ-SHELL-458. Technique: state-transition. Oracle: invariant.
+    ///
+    /// Once `--` has ended the options, reading again finds no option and leaves the index at
+    /// the first word after `--`, a second `--` there read as a word, whether a leading `+`
+    /// stops at the first word that is no option or a leading `-` returns such words in place.
+    #[test]
+    fn reading_again_after_the_options_ended_finds_none_and_keeps_the_words() {
+        for shortopts in [L!("+a"), L!("-a")] {
+            let mut argv = [L!("prog"), L!("-a"), L!("--"), L!("--")];
+            let mut getopter = WGetopter::new(shortopts, &[], &mut argv);
+            assert_eq!(getopter.next_opt(), Some('a'), "{shortopts}");
+            for _ in 0..2 {
+                assert_eq!(getopter.next_opt(), None, "{shortopts}");
+                assert_eq!(getopter.wopt_index, 3, "{shortopts}");
+                assert_eq!(getopter.argv[3..], [L!("--")], "{shortopts}");
+            }
+        }
+    }
+
+    /// Verifies: REQ-SHELL-458. Technique: scenario. Oracle: specification.
+    ///
+    /// After an unknown option inside a bundle the reader's index stands past the bundle's
+    /// word, so that the word can be named, and the bundle's further characters are still read
+    /// as its short options -- not, with the next word, as a long option.
+    #[test]
+    fn a_bundle_goes_on_as_short_options_after_an_unknown_one() {
+        let long_options = [wopt(L!("long"), ArgType::NoArgument, 'l')];
+        let mut argv = [L!("prog"), L!("-azb"), L!("-xy")];
+        let mut getopter = WGetopter::new(L!("ab"), &long_options, &mut argv);
+        assert_eq!(getopter.next_opt(), Some('a'));
+        assert_eq!(getopter.next_opt(), Some('?'));
+        assert_eq!(getopter.unrecognised_opt, 'z');
+        assert_eq!(getopter.argv[getopter.wopt_index - 1], L!("-azb"));
+        assert_eq!(getopter.next_opt(), Some('b'));
+        assert_eq!(getopter.woptarg, None);
     }
 }

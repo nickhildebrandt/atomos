@@ -26,11 +26,12 @@ GNU General Public License, version 2.
 
 This crate is conveyed under the GNU General Public License, version 2
 only (`GPL-2.0-only`), as fish is (decision D-20261223-0426: the atomos
-Shell keeps fish's licence). It links nothing of atomos, whose own licence,
-Apache-2.0, cannot be joined with it (D-20261223-0532), and nothing of
-atomos links it. Every file atomos changed carries, as section 2(a) of that
-licence asks, a notice that it was changed and the date; the list below
-marks each changed file.
+Shell keeps fish's licence). It links of atomos's crates, through
+atomos-aosh-widestring, only its shared parts, each offered under MIT
+beside Apache-2.0 (D-20261223-0532 as D-20261230-0011-4 amends it), and
+nothing of atomos links it. Every file atomos changed carries, as section
+2(a) of that licence asks, a notice that it was changed and the date; the
+list below marks each changed file.
 
 ## What atomos changed
 

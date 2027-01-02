@@ -24,10 +24,6 @@ version = "4.10.0"
 [dependencies]
 # Its text.
 atomos-aosh-widestring = { workspace = true }
-# The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
-libc = { workspace = true }
-# Safe calls into the C library (MIT).
-nix = { workspace = true }
 # The random numbers of `random` and of temporary names.
 rand = { workspace = true }
 

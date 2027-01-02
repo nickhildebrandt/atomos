@@ -22,10 +22,10 @@ source = "git+https://github.com/fish-shell/fish-shell"
 version = "4.10.0"
 
 [dependencies]
-# The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
-libc = { workspace = true }
-# Characters' widths.
-unicode-width = { workspace = true }
+# The columns a decoded text takes on a terminal: atomos's one width table, a
+# shared part (decision 0441 as the coordinator's ruling of 2026-12-29 18:41
+# reads it: no width table of the Shell's own beside it).
+atomos-terminal-text = { workspace = true }
 # UTF-32 strings.
 widestring = { workspace = true }
 

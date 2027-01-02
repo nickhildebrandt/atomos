@@ -26,11 +26,12 @@ GNU General Public License, version 2.
 
 This crate is conveyed under the GNU General Public License, version 2
 only (`GPL-2.0-only`), as fish is (decision D-20261223-0426: the atomos
-Shell keeps fish's licence). It links nothing of atomos, whose own licence,
-Apache-2.0, cannot be joined with it (D-20261223-0532), and nothing of
-atomos links it. Every file atomos changed carries, as section 2(a) of that
-licence asks, a notice that it was changed and the date; the list below
-marks each changed file.
+Shell keeps fish's licence). It links of atomos's crates, through
+atomos-aosh-widestring, only its shared parts, each offered under MIT
+beside Apache-2.0 (D-20261223-0532 as D-20261230-0011-4 amends it), and
+nothing of atomos links it. Every file atomos changed carries, as section
+2(a) of that licence asks, a notice that it was changed and the date; the
+list below marks each changed file.
 
 ## What atomos changed
 
@@ -57,4 +58,4 @@ None.
 
 ## Files
 
-- `fish-shell:crates/util/src/lib.rs` -> `src/lib.rs` -- the Shell's one property-test helper `property` taken in from atomos-aosh's `src/tests/prelude.rs` with rand's generator named beside it, so that every crate of the Shell draws its cases from it (the coordinator's ruling of 2026-12-30); its items documented, `get_time`'s microseconds taken by `try_from` and bounded at `i64::MAX` past some 292,000 years rather than wrapped, and counted apart from the clock so that a test hands it times on either side of the epoch and beyond the bound, the case of a character taken without an `unwrap`, `perror`'s use of standard error stated in an `#[expect]`, its macro a function, and its test named as the sentence it proves, beside new tests of glob order and the clock: there is no `unwrap` or `expect` and no unchecked cast outside tests (§6), a lint is lifted only with its reason (§5d rule 23), and tests are named by what they show; not-forwarded: waits for the owner
+- `fish-shell:crates/util/src/lib.rs` -> `src/lib.rs` -- `perror`'s text the standard library's of the last system error instead of `strerror(3)` through `libc` and `nix`, so the crate has no `unsafe` (`forbid`) and no `nix` (D-20261230-0011), its line read back by a test after a failed call; the Shell's one property-test helper `property` taken in from atomos-aosh's `src/tests/prelude.rs` with rand's generator named beside it, so that every crate of the Shell draws its cases from it (the coordinator's ruling of 2026-12-30); its items documented, `get_time`'s microseconds taken by `try_from` and bounded at `i64::MAX` past some 292,000 years rather than wrapped, and counted apart from the clock so that a test hands it times on either side of the epoch and beyond the bound, the case of a character taken without an `unwrap`, `perror`'s use of standard error stated in an `#[expect]`, its macro a function, and its test named as the sentence it proves, beside new tests of glob order and the clock: there is no `unwrap` or `expect` and no unchecked cast outside tests (§6), a lint is lifted only with its reason (§5d rule 23), and tests are named by what they show; not-forwarded: waits for the owner

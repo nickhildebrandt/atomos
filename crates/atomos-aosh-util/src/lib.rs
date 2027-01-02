@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/util/src/lib.rs`; its crate paths renamed to
 //! atomos's crates, its items documented, the clock's microseconds taken
-//! without a cast that could wrap, the uppercase and lowercase of a
-//! character taken without an `unwrap`, the Shell's one property-test
-//! helper taken in, and its tests named as the sentences they prove, the
-//! test's macro a function.
+//! without a cast that could wrap, `perror`'s message the C library's as the
+//! standard library reads it (no `unsafe`, no `nix`), the uppercase and
+//! lowercase of a character taken without an `unwrap`, the Shell's one
+//! property-test helper taken in, and its tests named as the sentences they
+//! prove, the test's macro a function.
 //!
 //! Generic utilities library.
 //!
@@ -19,10 +20,11 @@
 //! assert_eq!(names, [L!("file1.txt"), L!("file5.txt"), L!("file12.txt")]);
 //! ```
 
-use std::{cmp::Ordering, ffi::CStr, fmt::Debug, io::Write as _, time};
+#![forbid(unsafe_code)]
+
+use std::{cmp::Ordering, fmt::Debug, io, time};
 
 use atomos_aosh_widestring::wstr;
-use nix::errno::Errno;
 use rand::SeedableRng as _;
 
 // The generator [`property`] hands each case's draw, and the methods that
@@ -291,24 +293,36 @@ fn wcsfilecmp_leading_digits(a: &wstr, b: &wstr) -> (Ordering, usize, usize) {
     (ret, ai, bi)
 }
 
-/// Prints the provided string, followed by a colon, space, and the string representation of the
-/// current errno via [`libc::strerror`].
+/// Prints the provided string, followed by a colon, space, and the text of the error the last
+/// failed system call of this thread left (its `errno`), as `perror(3)` does: the C library's
+/// message for the number, which the standard library reads (`std::io::Error::last_os_error`).
 #[expect(
     clippy::disallowed_methods,
     reason = "the Shell's own error output, where perror says a failed system call's errno, as C's perror(3) does"
 )]
 pub fn perror(s: &str) {
-    let errno = Errno::last_raw();
-    let mut stderr = std::io::stderr().lock();
-    if !s.is_empty() {
-        _ = write!(stderr, "{s}: ");
+    write_last_error(s, || std::io::stderr().lock());
+}
+
+/// Writes [`perror`]'s line for the error the last failed system call of this thread left to
+/// the output `open` hands: `context: <the C library's message>` and a newline, or the message
+/// alone for no context. The error is read before `open` runs, since taking standard error's
+/// lock may wait and leave its own `errno` (`EINTR` under a signal). A failed write is dropped,
+/// as `perror(3)` drops it: there is nowhere left to say it.
+fn write_last_error<W: io::Write>(context: &str, open: impl FnOnce() -> W) {
+    let error = io::Error::last_os_error();
+    let mut output = open();
+    if !context.is_empty() {
+        _ = write!(output, "{context}: ");
     }
-    let slice = unsafe {
-        let description = libc::strerror(errno);
-        CStr::from_ptr(description).to_bytes()
-    };
-    _ = stderr.write_all(slice);
-    _ = stderr.write_all(b"\n");
+    // The standard library says the C library's message and " (os error N)" after it; perror(3)
+    // says the message alone.
+    let said = error.to_string();
+    let message = error
+        .raw_os_error()
+        .and_then(|code| said.strip_suffix(&format!(" (os error {code})")))
+        .unwrap_or(&said);
+    _ = writeln!(output, "{message}");
 }
 
 /// The number of cases a property test draws where `ATOMOS_PROPTEST_CASES`
@@ -381,8 +395,8 @@ mod tests {
     use atomos_aosh_widestring::{L, wstr};
 
     use super::{
-        DEFAULT_CASES, FNV_OFFSET_BASIS, cases_from, get_time, microseconds_since_epoch, property,
-        seed_from, wcsfilecmp, wcsfilecmp_glob,
+        DEFAULT_CASES, FNV_OFFSET_BASIS, cases_from, get_time, microseconds_since_epoch, perror,
+        property, seed_from, wcsfilecmp, wcsfilecmp_glob, write_last_error,
     };
 
     /// Asserts that `wcsfilecmp` orders `left` against `right` as `expected`.
@@ -446,6 +460,9 @@ mod tests {
         validate(L!("a"), L!("a b"), Ordering::Less);
         validate(L!("a/"), L!("a b/"), Ordering::Less);
         validate(L!("a/b"), L!("a b"), Ordering::Less); // Note this is arbitrary.
+        // Runs of one length compare by their first differing digit.
+        validate(L!("a12"), L!("a21"), Ordering::Less);
+        validate(L!("a29"), L!("a18"), Ordering::Greater);
     }
 
     /// Verifies: REQ-SHELL-174. Technique: partition, boundary. Oracle: specification.
@@ -507,6 +524,48 @@ mod tests {
             before <= now && now <= after,
             "{before} <= {now} <= {after}"
         );
+    }
+
+    /// Verifies: REQ-SHELL-475. Technique: partition (a context and none,
+    /// after a failed call; a call that fails while the output is opened).
+    /// Oracle: specification (POSIX `perror(3)`: the string, a colon and a
+    /// space, then the C library's message for the `errno` the failed call
+    /// left, `ENOENT` here, and a newline).
+    #[test]
+    fn perror_says_the_message_of_the_error_the_last_failed_call_left() {
+        let mut line = Vec::new();
+        assert!(std::fs::File::open("/nonexistent/aosh-perror").is_err());
+        let output = &mut line;
+        write_last_error("open", move || output);
+        assert_eq!(
+            String::from_utf8_lossy(&line),
+            "open: No such file or directory\n"
+        );
+        line.clear();
+        assert!(std::fs::File::open("/nonexistent/aosh-perror").is_err());
+        let output = &mut line;
+        write_last_error("", move || output);
+        assert_eq!(
+            String::from_utf8_lossy(&line),
+            "No such file or directory\n"
+        );
+        // The error is read before the output is opened: a call that fails
+        // while it is opened (as standard error's lock may, interrupted)
+        // leaves its own errno, ENOTDIR here, which is not the one said.
+        line.clear();
+        assert!(std::fs::File::open("/nonexistent/aosh-perror").is_err());
+        let output = &mut line;
+        write_last_error("open", move || {
+            assert!(std::fs::read_dir("/dev/null").is_err());
+            output
+        });
+        assert_eq!(
+            String::from_utf8_lossy(&line),
+            "open: No such file or directory\n"
+        );
+        // perror writes the same line to standard error.
+        assert!(std::fs::File::open("/nonexistent/aosh-perror").is_err());
+        perror("open");
     }
 
     /// Verifies: REQ-SHELL-334. Technique: partition. Oracle: the lead's

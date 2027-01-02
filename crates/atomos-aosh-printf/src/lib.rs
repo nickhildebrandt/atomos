@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/printf/src/lib.rs`; the crate paths in its
 //! examples renamed to atomos's crate; its items documented, an example at
 //! its root, and a format `sprintf!` is handed that does not fit its
-//! arguments refused by a panic that says so rather than by `unwrap`.
+//! arguments refused by a panic that says so rather than by `unwrap`; no
+//! `unsafe` (`forbid`).
 //!
 //! Rust printf implementation, based on musl: values formatted by a C
 //! format string (ISO C 7.21.6.1) -- for the Shell's `printf` builtin in
@@ -22,6 +23,8 @@
 //! assert_eq!(width, Ok(9));
 //! assert_eq!(output, "1,234,567");
 //! ```
+
+#![forbid(unsafe_code)]
 
 mod arg;
 mod fmt_fp;

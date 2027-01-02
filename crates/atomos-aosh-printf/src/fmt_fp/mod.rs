@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
-//! Follows `fish-shell`: `crates/printf/src/fmt_fp/mod.rs`; the standard
-//! `matches!` in place of the `assert_matches` crate; its names by
-//! atomos's rules, its items documented, each conversion by `From` or
-//! `try_from` where one cannot fail, the rounding of `%a`'s mantissa a
-//! function of its own, the precision of `%g` adjusted without `unwrap`,
-//! and its test module last.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
+//! Follows `fish-shell`: `crates/printf/src/fmt_fp/mod.rs`; its
+//! conversion handed in as a style that holds the floating conversions
+//! alone, in place of the `assert_matches` crate's assertion and the arm
+//! no conversion reached; its names by atomos's rules, its items
+//! documented, each conversion by `From` or `try_from` where one cannot
+//! fail, the rounding of `%a`'s mantissa a function of its own, its digits
+//! written by the standard library's hexadecimal, the precision of `%g`
+//! adjusted without `unwrap`, enough decimal digits computed beyond the
+//! precision for its rounding (fish computed too few and rounded some small
+//! values the wrong way; a fault fish has too, mended), and its test module
+//! last.
 //!
 //! The floating conversions of printf (ISO C 7.21.6.1p8): `%a`, `%e`, `%f`
 //! and `%g`, in either case, and infinities and NaNs.
@@ -15,9 +20,42 @@ use std::fmt::Write;
 
 use self::decimal::{DIGIT_WIDTH, Decimal, DigitLimit};
 use super::locale::Locale;
-use super::printf_impl::{ConversionSpec, Error, ModifierFlags, pad};
+use super::printf_impl::{Error, ModifierFlags, pad};
 
 mod decimal;
+
+/// The style a floating conversion writes its value in (ISO C 7.21.6.1p8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FloatingStyle {
+    /// `a` and `A`: in hexadecimal, one digit before the point, and the
+    /// exponent of two after a `p`.
+    Hexadecimal,
+    /// `e`, `f` and `g`, and their capitals: in decimal, in the style given.
+    Decimal(DecimalStyle),
+}
+
+/// The style a decimal floating conversion writes its digits in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DecimalStyle {
+    /// `e` and `E`: `d.ddde+dd`, the precision the digits after the point.
+    Exponent,
+    /// `f` and `F`: `ddd.ddd`, the precision the digits after the point.
+    Fixed,
+    /// `g` and `G`: the style of `f` or `e`, as the exponent asks, the
+    /// precision the significant digits, the trailing zeros removed.
+    General,
+}
+
+/// A floating conversion: the style it writes, and the case of its letter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FloatingConversion {
+    /// The style.
+    pub(crate) style: FloatingStyle,
+    /// Whether the conversion's letter is lower case, which writes `inf`,
+    /// `nan`, the exponent's letter and the hexadecimal digits in lower
+    /// case too.
+    pub(crate) lower: bool,
+}
 
 // Number of binary digits in the mantissa, including any implicit 1.
 const MANTISSA_BITS: usize = f64::MANTISSA_DIGITS as usize;
@@ -26,6 +64,17 @@ const MANTISSA_BITS: usize = f64::MANTISSA_DIGITS as usize;
 // leading 1 bit (%a normalises to the range [1, 2)), then divided by 4,
 // rounding up.
 const MANTISSA_HEX_DIGITS: usize = (MANTISSA_BITS - 1).div_ceil(4);
+
+/// 2 to the power of the mantissa's bits after the point, 52: the factor
+/// that makes the fraction of a mantissa in [1, 2] the whole number of its
+/// [`MANTISSA_HEX_DIGITS`] hexadecimal digits.
+const TWO_TO_THE_FRACTION_BITS: f64 = 4_503_599_627_370_496.0;
+
+/// The decimal digits computed beyond those a precision asks for, so that
+/// the digits a shift cuts off cannot change the rounding: a third of the
+/// mantissa's bits and eight more, musl's `fmt_fp` formula with a double's
+/// 53 bits (musl counts its `long double`'s).
+const GUARD_DIGITS: usize = MANTISSA_BITS / 3 + 8;
 
 // Break a floating point number into a normalised fraction and a power of 2.
 // The fraction's magnitude will either be 0, or in the range [1/2, 1).
@@ -127,7 +176,7 @@ struct FormatParams<'a, W: Write> {
 /// - `prec`: The precision, i.e., the number of digits after the decimal point, or None if not given.
 /// - `flags`: `ModifierFlags` to control formatting options.
 /// - `locale`: The locale.
-/// - `conv_spec`: The type of formatting : 'e', 'f', 'g', 'a', 'E', 'F', 'G', 'A'.
+/// - `conversion`: The style and the case of the conversion: 'e', 'f', 'g', 'a', 'E', 'F', 'G', 'A'.
 /// - `buffer`: A buffer to use for temporary storage.
 ///
 /// # Returns
@@ -144,22 +193,9 @@ pub(crate) fn format_float(
     prec: Option<usize>,
     flags: ModifierFlags,
     locale: &Locale,
-    conv_spec: ConversionSpec,
+    conversion: FloatingConversion,
     buffer: &mut String,
 ) -> Result<usize, Error> {
-    // Only float conversions are expected.
-    type CS = ConversionSpec;
-    debug_assert!(matches!(
-        conv_spec,
-        CS::Exponent
-            | CS::ExponentUpper
-            | CS::Fixed
-            | CS::FixedUpper
-            | CS::General
-            | CS::GeneralUpper
-            | CS::FloatHexadecimal
-            | CS::FloatHexadecimalUpper
-    ));
     let prefix = match (y.is_sign_negative(), flags.mark_pos, flags.pad_pos) {
         (true, _, _) => "-",
         (false, true, _) => "+",
@@ -179,7 +215,7 @@ pub(crate) fn format_float(
         flags,
         locale,
         prefix,
-        lower: conv_spec.is_lower(),
+        lower: conversion.lower,
         buffer,
     };
 
@@ -189,17 +225,21 @@ pub(crate) fn format_float(
     }
 
     // Handle hex formatting.
-    if matches!(conv_spec, CS::FloatHexadecimal | CS::FloatHexadecimalUpper) {
-        return format_a(y, params);
-    }
+    let style = match conversion.style {
+        FloatingStyle::Hexadecimal => return format_a(y, params),
+        FloatingStyle::Decimal(style) => style,
+    };
 
-    // As an optimisation, allow the precision to limit the number of digits we compute.
-    // Count this as number of desired decimal digits, converted to our base, rounded up, +1 for
-    // rounding off.
+    // As an optimisation, allow the precision to limit the number of digits we compute: the
+    // digits the precision asks for and GUARD_DIGITS beyond them, in our base, rounded up, as
+    // musl counts them. Each shift that cuts the digits off loses less than a unit of the last
+    // one kept, so the guard keeps those losses below the digit the rounding reads (fish kept
+    // one digit of our base beyond the precision, and rounded some values the wrong way).
     // For 'f'/'F', precision is after the decimal; for others it is total number of digits.
-    let prec_limit = match conv_spec {
-        CS::Fixed | CS::FixedUpper => DigitLimit::Fractional(prec / usize::from(DIGIT_WIDTH) + 2),
-        _ => DigitLimit::Total(prec / usize::from(DIGIT_WIDTH) + 2),
+    let needed = prec.saturating_add(GUARD_DIGITS) / usize::from(DIGIT_WIDTH) + 1;
+    let prec_limit = match style {
+        DecimalStyle::Fixed => DigitLimit::Fractional(needed),
+        DecimalStyle::Exponent | DecimalStyle::General => DigitLimit::Total(needed),
     };
 
     // Construct our digits.
@@ -207,28 +247,22 @@ pub(crate) fn format_float(
 
     // Compute the number of desired fractional digits - possibly negative.
     let mut desired_frac_digits: i32 = prec.try_into().map_err(|_| Error::Overflow)?;
-    if matches!(
-        conv_spec,
-        CS::Exponent | CS::ExponentUpper | CS::General | CS::GeneralUpper
-    ) {
+    if matches!(style, DecimalStyle::Exponent | DecimalStyle::General) {
         // For 'e' and 'E', the precision is the number of digits after the decimal point.
         // We are going to divide by 10^e, so adjust desired_frac_digits accordingly.
         // Note that e10 may be negative, so guard against overflow in the positive direction.
         let e10 = decimal.exponent();
         desired_frac_digits = desired_frac_digits.saturating_sub(e10);
     }
-    if matches!(conv_spec, CS::General | CS::GeneralUpper) && prec != 0 {
+    if style == DecimalStyle::General && prec != 0 {
         desired_frac_digits -= 1;
     }
     decimal.round_to_fractional_digits(desired_frac_digits);
 
-    match conv_spec {
-        CS::Exponent | CS::ExponentUpper => format_e_f(&mut decimal, params, true),
-        CS::Fixed | CS::FixedUpper => format_e_f(&mut decimal, params, false),
-        CS::General | CS::GeneralUpper => format_g(&mut decimal, params),
-        _ => unreachable!(
-            "format_float is handed a floating conversion alone, and %a and %A returned above"
-        ),
+    match style {
+        DecimalStyle::Exponent => format_e_f(&mut decimal, params, true),
+        DecimalStyle::Fixed => format_e_f(&mut decimal, params, false),
+        DecimalStyle::General => format_g(&mut decimal, params),
     }
 }
 
@@ -319,28 +353,28 @@ fn format_a(mut y: f64, params: FormatParams<'_, impl Write>) -> Result<usize, E
         e2.unsigned_abs()
     );
 
-    let xdigits: &[u8; 16] = if lower {
-        b"0123456789abcdef"
-    } else {
-        b"0123456789ABCDEF"
-    };
+    // The mantissa, 0 or in [1, 2] (rounding may carry it to 2), as its
+    // leading digit and the 52 bits after the point, which are exact: a
+    // double holds 53 bits. The digits after the point are those bits in
+    // hexadecimal by the standard library, the zeros that end them cut.
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "y lies in [0, 2], the mantissa made positive above: its whole part is 0, 1 or 2, and its fraction times 2^52 a whole number below 2^52"
+    )]
+    let (leading, fraction) = (y as u8, ((y - y.floor()) * TWO_TO_THE_FRACTION_BITS) as u64);
     let body = buffer;
-    loop {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "y lies in [0, 16), the mantissa made positive above: its whole part is one hexadecimal digit"
-        )]
-        let x = y as u8;
-        body.push(char::from(xdigits[usize::from(x)]));
-        y = 16.0 * (y - f64::from(x));
-        if body.len() == 1 && (y != 0.0 || (had_prec && prec > 0) || flags.alt_form) {
-            body.push(locale.decimal_point);
-        }
-        if y == 0.0 {
-            break;
-        }
+    write!(body, "{leading}")?;
+    let fraction_digits = if lower {
+        format!("{fraction:0MANTISSA_HEX_DIGITS$x}")
+    } else {
+        format!("{fraction:0MANTISSA_HEX_DIGITS$X}")
+    };
+    let fraction_digits = fraction_digits.trim_end_matches('0');
+    if !fraction_digits.is_empty() || (had_prec && prec > 0) || flags.alt_form {
+        body.push(locale.decimal_point);
     }
+    body.push_str(fraction_digits);
 
     let mut body_exp_len = body.len() + estr.len();
     if had_prec && prec > 0 {
@@ -613,14 +647,10 @@ fn format_mantissa_f(
         if prec_left == 0 {
             break;
         }
-        let max_digits = min(usize::from(DIGIT_WIDTH), prec_left);
+        let (digit, digit_width) = (decimal[d], usize::from(DIGIT_WIDTH));
+        let max_digits = min(digit_width, prec_left);
         buffer.clear();
-        write!(
-            buffer,
-            "{:0width$}",
-            decimal[d],
-            width = usize::from(DIGIT_WIDTH)
-        )?;
+        write!(buffer, "{digit:0digit_width$}")?;
         f.write_str(&buffer[..max_digits])?;
         prec_left -= max_digits;
     }

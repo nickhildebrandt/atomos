@@ -144,3 +144,33 @@ Shell's crates that copy an atomos part -- `atomos-aosh-tempfile`,
 `atomos-aosh-wgetopt`, `atomos-aosh-widecharwidth` -- and its version line
 written beside atomos-version go in the blocks that carry them (03-aoshu1,
 03-aoshm8 and 03-aoshi1).
+
+## Amended 2026-12-31: `unicode-width` gone
+
+(Block M8, lane aoshm8b; the coordinator's ruling of 2026-12-29 18:41:
+no third width table.) The Shell measures a decoded text
+(`atomos_aosh_widestring::decoded_width`) and `printf`'s fields and
+precision by atomos-terminal-text's one width,
+`atomos_terminal_text::width`, a shared part. No crate of the Shell
+declares `unicode-width`; its row left `ci/dependencies.tsv` and the
+lock, and eight of the ten crates of Decision 2 stay. Decision 3's
+measurement for every scalar value was not made: the ruling put
+atomos-terminal-text (Unicode 18.0) in place of the Shell's own table,
+and `unicode-width` 0.2.3 (an older Unicode) was compared with it by
+cases only, the tests of `printf` and of `decoded_width`. In those cases
+the Shell now counts as atomos-terminal-text does: a control character
+takes no column (`unicode-width` counted one), so that `printf` pads a
+text with control characters more and its precision keeps more of it
+(`%.3s` of `a<TAB>bcd` writes `a<TAB>bc`, fish 4.10.0 `a<TAB>b`; a
+text's newlines no longer count against its precision); and a sequence
+of characters drawn as one -- a flag of two regional indicators, an
+emoji family joined by ZERO WIDTH JOINERs -- takes its characters'
+columns summed (four, eight) where `unicode-width` counted two, so that
+`printf` pads such text less and its precision keeps less of it. Scalar
+values whose widths differ between the two Unicode versions are not
+listed. The Shell's own table, `atomos-aosh-widecharwidth`, stays only
+for `$fish_ambiguous_width` and `$fish_emoji_width`, which need a
+character's class atomos-terminal-text does not say yet: the
+coordinator's ruling of 2026-12-31 (03:2x, through the Shell's lead)
+keeps both variables, queues that class as 03-widthclass, and the table
+goes once it lands.
