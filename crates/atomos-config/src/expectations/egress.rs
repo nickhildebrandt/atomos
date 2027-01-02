@@ -8,10 +8,10 @@
 //! kernel holds, where what is held is the rule: a count and a log line.
 //! Each with a breaker that takes the rule, or the answer, away.
 
-use super::firewall::{nft_ruleset, without_rules};
+use super::firewall::{nft_ruleset, without_rules, without_rules_meeting};
 use super::networks::{kea_subnet_file, kea_unit};
 use super::{
-    Argv, Breaker, Check, Expectation, Level, NameFrom, Origin, quoted, told_the_view_over,
+    Argv, Breaker, Check, Expectation, Level, NameFrom, Origin, Outcome, quoted, told_the_view_over,
 };
 use crate::egress::{self, Signal};
 use crate::filtering::{UNFORWARDED_COUNTED, UNFORWARDED_SET};
@@ -119,7 +119,9 @@ fn unforwarded(config: &Config) -> Option<Expectation> {
 /// asks upstream, a live one in the prober's world -- answered by the
 /// machine's own, with this machine's address there, which only its view
 /// holds. Broken by each rule taken out: the client is not counted; the
-/// question goes to the resolver asked, which does not know the name. The
+/// question goes to the resolver asked, which does not know the name where
+/// a route carries it to a way out -- another answer -- and goes nowhere
+/// where none does, so that the asker is left without one: silence. The
 /// question is asked only where the machine hands out the network's
 /// addresses: there the prober stands as a client the lease gives the
 /// machine as its gateway; on a network whose clients are set by hand, the
@@ -146,8 +148,23 @@ fn redirected(config: &Config, network: &Network) -> Vec<Expectation> {
         .map(|resolver| resolver.value.clone())
         .find(|resolver| !resolver.contains(':'))
         .filter(|_| network.serves(Served::Dhcp));
+    // What the question meets with the redirect taken out: the resolver
+    // asked, where a route carries DNS from the network to a way out.
+    let carried = config
+        .ways_out()
+        .into_iter()
+        .any(|way| carries(config, name, &way.name.value, (Protocol::Udp, egress::DNS)));
+    let met = if carried {
+        Outcome::Otherwise
+    } else {
+        Outcome::Silent
+    };
     let answered = beyond.map(|at| Expectation {
-        breaker: without_rules("redirection", &format!("dport {} redirect", egress::DNS)),
+        breaker: without_rules_meeting(
+            "redirection",
+            &format!("dport {} redirect", egress::DNS),
+            met,
+        ),
         id: format!("firewall:dns_redirected/{name}"),
         level: Level::Four,
         origin,
@@ -175,12 +192,12 @@ fn encrypted(config: &Config, network: &Network) -> Vec<Expectation> {
         .into_iter()
         // A route that would carry it, so that only the drop keeps it in.
         .filter(|way| {
-            config.firewall.routes.iter().any(|route| {
-                route.from.value == *name
-                    && route.to.value == way.name.value
-                    && crate::openings::carried(route)
-                        .is_none_or(|ports| ports.contains(&(Protocol::Tcp, egress::ENCRYPTED_DNS)))
-            })
+            carries(
+                config,
+                name,
+                &way.name.value,
+                (Protocol::Tcp, egress::ENCRYPTED_DNS),
+            )
         })
         .map(|way| Expectation {
             breaker: without_rules("forward", &needle),
@@ -194,6 +211,17 @@ fn encrypted(config: &Config, network: &Network) -> Vec<Expectation> {
             },
         })
         .collect()
+}
+
+/// Whether a route of the configuration carries `port` from the network
+/// `from` to the network `to`: one between them that names it, or names no
+/// port at all.
+fn carries(config: &Config, from: &str, to: &str, port: (Protocol, u16)) -> bool {
+    config.firewall.routes.iter().any(|route| {
+        route.from.value == from
+            && route.to.value == to
+            && crate::openings::carried(route).is_none_or(|ports| ports.contains(&port))
+    })
 }
 
 /// The names `network`'s resolver answers absent (REQ-NET-609): Firefox's

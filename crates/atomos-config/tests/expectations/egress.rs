@@ -114,6 +114,9 @@ fn a_question_to_another_resolver_is_claimed_answered_by_the_router_s() {
         other => panic!("{other:?}"),
     }
     assert!(breaks(redirected).contains("grep -F -- 'dport 53 redirect'"));
+    // Routed out on every port, the question the redirect no longer takes
+    // reaches the resolver asked, which answers otherwise.
+    assert_eq!(commands(&redirected.breaker).2, Outcome::Otherwise);
     let counted = claim(&claims, "firewall:dns_counted/lan");
     assert!(breaks(counted).contains("grep -F -- '@dns.redirected.lan'"));
     assert_eq!(
@@ -133,6 +136,27 @@ fn a_question_to_another_resolver_is_claimed_answered_by_the_router_s() {
         }
     );
     assert!(breaks(encrypted).contains("grep -F -- 'th dport 853 counter'"));
+}
+
+/// Verifies: REQ-FIREWALL-176. Technique: partition, a network whose route
+/// out carries DNS and one whose route out carries HTTPS alone. Oracle:
+/// specification (with the redirect taken out, the question goes to the
+/// resolver asked: answered otherwise where a route carries it out, and
+/// nowhere, unanswered, where none does -- the gateway's `voice`, which no
+/// route takes out, found so on a machine).
+#[test]
+fn a_question_the_redirect_no_longer_takes_is_met_as_the_routes_carry_it() {
+    let routed = claims_on(PROJECT, ROUTER);
+    let (_, _, met) = commands(&claim(&routed, "firewall:dns_redirected/lan").breaker);
+    assert_eq!(met, Outcome::Otherwise);
+    let https_alone = ROUTER.replace(
+        "    - from: lan\n      to: uplink\n",
+        "    - from: lan\n      to: uplink\n      ports: [tcp/443]\n",
+    );
+    assert_ne!(https_alone, ROUTER, "the route narrowed");
+    let narrowed = claims_on(PROJECT, &https_alone);
+    let (_, _, met) = commands(&claim(&narrowed, "firewall:dns_redirected/lan").breaker);
+    assert_eq!(met, Outcome::Silent);
 }
 
 /// Verifies: REQ-NET-609. Technique: decision table, the canary and each
