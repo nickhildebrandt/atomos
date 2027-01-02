@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; the readline command dispatch
 //! split from the reader, its long match split into a function per group of
 //! commands, without `unwrap`, and tested.
@@ -13,7 +13,7 @@ use std::borrow::Cow;
 
 use super::history_search::SearchMode;
 use super::{
-    CompletionAction, CursorEndMode, EditableLineTag, Reader,
+    CompletionAction, CursorEndMode, EditableLineTag, Reader, ReaderData,
     autosuggestion::AutosuggestionPortion, history_pager::HistoryPagerInvocation,
     rendering::reader_save_screen_state,
 };
@@ -41,7 +41,7 @@ impl Reader<'_> {
     /// Returns the length of the command line in characters, a short cover the reader's
     /// commands use to name the end of the command line.
     pub(super) fn command_line_len(&self) -> usize {
-        self.data.command_line.len()
+        self.command_line.len()
     }
 
     /// Moves the cursor of the line the tag names to `new_pos`, or with `None` only re-applies
@@ -49,14 +49,14 @@ impl Reader<'_> {
     /// reader's commands need not reach through to the reader's data. Returns `false` when the
     /// cursor end mode left the cursor where it was.
     pub(super) fn update_buff_pos(&mut self, elt: EditableLineTag, new_pos: Option<usize>) -> bool {
-        self.data.update_buff_pos(elt, new_pos)
+        ReaderData::update_buff_pos(self, elt, new_pos)
     }
 
     /// Applies the edit to the line the tag names as an undo step of its own, by
     /// `ReaderData::push_edit`, so that the reader's commands need not reach through to the
     /// reader's data.
     pub(super) fn push_edit(&mut self, elt: EditableLineTag, edit: Edit) {
-        self.data.push_edit(elt, edit);
+        ReaderData::push_edit(self, elt, edit);
     }
 
     /// Applies one readline command, as `bind` binds it to a key or `commandline -f` names it,
@@ -298,24 +298,20 @@ impl Reader<'_> {
                             }
                             position
                         };
-                        if !self
-                            .data
-                            .update_buff_pos(self.active_edit_line_tag(), Some(position + 1))
-                        {
+                        if !self.update_buff_pos(self.active_edit_line_tag(), Some(position + 1)) {
                             break;
                         }
                     }
                 }
             }
             ReadlineCmd::BeginningOfBuffer => {
-                self.data
-                    .update_buff_pos(EditableLineTag::Commandline, Some(0));
+                self.update_buff_pos(EditableLineTag::Commandline, Some(0));
             }
             ReadlineCmd::EndOfBuffer => {
                 if self.is_at_autosuggestion() {
                     self.accept_autosuggestion(AutosuggestionPortion::Count(usize::MAX));
                 } else {
-                    self.data.update_buff_pos(
+                    self.update_buff_pos(
                         EditableLineTag::Commandline,
                         Some(self.command_line_len()),
                     );
@@ -335,7 +331,7 @@ impl Reader<'_> {
         match command {
             ReadlineCmd::CancelCommandline | ReadlineCmd::ClearCommandline => {
                 if self.conf.exit_on_interrupt {
-                    self.parser
+                    self.parser()
                         .set_last_statuses(Statuses::just(STATUS_CMD_ERROR));
                     self.exit_loop_requested = true;
                     return;
@@ -382,7 +378,9 @@ impl Reader<'_> {
                 }
 
                 // Post fish_cancel.
-                event::fire_generic(self.parser, L!("fish_cancel").to_owned(), vec![]);
+                self.with_parser(|parser| {
+                    event::fire_generic(parser, L!("fish_cancel").to_owned(), vec![]);
+                });
             }
             ReadlineCmd::Cancel => {
                 // If we last inserted a completion, undo it.
@@ -416,7 +414,7 @@ impl Reader<'_> {
         match command {
             ReadlineCmd::RepaintMode | ReadlineCmd::ForceRepaint | ReadlineCmd::Repaint => {
                 self.queued_repaint = false;
-                self.parser.libdata_mut().is_repaint = true;
+                self.with_parser(|parser| parser.libdata_mut().is_repaint = true);
                 if command == ReadlineCmd::RepaintMode {
                     // Repaint the mode-prompt only if possible.
                     // This is an optimisation basically exclusively for vi-mode, since the prompt
@@ -436,7 +434,7 @@ impl Reader<'_> {
                             self.screen.reset_line(/*repaint_prompt=*/ true);
                             self.layout_and_repaint(L!("mode"));
                         }
-                        self.parser.libdata_mut().is_repaint = false;
+                        self.with_parser(|parser| parser.libdata_mut().is_repaint = false);
                         return;
                     }
                     // Else we repaint as normal.
@@ -445,15 +443,14 @@ impl Reader<'_> {
                 self.screen.reset_line(/*repaint_prompt=*/ true);
                 self.layout_and_repaint(L!("readline"));
                 self.force_exec_prompt_and_repaint = false;
-                self.parser.libdata_mut().is_repaint = false;
+                self.with_parser(|parser| parser.libdata_mut().is_repaint = false);
             }
             ReadlineCmd::Execute => {
                 if !self.handle_execute() {
-                    event::fire_generic(
-                        self.parser,
-                        L!("fish_posterror").to_owned(),
-                        vec![self.command_line.text().to_owned()],
-                    );
+                    let line = self.command_line.text().to_owned();
+                    self.with_parser(|parser| {
+                        event::fire_generic(parser, L!("fish_posterror").to_owned(), vec![line]);
+                    });
                     self.screen
                         .reset_abandoning_line(Some(termsize_last().width()));
                 }
@@ -502,9 +499,11 @@ impl Reader<'_> {
                     // Either the user hit tab only once, or we had no visible completion list.
                     // Disable tty protocols while we compute completions, so that control-C
                     // triggers SIGINT (suppressed by CSI-U).
+                    // The handoff tells the reader it wrote, through the stack.
                     let mut tty = TtyHandoff::new(reader_save_screen_state);
-                    tty.disable_tty_protocols();
+                    self.lend(|| tty.disable_tty_protocols());
                     self.compute_and_apply_completions(command);
+                    self.lend(move || drop(tty));
                 }
             }
             ReadlineCmd::PagerToggleSearch => {
@@ -548,32 +547,33 @@ impl Reader<'_> {
         let was_active_before = self.history_search.active();
 
         if self.history_search.is_at_present() && mode != self.history_search.mode() {
-            let el = &self.data.command_line;
+            let data: &mut ReaderData = self;
+            let el = &data.command_line;
             if matches!(mode, SearchMode::Token | SearchMode::LastToken) {
                 // Searching by token.
                 let (token_range, _) = get_token_extent(el.text(), el.position());
-                self.data.history_search.reset_to_mode(
+                data.history_search.reset_to_mode(
                     el.text()[token_range.clone()].to_owned(),
-                    self.history.clone(),
+                    data.history.clone(),
                     mode,
                     token_range.start,
                 );
             } else {
                 // Searching by line.
-                self.data.history_search.reset_to_mode(
+                data.history_search.reset_to_mode(
                     el.text().to_owned(),
-                    self.history.clone(),
+                    data.history.clone(),
                     mode,
                     0,
                 );
 
                 // Skip the autosuggestion in the history unless it was truncated.
-                let suggest = &self.data.autosuggestion.text;
+                let suggest = &data.autosuggestion.text;
                 if !suggest.is_empty()
-                    && !self.data.screen.autosuggestion_is_truncated
+                    && !data.screen.autosuggestion_is_truncated
                     && mode != SearchMode::Prefix
                 {
-                    self.data.history_search.add_skip(suggest.clone());
+                    data.history_search.add_skip(suggest.clone());
                 }
             }
         }
@@ -794,7 +794,7 @@ impl Reader<'_> {
     /// anew; `clear-screen` does this, and the reader does it where the screen's contents are
     /// lost.
     pub(super) fn clear_screen_and_repaint(&mut self) {
-        self.parser.libdata_mut().is_repaint = true;
+        self.with_parser(|parser| parser.libdata_mut().is_repaint = true);
 
         // Clear the screen.
         // This is subtle: We first clear, draw the old prompt,
@@ -813,7 +813,7 @@ impl Reader<'_> {
         self.screen.reset_line(/*repaint_prompt=*/ true);
         self.layout_and_repaint(L!("readline"));
         self.force_exec_prompt_and_repaint = false;
-        self.parser.libdata_mut().is_repaint = false;
+        self.with_parser(|parser| parser.libdata_mut().is_repaint = false);
     }
 }
 
@@ -1051,7 +1051,7 @@ mod tests {
                     (
                         with_cursor_marked(reader),
                         reader.exit_loop_requested,
-                        reader.parser.last_status(),
+                        reader.parser().last_status(),
                     )
                 });
                 assert_eq!(outcome, ("ab^c".to_owned(), true, 1), "{command:?}");
@@ -1107,7 +1107,7 @@ mod tests {
         for item in items {
             history.add_pending_with_file_detection(
                 &WString::from_str(item),
-                &reader.parser.variables,
+                &reader.parser().variables,
                 PersistenceMode::Memory,
             );
         }
@@ -1633,16 +1633,20 @@ mod tests {
         #[test]
         fn cancel_commandline_with_a_cancel_colour_starts_an_empty_line() {
             let line = with_reader("ab^c", |reader| {
-                _ = reader.parser.set_one(
-                    L!("fish_color_cancel"),
-                    ParserEnvSetMode::new(EnvMode::GLOBAL),
-                    L!("red").to_owned(),
-                );
+                _ = reader.with_parser(|parser| {
+                    parser.set_one(
+                        L!("fish_color_cancel"),
+                        ParserEnvSetMode::new(EnvMode::GLOBAL),
+                        L!("red").to_owned(),
+                    )
+                });
                 run(reader, &[ReadlineCmd::CancelCommandline]);
-                _ = reader.parser.remove_var(
-                    L!("fish_color_cancel"),
-                    ParserEnvSetMode::new(EnvMode::GLOBAL),
-                );
+                _ = reader.with_parser(|parser| {
+                    parser.remove_var(
+                        L!("fish_color_cancel"),
+                        ParserEnvSetMode::new(EnvMode::GLOBAL),
+                    )
+                });
                 with_cursor_marked(reader)
             });
             assert_eq!(line, "^");
@@ -1674,18 +1678,20 @@ mod tests {
         #[test]
         fn repaint_mode_with_a_mode_prompt_leaves_the_command_line() {
             let line = with_reader("a^b", |reader| {
-                _ = reader.parser.eval(
-                    L!("function fish_mode_prompt; echo N; end"),
-                    &IoChain::new(),
-                );
+                _ = reader.with_parser(|parser| {
+                    parser.eval(
+                        L!("function fish_mode_prompt; echo N; end"),
+                        &IoChain::new(),
+                    )
+                });
                 run(
                     reader,
                     &[ReadlineCmd::RepaintMode, ReadlineCmd::RepaintMode],
                 );
                 let painted = reader.mode_prompt_buff.to_string();
-                _ = reader
-                    .parser
-                    .eval(L!("functions --erase fish_mode_prompt"), &IoChain::new());
+                _ = reader.with_parser(|parser| {
+                    parser.eval(L!("functions --erase fish_mode_prompt"), &IoChain::new())
+                });
                 (painted, with_cursor_marked(reader))
             });
             assert_eq!(line, ("N".to_owned(), "a^b".to_owned()));
@@ -1708,14 +1714,13 @@ mod tests {
             let mut script = WString::from_str("complete -e -c zqtool; complete -c zqtool -x -a '");
             script.push_str(words);
             script.push('\'');
-            _ = reader.parser.eval(&script, &IoChain::new());
+            _ = reader.with_parser(|parser| parser.eval(&script, &IoChain::new()));
         }
 
         /// Takes back what `complete_the_test_command_with` set up for `zqtool`.
         fn forget_the_test_command(reader: &mut Reader<'_>) {
             _ = reader
-                .parser
-                .eval(L!("complete -e -c zqtool"), &IoChain::new());
+                .with_parser(|parser| parser.eval(L!("complete -e -c zqtool"), &IoChain::new()));
         }
 
         /// Runs `commands` on a reader whose command line is `before` and
@@ -1978,15 +1983,17 @@ mod tests {
             ] {
                 let outcome = with_reader(before, |reader| {
                     reader.conf.expand_abbrev_ok = true;
-                    _ = reader
-                        .parser
-                        .eval(L!("abbr --add zqab 'echo expanded'"), &IoChain::new());
+                    _ = reader.with_parser(|parser| {
+                        parser.eval(L!("abbr --add zqab 'echo expanded'"), &IoChain::new())
+                    });
                     run(reader, &[ReadlineCmd::ExpandAbbr]);
                     let outcome = (
                         with_cursor_marked(reader),
                         reader.input_data.function_status,
                     );
-                    _ = reader.parser.eval(L!("abbr --erase zqab"), &IoChain::new());
+                    _ = reader.with_parser(|parser| {
+                        parser.eval(L!("abbr --erase zqab"), &IoChain::new())
+                    });
                     outcome
                 });
                 assert_eq!(outcome, (expected.0.to_owned(), expected.1), "{before:?}");

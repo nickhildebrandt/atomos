@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-30 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/env_dispatch.rs`; the process environment left
 //! unchanged, the time zone's handler, the message catalogue's update and
 //! the numeric and time locale variables' handling cut, the table's handlers
@@ -29,8 +29,8 @@ use crate::locale::{LOCALE_LOCK, set_libc_locales};
 use crate::prelude::*;
 use crate::reader::{
     CursorEndMode, CursorSelectionMode, reader_change_cursor_end_mode,
-    reader_change_cursor_selection_mode, reader_change_history, reader_current_data,
-    reader_schedule_prompt_repaint, reader_set_autosuggestion_enabled, reader_set_transient_prompt,
+    reader_change_cursor_selection_mode, reader_change_history, reader_schedule_prompt_repaint,
+    reader_set_autosuggestion_enabled, reader_set_transient_prompt,
 };
 use crate::screen::{IS_DUMB, ONLY_GRAYSCALE, screen_set_midnight_commander_hack};
 use crate::terminal::ColourSupport;
@@ -222,12 +222,11 @@ pub fn env_dispatch_var_change(milieu: VarChangeMilieu, key: &wstr, vars: &EnvSt
     }
 
     if !suppress_repaint
-        && let Some(data) = reader_current_data()
         && (string_prefixes_string(L!("fish_color_"), key)
             // TODO Don't re-exec prompt when only a pager colour changed.
             || string_prefixes_string(L!("fish_pager_color_"), key))
     {
-        data.schedule_prompt_repaint();
+        reader_schedule_prompt_repaint();
     }
 }
 

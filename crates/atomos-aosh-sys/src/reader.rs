@@ -2,24 +2,22 @@
 
 //! The line editor's calls (the Shell's block M3): `read(2)` and the
 //! terminal's settings and foreground group on a descriptor the reader
-//! holds as a number, and the stack of the readers that are reading. Each
-//! is safe to call; what holds it is said in the `raw` module beneath
-//! (preconditions RD-1 to RD-4).
+//! holds as a number. Each is safe to call; what holds it is said in the
+//! `raw` module beneath (preconditions RD-1 and RD-2).
 //!
 //! ```
-//! use atomos_aosh_sys::reader::ThreadStack;
+//! use std::io::Write as _;
+//! use std::os::fd::AsRawFd as _;
 //!
-//! thread_local! {
-//!     static READERS: &'static ThreadStack<String> = Box::leak(Box::new(ThreadStack::new()));
-//! }
-//! READERS.with(|readers| {
-//!     readers.push(Box::new(String::from("the first reader")));
-//!     assert_eq!(readers.top().map(|reader| reader.len()), Some(16));
-//!     assert!(readers.pop().is_some());
-//!     assert!(readers.is_empty());
-//! });
+//! let (reader, mut writer) = std::io::pipe()?;
+//! writer.write_all(b"echo hi")?;
+//! drop(writer);
+//! let mut buffer = [0_u8; 16];
+//! let count = atomos_aosh_sys::reader::read(reader.as_raw_fd(), &mut buffer)?;
+//! assert_eq!(&buffer[..count], b"echo hi");
+//! # Ok::<(), std::io::Error>(())
 //! ```
 
 pub use crate::raw::reader::{
-    ThreadStack, read, set_terminal_attributes, set_terminal_foreground, terminal_attributes,
+    read, set_terminal_attributes, set_terminal_foreground, terminal_attributes,
 };

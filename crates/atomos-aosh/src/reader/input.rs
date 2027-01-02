@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/input.rs`; tests of its interrupts, pastes
 //! and bind mode added.
 //!
@@ -10,7 +10,7 @@ use std::os::fd::RawFd;
 use atomos_aosh_common::escape;
 use atomos_aosh_widestring::{WString, bytes2wcstring};
 
-use super::{Reader, reader_reading_interrupted, reader_schedule_prompt_repaint};
+use super::{Reader, reader_reading_interrupted};
 use crate::{
     event,
     input::{CharEvent, InputData, InputEventQueuer, ReadlineCmd, input_get_bind_mode},
@@ -34,9 +34,11 @@ impl InputEventQueuer for Reader<'_> {
 
     fn prepare_to_select(&mut self) {
         // Fire any pending events and reap stray processes, including printing exit status messages.
-        event::fire_delayed(self.parser);
-        if job_reap(self.parser, true, None) {
-            reader_schedule_prompt_repaint();
+        if self.with_parser(|parser| {
+            event::fire_delayed(parser);
+            job_reap(parser, true, None)
+        }) {
+            self.schedule_prompt_repaint();
         }
     }
 
@@ -46,10 +48,11 @@ impl InputEventQueuer for Reader<'_> {
         signal_clear_cancel();
 
         // Fire any pending events and reap stray processes, including printing exit status messages.
-        let parser = &mut *self.parser;
-        event::fire_delayed(parser);
-        if job_reap(parser, true, None) {
-            reader_schedule_prompt_repaint();
+        if self.with_parser(|parser| {
+            event::fire_delayed(parser);
+            job_reap(parser, true, None)
+        }) {
+            self.schedule_prompt_repaint();
         }
 
         // Tell the reader an event occurred.
@@ -61,7 +64,7 @@ impl InputEventQueuer for Reader<'_> {
     }
 
     fn uvar_change_notified(&mut self) {
-        self.parser.sync_uvars_and_fire(true /* always */);
+        self.with_parser(|parser| parser.sync_uvars_and_fire(true /* always */));
     }
 
     fn ioport_notified(&mut self) {
@@ -90,20 +93,29 @@ impl InputEventQueuer for Reader<'_> {
     }
 
     fn get_bind_mode(&self) -> WString {
-        input_get_bind_mode(self.parser.vars())
+        input_get_bind_mode(self.parser().vars())
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::thread::yield_now;
+    use std::time::Instant;
+
     use libc::VINTR;
+    use nix::sys::signal::{Signal, kill};
+    use nix::sys::wait::{Id, WaitPidFlag, waitid};
+    use nix::unistd::Pid;
 
     use super::super::tests::with_reader;
     use super::Reader;
     use crate::common::shell_modes;
     use crate::input::{CharEvent, ImplicitEvent, InputEventQueuer, ReadlineCmd};
+    use crate::io::IoChain;
     use crate::prelude::*;
+    use crate::proc::Process;
     use crate::reader::{reader_reset_interrupted, signal_safe_reader_handle_sigint};
+    use crate::timeout::Timeout;
 
     /// The first event waiting in the reader's queue.
     fn front(reader: &Reader<'_>) -> Option<CharEvent> {
@@ -154,7 +166,7 @@ mod tests {
             assert_eq!(interrupt_key, Some('c'));
 
             reader.input_data.queue.clear();
-            reader.data.conf.exit_on_interrupt = true;
+            reader.conf.exit_on_interrupt = true;
             signal_safe_reader_handle_sigint();
             reader.select_interrupted();
             assert_eq!(
@@ -162,8 +174,67 @@ mod tests {
                 Some(CharEvent::Implicit(ImplicitEvent::CheckExit))
             );
             assert!(reader.exit_loop_requested);
-            reader.data.conf.exit_on_interrupt = false;
+            reader.conf.exit_on_interrupt = false;
             shell_modes().control_chars[VINTR] = former_interrupt;
+        });
+    }
+
+    /// Verifies: REQ-SHELL-469. Technique: scenario. Oracle: invariant.
+    ///
+    /// A job started in the background at the prompt (the parser
+    /// interactive) and killed is reported by the reaping before the
+    /// reader waits for input, and another such job by the reaping after an
+    /// interrupted wait; each report, written with the reader lent, asks for
+    /// the prompt to be drawn again below it, and the reported job is gone.
+    /// A reaping that finds no end yet (its SIGCHLD not handled) is asked
+    /// again, within `Timeout::Answer`.
+    #[test]
+    fn a_background_job_s_end_reported_while_waiting_repaints_the_prompt() {
+        with_reader("^", |reader| {
+            reader.with_parser(|parser| {
+                parser.eval(L!("function fish_job_summary; end"), &IoChain::new());
+            });
+            let waits: [fn(&mut Reader<'_>); 2] = [
+                |reader| reader.prepare_to_select(),
+                |reader| reader.select_interrupted(),
+            ];
+            for wait in waits {
+                let pid = reader.with_parser(|parser| {
+                    let _at_the_prompt = parser.push_scope(|scope| scope.is_interactive = true);
+                    parser.eval(L!("/bin/sleep 30 &"), &IoChain::new());
+                    parser
+                        .jobs()
+                        .iter()
+                        .flat_map(|job| job.external_procs().filter_map(Process::pid))
+                        .last()
+                });
+                let pid = pid.expect("the job runs");
+                let child = Pid::from_raw(pid.get());
+                // Waited for but not reaped, so that the reaping finds it.
+                _ = kill(child, Signal::SIGKILL);
+                _ = waitid(Id::Pid(child), WaitPidFlag::WEXITED | WaitPidFlag::WNOWAIT);
+                let job_left = |reader: &Reader<'_>| {
+                    reader.parser().jobs().iter().any(|job| {
+                        job.external_procs()
+                            .any(|process| process.pid() == Some(pid))
+                    })
+                };
+                // The reaping sees the child's end once its SIGCHLD has been
+                // handled; the wait is asked again until then, within a bound.
+                let deadline = Instant::now() + Timeout::Answer.duration();
+                reader.force_exec_prompt_and_repaint = false;
+                wait(reader);
+                while job_left(reader) && Instant::now() < deadline {
+                    yield_now();
+                    wait(reader);
+                }
+                assert!(!job_left(reader), "the killed job is reaped");
+                assert!(reader.force_exec_prompt_and_repaint);
+                reader.input_data.queue.clear();
+            }
+            reader.with_parser(|parser| {
+                parser.eval(L!("functions -e fish_job_summary"), &IoChain::new());
+            });
         });
     }
 
@@ -204,11 +275,13 @@ mod tests {
     fn bind_mode_is_default_until_the_variable_names_another() {
         with_reader("^", |reader| {
             assert_eq!(reader.get_bind_mode(), L!("default"));
-            reader.parser.set_one(
-                L!("fish_bind_mode"),
-                crate::parser::ParserEnvSetMode::new(crate::env::EnvMode::LOCAL),
-                L!("insert").to_owned(),
-            );
+            reader.with_parser(|parser| {
+                parser.set_one(
+                    L!("fish_bind_mode"),
+                    crate::parser::ParserEnvSetMode::new(crate::env::EnvMode::LOCAL),
+                    L!("insert").to_owned(),
+                )
+            });
             assert_eq!(reader.get_bind_mode(), L!("insert"));
         });
     }

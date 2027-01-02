@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; the tab completion split from
 //! the reader, its long functions split into helpers, without `unwrap`, and
 //! tested.
@@ -504,7 +504,7 @@ impl Reader<'_> {
         // wildcard; if that succeeds we don't then apply user completions (fish-shell issue 8593).
         let mut wc_expanded = WString::new();
         match try_expand_wildcard(
-            self.parser,
+            self.parser(),
             self.command_line.text()[token_range.clone()].to_owned(),
             position_in_token,
             &mut wc_expanded,
@@ -534,10 +534,10 @@ impl Reader<'_> {
         // up to the end of the token we're completing.
 
         let complete_options = CompletionRequestOptions::default();
-        let (mut comp, _needs_load) = {
-            let cmdsub = &self.data.command_line.text()[cmdsub_range.start..token_range.end];
-            complete(cmdsub, complete_options, &mut self.parser.context())
-        };
+        // Completions run fish script, which reaches the reader.
+        let cmdsub = self.command_line.text()[cmdsub_range.start..token_range.end].to_owned();
+        let (mut comp, _needs_load) =
+            self.with_parser(|parser| complete(&cmdsub, complete_options, &mut parser.context()));
 
         let el = &self.command_line;
         // User-supplied completions may have changed the commandline - prevent buffer
@@ -693,7 +693,7 @@ impl Reader<'_> {
         let (_elt, el) = self.active_edit_line();
         let mut cursor = el.position();
         let new_command_line = completion_apply_to_command_line(
-            &mut OperationContext::background_interruptible(self.parser.vars()),
+            &mut OperationContext::background_interruptible(self.parser().vars()),
             val,
             flags,
             el.text(),

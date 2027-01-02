@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/mod.rs`, `src/reader/reader.rs`; its parts
 //! split into modules by concern, its unsafe code replaced, its messages
 //! English only and its tests added.
@@ -23,9 +23,8 @@
 //! CSI u protocol keeps Control-C from generating `SIGINT`, so failing to disable the protocols
 //! would prevent the cancellation of wildcard expansion and the like.
 //!
-//! This module holds the reader's state (`ReaderData`, and `Reader`, which adds the parser), the
-//! stack of the readers that are reading, and the entry points the rest of the shell calls. Its
-//! submodules hold the parts of the line editor:
+//! This module holds the reader's state (`ReaderData`) and the entry points the rest of the
+//! shell calls. Its submodules hold the parts of the line editor:
 //!
 //! - `abbreviation`: expanding abbreviations (`abbr`) at the cursor.
 //! - `autosuggestion`: computing an autosuggestion from the history and from completions on a
@@ -50,6 +49,8 @@
 //!   when the loop ends.
 //! - `rendering`: what the reader draws, the layout of the prompt, the command line and the
 //!   autosuggestion, the repaint decision and the flash of the line.
+//! - `stack`: the stack of the readers that are reading, and `Reader`, the one access to the
+//!   reader that reads, with the parser it runs fish script on.
 //! - `terminal_modes`: the terminal's modes, the shell's own while it reads, the modes it hands
 //!   to the programs it runs, and the terminal's process group.
 //! - `word_motion`: the word boundaries that moving and deleting by words stop at.
@@ -69,6 +70,7 @@ mod paging;
 mod prompt;
 mod readline;
 mod rendering;
+mod stack;
 mod terminal_modes;
 mod word_motion;
 
@@ -89,7 +91,6 @@ use atomos_aosh_common::{
     restore_term_foreground_process_group_for_exit,
 };
 use atomos_aosh_feature_flags::FeatureFlag;
-use atomos_aosh_sys::reader::ThreadStack;
 use atomos_aosh_widestring::{UTF8_BOM_WCHAR, bytes2wcstring};
 use libc::{SIGINT, STDIN_FILENO, STDOUT_FILENO};
 use nix::{errno::Errno, unistd::tcgetpgrp};
@@ -102,6 +103,7 @@ use self::autosuggestion::Autosuggestion;
 use self::line::AutosuggestionUpdate;
 use self::readline::query_capabilities_via_dcs;
 use self::readline::reader_run_command;
+use self::stack::{Held, ReaderStack, Refusal};
 use self::terminal_modes::reader_interactive_init;
 use self::terminal_modes::term_donate;
 use self::terminal_modes::term_fix_external_modes;
@@ -158,6 +160,7 @@ pub(crate) use self::completion::is_backslashed;
 pub use self::prompt::reader_write_title;
 pub use self::readline::check_exit_loop_maybe_warning;
 pub use self::rendering::reader_save_screen_state;
+pub use self::stack::Reader;
 pub use self::terminal_modes::fish_is_unwinding_for_exit;
 pub use self::terminal_modes::set_shell_modes;
 pub use self::terminal_modes::set_shell_modes_temporarily;
@@ -305,10 +308,10 @@ fn querying_allowed(vars: &dyn Environment) -> bool {
 }
 
 /// What `terminal_init` learnt from the terminal, which the first reader takes over.
-pub struct TerminalInitResult {
+pub(crate) struct TerminalInitResult {
     /// The queue that read the terminal's answers, holding any input events that arrived with
     /// them, and the timeout for later queries.
-    pub input_queue: InputEventQueue,
+    pub(crate) input_queue: InputEventQueue,
     /// The background colour the terminal reported, or none where it did not answer.
     pub(crate) background_colour: Option<crate::input::BackgroundColour>,
 }
@@ -332,7 +335,7 @@ impl std::fmt::Debug for TerminalInitResult {
 /// # Panics
 ///
 /// Panics if `inputfd` is not a terminal.
-pub fn terminal_init(vars: &dyn Environment, inputfd: RawFd) -> TerminalInitResult {
+pub(crate) fn terminal_init(vars: &dyn Environment, inputfd: RawFd) -> TerminalInitResult {
     assert!(isatty(inputfd));
     reader_interactive_init();
 
@@ -455,40 +458,52 @@ fn warn_of_initial_query_timeout() {
 /// main thread alone touches: kept per thread, and leaked so that it lives
 /// as long as the thread does (a test's thread is a main thread of its own).
 ///
-/// The stack is a `ThreadStack` (from `atomos_aosh_sys::reader`), which holds
-/// each reader in a box of its own and hands out a reference to the newest
-/// one that lives as long as the thread. This is fish's design, kept as it
-/// is: the reader that reads holds that one reference while the builtins it
-/// runs (`commandline`, `read`) reach the same reader again through
-/// `reader_current_data`, and a reader is popped only after its last use
-/// (`reader_pop`, the guard of `fake_scoped_reader`). Preconditions RD-3 (one
-/// thread alone) and RD-4 (one box per item, freed once) of that crate's
-/// `raw::reader` module say what the stack relies on.
-fn reader_data_stack() -> &'static ThreadStack<ReaderData> {
+/// A reader on it is reached only by a hold (the `stack` module): the reader
+/// that reads holds itself and lends itself back while it runs fish script,
+/// so that the builtins the script runs (`commandline`, `read`) and the
+/// handlers of the variables it sets hold it in turn; a reader is popped
+/// once no hold is on it (`reader_pop`, the guard of `fake_scoped_reader`).
+fn reader_data_stack() -> &'static ReaderStack<ReaderData> {
     thread_local! {
-        static READER_DATA_STACK: &'static ThreadStack<ReaderData> =
-            Box::leak(Box::new(ThreadStack::new()));
+        static READER_DATA_STACK: &'static ReaderStack<ReaderData> =
+            Box::leak(Box::new(ReaderStack::new()));
     }
     assert_is_main_thread();
     READER_DATA_STACK.with(|stack| *stack)
 }
 
-/// Whether a reader that ends on an interrupt is reading: the interactive
-/// one, or a `read` inside it.
-#[must_use]
-pub fn reader_in_interactive_read() -> bool {
-    reader_data_stack().any(|reader| reader.conf.exit_on_interrupt)
+/// Holds the newest reader's state, for the code a reader runs.
+///
+/// # Errors
+///
+/// `Refusal::Empty` where no reader reads; `Refusal::InUse` where the newest
+/// reader is held and not lent, which its holder's own code alone can see:
+/// whatever a reader runs, it runs lent.
+fn current_reader_data() -> Result<Held<'static, ReaderData>, Refusal> {
+    let held = reader_data_stack().hold_top();
+    if held.as_ref().err() == Some(&Refusal::InUse) {
+        flog!(
+            reader,
+            "The reader that reads was asked for while its holder held it, not lent: refused"
+        );
+    }
+    held
 }
 
-/// The newest reader's state, or none where no reader reads.
+/// Whether a reader that ends on an interrupt is reading: the interactive
+/// one, or a `read` inside it. `status` asks it, in fish script, which runs
+/// while every reader below it is lent.
 #[must_use]
-pub fn reader_current_data() -> Option<&'static mut ReaderData> {
-    reader_data_stack().top()
+pub fn reader_in_interactive_read() -> bool {
+    reader_data_stack()
+        .any(|reader| reader.conf.exit_on_interrupt)
+        .unwrap_or(false)
 }
 
 /// Add a new reader to the reader stack, reading from `conf.inputfd` with the history
-/// `history_id`, and return it with `parser`. The first reader the parser pushes initialises
-/// the terminal for interactive use (see `terminal_init`). Pop it with `reader_pop`.
+/// `history_id`, and return it with `parser`, held. The first reader the parser pushes initialises
+/// the terminal for interactive use (see `terminal_init`). Pop it with `reader_pop` once the
+/// returned reader has dropped.
 ///
 /// # Panics
 ///
@@ -505,15 +520,16 @@ pub fn reader_push(parser: &mut Parser, history_id: HistoryId, conf: ReaderConfi
     let history = History::new(history_id);
     history.resolve_pending();
     let data = ReaderData::new(input_data, history, conf, reader_data_stack().is_empty());
-    reader_data_stack().push(data);
-    let Some(data) = reader_current_data() else {
-        unreachable!("the reader pushed just now is on top of the stack");
-    };
+    let mut data = reader_data_stack().push(data);
     data.command_line_changed(EditableLineTag::Commandline, AutosuggestionUpdate::Remove);
+    let mut reader = Reader::new(data, parser);
     // TODO Handle other things in src/env_dispatch.rs
-    handle_fish_cursor_selection_mode_change(parser.vars());
-    handle_fish_cursor_end_mode_change(parser.vars());
-    Reader { data, parser }
+    // The handlers reach the reader through the stack, which lends it to them.
+    reader.with_parser(|parser| {
+        handle_fish_cursor_selection_mode_change(parser.vars());
+        handle_fish_cursor_end_mode_change(parser.vars());
+    });
+    reader
 }
 
 /// Initialises the terminal for the parser's first reader, reading from `inputfd`, and sets the
@@ -552,26 +568,33 @@ fn initialise_interactive_parser(parser: &mut Parser, inputfd: RawFd) -> InputDa
 ///
 /// # Panics
 ///
-/// Panics if called off the main thread, or if no reader was pushed.
+/// Panics if called off the main thread, if no reader was pushed, or if the reader on top is
+/// still held (its `Reader` has not dropped).
 pub fn reader_pop() {
     assert_is_main_thread();
-    let Some(popped) = reader_data_stack().pop() else {
-        unreachable!("each reader_pop follows the reader_push of the reader it pops");
+    let Ok(popped) = reader_data_stack().pop() else {
+        unreachable!(
+            "each reader_pop follows the reader_push of the reader it pops, after its hold ended"
+        );
     };
     drop(popped);
-    if let Some(new_reader) = reader_current_data() {
-        new_reader
+    match current_reader_data() {
+        Ok(mut new_reader) => new_reader
             .screen
-            .reset_abandoning_line(Some(termsize_last().width()));
-    } else {
-        Outputter::stdoutput().borrow_mut().reset_text_face();
-        *commandline_state_snapshot() = CommandlineState::new();
+            .reset_abandoning_line(Some(termsize_last().width())),
+        Err(Refusal::Empty) => {
+            Outputter::stdoutput().borrow_mut().reset_text_face();
+            *commandline_state_snapshot() = CommandlineState::new();
+        }
+        // The reader below is held by the code that pushed and popped the
+        // one above it without lending it, which draws it anew itself.
+        Err(Refusal::InUse) => {}
     }
 }
 
 /// Pushes a reader that reads no input and keeps its history in memory alone, for code that
-/// needs a reader without a terminal (the parser's tests). The reader is popped when the
-/// returned guard drops.
+/// needs a reader without a terminal (the parser's tests), and holds it. The reader is popped
+/// when the returned guard drops.
 ///
 /// # Panics
 ///
@@ -592,14 +615,11 @@ pub fn fake_scoped_reader(parser: &mut Parser) -> impl DerefMut<Target = Reader<
         *commandline_state_snapshot() = CommandlineState::new();
     }
     let data = ReaderData::new(input_data, history, conf, top_level);
-    reader_data_stack().push(data);
-    let Some(data) = reader_current_data() else {
-        unreachable!("the reader pushed just now is on top of the stack");
-    };
-    let reader = Reader { data, parser };
-    ScopeGuard::new(reader, |_reader| {
-        let Some(popped) = reader_data_stack().pop() else {
-            unreachable!("the guard pops the reader it pushed, which is still on the stack");
+    let reader = Reader::new(reader_data_stack().push(data), parser);
+    ScopeGuard::new(reader, |reader| {
+        drop(reader);
+        let Ok(popped) = reader_data_stack().pop() else {
+            unreachable!("the guard pops the reader it pushed, whose hold has just ended");
         };
         drop(popped);
     })
@@ -974,42 +994,10 @@ impl std::fmt::Debug for ReaderData {
     }
 }
 
-/// `Reader` is `ReaderData` equipped with a `Parser`, so it can execute fish script.
-/// It also provides access to I/O threads.
-pub struct Reader<'a> {
-    /// The reader's state.
-    pub data: &'a mut ReaderData,
-    /// The parser that runs the fish script the reader calls.
-    pub parser: &'a mut Parser,
-}
-
-impl std::fmt::Debug for Reader<'_> {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Reader")
-            .field("data", &self.data)
-            .finish_non_exhaustive()
-    }
-}
-
-/// `Reader` dereferences to its referenced `ReaderData`.
-impl std::ops::Deref for Reader<'_> {
-    type Target = ReaderData;
-    fn deref(&self) -> &ReaderData {
-        self.data
-    }
-}
-
-impl std::ops::DerefMut for Reader<'_> {
-    fn deref_mut(&mut self) -> &mut ReaderData {
-        self.data
-    }
-}
-
 impl Reader<'_> {
     /// Return the variable set used for e.g. command duration.
     fn vars(&self) -> &dyn Environment {
-        self.parser.vars()
+        self.parser().vars()
     }
 
     /// Hands the results of the I/O threads' completed operations (autosuggestion, highlighting,
@@ -1095,8 +1083,9 @@ fn read_i(parser: &mut Parser) {
             reader.did_warn_for_bg_jobs = false;
         }
     }
+    let parser = reader.into_parser();
     reader_pop();
-    finish_interactive_reading(reader.parser);
+    finish_interactive_reading(parser);
 }
 
 /// The configuration of the interactive reader: the prompts (the debugger's where the parser
@@ -1127,29 +1116,29 @@ fn interactive_reader_config(parser: &mut Parser) -> ReaderConfig {
 /// firing `fish_preexec` before it and `fish_postexec` after it.
 fn run_interactive_command(reader: &mut Reader<'_>, tty: &mut TtyHandoff, command: WString) {
     // Got a command. Disable tty protocols while we execute it.
-    tty.disable_tty_protocols();
+    reader.lend(|| tty.disable_tty_protocols());
     reader.clear(EditableLineTag::Commandline);
     reader.update_buff_pos(EditableLineTag::Commandline, None);
     BufferedOutputter::new(Outputter::stdoutput()).write_command(Osc133CommandStart(&command));
-    event::fire_generic(
-        reader.parser,
-        L!("fish_preexec").to_owned(),
-        vec![command.clone()],
-    );
-    let eval_result = reader_run_command(reader.parser, &command);
-    signal_clear_cancel();
+    let (eval_result, exit_requested) = reader.with_parser(|parser| {
+        event::fire_generic(parser, L!("fish_preexec").to_owned(), vec![command.clone()]);
+        let eval_result = reader_run_command(parser, &command);
+        signal_clear_cancel();
+        // If the command requested an exit, then process it now and clear it.
+        let exit_requested = std::mem::take(&mut parser.libdata_mut().exit_current_script);
+        (eval_result, exit_requested)
+    });
     if !eval_result.no_status {
         STATUS_COUNT.fetch_add(1, Ordering::Relaxed);
     }
-
-    // If the command requested an exit, then process it now and clear it.
-    reader.data.exit_loop_requested |= reader.parser.libdata().exit_current_script;
-    reader.parser.libdata_mut().exit_current_script = false;
+    reader.exit_loop_requested |= exit_requested;
 
     BufferedOutputter::new(Outputter::stdoutput()).write_command(Osc133CommandFinished {
-        exit_status: reader.parser.last_status(),
+        exit_status: reader.parser().last_status(),
     });
-    event::fire_generic(reader.parser, L!("fish_postexec").to_owned(), vec![command]);
+    reader.with_parser(|parser| {
+        event::fire_generic(parser, L!("fish_postexec").to_owned(), vec![command]);
+    });
     // Allow any pending history items to be returned in the history array.
     reader.history.resolve_pending();
 
@@ -1342,7 +1331,7 @@ pub fn restore_term_mode() {
 /// Change the history file for the current command reading context.
 pub fn reader_change_history(history_id: HistoryId) {
     // We don't need to _change_ if we're not initialised yet.
-    let Some(data) = reader_current_data() else {
+    let Ok(mut data) = current_reader_data() else {
         return;
     };
 
@@ -1355,7 +1344,7 @@ pub fn reader_change_history(history_id: HistoryId) {
 /// `selection_mode`, and updates an active selection to it.
 pub fn reader_change_cursor_selection_mode(selection_mode: CursorSelectionMode) {
     // We don't need to _change_ if we're not initialised yet.
-    if let Some(data) = reader_current_data() {
+    if let Ok(mut data) = current_reader_data() {
         if data.cursor_selection_mode == selection_mode {
             return;
         }
@@ -1371,7 +1360,7 @@ pub fn reader_change_cursor_selection_mode(selection_mode: CursorSelectionMode) 
 /// and updates an active selection to it.
 pub fn reader_change_cursor_end_mode(end_mode: CursorEndMode) {
     // We don't need to _change_ if we're not initialised yet.
-    if let Some(data) = reader_current_data() {
+    if let Ok(mut data) = current_reader_data() {
         if data.cursor_end_mode == end_mode {
             return;
         }
@@ -1394,7 +1383,7 @@ fn check_bool_var(vars: &dyn Environment, name: &wstr, default: bool) -> bool {
 /// Enable or disable autosuggestions based on the associated variable.
 pub fn reader_set_autosuggestion_enabled(vars: &dyn Environment) {
     // We don't need to _change_ if we're not initialised yet.
-    if let Some(data) = reader_current_data() {
+    if let Ok(mut data) = current_reader_data() {
         let enable = check_bool_var(vars, L!("fish_autosuggestion_enabled"), true);
         if data.conf.autosuggest_ok != enable {
             data.conf.autosuggest_ok = enable;
@@ -1406,7 +1395,7 @@ pub fn reader_set_autosuggestion_enabled(vars: &dyn Environment) {
 /// Enable or disable transient prompt based on the associated variable.
 pub fn reader_set_transient_prompt(vars: &dyn Environment) {
     // We don't need to _change_ if we're not initialised yet.
-    if let Some(data) = reader_current_data() {
+    if let Ok(mut data) = current_reader_data() {
         data.conf.transient_prompt = check_bool_var(vars, L!("fish_transient_prompt"), false);
     }
 }
@@ -1415,7 +1404,7 @@ pub fn reader_set_transient_prompt(vars: &dyn Environment) {
 /// This may be called in response to e.g. a colour variable change.
 pub fn reader_schedule_prompt_repaint() {
     assert_is_main_thread();
-    let Some(data) = reader_current_data() else {
+    let Ok(mut data) = current_reader_data() else {
         return;
     };
     data.schedule_prompt_repaint();
@@ -1424,16 +1413,30 @@ pub fn reader_schedule_prompt_repaint() {
 /// Reads the terminal's size anew, and where its height changed, tells the current reader, which
 /// redraws for the new height.
 pub fn reader_update_termsize(parser: &mut Parser) {
-    let last = termsize_last();
-    let new = termsize_update(parser);
-    if new.height() == last.height() {
+    if !termsize_height_changed(parser) {
         return;
     }
-    let Some(data) = reader_current_data() else {
+    let Ok(data) = current_reader_data() else {
         return;
     };
-    let mut reader = Reader { data, parser };
+    let mut reader = Reader::new(data, parser);
     reader.enqueue_event(CharEvent::Implicit(ImplicitEvent::NewWindowHeight));
+}
+
+/// Reads the terminal's size anew, and tells whether its height changed.
+fn termsize_height_changed(parser: &mut Parser) -> bool {
+    let last = termsize_last();
+    termsize_update(parser).height() != last.height()
+}
+
+impl Reader<'_> {
+    /// Reads the terminal's size anew, and where its height changed, redraws
+    /// for the new height: `reader_update_termsize` for the reader that reads.
+    pub(super) fn update_termsize(&mut self) {
+        if self.with_parser(termsize_height_changed) {
+            self.enqueue_event(CharEvent::Implicit(ImplicitEvent::NewWindowHeight));
+        }
+    }
 }
 
 /// Runs the readline command `char_event` on the current reader, for `commandline -f`: at once,
@@ -1443,14 +1446,14 @@ pub fn reader_update_termsize(parser: &mut Parser) {
 /// # Panics
 ///
 /// Panics if `char_event` is not a readline command.
-pub fn reader_execute_readline_cmd(parser: &mut Parser, char_event: CharEvent) {
+pub(crate) fn reader_execute_readline_cmd(parser: &mut Parser, char_event: CharEvent) {
     if parser.scope().readonly_commandline {
         return;
     }
-    let Some(data) = reader_current_data() else {
+    let Ok(data) = current_reader_data() else {
         return;
     };
-    let mut reader = Reader { data, parser };
+    let mut reader = Reader::new(data, parser);
     let CharEvent::Readline(readline_event) = &char_event else {
         unreachable!("the commandline builtin, the one caller, hands in readline commands alone");
     };
@@ -1479,7 +1482,7 @@ pub fn reader_execute_readline_cmd(parser: &mut Parser, char_event: CharEvent) {
 /// character was found; false where no reader reads.
 #[must_use]
 pub fn reader_jump(direction: JumpDirection, precision: JumpPrecision, target: char) -> bool {
-    let Some(data) = reader_current_data() else {
+    let Ok(mut data) = current_reader_data() else {
         return false;
     };
     data.save_screen_state();
@@ -1489,15 +1492,15 @@ pub fn reader_jump(direction: JumpDirection, precision: JumpPrecision, target: c
 
 /// Whether the current reader shows an autosuggestion, for `commandline --showing-suggestion`:
 /// one that is more than a single space after the cursor's line.
-pub fn reader_showing_suggestion(parser: &mut Parser) -> bool {
+#[must_use]
+pub fn reader_showing_suggestion() -> bool {
     if !is_interactive_session() {
         return false;
     }
-    if let Some(data) = reader_current_data() {
-        let reader = Reader { data, parser };
-        let suggestion = &reader.autosuggestion.text;
+    if let Ok(data) = current_reader_data() {
+        let suggestion = &data.autosuggestion.text;
         let is_single_space = suggestion.ends_with(L!(" "))
-            && line_at_cursor(reader.command_line.text(), reader.command_line.position())
+            && line_at_cursor(data.command_line.text(), data.command_line.position())
                 == suggestion[..suggestion.len() - 1];
         !suggestion.is_empty() && !is_single_space
     } else {
@@ -1535,10 +1538,13 @@ pub fn reader_readline(
     old_modes: Option<Termios>,
     nchars: Option<NonZeroUsize>,
 ) -> Option<WString> {
-    let Some(data) = reader_current_data() else {
-        unreachable!("a reader is pushed before reader_readline, as the read builtin does");
+    let Ok(data) = current_reader_data() else {
+        unreachable!(
+            "a reader is pushed before reader_readline and its push's hold has ended, as the \
+             read builtin does"
+        );
     };
-    let mut reader = Reader { data, parser };
+    let mut reader = Reader::new(data, parser);
     reader.readline(old_modes, nchars)
 }
 
@@ -1546,7 +1552,7 @@ pub fn reader_readline(
 /// current reader's state is copied into the snapshot first, which only the main thread may do.
 #[must_use]
 pub fn commandline_get_state(sync: bool) -> CommandlineState {
-    if sync && let Some(data) = reader_current_data() {
+    if sync && let Ok(data) = current_reader_data() {
         data.update_commandline_state();
     }
     commandline_state_snapshot().clone()
@@ -1565,7 +1571,7 @@ pub fn commandline_set_buffer(parser: &Parser, text: Option<WString>, cursor_pos
         }
         state.cursor_pos = cmp::min(cursor_pos.unwrap_or(usize::MAX), state.text.len());
     }
-    if let Some(data) = reader_current_data() {
+    if let Ok(mut data) = current_reader_data() {
         data.apply_commandline_state_changes();
     }
 }
@@ -1586,7 +1592,7 @@ pub fn commandline_set_search_field(parser: &Parser, text: WString, cursor_pos: 
         let new_pos = cmp::min(cursor_pos.unwrap_or(usize::MAX), text.len());
         state.search_field = Some((text, new_pos));
     }
-    if let Some(data) = reader_current_data() {
+    if let Ok(mut data) = current_reader_data() {
         data.apply_commandline_state_changes();
     }
 }
@@ -1944,52 +1950,61 @@ mod tests {
                     (true, false, 0, false),
                     (true, true, 0, true),
                 ] {
-                    reader.data.conf.exit_on_interrupt = exit_on_interrupt;
-                    reader.data.exit_loop_requested = false;
+                    reader.conf.exit_on_interrupt = exit_on_interrupt;
+                    reader.exit_loop_requested = false;
                     reader_reset_interrupted();
                     if interrupted {
                         signal_safe_reader_handle_sigint();
                     }
-                    assert_eq!(reader_reading_interrupted(reader.data), reported);
-                    assert_eq!(reader.data.exit_loop_requested, exit_requested);
+                    assert_eq!(reader_reading_interrupted(reader), reported);
+                    assert_eq!(reader.exit_loop_requested, exit_requested);
                 }
-                reader.data.conf.exit_on_interrupt = false;
+                reader.conf.exit_on_interrupt = false;
             });
         }
     }
 
     mod reader_stack {
+        use super::super::EditableLineTag;
         use crate::history::{HistoryId, MemoryHistoryId};
         use crate::prelude::*;
         use crate::reader::{
-            ReaderConfig, commandline_get_state, commandline_set_buffer, fake_scoped_reader,
-            reader_current_data, reader_in_interactive_read, reader_pop, reader_push,
+            ReaderConfig, Refusal, commandline_get_state, commandline_set_buffer,
+            current_reader_data, fake_scoped_reader, reader_in_interactive_read, reader_pop,
+            reader_push,
         };
         use crate::tests::prelude::{TestParser, serial, test_init};
 
-        /// Verifies: REQ-SHELL-288. Technique: state-transition. Oracle: invariant.
+        /// Verifies: REQ-SHELL-469. Technique: state-transition. Oracle: invariant.
         ///
-        /// A pushed reader is the current one until its guard pops it, and
-        /// it counts as an interactive read only when it exits on interrupt.
+        /// A pushed reader is held by its guard until the guard pops it: a
+        /// second hold is refused meanwhile, and granted while the guard lends
+        /// it; it counts as an interactive read when it exits on interrupt and
+        /// is lent to the code that asks.
         #[test]
-        fn scoped_reader_is_current_until_its_guard_drops() {
+        fn scoped_reader_is_held_until_its_guard_drops() {
             let _serial = serial();
             test_init();
             let parser = &mut TestParser::new();
-            assert!(reader_current_data().is_none());
+            assert_eq!(current_reader_data().err(), Some(Refusal::Empty));
             assert!(!reader_in_interactive_read());
             {
                 let mut reader = fake_scoped_reader(parser);
-                assert!(reader_current_data().is_some());
+                // The reader writes itself out by its state alone.
+                assert!(format!("{:?}", *reader).starts_with("Reader { data: ReaderData { conf: "));
+                assert_eq!(current_reader_data().err(), Some(Refusal::InUse));
+                assert!(reader.lend(|| current_reader_data().is_ok()));
+                assert!(!reader.lend(reader_in_interactive_read));
+                reader.conf.exit_on_interrupt = true;
+                assert!(reader.lend(reader_in_interactive_read));
+                // Held, the reader is asked nothing.
                 assert!(!reader_in_interactive_read());
-                reader.data.conf.exit_on_interrupt = true;
-                assert!(reader_in_interactive_read());
             }
-            assert!(reader_current_data().is_none());
+            assert_eq!(current_reader_data().err(), Some(Refusal::Empty));
             assert!(!reader_in_interactive_read());
         }
 
-        /// Verifies: REQ-SHELL-288. Technique: state-transition. Oracle: invariant.
+        /// Verifies: REQ-SHELL-469. Technique: state-transition. Oracle: invariant.
         ///
         /// `reader_push` stacks readers newest on top, the first taking the
         /// command line the snapshot holds; `reader_pop` returns to the one
@@ -2012,11 +2027,17 @@ mod tests {
                 assert_eq!(first.command_line.text(), L!("from script"));
                 assert_eq!(first.command_line.position(), 4);
             }
-            {
-                let second = reader_push(parser, private(), config("second"));
-                assert!(second.command_line.text().is_empty());
-            }
-            let marker = || reader_current_data().map(|data| data.conf.left_prompt_cmd.clone());
+            let second = reader_push(parser, private(), config("second"));
+            assert!(second.command_line.text().is_empty());
+            // Its hold ends as the parser it was pushed with is given back, as `read_i` does
+            // before its pop.
+            assert!(second.into_parser().interactive_initialised);
+            assert!(current_reader_data().is_ok());
+            let marker = || {
+                current_reader_data()
+                    .ok()
+                    .map(|data| data.conf.left_prompt_cmd.clone())
+            };
             assert_eq!(marker(), Some(L!("second").to_owned()));
             reader_pop();
             assert_eq!(marker(), Some(L!("first").to_owned()));
@@ -2025,6 +2046,162 @@ mod tests {
             let state = commandline_get_state(false);
             assert!(state.text.is_empty());
             assert!(state.history.is_none());
+        }
+
+        /// Verifies: REQ-SHELL-469. Technique: state-transition. Oracle: invariant.
+        ///
+        /// The reader that reads holds itself: `commandline`'s change made
+        /// while it is held reaches only the snapshot, never the reader (the
+        /// nested access is refused), and the same change made while it is
+        /// lent -- as a binding's script runs -- reaches the reader.
+        #[test]
+        fn a_change_reaches_the_reader_only_while_it_is_lent() {
+            let _serial = serial();
+            test_init();
+            let parser = &mut TestParser::new();
+            let mut reader = fake_scoped_reader(parser);
+            commandline_set_buffer(reader.parser(), Some(L!("refused").to_owned()), None);
+            assert!(reader.command_line.text().is_empty());
+            assert_eq!(commandline_get_state(false).text, L!("refused"));
+            reader.with_parser(|parser| {
+                commandline_set_buffer(parser, Some(L!("taken").to_owned()), Some(2));
+            });
+            assert_eq!(reader.command_line.text(), L!("taken"));
+            assert_eq!(reader.command_line.position(), 2);
+        }
+
+        /// Verifies: REQ-SHELL-469. Technique: state-transition. Oracle: invariant.
+        ///
+        /// `reader_pop` while the reader below is held, not lent, pops the
+        /// reader above alone and leaves the held one as its holder has it.
+        #[test]
+        fn a_pop_over_a_held_reader_leaves_it_to_its_holder() {
+            let _serial = serial();
+            test_init();
+            let parser = &mut TestParser::new();
+            parser.interactive_initialised = true;
+            let mut reader = fake_scoped_reader(parser);
+            reader.with_parser(|parser| {
+                drop(reader_push(
+                    parser,
+                    HistoryId::Memory(MemoryHistoryId::PrivateMode),
+                    ReaderConfig {
+                        inputfd: -1,
+                        ..Default::default()
+                    },
+                ));
+            });
+            reader.set_command_line_and_position(
+                EditableLineTag::Commandline,
+                L!("kept").to_owned(),
+                4,
+            );
+            reader_pop();
+            assert_eq!(current_reader_data().err(), Some(Refusal::InUse));
+            assert_eq!(reader.command_line.text(), L!("kept"));
+        }
+    }
+
+    mod window_height {
+        use std::os::fd::OwnedFd;
+
+        use nix::pty::{Winsize, openpty};
+        use nix::unistd::{dup, dup2_stdin};
+
+        use super::with_reader;
+        use crate::input::{CharEvent, ImplicitEvent};
+        use crate::io::IoChain;
+        use crate::parser::Parser;
+        use crate::prelude::*;
+        use crate::reader::{Reader, reader_update_termsize};
+        use crate::termsize::{
+            handle_columns_lines_var_change, signal_safe_termsize_invalidate_tty, termsize_last,
+        };
+
+        /// The test process's standard input, kept while a terminal stands in
+        /// its place, and put back as this drops, also where the test fails.
+        struct KeptInput(OwnedFd);
+
+        impl Drop for KeptInput {
+            fn drop(&mut self) {
+                _ = dup2_stdin(&self.0);
+            }
+        }
+
+        /// Runs `commands`, which set `LINES` to 17, and takes the size from
+        /// the variables as their handler does once the Shell has started
+        /// (a test starts no Shell, so no handler runs on its own).
+        fn set_lines(parser: &mut Parser, commands: &str) {
+            parser.eval(&WString::from_str(commands), &IoChain::new());
+            handle_columns_lines_var_change(parser.vars());
+            assert_eq!(termsize_last().height(), 17, "LINES gives the height");
+        }
+
+        /// How many redraws for a new window height wait in the reader's queue.
+        fn new_heights(reader: &Reader<'_>) -> usize {
+            reader
+                .input_data
+                .queue
+                .iter()
+                .filter(|event| {
+                    matches!(event, CharEvent::Implicit(ImplicitEvent::NewWindowHeight))
+                })
+                .count()
+        }
+
+        /// Verifies: REQ-SHELL-469. Technique: state-transition. Oracle: specification
+        /// (fish 4.10.0's `doc_src/language.rst`, `COLUMNS` and `LINES`).
+        ///
+        /// The height `LINES` sets holds until the terminal says its size
+        /// changed; then the size is read from the terminal (standard input,
+        /// here a terminal 41 rows high), and a height other than the one
+        /// before queues one redraw, by the reader's own reading and by
+        /// `reader_update_termsize` run with the reader lent, as the signal's
+        /// handler runs it; a reading that finds the same height queues none.
+        #[test]
+        fn a_changed_height_queues_one_redraw_and_an_unchanged_none() {
+            with_reader("^", |reader| {
+                let window = Winsize {
+                    ws_row: 41,
+                    ws_col: 80,
+                    ws_xpixel: 0,
+                    ws_ypixel: 0,
+                };
+                let terminal = openpty(Some(&window), None).expect("a pseudo-terminal opens");
+                let kept = KeptInput(dup(std::io::stdin()).expect("standard input is kept"));
+                dup2_stdin(&terminal.slave).expect("the terminal becomes standard input");
+                reader
+                    .with_parser(|parser| set_lines(parser, "set -g COLUMNS 80; set -g LINES 17"));
+                reader.update_termsize();
+                assert_eq!(
+                    new_heights(reader),
+                    0,
+                    "LINES holds until the terminal changes"
+                );
+                signal_safe_termsize_invalidate_tty();
+                reader.update_termsize();
+                assert_eq!(new_heights(reader), 1);
+                signal_safe_termsize_invalidate_tty();
+                reader.update_termsize();
+                assert_eq!(
+                    new_heights(reader),
+                    1,
+                    "the same height again queues nothing"
+                );
+                reader.with_parser(|parser| {
+                    set_lines(parser, "set -g LINES 17");
+                    signal_safe_termsize_invalidate_tty();
+                    reader_update_termsize(parser);
+                });
+                assert_eq!(new_heights(reader), 2);
+                drop(kept);
+                signal_safe_termsize_invalidate_tty();
+                reader.with_parser(|parser| {
+                    parser.eval(L!("set -e -g COLUMNS; set -e -g LINES"), &IoChain::new());
+                    handle_columns_lines_var_change(parser.vars());
+                });
+                reader.input_data.queue.clear();
+            });
         }
     }
 
@@ -2044,20 +2221,28 @@ mod tests {
         #[test]
         fn commandline_buffer_keeps_the_cursor_within_the_line() {
             with_reader("ab^c", |reader| {
-                commandline_set_buffer(reader.parser, Some(L!("hello").to_owned()), Some(99));
+                reader.with_parser(|parser| {
+                    commandline_set_buffer(parser, Some(L!("hello").to_owned()), Some(99));
+                });
                 assert_eq!(with_cursor_marked(reader), "hello^");
-                commandline_set_buffer(reader.parser, None, Some(1));
+                reader.with_parser(|parser| {
+                    commandline_set_buffer(parser, None, Some(1));
+                });
                 assert_eq!(with_cursor_marked(reader), "h^ello");
-                let state = commandline_get_state(true);
+                let state = reader.lend(|| commandline_get_state(true));
                 assert_eq!(state.text, L!("hello"));
                 assert_eq!(state.cursor_pos, 1);
                 assert!(state.history.is_some());
                 {
-                    let _readonly = reader.parser.push_scope(|scope| {
+                    let _readonly = reader.parser().push_scope(|scope| {
                         scope.readonly_commandline = true;
                     });
-                    commandline_set_buffer(reader.parser, Some(L!("other").to_owned()), None);
-                    commandline_set_search_field(reader.parser, L!("x").to_owned(), None);
+                    reader.with_parser(|parser| {
+                        commandline_set_buffer(parser, Some(L!("other").to_owned()), None);
+                    });
+                    reader.with_parser(|parser| {
+                        commandline_set_search_field(parser, L!("x").to_owned(), None);
+                    });
                 }
                 assert_eq!(with_cursor_marked(reader), "h^ello");
             });
@@ -2071,17 +2256,23 @@ mod tests {
         fn commandline_search_field_keeps_the_cursor_within_the_field() {
             with_reader("abc^", |reader| {
                 reader.pager.set_search_field_shown(true);
-                let state = commandline_get_state(true);
+                let state = reader.lend(|| commandline_get_state(true));
                 assert_eq!(state.search_field, Some((WString::new(), 0)));
-                commandline_set_search_field(reader.parser, L!("needle").to_owned(), Some(99));
+                reader.with_parser(|parser| {
+                    commandline_set_search_field(parser, L!("needle").to_owned(), Some(99));
+                });
                 assert_eq!(reader.pager.search_field_line.text(), L!("needle"));
                 assert_eq!(reader.pager.search_field_line.position(), 6);
-                commandline_set_search_field(reader.parser, L!("needle").to_owned(), Some(6));
+                reader.with_parser(|parser| {
+                    commandline_set_search_field(parser, L!("needle").to_owned(), Some(6));
+                });
                 assert_eq!(reader.pager.search_field_line.position(), 6);
                 assert_eq!(with_cursor_marked(reader), "abc^");
                 reader.pager.set_search_field_shown(false);
                 reader.update_commandline_state();
-                commandline_set_buffer(reader.parser, None, None);
+                reader.with_parser(|parser| {
+                    commandline_set_buffer(parser, None, None);
+                });
             });
         }
 
@@ -2163,24 +2354,24 @@ mod tests {
         #[test]
         fn autosuggestion_and_transient_prompt_settings_follow_their_variables() {
             with_reader("^", |reader| {
-                reader.data.conf.autosuggest_ok = true;
-                reader.data.force_exec_prompt_and_repaint = false;
+                reader.conf.autosuggest_ok = true;
+                reader.force_exec_prompt_and_repaint = false;
                 let off = environment(&[
                     ("fish_autosuggestion_enabled", "0"),
                     ("fish_transient_prompt", "1"),
                 ]);
-                reader_set_autosuggestion_enabled(&off);
-                assert!(!reader.data.conf.autosuggest_ok);
-                assert!(reader.data.force_exec_prompt_and_repaint);
-                reader.data.force_exec_prompt_and_repaint = false;
-                reader_set_autosuggestion_enabled(&off);
-                assert!(!reader.data.force_exec_prompt_and_repaint);
-                reader_set_transient_prompt(&off);
-                assert!(reader.data.conf.transient_prompt);
-                reader_set_transient_prompt(&environment(&[]));
-                assert!(!reader.data.conf.transient_prompt);
-                reader_schedule_prompt_repaint();
-                assert!(reader.data.force_exec_prompt_and_repaint);
+                reader.lend(|| reader_set_autosuggestion_enabled(&off));
+                assert!(!reader.conf.autosuggest_ok);
+                assert!(reader.force_exec_prompt_and_repaint);
+                reader.force_exec_prompt_and_repaint = false;
+                reader.lend(|| reader_set_autosuggestion_enabled(&off));
+                assert!(!reader.force_exec_prompt_and_repaint);
+                reader.lend(|| reader_set_transient_prompt(&off));
+                assert!(reader.conf.transient_prompt);
+                reader.lend(|| reader_set_transient_prompt(&environment(&[])));
+                assert!(!reader.conf.transient_prompt);
+                reader.lend(reader_schedule_prompt_repaint);
+                assert!(reader.force_exec_prompt_and_repaint);
             });
         }
 
@@ -2211,30 +2402,27 @@ mod tests {
         #[test]
         fn cursor_modes_reshape_an_active_selection() {
             with_reader("a^bc", |reader| {
-                reader.data.selection = Some(SelectionData {
+                reader.selection = Some(SelectionData {
                     begin: 1,
                     start: 1,
                     stop: 1,
                 });
-                reader_change_cursor_selection_mode(CursorSelectionMode::Exclusive);
+                reader.lend(|| reader_change_cursor_selection_mode(CursorSelectionMode::Exclusive));
                 assert_eq!(reader.get_selection(), None);
-                reader_change_cursor_selection_mode(CursorSelectionMode::Inclusive);
+                reader.lend(|| reader_change_cursor_selection_mode(CursorSelectionMode::Inclusive));
                 assert_eq!(reader.get_selection(), Some(1..2));
-                reader_change_cursor_selection_mode(CursorSelectionMode::Exclusive);
+                reader.lend(|| reader_change_cursor_selection_mode(CursorSelectionMode::Exclusive));
                 assert_eq!(reader.get_selection(), None);
                 reader.command_line.set_position(3);
-                reader_change_cursor_end_mode(CursorEndMode::Inclusive);
+                reader.lend(|| reader_change_cursor_end_mode(CursorEndMode::Inclusive));
                 assert_eq!(with_cursor_marked(reader), "ab^c");
-                reader_change_cursor_end_mode(CursorEndMode::Inclusive);
+                reader.lend(|| reader_change_cursor_end_mode(CursorEndMode::Inclusive));
                 assert_eq!(with_cursor_marked(reader), "ab^c");
-                reader.data.selection = None;
-                reader_change_cursor_end_mode(CursorEndMode::Exclusive);
-                reader_change_cursor_selection_mode(CursorSelectionMode::Inclusive);
-                assert_eq!(
-                    reader.data.cursor_selection_mode,
-                    CursorSelectionMode::Inclusive
-                );
-                assert_eq!(reader.data.cursor_end_mode, CursorEndMode::Exclusive);
+                reader.selection = None;
+                reader.lend(|| reader_change_cursor_end_mode(CursorEndMode::Exclusive));
+                reader.lend(|| reader_change_cursor_selection_mode(CursorSelectionMode::Inclusive));
+                assert_eq!(reader.cursor_selection_mode, CursorSelectionMode::Inclusive);
+                assert_eq!(reader.cursor_end_mode, CursorEndMode::Exclusive);
             });
         }
 
@@ -2246,7 +2434,7 @@ mod tests {
         fn changed_history_is_the_one_of_the_new_name() {
             with_reader("^", |reader| {
                 let read_history = HistoryId::Memory(MemoryHistoryId::BuiltinRead);
-                reader_change_history(read_history.clone());
+                reader.lend(|| reader_change_history(read_history.clone()));
                 assert!(std::sync::Arc::ptr_eq(
                     &reader.history,
                     &History::new(read_history)
@@ -2270,7 +2458,7 @@ mod tests {
             use JumpPrecision::{Till, To};
             let jumped = |before: &str, direction, precision, target| {
                 with_reader(before, |reader| {
-                    let found = reader_jump(direction, precision, target);
+                    let found = reader.lend(|| reader_jump(direction, precision, target));
                     (found, with_cursor_marked(reader))
                 })
             };
@@ -2314,21 +2502,33 @@ mod tests {
             ready_to_paint();
             with_reader("ab^c", |reader| {
                 reader.rls = None;
-                reader_execute_readline_cmd(reader.parser, readline(ReadlineCmd::BeginningOfLine));
+                reader.with_parser(|parser| {
+                    reader_execute_readline_cmd(parser, readline(ReadlineCmd::BeginningOfLine));
+                });
                 assert_eq!(with_cursor_marked(reader), "^abc");
-                reader_execute_readline_cmd(reader.parser, readline(ReadlineCmd::ForwardChar));
-                reader_execute_readline_cmd(reader.parser, readline(ReadlineCmd::BackwardChar));
+                reader.with_parser(|parser| {
+                    reader_execute_readline_cmd(parser, readline(ReadlineCmd::ForwardChar));
+                });
+                reader.with_parser(|parser| {
+                    reader_execute_readline_cmd(parser, readline(ReadlineCmd::BackwardChar));
+                });
                 assert_eq!(with_cursor_marked(reader), "^abc");
                 {
-                    let _readonly = reader.parser.push_scope(|scope| {
+                    let _readonly = reader.parser().push_scope(|scope| {
                         scope.readonly_commandline = true;
                     });
-                    reader_execute_readline_cmd(reader.parser, readline(ReadlineCmd::EndOfLine));
+                    reader.with_parser(|parser| {
+                        reader_execute_readline_cmd(parser, readline(ReadlineCmd::EndOfLine));
+                    });
                 }
                 assert_eq!(with_cursor_marked(reader), "^abc");
-                reader_execute_readline_cmd(reader.parser, readline(ReadlineCmd::Repaint));
+                reader.with_parser(|parser| {
+                    reader_execute_readline_cmd(parser, readline(ReadlineCmd::Repaint));
+                });
                 assert!(reader.queued_repaint);
-                reader_execute_readline_cmd(reader.parser, readline(ReadlineCmd::EndOfLine));
+                reader.with_parser(|parser| {
+                    reader_execute_readline_cmd(parser, readline(ReadlineCmd::EndOfLine));
+                });
                 assert_eq!(with_cursor_marked(reader), "^abc");
                 let queued: Vec<_> = reader
                     .input_data
@@ -2355,7 +2555,7 @@ mod tests {
                 CharEvent::from_readline(ReadlineCmd::EndOfLine, vec![]),
             );
             reader_update_termsize(parser);
-            assert!(!reader_showing_suggestion(parser));
+            assert!(!reader_showing_suggestion());
             restore_term_mode();
             reader_deinit(false);
         }
@@ -2402,7 +2602,7 @@ mod tests {
         fn showing_suggestion_is_false_outside_an_interactive_session() {
             with_reader("ech^", |reader| {
                 reader.autosuggestion.text = L!("echo").to_owned();
-                assert!(!reader_showing_suggestion(reader.parser));
+                assert!(!reader.lend(reader_showing_suggestion));
             });
         }
 

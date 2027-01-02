@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/reader/reader.rs`; the autosuggestions split from
 //! the reader, the performer's searches in functions of their own, without
 //! unsafe code or `unwrap`, and tested.
@@ -542,8 +542,8 @@ impl Reader<'_> {
     /// still fits the command line, after loading the completions it found.
     pub(super) fn autosuggest_completed(&mut self, result: AutosuggestionResult) {
         assert_is_main_thread();
-        if result.command_line == self.data.in_flight_autosuggest_request {
-            self.data.in_flight_autosuggest_request.clear();
+        if result.command_line == self.in_flight_autosuggest_request {
+            self.in_flight_autosuggest_request.clear();
         }
         if result.command_line != self.command_line.text() {
             // This autosuggestion is stale.
@@ -552,7 +552,8 @@ impl Reader<'_> {
         // Maybe load completions for commands discovered by this autosuggestion.
         let mut loaded_new = false;
         for to_load in &result.needs_load {
-            if complete_load(to_load, self.parser) {
+            // Loading completions runs fish script, which reaches the reader.
+            if self.with_parser(|parser| complete_load(to_load, parser)) {
                 flogf!(
                     complete,
                     "Autosuggest found new completions for %s, restarting",
@@ -587,14 +588,16 @@ impl Reader<'_> {
     pub(super) fn update_autosuggestion(&mut self) {
         // If we can't autosuggest, just clear it.
         if !self.can_autosuggest() {
-            self.data.in_flight_autosuggest_request.clear();
-            self.data.autosuggestion.clear();
+            self.in_flight_autosuggest_request.clear();
+            self.autosuggestion.clear();
             return;
         }
 
-        let el = &self.data.command_line;
-        if self.is_at_line_with_autosuggestion() {
-            let autosuggestion = &self.autosuggestion;
+        let at_line_with_autosuggestion = self.is_at_line_with_autosuggestion();
+        let (data, parser) = self.state_and_parser();
+        let el = &data.command_line;
+        if at_line_with_autosuggestion {
+            let autosuggestion = &data.autosuggestion;
             assert!(string_prefixes_string_maybe_case_insensitive(
                 autosuggestion.icase_matched_codepoints.is_some(),
                 &el.text()[autosuggestion.search_string_range.clone()],
@@ -604,21 +607,21 @@ impl Reader<'_> {
         }
 
         // Do nothing if we've already kicked off this autosuggest request.
-        if el.text() == self.in_flight_autosuggest_request {
+        if el.text() == data.in_flight_autosuggest_request {
             return;
         }
-        self.data.in_flight_autosuggest_request = el.text().to_owned();
+        data.in_flight_autosuggest_request = el.text().to_owned();
 
         // Clear the autosuggestion and kick it off in the background.
         flog!(reader_render, "Autosuggesting");
-        self.data.autosuggestion.clear();
+        data.autosuggestion.clear();
         let performer = get_autosuggestion_performer(
-            self.parser,
+            parser,
             el.text().to_owned(),
             el.position(),
-            self.history.clone(),
+            data.history.clone(),
         );
-        self.debouncers.autosuggestions.perform(performer);
+        data.debouncers.autosuggestions.perform(performer);
     }
 
     /// Returns whether the cursor is at the end of the active line, as the
@@ -739,8 +742,7 @@ impl Reader<'_> {
                 )
             }
         };
-        self.data
-            .replace_substring(EditableLineTag::Commandline, range, replacement);
+        self.replace_substring(EditableLineTag::Commandline, range, replacement);
         self.update_buff_pos(self.active_edit_line_tag(), None);
     }
 }
@@ -1023,7 +1025,7 @@ mod tests {
             prepare(reader, items);
             let (text, cursor) = line_and_cursor(before);
             let performer =
-                get_autosuggestion_performer(reader.parser, text, cursor, reader.history.clone());
+                get_autosuggestion_performer(reader.parser(), text, cursor, reader.history.clone());
             let result = performer();
             (
                 result.text.to_string(),
@@ -1181,7 +1183,7 @@ mod tests {
             assert_eq!(reader.autosuggestion.text, L!("echo hello"));
             // The same suggestion again changes nothing.
             let performer = get_autosuggestion_performer(
-                reader.parser,
+                reader.parser(),
                 L!("ech").to_owned(),
                 3,
                 reader.history.clone(),
@@ -1218,7 +1220,7 @@ mod tests {
         with_reader("ech^", |reader| {
             prepare(reader, &["echo hello"]);
             let performer = get_autosuggestion_performer(
-                reader.parser,
+                reader.parser(),
                 L!("ech").to_owned(),
                 3,
                 reader.history.clone(),
