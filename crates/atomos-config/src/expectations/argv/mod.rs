@@ -164,8 +164,8 @@ fn refusal<W: AsRef<str>>(words: &[W]) -> Option<Refused> {
     // Behind a runner every later word may be the command it starts: its
     // options' values are no interpreter's name, and a word that only
     // happens to be one is refused with it, on the safe side -- but for a
-    // whole path outside the directories programs are run from, which names
-    // a file the command reads, as a person's home `/home/ruby` does.
+    // unit of systemd's by its name and a person's home, which a claim names
+    // and which start nothing ([`started_interpreter`]).
     for word in &words[1..] {
         let word = word.as_ref();
         if let Some(interpreter) = started_interpreter(word) {
@@ -199,33 +199,44 @@ fn interpreter(program: &str) -> Option<&'static str> {
 }
 
 /// The interpreter a word behind a runner starts, where it may start one:
-/// its name, or a path to it from a directory programs are run from, with
-/// no more behind the interpreter's version than digits and dots -- so that
-/// a unit `php8-fpm.service` or a home `/home/ruby` is no interpreter.
+/// read by its file name as the first program is, whatever follows the
+/// interpreter's version (`perl5.40-x86_64-linux-gnu`) and wherever the
+/// path leads (`/run/x/sh`) -- but for the two words a claim names that
+/// start nothing: a unit of systemd's by its name alone (`php8-fpm.service`)
+/// and a person's home, one name below the homes' root (`/home/ruby`).
 fn started_interpreter(word: &str) -> Option<&'static str> {
-    let name = started(word)?;
-    let interpreter = interpreter(name)?;
-    name[interpreter.len()..]
-        .chars()
-        .all(|c| c.is_ascii_digit() || c == '.')
-        .then_some(interpreter)
+    if names_a_unit(word) || is_a_home(word) {
+        return None;
+    }
+    interpreter(file_name(word))
 }
 
-/// The parts of a path by which it leads to a program: the directories
-/// programs are run from, the alternatives' links to them, and `..`.
-const PROGRAM_DIRECTORIES: [&str; 5] = ["bin", "sbin", "libexec", "alternatives", ".."];
+/// The suffixes of systemd's unit names (systemd.unit(5)).
+const UNIT_SUFFIXES: [&str; 11] = [
+    ".service",
+    ".socket",
+    ".device",
+    ".mount",
+    ".automount",
+    ".swap",
+    ".target",
+    ".path",
+    ".timer",
+    ".slice",
+    ".scope",
+];
 
-/// The program a word behind a runner may start, by its file name: a name,
-/// a relative path, or a whole path with a directory of
-/// `PROGRAM_DIRECTORIES` anywhere in it (`/usr/bin/perl`, `/usr/bin//sh`,
-/// `/etc/alternatives/awk`); none for another whole path, a file a command
-/// reads (`/home/ruby`).
-fn started(word: &str) -> Option<&str> {
-    let leads = |path: &str| {
-        let mut directories = path.rsplit('/').skip(1);
-        directories.any(|part| PROGRAM_DIRECTORIES.contains(&part))
-    };
-    (!word.starts_with('/') || leads(word)).then(|| file_name(word))
+/// Whether `word` is a unit's name alone: no path, a unit's suffix.
+fn names_a_unit(word: &str) -> bool {
+    !word.contains('/') && UNIT_SUFFIXES.iter().any(|suffix| word.ends_with(suffix))
+}
+
+/// Whether `word` is a person's home: the homes' root and one name below
+/// it, neither `.` nor `..`.
+fn is_a_home(word: &str) -> bool {
+    word.strip_prefix(crate::schema::HOMES)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|name| !name.is_empty() && !name.contains('/') && name != "." && name != "..")
 }
 
 /// The file name a program's word names: `sh` of `/bin/sh`.
@@ -467,6 +478,21 @@ mod tests {
             (&["env", "/usr/bin/X11/sh", "-c", "true"], "sh"),
             (&["nice", "/etc/alternatives/awk", "1"], "awk"),
             (&["nice", "/home/ruby/../sh", "-c", "true"], "sh"),
+            (
+                &[
+                    "timeout",
+                    "5",
+                    "/usr/bin/perl5.40-x86_64-linux-gnu",
+                    "-e",
+                    "1",
+                ],
+                "perl",
+            ),
+            (&["env", "python3.13-dbg", "-c", "1"], "python3"),
+            (&["env", "/run/x/sh", "-c", "true"], "sh"),
+            (&["nice", "/usr/sbin/sh", "-c", "true"], "sh"),
+            (&["nice", "/home/ruby/bin/ruby", "-e", "1"], "ruby"),
+            (&["nice", "ruby.service/sh", "-c", "true"], "sh"),
         ] {
             assert_eq!(
                 refusal(refused),
