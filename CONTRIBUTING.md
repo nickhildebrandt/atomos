@@ -3067,7 +3067,7 @@ can test.
 | `atomos-aosh-printf` | The atomos Shell's formatting of values by a printf format, its builtin's and its own messages' (adopted from fish, after musl) |
 | `atomos-aosh-sys` | The atomos Shell's calls of the system and of PCRE2 that no safe call of std or nix makes, the one place of the Shell where unsafe is written, each use justified and tested (D-20261223-0659) |
 | `atomos-aosh-tempfile` | The atomos Shell's temporary file beside a file it replaces, until its atomic replace takes atomos's (adopted from fish) |
-| `atomos-aosh-util` | The atomos Shell's small helpers: the natural order of file names, the time and the seeded random numbers of `random` (adopted from fish) |
+| `atomos-aosh-util` | The atomos Shell's small helpers: the natural order of file names and the time (adopted from fish) |
 | `atomos-aosh-wcstringutil` | The atomos Shell's operations on its wide strings: prefixes, suffixes, splitting, joining and matching with and without case (adopted from fish) |
 | `atomos-aosh-wgetopt` | The atomos Shell's reader of its builtins' options, long and short, over wide strings (adopted from fish) |
 | `atomos-aosh-widecharwidth` | The atomos Shell's table of the columns each character takes, generated from the Unicode Character Database (adopted from fish's widecharwidth) |

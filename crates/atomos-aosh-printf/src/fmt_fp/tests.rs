@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `crates/printf/src/fmt_fp/tests.rs`; its imports
-//! named, its tests named as the sentences they prove, its shifts
-//! counted in `u32`, its widths in `u8`, as the module's are, and a test
-//! of the `%f` writer's precision added.
+//! named, its tests named as the sentences they prove, its shifts counted
+//! in `u32`, its widths in `u8`, as the module's are, the digits of
+//! nought held empty by `is_empty`, which no element type leaves open, and
+//! a test of the `%f` writer's precision added.
 //!
 //! The tests of the floating conversions' parts: `frexp`, the decimal
 //! logarithm, the digits of a [`Decimal`], and the writer of `%f`'s digits.
@@ -105,7 +106,7 @@ fn divmod_floor_rounds_the_quotient_towards_negative_infinity() {
 fn a_decimal_holds_the_exact_digits_of_a_double_in_base_a_billion() {
     let unlimit = DigitLimit::Total(usize::MAX);
     let mut decimal = Decimal::new(0.0, unlimit);
-    assert_eq!(decimal.digits, &[]);
+    assert!(decimal.digits.is_empty(), "{:?}", decimal.digits);
     assert_eq!(decimal.radix, 0);
 
     decimal = Decimal::new(1.0, unlimit);

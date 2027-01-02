@@ -9,8 +9,9 @@
 //! `Result`s written with both parameters, an unknown escape style a typed
 //! error, its write retries parted from their call for their tests, its
 //! `unwrap`s made constructions that cannot fail, the sorted-table check's
-//! comparison a `const fn`, its scoped values given a `Debug`, and its tests
-//! named as the sentences they prove.
+//! comparison a `const fn`, its scoped values given a `Debug`, the Shell's
+//! property-test helper named at its root from a module of atomos's own,
+//! and its tests named as the sentences they prove.
 //!
 //! The Shell's common ground: escaping and unescaping its text in the styles
 //! `string escape` names, the scoped restoring of a value, and the few calls
@@ -65,6 +66,10 @@ use atomos_syscall_process::{
     termios::{tcgetpgrp, tcsetpgrp},
 };
 use nix::unistd;
+
+pub use properties::property;
+
+mod properties;
 
 /// The name of this package, as Cargo gives it.
 pub const PACKAGE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -1690,7 +1695,6 @@ mod tests {
     };
 
     use atomos_aosh_feature_flags::{FeatureFlag, with_overridden_feature};
-    use atomos_aosh_util::{RngExt as _, SmallRng, property};
     use atomos_aosh_widestring::{
         ANY_CHAR, ANY_STRING, ANY_STRING_RECURSIVE, BRACE_BEGIN, BRACE_END, BRACE_SEP,
         INTERNAL_SEPARATOR, L, PROCESS_EXPAND_SELF, SLICE_BEGIN, SLICE_END, VARIABLE_EXPAND,
@@ -1707,6 +1711,7 @@ mod tests {
         },
         termios::tcgetpgrp,
     };
+    use rand::{RngExt as _, rngs::SmallRng};
 
     use super::{
         EscapeFlags, EscapeStringStyle, Named, OBFUSCATION_READ_CHAR, ReadExt as _, ScopeGuard,
@@ -1714,9 +1719,10 @@ mod tests {
         assert_sync, byte_of_digits, byte_to_hex, compare_char_slices, escape, escape_string,
         escape_string_for_double_quotes, escape_string_with_quote, get_by_sorted_name,
         get_obfuscation_read_char, give_foreground_back, is_console, is_console_session,
-        keep_foreground_group, read_blocked, restore_term_foreground_process_group_for_exit,
-        save_term_foreground_process_group, seconds_since_epoch, terminal_path, timef,
-        truncate_at_nul, unescape_string, write_all_retrying, write_loop,
+        keep_foreground_group, property, read_blocked,
+        restore_term_foreground_process_group_for_exit, save_term_foreground_process_group,
+        seconds_since_epoch, terminal_path, timef, truncate_at_nul, unescape_string,
+        write_all_retrying, write_loop,
     };
 
     /// `text` with each stand-in written as the marker it stands for: `<`, `|` and `>` a brace

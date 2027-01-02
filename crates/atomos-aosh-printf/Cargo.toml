@@ -34,10 +34,10 @@ unicode-segmentation = { workspace = true }
 widestring = { workspace = true }
 
 [dev-dependencies]
-# The Shell's one property-test helper and the generator it hands each draw
-# (the line's lead's ruling 8 of 2026-12-29), by which the floating
-# conversions are held to the C standard's rules over drawn values.
-atomos-aosh-util = { workspace = true }
+# The property tests' one configuration: the tier's case count and the failing cases kept beside the test (§5d rules 34 and 51); a development edge alone, which the licence boundary lets a crate of the Shell's take (D-20261230-0340).
+atomos-testkit = { workspace = true }
+# The property tests' strategies and runner.
+proptest = { workspace = true }
 
 [lints]
 workspace = true
