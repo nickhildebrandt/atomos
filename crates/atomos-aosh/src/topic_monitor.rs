@@ -36,9 +36,9 @@ use std::sync::atomic::{AtomicPtr, AtomicU8, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use atomos_aosh_common::assert_sync;
-use atomos_aosh_util::perror;
 
 use crate::flog::{FloggableDebug, flog};
+use crate::wutil::perror_io;
 use unnamed_semaphore::Semaphore;
 
 /// The list of topics which may be observed.
@@ -180,7 +180,7 @@ mod unnamed_semaphore {
 /// Says why the semaphore's `call` failed and ends the program: a call that
 /// fails only on an invalid semaphore, which the monitor's own never is.
 fn die(call: &str) -> ! {
-    perror(call);
+    perror_io(call, &std::io::Error::last_os_error());
     panic!(
         "{call} failed on the topic monitor's semaphore, which is valid while the monitor lives"
     );

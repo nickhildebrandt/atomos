@@ -15,7 +15,6 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicI32, Ordering};
 
 use atomos_aosh_common::{ScopeGuard, exit_without_destructors};
-use atomos_aosh_util::perror;
 use nix::errno::Errno;
 use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, SigmaskHow, sigprocmask};
 use nix::unistd::getpid;
@@ -27,6 +26,7 @@ use crate::termsize::signal_safe_termsize_invalidate_tty;
 use crate::topic_monitor::{self, Generation, GenerationsList, Topic};
 use crate::tty_handoff::signal_safe_mark_tty_invalid;
 use crate::wutil::fish_wcstoi;
+use crate::wutil::perror_io;
 
 /// Store the "main" pid. This allows us to reliably determine if we are in a forked child.
 static MAIN_PID: AtomicI32 = AtomicI32::new(0);
@@ -220,7 +220,7 @@ pub fn signal_set_handlers(interactive: bool) {
     act.sa_sigaction = fish_signal_handler as *const () as libc::sighandler_t;
     act.sa_flags = libc::SA_SIGINFO | libc::SA_RESTART;
     if sigaction(libc::SIGCHLD, &act, nullptr) != 0 {
-        perror("sigaction");
+        perror_io("sigaction", &std::io::Error::last_os_error());
         exit_without_destructors(1);
     }
 
