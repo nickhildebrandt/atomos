@@ -39,7 +39,7 @@ use atomos_wayland_protocols::xdg_activation::client::xdg_activation_token_v1::{
     self, XdgActivationTokenV1,
 };
 use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1::XdgActivationV1;
-use atomos_wayland_server::Display;
+use atomos_wayland_server::{ClientId, Display};
 use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_pointer::{self, ButtonState, WlPointer};
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
@@ -134,6 +134,8 @@ delegate_noop!(Heard: XdgActivationV1);
 
 /// A client of the compositor, with what it binds.
 struct Client {
+    /// Its id on the display.
+    id: ClientId,
     connection: Connection,
     queue: EventQueue<Heard>,
     heard: Heard,
@@ -144,14 +146,16 @@ impl Client {
     /// A client of `display` over a socket pair.
     fn connected(display: &mut Display<Harness>) -> Self {
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");
-        let _ = display
+        let id = display
             .handle()
             .insert_client(theirs, Arc::new(ClientAccess::new(Access::Public)))
-            .expect("the client taken by the display");
+            .expect("the client taken by the display")
+            .id();
         let connection = Connection::from_socket(ours).expect("the client connected");
         let queue = connection.new_event_queue();
         let registry = connection.display().get_registry(&queue.handle(), ());
         Self {
+            id,
             connection,
             queue,
             heard: Heard::default(),
@@ -192,7 +196,7 @@ impl World {
     /// The compositor with the app's window and the shell's banner, the
     /// banner made last; the shell holding a pointer.
     fn new() -> Self {
-        let mut display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+        let mut display = Display::<Harness>::new(atomos_wayland::quota::IDS);
         let harness = Harness::new(&display.handle()).expect("the compositor");
         let app = Client::connected(&mut display);
         let shell = Client::connected(&mut display);
@@ -289,8 +293,10 @@ impl World {
     }
 }
 
-/// The display's clients' requests dispatched, what they were told
-/// flushed, and each client's events read and dispatched, a few rounds.
+/// The display's clients' requests dispatched -- each of `clients` named,
+/// as a loop names those ready: one with nothing to read reads nothing --,
+/// what they were told flushed, and each client's events read and
+/// dispatched, a few rounds.
 fn pump<const N: usize>(
     display: &mut Display<Harness>,
     harness: &mut Harness,
@@ -303,9 +309,8 @@ fn pump<const N: usize>(
                 .flush()
                 .expect("the client's requests sent");
         }
-        display
-            .dispatch_clients(harness)
-            .expect("the display dispatched its clients");
+        let ids: Vec<ClientId> = clients.iter().map(|client| client.id.clone()).collect();
+        let _read = display.dispatch_clients(harness, &ids);
         display.flush_clients().expect("the clients told");
         for client in &mut clients {
             if let Some(guard) = client.queue.prepare_read() {

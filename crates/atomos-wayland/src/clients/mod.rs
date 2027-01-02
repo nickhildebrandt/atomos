@@ -103,26 +103,35 @@
 //!   the client -- at the end of the dispatch in which it was posted, or of
 //!   the next one where it was posted outside of one.
 //!
-//! Which clients have something to read is asked of the display's epoll
-//! instance, which names the clients ready ([`Display::ready_clients`]),
-//! and each is found among those served by its id, directly: what a wake
-//! does for the clients ready does not grow with the number served
-//! (archreview-r70). They are dispatched in the order they connected, as
-//! they were before the epoll named them: the protocol orders no two
-//! clients' requests, and the kernel promises no order of its ready list.
-//! What a wake does for every client served is to ask, before any is read
-//! and after the last, whether it was ended and whether the display let go
-//! of it -- a few looks under a lock for each -- since a client is ended
-//! outside its own dispatch as well, by another's request or by the
-//! compositor, and the display names no client ended among those ready.
-//! Each client is kept with a duplicate of its socket, which the waker
-//! watches. A client the display
-//! disconnected is forgotten, and its duplicate closed, at the end of the
-//! dispatch that disconnected it.
+//! Which clients have something to read is named by the program's one
+//! loop: each client's socket is a source of it from its insertion to its
+//! end ([`Clients::serve_on`]; `sources`), so that one wait of the loop
+//! names every client ready -- no set of descriptors is kept beside the
+//! loop's (decision 0149; coretech-r23 F-2, F-3) --, and each is found
+//! among those served by its id, directly: what a wake does for the
+//! clients ready does not grow with the number served (archreview-r70).
+//! They are dispatched in the order they connected, as they were before
+//! the loop named them: the protocol orders no two clients' requests, and
+//! the kernel promises no order of its ready list. What a wake does for
+//! every client served is to ask, before any is read and after the last,
+//! whether it was ended and whether the display let go of it -- a few
+//! looks under a lock for each -- since a client is ended outside its own
+//! dispatch as well, by another's request or by the compositor. Each client
+//! is kept with its socket, shared with the display, which reads it, and
+//! with its source. A client the display disconnected is forgotten, its
+//! source taken out of the loop and its socket closed with it, at the end
+//! of the dispatch that disconnected it.
 //!
 //! What a client is told in pieces goes only where its connection has room
-//! ([`Clients::room`]); a connection awaited makes
-//! [`Clients::room_waker`] readable once it has (`room`).
+//! ([`Clients::room`]); a connection awaited for room has its source watch
+//! for room too, so that the loop wakes once it has
+//! ([`Clients::await_room`]).
+//!
+//! Who connected is named once, as the connection is accepted, by
+//! `atomos_peer`'s one reader (decision 0216): the client's access keeps
+//! that [`Caller`](atomos_peer::Caller) ([`ClientAccess::with_caller`]), its process's number
+//! the key of the connections' bounds and its pidfd what names its process
+//! ([`Clients::peer_pidfd`]).
 
 pub mod account;
 mod call;
@@ -130,13 +139,14 @@ pub mod connections;
 pub mod machine;
 pub mod passing;
 mod room;
+mod sources;
 mod spent;
 
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
-use std::os::fd::{BorrowedFd, OwnedFd};
+use std::os::fd::BorrowedFd;
 use std::os::unix::net::UnixStream;
 use std::panic::AssertUnwindSafe;
 use std::rc::Rc;
@@ -144,8 +154,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use atomos_event_loop::{LoopHandle, RegistrationToken};
 use atomos_monotonic::{Monotonic, Now};
-use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 use atomos_wayland_server::meter::Part;
 use atomos_wayland_server::{Client, ClientId, Display, DisplayHandle};
@@ -156,7 +166,7 @@ use account::{Account, Accountant, Accounting, Costs};
 use call::{Call, Measured};
 use connections::{Admission, Connections, Holder, Refused, Unsaid};
 use machine::{Machine, Observation, Sample};
-use room::Waker;
+use sources::{Sockets, Source};
 use spent::Spent;
 
 pub use call::{ProcessorClock, ThreadClocks};
@@ -259,9 +269,9 @@ pub struct Clients {
     /// When they began to be served, on that clock: what the spans are
     /// counted from.
     began: Instant,
-    /// What watches the connections awaited for room, and those something
-    /// waits on the reading of.
-    waker: Waker,
+    /// The clients' sockets as sources of the loop, and what the loop
+    /// named of them.
+    sockets: Sockets,
     /// What all the clients hold of the descriptors passed them, unread
     /// ([`passing`]).
     whole: Arc<passing::Whole>,
@@ -278,24 +288,26 @@ pub struct Clients {
 #[derive(Debug)]
 struct Kept {
     /// Its connection, held open: the ledger knows it only while it is,
-    /// and the waker tells its reading only of an open one.
+    /// and the loop tells its reading only of an open one.
     socket: Arc<UnixStream>,
     access: Arc<ClientAccess>,
     _admission: Admission,
-    /// Whether the waker watches it for its reading: where the kernel did
-    /// not take the change, asked again at each turn -- it is looked at at
-    /// each turn all the same, and let go of once read.
-    watched: bool,
+    /// Its watch for its reading, as a source of the loop: none where the
+    /// loop or the kernel did not take it, asked again at each turn -- it
+    /// is looked at at each turn all the same, and let go of once read.
+    reading: Option<RegistrationToken>,
 }
 
 /// One client, as the dispatch keeps it.
 #[derive(Debug)]
 struct Served {
     id: ClientId,
-    /// A duplicate of the client's descriptor: watched for room and for its
-    /// reading, asked for its peer's pidfd, and known to its ledger of the
-    /// descriptors passed it while it is open ([`passing`]).
+    /// The client's socket, shared with the display, which reads it: asked
+    /// for its room, and known to its ledger of the descriptors passed it
+    /// while it is open ([`passing`]).
     socket: Arc<UnixStream>,
+    /// Its socket as a source of the loop.
+    source: Source,
     /// Its process, as the kernel said it at its connection.
     pid: Option<i32>,
     /// What its connection counts against, and its dispatches' time.
@@ -314,9 +326,9 @@ struct Served {
     since: usize,
     /// Whether its connection is awaited for room.
     awaited: bool,
-    /// Whether its connection is watched for its reading: something waits
-    /// for it ([`passing`]).
-    reading: bool,
+    /// Its connection's watch for its reading, as a source of the loop,
+    /// while something waits for it ([`passing`]).
+    reading: Option<RegistrationToken>,
     /// Whether the kernel refused the descriptors waiting for it at the
     /// last look at its room ([`Clients::room`]): not awaited for room
     /// then, which its socket has, but asked again at the next flush.
@@ -718,9 +730,12 @@ pub enum Unserved {
     /// A bound of the connections refused it: it is closed at once.
     #[error("{0}")]
     Refused(Refused),
-    /// Its socket could not be duplicated, made not to wait or watched.
+    /// Its socket could not be served by the display.
     #[error("its socket could not be taken in")]
     Socket(#[source] io::Error),
+    /// Its socket could not be made a source of the loop.
+    #[error("its socket could not be watched")]
+    Watch(#[source] atomos_event_loop::Error),
 }
 
 impl Unserved {
@@ -731,7 +746,7 @@ impl Unserved {
     pub const fn is_said(&self) -> bool {
         match self {
             Self::Refused(refused) => refused.said,
-            Self::Socket(_) => true,
+            Self::Socket(_) | Self::Watch(_) => true,
         }
     }
 }
@@ -739,54 +754,46 @@ impl Unserved {
 /// Why the clients cannot be dispatched at all.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The display's epoll instance could not be asked which clients are
-    /// ready.
-    #[error("the clients' sockets could not be polled")]
-    Poll(#[source] io::Error),
     /// The dispatching thread's processor clock, which a holder's window
     /// counts, could not be read.
     #[error("the dispatching thread's processor clock could not be read")]
     Clock(#[source] atomos_syscall_process::Errno),
 }
 
+impl Default for Clients {
+    /// No clients yet, on the machine this process runs on
+    /// ([`Clients::new`]).
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Clients {
     /// No clients yet, on the machine this process runs on.
-    ///
-    /// # Errors
-    ///
-    /// When no epoll instance can be made for the connections awaited for
-    /// room.
-    pub fn new() -> Result<Self, io::Error> {
+    #[must_use]
+    pub fn new() -> Self {
         Self::on_machine(Machine::of_this_process())
     }
 
     /// No clients yet, what the machine took of the dispatching thread's
     /// clock read from `machine` -- this process's, its processors' times
     /// as its manager handed them ([`Machine::of_this_process_handed`]).
-    ///
-    /// # Errors
-    ///
-    /// When no epoll instance can be made for the connections awaited for
-    /// room.
-    pub fn on_machine(machine: Machine) -> Result<Self, io::Error> {
+    #[must_use]
+    pub fn on_machine(machine: Machine) -> Self {
         Self::on(machine, Monotonic, ThreadClocks)
     }
 
     /// No clients yet, what the machine took of the dispatching thread's
     /// clock read from `machine`, their holders' windows counted on
     /// `clock`, and their dispatches' processor time read on `processor`.
-    ///
-    /// # Errors
-    ///
-    /// When no epoll instance can be made for the connections awaited for
-    /// room.
+    #[must_use]
     pub fn on(
         machine: Machine,
         clock: impl Now + Send + Sync + 'static,
         processor: impl ProcessorClock + 'static,
-    ) -> Result<Self, io::Error> {
+    ) -> Self {
         let began = clock.now();
-        Ok(Self {
+        Self {
             served: Vec::new(),
             places: BTreeMap::new(),
             #[cfg(test)]
@@ -801,10 +808,67 @@ impl Clients {
             held: Vec::new(),
             clock: Box::new(clock),
             began,
-            waker: Waker::new()?,
+            sockets: Sockets::default(),
             whole: Arc::new(passing::Whole::new(passing::Bounds::COMPOSITOR)),
             kept: Vec::new(),
-        })
+        }
+    }
+
+    /// The clients' sockets sources of the loop of `handle` from now on:
+    /// each client's, served already or to come, watched by that loop
+    /// alone, whose one wait names the clients ready ([`Self::woken`],
+    /// [`Self::dispatch`]) -- moved from the loop they were sources of
+    /// before, where they were: a test's that ended with the world it made
+    /// the session in. The loop's data is whatever it is: the sources tell
+    /// the clients alone. The watches of a peer's reading are made anew on
+    /// it at the next dispatch.
+    ///
+    /// # Errors
+    ///
+    /// What the loop refused of a client's socket already served: no
+    /// memory, the user's watches used up, or the loop ended.
+    pub fn serve_on<D: 'static>(
+        &mut self,
+        handle: &LoopHandle<D>,
+    ) -> Result<(), atomos_event_loop::Error> {
+        let reading = self
+            .served
+            .iter_mut()
+            .filter_map(|served| served.reading.take())
+            .chain(self.kept.iter_mut().filter_map(|kept| kept.reading.take()));
+        for token in reading.collect::<Vec<_>>() {
+            self.sockets.unwatch_reading(token);
+        }
+        self.sockets.serve_on(
+            Box::new(handle.clone()),
+            self.served.iter_mut().map(|served| {
+                let Served {
+                    source,
+                    socket,
+                    awaited,
+                    ..
+                } = served;
+                let socket: &Arc<UnixStream> = socket;
+                (source, socket, *awaited)
+            }),
+        )
+    }
+
+    /// Whether a client's source woke the loop since the last dispatch --
+    /// something to read, room on a connection awaited, or a peer's reading
+    /// of what waits for it --: what a turn of the loop dispatches the
+    /// clients for ([`Self::dispatch`]).
+    #[must_use]
+    pub fn woken(&self) -> bool {
+        self.sockets.woken()
+    }
+
+    /// Whether the loop named a client readable since the last dispatch:
+    /// something to read, hung up, or ended -- a turn that dispatches until
+    /// none is, as a test turns.
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        self.sockets.readable()
     }
 
     /// Where what the machine took of the dispatching thread's clock is
@@ -816,38 +880,37 @@ impl Clients {
 
     /// Serves `stream` on `display` as a client of `access`, where the
     /// bounds of the connections allow it; closes it at once where they do
-    /// not. Its process is the one the kernel says is at its other end.
+    /// not. Its process is the one its access's caller names, as the kernel
+    /// named it when the connection was accepted ([`ClientAccess::pid`]):
+    /// none for a connection the compositor made itself, of a socket pair.
+    /// Its socket is a source of the loop from now on ([`Self::serve_on`]).
     ///
     /// # Errors
     ///
-    /// [`Unserved::Refused`] past a bound; [`Unserved::Socket`] when the
-    /// stream cannot be duplicated, made not to wait or watched for room.
+    /// [`Unserved::Refused`] past a bound; [`Unserved::Watch`] when the
+    /// loop does not take its socket; [`Unserved::Socket`] when the display
+    /// does not.
     pub fn insert(
         &mut self,
         display: &mut DisplayHandle,
         stream: UnixStream,
         access: Arc<ClientAccess>,
     ) -> Result<Client, Unserved> {
-        let pid = atomos_syscall::net::sockopt::socket_peercred(&stream)
-            .ok()
-            .and_then(|said| said.pid)
-            .map(|pid| pid.as_raw_nonzero().get());
-        access.connected_by(pid);
+        let pid = access.pid();
         let holder = access.holder();
         let admission = self
             .connections
             .admit(holder.clone(), Instant::now())
             .map_err(Unserved::Refused)?;
-        let socket = Arc::new(stream.try_clone().map_err(Unserved::Socket)?);
-        self.waker
-            .watch(&socket)
-            .map_err(|errno| Unserved::Socket(io::Error::from(errno)))?;
+        let socket = Arc::new(stream);
+        let source = self.sockets.watch(&socket).map_err(Unserved::Watch)?;
         access
             .passing()
             .set(&socket, Arc::clone(&self.whole), holder.clone());
-        let client = display
-            .insert_client(stream, Arc::<ClientAccess>::clone(&access))
-            .map_err(Unserved::Socket)?;
+        let inserted =
+            display.insert_client(Arc::clone(&socket), Arc::<ClientAccess>::clone(&access));
+        let (client, source) = served_as(&self.sockets, source, inserted)?;
+        source.name(client.id());
         // The holder's window, kept from its connections before, or anew.
         let holder = match self.windows.get_key_value(&holder) {
             Some((kept, _)) => Arc::clone(kept),
@@ -861,6 +924,7 @@ impl Clients {
         self.served.push(Served {
             id: client.id(),
             socket,
+            source,
             pid,
             holder,
             access,
@@ -870,26 +934,25 @@ impl Clients {
             counted: objects(display, &client.id()),
             since: 0,
             awaited: false,
-            reading: false,
+            reading: None,
             refused: AtomicBool::new(false),
         });
         Ok(client)
     }
 
-    /// A pidfd of the process at the other end of the connection of the
-    /// client `id`, as it was when it connected (`SO_PEERPIDFD`): what names
-    /// that process for as long as it is open, whatever reuses its number,
-    /// and what no program can set of itself -- never a pid, a unit's name
-    /// or an application id; none for a client not served.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered, where it could not name the process: its
-    /// process gone, or a socket with no peer.
+    /// The pidfd of the process at the other end of the connection of the
+    /// client `id` ([`ClientAccess::process`]): as the kernel named it when
+    /// the connection was accepted (`SO_PEERPIDFD`, read once, by its
+    /// [`Caller`](atomos_peer::Caller)), or the program's the compositor
+    /// started on a socket pair -- the very descriptor, never a second --:
+    /// what names that process for as long as it is open, whatever reuses
+    /// its number, and what no program can set of itself -- never a pid, a
+    /// unit's name or an application id. None for a client not served, one
+    /// of a socket pair the compositor made for no program it started, or
+    /// one whose process the kernel named not.
     #[must_use]
-    pub fn peer_pidfd(&self, id: &ClientId) -> Option<Result<OwnedFd, Errno>> {
-        self.served(id)
-            .map(|served| atomos_syscall::net::sockopt::socket_peerpidfd(&*served.socket))
+    pub fn peer_pidfd(&self, id: &ClientId) -> Option<BorrowedFd<'_>> {
+        self.served(id)?.access.process()
     }
 
     /// The bytes the connection of the client `id` of `display` takes now
@@ -913,27 +976,18 @@ impl Clients {
     }
 
     /// Awaits room on the connections of `clients`, and no longer on any
-    /// other's: [`Self::room_waker`] is readable while one of them has
-    /// room.
+    /// other's: the source of each of them watches for room too, so that
+    /// the loop wakes while one of them has room ([`Self::woken`]) and what
+    /// is to be sent goes once it has.
     pub fn await_room(&mut self, clients: &[ClientId]) {
         for served in &mut self.served {
             // Ordering: Relaxed -- the flag is written by `room` on the compositor's one thread,
             // and no other data is published through it.
             let awaited = clients.contains(&served.id) && !served.refused.load(Ordering::Relaxed);
-            if awaited != served.awaited
-                && self.waker.watched(&served.socket, awaited, served.reading)
-            {
+            if awaited != served.awaited && served.source.await_room(awaited) {
                 served.awaited = awaited;
             }
         }
-    }
-
-    /// The descriptor readable while a connection awaited has room
-    /// ([`Self::await_room`]): a source of the compositor's loop, which
-    /// sends what is to be sent once it is.
-    #[must_use]
-    pub fn room_waker(&self) -> BorrowedFd<'_> {
-        self.waker.descriptor()
     }
 
     /// The clients served, by their ids.
@@ -986,23 +1040,24 @@ impl Clients {
         std::mem::take(&mut self.held)
     }
 
-    /// Dispatches every client with something to read, each on its own and
-    /// in the order they connected, with `state`; forgets the clients the
-    /// display disconnected.
+    /// Dispatches every client the loop named readable since the last
+    /// dispatch ([`Self::serve_on`]), each on its own and in the order they
+    /// connected, with `state`; forgets the clients the display
+    /// disconnected, and takes their sockets out of the loop.
     ///
     /// # Errors
     ///
-    /// When the display cannot be asked which clients are ready, or the
-    /// dispatching thread's clock cannot be read.
+    /// When the dispatching thread's clock cannot be read.
     pub fn dispatch<D: 'static>(
         &mut self,
         display: &mut Display<D>,
         state: &mut D,
     ) -> Result<(), Error> {
+        let named = self.sockets.take_readable();
         self.clean_killed(display, state)?;
         self.forget_windows_passed();
         self.look(display);
-        for ready in self.ready(display)? {
+        for ready in self.in_order(named) {
             // A connection whose end was said in this wake -- with its
             // holder's every connection, by the dispatch of another -- is
             // read no more: its holder is said ended once.
@@ -1031,12 +1086,12 @@ impl Clients {
         let handle = display.handle();
         let backend = handle.backend_handle();
         let before = self.served.len();
-        // A client forgotten closes its duplicate, the display its own
-        // socket before: the kernel takes it out of the waker's instance.
-        // Its holder's window stays, one connection fewer. One that holds
-        // descriptors passed it unread is kept, watched for its reading,
-        // until it read or closed. What waited for its reading goes with
-        // it: nothing is sent a client gone.
+        // A client forgotten leaves the loop, and its socket is closed with
+        // its source, the display's share let go before. Its holder's
+        // window stays, one connection fewer. One that holds descriptors
+        // passed it unread is kept, watched for its reading, until it read
+        // or closed. What waited for its reading goes with it: nothing is
+        // sent a client gone.
         let (gone, alive): (Vec<Served>, Vec<Served>) = std::mem::take(&mut self.served)
             .into_iter()
             .partition(|served| backend.get_client_data(&served.id).is_err());
@@ -1046,16 +1101,21 @@ impl Clients {
             self.windows
                 .entry(Arc::clone(&served.holder))
                 .and_modify(|window| window.connections = window.connections.saturating_sub(1));
+            self.sockets.forget(&served.source);
             let passing = served.access.passing();
             passing.forget_held();
             if passing.looked_at() > 0 {
-                let watched = self.waker.watched(&served.socket, false, true);
+                let reading = served
+                    .reading
+                    .or_else(|| self.sockets.watch_reading(&served.socket));
                 self.kept.push(Kept {
                     socket: served.socket,
                     access: served.access,
                     _admission: served.admission,
-                    watched,
+                    reading,
                 });
+            } else if let Some(reading) = served.reading {
+                self.sockets.unwatch_reading(reading);
             }
         }
         if self.served.len() != before {
@@ -1114,17 +1174,18 @@ impl Clients {
     /// [`passing::HELD_PASSES`] ended ([`Dropped::Waiting`]); and each
     /// connection watched for its reading while something waits for it.
     fn passes<D: 'static>(&mut self, display: &mut Display<D>, state: &mut D) -> Result<(), Error> {
-        // The edges told taken, where any is watched: a turn with no client
-        // watched for its reading makes no call for them (roadmap M22.5: a
-        // wake costs what the clients ready cost).
-        if !self.kept.is_empty() || self.served.iter().any(|served| served.reading) {
-            self.waker.drained(self.served.len() + self.kept.len());
+        // A connection kept is let go of once its peer read or closed, and
+        // its watch with it.
+        let (read, kept): (Vec<Kept>, Vec<Kept>) = std::mem::take(&mut self.kept)
+            .into_iter()
+            .partition(|kept| kept.access.passing().looked_at() == 0);
+        self.kept = kept;
+        for reading in read.into_iter().filter_map(|kept| kept.reading) {
+            self.sockets.unwatch_reading(reading);
         }
-        self.kept
-            .retain(|kept| kept.access.passing().looked_at() > 0);
         for kept in &mut self.kept {
-            if !kept.watched {
-                kept.watched = self.waker.watched(&kept.socket, false, true);
+            if kept.reading.is_none() {
+                kept.reading = self.sockets.watch_reading(&kept.socket);
             }
         }
         let released = |served: &[Served]| {
@@ -1173,11 +1234,14 @@ impl Clients {
             }
         }
         for served in &mut self.served {
-            let reading = served.access.passing().waiting();
-            if reading != served.reading
-                && self.waker.watched(&served.socket, served.awaited, reading)
-            {
-                served.reading = reading;
+            let waiting = served.access.passing().waiting();
+            match (waiting, served.reading) {
+                (true, None) => served.reading = self.sockets.watch_reading(&served.socket),
+                (false, Some(reading)) => {
+                    self.sockets.unwatch_reading(reading);
+                    served.reading = None;
+                }
+                _ => {}
             }
         }
         Ok(())
@@ -1190,7 +1254,7 @@ impl Clients {
     /// answered: the display wrote what it held at the end of the turn
     /// before, so that a client told something at every turn -- answered
     /// for each request -- is seen to have read all the same. The client's
-    /// reading wakes the waker while something waits.
+    /// reading wakes the loop while something waits.
     fn look<D: 'static>(&self, display: &Display<D>) {
         let handle = display.handle();
         let backend = handle.backend_handle();
@@ -1287,13 +1351,11 @@ impl Clients {
         }
     }
 
-    /// The clients the display names ready -- with something to read, or
-    /// hung up -- among those served, each found by its id, in the order
-    /// they connected.
-    fn ready<D: 'static>(&self, display: &Display<D>) -> Result<Vec<Ready>, Error> {
-        let mut ready: Vec<(usize, Ready)> = display
-            .ready_clients()
-            .map_err(Error::Poll)?
+    /// The clients `named` -- those the loop named readable: with
+    /// something to read, hung up, or ended -- among those served, each
+    /// found by its id, once, in the order they connected.
+    fn in_order(&self, named: Vec<ClientId>) -> Vec<Ready> {
+        let mut ready: Vec<(usize, Ready)> = named
             .into_iter()
             .filter_map(|id| {
                 let place = self.place(&id)?;
@@ -1309,7 +1371,8 @@ impl Clients {
             })
             .collect();
         ready.sort_unstable_by_key(|(place, _)| *place);
-        Ok(ready.into_iter().map(|(_, ready)| ready).collect())
+        ready.dedup_by_key(|(place, _)| *place);
+        ready.into_iter().map(|(_, ready)| ready).collect()
     }
 
     /// Dispatches the client `ready` names, charges what the dispatch used
@@ -1656,6 +1719,27 @@ fn objects(display: &DisplayHandle, id: &ClientId) -> usize {
     objects
 }
 
+/// The client the display served a socket as, `inserted`, and `watch`,
+/// its socket's source; or, where the display refused it, `watch`
+/// forgotten: the loop keeps nothing of a socket no client is served on.
+///
+/// # Errors
+///
+/// [`Unserved::Socket`]: the display's refusal.
+fn served_as(
+    sockets: &Sockets,
+    watch: Source,
+    inserted: Result<Client, io::Error>,
+) -> Result<(Client, Source), Unserved> {
+    match inserted {
+        Ok(client) => Ok((client, watch)),
+        Err(error) => {
+            sockets.forget(&watch);
+            Err(Unserved::Socket(error))
+        }
+    }
+}
+
 /// What a panic said: its message, where it is text.
 fn cause(panic: &(dyn Any + Send)) -> String {
     panic
@@ -1675,16 +1759,99 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
+    use atomos_event_loop::EventLoop;
+    use atomos_peer::Caller;
     use atomos_testkit::wire;
     use atomos_wayland_protocols::role::ShellRole;
     use atomos_wayland_server::{ClientId, Display};
 
     use super::account::{Cost, Costs, Kind, Message};
     use super::{
-        Clients, Dropped, Ended, Ending, Held, Judged, Machine, Monotonic, ThreadClocks, cause,
+        Clients, Dropped, Ended, Ending, Held, Judged, Machine, Monotonic, ThreadClocks, Unserved,
+        cause, served_as,
     };
     use crate::access::{ClientAccess, SandboxIdentity};
     use crate::clients::connections::Holder;
+
+    /// Verifies: decision 0149 (the clients' sockets sources of the one
+    /// loop). Technique: state transition -- a client served before any
+    /// loop, then on a first loop, then on a second, awaited for room on
+    /// the first. Oracle: specification -- the loop given last alone names
+    /// it, readable and with room as it was watched before; the first is
+    /// quiet though the client has something to read.
+    #[test]
+    fn clients_served_on_a_second_loop_are_sources_of_that_one_alone() {
+        let mut display = Display::<()>::new(crate::quota::IDS);
+        let mut clients = Clients::new();
+        let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
+        let id = clients
+            .insert(
+                &mut display.handle(),
+                ours,
+                Arc::new(ClientAccess::public()),
+            )
+            .expect("served")
+            .id();
+        let mut first = EventLoop::<()>::new().expect("a loop");
+        clients
+            .serve_on(&first.handle())
+            .expect("served on the first");
+        clients.await_room(std::slice::from_ref(&id));
+        first
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the first looked");
+        assert!(clients.woken() && !clients.ready(), "room, nothing to read");
+        let _taken = clients.sockets.take_readable();
+        let mut second = EventLoop::<()>::new().expect("a loop");
+        clients
+            .serve_on(&second.handle())
+            .expect("served on the second");
+        theirs.write_all(&wire::sync(2)).expect("written");
+        first
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the first looked");
+        assert!(!clients.woken(), "the first loop names it no more");
+        second
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the second looked");
+        assert!(clients.ready(), "the second names it readable");
+        let _taken = clients.sockets.take_readable();
+        clients.await_room(&[]);
+        second
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the second looked");
+        assert!(clients.ready(), "still readable, its request unread");
+        clients.dispatch(&mut display, &mut ()).expect("dispatched");
+        second
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the second looked");
+        assert!(!clients.woken(), "read, and no longer awaited for room");
+    }
+
+    /// Verifies: decision 0149 (the clients' sockets sources of the one
+    /// loop). Technique: fault-injection -- the display's refusal, which
+    /// no connection reaches short of `u32::MAX` clients served. Oracle:
+    /// specification -- the socket refused leaves the loop: what its peer
+    /// writes wakes the loop no more.
+    #[test]
+    fn a_socket_the_display_refused_leaves_the_loop() {
+        let mut clients = Clients::new();
+        let mut event_loop = EventLoop::<()>::new().expect("a loop");
+        clients
+            .serve_on(&event_loop.handle())
+            .expect("served on the loop");
+        let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
+        let ours = Arc::new(ours);
+        let watch = clients.sockets.watch(&ours).expect("watched");
+        let refused = std::io::Error::from(std::io::ErrorKind::OutOfMemory);
+        let unserved = served_as(&clients.sockets, watch, Err(refused)).expect_err("refused");
+        assert!(matches!(unserved, Unserved::Socket(_)), "{unserved:?}");
+        theirs.write_all(&wire::sync(2)).expect("written");
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut ())
+            .expect("the loop looked");
+        assert!(!clients.woken(), "no source of the loop");
+    }
 
     /// Verifies: M22.5 (archreview-r70: what a wake does for the clients
     /// ready does not grow with the number served). Technique: metamorphic
@@ -1697,11 +1864,15 @@ mod tests {
     #[test]
     fn a_wake_looks_up_the_clients_ready_alone_whatever_the_number_served() {
         let looked_up = |connected: usize| {
-            let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
+            let mut display = Display::<()>::new(crate::quota::IDS);
             // A machine that takes nothing, none of its sources there.
             let none = Path::new("/nonexistent/atomos-wayland-test");
             let machine = Machine::at(none.join("stat"), none.join("task"), None);
-            let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
+            let mut clients = Clients::on(machine, Monotonic, ThreadClocks);
+            let mut event_loop = EventLoop::<()>::new().expect("a loop");
+            clients
+                .serve_on(&event_loop.handle())
+                .expect("the clients watched");
             // Each client a sandboxed app's instance of its own: the bound
             // of one process's connections would refuse the seventeenth.
             let mut peers: Vec<UnixStream> = (0..connected)
@@ -1719,6 +1890,9 @@ mod tests {
                 .collect();
             let last = peers.last_mut().expect("a client");
             last.write_all(&wire::sync(2)).expect("written");
+            event_loop
+                .dispatch(Some(Duration::ZERO), &mut ())
+                .expect("the loop looked");
             clients.looked_up.set(0);
             clients.dispatch(&mut display, &mut ()).expect("dispatched");
             display.flush_clients().expect("flushed");
@@ -1751,10 +1925,10 @@ mod tests {
     /// it held is let go and the second's send goes.
     #[test]
     fn the_bound_on_all_is_put_down_to_the_holder_and_to_no_one_while_one_ended_holds_it() {
-        let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
+        let mut display = Display::<()>::new(crate::quota::IDS);
         let none = Path::new("/nonexistent/atomos-wayland-test");
         let machine = Machine::at(none.join("stat"), none.join("task"), None);
-        let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
+        let mut clients = Clients::on(machine, Monotonic, ThreadClocks);
         clients.whole = Arc::new(super::passing::Whole::new(super::passing::Bounds {
             apps: 300,
             roles: 300,
@@ -1762,10 +1936,13 @@ mod tests {
         }));
         let mut served = |instance: &str| {
             let (ours, theirs) = UnixStream::pair().expect("a socket pair");
-            let access = Arc::new(ClientAccess::sandboxed(SandboxIdentity {
-                instance_id: Some(instance.to_owned()),
-                ..SandboxIdentity::default()
-            }));
+            let access = Arc::new(
+                ClientAccess::sandboxed(SandboxIdentity {
+                    instance_id: Some(instance.to_owned()),
+                    ..SandboxIdentity::default()
+                })
+                .with_caller(Caller::of(&ours).ok()),
+            );
             let client = clients
                 .insert(&mut display.handle(), ours, Arc::clone(&access))
                 .expect("served");
@@ -1855,10 +2032,10 @@ mod tests {
     /// send goes once the hoarder's peers closed.
     #[test]
     fn the_bound_of_the_apps_is_put_down_to_the_holder_of_the_most_over_its_connections() {
-        let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
+        let mut display = Display::<()>::new(crate::quota::IDS);
         let none = Path::new("/nonexistent/atomos-wayland-test");
         let machine = Machine::at(none.join("stat"), none.join("task"), None);
-        let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
+        let mut clients = Clients::on(machine, Monotonic, ThreadClocks);
         clients.whole = Arc::new(super::passing::Whole::new(super::passing::Bounds {
             apps: 500,
             roles: 300,
@@ -1866,7 +2043,7 @@ mod tests {
         }));
         let mut served = |access: ClientAccess| {
             let (ours, theirs) = UnixStream::pair().expect("a socket pair");
-            let access = Arc::new(access);
+            let access = Arc::new(access.with_caller(Caller::of(&ours).ok()));
             let client = clients
                 .insert(&mut display.handle(), ours, Arc::clone(&access))
                 .expect("served");
@@ -1964,10 +2141,10 @@ mod tests {
     /// ending said once, for the bound on all.
     #[test]
     fn a_client_the_holder_and_past_what_may_wait_at_one_turn_is_ended_once() {
-        let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
+        let mut display = Display::<()>::new(crate::quota::IDS);
         let none = Path::new("/nonexistent/atomos-wayland-test");
         let machine = Machine::at(none.join("stat"), none.join("task"), None);
-        let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
+        let mut clients = Clients::on(machine, Monotonic, ThreadClocks);
         clients.whole = Arc::new(super::passing::Whole::new(super::passing::Bounds {
             apps: 300,
             roles: 300,
@@ -1975,10 +2152,13 @@ mod tests {
         }));
         let mut served = |instance: &str| {
             let (ours, theirs) = UnixStream::pair().expect("a socket pair");
-            let access = Arc::new(ClientAccess::sandboxed(SandboxIdentity {
-                instance_id: Some(instance.to_owned()),
-                ..SandboxIdentity::default()
-            }));
+            let access = Arc::new(
+                ClientAccess::sandboxed(SandboxIdentity {
+                    instance_id: Some(instance.to_owned()),
+                    ..SandboxIdentity::default()
+                })
+                .with_caller(Caller::of(&ours).ok()),
+            );
             let client = clients
                 .insert(&mut display.handle(), ours, Arc::clone(&access))
                 .expect("served");
@@ -2024,20 +2204,19 @@ mod tests {
     }
 
     /// Verifies: R22.64 (review inflightdescriptors2, finding 4).
-    /// Technique: fault injection -- the waker refuses the watch of a
-    /// client ended. Oracle: the shared count, which the waiter's send
-    /// passing shows.
+    /// Technique: fault injection -- no loop takes the watch of a client
+    /// ended, as none is given the clients. Oracle: the shared count, which
+    /// the waiter's send passing shows.
     ///
-    /// A client ended for what it holds whose watch the kernel did not
-    /// take is kept all the same, looked at each turn, and its count let
-    /// go of once its peer closed: the bound on all is not left short by
-    /// it for good.
+    /// A client ended for what it holds whose watch no loop took is kept
+    /// all the same, looked at each turn, and its count let go of once its
+    /// peer closed: the bound on all is not left short by it for good.
     #[test]
     fn a_client_ended_whose_watch_failed_is_kept_and_let_go_of_once_its_peer_closed() {
-        let mut display = Display::<()>::new(crate::quota::IDS).expect("a display");
+        let mut display = Display::<()>::new(crate::quota::IDS);
         let none = Path::new("/nonexistent/atomos-wayland-test");
         let machine = Machine::at(none.join("stat"), none.join("task"), None);
-        let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
+        let mut clients = Clients::on(machine, Monotonic, ThreadClocks);
         clients.whole = Arc::new(super::passing::Whole::new(super::passing::Bounds {
             apps: 300,
             roles: 300,
@@ -2045,10 +2224,13 @@ mod tests {
         }));
         let mut served = |instance: &str| {
             let (ours, theirs) = UnixStream::pair().expect("a socket pair");
-            let access = Arc::new(ClientAccess::sandboxed(SandboxIdentity {
-                instance_id: Some(instance.to_owned()),
-                ..SandboxIdentity::default()
-            }));
+            let access = Arc::new(
+                ClientAccess::sandboxed(SandboxIdentity {
+                    instance_id: Some(instance.to_owned()),
+                    ..SandboxIdentity::default()
+                })
+                .with_caller(Caller::of(&ours).ok()),
+            );
             let client = clients
                 .insert(&mut display.handle(), ours, Arc::clone(&access))
                 .expect("served");
@@ -2069,7 +2251,6 @@ mod tests {
             atomos_syscall::net::SendFlags::DONTWAIT,
         )
         .expect("passed");
-        clients.waker.forget(&socket);
         drop(socket);
         let sent = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&sent);
@@ -2083,7 +2264,7 @@ mod tests {
         clients.dispatch(&mut display, &mut ()).expect("dispatched");
         assert_eq!(clients.take_dropped().len(), 1, "the hoarder ended");
         assert_eq!(clients.kept.len(), 1, "kept though not watched");
-        assert!(!clients.kept[0].watched);
+        assert!(clients.kept[0].reading.is_none());
         clients.dispatch(&mut display, &mut ()).expect("dispatched");
         // Ordering: Relaxed -- a count the test alone keeps, read on its own thread after the
         // dispatch that sent; nothing else is published through it.

@@ -893,22 +893,28 @@ fn what_handing_a_region_to_a_surface_costs() {
     const BATCH: usize = atomos_wayland_server::bounds::INCOMING_BYTES / 12;
     const DISPATCHES: usize = 40;
     for rectangles in [1_u32, 1000] {
-        let mut display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
+        let mut display = Display::<Server>::new(atomos_wayland::quota::IDS);
         let mut server = Server::made(&display.handle());
         let (theirs, mut ours) = std::os::unix::net::UnixStream::pair().expect("a pair");
-        let _client = display
+        let client = display
             .handle()
             .insert_client(theirs, Arc::new(Kept::default()))
-            .expect("served");
-        // Writes `bytes` and dispatches until the client has nothing left
-        // to read: the dispatching thread's processor time, and the
-        // requests read.
+            .expect("served")
+            .id();
+        // Writes `bytes` and dispatches until a dispatch reads no request
+        // more -- each reads the client once --: the dispatching thread's
+        // processor time of the dispatches that read, and the requests
+        // read.
         let mut turn = |ours: &mut std::os::unix::net::UnixStream, bytes: &[u8]| {
             ours.write_all(bytes).expect("written");
             let (mut spent, mut read) = (std::time::Duration::ZERO, 0);
-            while !display.ready_clients().expect("polled").is_empty() {
+            loop {
                 let began = thread_time();
-                read += display.dispatch_clients(&mut server).expect("dispatched");
+                let now = display.dispatch_clients(&mut server, std::slice::from_ref(&client));
+                if now == 0 {
+                    break;
+                }
+                read += now;
                 spent += thread_time().saturating_sub(began);
             }
             let _flushed = display.flush_clients();

@@ -44,8 +44,9 @@ atomos-cryptography = { workspace = true }
 # crate is (CONTRIBUTING §11).
 atomos-display-scale = { workspace = true }
 atomos-error = { workspace = true }
-# The event loop the listening socket is a source of: its descriptor, and
-# the timer a refused connection pauses it for (decision 0149).
+# The event loop the listening socket and each client's socket are
+# sources of, and the timer a refused connection pauses it for (decision
+# 0149): its one wait names the clients ready.
 atomos-event-loop = { workspace = true }
 # An activation token written and read as hexadecimal digits, through the
 # one place bytes become hexadecimal (decision 0053).
@@ -60,6 +61,10 @@ atomos-monotonic = { workspace = true }
 # The desktop's motions an app's layer runs, numbered by the protocol
 # (atomos_motion_v1, decision 0257's table).
 atomos-motion = { workspace = true }
+# Who connected, named once as a connection is accepted by the one reader
+# of a peer (decision 0216): its pidfd and the number the connections'
+# bounds count it by.
+atomos-peer = { workspace = true }
 # atomos-serving's accepting path: how a refused connection is waited out and said
 # (atomos_serving::accepting).
 atomos-serving = { workspace = true }

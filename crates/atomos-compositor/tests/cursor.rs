@@ -610,10 +610,7 @@ fn between_frames(world: &mut World<Planes>) {
     let done = world.told.done.len();
     let _sync = world.connection.display().sync(&world.handle(), ());
     world.connection.flush().expect("the requests sent");
-    world
-        .session
-        .dispatch_clients(now_us().expect("the clock"))
-        .expect("the clients read");
+    world.dispatch_once(now_us().expect("the clock"));
     let start = Instant::now();
     while world.told.done.len() == done {
         let left = PATIENCE.saturating_sub(start.elapsed());

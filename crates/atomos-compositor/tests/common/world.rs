@@ -13,7 +13,7 @@
 //! brings runs on that screen's clock, unless the test hands it the
 //! stepped clock the screen reads ([`World::serving_stepped`]).
 
-use std::io::{ErrorKind, Write as _};
+use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixStream;
@@ -29,17 +29,15 @@ use atomos_compositor::shell::HandedRole;
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_journal::detail::Detail;
-use atomos_syscall::process::PidfdFlags;
 use atomos_syscall::time::{
     Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
     timerfd_settime,
 };
-use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::SandboxIdentity;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
-use atomos_wayland::socket::Accepted;
+use atomos_wayland::socket::{Accepted, ListeningSocketSource};
 use atomos_wayland_protocols::atomos_keys::client::{atomos_keyboard_v1, atomos_keys_v1};
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::tablet::client::{
@@ -329,27 +327,112 @@ enum Launcher {
     Connected(Box<Guest>),
 }
 
-/// A process of the test's own that a client is connected as
-/// ([`World::placed_process`]): `sleep`, held still -- and killed should the
-/// test's thread end first -- until it is dropped, then ended and waited
-/// for.
-pub(crate) struct Held(std::process::Child);
+/// A process of the test's own that clients are connected as
+/// ([`held_connections`]): this test binary run for [`HOLDING`]'s test
+/// alone, which connected to a listening socket of the test's, handed its
+/// ends of the connections over to the test on its standard input, a
+/// socket, and is held still -- and killed should the test's thread end
+/// first -- until the test lets it go ([`Held::let_go`]) or it is dropped,
+/// then ended and waited for. The kernel names it at its connections'
+/// other end, as it names a client of the compositor's socket, whoever
+/// holds the end since: each connection's caller, read once as the socket
+/// accepts it.
+pub(crate) struct Held {
+    process: std::process::Child,
+    /// The test's end of the socket on the process's standard input: the
+    /// process ends by itself once it is closed.
+    handing: Option<UnixStream>,
+}
+
+/// What an accept hands over as the caller of a connection of a socket pair
+/// the test made, where the test names none: the pair names the test's own
+/// process, which no client of the world's is to be taken for -- never
+/// placed, nor ended at the person's word --, so none, as for a process
+/// gone before it was named.
+pub(crate) fn uncalled() -> Result<atomos_peer::Caller, atomos_peer::Refusal> {
+    Err(atomos_peer::Refusal::Gone)
+}
+
+/// A connection a held process made ([`Held`]): the compositor's end as
+/// the listening socket accepted it, with its caller, and the client's end
+/// the process handed over, which the test speaks through.
+pub(crate) struct HeldConnection {
+    accepted: Accepted,
+    near: UnixStream,
+}
+
+/// The test a held process runs ([`Held`]), which every test program that
+/// connects one declares and whose body is [`hold_where_asked`], and the
+/// variable that makes it one: the connections to make and the socket.
+pub(crate) const HOLDING: (&str, &str) = (
+    "a_held_process_connects_when_it_is_one",
+    "ATOMOS_COMPOSITOR_TEST_HOLDING",
+);
+
+/// The held process's part ([`Held`]): where [`HOLDING`]'s variable is set,
+/// connects as many times as it says to the socket it names, hands each
+/// end over on its standard input -- closing its own, so that the test's
+/// is the connection's one end --, and is held still until that input
+/// ends or it is ended; nothing where it is not.
+pub(crate) fn hold_where_asked() {
+    let Some(asked) = std::env::var_os(HOLDING.1) else {
+        return;
+    };
+    let asked = asked.into_string().expect("text");
+    let (count, socket) = asked.split_once('\n').expect("a count and a socket");
+    let count: usize = count.parse().expect("a count");
+    let handing = std::io::stdin()
+        .as_fd()
+        .try_clone_to_owned()
+        .expect("the test's socket");
+    for _ in 0..count {
+        let end = UnixStream::connect(socket).expect("connected");
+        atomos_syscall::net::sendmsg(
+            &handing,
+            b"x",
+            &[end.as_fd()],
+            atomos_syscall::net::SendFlags::empty(),
+        )
+        .expect("handed over");
+    }
+    let mut all = Vec::new();
+    let _read = UnixStream::from(handing).read_to_end(&mut all);
+}
 
 impl Held {
-    /// A process held still.
-    fn new() -> Self {
-        Self(
-            atomos_testkit::run::orphanless("sleep")
-                .arg("infinity")
-                .stdin(std::process::Stdio::null())
-                .spawn()
-                .expect("a process of the test's own"),
-        )
+    /// A process held still, connected `count` times to the socket at
+    /// `socket`, handing the ends over on `handing`, its standard input.
+    fn connecting(count: usize, socket: &std::path::Path) -> Self {
+        let asked = format!("{count}\n{}", socket.display());
+        let (handing, handed) = UnixStream::pair().expect("a socket pair");
+        let process = atomos_testkit::run::orphanless(std::env::current_exe().expect("this test"))
+            .args(["--exact", HOLDING.0, "--test-threads=1"])
+            .env(HOLDING.1, asked)
+            .stdin(OwnedFd::from(handed))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("a process of the test's own");
+        Self {
+            process,
+            handing: Some(handing),
+        }
     }
 
     /// Its number.
     pub(crate) fn id(&self) -> u32 {
-        self.0.id()
+        self.process.id()
+    }
+
+    /// The process, to wait for or ask after.
+    pub(crate) fn process(&mut self) -> &mut std::process::Child {
+        &mut self.process
+    }
+
+    /// Its standard input ended: it ends by itself, as a process that
+    /// connected and handed its connection on does.
+    pub(crate) fn let_go(&mut self) {
+        self.handing = None;
     }
 
     /// Ended and waited for: its number free for any process.
@@ -359,8 +442,82 @@ impl Held {
 
     /// Ends it, and waits for it.
     fn ended(&mut self) {
-        let _killed = self.0.kill();
-        let _waited = self.0.wait();
+        let _killed = self.process.kill();
+        let _waited = self.process.wait();
+    }
+
+    /// The end of one of its connections it handed over, within the bound
+    /// of a start.
+    fn handed(&self) -> UnixStream {
+        let handing = self.handing.as_ref().expect("held");
+        assert!(
+            atomos_testkit::peers::readable(handing, Timeout::Start),
+            "no end handed over within the bound of a start"
+        );
+        let mut byte = [0_u8; 1];
+        let received = atomos_syscall::net::recvmsg(
+            handing,
+            &mut byte,
+            atomos_syscall::net::RecvFlags::empty(),
+        )
+        .expect("an end handed over");
+        let near = received
+            .descriptors
+            .into_iter()
+            .next()
+            .expect("the client's end");
+        UnixStream::from(near)
+    }
+}
+
+/// A process of the test's own, held still ([`Held`]), and its `N`
+/// connections to a listening socket as the compositor's accepts them,
+/// each with its caller.
+pub(crate) fn held_connections<const N: usize>() -> (Held, [HeldConnection; N]) {
+    let directory = tempfile::tempdir().expect("a directory");
+    let socket = ListeningSocketSource::bind(directory.path(), "held").expect("bound");
+    let mut accepting = atomos_event_loop::EventLoop::<Vec<Accepted>>::new().expect("a loop");
+    accepting
+        .handle()
+        .insert_source(socket, |accepted, taken: &mut Vec<Accepted>| {
+            taken.push(accepted);
+        })
+        .expect("the socket in the loop");
+    let held = Held::connecting(N, &directory.path().join("held"));
+    let mut taken = Vec::new();
+    let until = Instant::now() + Timeout::Start.duration();
+    while taken.len() < N {
+        assert!(Instant::now() < until, "the held process never connected");
+        accepting
+            .dispatch_until(Some(until), &mut taken)
+            .expect("the socket accepted");
+    }
+    // The ends handed over in the order the process connected, which is
+    // the order the socket accepted them in.
+    let connections: Vec<HeldConnection> = taken
+        .into_iter()
+        .map(|accepted| {
+            assert!(
+                matches!(accepted, Accepted::Client { .. }),
+                "a connection accepted: {accepted:?}"
+            );
+            HeldConnection {
+                accepted,
+                near: held.handed(),
+            }
+        })
+        .collect();
+    let Ok(connections) = connections.try_into() else {
+        panic!("as many connections as asked");
+    };
+    (held, connections)
+}
+
+impl HeldConnection {
+    /// The connection accepted, as the listening socket handed it over,
+    /// and the client's end.
+    pub(crate) fn into_parts(self) -> (Accepted, UnixStream) {
+        (self.accepted, self.near)
     }
 }
 
@@ -464,6 +621,15 @@ pub(crate) fn pixel(pixels: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
 }
 
 impl<S: Screen + 'static> World<S> {
+    /// One turn of the session on its own loop, as the compositor turns it
+    /// ([`atomos_compositor::session::turn`]): blocked until one of the
+    /// loop's sources has something or the session's deadline comes,
+    /// `longest` at most; then what is due done.
+    pub(crate) fn turn_on_its_loop(&mut self, longest: Duration) {
+        self.session_loop
+            .turn(&mut self.session, Instant::now() + longest);
+    }
+
     /// `session`, and a client as [`World::new`] makes it.
     pub(crate) fn serving(mut session: Session<S>) -> Self {
         let (connection, queue) = connect(&mut session, None);
@@ -504,7 +670,7 @@ impl<S: Screen + 'static> World<S> {
         let (client, server) = UnixStream::pair().expect("a socket pair");
         session.accept(Accepted::Client {
             stream: server,
-            process: None,
+            caller: uncalled(),
         });
         let connection = Connection::from_socket(client).expect("a connection");
         let queue = connection.new_event_queue();
@@ -588,7 +754,7 @@ impl<S: Screen> World<S> {
         self.session.accept_sandboxed(
             Accepted::Client {
                 stream: server,
-                process: None,
+                caller: uncalled(),
             },
             SandboxIdentity {
                 engine: Some(String::from("de.ts13.atomos.sandbox")),
@@ -638,35 +804,46 @@ impl<S: Screen> World<S> {
         held
     }
 
-    /// A client connected as the session accepts one from its socket, by
-    /// a process of the test's own placed in the unit `unit` of the apps'
-    /// slice ([`World::placed_process`]), and introduced; and that process.
-    pub(crate) fn placed_guest(&mut self, unit: &str) -> (Guest, Held) {
-        let (held, process) = self.placed_process(unit);
-        (self.guest_by(process), held)
+    /// The world's own client made one a process of the test's own, held
+    /// still, connected as the session accepts one from its socket, the
+    /// kernel naming that process its caller ([`held_connections`]): the
+    /// client it had is gone, with all that was made on it. The process.
+    pub(crate) fn as_held(&mut self) -> Held {
+        let (held, [connection]) = held_connections();
+        let mut guest = self.guest_by(connection);
+        self.swap(&mut guest);
+        held
     }
 
-    /// A client connected as the session accepts one from its socket, the
-    /// kernel naming `process` as the process that connected it, and
-    /// introduced.
-    pub(crate) fn guest_by(&mut self, process: OwnedFd) -> Guest {
-        let (near, far) = UnixStream::pair().expect("a socket pair");
-        self.session.accept(Accepted::Client {
-            stream: far,
-            process: Some(process),
-        });
+    /// A client connected as the session accepts one from its socket, by
+    /// a process of the test's own placed in the unit `unit` of the apps'
+    /// slice ([`World::placed_connections`]), and introduced; and that
+    /// process.
+    pub(crate) fn placed_guest(&mut self, unit: &str) -> (Guest, Held) {
+        let (held, [connection]) = self.placed_connections(unit);
+        (self.guest_by(connection), held)
+    }
+
+    /// The client of `connection`, as a listening socket accepted it --
+    /// the kernel naming the process that connected it, its caller --,
+    /// served as the session serves one from its socket, and introduced.
+    pub(crate) fn guest_by(&mut self, connection: HeldConnection) -> Guest {
+        let (accepted, near) = connection.into_parts();
+        self.session.accept(accepted);
         self.guest_on(near)
     }
 
     /// A process of the test's own, held still, placed in the unit `unit`
-    /// of the apps' slice ([`World::place`]); and a pidfd of it.
-    pub(crate) fn placed_process(&self, unit: &str) -> (Held, OwnedFd) {
-        let held = Held::new();
+    /// of the apps' slice ([`World::place`]), and its `N` connections to a
+    /// listening socket as the compositor's accepts them, each with its
+    /// caller ([`Held`]).
+    pub(crate) fn placed_connections<const N: usize>(
+        &self,
+        unit: &str,
+    ) -> (Held, [HeldConnection; N]) {
+        let (held, connections) = held_connections();
         self.place(held.id(), unit);
-        let pid =
-            Pid::from_raw(i32::try_from(held.id()).expect("a process number")).expect("not zero");
-        let pidfd = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd");
-        (held, pidfd)
+        (held, connections)
     }
 
     /// The process numbered `pid` placed in the unit `unit` of the apps'
@@ -810,15 +987,25 @@ impl<S: Screen> World<S> {
         }
     }
 
-    /// The session's clients dispatched until none is ready, as the loop
-    /// would turn for them.
-    fn dispatched(&mut self) {
+    /// The session's loop turned without a wait: whether it named a
+    /// client readable.
+    pub(crate) fn clients_ready(&mut self) -> bool {
+        self.session_loop.look(&mut self.session)
+    }
+
+    /// The clients the session's loop names ready dispatched at `now_us`,
+    /// once, as a turn of the compositor's dispatches them.
+    pub(crate) fn dispatch_once(&mut self, now_us: i64) {
+        self.session_loop.dispatched(&mut self.session, now_us);
+    }
+
+    /// The session's clients dispatched until the loop names none ready,
+    /// as the loop would turn for them.
+    pub(crate) fn dispatched(&mut self) {
         for _ in 0..MOST_DISPATCHES {
             let now_us = self.now_us();
-            self.session
-                .dispatch_clients(now_us)
-                .expect("the clients read");
-            if !self.session.clients_ready().expect("the clients polled") {
+            self.session_loop.dispatched(&mut self.session, now_us);
+            if !self.session_loop.look(&mut self.session) {
                 return;
             }
         }
