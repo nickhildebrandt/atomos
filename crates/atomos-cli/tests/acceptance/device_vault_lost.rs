@@ -514,22 +514,23 @@ fn held_without_its_device_vault(
 /// condition on the device vault open, and is held back where the server
 /// fails for a cause of its own, on the machine reached through `port` as
 /// root by `root`'s key, its device vault open. The skip asked for the
-/// moment: the keyring's directory of the device vault open put aside, as
-/// a refused device vault leaves it not there -- the test images start no
-/// version on trial, so their boots never ask the target themselves. The
+/// moment: the host key agent's public half put aside -- what the server
+/// is conditioned on, which an agent skipped for a refused device vault
+/// never lays -- the test images start no version on trial, so their
+/// boots never ask the target themselves. The
 /// failure: the server's start refused by a drop-in laid for the moment --
 /// the breaker of the skip: only that condition lets the assessment pass
 /// without it. The server started again after each.
 fn a_server_that_fails_holds_the_assessment(port: u16, root: &Path) {
-    let kept = atomos_config::schema::vault::KEPT;
+    let public = format!("{}.pub", atomos_config::expectations::SSH_HOST_KEY);
     let skipped = as_root(
         port,
         root,
         &format!(
-            "mv {kept} {kept}.aside && systemctl stop ssh.service boot-complete.target && \
+            "mv {public} {public}.aside && systemctl stop ssh.service boot-complete.target && \
              if systemctl start boot-complete.target; then echo 'ASSESSED PASSED'; \
              else echo 'ASSESSED HELD'; fi; systemctl is-active ssh.service; \
-             mv {kept}.aside {kept} && systemctl start ssh.service && echo 'SERVED'"
+             mv {public}.aside {public} && systemctl start ssh.service && echo 'SERVED'"
         ),
     );
     assert!(
