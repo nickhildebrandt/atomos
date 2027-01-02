@@ -27,6 +27,11 @@
 //! a session made after an earlier one was removed, whose id the harness
 //! once made again while the latest was in use (2026-12-29).
 //!
+//! The client may stop reading what it is sent across any number of
+//! records (the driver's `WITHHOLD`), and what the display holds for it is
+//! held after every turn to the server's bounds, `OUTGOING_BYTES` and
+//! `OUTGOING_DESCRIPTORS` (`atomos_fuzz::wayland`).
+//!
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
@@ -55,7 +60,7 @@ fn exercise(data: &[u8]) {
         &["wl_compositor", "xdg_wm_base", "xdg_session_manager_v1"],
     )
     .expect("the harness");
-    let ending = driver.run(data);
+    let ending = atomos_fuzz::wayland::played(&mut driver, data);
     if let Ending::Ended(Some((interface, _code))) = &ending {
         assert!(
             HELD.contains(&interface.as_str()),

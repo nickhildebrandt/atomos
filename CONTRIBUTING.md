@@ -11965,17 +11965,25 @@ Two rules govern them, and the second is the one that gets forgotten:
   needs at most 368 KiB replayed and 460 KiB in AFL's build, measurement
   0546).
 - **A protocol a server keeps state for is driven, not only read.** Where
-  the parsing is a library's (`wayland-backend` frames every Wayland message)
-  and what is atomos's is the state machine the parsed requests drive, the
-  boundary is that state machine: a `drive_*` target plays a client whose
-  requests are read from the input -- each well framed, on an object the
-  client holds, its arguments of any value -- against the crate's own
-  reference server, and asserts what the server must answer whatever it is
-  sent. The reference server and the driver are the crate's, under a feature
-  named `harness` that no program enables (`atomos-wayland`, M22.5); a
-  pure check inside the state machine still gets its own `read_*` or
+  the parsing is a library's (`wayland-backend` frames every Wayland
+  message) and what is atomos's is the state machine the parsed requests
+  drive, the boundary is that state machine: a `drive_*` target plays a
+  client whose requests are read from the input -- each well framed, on an
+  object the client holds, its arguments of any value -- against the crate's
+  own reference server, and asserts what the server must answer whatever it
+  is sent. The reference server and the driver are the crate's, under a
+  feature named `harness` that no program enables (`atomos-wayland`, M22.5);
+  a pure check inside the state machine still gets its own `read_*` or
   `check_*` target, and the reader the peer's bytes reach first its raw
-  target beside the driver (the next rule).
+  target beside the driver (the next rule). Where the machine keeps what it
+  writes for its peer until the peer reads it, the input may withhold it
+  across any number of inputs, and after every step what the machine holds
+  for its peer is held to the bound the machine states -- never one the
+  target invents -- on `atomos_testkit::backlog`'s account
+  (archreview-r147-9 (b), M0.831: `drive_dbus_broker`'s stalled reader,
+  `drive_compositor`, the harness's `WITHHOLD`); a machine that hands its
+  output back at the step that makes it -- a fresh list to send, or the
+  caller's buffer -- holds nothing to bound.
 - **Every outermost reader is fuzzed raw** (C-FUZZ-2; archreview-r92 R92-4
   and archreview-r80 R80-2 as a class, the study qualityconcept's R6). A
   structured target finds what its generator can write; a raw one finds
