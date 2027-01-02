@@ -2298,7 +2298,9 @@ atomos-wayland	test/socket	the_first_free_name_is_bound	-	starts this test progr
 atomos-wayland	test/text_input	fcitx5_answers_each_press_it_is_handed_and_how_soon	-	starts the pinned fcitx5, and unshare
 atomos-wayland	test/text_input	fcitx5_composes_dead_keys_and_a_compose_sequence_over_the_input_method	-	starts the pinned fcitx5, and unshare
 atomos-wayland	test/text_input	fcitx5_s_answer_to_its_trigger_key_and_the_time_it_types_a_key_back_with	-	starts the pinned fcitx5, and unshare
+atomos-wayland-server	lib/atomos_wayland_server	display::tests::a_client_that_reads_nothing_is_ended_past_the_outgoing_bound_of_descriptors	-	starts this test program
 atomos-wayland-server	lib/atomos_wayland_server	display::tests::a_server_out_of_descriptors_makes_no_display_and_ends_a_client_it_cannot_send_to	-	starts a program, refused by the testkit in a shared process (train b9's lay, 2026-12-30)
+atomos-wayland-server	lib/atomos_wayland_server	display::tests::descriptors_the_kernel_cut_from_a_full_table_end_their_client_with_implementation	-	starts this test program
 atomos-weather	test/window	*	-	a harness = false target (atomos-test-harness), its tests one after another in its one process; starts atomos-weather, setpriv
 atomos-weather-model	test/units	every_locale_measures_as_glibc_s_tables_say	-	starts the pinned locale sources
 atomos-xtask	test/advisory_snapshot	a_refresh_waits_for_the_one_running	-	starts atomos-xtask, flock, install

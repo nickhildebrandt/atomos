@@ -20,6 +20,19 @@
 //!   count with it (`take` keeps its descriptor, `late` lets every kept
 //!   one go): the descriptors waiting and those kept are together the
 //!   number counted;
+//! - what the client reads is what the display did to it, heard off the
+//!   client's end of the socket after every chunk, once the display sent
+//!   what it had (`atomos_testkit::wire::Hearing`): each event framed whole
+//!   within the longest message; a client the display ended with a protocol
+//!   error read exactly one `wl_display.error`, on the object and of the
+//!   code the display's handle was told -- one the server posts
+//!   (`DISPLAY_ERRORS`, held to `wayland.xml`): `invalid_object`,
+//!   `invalid_method`, `no_memory` or `implementation` --
+//!   in its words, as many whole characters of them as 127 bytes hold,
+//!   and after it nothing but its connection's end; a client not ended so
+//!   read none. An end recorded but not sent, or sent but not recorded,
+//!   said twice, said with another code than its end, or followed by more
+//!   fails here;
 //! - once the client hangs up and the display cleans up, the client is
 //!   gone, its objects with it, its count is none, and the process holds
 //!   exactly the descriptors it held before the input: every descriptor
@@ -28,14 +41,36 @@
 //! A descriptor a handler keeps is kept as a pool's is. The client is any
 //! program the person runs, and every app.
 //!
-//! Its seeds are a sync, a global bound and an object made, given a
-//! descriptor and destroyed, every kind of argument, a string's length past
-//! its frame, a request without its descriptor, descriptors beside
-//! requests that take none past the bound, descriptors kept past the
-//! bound, descriptors kept, let go and followed by strays, a frame split
-//! over two sends, a size word past the longest message, a
-//! `wl_registry.bind` of a null interface (R92-4) and an object made with a
-//! new id of the server's range.
+//! Its seeds are a sync (`sync`), a global bound and an object made, given
+//! a descriptor and destroyed (`bound-made-taken-destroyed`), every kind of
+//! argument (`every-argument`), a string's length past its frame
+//! (`argument-past-its-frame`), a request without its descriptor
+//! (`descriptor-expected`), descriptors beside requests that take none past
+//! the bound (`stray-descriptors`), descriptors kept past the bound
+//! (`kept-past-the-bound`), descriptors kept, let go and followed by strays
+//! (`kept-let-go-and-strays`), a frame split over two sends
+//! (`split-frame`), a size word past the longest message (`too-long`), a
+//! frame of no whole number of words
+//! (`frame-of-no-whole-number-of-words`), the longest frame and then syncs
+//! past one read before a hang-up
+//! (`longest-frame-then-syncs-at-a-hang-up`), a string with a NUL inside
+//! (`string-with-a-nul-inside`), a `wl_registry.bind` of a null interface
+//! (`bind-of-a-null-interface`, R92-4), an object made with a new id of the
+//! server's range (`made-in-the-server-s-range`), syncs at fresh ids past
+//! the display's bound of ids (`fresh-ids-past-the-bound`), and one seed
+//! for each refusal a client's bytes reach that none of those does, named
+//! `refused-<kind>`: a string without its NUL (`unterminated`), a request
+//! on no object (`no-object`), an opcode the interface has not
+//! (`no-request`), `late` on a sink bound at version 2 (`newer`), an
+//! object argument of no object (`absent`) and of another interface
+//! (`other-interface`), a null where the object may not be null
+//! (`null-object`), and a bind of no global (`unknown-global`), of another
+//! interface (`other-global`), at version 0 (`version-0`) and above the
+//! global's (`above-the-global`). What no client's bytes reach is the
+//! server's unit tests': a receive the kernel cut and an event's descriptor
+//! not duplicated, made by fault injection; the server's misreading of its
+//! own table and an object held with data of another type, made by their
+//! own tables and handlers.
 //!
 //! Checksums: none.
 
@@ -44,17 +79,18 @@ use std::convert::Infallible;
 use std::fs::File;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_syscall::net::{SendFlags, sendmsg};
+use atomos_testkit::wire::Hearing;
 use atomos_wayland_server::bounds::DESCRIPTORS;
 use atomos_wayland_server::protocol::{
     AllowNull, Argument, ArgumentType, Interface, Message, MessageDesc, same_interface,
 };
 use atomos_wayland_server::{
-    Client, ClientId, DataInit, Dispatch, Display, DisplayHandle, GlobalDispatch, Handle,
-    InvalidId, Kept, Make, New, ObjectId, Parsed, Permit, Resource, ResourceData, Served, Taken,
-    Unread, WeakHandle,
+    Client, ClientData, ClientId, DISPLAY_ERRORS, DataInit, DisconnectReason, Dispatch, Display,
+    DisplayHandle, GlobalDispatch, Handle, InvalidId, Kept, Make, New, ObjectId, Parsed, Permit,
+    Resource, ResourceData, Served, Taken, Unread, WeakHandle,
 };
 
 /// The most descriptors one chunk carries: what a peer reads at once.
@@ -354,6 +390,47 @@ fn counted(handle: &Handle, client: &ClientId, fuzzer: &Fuzzer) {
     }
 }
 
+/// What the compositor keeps of the client: why it was ended, each time.
+#[derive(Debug, Default)]
+struct Ends(Mutex<Vec<DisconnectReason>>);
+
+impl ClientData for Ends {
+    fn disconnected(&self, _client: ClientId, reason: DisconnectReason) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(reason);
+    }
+}
+
+impl Ends {
+    /// Why the client was ended, each time it was.
+    fn reasons(&self) -> Vec<DisconnectReason> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+/// What the client heard held to why the display ended it, `reasons`:
+/// ended once at most; told exactly the protocol error it was ended with,
+/// of a code the server posts, and none where it was ended without one.
+fn judged(hearing: &Hearing, reasons: &[DisconnectReason]) {
+    assert!(reasons.len() <= 1, "ended more than once: {reasons:?}");
+    let told = match reasons.first() {
+        Some(DisconnectReason::ProtocolError(error)) => Some(error),
+        _ => None,
+    };
+    if let Some(error) = told {
+        assert!(
+            DISPLAY_ERRORS.iter().any(|(_, code)| *code == error.code),
+            "a code no server posts: {error:?}"
+        );
+    }
+    hearing.hold_to(told.map(|error| (error.object_id, error.code, error.message.as_str())));
+}
+
 /// The display dispatches `client` while it is ready, by the reader the
 /// compositor calls for each client ready, as the compositor's loop turns:
 /// one dispatch reads it once (`bounds::READS`).
@@ -383,11 +460,14 @@ fn exercise(data: &[u8], spare: &File) {
         let Ok((theirs, ours)) = UnixStream::pair() else {
             return;
         };
-        let Ok(client) = display.handle().insert_client(theirs, Arc::new(())) else {
+        let ends = Arc::new(Ends::default());
+        let kept: Arc<dyn ClientData> = Arc::clone(&ends) as Arc<dyn ClientData>;
+        let Ok(client) = display.handle().insert_client(theirs, kept) else {
             return;
         };
         let client = client.id();
         let _waiting = ours.set_nonblocking(true);
+        let mut hearing = Hearing::default();
         let mut rest = data;
         while let [length, beside, after @ ..] = rest {
             let length = usize::from(*length).min(after.len());
@@ -406,13 +486,27 @@ fn exercise(data: &[u8], spare: &File) {
                     SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
                 );
             }
-            // The reader the compositor calls for each client ready.
+            // The reader the compositor calls for each client ready, and
+            // what it answered sent, as the compositor's loop sends it.
             drained(&mut display, &mut fuzzer, &client);
+            let _flushed = display.flush_clients();
             counted(&handle, &client, &fuzzer);
+            let _heard = hearing.hear(&ours);
+            judged(&hearing, &ends.reasons());
         }
-        drop(ours);
+        // The client hangs up, its end open for reading what is left: one
+        // whose socket is gone already is hung up all the same.
+        let _shut = ours.shutdown(std::net::Shutdown::Write);
         drained(&mut display, &mut fuzzer, &client);
         display.clean_up(&mut fuzzer, &());
+        let _heard = hearing.hear(&ours);
+        judged(&hearing, &ends.reasons());
+        assert!(
+            hearing.is_ended(),
+            "the client's end outlived its connection"
+        );
+        assert_eq!(hearing.partial(), [0_u8; 0], "bytes that frame no event");
+        drop(ours);
         // What the handler kept, it lets go of as its client goes.
         fuzzer.kept.clear();
         assert!(
