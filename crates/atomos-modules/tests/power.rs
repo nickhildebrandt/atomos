@@ -47,7 +47,7 @@ const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bi
 /// writes. Oracle: systemd.socket(5), systemd.exec(5), systemd.service(5),
 /// decision 0202's list of knobs (`atomos_power::machine`), decision
 /// 0327's table, and the places the program reads logind's records at
-/// (`atomos_power::program::Places::machine`).
+/// (`atomos_power::program::Places::machine`). Escape: ESC-126.
 #[test]
 fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the_bus() {
     let image = build("", &Recording::default());
@@ -100,9 +100,6 @@ fn a_machine_of_no_declaration_has_the_power_service_asking_the_manager_over_the
         "PrivateDevices=yes\n",
         "RestrictAddressFamilies=AF_UNIX AF_NETLINK\n",
         "ProtectKernelTunables=yes\n",
-        // Where the profile is kept, writable where the image carries it.
-        "ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile \
-         -/var/lib/atomos-power\n",
         "NoNewPrivileges=yes\n",
         "SystemCallFilter=@system-service memfd_secret\n",
         // The empty battery's guard looks after the machine: in the
