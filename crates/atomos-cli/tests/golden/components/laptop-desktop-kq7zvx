@@ -10,7 +10,6 @@ laid atomos-console
 laid atomos-console-host
 laid atomos-desktop
 laid atomos-files
-laid atomos-files-thumbnailer
 laid atomos-greeter
 laid atomos-ingress
 laid atomos-init

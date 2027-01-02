@@ -22,7 +22,7 @@ use atomos_picture::protocol::{
     Colour, Dropped, Header, MemoryFormat, Refusal, Request, Sides, Space,
 };
 use atomos_picture_loader::decode::{Description, Holding};
-use atomos_syscall_process::process::{Pid, Reaped, wait4};
+use atomos_syscall_process::process::{Pid, ProcessorTime, Reaped, wait4};
 use atomos_testkit::timeout::Timeout;
 
 use common::directories::directory;
@@ -300,41 +300,126 @@ fn a_picture_the_helper_refuses_is_said_with_its_kind_and_the_caller_goes_on() {
 }
 
 /// The variable that makes a copy of this test binary the asker of
-/// [`a_picture_past_files_s_bound_is_refused_and_its_helper_holds_less_than_it`]:
-/// the path of the picture it asks Files's thumbnail of.
+/// [`a_picture_past_files_s_bound_is_refused_and_its_helper_holds_less_than_it`]
+/// and of the tests after it: the path of the picture it asks Files's
+/// thumbnail of.
 const ASKER: &str = "ATOMOS_TEST_THUMBNAIL_ASKER";
+
+/// The variable that makes a copy of this test binary, [`ASKER`] beside
+/// it, the asker's parent rather than the asker: the path it writes the
+/// kernel's account of the asker it reaped into ([`asked_alone`]).
+const ACCOUNT: &str = "ATOMOS_TEST_THUMBNAIL_ACCOUNT";
+
+/// What a copy of this test binary is, by [`ASKER`] and [`ACCOUNT`].
+enum Role {
+    /// The test itself: neither is set.
+    Test,
+    /// The asker of the picture at this path: [`ASKER`] alone is set.
+    Asker(PathBuf),
+    /// The asker's parent, its work done: the asker started, reaped and
+    /// its account written.
+    Parent,
+}
+
+/// What this copy of the test binary is, as `test`'s: where it is the
+/// asker's parent, the asker of `test` is started from it, reaped, and its
+/// account written where [`ACCOUNT`] says, before it is said.
+fn role(test: &str) -> Role {
+    let Some(path) = std::env::var_os(ASKER) else {
+        return Role::Test;
+    };
+    let Some(account) = std::env::var_os(ACCOUNT) else {
+        return Role::Asker(PathBuf::from(path));
+    };
+    let asker = started(test, Path::new(&path), None, Timeout::Start.duration());
+    std::fs::write(
+        account,
+        format!(
+            "{} {} {} {}",
+            asker.status,
+            asker.peak,
+            asker.processor.user.as_nanos(),
+            asker.processor.system.as_nanos()
+        ),
+    )
+    .expect("the account written");
+    Role::Parent
+}
 
 /// This test binary run again as the asker of `test` alone, Files's own
 /// call on the picture at `path` in it ([`ASKER`]), reaped: the kernel's
 /// account of it holds it and the helper it waited for, and nothing of the
-/// other tests. An asker past its deadline is ended, and reaped, before
-/// the test says so: none outlives it.
+/// other tests. The asker is started from a copy of this binary of its own,
+/// its parent ([`ACCOUNT`]), which reaps it and writes its account: the
+/// kernel counts into a process's most memory held what the process it was
+/// started from held until it ran its own program (execve(2) keeps the
+/// larger), so that an asker started from this test process, the other
+/// tests' pictures in it, was counted with them -- 46 to 82 MB beside a
+/// picture of no profile from one run of them to the next. The parent
+/// holds nothing of theirs, and as much for every asker. An asker past its
+/// deadline is ended, and reaped, before the test says so, as is a parent
+/// past twice it: none outlives it.
+fn asked_alone(test: &str, path: &Path) -> Reaped {
+    let directory = directory();
+    let account = directory.path().join("account");
+    started(
+        test,
+        path,
+        Some(&account),
+        Timeout::Start.duration().saturating_mul(2),
+    );
+    let account = std::fs::read_to_string(&account).expect("the asker's account");
+    let numbers: Vec<u64> = account
+        .split(' ')
+        .map(|number| number.parse().expect("a number"))
+        .collect();
+    let &[status, peak, user, system] = numbers.as_slice() else {
+        panic!("an account of four numbers: {account}");
+    };
+    Reaped {
+        status: i32::try_from(status).expect("a wait status"),
+        processor: ProcessorTime {
+            user: Duration::from_nanos(user),
+            system: Duration::from_nanos(system),
+        },
+        peak,
+    }
+}
+
+/// A copy of this test binary running `test` alone, the asker of the
+/// picture at `path` -- its parent, which writes its account to `account`,
+/// where one is named -- ended by `deadline` and reaped: what the kernel
+/// accounts of it. One past its deadline is ended, and reaped, before the
+/// test says so.
 #[expect(
     clippy::zombie_processes,
     reason = "reaped by wait4, whose account of the asker and the helper it waited for is the test's oracle, rather than the standard library's wait"
 )]
-fn asked_alone(test: &str, path: &Path) -> Reaped {
-    let mut asker =
-        atomos_testkit::run::command(std::env::current_exe().expect("this test's binary"))
-            .args(["--exact", test, "--test-threads=1"])
-            .env(ASKER, path)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("started");
-    let ended = atomos_testkit::processes::ended_within(asker.id(), Timeout::Start.duration());
+fn started(test: &str, path: &Path, account: Option<&Path>, deadline: Duration) -> Reaped {
+    let mut command =
+        atomos_testkit::run::command(std::env::current_exe().expect("this test's binary"));
+    command
+        .args(["--exact", test, "--test-threads=1"])
+        .env(ASKER, path)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    match account {
+        Some(account) => command.env(ACCOUNT, account),
+        None => command.env_remove(ACCOUNT),
+    };
+    let mut copy = command.spawn().expect("started");
+    let ended = atomos_testkit::processes::ended_within(copy.id(), deadline);
     if ended != Ok(true) {
-        asker.kill().expect("the asker ended");
+        copy.kill().expect("the copy ended");
     }
-    let reaped = wait4(Pid::from_child(asker.id()).expect("an ID")).expect("reaped");
+    let reaped = wait4(Pid::from_child(copy.id()).expect("an ID")).expect("reaped");
     assert_eq!(
         ended,
         Ok(true),
-        "the asker ended by its deadline: {reaped:?}"
+        "the copy ended by its deadline: {reaped:?}"
     );
     let mut said = String::new();
-    asker
-        .stdout
+    copy.stdout
         .take()
         .expect("its output")
         .read_to_string(&mut said)
@@ -369,13 +454,18 @@ const STATED: Sides = Sides {
 /// against [`thumbnail::MOST_MEBIBYTES`].
 #[test]
 fn a_picture_past_files_s_bound_is_refused_and_its_helper_holds_less_than_it() {
-    if let Some(path) = std::env::var_os(ASKER) {
-        let refused = thumbnail_of(Path::new(&path), 256);
-        assert!(
-            matches!(&refused, Err(Error::Helper(client::Error::Refused { refusal })) if *refusal == Refusal::TooManyPixels(Some(STATED))),
-            "{refused:?}"
-        );
-        return;
+    const TEST: &str = "a_picture_past_files_s_bound_is_refused_and_its_helper_holds_less_than_it";
+    match role(TEST) {
+        Role::Asker(path) => {
+            let refused = thumbnail_of(&path, 256);
+            assert!(
+                matches!(&refused, Err(Error::Helper(client::Error::Refused { refusal })) if *refusal == Refusal::TooManyPixels(Some(STATED))),
+                "{refused:?}"
+            );
+            return;
+        }
+        Role::Parent => return,
+        Role::Test => {}
     }
     let directory = directory();
     let path = saved(
@@ -383,10 +473,7 @@ fn a_picture_past_files_s_bound_is_refused_and_its_helper_holds_less_than_it() {
         "stated.png",
         &images::noughts_png(STATED.width, 16, true),
     );
-    let reaped = asked_alone(
-        "a_picture_past_files_s_bound_is_refused_and_its_helper_holds_less_than_it",
-        &path,
-    );
+    let reaped = asked_alone(TEST, &path);
     let bound = u64::from(thumbnail::MOST_MEBIBYTES.get()) << 20;
     assert!(reaped.peak < bound, "{reaped:?}");
 }
@@ -447,9 +534,10 @@ fn a_picture_within_files_s_bound_is_counted_within_it_and_one_past_it_is_refuse
 }
 
 /// The thumbnail of the picture at `path` as Files makes it: through
-/// [`make`], 256 a side. Its wait is a helper's answer's, not Files's five
-/// seconds: no breaker's verdict waits on the clock (§5d rule 45), each is
-/// judged by the helper's peak or by the processor it spent.
+/// [`make`], 256 a side. Its wait is a helper's answer's, not Files's
+/// ([`thumbnail::WITHIN`]): no breaker's verdict waits on the clock (§5d
+/// rule 45), each is judged by the helper's peak or by the processor it
+/// spent, which tags96's holds to Files's wait.
 fn files_thumbnail(path: &Path) -> Result<thumbnail::Thumbnail, Error> {
     make(
         Path::new(HELPER),
@@ -499,10 +587,14 @@ fn files_header(path: &Path) -> Header {
 fn a_profile_inflating_past_its_bound_costs_files_s_helper_at_most_twice_the_bound() {
     const TEST: &str =
         "a_profile_inflating_past_its_bound_costs_files_s_helper_at_most_twice_the_bound";
-    if let Some(path) = std::env::var_os(ASKER) {
-        let made = files_thumbnail(Path::new(&path)).expect("a thumbnail");
-        assert_eq!((made.width, made.height), (256, 256));
-        return;
+    match role(TEST) {
+        Role::Asker(path) => {
+            let made = files_thumbnail(&path).expect("a thumbnail");
+            assert_eq!((made.width, made.height), (256, 256));
+            return;
+        }
+        Role::Parent => return,
+        Role::Test => {}
     }
     let directory = directory();
     let stream = images::zeros_zlib(400 << 20);
@@ -555,6 +647,7 @@ fn a_profile_s_bytes_are_counted_before_it_is_read_and_refuse_a_picture_at_files
         )
     };
     assert_eq!(counted(&[]), Ok(()));
+    assert_eq!(counted(&vec![0; 75_924]), Ok(()));
     let past = Refusal::TooManyPixels(Some(sides));
     assert_eq!(counted(&vec![0; 75_925]), Err(past));
     assert_eq!(counted(&vec![0; MOST_PROFILE_BYTES]), Err(past));
@@ -581,20 +674,24 @@ fn a_profile_s_bytes_are_counted_before_it_is_read_and_refuse_a_picture_at_files
 /// Verifies: attack-r74-1's `tags96` (attack-r75-1): Files's thumbnail of a
 /// 16 KB picture whose 10 MiB profile names one table 431,428 times is
 /// made in sRGB, the profile dropped at the tag table's bound and said,
-/// within Files's wait as work counts it -- where the engine read the table
-/// once an entry until Files's five seconds ended the helper -- its asker
-/// spending no more than twice the processor the same picture without its
-/// profile costs, and a second. Technique: error guessing, the attack's picture.
-/// Oracle: the frame's header as the helper says it; getrusage(2)'s
-/// processor time of each reaped asker, its helper's within it -- work
-/// counted, not the clock.
+/// within Files's wait as work counts it: its asker, the helper within it,
+/// spends no more of the processor than Files waits for a thumbnail
+/// ([`thumbnail::WITHIN`]), where the engine read the table once an entry
+/// until Files's wait ended the helper. Technique: error guessing, the
+/// attack's picture. Oracle: the frame's header as the helper says it;
+/// getrusage(2)'s processor time of the reaped asker, its helper's within
+/// it -- work counted, not the clock.
 #[test]
 fn a_profile_naming_one_table_for_every_entry_is_dropped_within_files_s_wait() {
     const TEST: &str = "a_profile_naming_one_table_for_every_entry_is_dropped_within_files_s_wait";
-    if let Some(path) = std::env::var_os(ASKER) {
-        let made = files_thumbnail(Path::new(&path)).expect("a thumbnail");
-        assert_eq!((made.width, made.height), (256, 256));
-        return;
+    match role(TEST) {
+        Role::Asker(path) => {
+            let made = files_thumbnail(&path).expect("a thumbnail");
+            assert_eq!((made.width, made.height), (256, 256));
+            return;
+        }
+        Role::Parent => return,
+        Role::Test => {}
     }
     let directory = directory();
     let named = saved(
@@ -602,17 +699,15 @@ fn a_profile_naming_one_table_for_every_entry_is_dropped_within_files_s_wait() {
         "tags96.png",
         &blank_png(Some(images::iccp(&images::one_table_for_every_entry()))),
     );
-    let plain = saved(&directory, "none.png", &blank_png(None));
     let header = files_header(&named);
     assert_eq!(
         (header.dropped, header.space),
         (Some(Dropped::ProfileTable), Space::Srgb)
     );
-    let at_rest = asked_alone(TEST, &plain).processor.total();
-    let named = asked_alone(TEST, &named).processor.total();
+    let spent = asked_alone(TEST, &named).processor.total();
     assert!(
-        named <= at_rest * 2 + Duration::from_secs(1),
-        "the asker spent {named:?} of the processor on tags96, {at_rest:?} on the picture \
-         without its profile"
+        spent <= thumbnail::WITHIN,
+        "the asker spent {spent:?} of the processor on tags96, past Files's wait of {:?}",
+        thumbnail::WITHIN
     );
 }
