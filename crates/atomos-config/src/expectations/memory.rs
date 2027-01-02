@@ -7,13 +7,22 @@
 //! transparent huge pages only where its program asked for them (decision
 //! 0443), asked of the running kernel.
 
+use super::reading::TESTD;
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, Stopped, Why,
+    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, Stopped, Why,
     dropped_in,
 };
 use crate::machine::Subsystem;
 use crate::memory::{BUS_UNIT, Protected, Shares, protected};
 use crate::schema::Config;
+
+/// The daemon's verb that weighs a unit's processes (`atomos-testd
+/// unit-weighs`).
+const UNIT_WEIGHS: &str = "unit-weighs";
+
+/// The daemon's verb that weighs a script zed runs (`atomos-testd
+/// zedlet-weighs`).
+const ZEDLET_WEIGHS: &str = "zedlet-weighs";
 use crate::seat::SeatSession;
 use crate::state::UPPER_SHARE;
 
@@ -233,6 +242,7 @@ const ZEDLET_SAID: &str = "/run/zfs-zed/atomos-zedlet-weighs";
 fn zedlet_weighed(pool: &str) -> Expectation {
     let zed = crate::schema::storage::ZED;
     let main = format!("$(systemctl show -P MainPID {zed})");
+    let weight = atomos_program_manifest::OUT_OF_REACH.to_string();
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("echo 0 > /proc/{main}/oom_score_adj"),
@@ -243,35 +253,22 @@ fn zedlet_weighed(pool: &str) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("memory"),
         check: Check::CommandSucceeds {
-            argv: shell(&format!(
-                "rm -f {ZEDLET_SAID}; main=$(systemctl show -P MainPID {zed}) && [ \"$main\" \
-                 -gt 0 ] && printf '#!/bin/sh\\ncat /proc/$$/oom_score_adj > {ZEDLET_SAID}\\n' > \
-                 {ZEDLET} && chmod 0755 {ZEDLET} && kill -HUP \"$main\" || {{ echo \"{zed} has no \
-                 main process to lay a zedlet for\"; exit 1; }}; i=0; while [ ! -s {ZEDLET_SAID} \
-                 ] && [ \"$i\" -lt 5 ]; do timeout 20 zpool scrub -w '{pool}' >/dev/null 2>&1; \
-                 i=$((i + 1)); [ -s {ZEDLET_SAID} ] || sleep 1; done; rm -f {ZEDLET}; kill -HUP \
-                 \"$main\" 2>/dev/null; weighs=$(cat {ZEDLET_SAID} 2>/dev/null); [ \"$weighs\" = -1000 ] || {{ echo \
-                 \"a zedlet zed ran for an event of {pool} weighed '$weighs', not -1000\"; exit 1; \
-                 }}; echo \"a zedlet zed ran for an event of {pool} weighed -1000\""
-            )),
+            // Five scrubs of twenty seconds at the most, and a second after
+            // each: the daemon's patience is held to it.
+            argv: Argv::new([
+                "timeout",
+                "150",
+                TESTD,
+                ZEDLET_WEIGHS,
+                zed,
+                pool,
+                weight.as_str(),
+                ZEDLET,
+                ZEDLET_SAID,
+            ]),
         },
     }
 }
-
-/// What the bus's claim asks besides ([`protected_claim`]): that it starts
-/// no program of its own, which would be out of the killer's reach with it
-/// -- every service of the system bus's names the unit of systemd's it is
-/// started as (`SystemdService=`), and PID 1 starts that at the unit's own
-/// weight, never the bus's launcher at the bus's; but systemd's own name,
-/// which PID 1 holds itself and whose file runs `/bin/false`, ending at
-/// once, where the bus is asked to start it.
-const STARTS_NONE: &str = "; for file in /usr/share/dbus-1/system-services/*.service \
-                           /usr/lib/dbus-1/system-services/*.service \
-                           /usr/local/share/dbus-1/system-services/*.service; do [ -e \
-                           \"$file\" ] || continue; grep -q '^SystemdService=' \"$file\" || grep \
-                           -qx 'Exec=/bin/false' \"$file\" || { echo \"$file names no unit of \
-                           systemd's: the bus would start its program itself, out of the \
-                           killer's reach\"; exit 1; }; done";
 
 /// The claim that `protected`'s processes are out of the kernel's
 /// out-of-memory killer's reach (decision 0354): its unit says the weight
@@ -285,37 +282,38 @@ const STARTS_NONE: &str = "; for file in /usr/share/dbus-1/system-services/*.ser
 /// template, by its weight said as any unit's in a drop-in.
 fn protected_claim(protected: &Protected) -> Expectation {
     let unit = &protected.unit;
-    let weight = protected.weight();
-    let said = |asked: &str| {
-        format!(
-            "said=$(systemctl show -P OOMScoreAdjust {asked}) && [ \"$said\" = {weight} ] || {{ \
-             echo \"{asked} says OOMScoreAdjust=$said, not {weight}\"; exit 1; }}; "
-        )
-    };
-    let (breaker, script) = if protected.template() {
+    let weight = protected.weight().to_string();
+    let (breaker, argv) = if protected.template() {
+        let instance = unit.replacen("@.service", "@claim.service", 1);
         (
             dropped_in(unit, Section::Service, "OOMScoreAdjust=0\n"),
-            said(&unit.replacen("@.service", "@claim.service", 1)),
+            Argv::new([
+                TESTD,
+                UNIT_WEIGHS,
+                "--said-alone",
+                "--",
+                instance.as_str(),
+                weight.as_str(),
+            ]),
         )
     } else {
         let main = format!("$(systemctl show -P MainPID {unit})");
+        let asked: &[&str] = if unit == BUS_UNIT {
+            &[TESTD, UNIT_WEIGHS, "--bus-services", "--"]
+        } else {
+            &[TESTD, UNIT_WEIGHS, "--"]
+        };
         (
             Breaker::Commands {
                 breaks: format!("echo 0 > /proc/{main}/oom_score_adj"),
                 mends: format!("echo {weight} > /proc/{main}/oom_score_adj"),
                 outcome: Outcome::Otherwise,
             },
-            format!(
-                "{}main=$(systemctl show -P MainPID {unit}) && [ \"$main\" -gt 0 ] || {{ echo \
-                 \"{unit} has no main process\"; exit 1; }}; group=$(systemctl show -P \
-                 ControlGroup {unit}); n=0; for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\"); \
-                 do weighs=$(cat \"/proc/$pid/oom_score_adj\" 2>/dev/null) || continue; [ \
-                 \"$weighs\" = {weight} ] || {{ echo \"process $pid ($(cat /proc/$pid/comm \
-                 2>/dev/null)) of {unit} weighs $weighs, not {weight}\"; exit 1; }}; n=$((n + 1)); \
-                 done; echo \"{unit}: its $n processes weigh {weight}, its main process $main \
-                 among them\"{}",
-                said(unit),
-                if unit == BUS_UNIT { STARTS_NONE } else { "" },
+            Argv::new(
+                asked
+                    .iter()
+                    .copied()
+                    .chain([unit.as_str(), weight.as_str()]),
             ),
         )
     };
@@ -324,9 +322,7 @@ fn protected_claim(protected: &Protected) -> Expectation {
         id: format!("memory:protected/{unit}"),
         level: Level::Three,
         origin: Origin::defaulted("memory"),
-        check: Check::CommandSucceeds {
-            argv: shell(&script),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 

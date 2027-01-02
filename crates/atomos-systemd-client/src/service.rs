@@ -31,6 +31,14 @@ pub const CONTROL_GROUP: Property<String> = Property::new(SERVICE, "ControlGroup
 /// where its file names none.
 pub const SLICE: Property<String> = Property::new(SERVICE, "Slice", text);
 
+/// The kernel's out-of-memory weight its processes start at
+/// (`OOMScoreAdjust`, `oom_score_adj` of proc(5)): -1000 to 1000.
+pub const OOM_SCORE_ADJUST: Property<i32> = Property::new(SERVICE, "OOMScoreAdjust", Value::int32);
+
+/// What the manager does where the kernel's killer ended one of its
+/// processes (`OOMPolicy`): `continue`, `stop` or `kill`.
+pub const OOM_POLICY: Property<String> = Property::new(SERVICE, "OOMPolicy", text);
+
 /// How its last run ended (`Result`): `success`, or what failed --
 /// `exit-code`, `signal`, `timeout`, `start-limit-hit`, ...
 pub const RESULT: Property<String> = Property::new(SERVICE, "Result", text);

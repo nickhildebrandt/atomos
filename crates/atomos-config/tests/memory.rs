@@ -17,7 +17,6 @@ use proptest::prelude::*;
 
 use common::claims::{claim, claims};
 use common::projects::{alone, on};
-use common::weighed::{Unit, decided};
 
 /// The person of a desktop session, and the session.
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
@@ -862,126 +861,68 @@ fn every_protected_unit_is_claimed_out_of_the_killer_s_reach() {
     }
 }
 
-/// What the claim that `unit` is protected decides on a machine of
-/// `everything`, where systemd says its weight is `said` and its processes
-/// are `processes`, `laid` the files besides.
-fn protected_holds(
-    unit: &str,
-    said: &str,
-    processes: &[(u32, i16)],
-    laid: &[(&str, &str)],
-) -> (bool, String) {
+/// The words the claim that `unit` is protected runs on a machine of
+/// `everything`: the daemon's, with no shell.
+fn protected_asks(unit: &str) -> Vec<String> {
     let asked = derive(&everything());
-    let asked_of = unit.replacen("@.service", "@claim.service", 1);
-    decided(
-        &claim(&asked, &format!("memory:protected/{unit}")).check,
-        &[Unit {
-            name: &asked_of,
-            said: &[("OOMScoreAdjust", said)],
-            processes,
-        }],
-        laid,
-    )
+    let Check::CommandSucceeds { argv } = &claim(&asked, &format!("memory:protected/{unit}")).check
+    else {
+        panic!("{unit}: no command");
+    };
+    argv.iter().cloned().collect()
 }
 
-/// Verifies: speed-r8's D-R8-1 (a). Technique: decision table over what
-/// systemd says, whether the main process runs and what each process
-/// weighs. Oracle: every process of the unit weighs -1000, its main one
-/// among them, and the unit says so.
+/// Verifies: speed-r8's D-R8-1 (a); the fence of shell claims
+/// (D-20261227-1526-3). Technique: equivalence classes of the protected
+/// list's rows -- a running unit at -1000, the host key's agent bounded by
+/// its unit at -999, the bus with its services, a template's instance.
+/// Oracle: each is asked of `atomos-testd unit-weighs` at the weight the
+/// list gives it, by a direct argv; the daemon's own tests judge what it
+/// reads (weights.rs).
 #[test]
-fn a_protected_unit_holds_where_its_unit_and_each_of_its_processes_weigh_minus_1000() {
-    let logind = "systemd-logind.service";
-    let (held, said) = protected_holds(logind, "-1000", &[(310, -1000)], &[]);
-    assert!(held, "{said}");
-    assert!(
-        said.contains("its 1 processes weigh -1000, its main process 310"),
-        "{said}"
+fn a_protected_unit_is_weighed_by_the_daemon_at_the_list_s_weight() {
+    let testd = atomos_config::expectations::reading::TESTD;
+    assert_eq!(
+        protected_asks("systemd-logind.service"),
+        [
+            testd,
+            "unit-weighs",
+            "--",
+            "systemd-logind.service",
+            "-1000"
+        ]
     );
-    // Its breaker: the main process weighed as any process's.
-    let (held, said) = protected_holds(logind, "-1000", &[(310, 0)], &[]);
-    assert!(
-        !held && said.contains("process 310 (stand-in) of systemd-logind.service weighs 0"),
-        "{said}"
+    assert_eq!(
+        protected_asks("atomos-ssh-host-key-agent.service"),
+        [
+            testd,
+            "unit-weighs",
+            "--",
+            "atomos-ssh-host-key-agent.service",
+            "-999"
+        ]
     );
-    // A child that does not inherit -- a helper started at another weight.
-    let (held, said) = protected_holds(logind, "-1000", &[(310, -1000), (311, 500)], &[]);
-    assert!(!held && said.contains("process 311"), "{said}");
-    // The unit saying another weight, or not running.
-    let (held, said) = protected_holds(logind, "0", &[(310, -1000)], &[]);
-    assert!(
-        !held && said.contains("says OOMScoreAdjust=0, not -1000"),
-        "{said}"
+    assert_eq!(
+        protected_asks("dbus.service"),
+        [
+            testd,
+            "unit-weighs",
+            "--bus-services",
+            "--",
+            "dbus.service",
+            "-1000"
+        ]
     );
-    let (held, said) = protected_holds(logind, "-1000", &[], &[]);
-    assert!(!held && said.contains("has no main process"), "{said}");
-    // The host key's agent, bounded by its unit, is held to -999: at
-    // -1000 its own bound would have nothing to end.
-    let agent = "atomos-ssh-host-key-agent.service";
-    let (held, said) = protected_holds(agent, "-999", &[(320, -999)], &[]);
-    assert!(held, "{said}");
-    let (held, said) = protected_holds(agent, "-1000", &[(320, -1000)], &[]);
-    assert!(
-        !held && said.contains("says OOMScoreAdjust=-1000, not -999"),
-        "{said}"
-    );
-}
-
-/// Verifies: decision 0354, item 2 (the bus, an addition by purpose).
-/// Technique: equivalence classes of the bus's services. Oracle: a
-/// service the bus would start itself, out of reach with it, fails.
-#[test]
-fn the_bus_holds_only_where_every_service_of_it_is_started_by_systemd() {
-    let bus = "dbus.service";
-    let service = "/usr/share/dbus-1/system-services/org.example.Thing.service";
-    let (held, said) = protected_holds(
-        bus,
-        "-1000",
-        &[(400, -1000)],
-        &[(
-            service,
-            "[D-BUS Service]\nName=org.example.Thing\nExec=/usr/bin/thing\nSystemdService=thing.service\n",
-        )],
-    );
-    assert!(held, "{said}");
-    let (held, said) = protected_holds(
-        bus,
-        "-1000",
-        &[(400, -1000)],
-        &[(
-            service,
-            "[D-BUS Service]\nName=org.example.Thing\nExec=/usr/bin/thing\n",
-        )],
-    );
-    assert!(
-        !held && said.contains("names no unit of systemd's"),
-        "{said}"
-    );
-    // But systemd's own name, which PID 1 holds and whose file runs
-    // /bin/false where the bus is asked to start it (Debian's systemd).
-    let (held, said) = protected_holds(
-        bus,
-        "-1000",
-        &[(400, -1000)],
-        &[(
-            "/usr/share/dbus-1/system-services/org.freedesktop.systemd1.service",
-            "[D-BUS Service]\nName=org.freedesktop.systemd1\nExec=/bin/false\nUser=root\n",
-        )],
-    );
-    assert!(held, "{said}");
-}
-
-/// Verifies: decision 0354, item 2 (the update's writer). Technique:
-/// equivalence classes of what the template's instance says. Oracle: the
-/// instance systemd makes of the template weighs -1000.
-#[test]
-fn the_writer_is_asked_of_an_instance_systemd_makes_of_its_template() {
-    let writer = "atomos-update-push-a@.service";
-    let (held, said) = protected_holds(writer, "-1000", &[], &[]);
-    assert!(held, "{said}");
-    let (held, said) = protected_holds(writer, "0", &[], &[]);
-    assert!(
-        !held && said.contains("atomos-update-push-a@claim.service says OOMScoreAdjust=0"),
-        "{said}"
+    assert_eq!(
+        protected_asks("atomos-update-push-a@.service"),
+        [
+            testd,
+            "unit-weighs",
+            "--said-alone",
+            "--",
+            "atomos-update-push-a@claim.service",
+            "-1000"
+        ]
     );
 }
 
@@ -1052,35 +993,24 @@ fn a_script_zed_runs_for_a_pool_s_event_is_out_of_the_killer_s_reach_too() {
         mends,
         "echo -1000 > /proc/$(systemctl show -P MainPID zfs-zed.service)/oom_score_adj"
     );
-    // zed's main process, a program of the test's own that a `SIGHUP`
-    // ends where zed reads its zedlets again.
-    let zed_running = |weighs: &[(&str, &str)]| {
-        let started = atomos_testkit::run::Kept::started("sleep", ["600"]).expect("sleep starts");
-        let processes = [(started.id(), -1000)];
-        let units = [Unit {
-            name: "zfs-zed.service",
-            said: &[],
-            processes: &processes,
-        }];
-        decided(&zed.check, &units, weighs)
+    // Asked of the daemon, which lays the zedlet and judges what it wrote
+    // (weights.rs), with no shell.
+    let Check::CommandSucceeds { argv } = &zed.check else {
+        panic!("{:?}", zed.check);
     };
-    let (held, said) = zed_running(&[("/zedlet-weighs", "-1000\n")]);
-    assert!(
-        held && said.contains("a zedlet zed ran for an event of data weighed -1000"),
-        "{said}"
-    );
-    let (held, said) = zed_running(&[("/zedlet-weighs", "0\n")]);
-    assert!(
-        !held && said.contains("a zedlet zed ran for an event of data weighed '0', not -1000"),
-        "{said}"
-    );
-    let (held, said) = zed_running(&[]);
-    assert!(!held && said.contains("weighed '', not -1000"), "{said}");
-    // zed not running: no zedlet is laid.
-    let (held, said) = decided(&zed.check, &[], &[("/zedlet-weighs", "-1000\n")]);
-    assert!(
-        !held && said.contains("zfs-zed.service has no main process to lay a zedlet for"),
-        "{said}"
+    assert_eq!(
+        argv.iter().map(String::as_str).collect::<Vec<_>>(),
+        [
+            "timeout",
+            "150",
+            atomos_config::expectations::reading::TESTD,
+            "zedlet-weighs",
+            "zfs-zed.service",
+            "data",
+            "-1000",
+            "/etc/zfs/zed.d/all-atomos-weighed.sh",
+            "/run/zfs-zed/atomos-zedlet-weighs"
+        ]
     );
     // A machine without a pool runs no zed, and has no such claim.
     let without = derive(&alone(DESKTOP).expect("it parses"));

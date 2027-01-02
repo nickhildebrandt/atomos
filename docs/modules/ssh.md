@@ -274,7 +274,8 @@ leave behind:
   drop-in keeps the server running where the killer ended one
   connection's process (`OOMPolicy=continue`), where systemd's own `stop`
   ended the listener with it. Claimed by `ssh:connection_weighed` and
-  `ssh:outlives_a_killed_connection`.
+  `ssh:outlives_a_killed_connection`, each asked by `atomos-testd
+  unit-weighs` with no shell.
 
 What it does not do, deliberately: SFTP stays on (above), and the port is not
 configurable. `ssh.service` and `sshd-keygen.service` are Debian's units and

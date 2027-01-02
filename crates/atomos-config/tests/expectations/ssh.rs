@@ -1941,78 +1941,51 @@ fn the_client_is_claimed_where_the_image_carries_it_alone() {
     }
 }
 
-/// What the claim `id` of [`COHERENT`] decides where sshd's unit says
-/// `said` and runs `processes` -- the listener first --, and the loopback
-/// answers as `answers` says: a version line, or no connection taken.
-fn weighed(
-    id: &str,
-    said: &[(&str, &str)],
-    processes: &[(u32, i16)],
-    answers: Option<&str>,
-) -> (bool, String) {
+/// The words the claim `id` of [`COHERENT`] runs: the daemon's, with no
+/// shell.
+fn weighed(id: &str) -> Vec<String> {
     let asked = claims_on(HOME, COHERENT);
-    let laid: Vec<(&str, &str)> = answers
-        .map(|version| ("/dev/tcp/127.0.0.1/22", version))
-        .into_iter()
-        .collect();
-    super::common::weighed::decided(
-        &claim(&asked, id).check,
-        &[super::common::weighed::Unit {
-            name: "ssh.service",
-            said,
-            processes,
-        }],
-        &laid,
-    )
+    let Check::CommandSucceeds { argv } = &claim(&asked, id).check else {
+        panic!("{id}: no command");
+    };
+    argv.iter().cloned().collect()
 }
 
-/// A case of sshd's processes: each by its number and weight, what the
-/// loopback answers, and why the claim fails.
-type Weighing<'a> = (&'a [(u32, i16)], Option<&'a str>, &'a str);
-
-/// Verifies: speed-r8's D-R8-1 (a); decision 0354. Technique: decision
-/// table over what the listener and a connection's process weigh. Oracle:
-/// sshd's listener out of the killer's reach, as sshd sets it, and the
-/// connection -- what a person's shell inherits -- at any process's
-/// weight, 0.
+/// Verifies: speed-r8's D-R8-1 (a); decision 0354; the fence of shell
+/// claims (D-20261227-1526-3). Technique: the claims' words and breakers.
+/// Oracle: sshd's listener asked at -1000 and a connection's processes at
+/// 0 on the loopback at port 22; the unit's policy `continue` and weight
+/// 0 asked of its manager; each by `atomos-testd unit-weighs`, whose own
+/// tests judge what it reads (weights.rs).
 #[test]
-fn a_connection_to_sshd_is_weighed_as_any_process_beside_its_listener_out_of_reach() {
-    let version = Some("SSH-2.0-OpenSSH_9.9\r\n");
-    let (held, said) = weighed(
-        "ssh:connection_weighed",
-        &[],
-        &[(500, -1000), (501, 0), (502, 0)],
-        version,
+fn sshd_s_weights_are_asked_of_the_daemon_with_no_shell() {
+    let testd = atomos_config::expectations::reading::TESTD;
+    assert_eq!(
+        weighed("ssh:connection_weighed"),
+        [
+            testd,
+            "unit-weighs",
+            "--connection",
+            "22",
+            "0",
+            "--",
+            "ssh.service",
+            "-1000"
+        ]
     );
-    assert!(held, "{said}");
-    assert!(
-        said.contains("listener weighs -1000, the connection's 2 processes 0"),
-        "{said}"
+    assert_eq!(
+        weighed("ssh:outlives_a_killed_connection"),
+        [
+            testd,
+            "unit-weighs",
+            "--said-alone",
+            "--policy",
+            "continue",
+            "--",
+            "ssh.service",
+            "0"
+        ]
     );
-    // Its breaker: the unit weighed out of reach, which sshd hands on.
-    let (held, said) = weighed(
-        "ssh:connection_weighed",
-        &[],
-        &[(500, -1000), (501, -1000)],
-        version,
-    );
-    assert!(
-        !held && said.contains("process 501 (stand-in) weighs -1000, not 0"),
-        "{said}"
-    );
-    // The listener within reach; no connection taken; none started; no
-    // version said; no sshd.
-    let cases: [Weighing<'_>; 5] = [
-        (&[(500, 0), (501, 0)], version, "sshd's listener weighs 0"),
-        (&[(500, -1000), (501, 0)], None, "took no connection"),
-        (&[(500, -1000)], version, "started no process"),
-        (&[(500, -1000), (501, 0)], Some(""), "said no version"),
-        (&[], version, "sshd is not running"),
-    ];
-    for (processes, answers, why) in cases {
-        let (held, said) = weighed("ssh:connection_weighed", &[], processes, answers);
-        assert!(!held && said.contains(why), "{why}: {said}");
-    }
     let asked = claims_on(HOME, COHERENT);
     let connection = claim(&asked, "ssh:connection_weighed");
     assert_eq!(connection.level, Level::Three);
@@ -2021,33 +1994,6 @@ fn a_connection_to_sshd_is_weighed_as_any_process_beside_its_listener_out_of_rea
         "{:?}",
         connection.breaker
     );
-}
-
-/// Verifies: decision 0354 (sshd outlives a killed connection).
-/// Technique: decision table over the policy and the weight the unit says.
-/// Oracle: `OOMPolicy=continue` and `OOMScoreAdjust=0`.
-#[test]
-fn sshd_runs_on_where_the_killer_ended_a_connection_s_process() {
-    let outlives = |policy: &str, weight: &str| {
-        weighed(
-            "ssh:outlives_a_killed_connection",
-            &[("OOMPolicy", policy), ("OOMScoreAdjust", weight)],
-            &[(500, -1000)],
-            None,
-        )
-    };
-    assert!(outlives("continue", "0").0);
-    let (held, said) = outlives("stop", "0");
-    assert!(
-        !held && said.contains("says OOMPolicy=stop, not continue"),
-        "{said}"
-    );
-    let (held, said) = outlives("continue", "-1000");
-    assert!(
-        !held && said.contains("says OOMScoreAdjust=-1000, not 0"),
-        "{said}"
-    );
-    let asked = claims_on(HOME, COHERENT);
     assert!(
         format!(
             "{:?}",

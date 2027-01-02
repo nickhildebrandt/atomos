@@ -50,11 +50,11 @@ use std::fmt::Write as _;
 use atomos_journal::room::{FILLED_MOST, FILLED_SHARE};
 use atomos_program_manifest::OUT_OF_REACH;
 
-use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
+use super::layers::{ENDING, KILLED_AFTER, MEASURED, bash, judged, none_killed, on_every_end};
 use super::reading::TESTD;
 use super::{
-    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, Takes,
-    dropped_in, dropped_in_sections, reading,
+    ANSWERED_WITHIN, Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section,
+    Takes, dropped_in, dropped_in_sections, reading,
 };
 use crate::accounts;
 use crate::layers::{BASE, Layer, WORKLOAD};
@@ -840,16 +840,6 @@ const DECOY_MEBIBYTES: u32 = 64;
 /// less: a service of the protected list with a bound of its own is one.
 const DECOY_WEIGHT: i16 = atomos_program_manifest::OUT_OF_REACH + 1;
 
-/// The kernel's switch of the list of every task it prints with each kill
-/// of its out-of-memory killer (`vm.oom_dump_tasks`), which
-/// `exhaustion:out_of_memory` turns off while it runs and gives back: a
-/// line for each process at each kill, more than journald reads of the
-/// kernel's log under the shortage -- and a kernel line journald missed is
-/// one `hardening:apparmor/nothing_denied` cannot tell from a refusal lost
-/// (the gateway's run of 2026-12-30: "Missed 89 kernel messages"). Each
-/// kill's own line, which the claim notes, stays.
-const DUMPED_TASKS: &str = "/proc/sys/vm/oom_dump_tasks";
-
 /// How long a login is waited for once the hog let go, in seconds.
 const LOGIN_WITHIN: u32 = 60;
 
@@ -910,78 +900,33 @@ fn out_of_memory(config: &Config, takes: Takes) -> Expectation {
         .filter(|protected| !protected.template())
         .map(|protected| protected.unit)
         .collect();
-    let ssh = config.ssh.is_some();
-    let logged_in = if ssh {
-        format!(
-            "[ \"$(systemctl show -P ActiveState {SSH_UNIT})\" = active ] || fail \"{SSH_UNIT} \
-             is not active once the hog let go: $took_said\"; within {LOGIN_WITHIN} eval \
-             'ssh-keyscan -T 5 -t ed25519 -p {SSH_PORT} 127.0.0.1 2>/dev/null | grep -q \
-             \" ssh-ed25519 \"' || fail \"no login's key exchange was answered within \
-             {LOGIN_WITHIN} s of the hog's end: $took_said\"; "
-        )
-    } else {
-        String::new()
-    };
-    let script = format!(
-        "cleanup; echo {OUT_OF_REACH} > /proc/$$/oom_score_adj && echo {OUT_OF_REACH} > \
-         /proc/$PPID/oom_score_adj || fail \"the claim could not take itself out of the \
-         killer's reach\"; \
-         restore() {{ [ -z \"${{hog:-}}\" ] || kill -KILL \"$hog\" 2>/dev/null; [ -z \
-         \"${{decoy:-}}\" ] || kill -KILL \"$decoy\" 2>/dev/null; rm -f \"$hogged\"; [ -z \
-         \"${{dumped:-}}\" ] || echo \"$dumped\" > {DUMPED_TASKS}; back=; \
-         for unit in ${{running:-}}; do [ \"$(systemctl show -P ActiveState \"$unit\")\" = \
-         active ] || back+=\" $unit\"; done; [ -z \"$back\" ] || {{ noted \"started again \
-         once the hog let go:$back\"; timeout --foreground 10 systemctl reset-failed \
-         $back >/dev/null 2>&1; timeout --foreground {BACK_WITHIN} systemctl \
-         start $back >/dev/null 2>&1; }}; }}; restored() {{ cleanup; restore; }}; {restored}; \
-         hogged=/run/atomos-layers-hog.$$; cursor=$({cursor}) || fail \"the journal's place \
-         before the hog could not be read\"; \
-         before=; kept=; for unit in {units}; do main=$(systemctl show -P MainPID \"$unit\"); \
-         [ \"$main\" -gt 0 ] 2>/dev/null || fail \"$unit, of the protected list, has no main \
-         process before the hog\"; before+=\"$unit $main $(systemctl show -P NRestarts \
-         \"$unit\")\"$'\\n'; kept+=\" $main\"; done; \
-         running=$(systemctl list-units --type=service --state=running --plain --no-legend \
-         --full | cut -d' ' -f1); \
-         dumped=$(cat {DUMPED_TASKS}) && echo 0 > {DUMPED_TASKS} || fail \"the kernel's \
-         list of tasks at each kill could not be turned off\"; \
-         struck() {{ counted /proc/vmstat oom_kill; }}; struck_was=$(struck); \
-         >/dev/null systemd-run --quiet --scope --collect --slice=-.slice \
-         --unit=atomos-layers-decoy {TESTD} weighed -- {DECOY_WEIGHT} {TESTD} fill-memory \
-         --held {DECOY_MEBIBYTES} & decoy=$!; within 10 eval '[ \"$(cat /proc/$decoy/oom_score_adj \
-         2>/dev/null)\" = {DECOY_WEIGHT} ]' || fail \"the decoy did not weigh {DECOY_WEIGHT} \
-         within 10 s\"; \
-         > \"$hogged\" systemd-run --quiet --scope --collect --slice=-.slice \
-         --unit=atomos-layers-hog {TESTD} take-memory {HOG_SECONDS} {HOG_PACE} \"$decoy\" $kept \
-         & hog=$!; \
-         within 10 eval '[ \"$(cat /proc/$hog/oom_score_adj 2>/dev/null)\" = {OUT_OF_REACH} ]' \
-         || fail \"the hog did not stand out of the killer's reach within 10 s\"; \
-         wait \"$hog\"; took=$?; hog=; took_said=$(cat \"$hogged\" 2>/dev/null); kill -TERM \
-         \"$decoy\" 2>/dev/null; wait \"$decoy\"; decoyed=$?; \
-         decoy=; struck_now=$(struck); \
-         ended=$({read} -k -o cat --no-pager --after-cursor=\"$cursor\" 2>/dev/null | grep -o \
-         'Killed process [0-9]* ([^)]*)' | sed 's/^Killed process //' | paste -sd ',' | sed \
-         's/,/, /g'); \
-         noted \"the kernel's killer ended $((struck_now - struck_was)) processes beside root's \
-         hog: ${{ended:0:4096}}; the hog said: ${{took_said:-nothing}}\"; \
-         lost=; while read -r unit main restarts; do [ -n \"$unit\" ] || continue; \
-         now=$(systemctl show -P MainPID \"$unit\"); again=$(systemctl show -P NRestarts \
-         \"$unit\"); [ \"$now\" = \"$main\" ] && [ \"$again\" = \"$restarts\" ] || \
-         lost+=\"$unit (process $main, now ${{now:-none}}, started again $((again - \
-         restarts)) times), \"; done <<< \"$before\"; \
-         [ -z \"$lost\" ] || fail \"the kernel's killer ended what the protected list keeps: \
-         ${{lost%, }}; it ended: ${{ended:0:2048}}; $took_said\"; \
-         [ \"$struck_now\" -gt \"$struck_was\" ] || fail \"the kernel's killer ended nothing: \
-         the shortage the claim is about never came; $took_said\"; \
-         [ \"$took\" = 0 ] || fail \"the hog ended by status $took: ${{took_said:-it said \
-         nothing}}\"; \
-         [ \"$decoyed\" = 137 ] || fail \"the decoy ended by status $decoyed, not by the \
-         killer's SIGKILL: $took_said\"; \
-         {logged_in}noted \"the protected list's services kept their runs while the kernel's \
-         killer ended what it took before the decoy: $took_said\"",
-        cursor = reading::cursor(),
-        read = reading::read(""),
-        units = kept.join(" "),
-        restored = on_every_end("restored", "start_unended; exit 124", "TERM"),
+    let ssh = config.ssh.as_ref().map(|_| {
+        [
+            "--ssh".to_owned(),
+            SSH_UNIT.to_owned(),
+            SSH_PORT.to_string(),
+            LOGIN_WITHIN.to_string(),
+        ]
+    });
+    let argv = Argv::new(
+        [
+            "timeout".to_owned(),
+            format!("--kill-after={KILLED_AFTER}"),
+            claimed(ATTACK_MOST).to_string(),
+            TESTD.to_owned(),
+            "out-of-memory".to_owned(),
+        ]
+        .into_iter()
+        .chain(ssh.into_iter().flatten())
+        .chain([
+            HOG_SECONDS.to_string(),
+            HOG_PACE.to_string(),
+            DECOY_WEIGHT.to_string(),
+            DECOY_MEBIBYTES.to_string(),
+            BACK_WITHIN.to_string(),
+            "--".to_owned(),
+        ])
+        .chain(kept),
     );
     let logind = crate::memory::LOGIND_UNIT;
     let main = format!("$(systemctl show -P MainPID {logind})");
@@ -994,10 +939,7 @@ fn out_of_memory(config: &Config, takes: Takes) -> Expectation {
         id: "exhaustion:out_of_memory".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::Attack {
-            takes,
-            argv: bash(claimed(ATTACK_MOST), &script),
-        },
+        check: Check::Attack { takes, argv },
     }
 }
 

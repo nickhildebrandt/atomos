@@ -17,7 +17,6 @@ pub(crate) mod places;
 pub(crate) mod projects;
 pub(crate) mod refusals;
 pub(crate) mod variables;
-pub(crate) mod weighed;
 pub(crate) mod wireguard;
 pub(crate) mod words;
 

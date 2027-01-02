@@ -22,6 +22,7 @@ use atomos_cryptography::policy::{
 };
 use atomos_program_manifest::OUT_OF_REACH;
 
+use super::reading::TESTD;
 use super::{
     Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, dropped_in,
     dropped_in_sections,
@@ -668,28 +669,16 @@ fn weighed() -> [Expectation; 2] {
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "bash".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "set -u; main=$(systemctl show -P MainPID {SSH_UNIT}); group=$(systemctl \
-                         show -P ControlGroup {SSH_UNIT}); [ \"$main\" -gt 0 ] || {{ echo \"sshd \
-                         is not running\"; exit 1; }}; listener=$(cat \"/proc/$main/oom_score_adj\"); \
-                         [ \"$listener\" = {OUT_OF_REACH} ] || {{ echo \"sshd's listener weighs \
-                         $listener, not {OUT_OF_REACH}\"; exit 1; }}; exec 3<>/dev/tcp/127.0.0.1/{SSH_PORT} \
-                         || {{ echo \"sshd took no connection on the loopback\"; exit 1; }}; read -r \
-                         -t 10 -u 3 version || {{ echo \"sshd said no version within 10 s\"; exit 1; \
-                         }}; n=0; for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\"); do [ \
-                         \"$pid\" != \"$main\" ] || continue; weighs=$(cat \"/proc/$pid/oom_score_adj\" \
-                         2>/dev/null) || continue; [ \"$weighs\" = {SSH_CONNECTION_WEIGHT} ] || {{ echo \
-                         \"the connection's process $pid ($(cat /proc/$pid/comm 2>/dev/null)) \
-                         weighs $weighs, not {SSH_CONNECTION_WEIGHT}: a person's shell would \
-                         inherit it\"; exit 1; }}; n=$((n + 1)); done; exec 3<&-; [ \"$n\" -gt 0 ] \
-                         || {{ echo \"sshd started no process for the connection it took\"; \
-                         exit 1; }}; echo \"sshd's listener weighs \
-                         {OUT_OF_REACH}, the connection's $n processes {SSH_CONNECTION_WEIGHT}\""
-                    ),
-                ],
+                argv: Argv::new([
+                    TESTD.to_owned(),
+                    "unit-weighs".to_owned(),
+                    "--connection".to_owned(),
+                    SSH_PORT.to_string(),
+                    SSH_CONNECTION_WEIGHT.to_string(),
+                    "--".to_owned(),
+                    SSH_UNIT.to_owned(),
+                    OUT_OF_REACH.to_string(),
+                ]),
             },
         },
         Expectation {
@@ -698,18 +687,16 @@ fn weighed() -> [Expectation; 2] {
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "policy=$(systemctl show -P OOMPolicy {SSH_UNIT}) && [ \"$policy\" = \
-                         continue ] || {{ echo \"{SSH_UNIT} says OOMPolicy=$policy, not \
-                         continue\"; exit 1; }}; weight=$(systemctl show -P OOMScoreAdjust \
-                         {SSH_UNIT}) && [ \"$weight\" = {SSH_CONNECTION_WEIGHT} ] || {{ echo \
-                         \"{SSH_UNIT} says OOMScoreAdjust=$weight, not \
-                         {SSH_CONNECTION_WEIGHT}\"; exit 1; }}"
-                    ),
-                ],
+                argv: Argv::new([
+                    TESTD.to_owned(),
+                    "unit-weighs".to_owned(),
+                    "--said-alone".to_owned(),
+                    "--policy".to_owned(),
+                    "continue".to_owned(),
+                    "--".to_owned(),
+                    SSH_UNIT.to_owned(),
+                    SSH_CONNECTION_WEIGHT.to_string(),
+                ]),
             },
         },
     ]

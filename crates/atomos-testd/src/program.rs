@@ -21,8 +21,9 @@ use crate::{
     ingress, io_uring, journal, manager, mapping, measured, memory, network_state, nts,
     opened_beneath, opening, page, page_asked, pam_asks, probe, profiles, provider, quorum, radios,
     read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager, settling,
-    shortfall, signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable,
-    units, unsynchronised, usurped, warned, way, woken, write_execute, written,
+    shortage, shortfall, signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript,
+    undumpable, units, unsynchronised, usurped, warned, way, weights, woken, write_execute,
+    written,
 };
 
 /// Where the build puts the claims.
@@ -1039,6 +1040,14 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // killer has ended everything it may: the attack of
         // `exhaustion:out_of_memory` (decision 0354).
         "take-memory" => shortfall::take_memory(&rest),
+        // A unit's processes and a script zed runs, weighed for the
+        // kernel's killer as the protected list's claims ask them
+        // (decision 0354), so that no claim of theirs runs a shell.
+        weights::UNIT_WEIGHS => weights::unit_weighs(&rest),
+        // The attack of `exhaustion:out_of_memory`, made and judged by the
+        // daemon with no shell (decision 0354).
+        shortage::OUT_OF_MEMORY => shortage::out_of_memory(&rest),
+        weights::ZEDLET_WEIGHS => weights::zedlet_weighs(&rest),
         _ => return Ok(None),
     }))
 }

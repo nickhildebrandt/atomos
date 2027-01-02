@@ -130,6 +130,9 @@ static ROOT: Command = Command {
         &WEIGHED,
         &WRITE_XOR_EXECUTE,
         &TAKE_MEMORY,
+        &UNIT_WEIGHS,
+        &OUT_OF_MEMORY,
+        &ZEDLET_WEIGHS,
     ],
     exits: &EXITS,
     ..Command::named("atomos-testd", "Answer a test machine's claims")
@@ -1482,6 +1485,30 @@ pub static TAKE_MEMORY: Command = reading_itself(
      time runs out: the attack of exhaustion:out_of_memory.",
 );
 
+/// `unit-weighs WORD...`.
+pub static UNIT_WEIGHS: Command = reading_itself(
+    "unit-weighs",
+    "Weigh a unit's processes for the kernel's killer",
+    "Asks a unit's out-of-memory weight and policy of its manager and holds every process of its \
+     group to the weight: what memory:protected and ssh's weight claims run.",
+);
+
+/// `out-of-memory WORD...`.
+pub static OUT_OF_MEMORY: Command = reading_itself(
+    "out-of-memory",
+    "Run the machine out of memory beside a decoy",
+    "Takes the machine's memory whole by root's hog beside a decoy and holds the protected list's \
+     services to their runs: the attack of exhaustion:out_of_memory.",
+);
+
+/// `zedlet-weighs WORD...`.
+pub static ZEDLET_WEIGHS: Command = reading_itself(
+    "zedlet-weighs",
+    "Weigh a script zed runs for a pool's event",
+    "Lays a zedlet that writes its own out-of-memory weight, scrubs the pool for zed's event, and \
+     holds the weight it wrote: what memory:protected_child runs.",
+);
+
 /// A value written as its type's [`FromStr`] reads it: an IPv4 address, a
 /// signed number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1882,6 +1909,34 @@ mod tests {
         ),
         (&["weighed", "--", "-999", "cat"], &["weighed"]),
         (&["take-memory", "150", "512", "77", "1"], &["take-memory"]),
+        (
+            &["unit-weighs", "--said-alone", "ssh.service", "0"],
+            &["unit-weighs"],
+        ),
+        (
+            &[
+                "out-of-memory",
+                "150",
+                "512",
+                "-999",
+                "64",
+                "90",
+                "--",
+                "a.service",
+            ],
+            &["out-of-memory"],
+        ),
+        (
+            &[
+                "zedlet-weighs",
+                "zfs-zed.service",
+                "tank",
+                "-1000",
+                "/a",
+                "/b",
+            ],
+            &["zedlet-weighs"],
+        ),
     ];
 
     /// Verifies: REQ-ARG-17. Technique: partition -- every command, each
