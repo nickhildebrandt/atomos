@@ -90,6 +90,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_recipe::checks;
 use atomos_recipe::effective;
+use atomos_recipe::found;
 use atomos_recipe::linked;
 use atomos_recipe::options;
 use atomos_recipe::plan::{SOURCE, SWITCHES, Step};
@@ -359,6 +360,10 @@ pub enum Cause {
     /// names.
     #[error("the flags of the target's link do not hold")]
     Linked(#[from] linked::Refused),
+    /// What the build was given to compile and link against lies outside
+    /// its closure's root, its run inputs' places and the toolchain's.
+    #[error("what the build found does not hold")]
+    Found(#[from] found::Refused),
     /// A mode that is not one.
     #[error("{0:?} is no mode")]
     Mode(String),
@@ -490,7 +495,11 @@ fn taken(
             let text = read(&at(record))?;
             let effective = effective::held_to(*format, asked, &text)?;
             if let Some(logged) = log {
-                checks::ran(logged.log, &read(&at(&logged.path))?)?;
+                let said = read(&at(&logged.path))?;
+                checks::ran(logged.log, &said)?;
+                if let Some(graph) = &logged.graph {
+                    found::held(&said, &read(&at(graph))?)?;
+                }
             }
             let tables = (tables.iter())
                 .map(|table| read(&at(table)))

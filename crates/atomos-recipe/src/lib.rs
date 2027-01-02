@@ -198,6 +198,7 @@ pub mod compiler;
 pub mod components;
 pub mod effective;
 pub mod finished;
+pub mod found;
 pub mod input;
 pub mod key;
 pub mod linked;

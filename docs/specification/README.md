@@ -2967,6 +2967,7 @@ not the decision tables or the mutants.
 | crates/atomos-recipe/src/components.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/effective/ | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/finished.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
+| crates/atomos-recipe/src/found.rs | major | REQ-BUILD-704; M24.81 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/input.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/key.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-recipe/src/lib.rs | major | [0301](../decisions/0301-x86-64-v3-the-processor-baseline.md); M24.2 | a module of a crate with critical code, at its crate's level |

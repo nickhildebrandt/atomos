@@ -13,7 +13,7 @@ use atomos_recipe::key::{
     Change, Compilers, Digests, Environment, Given, Issued, Keyed, ModuleCertificate, Tool,
     Unkeyed, closure,
 };
-use atomos_recipe::plan::{Against, plan, planned_against};
+use atomos_recipe::plan::{Against, MESON_MACHINE, plan, planned_against};
 use atomos_recipe::{Recipe, read};
 use proptest::prelude::*;
 
@@ -829,16 +829,25 @@ fn inputs_are_found_where_the_line_lays_them() {
     );
     // Every recipe of the line: without inputs no directory at all, the
     // environment's none; with them the one root's, below the toolchain's
-    // root, and each run input's place.
+    // root, and each run input's place -- and no variable names a place of
+    // an input it does not declare, and every meson plan writes its
+    // machine file.
+    let mut mesons = 0;
     for recipe in atomos_base_line::recipes().expect("the line's recipes") {
-        searched_where_laid(&recipe);
+        if searched_where_laid(&recipe) {
+            mesons += 1;
+        }
     }
+    assert_ne!(mesons, 0, "the line has meson recipes");
 }
 
 /// Whether `recipe`'s plan against the toolchain's root searches its `link`
 /// inputs' one root below it and each `run` input's place, and nowhere
-/// else ([`inputs_are_found_where_the_line_lays_them`]).
-fn searched_where_laid(recipe: &atomos_recipe::Recipe) {
+/// else, no variable naming the place of an input it does not declare
+/// ([`inputs_are_found_where_the_line_lays_them`]); and, for a meson
+/// build, whether its setup is given the machine file that turns `CMake`'s
+/// system paths off: whether it is one.
+fn searched_where_laid(recipe: &atomos_recipe::Recipe) -> bool {
     let planned = plan(recipe, &BASE);
     let searched: Vec<(&str, &str)> = (planned.environment.iter())
         .filter(|(name, _)| name.starts_with("PKG_CONFIG") || name == "CMAKE_PREFIX_PATH")
@@ -881,6 +890,38 @@ fn searched_where_laid(recipe: &atomos_recipe::Recipe) {
             recipe.name
         );
     }
+    let declared: Vec<String> = (recipe.inputs.iter())
+        .map(|input| input.recipe.to_string())
+        .collect();
+    assert_eq!(
+        undeclared(&planned.environment, &declared),
+        Vec::<String>::new(),
+        "{}",
+        recipe.name
+    );
+    // Meson's `CMake` fallback is held the same way: its machine file
+    // turns the system's paths off in the toolchain file meson hands
+    // `CMake`, and the setup is given it (the coordinator's ruling of
+    // 2026-12-28 on the glib block; on a build VM a dependency `zlib` asked
+    // of `CMake` was found at the host's `/usr` without it, and not with
+    // it).
+    let steps: Vec<String> = planned.steps.iter().map(ToString::to_string).collect();
+    let Some(setup) = steps.iter().find(|step| step.contains(": meson setup ")) else {
+        return false;
+    };
+    assert!(
+        setup.contains(&format!(" --native-file={MESON_MACHINE} ")),
+        "{setup}"
+    );
+    assert!(
+        steps.contains(&format!(
+            "write {MESON_MACHINE}:\n    [cmake]\n    \
+             CMAKE_FIND_USE_CMAKE_SYSTEM_PATH = 'OFF'"
+        )),
+        "{}: {steps:?}",
+        recipe.name
+    );
+    true
 }
 
 /// Verifies: REQ-BUILD-704. Requirement (the coordinator's ruling of
@@ -1019,6 +1060,52 @@ fn a_build_s_closure_is_its_inputs_and_theirs_each_laid_as_it_is_reached() {
     assert_eq!(
         atomos_error::said(&closure(&xz, &cyclic).expect_err("a cycle")),
         "xz: its inputs, in turn, reach it again; a recipe is built from what was built before it"
+    );
+}
+
+/// Each place of an input that a variable of `environment` names,
+/// `/inputs/<recipe>`, of a recipe not among `declared`: the variable's
+/// name and the recipe's.
+fn undeclared(environment: &[(String, String)], declared: &[String]) -> Vec<String> {
+    (environment.iter())
+        .flat_map(|(name, value)| {
+            (value.split("/inputs/").skip(1))
+                .filter_map(|after| after.split(['/', ':', ' ']).next())
+                .filter(|input| !declared.iter().any(|each| each == input))
+                .map(move |input| format!("{name}: {input}"))
+        })
+        .collect()
+}
+
+/// Verifies: REQ-BUILD-704 -- a plan's variable that names the place of an
+/// input the recipe does not declare is found, wherever in its value, so
+/// that no build is shown an input its key does not hold. Technique:
+/// breakers, one per way a variable names a place. Oracle: the places as
+/// the plan writes them.
+#[test]
+fn a_place_of_an_undeclared_input_is_found() {
+    let declared = ["pcre2".to_owned()];
+    let environment = [
+        (
+            "PKG_CONFIG_LIBDIR".to_owned(),
+            "/inputs/pcre2/usr/lib/pkgconfig:/inputs/expat/usr/lib/pkgconfig".to_owned(),
+        ),
+        (
+            "CFLAGS".to_owned(),
+            "-O2 -I/inputs/zlib-rs/usr/include".to_owned(),
+        ),
+        (
+            "CMAKE_PREFIX_PATH".to_owned(),
+            "/inputs/pcre2/usr".to_owned(),
+        ),
+    ];
+    assert_eq!(
+        undeclared(&environment, &declared),
+        ["PKG_CONFIG_LIBDIR: expat", "CFLAGS: zlib-rs"]
+    );
+    assert_eq!(
+        undeclared(&environment[2..], &declared),
+        Vec::<String>::new()
     );
 }
 

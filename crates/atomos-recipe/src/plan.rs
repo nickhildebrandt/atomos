@@ -206,6 +206,14 @@ pub const HEAP_STEP: &str = "glibc.malloc.top_pad=67108864";
 /// rather than building with the environment's.
 pub const NINJA: &str = "ninja";
 
+/// The machine file a meson build is configured with, in its build
+/// directory: its `[cmake]` section, which meson writes into the toolchain
+/// file of every `CMake` it runs to find a dependency (meson's "Machine
+/// files", the `cmake` section; a dependency `zlib` asked of `CMake` on a
+/// build VM, 2026-12-28: found at the host's `/usr` without it, not found
+/// with it).
+pub const MESON_MACHINE: &str = "/build/atomos-machine.ini";
+
 /// A recipe's plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
@@ -270,13 +278,21 @@ pub struct Logged {
     pub path: String,
     /// Its kind, which its one reader reads ([`Log::read`]).
     pub log: Log,
+    /// Where the build leaves what each target is compiled and linked
+    /// with, meson's `build.ninja`: held with the log to every header and
+    /// library having been found at the build's places
+    /// ([`super::found::held`]); none for another kind, and none for a
+    /// build compiled against its environment, whose closure lies at the
+    /// environment's own paths and is held by the line's door instead
+    /// (`atomos_engine::line`).
+    pub graph: Option<String>,
 }
 
 impl Record {
-    /// The record a build of `build`'s kind writes; none where nothing
-    /// reads one ([`Build::read`]).
+    /// The record a build of `build`'s kind writes, compiled and linked
+    /// against `against`; none where nothing reads one ([`Build::read`]).
     #[must_use]
-    pub fn of(build: &Build) -> Option<Self> {
+    pub fn of(build: &Build, against: Against) -> Option<Self> {
         let path = match build {
             Build::Kernel(_) => format!("{SOURCE}/.config"),
             Build::Meson(_) => format!("{BUILD}/meson-info/intro-buildoptions.json"),
@@ -293,13 +309,18 @@ impl Record {
             Build::Configure(_) => format!("{EFFECTIVE}/configure-records"),
         };
         let format = Format::of(build)?;
-        let log = Log::of(build).map(|log| Logged {
-            path: match log {
-                // Autoconf's record and its log are one file.
-                Log::Autoconf => path.clone(),
-                Log::Meson => format!("{BUILD}/meson-logs/meson-log.txt"),
+        let log = Log::of(build).map(|log| match log {
+            // Autoconf's record and its log are one file.
+            Log::Autoconf => Logged {
+                path: path.clone(),
+                log,
+                graph: None,
             },
-            log,
+            Log::Meson => Logged {
+                path: format!("{BUILD}/meson-logs/meson-log.txt"),
+                log,
+                graph: (against == Against::Root).then(|| format!("{BUILD}/build.ninja")),
+            },
         });
         let symbols = match build {
             Build::Go(go) => go
@@ -386,7 +407,10 @@ pub enum Step {
     /// read is kept as the recipe's effective switches ([`SWITCHES`]). And
     /// the configuration's log of its checks, where its kind writes one,
     /// held to every run-check having run its program
-    /// ([`super::checks::ran`]); each program's symbols, where its
+    /// ([`super::checks::ran`]); meson's log with its `build.ninja`, where
+    /// the build is compiled against the toolchain's root, to every header
+    /// and library having been found at the build's places
+    /// ([`super::found::held`]); each program's symbols, where its
     /// kind's link sets strings, held to every one naming a variable
     /// ([`super::symbols::set`]); and the flags GN gives a target's link,
     /// where the recipe names some, held to each being among them
@@ -625,9 +649,15 @@ fn write_hold(
     asked: &[Requested],
 ) -> Result<(), fmt::Error> {
     write!(formatter, "hold {record}, {format}, to the switches asked")?;
-    if let Some(Logged { path, log }) = log {
+    if let Some(Logged { path, log, graph }) = log {
         let checks = "every run-check having run its program";
         write!(formatter, ", and {path}, {log}, to {checks}")?;
+        if let Some(graph) = graph {
+            let found = "every header and library having been found at its closure's root, \
+                         its run inputs' places or the toolchain's";
+            let said = format!(", and with {graph}, meson's build.ninja, to {found}");
+            formatter.write_str(&said)?;
+        }
     }
     if !symbols.is_empty() {
         let named = format!(
@@ -853,7 +883,7 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         applied: &applied,
         switches: passed.iter().map(|switch| switch.spelled()).collect(),
         passed,
-        record: Record::of(&recipe.build),
+        record: Record::of(&recipe.build, placement.against),
     };
     let mut environment = seen_first(recipe, placement);
     // Each `run` input at a place of its own ([`super::key::INPUTS`]),
@@ -1462,20 +1492,36 @@ fn made_by(directory: &str, targets: Option<&Targets>) -> Step {
 /// 3, and the release behaviour a project switches on it, such as
 /// `b_ndebug=if-release`), every `auto` feature disabled, so that only a
 /// switch enables one -- its record held, its compile, and its install.
+/// A dependency meson asks `CMake` for is found as a `CMake` build's
+/// packages are, under the prefixes `CMAKE_PREFIX_PATH` names alone -- the
+/// closure's, below the root it lies over, and each `run` input's place:
+/// its machine file sets
+/// `CMAKE_FIND_USE_CMAKE_SYSTEM_PATH` off in the toolchain file meson hands
+/// `CMake` ([`MESON_MACHINE`]).
 fn meson(given: &Given<'_>) -> Vec<Step> {
     let layout = &given.line.layout;
-    let mut steps = vec![given.configured(&[
-        "meson".to_owned(),
-        "setup".to_owned(),
-        BUILD.to_owned(),
-        format!("--prefix={}", layout.prefix),
-        format!("--libdir={}", layout.libraries),
-        format!("--sysconfdir={}", layout.configuration),
-        format!("--localstatedir={}", layout.state),
-        MESON_RELEASE.to_owned(),
-        "--wrap-mode=nodownload".to_owned(),
-        "-Dauto_features=disabled".to_owned(),
-    ])];
+    let mut steps = vec![
+        Step::Write {
+            path: MESON_MACHINE.to_owned(),
+            lines: vec![
+                "[cmake]".to_owned(),
+                "CMAKE_FIND_USE_CMAKE_SYSTEM_PATH = 'OFF'".to_owned(),
+            ],
+        },
+        given.configured(&[
+            "meson".to_owned(),
+            "setup".to_owned(),
+            BUILD.to_owned(),
+            format!("--native-file={MESON_MACHINE}"),
+            format!("--prefix={}", layout.prefix),
+            format!("--libdir={}", layout.libraries),
+            format!("--sysconfdir={}", layout.configuration),
+            format!("--localstatedir={}", layout.state),
+            MESON_RELEASE.to_owned(),
+            "--wrap-mode=nodownload".to_owned(),
+            "-Dauto_features=disabled".to_owned(),
+        ]),
+    ];
     steps.extend(given.hold());
     steps.push(run(SOURCE, &["meson", "compile", "-C", BUILD]));
     steps.push(run(

@@ -1168,8 +1168,9 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
     let said = runs(&meson);
     assert!(
         said[0].starts_with(
-            "run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc \
-             --localstatedir=/var --buildtype=release --wrap-mode=nodownload \
+            "run in /source: meson setup /build --native-file=/build/atomos-machine.ini \
+             --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var \
+             --buildtype=release --wrap-mode=nodownload \
              -Dauto_features=disabled -Dstatic=disabled"
         ),
         "{}",
@@ -1212,27 +1213,33 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
             each.environment
         );
     }
-    // Each holds its record once configured, before it compiles.
-    // Meson's run-checks held to having run their program, from its log;
+    // Each holds its record once configured, before it compiles: meson
+    // after its machine file is written and its setup run, CMake after its
+    // configuration. Meson's run-checks held to having run their program,
+    // from its log, and what it found to its places, from its build.ninja;
     // CMake's try_run is no run-check the plan reads.
-    for (each, record) in [
+    for (each, at, record) in [
         (
             &meson,
+            2,
             "/build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the \
              switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every \
-             run-check having run its program",
+             run-check having run its program, and with /build/build.ninja, meson's build.ninja, \
+             to every header and library having been found at its closure's root, its run \
+             inputs' places or the toolchain's",
         ),
         (
             &cmake,
+            1,
             "/build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked",
         ),
     ] {
         assert!(
-            each.steps[1].to_string().starts_with(&format!(
+            each.steps[at].to_string().starts_with(&format!(
                 "hold {record}, and keep what it took as /effective/switches:\n    "
             )),
             "{}",
-            each.steps[1]
+            each.steps[at]
         );
     }
 }
@@ -1973,11 +1980,20 @@ fn every_recipe_s_plan_is_its_kind_s_build_steps_alone() {
     let meson = &rows["meson"];
     assert!(sequence(
         meson,
-        &["run", "hold", "run", "run", "variadic", "separate-debug"]
+        &[
+            "write",
+            "run",
+            "hold",
+            "run",
+            "run",
+            "variadic",
+            "separate-debug"
+        ]
     ));
     assert!(!sequence(
         meson,
         &[
+            "write",
             "run",
             "hold",
             "run",
@@ -1989,7 +2005,7 @@ fn every_recipe_s_plan_is_its_kind_s_build_steps_alone() {
     ));
     assert!(!sequence(
         meson,
-        &["run", "run", "run", "variadic", "separate-debug"]
+        &["write", "run", "run", "run", "variadic", "separate-debug"]
     ));
     let autotools = &rows["autotools"];
     let plain = ["run", "hold", "run", "run", "variadic", "separate-debug"];

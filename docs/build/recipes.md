@@ -467,6 +467,64 @@ without its closing quote on its line -- refuses the log at its line, and
 so does a program autoconf ran whose `$? = <status>` never comes: neither
 is read by a guess (REQ-BUILD-719).
 
+**What a meson build found.** A meson build that ends 0 may have
+compiled and linked against what the build host holds instead of its
+inputs: meson looks a library up in the directories pkg-config names and
+the compiler's own, and, before the line laid a build's inputs as one
+root, an input's pkg-config file named `/usr`, the prefix it was built
+for, while the input lay elsewhere (GLib 2.90's build on a build VM,
+2026-12-28, kept in `tests/fixtures/effective/glib/`). So the hold step of
+every meson plan compiled against the toolchain's root also reads what
+meson said it was given -- in its log, pkg-config's answers, the
+compiler's lines it ran, and a CMake dependency's `Include Dirs`,
+`Compiler Options` and `Libraries`; in `/build/build.ninja`, every `ARGS`
+and `LINK_ARGS` and every custom target's `COMMAND` -- and refuses every
+directory the compiler or the linker is told to search (`-I`, `-isystem`,
+`-idirafter`, `-iquote`, `-L`, `-B`, a run path but its `$ORIGIN`
+entries; joined to its flag or the next word, through `-Wl,`, `-Xlinker`
+or rustc's `-C link-arg` too) and every library or object file given by
+its path (`*.so`, `*.so.<n>`, `*.a`, `*.o`) outside the toolchain's root
+its closure lies over (`/sysroot`), the run inputs' places (`/inputs`),
+the line's compiler's (`/opt/llvm`) and the build's own (`/source`,
+`/build`), each path made absolute against `/build` and its `..` taken
+out first (`atomos_recipe::found`), each by its record and line:
+
+```text
+the build was given what it compiles or links against outside its closure's root, its run inputs' places and the toolchain -- /usr/lib/x86_64-linux-gnu/libmount.so (build.ninja, line 1): the build environment's own files were found there
+```
+
+A part of the line, built by the environment's compilers, has its
+closure laid over the environment's own paths, where this hold could not
+tell the two apart: its plan reads no `build.ninja`, and the line's door
+refuses an environment that holds a package or a library where the
+closure's lies ([Its inputs](#its-inputs)).
+
+A shared library of the toolchain's root's names that a build is linked with
+by its whole path -- the C library's, libc++'s, `libgcc_s`'s, libunwind's
+and the others the root's passes install (`found::TOOLCHAIN`, held to the
+toolchain's outputs by a test) -- is taken as the toolchain's wherever it
+lies. What no record names by its path is not held: a library the linker
+finds by `-l<name>` in its own directories, a header the compiler finds
+in its own. In the Debian environment recipes are built in today, those
+directories, and the files of the toolchain's names, may be the
+environment's; the hermetic sandbox (M24.72), whose build root holds
+nothing else, closes them. Meson finds a dependency through CMake as well, which looks
+in the host's own directories unless told otherwise: every meson plan
+writes `/build/atomos-machine.ini` first and configures with it as its
+native machine file, whose `[cmake]` section sets
+`CMAKE_FIND_USE_CMAKE_SYSTEM_PATH = 'OFF'`, which meson writes into the
+toolchain file of each CMake it runs (on a build VM, 2026-12-28, meson
+1.7.0: a dependency `zlib` asked of CMake was found at the host's `/usr`
+without it and not found with it), as a CMake build is configured.
+GLib's kept log and systemd's, both recorded before the line laid its
+inputs as one root, are refused by this hold (`effective.rs`); GLib is no
+recipe of the line yet, its recipe waiting on its tag's tree (M24.86).
+Of the line's meson recipes, mesa-clc is refused by it when built against
+the toolchain's root: its static LLVM's `llvm-config --system-libs` has
+meson link the environment's `libzstd.a` by its path (its recipe's own
+words), a library of the toolchain's LLVM that waits with the build
+environment's tools (M24.4).
+
 The kernel's Kconfig, OpenSSL's `Configure` and cargo's resolver run no
 program the plan can read; `CMake`'s `try_run` is logged in
 `CMakeFiles/CMakeConfigureLog.yaml`, which the first `CMake` recipe that
@@ -1471,7 +1529,7 @@ toolchain](toolchain.md)).
 | Kind | Its plan's steps |
 | --- | --- |
 | `autotools` | `remove?` `(remove? create* run)?` `accepts?` `run` `hold?` `run` `run` `install*` `variadic` `separate-debug` |
-| `meson` | `remove?` `run` `hold` `run` `run` `install*` `variadic` `separate-debug` |
+| `meson` | `remove?` `write` `run` `hold` `run` `run` `install*` `variadic` `separate-debug` |
 | `cmake` | `remove?` `run` `hold` `run` `run` `install*` `variadic` `separate-debug` |
 | `make` | `remove?` `run` `capture` `hold` `run` `run` `install*` `variadic` `separate-debug` |
 | `makefile` | `remove?` `capture` `hold` `run` `run` `install*` `variadic` `separate-debug` |
@@ -1566,7 +1624,9 @@ of the environment's, the empty list for a recipe without inputs; CMake
 is given the line's prefix below the root (`CMAKE_PREFIX_PATH=/sysroot/usr`
 for an image's recipe, `/usr` for a part's) -- a CMake package finds its
 own prefix from where its file lies -- and configured with
-`CMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF`. The compile
+`CMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF`; meson's own CMake lookups are told
+the same by the plan's machine file ([What a meson build
+found](#the-effective-switches)). The compile
 and link lines name no `link` input: the root's own directories are the
 compiler's; the link line names the line's libraries below the root as
 where GNU ld looks for what a library it links needs
