@@ -333,26 +333,26 @@ pub enum Told<'a> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dns {
-    /// The resolvers to forward to, each asked by how fast it answers, never
-    /// by the order written (docs/modules/unbound.md). At least
-    /// [`RESILIENT`] of them.
+    /// Described in [`Self::BLOCK`] as `upstream`.
+    ///
+    /// At least [`RESILIENT`] of them (docs/modules/unbound.md).
     pub upstream: Vec<Spanned<String>>,
 
-    /// `false`: answers are passed on without their signatures checked, and
-    /// the build warns (Q-151, Q-220). Absent means every answer is checked
-    /// against the root's keys before this machine passes it on, the
-    /// standard; `true` written states the standard, and is refused.
+    /// Described in [`Self::BLOCK`] as `dnssec`.
+    ///
+    /// Q-151, Q-220.
     #[serde(default)]
     pub dnssec: Option<Spanned<bool>>,
 
-    /// The name the resolvers prove with their certificates, as they are
-    /// asked over TLS (DNS over TLS, RFC 7858): `dns.quad9.net` -- a fact of
-    /// the resolvers, derived where atomos knows them ([`KNOWN`]), required
-    /// otherwise; [`IN_THE_CLEAR`] for resolvers asked in the clear, a
-    /// weakening. Read it through [`Dns::proven_name`].
+    /// Described in [`Self::BLOCK`] as `tls_name`.
+    ///
+    /// DNS over TLS, RFC 7858. Derived of [`KNOWN`]; [`IN_THE_CLEAR`] asks
+    /// in the clear. Read it through [`Dns::proven_name`].
     #[serde(default)]
     pub tls_name: Option<Spanned<String>>,
 
+    /// Described in [`Self::BLOCK`] as `feeds_key`.
+    ///
     /// abuse.ch's key: removed, and refused where written ([`FeedsKey`]).
     #[serde(default)]
     pub feeds_key: Removed<FeedsKey>,
@@ -376,7 +376,7 @@ impl Described for Dns {
         };
         &Block {
             name: "Dns",
-            help: "Where queries go that this machine cannot answer itself.",
+            help: "Where the queries go that a machine cannot answer itself.",
             closed: true,
             fields: &[
                 Field::of(
@@ -387,11 +387,12 @@ impl Described for Dns {
                         "which resolvers; `dns` written is written for them, and atomos cannot \
                             know whose the operator trusts",
                     ),
-                    "The resolvers to forward to, each asked by how fast it answers, never by the \
-                        order written (docs/modules/unbound.md). At least two of them; asked over \
-                        TLS, each agrees a post-quantum key exchange, and DNS4EU's, which do not \
-                        yet, are refused.",
-                ),
+                    "The DNS resolvers a machine forwards the queries it cannot answer itself \
+                        to, by address, each asked by how fast it answers, never by the order \
+                        written. At least two of them; asked over TLS, each agrees a post-quantum \
+                        key exchange, and DNS4EU's, which do not, are refused.",
+                )
+                .naming("IPv4 addresses"),
                 Field::of(
                     dnssec,
                     "dnssec",
@@ -399,41 +400,29 @@ impl Described for Dns {
                     Absence::Standard(
                         "true, the standard: every answer checked against the root's keys; written \
                             only as `false`, which passes answers on unchecked \
-                            (`dns-without-dnssec`); `true` written states nothing, and is turned \
-                            away",
+                            (`dns-without-dnssec`); `true` written states nothing, and is refused",
                     ),
-                    "`false`: answers are passed on without their signatures checked, and the \
-                        build warns (Q-151, Q-220). Absent means every answer is checked against \
-                        the root's keys before this machine passes it on, the standard; `true` \
-                        written states the standard, and is refused.",
+                    "Whether the machine's resolver checks every answer's DNSSEC signatures \
+                        against the root's keys before passing it on: written only as `false`, \
+                        which passes answers on unchecked and which the build warns of.",
                 ),
                 Field::of(
                     tls_name,
                     "tls_name",
                     Kind::Fact,
                     Absence::Derived(
-                        "derived where every resolver `upstream` names is one atomos knows -- \
-                            Quad9's, Cloudflare's, Google's -- and all prove one name; DNS4EU's \
-                            refused over TLS, as they agree no post-quantum exchange; refused \
-                            where atomos knows not every one (D4, M3.55); `none` asks in \
+                        "the name the resolvers prove, where every resolver `upstream` names is \
+                            one atomos knows -- Quad9's, Cloudflare's, Google's -- and all prove \
+                            one name; refused where atomos knows not every one; `none` asks in \
                             the clear (`dns-in-the-clear`)",
                     ),
-                    "The name the resolvers prove with their certificates, as they are asked over \
-                        TLS (DNS over TLS, RFC 7858): `dns.quad9.net`. A fact of the resolvers, \
-                        derived where atomos knows them all -- Quad9's, Cloudflare's, Google's \
-                        --, required otherwise; `none` for resolvers asked in the clear, \
-                        a weakening.",
-                ),
-                Field::of(
-                    feeds_key,
-                    "feeds_key",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written: a keyed feed's key is its entry's \
-                            `key` in the project's `threats` (Q-518, decision 0100)",
-                    ),
-                    "abuse.ch's key: removed, and refused where written (`FeedsKey`).",
-                ),
+                    "The name the DNS resolvers a machine forwards to prove with their \
+                        certificates when asked over TLS, `dns.quad9.net`: written only where \
+                        atomos does not know every resolver, or as `none`, which asks them in the \
+                        clear, a weakening.",
+                )
+                .naming("a DNS name, or `none`"),
+                Field::removed(feeds_key),
             ],
         }
     };
@@ -445,21 +434,19 @@ impl Described for Dns {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Allowance {
-    /// The name, which lets every name below it through too.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// Why it is safe: a sentence, required, as an acknowledgement's is.
+    /// Described in [`Self::BLOCK`] as `because`.
     pub because: Spanned<String>,
-    /// The networks whose clients it is let through for. Absent, every
-    /// client's.
+    /// Described in [`Self::BLOCK`] as `networks`.
     #[serde(default)]
     pub networks: Vec<Spanned<String>>,
-    /// The machines it holds on, each by the name the project file knows
-    /// it by -- a router pair by its pair's. Absent, every machine of the
-    /// project that asks upstream.
+    /// Described in [`Self::BLOCK`] as `machines`.
     #[serde(default)]
     pub machines: Vec<Spanned<String>>,
-    /// A scope of named clients inside a network: removed, and refused
-    /// where written ([`ClientGroups`]).
+    /// Described in [`Self::BLOCK`] as `client_groups`.
+    ///
+    /// Removed, and refused where written ([`ClientGroups`]).
     #[serde(default)]
     pub client_groups: Removed<ClientGroups>,
 }
@@ -496,8 +483,10 @@ impl Described for Allowance {
                         "the name let through, with every name below it, on every machine the \
                             block is written for",
                     ),
-                    "The name, which lets every name below it through too.",
-                ),
+                    "The DNS name the threat feeds never block, of two labels at least, which \
+                        lets every name below it through too.",
+                )
+                .naming("a DNS name"),
                 Field::of(
                     because,
                     "because",
@@ -506,36 +495,27 @@ impl Described for Allowance {
                         "why the name is safe; a name a security list blocks is let through only \
                             for a reason somebody can read later",
                     ),
-                    "Why it is safe: a sentence, required, as an acknowledgement's is.",
-                ),
+                    "Why the name is safe to let through: a sentence somebody can read later.",
+                )
+                .naming("a sentence"),
                 Field::of(
                     networks,
                     "networks",
                     Kind::Narrowing,
                     Absence::Nothing("every client's, on the machines it holds on"),
-                    "The networks whose clients it is let through for. Absent, every client's.",
-                ),
+                    "The project's networks whose clients the name is let through for.",
+                )
+                .naming("network names"),
                 Field::of(
                     machines,
                     "machines",
                     Kind::Narrowing,
                     Absence::Nothing("every machine of the project that asks upstream"),
-                    "The machines it holds on, each by the name the project file knows it by -- \
-                        a router pair by its pair's. Absent, every machine of the project that \
-                        asks upstream.",
-                ),
-                Field::of(
-                    client_groups,
-                    "client_groups",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written -- atomos manages networks alone, \
-                            and a device's network comes from its 802.1X certificate or its port \
-                            (the owner's decision of 2026-12-16)",
-                    ),
-                    "A scope of named clients inside a network: removed, and refused where written \
-                        (`ClientGroups`).",
-                ),
+                    "The project's machines the allowance holds on, each by the name the \
+                        project file knows it by -- a router pair by its pair's.",
+                )
+                .naming("machine names"),
+                Field::removed(client_groups),
             ],
         }
     };

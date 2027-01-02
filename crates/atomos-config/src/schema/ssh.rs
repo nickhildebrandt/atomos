@@ -27,15 +27,17 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ssh {
-    /// The networks the service answers on: an opening, so that absent,
-    /// nothing reaches it -- and SSH that nothing reaches is a service nobody
-    /// asked for, refused as a block that does nothing. Where the list itself
-    /// was written, too, so that an empty one can be pointed at.
+    /// Described in [`Self::BLOCK`] as `reachable_from`.
+    ///
+    /// Where the list itself was written is kept too, so that an empty one
+    /// can be pointed at.
     #[serde(default = "reached_from_nowhere")]
     pub reachable_from: Spanned<Vec<Spanned<String>>>,
 
-    /// The accounts allowed in, and where each one's key comes from; where
-    /// the list was written, for the same reason.
+    /// Described in [`Self::BLOCK`] as `users`.
+    ///
+    /// Where the list was written is kept too, so that an empty one can be
+    /// pointed at.
     pub users: Spanned<Vec<SshUser>>,
 }
 
@@ -61,18 +63,17 @@ impl Described for Ssh {
                         "none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused \
                             as one that does nothing",
                     ),
-                    "The networks the service answers on: an opening, so that absent, nothing \
-                        reaches it -- and SSH that nothing reaches is a service nobody asked for, \
-                        refused as a block that does nothing. Where the list itself was written, \
-                        too, so that an empty one can be pointed at.",
-                ),
+                    "The networks the machine's SSH server answers on, at least one; to turn \
+                        SSH off, leave the `ssh` block out.",
+                )
+                .naming("network names"),
                 Field::of(
                     users,
                     "users",
                     Kind::List,
                     Absence::Refused("who logs in; SSH that lets nobody in is SSH off"),
-                    "The accounts allowed in, and where each one's key comes from; where the list \
-                        was written, for the same reason.",
+                    "The accounts SSH lets in, at least one, each with the keys it logs in \
+                        with.",
                 ),
             ],
         }
@@ -83,14 +84,14 @@ impl Described for Ssh {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SshUser {
-    /// The account, which must exist under `users` -- or root, which every
-    /// image has.
+    /// Described in [`Self::BLOCK`] as `user`.
     pub user: Spanned<String>,
 
-    /// What it logs in with: public keys, each as a `.pub` file holds it,
-    /// and [`GENERATE`] for a pair the build makes (Q-250). Declared here
-    /// and nowhere else, so that what lets an account in is written where it
-    /// is let in.
+    /// Described in [`Self::BLOCK`] as `keys`.
+    ///
+    /// [`GENERATE`] is the word for a pair the build makes (Q-250). Declared
+    /// here and nowhere else, so that what lets an account in is written
+    /// where it is let in.
     pub keys: Spanned<Vec<Spanned<String>>>,
 }
 
@@ -110,9 +111,10 @@ impl Described for SshUser {
                     "user",
                     Kind::Fact,
                     Absence::Refused("which account is let in"),
-                    "The account, which must exist under `users` -- or root, which every image \
-                        has.",
-                ),
+                    "The account let in: one the machine's `users` declares, or `root`, which \
+                        every image has.",
+                )
+                .naming("an account name"),
                 Field::of(
                     keys,
                     "keys",
@@ -121,10 +123,10 @@ impl Described for SshUser {
                         "its public keys, or `generate`; SSH is by key alone, and atomos cannot \
                             know a person's",
                     ),
-                    "What it logs in with: public keys, each as a `.pub` file holds it, and \
-                        `generate` for a pair the build makes (Q-250). Declared here and nowhere \
-                        else, so that what lets an account in is written where it is let in.",
-                ),
+                    "The public keys an SSH account logs in with, each as an OpenSSH `.pub` file \
+                        holds it, or `generate` for a pair the build makes.",
+                )
+                .naming("public keys"),
             ],
         }
     };

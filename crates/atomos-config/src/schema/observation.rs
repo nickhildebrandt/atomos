@@ -42,26 +42,30 @@ pub const PATH: &str = "/metrics";
 /// it and keeps the rest.
 pub const SERIES_LIMIT: u32 = 20_000;
 
+/// [`SERIES_LIMIT`], as a file writes it: what the registry's texts of
+/// `series_limit` state ([`crate::schema::registry::Field::stated`]).
+fn series_standard() -> String {
+    SERIES_LIMIT.to_string()
+}
+
 /// The endpoint a workload serves its own metrics at, in Prometheus's
 /// exposition format.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Metrics {
-    /// The port it serves them on: a fact of the program. A port of its
-    /// own, which no network need reach -- the collector reaches it from
-    /// the machine or the cluster -- or one of those it speaks on.
+    /// Described in [`Self::BLOCK`] as `port`.
     pub port: Spanned<u16>,
-    /// The path it serves them at: a fact, [`PATH`] where not written.
+    /// Described in [`Self::BLOCK`] as `path`.
+    ///
+    /// [`PATH`] where not written.
     #[serde(default)]
     pub path: Option<Spanned<String>>,
-    /// The bearer token (RFC 6750) its endpoint asks for, from the vault:
-    /// a credential presented across the network, which raises the held
-    /// finding `metrics-bearer-token`.
+    /// Described in [`Self::BLOCK`] as `bearer_token`.
     #[serde(default)]
     pub bearer_token: Option<Spanned<VaultRef>>,
-    /// The most series one scrape keeps, where more than [`SERIES_LIMIT`]:
-    /// a deviation from the standard, held as `metrics-series-limit-raised`;
-    /// fewer is the workload's own bound.
+    /// Described in [`Self::BLOCK`] as `series_limit`.
+    ///
+    /// The standard is [`SERIES_LIMIT`]; more is a deviation from it.
     #[serde(default)]
     pub series_limit: Option<Spanned<u32>>,
 }
@@ -93,36 +97,38 @@ impl Described for Metrics {
                     "port",
                     Kind::Fact,
                     Absence::Refused("where it serves them; a fact of the program"),
-                    "The port it serves them on, as its program sets it: a port of its own, \
-                        which no network need reach -- the collector reaches it from the machine or the \
-                        cluster -- or one of those it speaks on.",
+                    "The TCP port the workload serves its metrics on, a bare number from 1 to \
+                        65535 as its program sets it: a port of its own, which no network need \
+                        reach -- the collector reaches it from the machine or the cluster -- or \
+                        one of those it speaks on.",
                 ),
                 Field::of(
                     path,
                     "path",
                     Kind::Fact,
-                    Absence::Assumed(
-                        "`/metrics`, Prometheus's convention, assumed conservatively (`PATH`)",
-                    ),
-                    "The path it serves them at, `/metrics` where not written.",
-                ),
+                    Absence::Assumed("`/metrics`, Prometheus's convention, assumed conservatively"),
+                    "The URL path the workload serves its metrics at: absolute, of letters, \
+                        digits and `-._~`, with no query, fragment, `.` or `..` part.",
+                )
+                .naming("a URL path"),
                 Field::of(
                     bearer_token,
                     "bearer_token",
                     Kind::Fact,
                     Absence::Nothing("none: its endpoint asks for no token"),
-                    "The bearer token (RFC 6750) its endpoint asks for, from the vault: a \
-                        credential presented across the network, which raises the held finding \
-                        `metrics-bearer-token`.",
+                    "The bearer token (RFC 6750) a workload's metrics endpoint asks for, from the \
+                        vault: a credential presented across the network, which raises the held \
+                        finding `metrics-bearer-token`.",
                 ),
                 Field::of(
                     series_limit,
                     "series_limit",
                     Kind::Standard,
-                    Absence::Standard("20000 series a scrape keeps, the standard (`SERIES_LIMIT`)"),
-                    "The most series one scrape keeps, where more than 20000: held as \
+                    Absence::Standard("{} series a scrape keeps, the standard"),
+                    "The most series one scrape of a workload keeps: more than {} is held as \
                         `metrics-series-limit-raised`; fewer is the workload's own bound.",
-                ),
+                )
+                .stating(series_standard),
             ],
         }
     };

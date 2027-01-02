@@ -181,45 +181,38 @@ impl<'de> serde::de::Visitor<'de> for AnyValue {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Variable {
-    /// What `${name}` names it by: a name by the one grammar of names.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
 
-    /// Written in the file: any value YAML can hold.
+    /// Described in [`Self::BLOCK`] as `value`.
     #[serde(default)]
     pub value: Option<Spanned<Datum>>,
 
-    /// Read from a file of the project, trimmed: by its path from the
-    /// configuration's directory, never absolute, no `..` in it and no link
-    /// on its way leading out (D-20261224-1424-2). Never the vault's: a
-    /// variable's value lands in the configuration, which holds no secret.
+    /// Described in [`Self::BLOCK`] as `file`.
     #[serde(default)]
     pub file: Option<Spanned<String>>,
 
-    /// Run on the build machine: a program and its arguments, however many.
+    /// Described in [`Self::BLOCK`] as `command`.
     ///
-    /// Never a string that gets split, and never a `PATH` lookup — the first
-    /// element is an absolute path to a program (§15.7).
+    /// Never a string that gets split, and never a `PATH` lookup (§15.7).
     #[serde(default)]
     pub command: Option<Vec<Spanned<String>>>,
 
-    /// Where the command runs. The configuration's own directory unless this
-    /// says otherwise, and it may point outside it: the operator's source tree
-    /// is theirs to lay out.
+    /// Described in [`Self::BLOCK`] as `working_directory`.
     #[serde(default)]
     pub working_directory: Option<Spanned<String>>,
 
-    /// How long the command may run before it is stopped and the variable
-    /// refused: [`PATIENCE`] seconds when this is not written, and no limit at
-    /// all when it is `unlimited` -- the operator's deliberate, visible choice,
-    /// so that leaving the field out never means waiting for ever (Q-086).
+    /// Described in [`Self::BLOCK`] as `timeout`.
+    ///
+    /// [`PATIENCE`] seconds when it is not written, so that leaving the field
+    /// out never means waiting for ever (Q-086).
     #[serde(default)]
     pub timeout: Option<Spanned<Limit>>,
 
-    /// How a command's output or a file's contents is read, when it is not
-    /// text: `yaml` reads it as YAML, and JSON with it, since JSON is a subset
-    /// of YAML (Q-073). The value is then a table or a list like a literal one,
-    /// and output that does not parse is an error at the variable, naming where
-    /// it came from.
+    /// Described in [`Self::BLOCK`] as `parse`.
+    ///
+    /// JSON with YAML, since JSON is a subset of YAML (Q-073); output that
+    /// does not parse is an error at the variable, naming where it came from.
     #[serde(default)]
     pub parse: Option<Spanned<Parse>>,
 }
@@ -257,54 +250,62 @@ impl Described for Variable {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the variable's name, which `${name}` writes"),
-                    "What `${name}` names it by: a name by the one grammar of names.",
-                ),
+                    "The variable's name, which `${name}` writes where its value goes: a name \
+                        by the one grammar of names.",
+                )
+                .naming("a variable's name"),
                 Field::of(
                     value,
                     "value",
                     Kind::Fact,
                     Absence::Nothing("none; one of `value`, `file` and `command` is written"),
-                    "Written in the file: any value YAML can hold.",
+                    "The variable's value, written in the file: any value YAML can hold but a \
+                        null.",
                 ),
                 Field::of(
                     file,
                     "file",
                     Kind::Fact,
                     Absence::Nothing("none; one of `value`, `file` and `command` is written"),
-                    "Read from a file on the build machine, trimmed.",
-                ),
+                    "A file of the project whose contents, trimmed, are the variable's value: \
+                        its path from the configuration's directory, never absolute, no `..` in it \
+                        and no link on its way leading out. Never the vault's: \
+                        a variable's value lands in the configuration, which holds no secret.",
+                )
+                .naming("a file's path"),
                 Field::of(
                     command,
                     "command",
                     Kind::Fact,
                     Absence::Nothing("none; one of `value`, `file` and `command` is written"),
-                    "A program run on the build machine, its absolute path first and then its \
-                        arguments, whose output is the value.",
-                ),
+                    "A program run on the build machine, its absolute path first and then each \
+                        argument, whose output is the variable's value.",
+                )
+                .naming("words of a command, its absolute path first"),
                 Field::of(
                     working_directory,
                     "working_directory",
-                    Kind::Fact,
-                    Absence::Filled("the file's own directory"),
-                    "Where the command runs. The configuration's own directory unless this says \
-                        otherwise, and it may point outside it: the operator's source tree is \
-                        theirs to lay out.",
-                ),
+                    Kind::Tool,
+                    Absence::Limit("the configuration's own directory"),
+                    "The directory a variable's command runs in: its path, relative to the \
+                        configuration's own directory, which it may lead outside of.",
+                )
+                .naming("a directory's path"),
                 Field::of(
                     timeout,
                     "timeout",
                     Kind::Tool,
                     Absence::Limit("60s"),
-                    "How long the command may run before it is stopped and the variable refused, \
-                        or `unlimited`.",
+                    "How long a variable's command may run before it is stopped and the \
+                        variable refused, or `unlimited`.",
                 ),
                 Field::of(
                     parse,
                     "parse",
                     Kind::Fact,
                     Absence::Nothing("none: the value is the text as it is"),
-                    "How a command's output or a file's contents is read where it is not text: \
-                        `yaml` reads YAML or JSON into a table or a list.",
+                    "How a variable's command output or file contents is read where it is not \
+                        text: `yaml` reads it as YAML or JSON, into a table or a list.",
                 ),
             ],
         }
@@ -393,7 +394,7 @@ pub fn detected(text: &str) -> Datum {
 /// A file's variables alone, the rest of it left unread.
 #[derive(Debug, Deserialize)]
 pub(crate) struct Declarations {
-    /// The variables, as written.
+    /// Described in [`Self::BLOCK`] as `variables`.
     #[serde(default)]
     pub(crate) variables: Vec<Spanned<Variable>>,
 }
@@ -413,7 +414,7 @@ impl Described for Declarations {
                 "variables",
                 Kind::List,
                 Absence::Nothing("none: no variable is declared"),
-                "The variables, as written.",
+                "The file's variables: each a value its `${name}` stands for.",
             )],
         }
     };

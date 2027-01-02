@@ -816,3 +816,177 @@ fn every_word_the_manual_s_terms_write_is_a_word_of_the_glossary() {
     }];
     assert_eq!(unknown_codes(&stray, &glossary), ["way out: `way_outward`"]);
 }
+
+/// Each key word of the schema registry -- a removed key's none, which
+/// names nothing there is -- with the helps of the fields that write it,
+/// one for each field however many paths reach it.
+fn registry_words() -> std::collections::BTreeMap<&'static str, Vec<String>> {
+    use atomos_config::schema::registry::{Kind, registry};
+    let mut words: std::collections::BTreeMap<&str, Vec<(&str, String)>> =
+        std::collections::BTreeMap::new();
+    for block in registry().blocks() {
+        for field in block
+            .fields
+            .iter()
+            .filter(|field| field.kind != Kind::Removed)
+        {
+            words
+                .entry(field.key)
+                .or_default()
+                .push((block.name, field.said()));
+        }
+    }
+    words
+        .into_iter()
+        .map(|(word, fields)| (word, fields.into_iter().map(|(_, help)| help).collect()))
+        .collect()
+}
+
+/// The keys the settings file writes -- a file a person writes that the
+/// schema registry does not describe -- as its own writer writes settings
+/// with every part given (`atomos_settings::Settings::written`): a word the
+/// registry's one field and the settings file both write is a word of
+/// several paths, whose sense is the word's. The settings are named field
+/// by field, so that a part the settings gain is a part this names.
+fn settings_keys() -> std::collections::BTreeSet<String> {
+    use atomos_settings::{Bond, Mode, Pool, Settings, Wiring};
+    let every = Settings {
+        hostname: Some("host".to_owned()),
+        bonds: vec![Bond {
+            name: "bond0".to_owned(),
+            mode: Mode::ActiveBackup,
+            sockets: vec![
+                "02:00:00:00:00:01".to_owned(),
+                "02:00:00:00:00:02".to_owned(),
+            ],
+        }],
+        networks: vec![Wiring {
+            network: "lan".to_owned(),
+            socket: "bond0".to_owned(),
+            tagged: true,
+        }],
+        pools: vec![Pool {
+            pool: "data".to_owned(),
+            disks: vec!["SERIAL1".to_owned()],
+            adopt: true,
+        }],
+        layout: Some("0".to_owned()),
+    };
+    every
+        .written()
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .filter_map(|line| {
+            let (key, _) = line.trim_start().trim_start_matches("- ").split_once(':')?;
+            (!key.is_empty()
+                && key
+                    .chars()
+                    .all(|character| character.is_ascii_lowercase() || character == '_'))
+            .then(|| key.to_owned())
+        })
+        .collect()
+}
+
+/// `text` as a YAML scalar on one line: plain where YAML reads it back as
+/// the same text, in double quotes otherwise.
+fn scalar(text: &str) -> String {
+    let plain = !text.is_empty()
+        && !text.starts_with(|first: char| "`'\"[]{}>|*&!%@,?-:#".contains(first))
+        && !text.contains(": ")
+        && !text.contains(" #")
+        && !text.ends_with(':');
+    if plain {
+        text.to_owned()
+    } else {
+        format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+    }
+}
+
+/// The glossary's text `text` with the sense of each key word of `senses`
+/// written as given: the `sense:` line of the word's row replaced.
+fn with_senses(text: &str, senses: &std::collections::BTreeMap<&str, String>) -> String {
+    let mut out = String::new();
+    let mut word: Option<&str> = None;
+    let mut in_keys = false;
+    for line in text.split_inclusive('\n') {
+        if !line.starts_with(' ') && !line.starts_with('#') && !line.trim().is_empty() {
+            in_keys = line.starts_with("keys:");
+        }
+        if let Some(row) = line.strip_prefix("  - word: ") {
+            word = in_keys
+                .then(|| row.trim().trim_matches('"'))
+                .and_then(|found| senses.keys().find(|known| **known == found).copied());
+        } else if line.starts_with("    sense: ")
+            && let Some(sense) = word.and_then(|word| senses.get(word))
+        {
+            let _ = writeln!(out, "    sense: {}", scalar(sense));
+            continue;
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+/// Verifies: S-WORD-3, S-DOC-1. Technique: exhaustive. Oracle: approved.
+///
+/// Each field is described once, by the schema registry (decision 0320 as
+/// amended on 2027-01-01): a key word only one field writes has its
+/// glossary sense generated from that field's help, held here and written
+/// again with `ATOMOS_BLESS=1`, so that a sense edited by hand fails; a
+/// word several fields write has a row of its own, whose sense is the
+/// word's, and a help on each of its fields, which names what the field
+/// adds. A removed key names nothing there is, and has no row.
+#[test]
+fn a_key_word_s_sense_is_its_one_field_s_help_and_every_key_word_has_a_row() {
+    let words = registry_words();
+    let glossary = glossary();
+    let rows: Vec<&str> = glossary.keys.iter().map(|key| key.word.as_str()).collect();
+    let rowless: Vec<&str> = words
+        .keys()
+        .filter(|word| !rows.contains(word))
+        .copied()
+        .collect();
+    assert_eq!(rowless, Vec::<&str>::new(), "a key word with no row");
+    for (word, helps) in &words {
+        assert!(
+            helps.iter().all(|help| !help.is_empty()),
+            "{word}: a field without its help"
+        );
+    }
+    let settings = settings_keys();
+    let senses: std::collections::BTreeMap<&str, String> = words
+        .iter()
+        .filter(|(word, helps)| helps.len() == 1 && !settings.contains(**word))
+        .map(|(word, helps)| (*word, helps[0].clone()))
+        .collect();
+    let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/schema/glossary.yaml");
+    let text = std::fs::read_to_string(&page).expect("docs/schema/glossary.yaml is there");
+    atomos_testkit::golden::held(&page, with_senses(&text, &senses));
+}
+
+/// Verifies: S-WORD-3. Technique: partition. Oracle: specification.
+///
+/// The breakers of the check above and its passers: a sense written by hand
+/// in a word's row is replaced by its field's help, quoted where YAML would
+/// read it otherwise, a value's row of the same word and another word's row
+/// are not, and a text YAML reads as itself stays plain.
+#[test]
+fn a_sense_written_by_hand_is_replaced_by_its_field_s_help() {
+    let senses = std::collections::BTreeMap::from([("port", "The port: `22`.".to_owned())]);
+    let text = "keys:\n  - word: port\n    sense: A port, by hand.\n    form: singular\n  - \
+                word: path\n    sense: A path.\nvalues:\n  - word: port\n    sense: A value.\n";
+    assert_eq!(
+        with_senses(text, &senses),
+        "keys:\n  - word: port\n    sense: \"The port: `22`.\"\n    form: singular\n  - word: \
+         path\n    sense: A path.\nvalues:\n  - word: port\n    sense: A value.\n"
+    );
+    for written in ["disks", "socket", "adopt"] {
+        assert!(settings_keys().contains(written), "{written}");
+    }
+    assert_eq!(scalar("A port, by hand."), "A port, by hand.");
+    assert_eq!(scalar("`22`, a port."), "\"`22`, a port.\"");
+    assert_eq!(
+        scalar("Say \"no\" \\ yes: so."),
+        "\"Say \\\"no\\\" \\\\ yes: so.\""
+    );
+}

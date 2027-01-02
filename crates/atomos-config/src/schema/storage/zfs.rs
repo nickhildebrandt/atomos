@@ -54,46 +54,46 @@ pub const SMALLEST_RECORD: u64 = 512;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Properties {
-    /// The largest block a file's data is written in: a power of two from
-    /// 512 B to 16 MiB.
+    /// Described in [`Self::BLOCK`] as `recordsize`.
     #[serde(default)]
     pub recordsize: Option<Spanned<Size>>,
-    /// How its blocks are compressed.
+    /// Described in [`Self::BLOCK`] as `compression`.
     #[serde(default)]
     pub compression: Option<Spanned<Compression>>,
-    /// What of it the ARC, the cache in memory, keeps.
+    /// Described in [`Self::BLOCK`] as `primarycache`.
     #[serde(default)]
     pub primarycache: Option<Spanned<Cached>>,
-    /// What of it the L2ARC, the cache on a disk, keeps.
+    /// Described in [`Self::BLOCK`] as `secondarycache`.
     #[serde(default)]
     pub secondarycache: Option<Spanned<Cached>>,
-    /// How its synchronous writes use a log device.
+    /// Described in [`Self::BLOCK`] as `logbias`.
     #[serde(default)]
     pub logbias: Option<Spanned<LogBias>>,
-    /// The largest block that goes to the special vdev, up to 16 MiB.
+    /// Described in [`Self::BLOCK`] as `special_small_blocks`.
     #[serde(default)]
     pub special_small_blocks: Option<Spanned<Size>>,
-    /// The most it and its descendants may hold.
+    /// Described in [`Self::BLOCK`] as `quota`.
     #[serde(default)]
     pub quota: Option<Spanned<Size>>,
-    /// The most it may hold itself.
+    /// Described in [`Self::BLOCK`] as `refquota`.
     #[serde(default)]
     pub refquota: Option<Spanned<Size>>,
-    /// Whether a program's direct I/O passes the ARC by.
+    /// Described in [`Self::BLOCK`] as `direct`.
     #[serde(default)]
     pub direct: Option<Spanned<Direct>>,
-    /// How many copies of each block it keeps beyond the pool's own
-    /// redundancy: two or three.
+    /// Described in [`Self::BLOCK`] as `copies`.
     #[serde(default)]
     pub copies: Option<Spanned<u8>>,
-    /// When its writes are committed: `always`, every write as it is made.
+    /// Described in [`Self::BLOCK`] as `sync`.
     #[serde(default)]
     pub sync: Option<Spanned<Sync>>,
-    /// Which of its metadata is kept twice.
+    /// Described in [`Self::BLOCK`] as `redundant_metadata`.
     #[serde(default)]
     pub redundant_metadata: Option<Spanned<RedundantMetadata>>,
-    /// Deduplication: never holds a value -- written, with one or with
-    /// none, it is refused where its value begins (Q-510).
+    /// Described in [`Self::BLOCK`] as `dedup`.
+    ///
+    /// Never holds a value -- written, with one or with none, it is refused
+    /// where its value begins (Q-510).
     #[serde(default)]
     pub dedup: Removed<Deduplication>,
 }
@@ -150,106 +150,101 @@ impl Described for Properties {
         };
         &Block {
             name: "Properties",
-            help: "A dataset's `zfs` block: ZFS's own properties, an allow-list (zfsprops(7)).",
+            help: "A dataset's own ZFS properties, from an allow-list, each by the name \
+                zfsprops(7) gives it.",
             closed: true,
             fields: &[
                 Field::of(
                     recordsize,
                     "recordsize",
                     Kind::Standard,
-                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
-                    "The largest block a file's data is written in: a power of two from 512 B to \
-                        16 MiB.",
+                    Absence::Standard("ZFS's own, inherited from the pool root"),
+                    "The largest block a dataset's files are written in: a power of two from \
+                        512 B to 16 MiB.",
                 ),
                 Field::of(
                     compression,
                     "compression",
                     Kind::Standard,
-                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
-                    "How its blocks are compressed: lz4, zstd-1 to zstd-19, or off -- off a \
-                        weakening, acknowledged.",
+                    Absence::Standard("`lz4`, inherited from the pool root"),
+                    "How a dataset's blocks are compressed: lz4, zstd-1 to zstd-19, or off -- \
+                        off a weakening, held until acknowledged.",
                 ),
                 Field::of(
                     primarycache,
                     "primarycache",
                     Kind::Standard,
-                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
-                    "What of it the ARC, the cache in memory, keeps.",
+                    Absence::Standard("ZFS's own, inherited from the pool root"),
+                    "What of a dataset the ARC, the cache in memory, keeps.",
                 ),
                 Field::of(
                     secondarycache,
                     "secondarycache",
                     Kind::Standard,
-                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
-                    "What of it the L2ARC, the cache on a disk, keeps.",
+                    Absence::Standard("ZFS's own, inherited from the pool root"),
+                    "What of a dataset the L2ARC, the cache on a disk, keeps.",
                 ),
                 Field::of(
                     logbias,
                     "logbias",
                     Kind::Standard,
-                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
-                    "How its synchronous writes use a log device.",
+                    Absence::Standard("ZFS's own, inherited from the pool root"),
+                    "How a dataset's synchronous writes use a log device.",
                 ),
                 Field::of(
                     special_small_blocks,
                     "special_small_blocks",
                     Kind::Standard,
-                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
-                    "The largest block that goes to the special vdev, up to 16 MiB.",
+                    Absence::Standard("ZFS's own, inherited from the pool root"),
+                    "The largest block of a dataset that goes to the special vdev, up to \
+                        16 MiB.",
                 ),
                 Field::of(
                     quota,
                     "quota",
                     Kind::Narrowing,
                     Absence::Nothing("no limit: the pool's room"),
-                    "The most it and its descendants may hold.",
+                    "The most a dataset and its descendants may hold.",
                 ),
                 Field::of(
                     refquota,
                     "refquota",
                     Kind::Narrowing,
                     Absence::Nothing("no limit: the pool's room"),
-                    "The most it may hold itself.",
+                    "The most a dataset may hold itself, its descendants apart.",
                 ),
                 Field::of(
                     direct,
                     "direct",
                     Kind::Standard,
-                    Absence::Standard("ZFS's own, as the dataset's profile sets it"),
-                    "Whether a program's direct I/O passes the ARC by.",
+                    Absence::Standard("ZFS's own, inherited from the pool root"),
+                    "Whether a program's direct I/O on a dataset passes the ARC by.",
                 ),
                 Field::of(
                     copies,
                     "copies",
                     Kind::Standard,
                     Absence::Standard("the pool's own redundancy alone, one copy of each block"),
-                    "How many copies of each block it keeps beyond the pool's own redundancy: two \
-                        or three.",
+                    "How many copies of each block a dataset keeps beyond the pool's own \
+                        redundancy: two or three.",
                 ),
                 Field::of(
                     sync,
                     "sync",
                     Kind::Standard,
                     Absence::Standard("when a program asks: ZFS's own"),
-                    "When its writes are committed: `always`, every write as it is made.",
+                    "When a dataset's writes are committed: written only as `always`, every \
+                        write as it is made.",
                 ),
                 Field::of(
                     redundant_metadata,
                     "redundant_metadata",
                     Kind::Standard,
                     Absence::Standard("all of it: ZFS's own"),
-                    "Which of its metadata is kept twice.",
+                    "Which of a dataset's metadata is kept twice: written only lowered, `most` \
+                        or `some`, as a weakening held until acknowledged.",
                 ),
-                Field::of(
-                    dedup,
-                    "dedup",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written, with any value -- atomos offers no \
-                            deduplication at all (Q-510)",
-                    ),
-                    "Refused: ZFS's deduplication, which atomos does not offer at all.",
-                ),
+                Field::removed(dedup),
             ],
         }
     };
@@ -343,7 +338,7 @@ impl Shaped for Compression {
         },
         Word {
             word: "off",
-            help: "Not at all: a weakening, acknowledged.",
+            help: "Not at all: a weakening, held until acknowledged.",
         },
     ]));
 }
@@ -410,7 +405,7 @@ impl Shaped for Sync {
         Shape::Value(Value::Word(&[
             Word {
                 word: "standard",
-                help: "When a program asks: ZFS's own, which needs no line.",
+                help: "When a program asks, ZFS's own: refused, as leaving the key out says it.",
             },
             Word {
                 word: "always",
@@ -430,15 +425,16 @@ impl Shaped for RedundantMetadata {
         Shape::Value(Value::Word(&[
             Word {
                 word: "all",
-                help: "All of it: ZFS's own, which needs no line.",
+                help: "All of it, ZFS's own: refused, as leaving the key out says it.",
             },
             Word {
                 word: "most",
-                help: "All but the indirect blocks of files' data.",
+                help: "All but the indirect blocks of files' data: a weakening, held until \
+                    acknowledged.",
             },
             Word {
                 word: "some",
-                help: "The most critical alone.",
+                help: "The most critical alone: a weakening, held until acknowledged.",
             },
             Word {
                 word: "none",

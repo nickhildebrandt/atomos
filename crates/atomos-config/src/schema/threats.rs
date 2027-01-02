@@ -51,17 +51,15 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Threat {
-    /// A feed of the catalogue, by its word: `feodo`, `urlhaus`,
-    /// `threatfox`, `drop`.
+    /// Described in [`Self::BLOCK`] as `feed`.
     #[serde(default)]
     pub feed: Option<Spanned<String>>,
-    /// The organisation's own TAXII 2.1 collection, by its URL
-    /// ([`atomos_feeds::collection`]), read as written ([`Url`]).
+    /// Described in [`Self::BLOCK`] as `collection`.
+    ///
+    /// Read as written ([`Url`]), and taken by [`atomos_feeds::collection`].
     #[serde(default)]
     pub collection: Option<Spanned<Url>>,
-    /// The account's key a feed that needs one is fetched with -- for the
-    /// collection, the credentials of an account of its server: a vault
-    /// entry. Refused beside a free feed.
+    /// Described in [`Self::BLOCK`] as `key`.
     #[serde(default)]
     pub key: Option<Spanned<VaultRef>>,
 }
@@ -78,7 +76,8 @@ impl Described for Threat {
         };
         &Block {
             name: "Threat",
-            help: "One feed the project takes.",
+            help: "A threat feed the project takes: one of atomos's catalogue, or the \
+                   organisation's own collection.",
             closed: true,
             fields: &[
                 Field::of(
@@ -89,9 +88,10 @@ impl Described for Threat {
                         "none; one of `feed` and `collection` is written: a feed of the catalogue, \
                             by its word",
                     ),
-                    "A feed of the catalogue, by its word: `feodo`, `urlhaus`, `threatfox`, \
-                        `drop`.",
-                ),
+                    "A threat feed of atomos's catalogue, by its word, `feodo`, `urlhaus`, \
+                        `threatfox` or `drop`; a threat entry writes it or a `collection`.",
+                )
+                .naming("a feed's word"),
                 Field::of(
                     collection,
                     "collection",
@@ -99,10 +99,10 @@ impl Described for Threat {
                     Absence::Nothing(
                         "none; one of `feed` and `collection` is written: the organisation's own \
                             TAXII 2.1 collection, taken only where declared, by its URL, \
-                            `https://<host>/<api root>/collections/<UUID>/`, one a project \
-                            (roadmap M5.175)",
+                            `https://<host>/<api root>/collections/<UUID>/`, one a project",
                     ),
-                    "The organisation's own TAXII 2.1 collection, by its URL.",
+                    "The organisation's own TAXII 2.1 collection a threat entry takes instead of \
+                        a feed, by its URL; one a project.",
                 ),
                 Field::of(
                     key,
@@ -113,9 +113,9 @@ impl Described for Threat {
                             beside a feed published under a key, or a collection, whose key is its \
                             credentials, `<user>:<password>`",
                     ),
-                    "The account's key a feed that needs one is fetched with -- for the \
-                        collection, the credentials of an account of its server: a vault entry. \
-                        Refused beside a free feed.",
+                    "The vault entry a feed that needs an account is fetched with; for a \
+                        collection, the credentials of an account of its server. Refused beside a \
+                        free feed.",
                 ),
             ],
         }

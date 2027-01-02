@@ -54,123 +54,126 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Workload {
-    /// Its name: its identity's, `/workload/<name>`, and the name it is
-    /// reached at, `<name>.<domain>`.
+    /// Described in [`Self::BLOCK`] as `name`.
+    ///
+    /// Its identity is `/workload/<name>`.
     pub name: Spanned<String>,
-    /// The image it runs, pinned by its digest: a fact, required (§4.3).
-    /// Read by the one reader of an image's reference,
-    /// `atomos_oci::reference`, for every workload whoever declares it, and
-    /// refused unless it names a digest; the lock list carries it (roadmap
-    /// M5.35).
+    /// Described in [`Self::BLOCK`] as `image`.
+    ///
+    /// A fact, required (§4.3). Read by the one reader of an image's
+    /// reference, `atomos_oci::reference`, for every workload whoever
+    /// declares it, and refused unless it names a digest; the lock list
+    /// carries it (roadmap M5.35).
     pub image: Spanned<String>,
-    /// The program it runs, where not the image's own entry point.
+    /// Described in [`Self::BLOCK`] as `command`.
     #[serde(default)]
     pub command: Option<Spanned<Program>>,
-    /// The fewest copies that run, however idle it is: a choice where it
-    /// mounts no volume, a consequence (one) where it does.
+    /// Described in [`Self::BLOCK`] as `minimum_replicas`.
+    ///
+    /// A consequence, one, where it mounts a volume.
     #[serde(default)]
     pub minimum_replicas: Option<Spanned<u32>>,
-    /// The most copies that run, however busy it is: a choice where it
-    /// mounts no volume, a consequence (one) where it does. Between the
-    /// two, its processor and memory use decide (decision 0431); equal to
-    /// the fewest, it runs that many always.
+    /// Described in [`Self::BLOCK`] as `maximum_replicas`.
+    ///
+    /// A consequence, one, where it mounts a volume; between the two, the
+    /// load decides (decision 0431).
     #[serde(default)]
     pub maximum_replicas: Option<Spanned<u32>>,
-    /// The memory granted one copy, its request and its limit: a choice.
+    /// Described in [`Self::BLOCK`] as `memory`.
+    ///
+    /// Its request and its limit.
     #[serde(default)]
     pub memory: Option<Spanned<Size>>,
-    /// The database it uses, by name: one workload's alone.
+    /// Described in [`Self::BLOCK`] as `database`.
     #[serde(default)]
     pub database: Option<Spanned<String>>,
-    /// How it writes its database's schema: a fact where it has a database.
+    /// Described in [`Self::BLOCK`] as `migrations`.
     #[serde(default)]
     pub migrations: Option<Spanned<Migrations>>,
-    /// The key-value stores it uses, by name: each one workload's alone.
+    /// Described in [`Self::BLOCK`] as `key_value_stores`.
     #[serde(default)]
     pub key_value_stores: Vec<Spanned<String>>,
-    /// The buckets it uses, by name: each one workload's alone.
+    /// Described in [`Self::BLOCK`] as `buckets`.
     #[serde(default)]
     pub buckets: Vec<Spanned<String>>,
-    /// The volumes it mounts, each at the path the image expects.
+    /// Described in [`Self::BLOCK`] as `mounts`.
     #[serde(default)]
     pub mounts: Vec<VolumeMount>,
-    /// The other workloads it calls.
+    /// Described in [`Self::BLOCK`] as `uses`.
     #[serde(default)]
     pub uses: Vec<WorkloadUse>,
-    /// The variables it is given that take a secret of the project's
-    /// vault, each by its name, each from one source (roadmap M5.37,
-    /// [`super::environment`]).
+    /// Described in [`Self::BLOCK`] as `environment`.
+    ///
+    /// Roadmap M5.37, [`super::environment`].
     #[serde(default)]
     pub environment: Vec<EnvironmentVariable>,
-    /// The secrets it reads as files under `/run/secrets/` with no
-    /// variable, each named by its entry.
+    /// Described in [`Self::BLOCK`] as `secret_files`.
     #[serde(default)]
     pub secret_files: Vec<Spanned<VaultRef>>,
-    /// The entries of the project's vault the build makes for it, and
-    /// changes by overlapping generations when an operator asks: never a
-    /// person's ([`super::environment`]).
+    /// Described in [`Self::BLOCK`] as `generated`.
+    ///
+    /// Never a person's secret ([`super::environment`]).
     #[serde(default)]
     pub generated: Vec<Spanned<VaultRef>>,
+    /// Described in [`Self::BLOCK`] as `own_access`.
+    ///
     /// Whether it keeps access rules of its own (per-service restore
-    /// §5.2.5): refused wherever it is written until the per-service restore
-    /// reads it ([`super::removed::OwnAccess`]).
+    /// §5.2.5), refused until the per-service restore reads it
+    /// ([`super::removed::OwnAccess`]).
     #[serde(default)]
     pub own_access: super::removed::Removed<super::removed::OwnAccess>,
-    /// The endpoint it serves its own metrics at, where it serves any
-    /// (decision 0278 section 1).
+    /// Described in [`Self::BLOCK`] as `metrics`.
+    ///
+    /// Decision 0278 section 1.
     #[serde(default)]
     pub metrics: Option<Spanned<Metrics>>,
-    /// The dashboards people wrote for it, each a file of the project's
-    /// repository, by its path from the project's file (decision 0278
-    /// section 7).
+    /// Described in [`Self::BLOCK`] as `dashboards`.
+    ///
+    /// Decision 0278 section 7.
     #[serde(default)]
     pub dashboards: Vec<Spanned<String>>,
-    /// Its maximum tolerable period of disruption (MTPD, ISO 22301 8.2.2;
-    /// BSI 200-4): how long it may be down before the harm is unacceptable.
-    /// A fact only the organisation knows; absent, it states none, and none
-    /// is judged (decision 0084), but what the workloads that depend on it
-    /// tolerate ([`crate::workload::objectives`]).
+    /// Described in [`Self::BLOCK`] as `tolerable_downtime`.
+    ///
+    /// A fact only the organisation knows; absent, none is judged but what
+    /// the workloads that depend on it tolerate (decision 0084,
+    /// [`crate::workload::objectives`]).
     #[serde(default)]
     pub tolerable_downtime: Option<Spanned<Duration>>,
-    /// Its recovery time objective (RTO, ISO 22300; BSI 200-4): within how
-    /// long it is to serve again at its minimum level. Absent, derived from
-    /// `tolerable_downtime`; written, less than `tolerable_downtime`.
+    /// Described in [`Self::BLOCK`] as `recovery_time`.
     #[serde(default)]
     pub recovery_time: Option<Spanned<Duration>>,
-    /// Its recovery point objective (RPO, ISO 22300; BSI 200-4): how much
-    /// of its data, as time, a recovery may lose. Absent, none.
+    /// Described in [`Self::BLOCK`] as `recovery_point`.
+    ///
+    /// Absent, nothing is judged against it (decision 0084).
     #[serde(default)]
     pub recovery_point: Option<Spanned<Duration>>,
-    /// The access its minimum business continuity objective (MBCO, ISO
-    /// 22300; ISO/IEC 27031) asks back first: a fact, assumed `write` --
-    /// recovery means full service -- where it is not written (D5).
+    /// Described in [`Self::BLOCK`] as `minimum_access`.
+    ///
+    /// Assumed conservatively where absent (D5).
     #[serde(default)]
     pub minimum_access: Option<Spanned<Access>>,
-    /// The share of its capacity its minimum business continuity objective
-    /// asks back first: a fact, assumed `100%` where it is not written (D5).
+    /// Described in [`Self::BLOCK`] as `minimum_capacity`.
+    ///
+    /// Assumed conservatively where absent (D5).
     #[serde(default)]
     pub minimum_capacity: Option<Spanned<Share>>,
-    /// The protection need of its data's confidentiality (BSI 200-2
-    /// §8.2.1): a fact; absent, `normal`, the baseline the standard
-    /// protection is built for, unless what depends on it needs more.
+    /// Described in [`Self::BLOCK`] as `confidentiality`.
     #[serde(default)]
     pub confidentiality: Option<Spanned<ProtectionNeed>>,
-    /// The protection need of its data's integrity, as `confidentiality`.
+    /// Described in [`Self::BLOCK`] as `integrity`.
     #[serde(default)]
     pub integrity: Option<Spanned<ProtectionNeed>>,
-    /// The protection need of its availability: a consequence of
-    /// `tolerable_downtime` by the bounds atomos fixes after BSI 200-2's
-    /// example, never written -- read as any value at all, so that a file
-    /// that writes it is refused saying where it follows from, whatever it
-    /// writes.
+    /// Described in [`Self::BLOCK`] as `availability`.
+    ///
+    /// Read as any value at all, so that a file that writes it is refused
+    /// saying where it follows from, whatever it writes.
     #[serde(default)]
     pub availability: Option<Spanned<Derived<Availability>>>,
-    /// What the supplier of its image says of it (decision 0281, R3;
-    /// roadmap M4.105): the image's bill of materials and its statements on
-    /// vulnerabilities, each a file of the project's repository by its path
-    /// from the project's file, read by its content -- CycloneDX's JSON or
-    /// OpenVEX -- and held to the digest `image` is pinned by, as a copy's
-    /// are to the bytes copied ([`crate::inputs::workload_documents`]).
+    /// Described in [`Self::BLOCK`] as `security_documents`.
+    ///
+    /// Decision 0281, R3; roadmap M4.105. Each read by its content and held
+    /// to the digest `image` is pinned by, as a copy's are to the bytes
+    /// copied ([`crate::inputs::workload_documents`]).
     #[serde(default)]
     pub security_documents: Vec<Spanned<String>>,
 }
@@ -258,6 +261,17 @@ impl Shaped for ProtectionNeed {
             },
         ]))
     };
+}
+
+/// How long a lost machine's workloads wait at most before its cluster
+/// replaces them, as a file writes a duration: what the registry's texts of
+/// `recovery_time` state ([`crate::schema::registry::Field::stated`]), from
+/// [`crate::workload::objectives::DETECTION`].
+fn detection() -> String {
+    format!(
+        "{}s",
+        crate::workload::objectives::DETECTION.get().div_ceil(1_000)
+    )
 }
 
 impl Described for Workload {
@@ -366,7 +380,8 @@ impl Described for Workload {
                         "the workload's name, <name>.<domain> and its identity's last part",
                     ),
                     "Its name, which it is known by and reached at, `<name>.<domain>`.",
-                ),
+                )
+                .naming("a workload's name"),
                 Field::of(
                     image,
                     "image",
@@ -375,9 +390,10 @@ impl Described for Workload {
                         "the image it runs, pinned by its digest; nothing else says which program \
                             it is",
                     ),
-                    "The image it runs, named with its digest so that it is always the same \
-                        image.",
-                ),
+                    "The container image a workload runs, named with its digest so that it is \
+                        always the same image.",
+                )
+                .naming("an image reference pinned by its digest"),
                 Field::of(
                     command,
                     "command",
@@ -395,8 +411,8 @@ impl Described for Workload {
                             where that is fewer; refused written beside a mount, which makes it \
                             one",
                     ),
-                    "The fewest copies of it that run, however idle it is, where it mounts no \
-                        volume.",
+                    "The fewest copies of a workload that run, however idle it is, where it \
+                        mounts no volume.",
                 )
                 .recommending(crate::workload::choices::recommended_minimum_replicas),
                 Field::of(
@@ -408,8 +424,8 @@ impl Described for Workload {
                             that run under load; nothing is recommended, as only the operator \
                             knows the bound; refused written beside a mount, which makes it one",
                     ),
-                    "The most copies of it that run, however busy it is, where it mounts no \
-                        volume: between the fewest and the most, its processor and memory use \
+                    "The most copies of a workload that run, however busy it is, where it mounts \
+                        no volume: between the fewest and the most, its processor and memory use \
                         decide; equal to the fewest, that many run always.",
                 ),
                 Field::of(
@@ -427,19 +443,21 @@ impl Described for Workload {
                     "database",
                     Kind::Fact,
                     Absence::Nothing("none: no database"),
-                    "The database it uses, by name, which no other workload uses.",
-                ),
+                    "The database a workload keeps its data in, by its name, which no other \
+                        workload uses.",
+                )
+                .naming("a database's name"),
                 Field::of(
                     migrations,
                     "migrations",
                     Kind::Feature,
                     Absence::Nothing(
                         "none, where the workload has no database; beside `database` refused \
-                            absent: how its schema changes is a fact only the image's maker knows \
-                            (the platform-services research, \u{a7}4.3), which its `command` \
-                            writes -- a block holds others, so the fact is its leaves' kind",
+                            absent: how its schema changes is what only the image's maker knows, \
+                            which its `command` or `at_start` writes",
                     ),
-                    "How it changes its database's tables when a new version comes.",
+                    "How a workload's database tables change when a new version comes: by a \
+                        `command` of the image, or by the application itself `at_start`.",
                 ),
                 Field::of(
                     key_value_stores,
@@ -447,14 +465,16 @@ impl Described for Workload {
                     Kind::Fact,
                     Absence::Nothing("none: no key-value store"),
                     "The key-value stores it uses, by name, which no other workload uses.",
-                ),
+                )
+                .naming("key-value store names"),
                 Field::of(
                     buckets,
                     "buckets",
                     Kind::Fact,
                     Absence::Nothing("none: no bucket"),
                     "The buckets it uses, by name, which no other workload uses.",
-                ),
+                )
+                .naming("bucket names"),
                 Field::of(
                     mounts,
                     "mounts",
@@ -479,43 +499,33 @@ impl Described for Workload {
                         "none: no variable of its environment takes a secret of the project's \
                             vault",
                     ),
-                    "The variables it is given that take a secret of the project's vault, each \
-                        by its name, each from one source.",
+                    "The variables a workload's program is started with that take a secret of \
+                        the project's vault, each by its name with one source.",
                 ),
                 Field::of(
                     secret_files,
                     "secret_files",
                     Kind::Fact,
                     Absence::Nothing("none: it reads no secret as a file without a variable"),
-                    "The secrets it reads as files under `/run/secrets/` with no variable, each \
-                        named by its entry.",
+                    "The secrets of the project's vault a workload reads as files under \
+                        `/run/secrets/` with no variable, each named by its entry.",
                 ),
                 Field::of(
                     generated,
                     "generated",
                     Kind::Fact,
                     Absence::Nothing("none: the build makes no entry of the vault for it"),
-                    "The entries of the project's vault the build makes for it -- 256 random \
-                        bits nobody chose -- and changes by overlapping generations when an \
-                        operator asks: never a person's.",
+                    "The entries of the project's vault the build makes for a workload -- 256 \
+                        random bits no person chose -- and changes by overlapping generations \
+                        when an operator asks.",
                 ),
-                Field::of(
-                    own_access,
-                    "own_access",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written, as nothing reads it before the \
-                            per-service restore (roadmap M10.30, M10.31)",
-                    ),
-                    "Whether it keeps access rules of its own: refused until atomos reads it.",
-                ),
+                Field::removed(own_access),
                 Field::of(
                     metrics,
                     "metrics",
                     Kind::Part,
                     Absence::Nothing(
-                        "none: its folder, dashboard and data sources are there all the same \
-                            (decision 0278 section 1)",
+                        "none: its folder, dashboard and data sources are there all the same",
                     ),
                     "The endpoint it serves its own metrics at, where it serves any.",
                 ),
@@ -526,53 +536,58 @@ impl Described for Workload {
                     Absence::Nothing("none: the dashboard atomos makes for it alone"),
                     "The dashboards people wrote for it, each a file of the project's \
                         repository, by its path from the project's file.",
-                ),
+                )
+                .naming("paths from the project's file"),
                 Field::of(
                     tolerable_downtime,
                     "tolerable_downtime",
                     Kind::Fact,
                     Absence::Nothing(
                         "none: it states none, and none is judged but what the workloads that \
-                            depend on it tolerate (decision 0084)",
+                            depend on it tolerate",
                     ),
-                    "Its maximum tolerable period of disruption (MTPD, ISO 22301 8.2.2; BSI \
-                        200-4): how long it may be down before the harm is unacceptable.",
+                    "A workload's maximum tolerable period of disruption (MTPD, ISO 22301 8.2.2; \
+                        BSI 200-4): how long it may be down before the harm is unacceptable.",
                 ),
                 Field::of(
                     recovery_time,
                     "recovery_time",
                     Kind::Fact,
-                    Absence::Derived("derived from `tolerable_downtime`"),
-                    "Its recovery time objective (RTO, ISO 22300; BSI 200-4): within how long \
-                        it is to serve again at its minimum level; less than \
+                    Absence::Derived(
+                        "derived: its `tolerable_downtime` less the {} a lost machine's \
+                            workloads wait at most before its cluster replaces them",
+                    ),
+                    "A workload's recovery time objective (RTO, ISO 22300; BSI 200-4): within \
+                        how long it is to serve again at its minimum level; less than its \
                         `tolerable_downtime`.",
-                ),
+                )
+                .stating(detection),
                 Field::of(
                     recovery_point,
                     "recovery_point",
                     Kind::Fact,
                     Absence::Nothing(
                         "none stated: nothing is judged against it, but what the workloads that \
-                            depend on it state (decision 0084)",
+                            depend on it state",
                     ),
-                    "Its recovery point objective (RPO, ISO 22300; BSI 200-4): how much of its \
-                        data, as time, a recovery may lose.",
+                    "A workload's recovery point objective (RPO, ISO 22300; BSI 200-4): how much \
+                        of its data, as a duration, a recovery may lose.",
                 ),
                 Field::of(
                     minimum_access,
                     "minimum_access",
                     Kind::Fact,
-                    Absence::Assumed("`write`: recovery means full service (D5)"),
-                    "The access its minimum business continuity objective (MBCO, ISO 22300; \
-                        ISO/IEC 27031) asks back first.",
+                    Absence::Assumed("`write`: recovery means full service"),
+                    "What a workload's minimum business continuity objective (MBCO, ISO 22300; \
+                        ISO/IEC 27031) asks back first after a disruption.",
                 ),
                 Field::of(
                     minimum_capacity,
                     "minimum_capacity",
                     Kind::Fact,
-                    Absence::Assumed("`100%` (D5)"),
-                    "The share of its capacity its minimum business continuity objective asks \
-                        back first.",
+                    Absence::Assumed("`100%`: recovery means full service"),
+                    "The share of a workload's capacity its minimum business continuity \
+                        objective asks back first after a disruption.",
                 ),
                 Field::of(
                     confidentiality,
@@ -582,7 +597,8 @@ impl Described for Workload {
                         "`normal`, the baseline the standard protection is built for, unless \
                             what depends on it needs more",
                     ),
-                    "The protection need of its data's confidentiality (BSI 200-2, section 8.2.1).",
+                    "The protection need of a workload's data against disclosure (BSI 200-2, \
+                        section 8.2.1).",
                 ),
                 Field::of(
                     integrity,
@@ -592,14 +608,17 @@ impl Described for Workload {
                         "`normal`, the baseline the standard protection is built for, unless \
                             what depends on it needs more",
                     ),
-                    "The protection need of its data's integrity, as `confidentiality`.",
+                    "The protection need of a workload's data against unnoticed change (BSI \
+                        200-2, section 8.2.1).",
                 ),
                 Field::of(
                     availability,
                     "availability",
                     Kind::Consequence,
                     Absence::Derived(Availability::FOLLOWS),
-                    "The protection need of its availability.",
+                    "The protection need of a workload's availability, which follows from its \
+                        `tolerable_downtime` by the bounds atomos fixes after the example of BSI \
+                        200-2's categories; never written.",
                 ),
                 Field::of(
                     security_documents,
@@ -610,7 +629,8 @@ impl Described for Workload {
                         of materials and its statements on vulnerabilities, CycloneDX's JSON or \
                         OpenVEX --, each a file of the project's repository by its path from the \
                         project's file, held to the digest `image` is pinned by.",
-                ),
+                )
+                .naming("paths from the project's file"),
             ],
         }
     };
@@ -621,12 +641,14 @@ impl Described for Workload {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Migrations {
-    /// A program of the image, run as the migrator in a step of the update
-    /// before the new version rolls out (DAS-901).
+    /// Described in [`Self::BLOCK`] as `command`.
+    ///
+    /// Run as the migrator in a step of the update (DAS-901).
     #[serde(default)]
     pub command: Option<Spanned<Program>>,
-    /// The application migrates itself when it starts: its pods act as the
-    /// migrator, which the finding `database-migrates-at-start` says.
+    /// Described in [`Self::BLOCK`] as `at_start`.
+    ///
+    /// Its pods act as the migrator.
     #[serde(default)]
     pub at_start: Option<Spanned<bool>>,
 }
@@ -648,8 +670,8 @@ impl Described for Migrations {
                     Kind::Fact,
                     Absence::Nothing(
                         "none, where `at_start` is written; beside `database` otherwise refused \
-                            absent: the program of the image that migrates its schema, a fact only \
-                            the image's maker knows (the platform-services research, \u{a7}4.3)",
+                            absent: the program of the image that migrates its schema, which only \
+                            the image's maker knows",
                     ),
                     "A program of the image that changes the tables, run once before the new \
                         version starts.",
@@ -661,11 +683,11 @@ impl Described for Migrations {
                     Absence::Standard(
                         "the migrator's command, the standard; written `true` where the \
                             application migrates itself when it starts -- the warning \
-                            `database-migrates-at-start`; `false`, which does nothing, is turned \
-                            away",
+                            `database-migrates-at-start`; `false`, which does nothing, is refused",
                     ),
-                    "That the application changes the tables itself whenever it starts, which \
-                        the build warns of.",
+                    "Whether a workload's application changes its database's tables itself \
+                        whenever it starts, rather than by a `command`: `true` only, which the \
+                        build warns of.",
                 ),
             ],
         }
@@ -676,9 +698,9 @@ impl Described for Migrations {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VolumeMount {
-    /// The volume, by name.
+    /// Described in [`Self::BLOCK`] as `volume`.
     pub volume: Spanned<String>,
-    /// Where the image expects it, a path in the image's own tree.
+    /// Described in [`Self::BLOCK`] as `path`.
     pub path: Spanned<String>,
 }
 
@@ -698,8 +720,9 @@ impl Described for VolumeMount {
                     "volume",
                     Kind::Fact,
                     Absence::Refused("the volume mounted, by its name"),
-                    "The volume, by name.",
-                ),
+                    "The volume a workload mounts, by its name.",
+                )
+                .naming("a volume's name"),
                 Field::of(
                     path,
                     "path",
@@ -707,8 +730,9 @@ impl Described for VolumeMount {
                     Absence::Refused(
                         "where the volume appears in the container, an absolute path, once",
                     ),
-                    "Where the image expects it, a path in the image's own tree.",
-                ),
+                    "Where the image expects the volume, an absolute path in the container.",
+                )
+                .naming("an absolute path"),
             ],
         }
     };
@@ -718,10 +742,11 @@ impl Described for VolumeMount {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkloadUse {
-    /// The workload, by name.
+    /// Described in [`Self::BLOCK`] as `workload`.
     pub workload: Spanned<String>,
-    /// Whether the two are restored as one: a choice where both keep data
-    /// that is backed up (per-service restore §4.2).
+    /// Described in [`Self::BLOCK`] as `restore`.
+    ///
+    /// Per-service restore §4.2.
     #[serde(default)]
     pub restore: Option<Spanned<Restore>>,
 }
@@ -742,8 +767,9 @@ impl Described for WorkloadUse {
                     "workload",
                     Kind::Fact,
                     Absence::Refused("the workload it calls, by its name"),
-                    "The workload, by name.",
-                ),
+                    "In a workload's `uses`, the other workload it calls, by its name.",
+                )
+                .naming("a workload's name"),
                 Field::of(
                     restore,
                     "restore",
@@ -753,8 +779,8 @@ impl Described for WorkloadUse {
                             whether they come back to one instant; `together` is recommended; \
                             refused written elsewhere",
                     ),
-                    "Whether the two come back from a backup to the same moment, where both \
-                        keep data that is backed up.",
+                    "Whether a workload and the one it calls come back from a backup to the \
+                        same moment, where both keep data that is backed up.",
                 )
                 .recommending(crate::workload::choices::recommended_restore),
             ],

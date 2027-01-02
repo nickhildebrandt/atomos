@@ -2,56 +2,101 @@
 # apart by the installer. A desk is on two networks the gateway routes out,
 # and says which is its way out; and it joins a wireless one.
 
+# The project's networks the machine is on, and what is the machine's own on
+# each. Absent: none, and no network at all.
 networks:
+  # The project's network the machine is on, by its name. Required: which of the
+  # project's networks the machine is on.
   - network: lan
-    # That this network is the machine's way out, where it is on several a
-    # provider routes out. Default: derived, and refused where it is.
+    # Whether the network is the one the machine's traffic to everywhere else
+    # leaves by, where it is on several a provider routes out. Absent: derived
+    # where the machine has one way out, and said; refused where it has several:
+    # which it goes out by, only the operator knows.
     way_out: true
-    # A desk keeps nothing -- no pool -- so nobody installs it who could
-    # bind a network later: it names each wire's socket itself (Q-119), by
-    # the PCI slot, which every desk of the class has alike.
+    # Where the network reaches every machine of the entry alike: a network
+    # card's hardware address, its PCI slot as udev writes it, or a bond.
+    # Absent: none, the installer's to bind.
     socket: pci-0000:00:1f.6
+    # Whether the network arrives with IEEE 802.1Q VLAN tags on its `socket`.
+    # Absent: none; refused beside `socket`, which needs it.
     tagged: false
   - network: guests
     socket: pci-0000:00:1f.6
     tagged: true
   - network: shopfloor
-    # A radio's socket carries no tag: `tagged` is left out.
     socket: pci-0000:02:00.0
 
+# The coarse categories of hardware the machine has to work with, which bring
+# their drivers and firmware. Absent: none: the Debian standard and no more.
 hardware: [wifi]
 
-# The person who sits at the desks. Every field of an account is said in
-# reference.atomos.yaml.
+# The operator's own accounts on the machine, and their groups. Absent: none: no
+# account of the operator's own.
 users:
+  # The account's login name, by the grammar of names; never `root`, which every
+  # image has. Required: the account's name.
   - name: ben
+    # Whether an account exists for a service rather than for a person, which
+    # gives it a system id, a group of its own containing only it, no password,
+    # no login shell, no home and nothing that would let anybody in. Required: a
+    # person's account or a program's; taken for a person's, an account had the
+    # more rights.
     service: false
+    # The absolute path of a person's login shell, written for every person and
+    # never for a service account, which has none. Absent: choice-not-written:
+    # on a person's account; /bin/bash is recommended; refused on a service
+    # account, which has none.
     shell: /bin/bash
 
-# A desktop session, for the people it names: the browser comes with it,
-# the default for web pages, and the atomos Manual, whose pages every app's
-# Help opens in it. Default: none, and nothing graphical.
+# A graphical desktop session on the machine, for the people it names. Absent:
+# nothing.
 desktop:
-  # The people who sit at the machine, each a person's account `users`
-  # declares, each once. Required.
+  # The person who sits at the machine: one person's account, which `users`
+  # declares; the session opens for them at boot. Required: the people who sit
+  # at the machine, persons `users` declares; nobody is guessed to, and a
+  # session for nobody is refused.
   users: [ben]
-  # The applications the desktop leaves out, each by its name: every
-  # other comes, and one atomos adds later too. Not beside `applications`
-  # (lab.atomos.yaml). Default: none left out, every application.
+  # The applications a desktop session leaves out, each once, of every one it
+  # would take: an application atomos adds later comes all the same. Written
+  # instead of `applications`. Absent: none: every application of the atomos
+  # Desktop Utilities, one atomos adds later too.
   without: [console]
 
-# A desk keeps no one up at night: `allowed`, or `never`, the lid, the keys
-# and idling ignored. A choice, written on a machine that provides nothing;
-# allowed is recommended, and one that provides something never sleeps.
+# Whether the machine may sleep, `allowed` or `never`, where it provides
+# nothing. Absent: choice-not-written: on a machine that provides nothing;
+# allowed is recommended; refused on one that provides something, which never
+# sleeps.
 sleep: never
 
-# The wireless network's passphrase is kept in the vault, sealed to each
-# desk's TPM by the installer.
+# The machine's vault, the encrypted store of its secrets, and how it opens at
+# boot. Absent: none; refused where anything needs a vault -- a secret
+# referenced, SSH's host key on a pool, an encrypted pool, the backup's keys --
+# as the way decides who can open the machine's secrets.
 vault:
+  # How the machine's vault opens at boot: `tpm` by a key the TPM releases,
+  # `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual
+  # machine's hypervisor hands it. Required: choice-not-written: the block's one
+  # field: `vault` written says how it opens.
   unlock: tpm
+# The warnings the file's lines raise that it knows of, each with why the
+# machine is right anyway. Absent: none: nothing acknowledged, so each held
+# warning a line of this file raises stops the build.
 acknowledge:
+  # The identifier of the finding an acknowledgement answers, as the finding's
+  # page is named, `dns-without-dnssec`. Required: the warning acknowledged; an
+  # acknowledgement of nothing says nothing.
   - warning: unbuilt-tpm-staging
+    # The SHA-256 digest of the facts an acknowledgement answers, as the refusal
+    # of its finding says it to copy: it answers those facts alone, and lapses
+    # the day they change. Absent: required of every finding of the
+    # configuration, as the refusal of the finding says it to copy: it answers
+    # the facts of that digest alone; without it the acknowledgement answers
+    # nothing, and the refusal names the digest. Refused on a finding of the
+    # hardware.
     digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    # Why the configuration is right anyway, in a sentence. Required: why the
+    # configuration is right anyway; an acknowledgement without a reason is a
+    # dismissal.
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: unbuilt-receiver
     digest: 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b
@@ -60,6 +105,12 @@ acknowledge:
     digest: fe21bd4b184eebac49d1de242fdbb68d3eef216daa741394bcb0791c79bd266a
     because: the class's devices ship their journal once each has a key of its own (M18.10), and keep it until then
 
+# How the image reaches the machine it runs on. Absent: choice-not-written: on
+# every machine; installation is recommended.
 target: installation  # installed on the machine's own disks; vm for a virtual machine
+# Console and X keyboard layout, e.g. `de`. Absent: choice-not-written: on every
+# machine; us is recommended.
 keyboard: us  # the console's layout, for a passphrase typed at boot
+# Locale, e.g. `de_DE.UTF-8`. Absent: choice-not-written: on every machine;
+# C.UTF-8 is recommended.
 locale: C.UTF-8  # messages and formats; a person's language where people use it

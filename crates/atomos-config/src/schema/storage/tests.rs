@@ -18,6 +18,40 @@ const GIB: u64 = 1 << 30;
 /// Specification lays them: four labels of 256 KiB and 3.5 MiB.
 const LABELS: u64 = 4 * (MIB / 4) + 3 * MIB + MIB / 2;
 
+/// Verifies: S-BOOLEAN-3, S-CLASS-1. Technique: boundary. Oracle:
+/// specification (decision 0100: the standard itself written is refused,
+/// it states nothing).
+///
+/// A pool's `survives` -- what `mirrored` was -- absent is the table's
+/// number for its disks, the most the pool survives by itself; written
+/// below it, it is read as written; written at it, it is the standard
+/// written, and above it a number the file would freeze: both refused at
+/// the line, naming the table's number.
+#[test]
+fn a_pool_s_survives_at_the_standard_is_refused_and_absent_is_the_table_s() {
+    let pool = |survives: Option<u8>| {
+        let written = survives.map_or_else(String::new, |count| format!("    survives: {count}\n"));
+        let source = format!("pools:\n  - name: data\n    disks: 3\n{written}");
+        atomos_yaml::read::<crate::project::ImageFile>(&source)
+            .expect("the pool reads")
+            .pools
+            .remove(0)
+    };
+    let standard = super::redundancy::bounds(3).1;
+    assert!(standard > 0, "three disks survive one at least");
+    assert_eq!(pool(None).survives(), standard);
+    assert!(super::validate("gw.atomos.yaml", &[pool(None)]).is_ok());
+    assert_eq!(pool(Some(standard - 1)).survives(), standard - 1);
+    assert!(super::validate("gw.atomos.yaml", &[pool(Some(standard - 1))]).is_ok());
+    for written in [standard, standard + 1] {
+        let refused = super::validate("gw.atomos.yaml", &[pool(Some(written))])
+            .expect_err("the standard written, or above it");
+        let said = atomos_error::said(&refused);
+        assert!(said.contains("pools.survives"), "{written}: {said}");
+        assert!(said.contains("take the line out"), "{written}: {said}");
+    }
+}
+
 /// Verifies: REQ-STORAGE-316. Technique: boundary. Oracle: specification.
 ///
 /// A small device's metaslabs: zfs(4)'s `zfs_vdev_min_ms_count`, 16,

@@ -57,19 +57,18 @@ impl WireGuard {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Peer {
-    /// What it is called, in the files the build writes for it and in what
-    /// the machine says about it.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
 
-    /// Its address on the network: the one it sends from, and the one the
-    /// network's rules know it by.
+    /// Described in [`Self::BLOCK`] as `address`.
     pub address: Spanned<String>,
 
-    /// Its key: the public half, as `wg pubkey` prints it, or `generate`.
+    /// Described in [`Self::BLOCK`] as `key`.
     pub key: Spanned<String>,
 
-    /// What it sends through the tunnel: the network alone, unless written
-    /// (Q-158, Q-197).
+    /// Described in [`Self::BLOCK`] as `tunnel`.
+    ///
+    /// Q-158, Q-197.
     #[serde(default)]
     pub tunnel: Option<Spanned<Tunnel>>,
 
@@ -103,17 +102,19 @@ impl Described for Peer {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the device's name, which the files made for it carry"),
-                    "What it is called, in the files the build writes for it and in what the \
-                        machine says about it.",
-                ),
+                    "What the device is called, in the files the build writes for it and in \
+                        what the machine says about it.",
+                )
+                .naming("a peer's name"),
                 Field::of(
                     address,
                     "address",
                     Kind::Fact,
                     Absence::Refused("the device's address in the tunnel"),
-                    "Its address on the network: the one it sends from, and the one the network's \
-                        rules know it by.",
-                ),
+                    "The device's IPv4 address on the network, without a prefix length: the one \
+                        it sends from, and the one the network's rules know it by.",
+                )
+                .naming("an IPv4 address"),
                 Field::of(
                     key,
                     "key",
@@ -121,16 +122,20 @@ impl Described for Peer {
                     Absence::Refused(
                         "its public key, or `generate`: which of the two is the operator's to say",
                     ),
-                    "Its key: the public half, as `wg pubkey` prints it, or `generate`.",
-                ),
+                    "The device's key: the public half, as `wg pubkey` prints it, or `generate` \
+                        for a pair the build makes once and hands over.",
+                )
+                .naming("a WireGuard public key"),
                 Field::of(
                     tunnel,
                     "tunnel",
                     Kind::Choice,
                     Absence::Unwritten("choice-not-written: on every peer; split is recommended"),
-                    "What it sends through the tunnel: the network alone, unless written (Q-158, \
-                        Q-197).",
+                    "What a WireGuard peer sends through its tunnel: `split`, the network it \
+                        joins and what that network reaches through the machine, or `full`, \
+                        everything.",
                 )
+                .commented("only the project's networks through the tunnel; full sends everything")
                 .recommending(crate::choices::recommended_tunnel),
             ],
         }
@@ -153,11 +158,12 @@ impl Shaped for Tunnel {
         Shape::Value(Value::Word(&[
             Word {
                 word: Self::Split.word(),
-                help: "The network it joins, and nothing else.",
+                help: "The network it joins and what that network reaches through the machine, \
+                    and nothing else.",
             },
             Word {
                 word: Self::Full.word(),
-                help: "Everything, the machine its way out (Q-197).",
+                help: "Everything, the machine its way out.",
             },
         ]))
     };

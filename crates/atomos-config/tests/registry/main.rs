@@ -15,7 +15,7 @@ mod common;
 mod oracle;
 mod written;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -171,7 +171,9 @@ fn every_field_says_what_it_is_and_what_its_absence_means() {
 /// `choice-not-written` where it applies, and only a choice, an opening and a
 /// block are refused so; a removed key is refused wherever it is written; a
 /// refusal says why; a standard, a consequence, a narrowing and the tool's own
-/// are an answer atomos gives, never refused.
+/// are an answer atomos gives, never refused -- the first clause of the
+/// absence says that answer, and a clause after it may say which value
+/// written is refused, the standard written among them.
 #[test]
 fn every_absence_says_what_its_kind_means() {
     for file in File::ALL {
@@ -210,8 +212,12 @@ fn every_absence_says_what_its_kind_means() {
                 Kind::Standard | Kind::Consequence | Kind::Narrowing | Kind::Tool
             ) && !field.required()
             {
+                // What leaving it out means is the first clause; a value
+                // written that is refused, the standard among them, is
+                // said after it.
+                let meaning = absent.split(';').next().unwrap_or_default();
                 assert!(
-                    !absent.to_lowercase().contains("refused"),
+                    !meaning.to_lowercase().contains("refused"),
                     "{at}: a {} whose absence is refused",
                     field.kind.word()
                 );
@@ -246,7 +252,7 @@ fn one_leaf_word_is_one_kind_across_both_files() {
                 && field
                     .absence
                     .to_string()
-                    .starts_with("none: a kind of test");
+                    .starts_with("none: a test writes one kind");
             let mut scopes = Vec::new();
             let mut above = path.path.rsplit_once('.').map_or("", |(parent, _)| parent);
             while !above.is_empty() {
@@ -320,58 +326,28 @@ fn a_variable_s_value_is_the_one_field_of_any_shape() {
     }
 }
 
-/// The types the cluster's platform and this block's restack gave the
-/// project file, whose help an editor shows as the JSON Schema's
-/// `description`: their blocks whole, and the fields of older blocks they
-/// added, as `(block, Some(key))`.
-const PLAIN: [(&str, Option<&str>); 31] = [
-    ("Workload", None),
-    ("Migrations", None),
-    ("VolumeMount", None),
-    ("WorkloadUse", None),
-    ("DatabaseCluster", None),
-    ("Database", None),
-    ("KeyValueStore", None),
-    ("Bucket", None),
-    ("Volume", None),
-    ("SiteCluster", None),
-    ("Variable", None),
-    ("Declarations", None),
-    ("Project", Some("workloads")),
-    ("Project", Some("database_clusters")),
-    ("Project", Some("key_value_stores")),
-    ("Project", Some("buckets")),
-    ("Project", Some("volumes")),
-    ("Project", Some("variables")),
-    ("ImageFile", Some("variables")),
-    ("Site", Some("cluster")),
-    ("FileCopy", Some("security_documents")),
-    ("Accelerate", None),
-    ("Dataset", None),
-    ("Properties", None),
-    ("Step", None),
-    ("Metrics", None),
-    ("EmergencyContact", None),
-    ("Confirmed", None),
-    ("Pool", Some("survives")),
-    ("Pool", Some("accelerate")),
-    ("Service", Some("devices")),
-];
-
-/// What a help a person reads does not carry: a reference into atomos's
-/// own records -- a research paragraph, a requirement, a roadmap row, a
-/// question, a decision, a rule -- and its field's kind said again, which
-/// the table of fields says beside it.
-fn unplain(help: &str) -> Option<&'static str> {
-    const INTERNAL: [&str; 8] = [
+/// What a text a person reads does not carry, found in `text`: a
+/// reference into atomos's own records -- a research paragraph, a
+/// requirement, a roadmap row, a question, a decision, a register row, a
+/// rule, a review's label -- a Rust path, the word `default` (the rulebook
+/// has none: an absence is the standard, nothing, derived or refused),
+/// "turned away" for the rulebook's "refused", a notice of a part not
+/// built, and its field's kind said again, which the table of fields says
+/// beside it.
+fn unplain(text: &str) -> Option<&'static str> {
+    const INTERNAL: [&str; 12] = [
         "\u{a7}",
         "DAS-",
         "DDS-",
         "roadmap",
         "research",
-        "Q-",
         "decision 0",
-        "S-",
+        "(round ",
+        "::",
+        "default",
+        "turned away",
+        "not built",
+        "D-202",
     ];
     const KIND: [&str; 6] = [
         ": a fact",
@@ -381,16 +357,50 @@ fn unplain(help: &str) -> Option<&'static str> {
         "absent,",
         "a deviation",
     ];
+    // A default route is the routing table's word, no default of the
+    // language's.
+    let lower = text.to_lowercase().replace("default route", "route");
     INTERNAL
         .into_iter()
         .chain(KIND)
-        .find(|found| help.contains(found))
+        .find(|found| lower.contains(&found.to_lowercase()))
         .or_else(|| {
-            // A row of the roadmap, `M19.20`: an M and a digit.
-            help.split('M')
+            // A row of the roadmap, `M19.20`: a word of an M and digits, no
+            // group's name that holds them, `X25519MLKEM768`.
+            text.split(|character: char| !character.is_ascii_alphanumeric())
+                .any(|word| {
+                    word.strip_prefix('M').is_some_and(|number| {
+                        !number.is_empty() && number.chars().all(|c| c.is_ascii_digit())
+                    })
+                })
+                .then_some("a row of the roadmap")
+        })
+        .or_else(|| {
+            // A question, `Q-331`: a Q, a hyphen and a digit.
+            text.split("Q-")
                 .skip(1)
                 .any(|after| after.starts_with(|next: char| next.is_ascii_digit()))
-                .then_some("a row of the roadmap")
+                .then_some("a question")
+        })
+        .or_else(|| rule_id(text).then_some("a rule of the rulebook or a requirement"))
+}
+
+/// Whether `text` names a rule or a requirement by its identifier: a
+/// capital's prefix of the rulebook's, the conformance rules' or the
+/// requirements' -- `S-WORD-3`, `C-SCHEMA-1`, `REQ-CI-63` -- then a word in
+/// capitals and a number, each after a hyphen.
+fn rule_id(text: &str) -> bool {
+    text.split(|character: char| !(character.is_ascii_alphanumeric() || character == '-'))
+        .any(|token| {
+            let parts: Vec<&str> = token.split('-').collect();
+            parts.len() >= 3
+                && ["S", "C", "REQ"].contains(&parts[0])
+                && parts[1..parts.len() - 1]
+                    .iter()
+                    .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_uppercase()))
+                && parts[parts.len() - 1]
+                    .chars()
+                    .all(|character| character.is_ascii_digit())
         })
 }
 
@@ -402,51 +412,47 @@ fn words_of(shape: Shape) -> &'static [Word] {
     }
 }
 
-/// Verifies: S-CLASS-11. Technique: exhaustive. Oracle: specification.
-///
-/// The help of each type and field this block described, and of each word
-/// such a field lists -- the JSON Schema's `description`, which an editor
-/// shows a person -- is plain: no
-/// reference into atomos's records and no kind said again, each such
-/// reference kept in the type's comment instead (the brief: "its help in
-/// one sentence a person understands"). And no block is named as the
-/// registry's own types are, so that a definition of the JSON Schema says
-/// which type it is.
-#[test]
-fn the_new_types_help_is_plain_and_their_names_their_own() {
-    let mut found = Vec::new();
-    for (name, key) in PLAIN {
-        let block = registry()
-            .block(name)
-            .unwrap_or_else(|| panic!("no block {name}"));
-        let mut helps = vec![(name.to_owned(), block.help)];
-        helps.extend(
-            block
-                .fields
-                .iter()
-                .filter(|field| key.is_none_or(|key| field.key == key))
-                .flat_map(|field| {
-                    let at = format!("{name}.{}", field.key);
-                    std::iter::once((at.clone(), field.help)).chain(
-                        words_of(field.shape)
-                            .iter()
-                            .map(move |word| (format!("{at}: {}", word.word), word.help)),
-                    )
-                }),
-        );
-        assert!(
-            key.is_none_or(|key| block.fields.iter().any(|field| field.key == key)),
-            "{name} has no field {key:?}"
-        );
-        if key.is_some() {
-            helps.remove(0);
+/// Every text of the registry a person reads, each with where it stands:
+/// every block's help, every field's help and absence -- but a removed
+/// key's absence, its refusal, which names the decision that took the key
+/// as the rulebook's rule for a removal demands (rules.md, S-CLASS-12) --
+/// and every word's help.
+fn texts() -> Vec<(String, String)> {
+    let mut texts = Vec::new();
+    for block in registry().blocks() {
+        texts.push((block.name.to_owned(), block.help.to_owned()));
+        for field in block.fields {
+            let at = format!("{}.{}", block.name, field.key);
+            texts.push((at.clone(), field.said()));
+            if field.kind != Kind::Removed {
+                texts.push((format!("{at}, absent"), field.absent()));
+            }
+            if let Some(comment) = field.comment {
+                texts.push((format!("{at}, its comment"), comment.to_owned()));
+            }
+            for word in words_of(field.shape) {
+                texts.push((format!("{at}: {}", word.word), word.help.to_owned()));
+            }
         }
-        found.extend(
-            helps
-                .into_iter()
-                .filter_map(|(at, help)| unplain(help).map(|said| format!("{at}: {said}"))),
-        );
     }
+    texts
+}
+
+/// Verifies: S-CLASS-11, S-DOC-1. Technique: exhaustive. Oracle: specification.
+///
+/// Each text of the registry -- the field's one text, which the JSON Schema
+/// an editor shows, the field table, the glossary, the reference's
+/// comments and `atomos init`'s are written from -- is a person's: no
+/// reference into atomos's records, no Rust path, no default and no kind
+/// said again, each such reference kept in the type's comment instead. And
+/// no block is named as the registry's own types are, so that a
+/// definition of the JSON Schema says which type it is.
+#[test]
+fn every_text_of_the_registry_is_a_person_s_and_the_blocks_names_their_own() {
+    let found: Vec<String> = texts()
+        .into_iter()
+        .filter_map(|(at, text)| unplain(&text).map(|said| format!("{at}: {said}")))
+        .collect();
     assert_eq!(found, Vec::<String>::new());
     for own in [
         "Block", "Field", "Word", "Shape", "Value", "Kind", "Absence",
@@ -500,8 +506,24 @@ fn a_reference_or_a_kind_said_again_is_found_in_a_help() {
         ("What the project runs (roadmap M5.87).", "roadmap"),
         ("The memory one copy is granted: a choice.", ": a choice"),
         ("Whether it is backed up: absent, the standard.", "absent,"),
-        ("One cluster a site at most (Q-361).", "Q-"),
-        ("Three spellings of a variable (S-SHAPE-3).", "S-"),
+        ("One cluster a site at most (Q-361).", "a question"),
+        (
+            "Three spellings of a variable (S-SHAPE-3).",
+            "a rule of the rulebook or a requirement",
+        ),
+        (
+            "Claimed once (REQ-CI-63).",
+            "a rule of the rulebook or a requirement",
+        ),
+        (
+            "Its administrators are no reason: D-20261227-1526-31.",
+            "D-202",
+        ),
+        ("Who may log in (round 15).", "(round "),
+        ("Read it through `Pool::is_encrypted`.", "::"),
+        ("`consumer`, the Default.", "default"),
+        ("Turned away where written twice.", "turned away"),
+        ("The rehearsal, not built yet.", "not built"),
     ] {
         assert_eq!(unplain(help), Some(said), "{help}");
     }
@@ -509,6 +531,10 @@ fn a_reference_or_a_kind_said_again_is_found_in_a_help() {
         "The image it runs, named with its digest so that it is always the same image.",
         "How many copies of it run, where it mounts no volume.",
         "The machines whose pools hold it, where several machines may hold the workloads' data.",
+        "The language and formats, `C.UTF-8`, and a digest of SHA-256.",
+        "The resolvers asked, over DNS-over-TLS, and the Quad9 resolver `9.9.9.9`.",
+        "Its limits, `[3/h, 5/d]`: an hour's held to a day written below it.",
+        "Asked with X25519MLKEM768 towards the outside.",
     ] {
         assert_eq!(unplain(help), None, "{help}");
     }
@@ -687,6 +713,11 @@ static TWINS: Block = Block {
             absence: Absence::Nothing("none: nothing"),
             shape: Shape::Block(&TWIN_ONE),
             recommend: None,
+            names: None,
+            comment: None,
+            stated: None,
+            removal: None,
+            removed_words: &[],
         },
         Field {
             key: "two",
@@ -695,6 +726,11 @@ static TWINS: Block = Block {
             absence: Absence::Nothing("none: nothing"),
             shape: Shape::List(&Shape::Block(&TWIN_TWO)),
             recommend: None,
+            names: None,
+            comment: None,
+            stated: None,
+            removal: None,
+            removed_words: &[],
         },
     ],
 };
@@ -911,7 +947,7 @@ fn a_count_s_schema_holds_its_type_s_most() {
 /// the reader still has, each to become what its kind explains -- the part
 /// of roadmap M3.56 that holds the reader's defaults to the classes. The
 /// list only shrinks.
-const FILLED: [&str; 17] = [
+const FILLED: [&str; 12] = [
     "FileCopy.group",
     "FileCopy.owner",
     "FileCopy.recursive",
@@ -920,17 +956,12 @@ const FILLED: [&str; 17] = [
     // test's are: its fields beside the test's, as long as theirs stand.
     "Step.authenticated",
     "Step.holds",
-    "Step.method",
     "Step.network",
-    "Step.status",
     "Test.authenticated",
     "Test.holds",
-    "Test.method",
     "Test.network",
-    "Test.status",
     "TestFile.owner",
     "Tunnelled.port",
-    "Variable.working_directory",
 ];
 
 /// Every field of `blocks` whose absence its kind does not explain, as
@@ -1267,22 +1298,59 @@ fn a_key_that_is_no_word_of_the_rules_is_found() {
 /// Verifies: REQ-CI-63. Technique: exhaustive. Oracle: specification.
 ///
 /// CONTRIBUTING §7 -- every field of the schema produces an expectation, which
-/// carries its path as the place a failure points at, or is listed with a
-/// reason in docs/unassertable-schema-fields.md; a field in neither is a silent
-/// gap.
+/// carries its path as the place a failure points at, is exempt by its kind
+/// -- a container, whose children carry every claim, or a removed key, which
+/// no machine has -- or is listed with a reason in
+/// docs/unassertable-schema-fields.md; a field in none is a silent gap. And
+/// the other way: a row of the table whose path an expectation carries, or
+/// whose path its kind exempts, says what the registry already says, and is
+/// refused.
 #[test]
 fn every_field_is_derived_into_an_expectation_or_listed_as_unassertable() {
     let claimed = checks::claimed_under(&crate_dir().join("src/expectations"));
     let table =
         std::fs::read_to_string(crate_dir().join("../../docs/unassertable-schema-fields.md"))
             .expect("the table of fields nothing asserts");
-    let exempt = checks::exempted(&table);
+    let listed = checks::exempted(&table);
+    let by_kind = checks::exempt_by_kind();
+    let exempt: std::collections::BTreeSet<String> = listed.union(&by_kind).cloned().collect();
     assert_eq!(
         checks::unclaimed(&checks::every_path(), &claimed, &exempt),
         Vec::<String>::new(),
         "derive an expectation that names the path, or list it with its reason in \
          docs/unassertable-schema-fields.md"
     );
+    assert_eq!(
+        checks::needless_rows(&listed, &claimed, &by_kind),
+        Vec::<String>::new(),
+        "take the row out of docs/unassertable-schema-fields.md"
+    );
+}
+
+/// Verifies: REQ-CI-63. Technique: partition. Oracle: specification.
+///
+/// The breakers of the table's second direction and its passer: a row an
+/// expectation's claim makes needless, and one a container's kind does,
+/// are each found with why; a row of a field nothing claims is not.
+#[test]
+fn a_row_a_claim_or_a_kind_makes_needless_is_found() {
+    let set = |paths: &[&str]| -> std::collections::BTreeSet<String> {
+        paths.iter().map(|path| (*path).to_owned()).collect()
+    };
+    assert_eq!(
+        checks::needless_rows(
+            &set(&["links", "links.port", "cache.size"]),
+            &set(&["links.port"]),
+            &set(&["links"])
+        ),
+        [
+            "links: exempt by its kind, a container or a removed key",
+            "links.port: an expectation carries it",
+        ]
+    );
+    assert!(checks::exempt_by_kind().contains("pools"));
+    assert!(checks::exempt_by_kind().contains("vault.pin"));
+    assert!(!checks::exempt_by_kind().contains("pools.name"));
 }
 
 /// Verifies: REQ-CI-63. Technique: partition. Oracle: specification.
@@ -1381,4 +1449,558 @@ fn a_step_s_field_is_claimed_where_the_test_s_field_is() {
             "tests.stepsport"
         ]
     );
+}
+
+/// Whether a field of `shape` holds text, itself or as a list's entries.
+fn holds_text(shape: Shape) -> bool {
+    match shape {
+        Shape::Value(Value::Text) => true,
+        Shape::List(inner) => holds_text(*inner),
+        Shape::Value(_) | Shape::Block(_) | Shape::Refused => false,
+    }
+}
+
+/// Verifies: S-DOC-1. Technique: exhaustive. Oracle: specification.
+///
+/// Each field that holds text says what the text is, in a person's words --
+/// `an XKB layout name`, `network names` -- where the field table and the
+/// JSON Schema would otherwise say `text`: the field table's Value column
+/// names no value `text`.
+#[test]
+fn every_text_a_field_holds_is_named_in_a_person_s_words() {
+    let mut unnamed = Vec::new();
+    for file in File::ALL {
+        for path in registry().paths(file) {
+            if holds_text(path.field.shape) && path.field.names.is_none() {
+                unnamed.push(format!("{}: {}", file.word(), path.path));
+            }
+        }
+    }
+    assert_eq!(unnamed, Vec::<String>::new());
+    assert!(
+        !registry()
+            .field_table()
+            .lines()
+            .any(|row| row.contains(" | text |") || row.contains(" | list of text |")),
+        "the field table names no value `text`"
+    );
+}
+
+/// The line a field's `///` comment links its registry entry with: the
+/// help is the person's sentence, the comment keeps only what it does not
+/// say.
+fn link_of(key: &str) -> String {
+    format!("Described in [`Self::BLOCK`] as `{key}`.")
+}
+
+/// The keys each field of the struct `name` links, in the Rust source
+/// `text`, one for each field a file writes in the order the struct
+/// declares them -- a field serde skips is no file's, and has no entry --
+/// the key of its doc comment's link, or none. `None` where `text` declares
+/// no such struct.
+fn linked_keys(text: &str, name: &str) -> Option<Vec<Option<String>>> {
+    let start = [
+        format!("pub struct {name} {{"),
+        format!("pub struct {name}<"),
+        format!("pub(crate) struct {name} {{"),
+    ]
+    .iter()
+    .find_map(|opening| text.find(opening.as_str()))?;
+    let body = &text[start..];
+    let body = &body[body.find('{')? + 1..body.find("\n}")?];
+    let mut keys = Vec::new();
+    let mut linked = None;
+    let mut skipped = false;
+    for line in body.lines() {
+        let line = line.trim();
+        // A field the reader never reads, `skip` or `skip_deserializing`,
+        // set as the file is read: no entry of the registry.
+        if line == "#[serde(skip)]" || line.starts_with("#[serde(skip_deserializing") {
+            skipped = true;
+        } else if let Some(doc) = line.strip_prefix("///") {
+            let doc = doc.trim();
+            if let Some(key) = doc
+                .strip_prefix("Described in [`Self::BLOCK`] as `")
+                .and_then(|rest| rest.strip_suffix("`."))
+            {
+                linked = Some(key.to_owned());
+            }
+        } else if line.starts_with("pub") && line.contains(':') {
+            let key = linked.take();
+            if !std::mem::take(&mut skipped) {
+                keys.push(key);
+            }
+        }
+    }
+    Some(keys)
+}
+
+/// Every Rust file of the crate's sources, with its text.
+fn sources() -> Vec<(PathBuf, String)> {
+    let mut files = Vec::new();
+    let mut waiting = vec![crate_dir().join("src")];
+    while let Some(directory) = waiting.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a directory of the sources") {
+            let path = entry.expect("an entry of the sources").path();
+            if path.is_dir() {
+                waiting.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                let text = std::fs::read_to_string(&path).expect("a source file");
+                files.push((path, text));
+            }
+        }
+    }
+    files
+}
+
+/// The faults of the links of `block`'s struct's fields in `text`: a field
+/// with no link, and a key linked that its block does not describe in the
+/// same place.
+fn unlinked(block: &Block, keys: &[Option<String>]) -> Vec<String> {
+    let mut faults = Vec::new();
+    if keys.len() != block.fields.len() {
+        faults.push(format!(
+            "{}: {} fields declared, {} described",
+            block.name,
+            keys.len(),
+            block.fields.len()
+        ));
+    }
+    for (index, key) in keys.iter().enumerate() {
+        match key {
+            None => faults.push(format!("{}: field {index} links no entry", block.name)),
+            Some(key) if !block.fields.iter().any(|field| field.key == key) => {
+                faults.push(format!("{}: `{key}` is no key of its block", block.name));
+            }
+            Some(_) => {}
+        }
+    }
+    faults
+}
+
+/// Verifies: S-DOC-1. Technique: exhaustive. Oracle: specification.
+///
+/// Decision 0320 as amended on 2027-01-01: a field's help is its one text,
+/// and its `///` comment links its entry in the registry, keeping only what
+/// the help does not say. Each field of every struct the registry
+/// describes carries the link, naming a key its block describes.
+#[test]
+fn every_described_field_s_comment_links_its_entry_in_the_registry() {
+    let sources = sources();
+    let mut faults = Vec::new();
+    for block in registry().blocks() {
+        let described = format!("Described for {} {{", block.name);
+        let Some((text, keys)) = sources
+            .iter()
+            .filter(|(_, text)| text.contains(&described))
+            .find_map(|(_, text)| Some((text, linked_keys(text, block.name)?)))
+        else {
+            faults.push(format!("{}: no struct of that name", block.name));
+            continue;
+        };
+        faults.extend(unscoped(text, block.name));
+        faults.extend(unlinked(block, &keys));
+    }
+    assert_eq!(faults, Vec::<String>::new());
+}
+
+/// Where the Rust source `text` implements `Described` for `name` with the
+/// trait named by a path -- `impl registry::Described for X` -- rather
+/// than by its name in scope: rustdoc resolves a field's link to
+/// `Self::BLOCK` ([`link_of`]) only where the trait is in scope, and the
+/// documentation's build refuses a link it cannot resolve.
+fn unscoped(text: &str, name: &str) -> Option<String> {
+    (!text.contains(&format!("impl Described for {name} {{"))).then(|| {
+        format!(
+            "{name}: its impl names `Described` by a path, where its fields' links resolve to \
+             nothing"
+        )
+    })
+}
+
+/// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
+///
+/// The breakers of the check above and its passer: a field whose link is
+/// taken out, and one that names a key its block does not describe, are
+/// found, and so is an impl that names the trait by a path; a struct
+/// linked whole, implemented with the trait in scope, is not.
+#[test]
+fn a_field_that_links_no_entry_or_another_is_found() {
+    let block = registry().block("Vault").expect("the vault's block");
+    let whole = "/// The vault.\npub struct Vault {\n    /// Described in [`Self::BLOCK`] as \
+                 `unlock`.\n    pub unlock: Spanned<Unlock>,\n    /// Described in \
+                 [`Self::BLOCK`] as `pin`.\n    ///\n    /// A note.\n    #[serde(default)]\n    \
+                 pub pin: Removed<VaultPin>,\n    /// Never in a file.\n    #[serde(skip)]\n    \
+                 pub read: bool,\n}\n";
+    let keys = linked_keys(whole, "Vault").expect("the struct");
+    assert_eq!(unlinked(block, &keys), Vec::<String>::new());
+    let taken_out = whole.replace(&format!("/// {}\n", link_of("unlock")), "");
+    let keys = linked_keys(&taken_out, "Vault").expect("the struct");
+    assert_eq!(unlinked(block, &keys), ["Vault: field 0 links no entry"]);
+    let another = whole.replace("as `pin`", "as `passphrase`");
+    let keys = linked_keys(&another, "Vault").expect("the struct");
+    assert_eq!(
+        unlinked(block, &keys),
+        ["Vault: `passphrase` is no key of its block"]
+    );
+    assert_eq!(linked_keys(whole, "Pool"), None);
+    let scoped = format!("{whole}\nimpl Described for Vault {{\n}}\n");
+    assert_eq!(unscoped(&scoped, "Vault"), None);
+    assert_eq!(
+        unscoped(
+            &scoped.replace("impl Described", "impl registry::Described"),
+            "Vault"
+        ),
+        Some(
+            "Vault: its impl names `Described` by a path, where its fields' links resolve to \
+             nothing"
+                .to_owned()
+        )
+    );
+}
+
+/// The rows of the rulebook's table of the kinds (docs/schema/rules.md,
+/// S-CLASS-11) in `rules`: each kind's word and the keys its examples name
+/// in code.
+fn kinds_table(rules: &str) -> Vec<(String, Vec<String>)> {
+    let Some((_, after)) = rules.split_once("### The kinds") else {
+        return Vec::new();
+    };
+    after
+        .lines()
+        .skip_while(|line| !line.starts_with("| Kind |"))
+        .skip(2)
+        .take_while(|line| line.starts_with('|'))
+        .filter_map(|row| {
+            let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+            let kind = cells.get(1)?.trim_matches('*').to_owned();
+            let examples = cells
+                .get(3)?
+                .split('`')
+                .enumerate()
+                .filter(|(index, _)| index % 2 == 1)
+                .map(|(_, key)| key.to_owned())
+                .collect();
+            Some((kind, examples))
+        })
+        .collect()
+}
+
+/// Each example of `table` the registry does not hold to its row's kind:
+/// an example is a key, or a dotted path's end, of some field of that kind
+/// in either file, of a block whose fields are of it -- the brake's limits,
+/// the periods of `retention` -- or of a block whose absence is of it, the
+/// `threats` a project chooses to take or not.
+fn kinds_unheld(table: &[(String, Vec<String>)]) -> Vec<String> {
+    let paths: Vec<_> = File::ALL
+        .into_iter()
+        .flat_map(|file| registry().paths(file))
+        .collect();
+    let mut unheld = Vec::new();
+    for (kind, examples) in table {
+        for example in examples {
+            let named = |path: &str| path == example || path.ends_with(&format!(".{example}"));
+            let held = paths.iter().any(|path| {
+                let of_kind = path.field.kind.word() == kind
+                    || (path.field.kind.holds_others()
+                        && path
+                            .field
+                            .absence
+                            .to_string()
+                            .starts_with(&format!("{kind}-not-written")));
+                (named(&path.path) && of_kind)
+                    || (path.field.kind.word() == kind
+                        && paths.iter().any(|above| {
+                            named(&above.path) && path.path.starts_with(&format!("{}.", above.path))
+                        }))
+            });
+            if !held {
+                unheld.push(format!("{kind}: `{example}`"));
+            }
+        }
+    }
+    unheld
+}
+
+/// Verifies: S-CLASS-11. Technique: exhaustive. Oracle: specification.
+///
+/// The rulebook's table of the kinds and the registry say one thing: every
+/// example the table names is described with its row's kind, so that the
+/// two cannot part.
+#[test]
+fn every_example_of_the_rulebook_s_kinds_is_of_its_kind_in_the_registry() {
+    let rules = std::fs::read_to_string(crate_dir().join("../../docs/schema/rules.md"))
+        .expect("the rulebook");
+    let table = kinds_table(&rules);
+    assert!(table.len() >= 8, "the table's rows are read: {table:?}");
+    assert_eq!(kinds_unheld(&table), Vec::<String>::new());
+}
+
+/// Verifies: S-CLASS-11. Technique: partition. Oracle: specification.
+///
+/// The breaker of the check above and its passers: an example of another
+/// kind is found; a key of the kind, a path's end, a block whose fields are
+/// of the kind and a block whose absence is of it are not.
+#[test]
+fn an_example_of_another_kind_than_its_row_is_found() {
+    let table = kinds_table(
+        "### The kinds\n\n| Kind | Class | Examples |\n| --- | --- | --- |\n| **tool** | \
+         the tool's own | a variable's `timeout`, `vault.unlock` |\n| **standard** | Standard \
+         | the project's `brake` limits |\n| **choice** | Choice | the project's `threats` \
+         |\n\nafter\n",
+    );
+    assert_eq!(kinds_unheld(&table), ["tool: `vault.unlock`"]);
+}
+
+/// A document of `file` that writes `leaf` at `path` and nothing else:
+/// every block on the way a mapping, every list one entry.
+fn written_at(file: File, path: &str, leaf: &str) -> String {
+    let keys: Vec<&str> = path.split('.').collect();
+    let mut text = String::new();
+    let mut column = 0;
+    let mut after_dash = false;
+    for (depth, key) in keys.iter().enumerate() {
+        if !after_dash {
+            text.push_str(&" ".repeat(column));
+        }
+        after_dash = false;
+        if depth + 1 == keys.len() {
+            let _ = writeln!(text, "{key}: {leaf}");
+            break;
+        }
+        let field = registry()
+            .field(file, &keys[..=depth].join("."))
+            .unwrap_or_else(|| panic!("{path}: no field at its step {key}"));
+        let _ = writeln!(text, "{key}:");
+        if matches!(field.shape, Shape::List(_)) {
+            let _ = write!(text, "{}- ", " ".repeat(column + 2));
+            column += 4;
+            after_dash = true;
+        } else {
+            column += 2;
+        }
+    }
+    text
+}
+
+/// What the reader of `file` says of `text`, whole: its refusal, or
+/// nothing where it reads it.
+fn read_as(file: File, text: &str) -> String {
+    let said = match file {
+        File::Image => atomos_yaml::read::<ImageFile>(text).map(|_| ()),
+        File::Project => atomos_yaml::read::<Project>(text).map(|_| ()),
+    };
+    said.map_or_else(|error| atomos_error::said(&error), |()| String::new())
+}
+
+/// The rows of the Markdown `page` that type a value the code computes:
+/// a table row whose first cell is the key of a field whose texts state a
+/// value ([`Field::stated`]) and that holds that value, as the field table
+/// renders it or with a space before its unit.
+fn typed_rows(page: &str) -> Vec<String> {
+    let stating: Vec<(&str, String)> = File::ALL
+        .into_iter()
+        .flat_map(|file| registry().paths(file))
+        .filter_map(|path| Some((path.field.key, (path.field.stated?)())))
+        .collect();
+    page.lines()
+        .filter_map(|row| {
+            let first = row.strip_prefix('|')?.split('|').next()?.trim();
+            let key = first.strip_prefix('`')?.strip_suffix('`')?;
+            stating.iter().find_map(|(stated_key, value)| {
+                let spaced = value
+                    .strip_suffix('s')
+                    .filter(|number| number.chars().all(|c| c.is_ascii_digit()))
+                    .map(|number| format!("{number} s"));
+                (*stated_key == key
+                    && (row.contains(value.as_str())
+                        || spaced.is_some_and(|spaced| row.contains(&spaced))))
+                .then(|| format!("`{key}`: {value}"))
+            })
+        })
+        .collect()
+}
+
+/// Each class of the velocity brake the glossary (`glossary.yaml`) or the
+/// schema's page (`README.md`) says in other words than the brake's own for
+/// one act of it (`atomos_brake::class::Class::act`): the glossary's sense
+/// holds the act, and the page's row of the class is the act.
+fn classes_said_otherwise(glossary: &str, page: &str) -> Vec<String> {
+    let mut otherwise = Vec::new();
+    for class in atomos_brake::class::Class::ALL {
+        let (word, act) = (class.word(), class.act());
+        let sense = glossary
+            .split(&format!("\n  - word: {word}\n    sense: "))
+            .nth(1)
+            .and_then(|rest| rest.lines().next())
+            .unwrap_or_default();
+        if !sense.contains(act) {
+            otherwise.push(format!("glossary: {word}"));
+        }
+        if !page.contains(&format!("\n| `{word}` | {act} |\n")) {
+            otherwise.push(format!("README: {word}"));
+        }
+    }
+    otherwise
+}
+
+/// Verifies: S-DOC-1. Technique: exhaustive. Oracle: specification (the
+/// brake's own words).
+///
+/// What the brake counts is said once, in its own words: the glossary and
+/// the schema's page name each class by the act the brake counts, as the
+/// registry's help does (`schema::brake`'s tests), never in other words.
+#[test]
+fn every_page_says_each_brake_class_by_the_act_the_brake_counts() {
+    let read = |name: &str| {
+        std::fs::read_to_string(crate_dir().join("../../docs/schema").join(name))
+            .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))
+    };
+    assert_eq!(
+        classes_said_otherwise(&read("glossary.yaml"), &read("README.md")),
+        Vec::<String>::new()
+    );
+}
+
+/// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
+///
+/// The breakers of the check above and its passer: a glossary sense and a
+/// page's row in other words than the act are found; both in the act's
+/// words are not.
+#[test]
+fn a_brake_class_said_in_other_words_is_found() {
+    use atomos_brake::class::Class;
+    let mut glossary = String::new();
+    let mut page = String::new();
+    for class in Class::ALL {
+        let (word, act) = (class.word(), class.act());
+        let _ = write!(glossary, "\n  - word: {word}\n    sense: on {act}.\n");
+        let _ = write!(page, "\n| `{word}` | {act} |\n");
+    }
+    assert_eq!(
+        classes_said_otherwise(&glossary, &page),
+        Vec::<String>::new()
+    );
+    let weakened = Class::Weakenings.act();
+    assert_eq!(
+        classes_said_otherwise(
+            &glossary.replace(weakened, "settings weakened"),
+            &page.replace(weakened, "settings weakened")
+        ),
+        ["glossary: weakenings", "README: weakenings"]
+    );
+}
+
+/// Verifies: S-DOC-1. Technique: exhaustive. Oracle: specification.
+///
+/// The schema's page beside the registry states no value the code computes
+/// -- the brake's standards, the wait before a lost machine's workloads move
+/// -- but links the field table, whose rows the code's constants write.
+#[test]
+fn the_schema_s_page_types_no_value_the_code_computes() {
+    let page = std::fs::read_to_string(crate_dir().join("../../docs/schema/README.md"))
+        .expect("the schema's page");
+    assert_eq!(typed_rows(&page), Vec::<String>::new());
+}
+
+/// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
+///
+/// The breakers of the check above and its passer: a row that types a
+/// class's standard, or the wait with a space before its unit, is found; a
+/// row of the key that states no value is not.
+#[test]
+fn a_row_that_types_a_computed_value_is_found() {
+    let stated = |key: &str| {
+        File::ALL
+            .into_iter()
+            .flat_map(|file| registry().paths(file))
+            .find(|path| path.field.key == key)
+            .and_then(|path| path.field.stated)
+            .map_or_else(|| panic!("{key} states its value"), |stated| stated())
+    };
+    let limits = stated("administrator_grants");
+    let wait = stated("recovery_time");
+    let spaced = format!("{} s", wait.trim_end_matches('s'));
+    let page = format!(
+        "| `administrator_grants` | administrators added | {limits} |\n\
+         | `recovery_time` | derived: less the {spaced} a machine waits |\n\
+         | `administrator_removals` | administrators taken away |\n"
+    );
+    assert_eq!(
+        typed_rows(&page),
+        [
+            format!("`administrator_grants`: {limits}"),
+            format!("`recovery_time`: {wait}")
+        ]
+    );
+}
+
+/// Verifies: S-CLASS-12, REQ-CI-62. Technique: exhaustive. Oracle: specification
+/// (the registry's one list of removals, keys and words alike).
+///
+/// Decision 0082 -- a removed key, and a removed word of a value, is
+/// refused at its line with why: each row of the registry's one list is
+/// written at every path that refuses it, and the reader says that row's
+/// refusal -- a key's with any value, a word where its field takes words --
+/// never one of a deserializer's own.
+#[test]
+fn every_removed_key_and_word_is_refused_at_each_of_its_paths_with_its_row_s_why() {
+    let mut reached = BTreeSet::new();
+    for file in File::ALL {
+        for path in registry().paths(file) {
+            if let Some(removal) = path.field.removal {
+                let said = read_as(file, &written_at(file, &path.path, "1"));
+                assert!(said.contains(removal.why), "{}: {said}", path.path);
+                reached.insert(removal.key);
+            }
+        }
+    }
+    for (word, paths) in registry().removed_words() {
+        for (file, path) in paths {
+            let field = registry().field(file, &path).expect("its field");
+            let leaf = if matches!(field.shape, Shape::List(_)) {
+                format!("[{}]", word.word)
+            } else {
+                word.word.to_owned()
+            };
+            let said = read_as(file, &written_at(file, &path, &leaf));
+            assert!(said.contains(word.why), "{path}: {}: {said}", word.word);
+        }
+    }
+    assert_eq!(
+        reached,
+        registry()
+            .removals()
+            .iter()
+            .map(|removal| removal.key)
+            .collect::<BTreeSet<_>>(),
+        "every row of the list of removals is written at a path"
+    );
+    assert_eq!(
+        registry()
+            .removed_words()
+            .iter()
+            .map(|(word, _)| word.word)
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(["network_boot", "none", "nvidia_graphics", "tpm"]),
+        "the removed words of the language"
+    );
+}
+
+/// Verifies: S-CLASS-12. Technique: partition. Oracle: specification.
+///
+/// The documents the check above writes: a key at the top, below a block,
+/// and below two lists, each as the registry's shapes hold them.
+#[test]
+fn a_document_that_writes_one_path_holds_each_block_and_list_on_the_way() {
+    assert_eq!(written_at(File::Image, "target", "vm"), "target: vm\n");
+    assert_eq!(
+        written_at(File::Image, "vault.pin", "1"),
+        "vault:\n  pin: 1\n"
+    );
+    assert_eq!(
+        written_at(File::Project, "tests.steps.logged_by", "1"),
+        "tests:\n  - steps:\n      - logged_by: 1\n"
+    );
+    assert_ne!(read_as(File::Image, "no_key_of_the_schema: 1\n"), "");
 }

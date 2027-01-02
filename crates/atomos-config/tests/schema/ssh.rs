@@ -81,3 +81,38 @@ fn an_ssh_block_that_names_no_network_is_refused_at_its_users() {
     assert_eq!(invalid.location.line, 6);
     assert_eq!(invalid.found, "none written, so nothing reaches it");
 }
+
+/// Verifies: S-CLASS-1, S-DOC-1. Technique: example. Oracle: specification.
+///
+/// An opening is never required but as its block's one field (the
+/// rulebook's "The kinds"): the `ssh` block's networks, left out, open
+/// nothing, and the block then does nothing and is refused (above). What
+/// an editor reads of the key -- its absence in the registry and the JSON
+/// Schema's `x-atomos-absent` -- says so, so that the refusal `validate`
+/// gives is the one the editor showed.
+#[test]
+fn the_networks_an_ssh_block_is_refused_without_are_said_to_be_needed() {
+    use atomos_config::schema::registry::{File, registry};
+    let field = registry()
+        .field(File::Image, "ssh.reachable_from")
+        .expect("the ssh block's networks");
+    assert!(!field.required(), "an opening beside the block's users");
+    let absent = field.absent();
+    assert!(
+        absent.contains("an `ssh` block nothing reaches, refused"),
+        "{absent}"
+    );
+    let schema = registry().json_schema(File::Image);
+    let ssh = &schema[schema
+        .find("\"Ssh\": {")
+        .expect("the ssh block's definition")..];
+    let networks = &ssh[ssh.find("\"reachable_from\"").expect("its networks")..];
+    let said = &networks[networks
+        .find("\"x-atomos-absent\"")
+        .expect("what its absence means")..];
+    assert!(
+        said[..said.find('\n').unwrap_or(said.len())]
+            .contains("an `ssh` block nothing reaches, refused"),
+        "{said}"
+    );
+}

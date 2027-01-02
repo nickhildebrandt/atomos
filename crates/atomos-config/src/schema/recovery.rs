@@ -86,6 +86,10 @@ use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use crate::warnings::{self, Warning};
 
+/// What a record's field that atomos writes and the signature covers says
+/// where it is missing: no person writes it.
+const SIGNED: &str = "written by atomos's admin commands and signed; never by hand";
+
 /// What an administrator's `admitted.by` says of an admission the recovery
 /// key made: a word no administrator may be named.
 pub const BY: &str = "recovery";
@@ -94,23 +98,21 @@ pub const BY: &str = "recovery";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recovery {
-    /// Its public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.
+    /// Described in [`Self::BLOCK`] as `key`.
     pub key: Spanned<String>,
-    /// The day it was made, `YYYY-MM-DD`.
+    /// Described in [`Self::BLOCK`] as `created`.
     pub created: Spanned<String>,
-    /// The scope its key is derived for: the project's name the day it
-    /// was made, signed with it, so that renaming the project changes no
-    /// key.
+    /// Described in [`Self::BLOCK`] as `scope`.
     pub scope: Spanned<String>,
-    /// The administrator who vouched for it, and their signature over it.
+    /// Described in [`Self::BLOCK`] as `made`.
     pub made: Admission,
-    /// Every use of it, oldest first.
+    /// Described in [`Self::BLOCK`] as `used`.
     #[serde(default)]
     pub used: Vec<Use>,
-    /// The keys it replaced, oldest first.
+    /// Described in [`Self::BLOCK`] as `rotated`.
     #[serde(default)]
     pub rotated: Vec<Rotated>,
-    /// Every print of its emergency sheet, oldest first.
+    /// Described in [`Self::BLOCK`] as `printed`.
     #[serde(default)]
     pub printed: Vec<Printed>,
 }
@@ -139,59 +141,61 @@ impl Described for Recovery {
         };
         &Block {
             name: "Recovery",
-            help: "The project's recovery key.",
+            help: "The project's one recovery key: its public half, and the signed records of \
+                   its making, its uses and the keys it replaced.",
             closed: true,
             fields: &[
                 Field::of(
                     key,
                     "key",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "Its public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The recovery key's public half, as OpenSSH writes it, `ssh-ed25519 \
+                        <base64>`.",
+                )
+                .naming("an OpenSSH public key"),
                 Field::of(
                     created,
                     "created",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The day it was made, `YYYY-MM-DD`.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The day the recovery key was made, `YYYY-MM-DD`.",
+                )
+                .naming("a day"),
                 Field::of(
                     scope,
                     "scope",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The scope its key is derived for: the project's name the day it was made, \
-                        signed with it, so that renaming the project changes no key.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The scope the recovery key is derived for: the project's name the day it \
+                        was made, signed with it, so that renaming the project changes no key.",
+                )
+                .naming("a project's name"),
                 Field::of(
                     made,
                     "made",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The administrator who vouched for it, and their signature over it.",
+                    Absence::Refused(SIGNED),
+                    "The record of the recovery key's making: the administrator who vouched for \
+                        it, by name, and their signature over it.",
                 ),
                 Field::of(
                     used,
                     "used",
                     Kind::Record,
                     Absence::Nothing("none: never used"),
-                    "Every use of it, oldest first.",
+                    "Every use of the project's recovery key, oldest first: the signed record of \
+                        the administrator each admitted and, once given, an administrator's \
+                        confirmation of it.",
                 ),
                 Field::of(
                     rotated,
                     "rotated",
                     Kind::Record,
                     Absence::Nothing("none: the first recovery key"),
-                    "The keys it replaced, oldest first.",
+                    "The recovery keys the current one replaced, oldest first, each with the day \
+                        it was replaced, how many uses it had signed and the signature that links \
+                        it to its successor.",
                 ),
                 Field::of(
                     printed,
@@ -209,19 +213,17 @@ impl Described for Recovery {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Use {
-    /// The day it was used.
+    /// Described in [`Self::BLOCK`] as `on`.
     pub on: Spanned<String>,
-    /// The administrator it admitted.
+    /// Described in [`Self::BLOCK`] as `admitted`.
     pub admitted: Spanned<String>,
-    /// Their key's fingerprint, `SHA256:…`.
+    /// Described in [`Self::BLOCK`] as `fingerprint`.
     pub fingerprint: Spanned<String>,
-    /// The digest of the admission's signature, `SHA256:…`: the admission
-    /// this use made, and no other.
+    /// Described in [`Self::BLOCK`] as `admission`.
     pub admission: Spanned<String>,
-    /// The recovery key's signature over the record, armoured as `ssh-keygen
-    /// -Y sign -n atomos-recovery-use` writes it.
+    /// Described in [`Self::BLOCK`] as `signature`.
     pub signature: Spanned<String>,
-    /// An administrator's word that the use is known, and why it is right.
+    /// Described in [`Self::BLOCK`] as `confirmed`.
     #[serde(default)]
     pub confirmed: Option<Confirmed>,
 }
@@ -255,55 +257,52 @@ impl Described for Use {
                     on,
                     "on",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The day it was used.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The day the recovery key was used, `YYYY-MM-DD`.",
+                )
+                .naming("a day"),
                 Field::of(
                     admitted,
                     "admitted",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The administrator it admitted.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The administrator the use admitted, by name.",
+                )
+                .naming("an administrator's name"),
                 Field::of(
                     fingerprint,
                     "fingerprint",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "Their key's fingerprint, `SHA256:\u{2026}`.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The fingerprint of the key of the administrator a use of the recovery key \
+                        admitted, `SHA256:\u{2026}` as OpenSSH prints it.",
+                )
+                .naming("a key fingerprint"),
                 Field::of(
                     admission,
                     "admission",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The digest of the admission's signature, `SHA256:\u{2026}`: the admission \
-                        this use made, and no other.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The digest of the signature over the admission a use of the recovery key \
+                        made, `SHA256:\u{2026}`, naming that admission and no other.",
+                )
+                .naming("a signature's digest"),
                 Field::of(
                     signature,
                     "signature",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
+                    Absence::Refused(SIGNED),
                     "The recovery key's signature over the record, armoured as `ssh-keygen -Y sign \
                         -n atomos-recovery-use` writes it.",
-                ),
+                )
+                .naming("an SSH signature"),
                 Field::of(
                     confirmed,
                     "confirmed",
                     Kind::Record,
                     Absence::Nothing("not yet confirmed"),
-                    "An administrator's word that the use is known, and why it is right.",
+                    "An administrator's confirmation that a use of the recovery key is known, \
+                        with why it is right and their signature over both.",
                 ),
             ],
         }
@@ -314,14 +313,13 @@ impl Described for Use {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Confirmed {
-    /// The administrator: one the list admits independently of the use --
-    /// whose admission leads back neither through the one it admitted nor
-    /// through another use nobody independent confirmed ([`dependent`]).
+    /// Described in [`Self::BLOCK`] as `by`.
+    ///
+    /// Its independence is [`dependent`]'s to judge.
     pub by: Spanned<String>,
-    /// Why the use is right: a sentence on one line, required.
+    /// Described in [`Self::BLOCK`] as `because`.
     pub because: Spanned<String>,
-    /// Their signature over the use and `because`, armoured as `ssh-keygen
-    /// -Y sign -n atomos-recovery-confirmation` writes it.
+    /// Described in [`Self::BLOCK`] as `signature`.
     pub signature: Spanned<String>,
 }
 
@@ -344,32 +342,29 @@ impl Described for Confirmed {
                     by,
                     "by",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The administrator: one the list admits independently of the use -- whose \
-                        admission leads back neither through the one it admitted nor through \
-                        another use nobody independent confirmed (`dependent`).",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The administrator who confirms the use, by name: one the list admits \
+                        independently of it, whose admission leads back neither through the one \
+                        it admitted nor through another use nobody independent confirmed.",
+                )
+                .naming("an administrator's name"),
                 Field::of(
                     because,
                     "because",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "Why the use is right: a sentence on one line, required.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "Why the use is right, in a sentence on one line.",
+                )
+                .naming("a sentence"),
                 Field::of(
                     signature,
                     "signature",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
+                    Absence::Refused(SIGNED),
                     "Their signature over the use and `because`, armoured as `ssh-keygen -Y sign \
                         -n atomos-recovery-confirmation` writes it.",
-                ),
+                )
+                .naming("an SSH signature"),
             ],
         }
     };
@@ -379,21 +374,19 @@ impl Described for Confirmed {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rotated {
-    /// The key, as OpenSSH writes it.
+    /// Described in [`Self::BLOCK`] as `key`.
     pub key: Spanned<String>,
-    /// The day it was made.
+    /// Described in [`Self::BLOCK`] as `created`.
     pub created: Spanned<String>,
-    /// The scope its key was derived for.
+    /// Described in [`Self::BLOCK`] as `scope`.
     pub scope: Spanned<String>,
-    /// The day it was replaced: the day the next key was made.
+    /// Described in [`Self::BLOCK`] as `replaced`.
     pub replaced: Spanned<String>,
-    /// How many of `used`, from the first, stood when it was replaced: what
-    /// it signed that is taken.
+    /// Described in [`Self::BLOCK`] as `uses`.
     pub uses: Spanned<usize>,
-    /// The administrator who replaced it.
+    /// Described in [`Self::BLOCK`] as `by`.
     pub by: Spanned<String>,
-    /// Their signature over the key, the next, and the uses, armoured as
-    /// `ssh-keygen -Y sign -n atomos-recovery-rotation` writes it.
+    /// Described in [`Self::BLOCK`] as `signature`.
     pub signature: Spanned<String>,
 }
 
@@ -428,67 +421,60 @@ impl Described for Rotated {
                     key,
                     "key",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The key, as OpenSSH writes it.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The replaced key's public half, as OpenSSH writes it.",
+                )
+                .naming("an OpenSSH public key"),
                 Field::of(
                     created,
                     "created",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The day it was made.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The day the replaced key was made, `YYYY-MM-DD`.",
+                )
+                .naming("a day"),
                 Field::of(
                     scope,
                     "scope",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The scope its key was derived for.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The scope the replaced key was derived for.",
+                )
+                .naming("a project's name"),
                 Field::of(
                     replaced,
                     "replaced",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The day it was replaced: the day the next key was made.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The day a recovery key was replaced, which is the day its successor was \
+                        made, `YYYY-MM-DD`.",
+                )
+                .naming("a day"),
                 Field::of(
                     uses,
                     "uses",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "How many of `used`, from the first, stood when it was replaced: what it \
-                        signed that is taken.",
+                    Absence::Refused(SIGNED),
+                    "How many of `used`, from the first, stood when the key was replaced: the \
+                        uses it signed that are taken.",
                 ),
                 Field::of(
                     by,
                     "by",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
-                    "The administrator who replaced it.",
-                ),
+                    Absence::Refused(SIGNED),
+                    "The administrator who replaced it, by name.",
+                )
+                .naming("an administrator's name"),
                 Field::of(
                     signature,
                     "signature",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
+                    Absence::Refused(SIGNED),
                     "Their signature over the key, the next, and the uses, armoured as `ssh-keygen \
                         -Y sign -n atomos-recovery-rotation` writes it.",
-                ),
+                )
+                .naming("an SSH signature"),
             ],
         }
     };
@@ -499,23 +485,21 @@ impl Described for Rotated {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Printed {
-    /// The day it was printed.
+    /// Described in [`Self::BLOCK`] as `on`.
     pub on: Spanned<String>,
-    /// The administrator who printed it: one who holds `full`.
+    /// Described in [`Self::BLOCK`] as `by`.
     pub by: Spanned<String>,
-    /// The fingerprint of the recovery key it is the paper of, `SHA256:…`.
+    /// Described in [`Self::BLOCK`] as `key`.
     pub key: Spanned<String>,
-    /// The project's name it says.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// The project's domain it says, where the project named one.
+    /// Described in [`Self::BLOCK`] as `domain`.
     #[serde(default)]
     pub domain: Option<Spanned<String>>,
-    /// The fingerprint of the project's root it says, where the project
-    /// had one: the SHA-256 of its certificate, as a browser shows it.
+    /// Described in [`Self::BLOCK`] as `root`.
     #[serde(default)]
     pub root: Option<Spanned<String>>,
-    /// Their signature over the print, armoured as `ssh-keygen -Y sign -n
-    /// atomos-recovery-sheet` writes it.
+    /// Described in [`Self::BLOCK`] as `signature`.
     pub signature: Spanned<String>,
 }
 
@@ -551,45 +535,42 @@ impl Described for Printed {
                     on,
                     "on",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
+                    Absence::Refused(SIGNED),
                     "The day it was printed.",
-                ),
+                )
+                .naming("a day"),
                 Field::of(
                     by,
                     "by",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
+                    Absence::Refused(SIGNED),
                     "The administrator who printed it: one who holds `full`.",
-                ),
+                )
+                .naming("an administrator's name"),
                 Field::of(
                     key,
                     "key",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
+                    Absence::Refused(SIGNED),
                     "The fingerprint of the recovery key it is the paper of, `SHA256:\u{2026}`.",
-                ),
+                )
+                .naming("a key fingerprint"),
                 Field::of(
                     name,
                     "name",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
+                    Absence::Refused(SIGNED),
                     "The project's name it says.",
-                ),
+                )
+                .naming("a project's name"),
                 Field::of(
                     domain,
                     "domain",
                     Kind::Record,
                     Absence::Nothing("none: the project named no domain"),
                     "The project's domain it says, where the project named one.",
-                ),
+                )
+                .naming("a DNS name"),
                 Field::of(
                     root,
                     "root",
@@ -597,17 +578,17 @@ impl Described for Printed {
                     Absence::Nothing("none: the project had no root yet"),
                     "The fingerprint of the project's root it says, where the project had one: \
                         the SHA-256 of its certificate, as a browser shows it.",
-                ),
+                )
+                .naming("a certificate fingerprint"),
                 Field::of(
                     signature,
                     "signature",
                     Kind::Record,
-                    Absence::Refused(
-                        "written by atomos's admin commands and signed; never by hand",
-                    ),
+                    Absence::Refused(SIGNED),
                     "Their signature over the print, armoured as `ssh-keygen -Y sign -n \
                         atomos-recovery-sheet` writes it.",
-                ),
+                )
+                .naming("an SSH signature"),
             ],
         }
     };

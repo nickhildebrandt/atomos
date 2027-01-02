@@ -47,13 +47,13 @@ const ENTRY: usize = 64;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Link {
-    /// Its name: the tunnel's interface on both ends, and what the claims
-    /// name it by.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// The two machines it joins.
+    /// Described in [`Self::BLOCK`] as `between`.
     pub between: Spanned<Vec<Spanned<String>>>,
-    /// The UDP port both ends answer on; the one its name leads to
-    /// ([`Link::led`]) unless written.
+    /// Described in [`Self::BLOCK`] as `port`.
+    ///
+    /// Led to by its name where not written: [`Link::led`] (Q-125).
     #[serde(default)]
     pub port: Option<Spanned<u16>>,
 }
@@ -103,7 +103,8 @@ impl Described for Link {
         };
         &Block {
             name: "Link",
-            help: "One link, as the project declares it.",
+            help: "A WireGuard tunnel between two sites' machines, as the project declares it \
+                once.",
             closed: true,
             fields: &[
                 Field::of(
@@ -111,29 +112,30 @@ impl Described for Link {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the link's own name, its interface's"),
-                    "Its name: the tunnel's interface on both ends, and what the claims name it \
-                        by.",
-                ),
+                    "The link's name: its tunnel's interface on both ends, and what atomos's \
+                        claims name it by.",
+                )
+                .naming("a link's name"),
                 Field::of(
                     between,
                     "between",
                     Kind::Fact,
                     Absence::Refused("the two machines it joins"),
-                    "The two machines it joins.",
-                ),
+                    "The two machines of the project a link joins, by their names.",
+                )
+                .naming("machine names"),
                 Field::of(
                     port,
                     "port",
                     Kind::Fact,
                     Absence::Derived(
                         "the port the link's name leads to, 62000 to 65535, as an account's id \
-                            is led to by its name (Q-125) -- no other link added or removed \
-                            moves it, and two links of one machine led to one port are refused \
-                            with a free one named; the UDP port a router in front of the end \
-                            forwards, which `atomos validate` says",
+                            is led to by its name -- no other link added or removed moves it, and \
+                            two links of one machine led to one port are refused with a free one \
+                            named; the UDP port a router in front of the end forwards, which \
+                            `atomos validate` says",
                     ),
-                    "The UDP port both ends answer on; the one its name leads to unless \
-                        written.",
+                    "The UDP port both ends of the link answer on.",
                 ),
             ],
         }

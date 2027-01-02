@@ -74,7 +74,7 @@ use kiosk::Kiosk;
 use networks::{Network, Role};
 use secret_floor::SecretField;
 
-pub use delivery::{SETUP_TARGET, Target};
+pub use delivery::{NETWORK_BOOT, SETUP_TARGET, Target};
 pub use files::{FileCopy, SET_ID, TMPFILES_DIRECTORIES, USER_TMPFILES_DIRECTORIES, parse_mode};
 pub use ssh::{GENERATE, KEYGEN, SSH_UNIT, Ssh, SshUser};
 pub use system::Sleep;

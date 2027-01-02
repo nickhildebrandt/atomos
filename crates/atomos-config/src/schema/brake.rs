@@ -13,18 +13,18 @@
 //!     deletions: [3/h]
 //! ```
 //!
-//! Optional, and so is every field: each class has atomos's defaults
+//! Optional, and so is every field: each class has atomos's standard
 //! ([`atomos_brake::class::Class::default_limit`]), realistic for the work
 //! a project does by hand and well short of what a stolen key does in a
 //! minute -- the project's twice one administrator's. A class written takes
 //! a list of rates, a count of acts `/h`, `/d` or both -- the window not
-//! written keeps its default, an hour's held to a day written below it.
+//! written keeps its standard, an hour's held to a day written below it.
 //! Under `project`, the same for every administrator's acts together: what
 //! many keys, or a name renamed, do.
 //!
 //! A limit lowered takes effect at once: each machine judges an update by
 //! the lower of the limits it runs under and those the update declares. A
-//! limit raised above its default weakens every machine: a warning until
+//! limit raised above its standard weakens every machine: a warning until
 //! the project acknowledges it with a reason ([`raised`]), and on each
 //! machine a weakening that needs four eyes before the version carrying it
 //! is written. Nothing is ever unlimited: bulk work beyond a limit is an
@@ -41,6 +41,21 @@ use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use crate::warnings::{self, Warning};
 
+/// What a class's absent limits mean, their pair where it says `{}`.
+const LIMITS: Absence = Absence::Standard(
+    "`{}`; a window written alone keeps the other's standard, an hour's held to a day written \
+     below it",
+);
+
+/// The standard limits of the class `Class::ALL[C]` for the scope
+/// `Scope::ALL[S]`, as a file writes them: what the registry's texts of
+/// the class's field state ([`super::registry::Field::stated`]), computed
+/// where the brake keeps them, never typed.
+fn standard<const C: usize, const S: usize>() -> String {
+    let limit = Class::ALL[C].default_limit(Scope::ALL[S]);
+    format!("[{}/h, {}/d]", limit.hour, limit.day)
+}
+
 /// A class's rates, as written.
 pub type Rates = Spanned<Vec<Spanned<Rate>>>;
 
@@ -50,52 +65,49 @@ pub type Rates = Spanned<Vec<Spanned<Rate>>>;
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Brake {
-    /// Administrators added, given another key or more days, or the
-    /// recovery key replaced.
+    /// Described in [`Self::BLOCK`] as `administrator_grants`.
     #[serde(default)]
     pub administrator_grants: Option<Rates>,
-    /// Administrators taken away, or their days cut.
+    /// Described in [`Self::BLOCK`] as `administrator_removals`.
     #[serde(default)]
     pub administrator_removals: Option<Rates>,
-    /// Versions published for machines.
+    /// Described in [`Self::BLOCK`] as `publications`.
     #[serde(default)]
     pub publications: Option<Rates>,
-    /// Devices admitted to the project.
+    /// Described in [`Self::BLOCK`] as `device_admissions`.
     #[serde(default)]
     pub device_admissions: Option<Rates>,
-    /// Devices locked out of the project.
+    /// Described in [`Self::BLOCK`] as `device_locks`.
     #[serde(default)]
     pub device_locks: Option<Rates>,
-    /// Certificates revoked.
+    /// Described in [`Self::BLOCK`] as `certificate_revocations`.
     #[serde(default)]
     pub certificate_revocations: Option<Rates>,
-    /// Shells opened on machines.
+    /// Described in [`Self::BLOCK`] as `shell_access`.
     #[serde(default)]
     pub shell_access: Option<Rates>,
-    /// Secrets read.
+    /// Described in [`Self::BLOCK`] as `secret_reads`.
     #[serde(default)]
     pub secret_reads: Option<Rates>,
-    /// Secrets changed.
+    /// Described in [`Self::BLOCK`] as `secret_changes`.
     #[serde(default)]
     pub secret_changes: Option<Rates>,
-    /// Data deleted.
+    /// Described in [`Self::BLOCK`] as `deletions`.
     #[serde(default)]
     pub deletions: Option<Rates>,
-    /// Backups deleted, retention cut, a backup target taken away, or
-    /// a deletion lock lifted.
+    /// Described in [`Self::BLOCK`] as `backup_reductions`.
     #[serde(default)]
     pub backup_reductions: Option<Rates>,
-    /// Settings weakened.
+    /// Described in [`Self::BLOCK`] as `weakenings`.
     #[serde(default)]
     pub weakenings: Option<Rates>,
-    /// Persons' identities changed.
+    /// Described in [`Self::BLOCK`] as `identity_changes`.
     #[serde(default)]
     pub identity_changes: Option<Rates>,
-    /// Machines contained.
+    /// Described in [`Self::BLOCK`] as `containment`.
     #[serde(default)]
     pub containment: Option<Rates>,
-    /// Every administrator's acts together, a field for each class as
-    /// above.
+    /// Described in [`Self::BLOCK`] as `project`.
     #[serde(default)]
     pub project: Option<Spanned<Together>>,
 }
@@ -159,159 +171,137 @@ impl Described for Brake {
         };
         &Block {
             name: "Brake",
-            help: "The block: one administrator's limits, a field for each class of the catalogue \
-                (`atomos_brake::class::Class::ALL`) by its word, and the project's under `project` \
-                (`Together`).",
+            help: "The velocity brake's limits on one administrator: for each class of \
+                security-critical acts, how many may be made in an hour and in a day, and under \
+                `project` how many every administrator together may.",
             closed: true,
             fields: &[
                 Field::of(
                     administrator_grants,
                     "administrator_grants",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[3/h, 5/d]`; a window written alone keeps the other's default, an hour's \
-                            held to a day written below it",
-                    ),
-                    "Administrators added, given another key or more days, or the recovery key \
-                        replaced.",
-                ),
+                    LIMITS,
+                    "An administrator added, a key admitted for one or its days extended, an \
+                        administrator's rights changed, or the recovery key named or replaced.",
+                )
+                .stating(standard::<0, 0>),
                 Field::of(
                     administrator_removals,
                     "administrator_removals",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[5/h, 10/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Administrators taken away, or their days cut.",
-                ),
+                    LIMITS,
+                    "An administrator removed or suspended, another's key replaced, a key's days \
+                        cut, or the recovery key removed.",
+                )
+                .stating(standard::<1, 0>),
                 Field::of(
                     publications,
                     "publications",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[5/h, 20/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Versions published for machines.",
-                ),
+                    LIMITS,
+                    "A version published for a machine.",
+                )
+                .stating(standard::<2, 0>),
                 Field::of(
                     device_admissions,
                     "device_admissions",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[50/h, 100/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Devices admitted to the project.",
-                ),
+                    LIMITS,
+                    "A device, a guest, a plane instance, an issuing authority or a service \
+                        admitted, or one admitted anew in place of another.",
+                )
+                .stating(standard::<3, 0>),
                 Field::of(
                     device_locks,
                     "device_locks",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[50/h, 100/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Devices locked out of the project.",
-                ),
+                    LIMITS,
+                    "A device or a guest locked, revoked or wiped.",
+                )
+                .stating(standard::<4, 0>),
                 Field::of(
                     certificate_revocations,
                     "certificate_revocations",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[20/h, 50/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Certificates revoked.",
-                ),
+                    LIMITS,
+                    "A plane instance, an issuing authority or a service locked, suspended or \
+                        revoked.",
+                )
+                .stating(standard::<5, 0>),
                 Field::of(
                     shell_access,
                     "shell_access",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[20/h, 50/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Shells opened on machines.",
-                ),
+                    LIMITS,
+                    "A shell certificate issued for a machine.",
+                )
+                .stating(standard::<6, 0>),
                 Field::of(
                     secret_reads,
                     "secret_reads",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[50/h, 200/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Secrets read.",
-                ),
+                    LIMITS,
+                    "A secret of the vault read through a service.",
+                )
+                .stating(standard::<7, 0>),
                 Field::of(
                     secret_changes,
                     "secret_changes",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[20/h, 50/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Secrets changed.",
-                ),
+                    LIMITS,
+                    "A secret of the vault replaced, rotated or removed.",
+                )
+                .stating(standard::<8, 0>),
                 Field::of(
                     deletions,
                     "deletions",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[10/h, 20/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Data deleted.",
-                ),
+                    LIMITS,
+                    "A database cluster, a database, a key-value store, a bucket, a volume or a \
+                        workload's mount of one taken out of the version a machine runs.",
+                )
+                .stating(standard::<9, 0>),
                 Field::of(
                     backup_reductions,
                     "backup_reductions",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[2/h, 3/d]`; a window written alone keeps the other's default, an hour's \
-                            held to a day written below it",
-                    ),
-                    "Backups deleted, retention cut, a backup target taken away, or a deletion \
-                        lock lifted.",
-                ),
+                    LIMITS,
+                    "A backup deleted outside its keeping, its keeping cut, a target removed or a \
+                        deletion's lock lifted.",
+                )
+                .stating(standard::<10, 0>),
                 Field::of(
                     weakenings,
                     "weakenings",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[5/h, 10/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Settings weakened.",
-                ),
+                    LIMITS,
+                    "A limit of the brake raised, a lock, a revoke or a suspension ended, or an \
+                        act of a kind the register does not know.",
+                )
+                .stating(standard::<11, 0>),
                 Field::of(
                     identity_changes,
                     "identity_changes",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[50/h, 100/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Persons' identities changed.",
-                ),
+                    LIMITS,
+                    "A person added, disabled or removed, a credential reset, a role handed out \
+                        or taken.",
+                )
+                .stating(standard::<12, 0>),
                 Field::of(
                     containment,
                     "containment",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[5/h, 10/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Machines contained.",
-                ),
+                    LIMITS,
+                    "A machine, device or network contained.",
+                )
+                .stating(standard::<13, 0>),
                 Field::of(
                     project,
                     "project",
                     Kind::Part,
                     Absence::Standard(
-                        "its defaults: every administrator together may make twice what one \
+                        "the standard: every administrator together may make twice what one \
                             administrator may",
                     ),
                     "Every administrator's acts together, a field for each class as above.",
@@ -326,48 +316,46 @@ impl Described for Brake {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Together {
-    /// Administrators added, given another key or more days, or the
-    /// recovery key replaced.
+    /// Described in [`Self::BLOCK`] as `administrator_grants`.
     #[serde(default)]
     pub administrator_grants: Option<Rates>,
-    /// Administrators taken away, or their days cut.
+    /// Described in [`Self::BLOCK`] as `administrator_removals`.
     #[serde(default)]
     pub administrator_removals: Option<Rates>,
-    /// Versions published for machines.
+    /// Described in [`Self::BLOCK`] as `publications`.
     #[serde(default)]
     pub publications: Option<Rates>,
-    /// Devices admitted to the project.
+    /// Described in [`Self::BLOCK`] as `device_admissions`.
     #[serde(default)]
     pub device_admissions: Option<Rates>,
-    /// Devices locked out of the project.
+    /// Described in [`Self::BLOCK`] as `device_locks`.
     #[serde(default)]
     pub device_locks: Option<Rates>,
-    /// Certificates revoked.
+    /// Described in [`Self::BLOCK`] as `certificate_revocations`.
     #[serde(default)]
     pub certificate_revocations: Option<Rates>,
-    /// Shells opened on machines.
+    /// Described in [`Self::BLOCK`] as `shell_access`.
     #[serde(default)]
     pub shell_access: Option<Rates>,
-    /// Secrets read.
+    /// Described in [`Self::BLOCK`] as `secret_reads`.
     #[serde(default)]
     pub secret_reads: Option<Rates>,
-    /// Secrets changed.
+    /// Described in [`Self::BLOCK`] as `secret_changes`.
     #[serde(default)]
     pub secret_changes: Option<Rates>,
-    /// Data deleted.
+    /// Described in [`Self::BLOCK`] as `deletions`.
     #[serde(default)]
     pub deletions: Option<Rates>,
-    /// Backups deleted, retention cut, a backup target taken away, or
-    /// a deletion lock lifted.
+    /// Described in [`Self::BLOCK`] as `backup_reductions`.
     #[serde(default)]
     pub backup_reductions: Option<Rates>,
-    /// Settings weakened.
+    /// Described in [`Self::BLOCK`] as `weakenings`.
     #[serde(default)]
     pub weakenings: Option<Rates>,
-    /// Persons' identities changed.
+    /// Described in [`Self::BLOCK`] as `identity_changes`.
     #[serde(default)]
     pub identity_changes: Option<Rates>,
-    /// Machines contained.
+    /// Described in [`Self::BLOCK`] as `containment`.
     #[serde(default)]
     pub containment: Option<Rates>,
 }
@@ -427,152 +415,130 @@ impl Described for Together {
         };
         &Block {
             name: "Together",
-            help: "The project's limits, `brake.project`: every administrator's acts together, a \
-                field for each class as in `Brake`.",
+            help: "The velocity brake's limits on every administrator's acts together, a field \
+                for each class as for one administrator.",
             closed: true,
             fields: &[
                 Field::of(
                     administrator_grants,
                     "administrator_grants",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[6/h, 10/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Administrators added, given another key or more days, or the recovery key \
-                        replaced.",
-                ),
+                    LIMITS,
+                    "An administrator added, a key admitted for one or its days extended, an \
+                        administrator's rights changed, or the recovery key named or replaced.",
+                )
+                .stating(standard::<0, 1>),
                 Field::of(
                     administrator_removals,
                     "administrator_removals",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[10/h, 20/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Administrators taken away, or their days cut.",
-                ),
+                    LIMITS,
+                    "An administrator removed or suspended, another's key replaced, a key's days \
+                        cut, or the recovery key removed.",
+                )
+                .stating(standard::<1, 1>),
                 Field::of(
                     publications,
                     "publications",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[10/h, 40/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Versions published for machines.",
-                ),
+                    LIMITS,
+                    "A version published for a machine.",
+                )
+                .stating(standard::<2, 1>),
                 Field::of(
                     device_admissions,
                     "device_admissions",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[100/h, 200/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Devices admitted to the project.",
-                ),
+                    LIMITS,
+                    "A device, a guest, a plane instance, an issuing authority or a service \
+                        admitted, or one admitted anew in place of another.",
+                )
+                .stating(standard::<3, 1>),
                 Field::of(
                     device_locks,
                     "device_locks",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[100/h, 200/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Devices locked out of the project.",
-                ),
+                    LIMITS,
+                    "A device or a guest locked, revoked or wiped.",
+                )
+                .stating(standard::<4, 1>),
                 Field::of(
                     certificate_revocations,
                     "certificate_revocations",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[40/h, 100/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Certificates revoked.",
-                ),
+                    LIMITS,
+                    "A plane instance, an issuing authority or a service locked, suspended or \
+                        revoked.",
+                )
+                .stating(standard::<5, 1>),
                 Field::of(
                     shell_access,
                     "shell_access",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[40/h, 100/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Shells opened on machines.",
-                ),
+                    LIMITS,
+                    "A shell certificate issued for a machine.",
+                )
+                .stating(standard::<6, 1>),
                 Field::of(
                     secret_reads,
                     "secret_reads",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[100/h, 400/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Secrets read.",
-                ),
+                    LIMITS,
+                    "A secret of the vault read through a service.",
+                )
+                .stating(standard::<7, 1>),
                 Field::of(
                     secret_changes,
                     "secret_changes",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[40/h, 100/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Secrets changed.",
-                ),
+                    LIMITS,
+                    "A secret of the vault replaced, rotated or removed.",
+                )
+                .stating(standard::<8, 1>),
                 Field::of(
                     deletions,
                     "deletions",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[20/h, 40/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Data deleted.",
-                ),
+                    LIMITS,
+                    "A database cluster, a database, a key-value store, a bucket, a volume or a \
+                        workload's mount of one taken out of the version a machine runs.",
+                )
+                .stating(standard::<9, 1>),
                 Field::of(
                     backup_reductions,
                     "backup_reductions",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[4/h, 6/d]`; a window written alone keeps the other's default, an hour's \
-                            held to a day written below it",
-                    ),
-                    "Backups deleted, retention cut, a backup target taken away, or a deletion \
-                        lock lifted.",
-                ),
+                    LIMITS,
+                    "A backup deleted outside its keeping, its keeping cut, a target removed or a \
+                        deletion's lock lifted.",
+                )
+                .stating(standard::<10, 1>),
                 Field::of(
                     weakenings,
                     "weakenings",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[10/h, 20/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Settings weakened.",
-                ),
+                    LIMITS,
+                    "A limit of the brake raised, a lock, a revoke or a suspension ended, or an \
+                        act of a kind the register does not know.",
+                )
+                .stating(standard::<11, 1>),
                 Field::of(
                     identity_changes,
                     "identity_changes",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[100/h, 200/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Persons' identities changed.",
-                ),
+                    LIMITS,
+                    "A person added, disabled or removed, a credential reset, a role handed out \
+                        or taken.",
+                )
+                .stating(standard::<12, 1>),
                 Field::of(
                     containment,
                     "containment",
                     Kind::Standard,
-                    Absence::Standard(
-                        "`[10/h, 20/d]`; a window written alone keeps the other's default, an \
-                            hour's held to a day written below it",
-                    ),
-                    "Machines contained.",
-                ),
+                    LIMITS,
+                    "A machine, device or network contained.",
+                )
+                .stating(standard::<13, 1>),
             ],
         }
     };
@@ -812,7 +778,115 @@ mod tests {
     use atomos_brake::class::Class;
     use atomos_brake::limits::{Limit, Limits, Scope};
 
-    use super::{Brake, limits, raised};
+    use super::{Brake, Together, limits, raised};
+    use crate::schema::registry::{Described, Field, Kind};
+
+    /// The help a class's field says: the brake's own words for one act of
+    /// the class ([`Class::act`]), as a sentence.
+    fn act_said(class: Class) -> String {
+        let act = class.act();
+        let mut said: String = act.chars().take(1).flat_map(char::to_uppercase).collect();
+        said.push_str(act.get(1..).unwrap_or_default());
+        said.push('.');
+        said
+    }
+
+    /// Of `fields`, how many say a class, and the key of each whose help is
+    /// not its class's act said as a sentence.
+    fn said_otherwise(fields: &[Field]) -> (usize, Vec<&'static str>) {
+        let mut said = 0;
+        let mut otherwise = Vec::new();
+        for field in fields.iter().filter(|field| field.kind == Kind::Standard) {
+            let class = Class::ALL
+                .into_iter()
+                .find(|class| class.word() == field.key)
+                .unwrap_or_else(|| panic!("{}: no class", field.key));
+            if field.help != act_said(class) {
+                otherwise.push(field.key);
+            }
+            said += 1;
+        }
+        (said, otherwise)
+    }
+
+    /// Verifies: S-DOC-1. Technique: exhaustive. Oracle: specification
+    /// (the brake's own words, `atomos_brake::class::Class::act`).
+    ///
+    /// Each class's field, for one administrator and for every one
+    /// together, says what the brake counts: one act of the class in the
+    /// brake's own words, so that the help and what the machine counts are
+    /// one text.
+    #[test]
+    fn each_class_s_field_says_the_act_the_brake_counts() {
+        for block in [Brake::BLOCK, Together::BLOCK] {
+            assert_eq!(
+                said_otherwise(block.fields),
+                (Class::ALL.len(), Vec::<&str>::new()),
+                "{}",
+                block.name
+            );
+        }
+    }
+
+    /// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
+    ///
+    /// The breaker of the check above: the block's fields with the
+    /// weakenings' help in other words than its act -- "Settings
+    /// weakened.", where the brake counts a limit raised or a lock, a
+    /// revoke or a suspension ended -- are found by the check, naming
+    /// `weakenings` alone.
+    #[test]
+    fn a_help_in_other_words_than_its_act_is_found() {
+        let mut fields = Brake::BLOCK.fields.to_vec();
+        for field in &mut fields {
+            if field.key == "weakenings" {
+                field.help = "Settings weakened.";
+            }
+        }
+        assert_eq!(
+            said_otherwise(&fields),
+            (Class::ALL.len(), vec!["weakenings"])
+        );
+    }
+
+    /// Verifies: S-DOC-1. Technique: exhaustive. Oracle: specification
+    /// (`Class::default_limit`).
+    ///
+    /// Each class's field, for one administrator and for every one
+    /// together, states the limits the brake holds it to where nothing is
+    /// written: its texts render them from the brake, and say each class's
+    /// own.
+    #[test]
+    fn each_class_s_field_states_the_limits_the_brake_computes_for_its_scope() {
+        for (block, scope) in [
+            (Brake::BLOCK, Scope::Actor),
+            (Together::BLOCK, Scope::Project),
+        ] {
+            let mut stated = 0;
+            for field in block
+                .fields
+                .iter()
+                .filter(|field| field.kind == Kind::Standard)
+            {
+                let class = Class::ALL
+                    .into_iter()
+                    .find(|class| class.word() == field.key)
+                    .unwrap_or_else(|| panic!("{}: no class", field.key));
+                let limit = class.default_limit(scope);
+                assert!(
+                    field
+                        .absent()
+                        .starts_with(&format!("`[{}/h, {}/d]`;", limit.hour, limit.day)),
+                    "{}.{}: {}",
+                    block.name,
+                    field.key,
+                    field.absent()
+                );
+                stated += 1;
+            }
+            assert_eq!(stated, Class::ALL.len(), "{}", block.name);
+        }
+    }
 
     /// The block `text` writes, as the project file's reader reads it.
     fn brake(text: &str) -> Brake {

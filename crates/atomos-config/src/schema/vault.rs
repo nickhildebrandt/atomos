@@ -327,10 +327,12 @@ pub const IMPORTED: &str = "atomos.vault";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Vault {
-    /// How it opens.
+    /// Described in [`Self::BLOCK`] as `unlock`.
     pub unlock: Spanned<Unlock>,
-    /// Refused: no machine has a start PIN
-    /// ([`super::removed::VaultPin`], decision 0080).
+    /// Described in [`Self::BLOCK`] as `pin`.
+    ///
+    /// Refused: no machine has a start PIN ([`super::removed::VaultPin`],
+    /// decision 0080).
     #[serde(default)]
     pub pin: super::removed::Removed<super::removed::VaultPin>,
 }
@@ -365,9 +367,9 @@ impl Described for Vault {
         };
         &Block {
             name: "Vault",
-            help: "The `vault` block: how the machine's vault opens (Q-123). Required wherever \
-                something needs a vault, and without a default: the way decides who can open the \
-                machine's secrets, which the file says where a reader sees it.",
+            help: "How the machine's vault opens, which decides who can open its secrets. Not \
+                written, the machine has no vault: refused where anything needs one -- a secret \
+                referenced, SSH's host key on a pool, an encrypted pool, the backup's keys.",
             closed: true,
             fields: &[
                 Field::of(
@@ -377,19 +379,11 @@ impl Described for Vault {
                     Absence::Refused(
                         "choice-not-written: the block's one field: `vault` written says how it opens",
                     ),
-                    "How it opens.",
+                    "How the machine's vault opens at boot: `tpm` by a key the TPM releases, \
+                        `passphrase` typed at the console, or `hypervisor` as a passphrase a \
+                        virtual machine's hypervisor hands it.",
                 ),
-                Field::of(
-                    pin,
-                    "pin",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written, with any value -- no machine has a \
-                        start PIN, and no setting makes a start ask for one (the owner's \
-                        D-20261230-0009, decision 0080)",
-                    ),
-                    "A start PIN: removed, and refused where written (`VaultPin`).",
-                ),
+                Field::removed(pin),
             ],
         }
     };
@@ -425,14 +419,14 @@ impl Shaped for Unlock {
                 word: Self::Tpm.word(),
                 help: "Released by the TPM, bound to the boot's measurements: sealed once by \
                     atomos Setup at installation, for the machine's next start, and opened by \
-                    the keyring itself (decision 0258 as amended 2026-12-23). On every target, a \
-                    virtual machine's through its virtual TPM (Q-405).",
+                    the keyring itself. On every target, a virtual machine's through its virtual \
+                    TPM.",
             },
             Word {
                 word: Self::Hypervisor.word(),
                 help: "The passphrase, handed over by the hypervisor as the credential \
-                    `atomos.vault` (Q-120). A virtual machine's alone, and never a fallback after \
-                    another way failed.",
+                    `atomos.vault`. A virtual machine's alone, and never a fallback after another \
+                    way failed.",
             },
         ]))
     };

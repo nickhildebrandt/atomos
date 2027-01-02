@@ -75,48 +75,41 @@ pub const STATE: &str = "atomos-kiosk";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Kiosk {
-    /// The account it runs as -- on a graphical display, its program, the
-    /// compositor running as [`SCREEN_ACCOUNT`] -- which must be declared
-    /// under `users`: a requirement, never filled in with an account nobody
-    /// declared.
+    /// Described in [`Self::BLOCK`] as `user`.
+    ///
+    /// The compositor's account is [`SCREEN_ACCOUNT`]. A requirement, never
+    /// filled in with an account nobody declared.
     pub user: Spanned<String>,
 
-    /// The page it shows: an absolute `http` or `https` address, read as
-    /// written ([`Url`]). This or `command`.
+    /// Described in [`Self::BLOCK`] as `url`.
+    ///
+    /// Read as written ([`Url`]).
     #[serde(default)]
     pub url: Option<Spanned<Url>>,
 
-    /// The application it shows instead of a page: an absolute path and its
-    /// arguments, run as they are written.
+    /// Described in [`Self::BLOCK`] as `command`.
     #[serde(default)]
     pub command: Option<Spanned<Program>>,
 
-    /// Where a page may go besides its own origin: `https://intranet.example.com`,
-    /// `https://*.example.com` for a domain and every name under it,
-    /// `https://example.com/docs/` for the addresses whose path starts so.
+    /// Described in [`Self::BLOCK`] as `allow`.
     #[serde(default)]
     pub allow: Vec<Spanned<Listing>>,
 
-    /// Where it may not go, though `allow` or its own origin would let it:
-    /// the same form. The entry that says the most about an address decides
-    /// it, and where an allowing and a denying one say as much, it is denied.
+    /// Described in [`Self::BLOCK`] as `deny`.
     #[serde(default)]
     pub deny: Vec<Spanned<Listing>>,
 
-    /// What an application is shown on: written beside `command`, and
-    /// never beside `url`, whose page is shown on a graphical display.
+    /// Described in [`Self::BLOCK`] as `display`.
     #[serde(default)]
     pub display: Option<Spanned<Display>>,
 
-    /// The chord that takes an administrator from a graphical kiosk to the
-    /// machine's second console, which carries no login
-    /// (D-20261226-1715): `Ctrl+Alt+F12`. Absent, no key leaves the kiosk.
+    /// Described in [`Self::BLOCK`] as `administrator_key`.
+    ///
+    /// The second console, which carries no login: D-20261226-1715.
     #[serde(default)]
     pub administrator_key: Option<Spanned<AdministratorKey>>,
 
-    /// How long a graphical kiosk's screen stays lit with nobody touching
-    /// the machine, `10min`; the first touch after lights it again and
-    /// presses nothing. Absent, it never blanks.
+    /// Described in [`Self::BLOCK`] as `blank_after`.
     #[serde(default)]
     pub blank_after: Option<Spanned<Duration>>,
 }
@@ -186,7 +179,8 @@ impl Described for Kiosk {
             };
         &Block {
             name: "Kiosk",
-            help: "The kiosk.",
+            help: "One program shown on the machine's screen or its first console, and nothing \
+                else.",
             closed: true,
             fields: &[
                 Field::of(
@@ -196,24 +190,24 @@ impl Described for Kiosk {
                     Absence::Refused(
                         "the account the kiosk runs as; never guessed, and never root",
                     ),
-                    "The account it runs as -- on a graphical display, its program, the \
-                        compositor running as `atomos-kiosk-screen` -- which must be declared \
-                        under `users`: a requirement, never filled in with an account nobody \
-                        declared.",
-                ),
+                    "The account a kiosk runs as, declared under `users`: on a graphical \
+                        display its program's, the compositor running as `atomos-kiosk-screen`.",
+                )
+                .naming("an account's name"),
                 Field::of(
                     url,
                     "url",
                     Kind::Fact,
                     Absence::Nothing("none; one of `url` and `command` is written"),
-                    "The page it shows: an absolute `http` or `https` address. This or `command`.",
+                    "The page a kiosk shows: an absolute `http` or `https` address, written \
+                        instead of `command`.",
                 ),
                 Field::of(
                     command,
                     "command",
                     Kind::Fact,
                     Absence::Nothing("none; one of `url` and `command` is written"),
-                    "The application it shows instead of a page: an absolute path and its \
+                    "The application a kiosk shows instead of a page: its absolute path and its \
                         arguments, run as they are written.",
                 ),
                 Field::of(
@@ -221,9 +215,9 @@ impl Described for Kiosk {
                     "allow",
                     Kind::Opening,
                     Absence::Nothing("none: a page goes to its own origin alone"),
-                    "Where a page may go besides its own origin: `https://intranet.example.com`, \
-                        `https://*.example.com` for a domain and every name under it, \
-                        `https://example.com/docs/` for the addresses whose path starts so.",
+                    "The URL prefixes a kiosk's page may go to besides its own origin: \
+                        `https://*.example.com` for a domain and every name below it, \
+                        `https://example.com/docs/` for the addresses whose path begins so.",
                 ),
                 Field::of(
                     deny,
@@ -233,9 +227,10 @@ impl Described for Kiosk {
                         "none: nothing is denied that `allow` or a page's own origin lets it \
                             reach",
                     ),
-                    "Where it may not go, though `allow` or its own origin would let it: the same \
-                        form. The entry that says the most about an address decides it, and where \
-                        an allowing and a denying one say as much, it is denied.",
+                    "The URL prefixes a kiosk's page may not go to though `allow` or its own \
+                        origin would let it, written as `allow`'s are: the entry that says most \
+                        of an address decides, and where an allowing and a denying one say as \
+                        much, it is denied.",
                 ),
                 Field::of(
                     display,
@@ -244,10 +239,11 @@ impl Described for Kiosk {
                     Absence::Derived(
                         "graphical beside `url`, which a page is shown on, and written there \
                             refused; refused where not written beside `command`, as what a program \
-                            draws on is a fact of the program (D4)",
+                            draws on is a fact of the program",
                     ),
-                    "What an application is shown on: written beside `command`, and never beside \
-                        `url`, whose page is shown on a graphical display.",
+                    "What a kiosk's application is shown on, `graphical` or `text`: written \
+                        beside `command`, never beside `url`, whose page is shown on a graphical \
+                        screen.",
                 ),
                 Field::of(
                     administrator_key,
@@ -257,21 +253,20 @@ impl Described for Kiosk {
                         "none: no key leads out of the kiosk; refused on `display: text`, which \
                             has no compositor to read it",
                     ),
-                    "The chord that takes an administrator from a graphical kiosk to the \
-                        machine's second console, which carries no login: `Ctrl+Alt+F12`. Absent, \
-                        no key leaves the kiosk.",
+                    "The one key chord that leads an administrator out of a graphical kiosk to \
+                        the machine's second console, which carries no login: `Ctrl+Alt+F12`.",
                 ),
                 Field::of(
                     blank_after,
                     "blank_after",
                     Kind::Narrowing,
                     Absence::Nothing(
-                        "none: the screen never blanks; written for a kiosk on `display: text`, \
-                            which has no compositor to blank it, an error",
+                        "none: the screen never blanks; refused for a kiosk on `display: text`, \
+                            which has no compositor to blank it",
                     ),
                     "How long a graphical kiosk's screen stays lit with nobody touching the \
-                        machine, `10min`; the first touch after lights it again and presses \
-                        nothing. Absent, it never blanks.",
+                        machine before the compositor turns it off, `10min`; the first touch \
+                        after lights it again and presses nothing.",
                 ),
             ],
         }
@@ -295,8 +290,8 @@ impl Shaped for Display {
         Shape::Value(Value::Word(&[
             Word {
                 word: "graphical",
-                help: "A graphical screen: Weston's kiosk shell, on Wayland. What a page is shown \
-                    on.",
+                help: "A graphical screen: the atomos Desktop's compositor in its kiosk profile, \
+                    on Wayland. What a page is shown on.",
             },
             Word {
                 word: "text",

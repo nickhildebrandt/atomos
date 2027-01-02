@@ -25,23 +25,28 @@ use crate::limits::{Limit, Scope};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Class {
     /// An administrator added, a key admitted for one, a key's days
-    /// extended, or the recovery key replaced: the doors a rogue makes
-    /// themselves (T1098, T1136).
+    /// extended, an administrator's rights changed, or the recovery key
+    /// named or replaced: the doors a rogue makes themselves (T1098,
+    /// T1136).
     AdministratorGrants,
-    /// An administrator removed, or another's key revoked or its days cut:
-    /// the legitimate ones locked out (T1531).
+    /// An administrator removed or suspended, another's key replaced, a
+    /// key's days cut, or the recovery key removed: the legitimate ones
+    /// locked out (T1531).
     AdministratorRemovals,
     /// A version published for machines: what a signature puts on every
     /// machine in its scope (Q-381, IR-11). Each wants four eyes where the
     /// executor trusts several administrators, as an image is its own
     /// executor (decision 0097).
     Publications,
-    /// A device admitted to the project's networks.
+    /// A device, a guest, a plane instance, an issuing authority or a
+    /// service admitted to the register, or admitted anew in place of
+    /// another.
     DeviceAdmissions,
-    /// A device locked or revoked: the fleet cut off (T1531, T1489).
+    /// A device or a guest locked, revoked or wiped: the fleet cut off
+    /// (T1531, T1489).
     DeviceLocks,
-    /// A certificate revoked that is no device's: a service's, a host's, an
-    /// issuing CA's (T1489).
+    /// What is no device's locked, suspended or revoked: a plane instance,
+    /// an issuing authority, a service (T1489).
     CertificateRevocations,
     /// A shell certificate issued to a person for a machine, counted per
     /// machine (T1021.004).
@@ -50,17 +55,16 @@ pub enum Class {
     SecretReads,
     /// A secret of the vault replaced, rotated or removed (T1485).
     SecretChanges,
-    /// A dataset, a pool or a virtual machine's disk removed, or an entry
-    /// that keeps a workload's data -- a database cluster, a database, a
-    /// key-value store, a bucket, a volume -- taken out of the version a
-    /// machine runs (T1485).
+    /// An entry that keeps a workload's data -- a database cluster, a
+    /// database, a key-value store, a bucket, a volume, a workload's mount
+    /// of one -- taken out of the version a machine runs (T1485).
     Deletions,
     /// What takes away the way back: a backup deleted outside its keeping,
     /// its keeping cut, a backup's target removed, a deletion's lock lifted
     /// (T1490).
     BackupReductions,
-    /// A security warning acknowledged, a guard opened, a limit of this
-    /// brake raised (T1562).
+    /// A limit of this brake raised, a lock, a revoke or a suspension
+    /// ended, or an act of a kind the register does not know (T1562).
     Weakenings,
     /// A person added, disabled or removed, a credential reset, a role
     /// handed out or taken (T1531, T1098).
@@ -114,33 +118,46 @@ impl Class {
         }
     }
 
-    /// What one act of it is, said for a person.
+    /// What one act of it is, said for a person: every act the machine
+    /// (`atomos-update`'s `braked::acts`) and the register
+    /// (`atomos-register`'s `brake::class_of`) count in it today, and no
+    /// act of it that no built counter counts yet; a class none counts yet,
+    /// what it is to count.
     #[must_use]
     pub fn act(self) -> &'static str {
         match self {
             Self::AdministratorGrants => {
-                "an administrator added, a key admitted for one or its days extended, or the \
-                 recovery key replaced"
+                "an administrator added, a key admitted for one or its days extended, an \
+                 administrator's rights changed, or the recovery key named or replaced"
             }
             Self::AdministratorRemovals => {
-                "an administrator removed, or another's key revoked or its days cut"
+                "an administrator removed or suspended, another's key replaced, a key's days cut, \
+                 or the recovery key removed"
             }
             Self::Publications => "a version published for a machine",
-            Self::DeviceAdmissions => "a device admitted",
-            Self::DeviceLocks => "a device locked or revoked",
-            Self::CertificateRevocations => "a certificate revoked that is no device's",
+            Self::DeviceAdmissions => {
+                "a device, a guest, a plane instance, an issuing authority or a service admitted, \
+                 or one admitted anew in place of another"
+            }
+            Self::DeviceLocks => "a device or a guest locked, revoked or wiped",
+            Self::CertificateRevocations => {
+                "a plane instance, an issuing authority or a service locked, suspended or revoked"
+            }
             Self::ShellAccess => "a shell certificate issued for a machine",
             Self::SecretReads => "a secret of the vault read through a service",
             Self::SecretChanges => "a secret of the vault replaced, rotated or removed",
             Self::Deletions => {
-                "a dataset, a pool or a virtual machine's disk removed, or an entry that keeps a \
-                 workload's data"
+                "a database cluster, a database, a key-value store, a bucket, a volume or a \
+                 workload's mount of one taken out of the version a machine runs"
             }
             Self::BackupReductions => {
                 "a backup deleted outside its keeping, its keeping cut, a target removed or a \
                  deletion's lock lifted"
             }
-            Self::Weakenings => "a security warning acknowledged, or a limit of the brake raised",
+            Self::Weakenings => {
+                "a limit of the brake raised, a lock, a revoke or a suspension ended, or an act of \
+                 a kind the register does not know"
+            }
             Self::IdentityChanges => {
                 "a person added, disabled or removed, a credential reset, a role handed out or \
                  taken"

@@ -27,7 +27,7 @@
 //! position, while it asks, and never for one granted the approximate one
 //! (P-2) -- the service's rule, not the project's.
 //!
-//! **No lookup at all is no choice** ([`NONE_REMOVED`]): on a machine with
+//! **No lookup at all is no choice** ([`NONE`]): on a machine with
 //! persons the person in front alone allows an application the position,
 //! and a project never sets or presupposes a person's privacy, a refusal
 //! for everybody least of all (the owner, 2026-12-22 ~22:31,
@@ -65,7 +65,9 @@ use super::at;
 use super::units::Distance;
 use super::vault_ref::VaultRef;
 use crate::error::Error;
-use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
+use crate::schema::registry::{
+    Absence, Block, Described, Field, Kind, RemovedWord, Shape, Shaped, Value, Word,
+};
 
 /// The widest radius a site's position may have: a site is a place, and a
 /// region wider than this is no position worth saying.
@@ -75,12 +77,10 @@ pub const WIDEST_RADIUS: u64 = 1_000_000;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Location {
-    /// Whom positions are looked up with. A choice: unwritten, refused
-    /// with the others where a machine has a desktop session.
+    /// Described in [`Self::BLOCK`] as `lookup`.
     #[serde(default)]
     pub lookup: Option<Spanned<Lookup>>,
-    /// The key a service that needs one is asked with: a vault entry.
-    /// Required beside `google`, refused beside the others.
+    /// Described in [`Self::BLOCK`] as `key`.
     #[serde(default)]
     pub key: Option<Spanned<VaultRef>>,
 }
@@ -93,7 +93,8 @@ impl Described for Location {
         };
         &Block {
             name: "Location",
-            help: "The project's `location` block.",
+            help: "Which service the project's desktops ask for their position, and the key it \
+                is asked with.",
             closed: true,
             fields: &[
                 Field::of(
@@ -106,9 +107,11 @@ impl Described for Location {
                             public address; `beacondb` is recommended, `google` is \
                             `location-on-google-maps-only`",
                     ),
-                    "Whom positions are looked up with. A choice: unwritten, refused with the \
-                        others where a machine has a desktop session.",
+                    "The service a desktop of the project asks for its position from the access \
+                        points around it and its public address: `beacondb` or `google`.",
                 )
+                .removing(&[NONE])
+                .commented("beacondb free, no key; google with the project's key")
                 .recommending(crate::choices::recommended_lookup),
                 Field::of(
                     key,
@@ -118,8 +121,8 @@ impl Described for Location {
                         "none, beside `beacondb`, where it is refused; refused where not written \
                             beside `google`, which is asked with the project's own key",
                     ),
-                    "The key a service that needs one is asked with: a vault entry. Required \
-                        beside `google`, refused beside the others.",
+                    "The vault entry holding the key `google` is asked with: written beside \
+                        `google`, refused beside `beacondb`.",
                 ),
             ],
         }
@@ -139,10 +142,13 @@ pub enum Lookup {
 /// until D-20261222-2231, is refused with: no project sets or presupposes
 /// a person's privacy, and the person in front alone allows an application
 /// the position.
-pub const NONE_REMOVED: &str = "none is no lookup any more: a project never sets or \
-     presupposes a person's privacy, and on a machine with persons the person in front alone \
-     allows an application the position (decision 0274, D-20261222-2231). Write `beacondb`, \
-     which asks with no key, or `google` with the project's key";
+pub const NONE: RemovedWord = RemovedWord {
+    word: "none",
+    why: "none is no lookup any more: a project never sets or \
+          presupposes a person's privacy, and on a machine with persons the person in front alone \
+          allows an application the position (decision 0274, D-20261222-2231). Write `beacondb`, \
+          which asks with no key, or `google` with the project's key",
+};
 
 impl<'de> Deserialize<'de> for Lookup {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -150,7 +156,7 @@ impl<'de> Deserialize<'de> for Lookup {
         match word.as_str() {
             "beacondb" => Ok(Self::Beacondb),
             "google" => Ok(Self::Google),
-            "none" => Err(serde::de::Error::custom(NONE_REMOVED)),
+            word if word == NONE.word => Err(serde::de::Error::custom(NONE.why)),
             _ => Err(serde::de::Error::unknown_variant(
                 &word,
                 &["beacondb", "google"],
@@ -217,11 +223,11 @@ impl fmt::Display for Lookup {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Position {
-    /// Degrees north, -90 to 90.
+    /// Described in [`Self::BLOCK`] as `latitude`.
     pub latitude: Spanned<f64>,
-    /// Degrees east, -180 to 180.
+    /// Described in [`Self::BLOCK`] as `longitude`.
     pub longitude: Spanned<f64>,
-    /// How far from that point its machines may be.
+    /// Described in [`Self::BLOCK`] as `radius`.
     pub radius: Spanned<Distance>,
 }
 
@@ -239,8 +245,7 @@ impl Described for Position {
             name: "Position",
             help: "Where a site or a room is: a latitude and a longitude in degrees on WGS 84, as \
                 a map shows them, and the radius its machines are within -- the project's data for \
-                managing its machines, never a source of the position an application is given \
-                (decision 0201, amended 2026-12-22).",
+                managing its machines, never a source of the position an application is given.",
             closed: true,
             fields: &[
                 Field::of(
@@ -251,7 +256,8 @@ impl Described for Position {
                         "where the site or the room is, degrees north on WGS 84; atomos cannot \
                             know it",
                     ),
-                    "Degrees north, -90 to 90.",
+                    "A position's angle north of the equator in decimal degrees, from -90 to \
+                        90, on the WGS 84 datum a map shows.",
                 ),
                 Field::of(
                     longitude,
@@ -261,7 +267,8 @@ impl Described for Position {
                         "where the site or the room is, degrees east on WGS 84; atomos cannot know \
                             it",
                     ),
-                    "Degrees east, -180 to 180.",
+                    "A position's angle east of the prime meridian in decimal degrees, from -180 \
+                        to 180, on the WGS 84 datum a map shows.",
                 ),
                 Field::of(
                     radius,
@@ -271,7 +278,8 @@ impl Described for Position {
                         "how far from the point the site's or the room's machines are; a position \
                             without it would claim a certainty nobody has",
                     ),
-                    "How far from that point its machines may be.",
+                    "How far from a position's point the machines of its site or room may be, \
+                        `100m` or `2km`.",
                 ),
             ],
         }
@@ -282,13 +290,14 @@ impl Described for Position {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Room {
-    /// Its name, unique within its site.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// Where it is, where the project writes it.
+    /// Described in [`Self::BLOCK`] as `position`.
     #[serde(default)]
     pub position: Option<Spanned<Position>>,
-    /// How many independent power feeds supply its machines: a fact of the
-    /// building atomos cannot know ([`POWER_FEEDS`]).
+    /// Described in [`Self::BLOCK`] as `power_feeds`.
+    ///
+    /// What it states is [`POWER_FEEDS`] (Q-613).
     #[serde(default)]
     pub power_feeds: Option<Spanned<u8>>,
 }
@@ -391,31 +400,31 @@ impl Described for Room {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the room's name, which a machine's `room` names"),
-                    "Its name, unique within its site.",
-                ),
+                    "The room's name, unique within its site.",
+                )
+                .naming("a room's name"),
                 Field::of(
                     position,
                     "position",
                     Kind::Feature,
                     Absence::Nothing(
                         "none: the project keeps no position of the room; an application's \
-                            position never comes from it either way (decision 0201, amended \
-                            2026-12-22)",
+                            position never comes from it either way",
                     ),
-                    "Where it is, where the project writes it.",
+                    "Where the room is, for managing its machines: never a position an \
+                        application is given.",
                 ),
                 Field::of(
                     power_feeds,
                     "power_feeds",
                     Kind::Fact,
                     Absence::Assumed(
-                        "one (D5): how many independent power feeds supply the room's machines \
-                            is a fact of the building atomos cannot know, and where machines \
-                            others depend on draw from one the risk analysis raises \
-                            `single-power-feed` in proportion (Q-613); refused at none",
+                        "assumed one, which makes the risk analysis stricter: where machines \
+                            others depend on draw from one feed, it raises `single-power-feed` in \
+                            proportion; refused at none",
                     ),
-                    "How many independent power feeds supply its machines: a fact of the \
-                        building atomos cannot know (Q-613).",
+                    "How many independent power feeds supply the room's machines, as a data \
+                        centre's A and B feeds are two.",
                 ),
             ],
         }

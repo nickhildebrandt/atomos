@@ -862,6 +862,221 @@ fn a_key_replaced_by_another_is_a_grant_and_a_removal_and_the_recovery_key_is_co
     );
 }
 
+/// A change a version makes to what the machine runs: what it is, what it
+/// does to the declaration, and each object the machine counts of it with
+/// the words the act of its class must say of it.
+type Change = (
+    &'static str,
+    Box<dyn Fn(&mut Declared)>,
+    &'static [(&'static str, &'static [&'static str])],
+);
+
+/// Each change of [`unnamed_by_the_machine`]: `second` the key anna's
+/// and the recovery key are replaced by, `dora` the key of the administrator
+/// added.
+fn counted_changes(second: &PrivateKey, dora: &PrivateKey) -> [Change; 10] {
+    let (replacing, recovering) = (
+        second.public().expect("public"),
+        second.public().expect("public"),
+    );
+    let added = administrator("dora", dora);
+    [
+        (
+            "the version",
+            Box::new(|_: &mut Declared| {}),
+            &[(NEWER, &["a version published for a machine"])],
+        ),
+        (
+            "a limit raised",
+            Box::new(|declared: &mut Declared| {
+                declared.limits = declared.limits.clone().with(
+                    Class::AdministratorGrants,
+                    Scope::Actor,
+                    Limit {
+                        hour: 300,
+                        day: 300,
+                    },
+                );
+            }),
+            &[(
+                "administrator_grants:actor",
+                &["a limit of the brake raised"],
+            )],
+        ),
+        (
+            "dora added",
+            Box::new(move |declared: &mut Declared| {
+                declared.administrators.push(added.clone());
+            }),
+            &[("dora", &["an administrator added"])],
+        ),
+        (
+            "anna's key replaced",
+            Box::new(move |declared: &mut Declared| {
+                declared.administrators[1].key = replacing.clone();
+            }),
+            &[
+                ("anna", &["a key admitted for one"]),
+                ("anna", &["another's key replaced"]),
+            ],
+        ),
+        (
+            "ben's days extended",
+            Box::new(administered("ben", "2027-01-01", "2027-12-31")),
+            &[("ben", &["its days extended"])],
+        ),
+        (
+            "ben's days cut",
+            Box::new(administered("ben", "2026-12-01", "2026-12-20")),
+            &[("ben", &["a key's days cut"])],
+        ),
+        (
+            "ben removed",
+            Box::new(|declared: &mut Declared| {
+                declared.administrators.retain(|each| each.name != "ben");
+            }),
+            &[("ben", &["an administrator removed"])],
+        ),
+        (
+            "the recovery key replaced",
+            Box::new(move |declared: &mut Declared| declared.recovery = Some(recovering.clone())),
+            &[(
+                atomos_brake::ledger::RECOVERY,
+                &["the recovery key named or replaced"],
+            )],
+        ),
+        (
+            "the recovery key removed",
+            Box::new(|declared: &mut Declared| declared.recovery = None),
+            &[(
+                atomos_brake::ledger::RECOVERY,
+                &["the recovery key removed"],
+            )],
+        ),
+        (
+            "a volume taken out",
+            Box::new(|declared: &mut Declared| {
+                declared.entries = atomos_brake::kept::Kept::default();
+            }),
+            &[(
+                "volume:volume-00",
+                &["a volume", "taken out of the version a machine runs"],
+            )],
+        ),
+    ]
+}
+
+/// `name`'s key made on `created` and good until `expires`.
+fn administered(
+    name: &'static str,
+    created: &'static str,
+    expires: &'static str,
+) -> impl Fn(&mut Declared) {
+    move |declared: &mut Declared| {
+        for each in &mut declared.administrators {
+            if each.name == name {
+                each.created = created.parse().expect("a day");
+                each.expires = expires.parse().expect("a day");
+            }
+        }
+    }
+}
+
+/// The objects of the changes the machine counts whose class's act, as
+/// `act` says it, does not say them: `<change>: <object>`.
+fn unnamed_by_the_machine(act: impl Fn(Class) -> &'static str) -> Vec<String> {
+    let machine = Machine::new(None);
+    let (trusted, _, _) = three(&machine);
+    let (first, second, dora) = (
+        PrivateKey::generate().expect("a key"),
+        PrivateKey::generate().expect("a key"),
+        PrivateKey::generate().expect("a key"),
+    );
+    let running = Declared {
+        recovery: Some(first.public().expect("public")),
+        entries: atomos_brake::kept::Kept::of([atomos_brake::kept::Entry {
+            kind: atomos_brake::kept::Kind::Volume,
+            name: "volume-00".to_owned(),
+        }]),
+        ..trusted
+    };
+    let changes = counted_changes(&second, &dora);
+    let mut unnamed = Vec::new();
+    for (change, changing, objects) in &changes {
+        let mut declared = running.clone();
+        changing(&mut declared);
+        let acts = braked::acts(
+            &running,
+            &Publish {
+                statement: [0; 32],
+                signer: "nick",
+                version: NEWER,
+                follows: None,
+                declared: &declared,
+            },
+            &[],
+        );
+        for (object, words) in *objects {
+            let named = acts.iter().any(|made| {
+                let said = act(made.class);
+                made.objects.iter().any(|each| each == object)
+                    && words.iter().all(|word| said.contains(word))
+            });
+            if !named {
+                unnamed.push(format!("{change}: {object}"));
+            }
+        }
+    }
+    unnamed
+}
+
+/// Verifies: S-DOC-1. Technique: partition over the changes a version makes
+/// that the machine counts. Oracle: specification (`Class::act`, which names
+/// every act counted in its class today).
+///
+/// Every act the machine counts of a version -- the version itself, a limit
+/// of the brake raised, an administrator added, rekeyed, given days, cut or
+/// removed, the recovery key replaced or removed, an entry that keeps data
+/// taken out -- is named by the act of the class it is counted in.
+#[test]
+fn each_act_the_machine_counts_is_named_by_its_class_s_act() {
+    assert_eq!(unnamed_by_the_machine(Class::act), Vec::<String>::new());
+}
+
+/// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
+///
+/// The breaker of the check above: the acts as they were said before the
+/// machine's counts were read name none of another's key replaced, a key's
+/// days cut, the recovery key replaced or removed, a volume taken out.
+#[test]
+fn an_act_the_machine_counts_and_its_class_does_not_name_is_found() {
+    let before = |class| match class {
+        Class::AdministratorGrants => {
+            "an administrator added, a key admitted for one or its days extended, or the \
+             recovery key replaced"
+        }
+        Class::AdministratorRemovals => {
+            "an administrator removed, or another's key revoked or its days cut"
+        }
+        Class::Deletions => {
+            "a dataset, a pool or a virtual machine's disk removed, or an entry that keeps a \
+             workload's data"
+        }
+        other => other.act(),
+    };
+    let recovery = atomos_brake::ledger::RECOVERY;
+    assert_eq!(
+        unnamed_by_the_machine(before),
+        [
+            "anna's key replaced: anna".to_owned(),
+            "ben's days cut: ben".to_owned(),
+            format!("the recovery key replaced: {recovery}"),
+            format!("the recovery key removed: {recovery}"),
+            "a volume taken out: volume:volume-00".to_owned(),
+        ]
+    );
+}
+
 #[test]
 fn a_wall_clock_set_forward_does_not_shorten_a_window() {
     let machine = Machine::new(None);

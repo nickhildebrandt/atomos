@@ -33,6 +33,7 @@ use atomos_yaml::Spanned;
 use crate::error::{Error, Location};
 use crate::project::{Attachment, Entry, ImageFile, Instances, Project};
 use crate::schema::networks::{Internet, Isolation};
+use crate::schema::registry::{File, registry};
 use crate::schema::retention::{Class, Periods, Retention};
 use crate::schema::storage::Holds;
 use crate::schema::units::{Duration, Share};
@@ -573,9 +574,7 @@ impl Asked<'_> {
             self.top(
                 "target",
                 (
-                    "target: installation  # installed on the machine's own disks; vm for a \
-                     virtual machine"
-                        .to_owned(),
+                    proposed(File::Image, "target", "installation"),
                     "installation".to_owned(),
                 ),
                 "an image an installer lays onto the machine's own disks; `vm` for a virtual \
@@ -587,7 +586,7 @@ impl Asked<'_> {
             self.top(
                 "keyboard",
                 (
-                    format!("keyboard: {KEYBOARD}  # the console's layout, for a passphrase typed at boot"),
+                    proposed(File::Image, "keyboard", KEYBOARD),
                     KEYBOARD.to_owned(),
                 ),
                 "the layout of the keyboard at the machine's console, where a recovery \
@@ -598,13 +597,7 @@ impl Asked<'_> {
         let locale = written(machine.locale.as_ref(), missing, || {
             self.top(
                 "locale",
-                (
-                    format!(
-                        "locale: {LOCALE}  # messages and formats; a person's language where \
-                         people use it"
-                    ),
-                    LOCALE.to_owned(),
-                ),
+                (proposed(File::Image, "locale", LOCALE), LOCALE.to_owned()),
                 "the same messages and formats on every machine and in every log; a \
                  person's language where a desktop session is configured",
                 Fill::Locale(index, LOCALE.to_owned()),
@@ -670,9 +663,7 @@ impl Asked<'_> {
                 missing.push(self.top(
                     "sleep",
                     (
-                        "sleep: allowed  # lid, keys and idle time may suspend it; a machine \
-                         that provides anything never sleeps (derived)"
-                            .to_owned(),
+                        proposed(File::Image, "sleep", "allowed"),
                         "allowed".to_owned(),
                     ),
                     "nothing depends on the machine being up: a lid closed, a sleep key or idle \
@@ -718,10 +709,7 @@ impl Asked<'_> {
                 missing.push(self.top(
                     "file_cache",
                     (
-                        format!(
-                            "file_cache: {FILE_CACHE}%  # of the memory left once what the \
-                             machine runs has its share"
-                        ),
+                        proposed(File::Image, "file_cache", &format!("{FILE_CACHE}%")),
                         format!("{FILE_CACHE}%"),
                     ),
                     "half of what is left caches the pools, and half is headroom for what the \
@@ -896,8 +884,8 @@ impl Asked<'_> {
             after: self.machine.ends,
             replaces: None,
             text: format!(
-                "updates: {{ reachable_from: [{listed}] }}  # the networks a pushed version may \
-                 arrive on; [] for versions by stick alone"
+                "updates: {{ reachable_from: [{listed}] }}{}",
+                comment_after(File::Image, "updates.reachable_from")
             ),
             command: format!(
                 "atomos machine set {} updates.reachable_from=[{listed}]",
@@ -991,8 +979,9 @@ impl Asked<'_> {
                 after: user.name.defined.line(),
                 replaces: None,
                 text: format!(
-                    "{}shell: {SHELL}  # the login shell of the person",
-                    indent_of(&user.name)
+                    "{}{}",
+                    indent_of(&user.name),
+                    proposed(File::Image, "users.shell", SHELL)
                 ),
                 recommended: Some(SHELL.to_owned()),
                 why: format!(
@@ -1112,7 +1101,7 @@ fn plane(
         field: "plane".to_owned(),
         after: project.ends,
         replaces: None,
-        text: format!("plane: {machine}  # where the atomos Management Plane runs, whole"),
+        text: proposed(File::Project, "plane", &machine),
         recommended: Some(machine.clone()),
         why: format!(
             "the project is managed -- {} -- and a managed project has one atomos Management \
@@ -1171,10 +1160,7 @@ fn metadata(project: &Project, path: &str, missing: &mut Vec<Missing>) {
         missing.push(at_the_end(
             "organisation",
             (
-                format!(
-                    "organisation: {ORGANISATION}  # the organisation the project is of, as it \
-                     names itself"
-                ),
+                proposed(File::Project, "organisation", ORGANISATION),
                 ORGANISATION,
             ),
             false,
@@ -1187,12 +1173,7 @@ fn metadata(project: &Project, path: &str, missing: &mut Vec<Missing>) {
     if project.title.is_none() {
         missing.push(at_the_end(
             "title",
-            (
-                format!(
-                    "title: {TITLE}  # the project's title for a reader: the release document's"
-                ),
-                TITLE,
-            ),
+            (proposed(File::Project, "title", TITLE), TITLE),
             false,
             "a project's title is a fact only the project knows: the title of the release \
              document every version comes with (Q-504, decision 0314), which nothing derives",
@@ -1202,13 +1183,7 @@ fn metadata(project: &Project, path: &str, missing: &mut Vec<Missing>) {
     if project.language.is_none() {
         missing.push(at_the_end(
             "language",
-            (
-                format!(
-                    "language: {LANGUAGE}  # the organisation's language, a BCP 47 tag: its \
-                     documents'"
-                ),
-                LANGUAGE,
-            ),
+            (proposed(File::Project, "language", LANGUAGE), LANGUAGE),
             true,
             "the language the release document's first page is written in, a tag of BCP 47 \
              (RFC 5646): English, which a reader anywhere is likeliest to read; an organisation \
@@ -1231,8 +1206,9 @@ fn sites(project: &Project, path: &str, missing: &mut Vec<Missing>) {
             after: project.ends,
             replaces: None,
             text: format!(
-                "sites:\n  - name: {name}\n    timezone: {TIMEZONE}  # the machines' clocks: the \
-                 zone they stand in\n    {PEOPLE_LINE}"
+                "sites:\n  - name: {name}\n    {}\n    {}",
+                proposed(File::Project, "sites.timezone", TIMEZONE),
+                people_line()
             ),
             recommended: Some(format!("a site, {name}, on {TIMEZONE}")),
             why: format!(
@@ -1263,7 +1239,7 @@ fn sites(project: &Project, path: &str, missing: &mut Vec<Missing>) {
             field: "sites.people".to_owned(),
             after: last,
             replaces: None,
-            text: format!("{}{PEOPLE_LINE}", indent_of(&site.name)),
+            text: format!("{}{}", indent_of(&site.name), people_line()),
             recommended: None,
             why: PEOPLE_WHY.to_owned(),
             command: format!("atomos site set {} people=<count>", site.name.value),
@@ -1284,7 +1260,28 @@ pub const AMOUNT: &str = "<size>";
 
 /// The line a site's missing `people` is proposed as: [`COUNT`], which the
 /// file replaces with its own, as the comment says.
-const PEOPLE_LINE: &str = "people: <count>  # how many people work from the site";
+fn people_line() -> String {
+    proposed(File::Project, "sites.people", COUNT)
+}
+
+/// The line `atomos validate` proposes for the field at `path` of `file`,
+/// `<key>: <value>`, and the field's comment after it as the schema
+/// registry says it ([`crate::schema::registry::Field::comment`]): the one
+/// text `atomos init` writes after the same value.
+fn proposed(file: File, path: &str, value: &str) -> String {
+    let key = path.rsplit('.').next().unwrap_or(path);
+    format!("{key}: {value}{}", comment_after(file, path))
+}
+
+/// The comment after the value of the field at `path` of `file`, `  # `
+/// before it, as the schema registry says it; nothing where the field has
+/// none.
+fn comment_after(file: File, path: &str) -> String {
+    registry()
+        .field(file, path)
+        .and_then(|field| field.comment)
+        .map_or_else(String::new, |comment| format!("  # {comment}"))
+}
 
 /// Why a site writes its `people`.
 const PEOPLE_WHY: &str = "how many people work from a site is a fact only the project knows: the \
@@ -1413,8 +1410,8 @@ fn time(
             after: project.ends,
             replaces: None,
             text: format!(
-                "time:\n  servers: [{servers}]  # five operators, four of them keepers or \
-                 carriers of legal time, so an operator that lies is outvoted"
+                "time:\n  {}",
+                proposed(File::Project, "time.servers", &format!("[{servers}]"))
             ),
             recommended: Some(format!("[{servers}]")),
             why: "a machine of the project takes time from the internet, and whose clocks it \
@@ -1561,7 +1558,10 @@ fn lookup_missing(
         field: "location.lookup".to_owned(),
         after,
         replaces: None,
-        text: format!("{before}{word}  # beacondb free, no key; google with the project's key"),
+        text: format!(
+            "{before}{word}{}",
+            comment_after(File::Project, "location.lookup")
+        ),
         recommended: Some(word.to_owned()),
         why: "a machine of the project has a desktop session, and whom it asks where it is is \
               the project's: beaconDB, free and keyless, the service Debian's own location \
@@ -1599,8 +1599,8 @@ fn backup(
         crate::schema::backup::EVERY_DAYS,
         crate::schema::backup::KEEP_DAYS,
     );
-    let every_line = format!("every: {every_days}d  # the most data a loss may cost");
-    let keep_line = format!("keep: {keep_days}d  # how far back a restore reaches");
+    let every_line = proposed(File::Project, "backup.every", &format!("{every_days}d"));
+    let keep_line = proposed(File::Project, "backup.keep", &format!("{keep_days}d"));
     let why_every = "a pool of the project holds its site's backups: a day's data is the most a \
                      loss costs";
     let why_keep = "a pool of the project holds its site's backups: longer than an intrusion \
@@ -1676,10 +1676,13 @@ fn tunnels(project: &Project, path: &str, missing: &mut Vec<Missing>) {
                 after: peer.name.defined.line(),
                 replaces: None,
                 text: format!(
-                    "{}tunnel: {}  # only the project's networks through the tunnel; full \
-                     sends everything",
+                    "{}{}",
                     indent_of(&peer.name),
-                    TUNNEL.word()
+                    proposed(
+                        File::Project,
+                        "networks.wireguard.peers.tunnel",
+                        TUNNEL.word()
+                    )
                 ),
                 recommended: Some(recommended_tunnel()),
                 why: format!(

@@ -38,23 +38,23 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeyValueStore {
-    /// Its name, unique among the entries that keep data -- the project's
-    /// databases, key-value stores, buckets and volumes: a workload refers
-    /// to it by this name alone.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// Valkey's `maxmemory`: a choice.
+    /// Described in [`Self::BLOCK`] as `memory`.
     #[serde(default)]
     pub memory: Option<Spanned<Size>>,
-    /// Whether the least recently used key goes when it is full (Valkey's
-    /// "key eviction"): a fact, required.
+    /// Described in [`Self::BLOCK`] as `evicting`.
+    ///
+    /// Valkey's "key eviction".
     pub evicting: Spanned<bool>,
-    /// The one machine whose pool holds its append-only file: a choice where
-    /// it does not evict and several machines hold workloads' data, a
-    /// consequence elsewhere ([`crate::workload::placement`]).
+    /// Described in [`Self::BLOCK`] as `machines`.
+    ///
+    /// The pool holds its append-only file. Where one machine may hold
+    /// workloads' data, a consequence ([`crate::workload::placement`]). A
+    /// machine that provides a network is refused in it (F11).
     #[serde(default)]
     pub machines: Option<Spanned<Vec<Spanned<String>>>>,
-    /// Whether what it persists is backed up: absent, the standard; written
-    /// `false` on a store that does not evict, a deviation acknowledged.
+    /// Described in [`Self::BLOCK`] as `backed_up`.
     #[serde(default)]
     pub backed_up: Option<Spanned<bool>>,
 }
@@ -92,7 +92,8 @@ impl Described for KeyValueStore {
                     ),
                     "Its name, by which a workload refers to it, and which no other database, \
                         key-value store, bucket or volume of the project has.",
-                ),
+                )
+                .naming("a key-value store's name"),
                 Field::of(
                     memory,
                     "memory",
@@ -111,8 +112,9 @@ impl Described for KeyValueStore {
                         "whether it evicts the least recently used key when full -- a cache -- or \
                             keeps every key and persists -- a queue; only what it is for says",
                     ),
-                    "Whether it drops the least recently used key when it is full, as a cache \
-                        does, rather than keep every key.",
+                    "Whether a key-value store drops the least recently used key when it is \
+                        full, as a cache does, or keeps every key and persists it, as a queue \
+                        does.",
                 ),
                 Field::of(
                     machines,
@@ -122,22 +124,22 @@ impl Described for KeyValueStore {
                         "choice-not-written: on a store that does not evict, where several single \
                             machines that provide no network may hold workloads' data, the one \
                             whose pool holds it; refused on one that evicts, where one machine \
-                            may, and naming a machine that provides a network (F11)",
+                            may, and naming a machine that provides a network",
                     ),
                     "The one machine whose pool keeps what it persists, where it keeps every key \
                         and several machines may hold the workloads' data.",
-                ),
+                )
+                .naming("machine names"),
                 Field::of(
                     backed_up,
                     "backed_up",
                     Kind::Standard,
                     Absence::Standard(
                         "backed up, the standard, where the store does not evict; written only \
-                            `false` -- the warning `not-backed-up` -- and turned away on a store \
-                            that evicts, which keeps nothing; `true`, the standard written, is \
-                            turned away",
+                            `false` -- the warning `not-backed-up` -- and refused on a store that \
+                            evicts, which keeps nothing; `true`, the standard written, is refused",
                     ),
-                    "Whether what it persists is backed up; `false` leaves it out, which the \
+                    "Whether what it persists is backed up: `false` leaves it out, which the \
                         build warns of.",
                 ),
             ],

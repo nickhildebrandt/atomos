@@ -31,16 +31,16 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Volume {
-    /// Its name, unique among the entries that keep data: the project's
-    /// databases, key-value stores, buckets and volumes.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// The machines whose pools hold it, in no order: a choice where
-    /// several machines hold workloads' data, a consequence elsewhere
-    /// ([`crate::workload::placement`]).
+    /// Described in [`Self::BLOCK`] as `machines`.
+    ///
+    /// In no order; where one machine may hold workloads' data, a
+    /// consequence ([`crate::workload::placement`]). A machine that
+    /// provides a network is refused in it (F11).
     #[serde(default)]
     pub machines: Option<Spanned<Vec<Spanned<String>>>>,
-    /// Whether it is backed up: absent, the standard; written `false`, for
-    /// content that is fetched or rebuilt, a deviation acknowledged.
+    /// Described in [`Self::BLOCK`] as `backed_up`.
     #[serde(default)]
     pub backed_up: Option<Spanned<bool>>,
 }
@@ -70,7 +70,8 @@ impl Described for Volume {
                     ),
                     "Its name, by which a workload mounts it, and which no other database, \
                         key-value store, bucket or volume of the project has.",
-                ),
+                )
+                .naming("a volume's name"),
                 Field::of(
                     machines,
                     "machines",
@@ -79,22 +80,22 @@ impl Described for Volume {
                         "choice-not-written: where several single machines that provide no \
                             network may hold workloads' data, the ones whose pools hold it, \
                             recommended where its workload's other local entries are; refused \
-                            written where one may, and naming a machine that provides a network \
-                            (F11)",
+                            written where one may, and naming a machine that provides a network",
                     ),
                     "The machines whose pools hold it, where several machines may hold the \
                         workloads' data.",
-                ),
+                )
+                .naming("machine names"),
                 Field::of(
                     backed_up,
                     "backed_up",
                     Kind::Standard,
                     Absence::Standard(
                         "backed up, the standard; written only `false` -- the warning \
-                            `not-backed-up`; `true`, the standard written, is turned away",
+                            `not-backed-up`; `true`, the standard written, is refused",
                     ),
-                    "Whether it is backed up; `false`, for content that can be fetched or \
-                        rebuilt, leaves it out, which the build warns of.",
+                    "Whether it is backed up: `false` only for content that can be fetched or \
+                        rebuilt, which the build warns of.",
                 ),
             ],
         }

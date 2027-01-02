@@ -343,13 +343,19 @@ impl DataKind {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Retention {
-    /// How long personal detail is kept: whole days.
+    /// Described in [`Self::BLOCK`] as `personal_detail`.
+    ///
+    /// Refused where [`Class::kept`] is false; [`Class::kept_by`] says
+    /// what is to keep it (roadmap M7.69, M7.53).
     #[serde(default)]
     pub personal_detail: Option<Spanned<Duration>>,
-    /// How long security evidence is kept: whole days.
+    /// Described in [`Self::BLOCK`] as `security_evidence`.
     #[serde(default)]
     pub security_evidence: Option<Spanned<Duration>>,
-    /// How long anonymous aggregates are kept: whole days.
+    /// Described in [`Self::BLOCK`] as `anonymous_aggregates`.
+    ///
+    /// Refused where [`Class::kept`] is false; [`Class::kept_by`] says
+    /// what is to keep it (roadmap M7.6).
     #[serde(default)]
     pub anonymous_aggregates: Option<Spanned<Duration>>,
 }
@@ -370,8 +376,8 @@ impl Described for Retention {
         };
         &Block {
             name: "Retention",
-            help: "How long the project keeps each class of the data its machines hold \
-                   (decision 0160): each class's period, written where it applies.",
+            help: "How long the project keeps each class of the data its machines hold: each \
+                   class's period, written where it applies.",
             closed: true,
             fields: &[
                 Field::of(
@@ -380,11 +386,12 @@ impl Described for Retention {
                     Kind::Choice,
                     Absence::Unwritten(
                         "choice-not-written: where the project keeps personal detail apart from \
-                         the journal, which nothing it builds does before the resolver's refusal \
-                         lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and \
-                         refused before; 7d is recommended",
+                         the journal; refused where it keeps none, and nothing a project builds \
+                         keeps any; 7d is recommended",
                     ),
-                    "How long personal detail is kept: whole days.",
+                    "How long what names a person or a client -- flow records, DNS queries, an \
+                     application's own logs -- is kept, in whole days; written only where the \
+                     project keeps such data apart from the journal.",
                 )
                 .recommending(crate::choices::recommended_personal_detail),
                 Field::of(
@@ -395,19 +402,22 @@ impl Described for Retention {
                         "choice-not-written: in every project, the journal's period among the \
                          evidence's; 90d is recommended",
                     ),
-                    "How long security evidence is kept: whole days.",
+                    "How long the journal, incidents, containment acts and the audit trail are \
+                     kept, in whole days.",
                 )
+                .commented("the journal, incidents, the audit: attacks surface late (BSI)")
                 .recommending(crate::choices::recommended_security_evidence),
                 Field::of(
                     anonymous_aggregates,
                     "anonymous_aggregates",
                     Kind::Choice,
                     Absence::Unwritten(
-                        "choice-not-written: where the project keeps anonymous aggregates, which \
-                         nothing it builds does before the telemetry stores (roadmap M7.6), and \
-                         refused before; 397d is recommended",
+                        "choice-not-written: where the project keeps anonymous aggregates; \
+                         refused where it keeps none, and nothing a project builds keeps any; \
+                         397d is recommended",
                     ),
-                    "How long anonymous aggregates are kept: whole days.",
+                    "How long counters and trends with no person in them are kept, in whole \
+                     days; written only where the project keeps such data.",
                 )
                 .recommending(crate::choices::recommended_anonymous_aggregates),
             ],

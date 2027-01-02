@@ -48,5 +48,5 @@ impl Derivation for Availability {
     const FOLLOWS: &'static str = "atomos fixes the availability category's bounds after the \
          example BSI 200-2 gives of its categories -- a tolerable downtime of more than 24 hours \
          normal, one to 24 hours high, less than one hour very high -- so it is derived from \
-         `tolerable_downtime` and printed, never said twice (decision 0084)";
+         `tolerable_downtime` and printed, never said twice";
 }

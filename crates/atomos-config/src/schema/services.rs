@@ -151,76 +151,61 @@ const POSTGRESQL_REFUSED: &str = "PostgreSQL runs only through CloudNativePG in 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Service {
-    /// What the operator calls it: its unit is `<name>.service`, and its
-    /// directories `/run/<name>` and `/var/lib/<name>`.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
 
-    /// The Debian package that brings the program, installed as packages
-    /// are; absent, the program is one the image has already. The units the
-    /// package enables do not start: the service is the unit atomos writes.
+    /// Described in [`Self::BLOCK`] as `package`.
     #[serde(default)]
     pub package: Option<Spanned<String>>,
 
-    /// The program and its arguments, the program by its absolute path. It
-    /// runs in the foreground: systemd keeps it, and what it writes to its
-    /// standard output and error is the journal's.
+    /// Described in [`Self::BLOCK`] as `command`.
     pub command: Spanned<Program>,
 
-    /// The application protocols it answers in, `https`, each on the
-    /// ports its standard gives it -- or the one written after it,
-    /// `postgresql/15432` -- or, for software atomos's catalogue does not
-    /// describe, a transport and port, `tcp/7777`: each port opened on
-    /// every network `reachable_from` names and on no other. Absent, it
-    /// answers on none.
+    /// Described in [`Self::BLOCK`] as `speaks`.
+    ///
+    /// Q-336: a service says what it speaks, never which port.
     #[serde(default)]
     pub speaks: Vec<Spanned<Spoken>>,
 
-    /// The port numbers it answered on before it said what it speaks:
-    /// refused wherever it is written (Q-336).
+    /// Described in [`Self::BLOCK`] as `ports`.
+    ///
+    /// Refused wherever it is written (Q-336).
     #[serde(default)]
     pub ports: Removed<ServicePorts>,
 
-    /// The networks that reach what it speaks. Required with `speaks`, and
-    /// refused without it.
+    /// Described in [`Self::BLOCK`] as `reachable_from`.
     #[serde(default)]
     pub reachable_from: Vec<Spanned<String>>,
 
-    /// The countries the internet reaches its ports from, each ISO 3166's
-    /// code in capitals: a narrowing of a network `reachable_from` names
-    /// that the internet reaches into, by DB-IP's database, fetched and
-    /// kept current by the machine (decision 0092). Absent, the whole
-    /// internet; refused where no network it is reached from is one the
-    /// internet reaches into.
+    /// Described in [`Self::BLOCK`] as `countries`.
+    ///
+    /// Decision 0092.
     #[serde(default)]
     pub countries: Vec<Spanned<String>>,
 
-    /// The paths it reads beyond the system's own files, each of which has to
-    /// be there for it to start -- and is waited for, where a mount brings
-    /// it. Read-only, as everything is to it.
+    /// Described in [`Self::BLOCK`] as `reads`.
     #[serde(default)]
     pub reads: Vec<Spanned<String>>,
 
-    /// The endpoint it serves its own metrics at, where it serves any
-    /// (decision 0278 section 1).
+    /// Described in [`Self::BLOCK`] as `metrics`.
+    ///
+    /// Decision 0278 section 1.
     #[serde(default)]
     pub metrics: Option<Spanned<Metrics>>,
 
-    /// The dashboards people wrote for it, each a file of the project's
-    /// repository, by its path from this file (decision 0278 section 7).
+    /// Described in [`Self::BLOCK`] as `dashboards`.
+    ///
+    /// Decision 0278 section 7.
     #[serde(default)]
     pub dashboards: Vec<Spanned<String>>,
 
-    /// The devices it opens, each a word of the one vocabulary it shares
-    /// with the kiosk ([`super::devices`], Q-193): `gpio`, `serial`, ...
-    /// -- but `tun`, whose tunnel no service could make. Absent, none: a
-    /// `/dev` of its own, with the pseudo devices alone.
+    /// Described in [`Self::BLOCK`] as `devices`.
+    ///
+    /// The vocabulary is [`super::devices`]'s (Q-193).
     #[serde(default)]
     pub devices: Vec<Spanned<Device>>,
 
-    /// The other services of the project's it requires, by their names: it
-    /// is started after each of them, is not started where one of them
-    /// fails to start, and is stopped or restarted with one that is on
-    /// purpose (`Requires=`, `After=`). Absent, none.
+    /// Described in [`Self::BLOCK`] as `requires`.
     #[serde(default)]
     pub requires: Vec<Spanned<String>>,
 }
@@ -290,18 +275,20 @@ impl Described for Service {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the service's name, its unit's"),
-                    "What the operator calls it: its unit is `<name>.service`, and its directories \
-                        `/run/<name>` and `/var/lib/<name>`.",
-                ),
+                    "What the operator calls the service: its unit is `<name>.service`, and its \
+                        directories `/run/<name>` and `/var/lib/<name>`.",
+                )
+                .naming("a service's name"),
                 Field::of(
                     package,
                     "package",
                     Kind::Fact,
                     Absence::Nothing("none: the program is one the image has already"),
-                    "The Debian package that brings the program, installed as packages are; \
-                        absent, the program is one the image has already. The units the package \
-                        enables do not start: the service is the unit atomos writes.",
-                ),
+                    "The Debian package that brings the service's program, installed as packages \
+                        are. The units the package enables do not start: the service is the unit \
+                        atomos writes.",
+                )
+                .naming("a Debian package's name"),
                 Field::of(
                     command,
                     "command",
@@ -316,23 +303,13 @@ impl Described for Service {
                     "speaks",
                     Kind::Opening,
                     Absence::Nothing("none: the service answers nobody"),
-                    "The application protocols it answers in, `https`, each on the ports its \
-                        standard gives it -- or the one written after it, `postgresql/15432` -- \
-                        or, for software atomos's catalogue does not describe, a transport and \
-                        port, `tcp/7777`: each port opened on every network `reachable_from` \
-                        names and on no other. Absent, it answers on none.",
+                    "The application protocols a service answers in, each by the catalogue's \
+                        name, `https`, on the ports its standard gives it -- or with the port the \
+                        software listens on elsewhere, `postgresql/15432` -- or, for software the \
+                        catalogue does not describe, a transport and port, `tcp/7777`. Each port \
+                        is opened on every network `reachable_from` names and on no other.",
                 ),
-                Field::of(
-                    ports,
-                    "ports",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written -- a service says what it speaks, \
-                            never which port (Q-336, decision 0082)",
-                    ),
-                    "The port numbers it answered on before it said what it speaks: refused \
-                        wherever it is written (Q-336).",
-                ),
+                Field::removed(ports),
                 Field::of(
                     reachable_from,
                     "reachable_from",
@@ -340,9 +317,10 @@ impl Described for Service {
                     Absence::Nothing(
                         "none: no network reaches it; refused missing beside `speaks`",
                     ),
-                    "The networks that reach what it speaks. Required with `speaks`, and refused \
-                        without it.",
-                ),
+                    "The networks that reach what the service speaks: required beside `speaks`, \
+                        and refused without it.",
+                )
+                .naming("network names"),
                 Field::of(
                     countries,
                     "countries",
@@ -351,48 +329,50 @@ impl Described for Service {
                         "the whole internet: a service is reached from every country the networks \
                             it names reach it from",
                     ),
-                    "The countries the internet reaches its ports from, each ISO 3166's code in \
-                        capitals: a narrowing of a network `reachable_from` names that the \
-                        internet reaches into, by DB-IP's database, fetched and kept current by \
-                        the machine (decision 0092). Absent, the whole internet; refused where no \
-                        network it is reached from is one the internet reaches into.",
-                ),
+                    "The countries the internet may reach a service's ports from, each by its \
+                        ISO 3166-1 alpha-2 code in capitals, `DE`, narrowing a network in \
+                        `reachable_from` that the internet reaches into by DB-IP's database, \
+                        which the machine fetches and keeps current. Refused where no network \
+                        the service is reached from is one the internet reaches into.",
+                )
+                .naming("ISO 3166-1 alpha-2 country codes"),
                 Field::of(
                     reads,
                     "reads",
                     Kind::Fact,
                     Absence::Nothing("none: it reads the system's own files alone"),
-                    "The paths it reads beyond the system's own files, each of which has to be \
-                        there for it to start -- and is waited for, where a mount brings it. \
-                        Read-only, as everything is to it.",
-                ),
+                    "The paths the service reads beyond the system's own files, each of which \
+                        has to be there for it to start -- and is waited for, where a mount \
+                        brings it. Read-only, as everything is to it.",
+                )
+                .naming("absolute paths"),
                 Field::of(
                     metrics,
                     "metrics",
                     Kind::Part,
                     Absence::Nothing(
-                        "none: its folder, dashboard and data sources are there all the same \
-                            (decision 0278 section 1)",
+                        "none: its folder, dashboard and data sources are there all the same",
                     ),
-                    "The endpoint it serves its own metrics at, where it serves any (decision \
-                        0278 section 1).",
+                    "The endpoint the service serves its own metrics at, where it serves any.",
                 ),
                 Field::of(
                     dashboards,
                     "dashboards",
                     Kind::Fact,
                     Absence::Nothing("none: the dashboard atomos makes for it alone"),
-                    "The dashboards people wrote for it, each a file of the project's \
-                        repository, by its path from this file (decision 0278 section 7).",
-                ),
+                    "The dashboards people wrote for the service, each a JSON file of the \
+                        project's repository, by its path from this file.",
+                )
+                .naming("relative paths of JSON files"),
                 Field::of(
                     devices,
                     "devices",
                     Kind::Opening,
                     Absence::Nothing("none: a `/dev` of its own, with the pseudo devices alone"),
-                    "The devices it opens, each a word of the one vocabulary it shares with the \
-                        kiosk -- but `tun`, whose tunnel no service could make.",
-                ),
+                    "The devices a service opens, each a word of the vocabulary it shares with \
+                        the kiosk -- all but `tun`, whose tunnel no service could make.",
+                )
+                .removing(&[super::devices::TPM]),
                 Field::of(
                     requires,
                     "requires",
@@ -400,11 +380,12 @@ impl Described for Service {
                     Absence::Nothing(
                         "none: it is started on its own, after nothing of the project's",
                     ),
-                    "The other services of the project's it requires, by their names: it is \
+                    "The other services of the project a service requires, by their names: it is \
                         started after each of them, is not started where one of them fails to \
                         start, and is stopped or restarted with one that is on purpose \
                         (`Requires=`, `After=`).",
-                ),
+                )
+                .naming("service names"),
             ],
         }
     };

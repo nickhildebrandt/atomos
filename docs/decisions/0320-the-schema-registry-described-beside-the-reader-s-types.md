@@ -228,3 +228,58 @@ coordinator ruled it a makeshift on 2026-12-23 and asked for this design.
   tables; the settings file as a third root; the warnings a field can
   raise (01-standardsweakenings); the JSON Schema laid out with a
   release's files (01-releaselay); a module's block in the walk.
+
+## Amended 2027-01-01: each field described once
+
+(Block onedescription, roadmap M3.423; the standing clarity review, Nick,
+2026-12-26 21:22; clarity rounds 7, 18, 29, 40 and 62; the coordinator's
+ruling of 2026-12-30 16:4x on simpler-r34 item 8, option (a).) A field's
+help is its one text. Every other text of the field is generated from it,
+held byte for byte by its test and written again with `ATOMOS_BLESS=1`, or
+names only what it adds:
+
+- **The glossary.** A key word only one field writes has its `sense` in
+  `docs/schema/glossary.yaml` generated from that field's help
+  (`tests/glossary.rs`); a word several fields write keeps a row of its
+  own, whose sense is the word's, and each field's help names what its
+  path adds. Every key word has a row; a removed key has none.
+- **The comments a person is given.** The comment after the line `atomos
+  validate` proposes for a choice and after the value `atomos init` writes
+  is the field's `comment`, beside its help in the registry
+  (`Field::commented`); the comment `atomos init` writes above a block is
+  the field's help. The comment above each key of the reference
+  configuration is generated from the field's help, its absence and its
+  recommendation (`Field::explained`), above the first key at each path.
+- **What a text holds.** A field that holds text names what the text is,
+  in a person's words (`Field::naming`: `an XKB layout name`, `network
+  names`); the field table and the JSON Schema say that, never `text`.
+- **A value the code holds** is rendered from where it is kept
+  (`Field::stating`: the brake's standards from `Class::default_limit`),
+  never typed into a help or an absence.
+- **A removed key** is described by its removal (`Field::removed`): its
+  key, its reason and the keys it is told apart by are its `Removal`
+  type's, and the registry's walk is the one list of removals and of the
+  paths each is refused at (`Registry::removals`). A removed word of a
+  value is a row beside the field that refused it (`Field::removing`),
+  listed in the field table as a removed key is. The refusal of a removed
+  key keeps naming the decision that took it, the rulebook's rule for a
+  removal (S-CLASS-12).
+- **The field's `///` comment** links its entry, `Described in
+  [`Self::BLOCK`] as `<key>`.`, and keeps only what the help does not say:
+  a record's number, a note for a developer, the design's reason. A test
+  holds every described field to its link, not review. An editor's hover
+  over the field in the code now shows the shorter comment; the person's
+  sentence is the help, which the JSON Schema an editor of a configuration
+  shows.
+- **Each text is a person's:** no record, question, decision, register or
+  roadmap number, no rule's identifier, no Rust name, no `default` (an
+  absence is the standard, nothing, derived or refused), no field's kind
+  said again, no note for a developer and no notice of a part not built;
+  a test reads every help, absence and word's help of the registry.
+- **Exempt by kind.** A container -- a list, a feature or a part -- and a
+  removed key are exempt from a claim of their own by their kind; the
+  table of fields nothing asserts lists neither, and a row whose path an
+  expectation carries is refused.
+
+The Consequences' "nothing holds the two texts together, and review does"
+is replaced by the above.

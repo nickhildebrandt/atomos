@@ -72,7 +72,7 @@ use serde::Deserialize;
 use super::{Attachment, Entry, ImageFile, Instances, Project, refused};
 use crate::error::{Error, Location};
 use crate::schema::networks::parse_cidr;
-use crate::schema::registry;
+use crate::schema::registry::{self, Described};
 use crate::schema::{Config, at};
 
 /// The addresses k3s gives its pods: its own default, said once, and
@@ -359,25 +359,24 @@ pub fn added_nothing(count: usize) -> Option<String> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SiteCluster {
-    /// The machines that run it, each a server of its control plane: the
-    /// first named founds it.
+    /// Described in [`Self::BLOCK`] as `machines`.
     pub machines: Vec<Spanned<String>>,
-    /// The network its members know each other by, where they share
-    /// several at fixed addresses: a choice there, refused written where
-    /// they share one, which is a consequence.
+    /// Described in [`Self::BLOCK`] as `advertised_on`.
+    ///
+    /// A choice where the members share several networks at fixed
+    /// addresses, refused written where they share one, which is a
+    /// consequence.
     #[serde(default)]
     pub advertised_on: Option<Spanned<String>>,
-    /// That a member reported the cluster founded -- `true`, written by the
-    /// operator's console from the report (the coordinator's decision 2 of
-    /// 2026-12-30 on madeonce; acts-r8's corollary 3): from then on no
-    /// version names a founder, and every member only joins. Absent, the
-    /// build does not know, and says so: the first member founds it only
-    /// where its own pool's record says etcd's data were never made.
+    /// Described in [`Self::BLOCK`] as `founded`.
+    ///
+    /// The coordinator's decision 2 of 2026-12-30 on madeonce; acts-r8's
+    /// corollary 3.
     #[serde(default)]
     pub founded: Option<Spanned<bool>>,
 }
 
-impl registry::Described for SiteCluster {
+impl Described for SiteCluster {
     const BLOCK: &'static registry::Block = {
         let (machines, advertised_on, founded) = match None::<&Self> {
             Some(Self {
@@ -400,9 +399,10 @@ impl registry::Described for SiteCluster {
                         "which machines run the site's cluster, each a server and a voter of its \
                             etcd; nothing else says which machines are its servers",
                     ),
-                    "The machines that run it, each a server of its control plane; the first \
-                        named starts it.",
-                ),
+                    "The machines that run the site's cluster, by their names, each a server of \
+                        its control plane; the first named starts it.",
+                )
+                .naming("machine names"),
                 registry::Field::of(
                     advertised_on,
                     "advertised_on",
@@ -413,9 +413,10 @@ impl registry::Described for SiteCluster {
                             as only the operator knows which carries the cluster's traffic; \
                             refused written where they share one, which is the cluster's",
                     ),
-                    "The network the members know each other by, where they share several at \
-                        fixed addresses.",
-                ),
+                    "The network the members of a site's cluster know each other by, where they \
+                        share several at fixed addresses.",
+                )
+                .naming("a network's name"),
                 registry::Field::of(
                     founded,
                     "founded",

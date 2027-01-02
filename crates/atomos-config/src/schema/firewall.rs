@@ -72,12 +72,13 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Firewall {
-    /// Named sets of clients inside a network: removed, and refused where
-    /// written ([`ClientGroups`]).
+    /// Described in [`Self::BLOCK`] as `client_groups`.
+    ///
+    /// Removed, and refused where written ([`ClientGroups`]).
     #[serde(default)]
     pub client_groups: Removed<ClientGroups>,
 
-    /// What is permitted. Everything else is denied.
+    /// Described in [`Self::BLOCK`] as `routes`.
     #[serde(default)]
     pub routes: Vec<Route>,
 }
@@ -93,27 +94,19 @@ impl Described for Firewall {
         };
         &Block {
             name: "Firewall",
-            help: "The whole firewall.",
+            help: "The machine's firewall: what it forwards from one network to another, \
+                everything else denied.",
             closed: true,
             fields: &[
-                Field::of(
-                    client_groups,
-                    "client_groups",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written -- atomos manages networks alone, \
-                            and a device's network comes from its 802.1X certificate or its port \
-                            (the owner's decision of 2026-12-16)",
-                    ),
-                    "Named sets of clients inside a network: removed, and refused where written \
-                        (`ClientGroups`).",
-                ),
+                Field::removed(client_groups),
                 Field::of(
                     routes,
                     "routes",
                     Kind::List,
-                    Absence::Nothing("nothing"),
-                    "What is permitted. Everything else is denied.",
+                    Absence::Nothing("none: everything not written is denied"),
+                    "The firewall's permissions to forward traffic through the machine, each \
+                        from one network to another, narrowed to ports and held to rates where it \
+                        says so; everything else is denied.",
                 ),
             ],
         }
@@ -154,6 +147,18 @@ pub const CONCURRENT: u32 = CONNECTION_TABLE / 16;
 /// Every client's ceiling: new forwarded connections a second.
 pub const PER_SECOND: u32 = 256;
 
+/// [`CONCURRENT`], as a file writes it: what the registry's texts of
+/// `connections.concurrent` state ([`crate::schema::registry::Field::stated`]).
+fn concurrent_standard() -> String {
+    CONCURRENT.to_string()
+}
+
+/// [`PER_SECOND`], as a file writes it before its `/s`: what the registry's
+/// texts of `connections.new` state.
+fn new_standard() -> String {
+    PER_SECOND.to_string()
+}
+
 /// And at once, where a page opens a hundred of them together.
 pub const AT_ONCE: u32 = 1_024;
 
@@ -167,11 +172,10 @@ pub const MOST_A_SECOND: u32 = 65_535;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Connections {
-    /// Forwarded connections each client may have at once.
+    /// Described in [`Self::BLOCK`] as `concurrent`.
     #[serde(default)]
     pub concurrent: Option<Spanned<u32>>,
-    /// New forwarded connections each client may start, a rate a second;
-    /// four times as many at once.
+    /// Described in [`Self::BLOCK`] as `new`.
     #[serde(default)]
     pub new: Option<Spanned<Rate>>,
 }
@@ -185,25 +189,27 @@ impl Described for Connections {
         &Block {
             name: "Connections",
             help: "What each client of a network may have forwarded instead of what every client \
-                may (Q-156's successor, roadmap M5.64): connections at once, new ones a second, or \
-                both, each raised or lowered from the image's own.",
+                may: connections at once, new ones a second, or both, each raised or lowered from \
+                the image's own.",
             closed: true,
             fields: &[
                 Field::of(
                     concurrent,
                     "concurrent",
                     Kind::Standard,
-                    Absence::Standard("8192, a sixteenth of the connection table"),
-                    "Forwarded connections each client may have at once.",
-                ),
+                    Absence::Standard("{}, a sixteenth of the connection table"),
+                    "How many forwarded connections each client of a network may have at once.",
+                )
+                .stating(concurrent_standard),
                 Field::of(
                     new,
                     "new",
                     Kind::Standard,
-                    Absence::Standard("256/s, four seconds' worth at once"),
-                    "New forwarded connections each client may start, a rate a second; four times \
-                        as many at once.",
-                ),
+                    Absence::Standard("{}/s, four seconds' worth at once"),
+                    "How many new forwarded connections each client of a network may start, a \
+                        rate a second, with four seconds' worth allowed at once.",
+                )
+                .stating(new_standard),
             ],
         }
     };
@@ -236,31 +242,31 @@ impl Connections {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Route {
-    /// The source network.
+    /// Described in [`Self::BLOCK`] as `from`.
     pub from: Spanned<String>,
 
-    /// The destination network.
+    /// Described in [`Self::BLOCK`] as `to`.
     pub to: Spanned<String>,
 
-    /// A narrowing to named clients of the source network: removed, and
-    /// refused where written ([`ClientGroups`]).
+    /// Described in [`Self::BLOCK`] as `client_groups`.
+    ///
+    /// Removed, and refused where written ([`ClientGroups`]).
     #[serde(default)]
     pub client_groups: Removed<ClientGroups>,
 
-    /// Restrict the permission to these ports. Absent means any TCP or UDP
-    /// port.
+    /// Described in [`Self::BLOCK`] as `ports`.
     #[serde(default)]
     pub ports: Vec<Spanned<String>>,
 
-    /// A limit on this route as a whole, each way alike.
+    /// Described in [`Self::BLOCK`] as `rate`.
     #[serde(default)]
     pub rate: Option<Spanned<Rate>>,
 
-    /// What the source network may send through this route, held apart.
+    /// Described in [`Self::BLOCK`] as `upload`.
     #[serde(default)]
     pub upload: Option<Spanned<Rate>>,
 
-    /// What may come back to it through this route, held apart.
+    /// Described in [`Self::BLOCK`] as `download`.
     #[serde(default)]
     pub download: Option<Spanned<Rate>>,
 }
@@ -289,7 +295,7 @@ impl Described for Route {
         };
         &Block {
             name: "Route",
-            help: "One permission.",
+            help: "One permission to forward traffic from one network to another.",
             closed: true,
             fields: &[
                 Field::of(
@@ -299,8 +305,9 @@ impl Described for Route {
                     Absence::Refused(
                         "where the route starts; a route from anywhere would open everything",
                     ),
-                    "The source network.",
-                ),
+                    "The network the permitted traffic comes from.",
+                )
+                .naming("a network's name"),
                 Field::of(
                     to,
                     "to",
@@ -308,47 +315,39 @@ impl Described for Route {
                     Absence::Refused(
                         "where the route goes; a route to anywhere would open everything",
                     ),
-                    "The destination network.",
-                ),
-                Field::of(
-                    client_groups,
-                    "client_groups",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written -- atomos manages networks alone, \
-                            and a device's network comes from its 802.1X certificate or its port \
-                            (the owner's decision of 2026-12-16)",
-                    ),
-                    "A narrowing to named clients of the source network: removed, and refused \
-                        where written (`ClientGroups`).",
-                ),
+                    "The network the permitted traffic goes to.",
+                )
+                .naming("a network's name"),
+                Field::removed(client_groups),
                 Field::of(
                     ports,
                     "ports",
                     Kind::Narrowing,
                     Absence::Nothing("every port"),
-                    "Restrict the permission to these ports. Absent means any TCP or UDP port.",
-                ),
+                    "The ports the permission is narrowed to, each its transport and number, \
+                        `tcp/443`.",
+                )
+                .naming("TCP or UDP ports"),
                 Field::of(
                     rate,
                     "rate",
                     Kind::Narrowing,
                     Absence::Nothing("none, not held"),
-                    "A limit on this route as a whole, each way alike.",
+                    "A limit on everything the route carries, each way alike.",
                 ),
                 Field::of(
                     upload,
                     "upload",
                     Kind::Narrowing,
                     Absence::Nothing("none, not held"),
-                    "What the source network may send through this route, held apart.",
+                    "What the source network may send through the route, held on its own.",
                 ),
                 Field::of(
                     download,
                     "download",
                     Kind::Narrowing,
                     Absence::Nothing("none, not held"),
-                    "What may come back to it through this route, held apart.",
+                    "What may come back to the source network through the route, held on its own.",
                 ),
             ],
         }

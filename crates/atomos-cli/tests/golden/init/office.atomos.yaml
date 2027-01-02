@@ -1,0 +1,52 @@
+# office -- one machine of the project. Its choices are written as atomos
+# recommends them, and every other block is commented out: take the `#` off
+# one to say what this machine runs. `atomos validate` checks what is written;
+# the blocks are in docs/schema/README.md.
+
+# How the image reaches the machine it runs on.
+target: installation
+
+# Console and X keyboard layout, e.g. `de`.
+keyboard: us
+# Locale, e.g. `de_DE.UTF-8`.
+locale: C.UTF-8
+
+# Whether the machine may sleep, `allowed` or `never`, where it provides
+# nothing.
+sleep: allowed
+
+# The project's networks the machine is on, and what is the machine's own on
+# each.
+# networks:
+#   - network: uplink
+#   - network: office
+#     role: provider
+
+# Where the machine's resolver forwards the names it does not serve, whether it
+# checks DNSSEC, and the name those resolvers prove over TLS.
+# dns:
+#   upstream: [9.9.9.9, 149.112.112.112]
+
+# The operator's own accounts on the machine, and their groups.
+# users:
+#   - name: ada
+#     service: false
+#     shell: /bin/bash
+
+# Remote access to the machine by SSH.
+# ssh:
+#   reachable_from: [office]
+#   users:
+#     - user: ada
+#       keys:
+#         - ssh-ed25519 AAAA... ada@laptop
+
+# Debian packages to install on the machine, without the packages they
+# recommend.
+# packages:
+#   - htop
+
+# The machine's vault, the encrypted store of its secrets, and how it opens at
+# boot.
+# vault:
+#   unlock: passphrase

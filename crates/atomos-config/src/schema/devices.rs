@@ -52,12 +52,12 @@
 //! -- the kernel's resource manager filters no command, so whatever opens it
 //! may set the endorsement's authorization or lock the lockout's out -- and
 //! a service's keys and secrets are atomos's to give. `tpm` is refused at
-//! its line, saying so ([`TPM_REMOVED`]).
+//! its line, saying so ([`TPM`]).
 
 use atomos_program_manifest::Device as Admitted;
 use serde::de::{Deserialize, Deserializer, Error};
 
-use super::registry::{Shape, Shaped, Value, Word};
+use super::registry::{RemovedWord, Shape, Shaped, Value, Word};
 
 /// The group atomos gives the GPIO controllers' character devices: the
 /// kernel's own rule leaves them root's alone (`0600`), and no distribution
@@ -80,11 +80,13 @@ pub const RULES: &str = "/etc/udev/rules.d/70-atomos-devices.rules";
 /// until the owner's answer of 2026-12-29 (D-20261229-2152-8), is refused
 /// with: only atomos's own units talk to the TPM, and the way a service's
 /// keys are to come through atomos -- the device signer -- named.
-pub const TPM_REMOVED: &str = "tpm is no device any more: only atomos's own units talk to the \
-     TPM, and a service's keys are atomos's to give (Q-193 as amended by the owner's answer of \
-     2026-12-29, D-20261229-2152-8). The TPM's keys are the device signer's, \
-     `atomos-device-signer` (roadmap M4.69), which keeps no key of a service's yet; take `tpm` \
-     out";
+pub const TPM: RemovedWord = RemovedWord {
+    word: "tpm",
+    why: "tpm is no device any more: only atomos's own units talk to the TPM, and a service's \
+          keys are atomos's to give (Q-193 as amended by the owner's answer of 2026-12-29, \
+          D-20261229-2152-8). The TPM's keys are the device signer's, `atomos-device-signer` \
+          (roadmap M4.69), which keeps no key of a service's yet; take `tpm` out",
+};
 
 /// A word of the vocabulary: what a service or the kiosk is granted.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -124,13 +126,13 @@ const WORDS: [&str; 8] = {
     ]
 };
 
-/// A word of the vocabulary; `tpm` refused with why ([`TPM_REMOVED`]), never
+/// A word of the vocabulary; `tpm` refused with why ([`TPM`]), never
 /// read as another word: nothing is translated before 1.0 (decision 0082).
 impl<'de> Deserialize<'de> for Device {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let word = String::deserialize(deserializer)?;
-        if word == "tpm" {
-            return Err(Error::custom(TPM_REMOVED));
+        if word == TPM.word {
+            return Err(Error::custom(TPM.why));
         }
         Self::ALL
             .into_iter()
@@ -458,7 +460,7 @@ mod tests {
     use serde::de::value::{Error as Refused, StrDeserializer};
 
     use super::{
-        Admitted, Device, GPIO_GROUP, MICROPHONE_GROUP, OWN_GROUPS, TPM_REMOVED, VOCABULARY, WORDS,
+        Admitted, Device, GPIO_GROUP, MICROPHONE_GROUP, OWN_GROUPS, TPM, VOCABULARY, WORDS,
         own_groups, rules,
     };
 
@@ -737,9 +739,9 @@ mod tests {
             assert!(read(word.word()).is_ok_and(|read| read == word), "{word}");
         }
         let refused = read("tpm").err().map(|refused| refused.to_string());
-        assert_eq!(refused.as_deref(), Some(TPM_REMOVED));
+        assert_eq!(refused.as_deref(), Some(TPM.why));
         for named in ["D-20261229-2152-8", "atomos-device-signer", "M4.69"] {
-            assert!(TPM_REMOVED.contains(named), "{named}");
+            assert!(TPM.why.contains(named), "{named}");
         }
         let unknown = read("usb").err().map(|refused| refused.to_string());
         assert_eq!(

@@ -23,23 +23,24 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Acknowledgement {
-    /// The finding's identifier, as its page is named.
+    /// Described in [`Self::BLOCK`] as `warning`.
     pub warning: Spanned<String>,
-    /// Which of the entry's findings it answers -- the pool, the network,
-    /// the account its entry names as its subject: required where the
-    /// entry has one, refused where it has none.
+    /// Described in [`Self::BLOCK`] as `subject`.
+    ///
+    /// Which entries raise once for each subject: decision 0154's catalogue.
     #[serde(default)]
     pub subject: Option<Spanned<String>>,
-    /// The digest of the facts it was given for
-    /// ([`crate::warnings::Warning::digest`]), as the refusal of the finding
-    /// says it to copy: where written, it answers those facts alone, and
-    /// lapses the day they change.
+    /// Described in [`Self::BLOCK`] as `digest`.
+    ///
+    /// The finding's, [`crate::warnings::Warning::digest`].
     #[serde(default)]
     pub digest: Option<Spanned<String>>,
-    /// Why the configuration is right anyway: a sentence, required.
+    /// Described in [`Self::BLOCK`] as `because`.
     pub because: Spanned<String>,
-    /// The last day it answers, `YYYY-MM-DD`, where it is given for a
-    /// while: from the day after, the finding holds again.
+    /// Described in [`Self::BLOCK`] as `expires`.
+    ///
+    /// Required, a year ahead at the most, of an acknowledgement of
+    /// `older-cryptography-excepted` (Q-412).
     #[serde(default)]
     pub expires: Option<Spanned<String>>,
     /// The administrators who signed it, by name: none in a file, whose
@@ -240,7 +241,8 @@ impl Described for Acknowledgement {
         };
         &Block {
             name: "Acknowledgement",
-            help: "One finding acknowledged.",
+            help: "A held finding the configuration knows it raises, acknowledged with the \
+                   reason it builds anyway.",
             closed: true,
             fields: &[
                 Field::of(
@@ -250,23 +252,25 @@ impl Described for Acknowledgement {
                     Absence::Refused(
                         "the warning acknowledged; an acknowledgement of nothing says nothing",
                     ),
-                    "The finding's identifier, as its page is named.",
-                ),
+                    "The identifier of the finding an acknowledgement answers, as the finding's \
+                        page is named, `dns-without-dnssec`.",
+                )
+                .naming("a finding's identifier"),
                 Field::of(
                     subject,
                     "subject",
                     Kind::Fact,
                     Absence::Nothing(
-                        "none, where its warning is raised once at most, and refused there; \
-                            refused where its warning is raised once for each pool, network, \
-                            account, administrator, limit or thing the internet reaches: which of \
-                            its findings the acknowledgement answers, as the warning's page names \
-                            it (decision 0154)",
+                        "none, where the warning is raised once at most, and refused written \
+                            there; refused where the warning is raised once for each subject: \
+                            which of the entry's findings the acknowledgement answers, where the \
+                            warning's page names a subject",
                     ),
-                    "Which of the entry's findings it answers -- the pool, the network, the \
-                        account its entry names as its subject: required where the entry has one, \
-                        refused where it has none.",
-                ),
+                    "Which of the entry's findings the acknowledgement answers, where the \
+                        warning's page names a subject; required where the warning is raised \
+                        once for each subject, refused where it is raised once at most.",
+                )
+                .naming("a subject's name"),
                 Field::of(
                     digest,
                     "digest",
@@ -275,22 +279,24 @@ impl Described for Acknowledgement {
                         "required of every finding of the configuration, as the refusal of the \
                             finding says it to copy: it answers the facts of that digest \
                             alone; without it the acknowledgement answers nothing, and the refusal \
-                            names the digest. A finding of the hardware takes none",
+                            names the digest. Refused on a finding of the hardware",
                     ),
-                    "The digest of the facts it was given for, as the refusal of the finding says \
-                        it to copy: where written, it answers those facts alone, and lapses the \
-                        day they change.",
-                ),
+                    "The SHA-256 digest of the facts an acknowledgement answers, as the refusal \
+                        of its finding says it to copy: it answers those facts alone, and lapses \
+                        the day they change.",
+                )
+                .naming("a SHA-256 digest"),
                 Field::of(
                     because,
                     "because",
                     Kind::Fact,
                     Absence::Refused(
-                        "why the machine is right anyway; an acknowledgement without a reason is a \
-                            dismissal",
+                        "why the configuration is right anyway; an acknowledgement without a \
+                            reason is a dismissal",
                     ),
-                    "Why the configuration is right anyway: a sentence, required.",
-                ),
+                    "Why the configuration is right anyway, in a sentence.",
+                )
+                .naming("a sentence"),
                 Field::of(
                     expires,
                     "expires",
@@ -298,11 +304,13 @@ impl Described for Acknowledgement {
                     Absence::Nothing(
                         "none: the acknowledgement answers until it is taken out; written, until \
                             that day, YYYY-MM-DD; required of an acknowledgement of \
-                            `older-cryptography-excepted`, a year ahead at the most (Q-412)",
+                            `older-cryptography-excepted`, a year ahead at the most; refused on a \
+                            finding of the hardware",
                     ),
-                    "The last day it answers, `YYYY-MM-DD`, where it is given for a while: from \
-                        the day after, the finding holds again.",
-                ),
+                    "The last day the acknowledgement answers, `YYYY-MM-DD`: from the day after, \
+                        the finding holds again.",
+                )
+                .naming("a day"),
             ],
         }
     };

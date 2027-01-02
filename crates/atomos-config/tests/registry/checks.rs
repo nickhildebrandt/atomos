@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use atomos_config::schema::registry::{File, registry};
+use atomos_config::schema::registry::{File, Kind, registry};
 
 use crate::common::words::key_form;
 
@@ -170,4 +170,40 @@ pub(crate) fn claimed_under(directory: &Path) -> BTreeSet<String> {
         }
     }
     claimed
+}
+
+/// Every path of both files its kind exempts from a claim of its own: a
+/// container -- a list, a feature or a part, whose children carry every
+/// claim -- and a removed key, refused wherever it is written.
+pub(crate) fn exempt_by_kind() -> BTreeSet<String> {
+    File::ALL
+        .into_iter()
+        .flat_map(|file| registry().paths(file))
+        .filter(|path| path.field.kind.holds_others() || path.field.kind == Kind::Removed)
+        .map(|path| path.path)
+        .collect()
+}
+
+/// Each row of the table that `listed` holds and that says nothing the
+/// registry and the derivation do not: a path an expectation carries
+/// (`claimed`), or one its kind exempts (`by_kind`) -- each with why.
+pub(crate) fn needless_rows(
+    listed: &BTreeSet<String>,
+    claimed: &BTreeSet<String>,
+    by_kind: &BTreeSet<String>,
+) -> Vec<String> {
+    listed
+        .iter()
+        .filter_map(|path| {
+            if by_kind.contains(path) {
+                Some(format!(
+                    "{path}: exempt by its kind, a container or a removed key"
+                ))
+            } else if claimed.contains(path) {
+                Some(format!("{path}: an expectation carries it"))
+            } else {
+                None
+            }
+        })
+        .collect()
 }

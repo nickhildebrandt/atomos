@@ -35,37 +35,33 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct User {
-    /// Login name.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
 
-    /// Supplementary groups. The user's own group is created regardless.
+    /// Described in [`Self::BLOCK`] as `groups`.
     #[serde(default)]
     pub groups: Vec<Spanned<String>>,
 
-    /// Login shell: a person's choice, written for every person (decision
-    /// 0100), and never for a service account, which has none.
+    /// Described in [`Self::BLOCK`] as `shell`.
+    ///
+    /// A person's choice, written for every person (decision 0100).
     #[serde(default)]
     pub shell: Option<Spanned<String>>,
 
-    /// Whether this account exists for a service rather than for a person.
+    /// Described in [`Self::BLOCK`] as `service`.
     ///
-    /// One line, and six consequences that are not negotiable (§12b): a system
-    /// id, a group of its own containing only it, no password, no login shell,
-    /// no home directory, and nothing anywhere that would let anybody in. The
-    /// point of the marker is that nobody assembles those by hand. Written
-    /// on every account (decision 0100): a person or a program is a fact,
-    /// and taking it for a person's gave the account the more rights.
+    /// The six consequences of the one line are not negotiable
+    /// (CONTRIBUTING.md, section 12b): the point of the marker is that
+    /// nobody assembles them by hand. Written on every account (decision
+    /// 0100): a person or a program is a fact, and taking it for a person's
+    /// gave the account the more rights.
     pub service: Spanned<bool>,
 
-    /// The id the account has (Q-125, amended 2026-12-24). It may be
-    /// written on any account; it is needed where the one its name leads to
-    /// would be another declared account's too. A fact, the number its files
-    /// on a pool carry. Absent, the id is the one its name leads to; two
-    /// accounts that would share one are refused, naming both, and never
-    /// given another, so that no other account the file declares, removes or
-    /// renames moves it. One an account the image already has holds is
-    /// refused by the build where a pool keeps files that outlive the image;
-    /// and once a build gave it, the project's lock list keeps it.
+    /// Described in [`Self::BLOCK`] as `uid`.
+    ///
+    /// Q-125, amended 2026-12-24. An id an account the image already has
+    /// holds is refused by the build where a pool keeps files that outlive
+    /// the image.
     #[serde(default)]
     pub uid: Option<Spanned<u32>>,
 }
@@ -98,15 +94,19 @@ impl Described for User {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the account's name"),
-                    "Login name.",
-                ),
+                    "The account's login name, by the grammar of names; never `root`, which \
+                        every image has.",
+                )
+                .naming("an account name"),
                 Field::of(
                     groups,
                     "groups",
                     Kind::Opening,
                     Absence::Nothing("none: the account is let into no group's files or programs"),
-                    "Supplementary groups. The user's own group is created regardless.",
-                ),
+                    "The supplementary groups an account is a member of, by their names, on its \
+                        machine alone; its own group is made regardless.",
+                )
+                .naming("group names"),
                 Field::of(
                     shell,
                     "shell",
@@ -115,36 +115,33 @@ impl Described for User {
                         "choice-not-written: on a person's account; /bin/bash is recommended; \
                             refused on a service account, which has none",
                     ),
-                    "Login shell: a person's choice, written for every person (decision 0100), and \
+                    "The absolute path of a person's login shell, written for every person and \
                         never for a service account, which has none.",
                 )
-                .recommending(crate::choices::recommended_shell),
+                .commented("the login shell of the person")
+                .recommending(crate::choices::recommended_shell)
+                .naming("an absolute path"),
                 Field::of(
                     service,
                     "service",
                     Kind::Fact,
                     Absence::Refused(
-                        "a person's account or a program's, a fact; taken for a person's, an \
-                            account had the more rights (decision 0100)",
+                        "a person's account or a program's; taken for a person's, an account had \
+                            the more rights",
                     ),
-                    "Whether this account exists for a service rather than for a person. One line, \
-                        and six consequences that are not negotiable (\u{a7}12b): a system id, a \
-                        group of its own containing only it, no password, no login shell, no home \
-                        directory, and nothing anywhere that would let anybody in. The point of \
-                        the marker is that nobody assembles those by hand. Written on every \
-                        account (decision 0100): a person or a program is a fact, and taking it \
-                        for a person's gave the account the more rights.",
+                    "Whether an account exists for a service rather than for a person, which \
+                        gives it a system id, a group of its own containing only it, no password, \
+                        no login shell, no home and nothing that would let anybody in.",
                 ),
                 Field::of(
                     uid,
                     "uid",
                     Kind::Fact,
                     Absence::Derived("the id its name leads to"),
-                    "The id the account has (Q-125, amended 2026-12-24): a fact, the number \
-                        its files on a pool carry, needed where the one its name leads to would \
-                        be another declared account's too. Two accounts that would share one are \
-                        refused, naming both, and never given another; once a build gave it, the \
-                        project's lock list keeps it.",
+                    "The id an account has, the number the files it owns on a pool keep: \
+                        needed where the one its name leads to would be another declared \
+                        account's. Two accounts that would share one are refused, naming both; \
+                        once a build gave it, the project's lock list keeps it.",
                 ),
             ],
         }

@@ -123,13 +123,12 @@ pub fn public(name: &str) -> Option<Public> {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EnvironmentVariable {
-    /// Its name, as the image reads it: the name of its file under
-    /// `/run/secrets` too.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// The entry whose file's path the variable holds.
+    /// Described in [`Self::BLOCK`] as `secret_file`.
     #[serde(default)]
     pub secret_file: Option<Spanned<VaultRef>>,
-    /// The entry whose value the variable holds: `secret-in-environment`.
+    /// Described in [`Self::BLOCK`] as `secret`.
     #[serde(default)]
     pub secret: Option<Spanned<VaultRef>>,
 }
@@ -155,9 +154,10 @@ impl Described for EnvironmentVariable {
                     "name",
                     Kind::Identity,
                     Absence::Refused("the variable, as the image reads it, by its name"),
-                    "Its name, as the image reads it: the name of its file under \
-                        `/run/secrets` too.",
-                ),
+                    "The variable's name, as the image reads it, and the name of its file under \
+                        `/run/secrets`.",
+                )
+                .naming("an environment variable's name"),
                 Field::of(
                     secret_file,
                     "secret_file",
@@ -166,8 +166,9 @@ impl Described for EnvironmentVariable {
                         "none: the variable holds the value itself, `secret`; exactly one of \
                             the two is written",
                     ),
-                    "The entry whose file's path the variable holds, \
-                        `/run/secrets/<variable>`.",
+                    "The vault entry whose file a workload's variable names: the variable holds \
+                        the file's absolute path, `/run/secrets/<variable>`, the `_FILE` \
+                        convention of images.",
                 ),
                 Field::of(
                     secret,
@@ -177,8 +178,8 @@ impl Described for EnvironmentVariable {
                         "none: the variable holds its file's path, `secret_file`; exactly one \
                             of the two is written",
                     ),
-                    "The entry whose value the variable holds itself: the held finding \
-                        `secret-in-environment`.",
+                    "The vault entry whose value a workload's variable holds itself, which holds \
+                        the build until the project acknowledges `secret-in-environment`.",
                 ),
             ],
         }

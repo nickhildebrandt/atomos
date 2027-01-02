@@ -35,78 +35,78 @@ pub mod zfs;
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pool {
-    /// Pool name. Becomes the ZFS pool's name, which `zpool import` finds it
-    /// by, and is how the installer and the settings file refer to it.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
 
-    /// How many disks this pool needs. The installer refuses an assignment
-    /// with fewer.
+    /// Described in [`Self::BLOCK`] as `disks`.
     pub disks: Spanned<u32>,
 
-    /// How many of its disks the pool may lose and keep its data: atomos's
-    /// standard (decision 0100), the decision table's number for its count
-    /// of disks and their medium ([`atomos_hardware::redundancy`]; Q-509: a
-    /// three-way mirror at three disks, RAIDZ2 from four rotational ones),
-    /// and written only below it: a weakening, held until acknowledged
+    /// Described in [`Self::BLOCK`] as `survives`.
+    ///
+    /// atomos's standard (decision 0100), the decision table's number
+    /// ([`atomos_hardware::redundancy`]; Q-509); written below it, a
+    /// weakening held until acknowledged
     /// ([`crate::warnings::POOL_REDUNDANCY_LOWERED`]); the standard itself,
-    /// or more, is refused (storage design §5.1). Read it through
+    /// or more, refused (storage design §5.1). Until the installation's plan
+    /// reads the disks' medium (M19.17) the standard is the most the table
+    /// gives the count of disks over every medium. Read it through
     /// [`Pool::survives`].
     #[serde(default)]
     pub survives: Option<Spanned<u8>>,
 
-    /// Which of the pool's work its machine's faster disks take
-    /// (zfs-tuning §4.2, §10): each written `true`, required -- the
-    /// installation refuses a machine without the disks for it -- or
-    /// `false`, never; absent, the installation's plan decides by the disks
-    /// it finds. Refused until that plan is built (`not_built`).
+    /// Described in [`Self::BLOCK`] as `accelerate`.
+    ///
+    /// zfs-tuning §4.2, §10. Absent, the installation's plan is to decide by
+    /// the disks it finds; refused wherever it is written until that plan is
+    /// built (`not_built`, roadmap M19.17, M19.18).
     #[serde(default)]
     pub accelerate: Option<Spanned<Accelerate>>,
 
-    /// ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the
-    /// pool's own derived from the vault (Q-131), loaded as a credential and
-    /// written nowhere. Off unless asked for. Kept with where it was written,
-    /// so that a claim about it can point there; read it through
+    /// Described in [`Self::BLOCK`] as `encrypted`.
+    ///
+    /// Q-369; the key is derived from the vault (Q-131) and loaded as a
+    /// credential. Not encrypted absent until the vault opens at boot by a
+    /// TPM and encryption is the standard (M8.4). Kept with where it was
+    /// written, so that a claim about it can point there; read it through
     /// [`Pool::is_encrypted`].
     #[serde(default)]
     pub encrypted: Option<Spanned<bool>>,
 
-    /// The share of the pool kept free of every dataset, its headroom
-    /// (Q-509): atomos's standard, a tenth of a pool of rotational disks
-    /// and a twentieth of one of flash, read of its members' disks where it
-    /// is made ([`atomos_hardware::headroom`]); written only below the most
-    /// of those, a weakening held until acknowledged
-    /// ([`crate::warnings::POOL_HEADROOM_LOWERED`]); the most itself, or
-    /// more, is refused, as a written `survives` is. Read it through
+    /// Described in [`Self::BLOCK`] as `headroom`.
+    ///
+    /// Q-509: the standard is read of the members' disks where the pool is
+    /// made ([`atomos_hardware::headroom`]); written below the most of it,
+    /// a weakening held until acknowledged
+    /// ([`crate::warnings::POOL_HEADROOM_LOWERED`]). Read it through
     /// [`Pool::headroom`].
     #[serde(default)]
     pub headroom: Option<Spanned<super::units::Share>>,
 
-    /// Whether the pool's members may be on a disk anybody can take out --
-    /// USB, an SD card, Thunderbolt, IEEE 1394 (Q-370). Off unless asked
-    /// for: the image carries the answer, signed with it, and the machine
-    /// refuses a member found on such a disk of a pool that does not say
-    /// so, whatever the list on the ESP says of it. Kept with where it was
+    /// Described in [`Self::BLOCK`] as `external`.
+    ///
+    /// Q-370: the image carries the answer, signed with it, and the machine
+    /// refuses a member found on such a disk of a pool that does not say so,
+    /// whatever the list on the ESP says of it. Kept with where it was
     /// written, for the warning it raises; read it through
     /// [`Pool::is_external`].
     #[serde(default)]
     pub external: Option<Spanned<bool>>,
 
-    /// What is mounted from this pool, and where.
+    /// Described in [`Self::BLOCK`] as `datasets`.
     #[serde(default)]
     pub datasets: Vec<Dataset>,
 
-    /// The room the pool's partition offers, on a virtual machine's disk,
-    /// which the build makes (Q-070) -- sparse, so that it costs the host
-    /// what is written alone: required there, as only the operator knows
-    /// what the machine will hold, and refused on any other target, whose
-    /// pools are as large as the disks the installer finds.
+    /// Described in [`Self::BLOCK`] as `capacity`.
+    ///
+    /// Q-070: the build makes the virtual machine's disk.
     #[serde(default)]
     pub capacity: Option<Spanned<super::units::Size>>,
 
-    /// What the pool holds besides its datasets: a set of [`Holds`], each
-    /// word at most once (`holds: [builds, tests]`, decision 0282 S1 and
-    /// S4: one shape, a list), and one word at least where it is written.
-    /// Nothing unless written; read it through [`Pool::held`].
+    /// Described in [`Self::BLOCK`] as `holds`.
+    ///
+    /// A set of [`Holds`], each word at most once (`holds: [builds, tests]`,
+    /// decision 0282 S1 and S4: one shape, a list), and one word at least
+    /// where it is written. Read it through [`Pool::held`].
     #[serde(default)]
     pub holds: Option<Spanned<Vec<Spanned<Holds>>>>,
 
@@ -275,29 +275,28 @@ impl Shaped for Holds {
         Shape::Value(Value::Word(&[
             Word {
                 word: "backups",
-                help: "The backups of its site's machines: its machine is the site's hub (Q-454, \
-                    decision 0058). A choice, written on one pool of a site (Q-518): the site's \
-                    `backup.every` and `backup.keep` follow it.",
+                help: "The backups of its site's machines, written on one pool of a site: its \
+                    machine becomes the site's backup hub, and the site's `backup.every` and \
+                    `backup.keep` follow it.",
             },
             Word {
                 word: "state",
                 help: "The machine's own state -- its journal, its device vault, what its \
-                    services keep -- where it has several pools: a choice, written on one of them \
-                    (Q-518). On a machine with one pool, its state is there, which follows.",
+                    services keep -- written on one pool of a machine with several. Refused on a \
+                    machine with one pool, whose state is there.",
             },
             Word {
                 word: "builds",
                 help: "The project's builds: the cache its images are built from lives here, so \
-                    its machine builds them (Q-472). A choice, written by hand as every powerful \
-                    role is (Q-394); refused in an image project, on a class and on a router \
-                    pair.",
+                    its machine builds them; written by hand, as every powerful role is. \
+                    Refused in an image project, on a class and on a router pair.",
             },
             Word {
                 word: "tests",
                 help: "The project's tests: `atomos test`'s simulation of the whole \
                     infrastructure runs here, and the newest real backups are restored into it \
-                    (Q-386) -- production data, a choice of its own beside `builds`. Refused in \
-                    an image project, on a class and on a router pair.",
+                    -- production data, so written apart from `builds`. Refused in an image \
+                    project, on a class and on a router pair.",
             },
         ]))
     };
@@ -355,54 +354,50 @@ impl Described for Pool {
                     Absence::Refused(
                         "the pool's name, which the installer and the settings name it by",
                     ),
-                    "Pool name. Becomes the ZFS pool's name, which `zpool import` finds it by, and \
-                        is how the installer and the settings file refer to it.",
-                ),
+                    "The pool's name in ZFS, which `zpool import` finds it by and the installer \
+                        and the settings file refer to it by.",
+                )
+                .naming("a pool's name"),
                 Field::of(
                     disks,
                     "disks",
                     Kind::Fact,
                     Absence::Refused(
-                        "how many disks; a wrong count silently changes what the pool keeps (D4)",
+                        "how many disks; a wrong count silently changes what the pool keeps",
                     ),
-                    "How many disks this pool needs. The installer refuses an assignment with \
-                        fewer.",
+                    "How many disks a pool needs: the installer refuses an assignment of fewer.",
                 ),
                 Field::of(
                     survives,
                     "survives",
                     Kind::Standard,
                     Absence::Standard(
-                        "the decision table's number for its disks and medium (decision 0100)",
+                        "atomos's number for its count of disks, the most any medium of them asks",
                     ),
-                    "How many of its disks the pool may lose and keep its data: atomos's \
-                        number for its count of disks and their medium -- a three-way mirror at \
-                        three disks, RAIDZ2 from four rotational ones -- written only below it, \
-                        as a weakening held until acknowledged; that number itself, or more, is \
+                    "How many of a pool's disks may fail with nothing lost: written only below \
+                        atomos's number for its count of disks -- a three-way mirror at three \
+                        disks, RAIDZ2 from four rotational ones -- as a weakening held until \
+                        acknowledged (`pool-redundancy-lowered`); that number, or more, is \
                         refused.",
                 ),
                 Field::of(
                     accelerate,
                     "accelerate",
                     Kind::Part,
-                    Absence::Nothing("the installation's plan decides by the disks it finds"),
-                    "Which of the pool's work its machine's faster disks take: each written \
-                        `true`, required -- the installation refuses a machine without the disks \
-                        for it -- or `false`, never. Refused until the installation's plan is \
-                        built.",
+                    Absence::Nothing("the pool made on its members alone"),
+                    "Which of a pool's work its machine's faster disks take -- its `metadata`, \
+                        its synchronous writes `sync`, a cache of what it `reads` -- each \
+                        required where written `true` and never where `false`. Refused wherever \
+                        it is written: leave it out.",
                 ),
                 Field::of(
                     encrypted,
                     "encrypted",
                     Kind::Standard,
-                    Absence::Standard(
-                        "false, until the vault opens at boot by a TPM and encryption is the \
-                            standard (M8.4)",
-                    ),
-                    "ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the pool's own \
-                        derived from the vault (Q-131), loaded as a credential and written \
-                        nowhere. Off unless asked for. Kept with where it was written, so that a \
-                        claim about it can point there; read it through `Pool::is_encrypted`.",
+                    Absence::Standard("false: the pool is not encrypted"),
+                    "Whether ZFS encrypts the pool, `aes-256-gcm` with a key of the pool's own \
+                        derived from the machine's vault and written nowhere: write `true` to \
+                        encrypt it.",
                 ),
                 Field::of(
                     headroom,
@@ -410,62 +405,54 @@ impl Described for Pool {
                     Kind::Standard,
                     Absence::Standard(
                         "a tenth of a pool of rotational disks, a twentieth of one of flash, read \
-                            of its members' disks where it is made (Q-509)",
+                            of its members' disks where it is made",
                     ),
-                    "The share of the pool kept free of every dataset, its headroom (Q-509): \
-                        atomos's standard, a tenth of a pool of rotational disks and a twentieth \
-                        of one of flash, read of its members' disks where it is made; written \
-                        only below the most of those, a weakening held until acknowledged \
-                        (`pool-headroom-lowered`); the most itself, or more, is refused, as a \
-                        written `survives` is. Read it through `Pool::headroom`.",
+                    "The share of a pool kept free of every dataset: written only below a tenth, \
+                        as a weakening held until acknowledged (`pool-headroom-lowered`); a tenth \
+                        or more is refused.",
                 ),
                 Field::of(
                     external,
                     "external",
                     Kind::Fact,
-                    Absence::Filled("false"),
+                    Absence::Filled("false: no member on such a disk"),
                     "Whether the pool's members may be on a disk anybody can take out -- USB, an \
-                        SD card, Thunderbolt, IEEE 1394 (Q-370). Off unless asked for: the image \
-                        carries the answer, signed with it, and the machine refuses a member found \
-                        on such a disk of a pool that does not say so, whatever the list on the \
-                        ESP says of it. Kept with where it was written, for the warning it raises; \
-                        read it through `Pool::is_external`.",
+                        SD card, Thunderbolt, IEEE 1394: the machine refuses such a member of a \
+                        pool that does not say so. `true` is refused on a virtual machine.",
                 ),
                 Field::of(
                     datasets,
                     "datasets",
                     Kind::List,
                     Absence::Nothing("none: no dataset of the operator's own on it"),
-                    "What is mounted from this pool, and where.",
+                    "The ZFS datasets of a pool, each by its name inside the pool and the \
+                        absolute path it is mounted at.",
                 ),
                 Field::of(
                     capacity,
                     "capacity",
                     Kind::Fact,
                     Absence::Nothing(
-                        "none; on a virtual machine, refused: the room its partition offers, which \
-                            only the operator knows the machine will need; written nowhere else",
+                        "none; refused on a virtual machine, where only the operator knows the \
+                            room the machine will need",
                     ),
-                    "The room the pool's partition offers, on a virtual machine's disk, which the \
-                        build makes (Q-070) -- sparse, so that it costs the host what is written \
-                        alone: required there, as only the operator knows what the machine will \
-                        hold, and refused on any other target, whose pools are as large as the \
-                        disks the installer finds.",
+                    "The room a virtual machine's pool's partition offers on the disk the build \
+                        makes, sparse, so that the host pays for what is written alone: required \
+                        on a virtual machine, refused on any other target, whose pools are as \
+                        large as the disks the installer finds.",
                 ),
                 Field::of(
                     holds,
                     "holds",
                     Kind::Fact,
                     Absence::Nothing(
-                        "nothing but its datasets; `atomos validate` refuses it missing, with the \
-                            line to copy and the pool recommended, where a machine has several \
-                            pools and none holds `state`, and in a managed project where no single \
-                            machine's pool holds `builds` and `tests`; `backups` makes its machine \
-                            the backup hub of its site, which pulls every single machine there with \
-                            a pool (Q-454)",
+                        "nothing but its datasets; where a machine has several pools and none \
+                            holds `state`, `atomos validate` refuses it missing, with the line to \
+                            copy and the pool recommended",
                     ),
-                    "What the pool holds besides its datasets: `backups`, which makes its machine \
-                        the backup hub of its site (Q-454, decision 0058). Nothing unless written.",
+                    "What the pool holds besides its datasets, each word at most once: the \
+                        machine's `state` where it has several pools, its site's `backups`, the \
+                        project's `builds` and `tests`.",
                 ),
             ],
         }
@@ -572,20 +559,13 @@ impl super::Config {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Accelerate {
-    /// A special vdev, a mirror on flash with one leg more than the pool
-    /// survives: its metadata, its small blocks, its databases whole and
-    /// the intent log. The plan's own on rotational disks wherever flash is
-    /// assigned, and required for dRAID.
+    /// Described in [`Self::BLOCK`] as `metadata`.
     #[serde(default)]
     pub metadata: Option<Spanned<bool>>,
-    /// Synchronous writes on flash that keeps what it acknowledged through
-    /// a power cut: on the special vdev, else a log of their own. The
-    /// plan's own where log-grade flash and sync-heavy data meet.
+    /// Described in [`Self::BLOCK`] as `sync`.
     #[serde(default)]
     pub sync: Option<Spanned<bool>>,
-    /// A cache of what is read, L2ARC: never the plan's own, as it costs
-    /// memory and helps only where the ARC's ghost lists show it would hit
-    /// -- written `true` alone.
+    /// Described in [`Self::BLOCK`] as `reads`.
     #[serde(default)]
     pub reads: Option<Spanned<bool>>,
 }
@@ -603,8 +583,7 @@ impl Described for Accelerate {
         &Block {
             name: "Accelerate",
             help: "Which of a pool's work its machine's faster disks take: each key `true`, \
-                required, or `false`, never; one not written as the installation's plan decides \
-                by the disks it finds.",
+                required, or `false`, never. Refused wherever it is written.",
             closed: true,
             fields: &[
                 Field::of(
@@ -705,20 +684,23 @@ impl Shaped for Workload {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dataset {
-    /// The dataset's name inside the pool.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
 
-    /// Absolute path it is mounted at: `path`, as a mount's is.
+    /// Described in [`Self::BLOCK`] as `path`.
     pub path: Spanned<String>,
 
-    /// What it holds, where that is not files of every kind: a fact of the
-    /// data, which atomos cannot know, its properties following it. Refused
-    /// until the profiles per workload are built (M19.20, `not_built`).
+    /// Described in [`Self::BLOCK`] as `holds`.
+    ///
+    /// A fact of the data, which atomos cannot know, its properties to
+    /// follow it; refused until the profiles per workload are built (M19.20,
+    /// `not_built`).
     #[serde(default)]
     pub holds: Option<Spanned<Workload>>,
 
-    /// ZFS's own properties, for a workload atomos has no word for: an
-    /// allow-list ([`zfs`]), set on the machine once the profiles per
+    /// Described in [`Self::BLOCK`] as `zfs`.
+    ///
+    /// An allow-list ([`zfs`]), set on the machine once the profiles per
     /// workload are built (M19.20) and refused until then (`not_built`).
     #[serde(default)]
     pub zfs: Option<Spanned<zfs::Properties>>,
@@ -746,31 +728,32 @@ impl Described for Dataset {
                     Kind::Identity,
                     Absence::Refused("the dataset's name, `<pool>/<name>`"),
                     "The dataset's name inside the pool.",
-                ),
+                )
+                .naming("a dataset's name"),
                 Field::of(
                     path,
                     "path",
                     Kind::Fact,
                     Absence::Refused("where it is mounted; nothing else says it"),
-                    "Absolute path it is mounted at: `path`, as a mount's is.",
-                ),
+                    "The absolute path the dataset is mounted at.",
+                )
+                .naming("an absolute path"),
                 Field::of(
                     holds,
                     "holds",
                     Kind::Fact,
-                    Absence::Nothing("files of every kind, the general case"),
-                    "What it holds, where that is not files of every kind -- which only its \
-                        operator knows of the data, and its properties follow. Refused until the \
-                        profiles per workload are built.",
+                    Absence::Nothing("files of every kind, on the pool root's properties"),
+                    "What the dataset holds, where that is not files of every kind. Refused \
+                        wherever it is written: every dataset has its pool root's properties.",
                 ),
                 Field::of(
                     zfs,
                     "zfs",
                     Kind::Part,
-                    Absence::Standard("ZFS's own, as its workload's profile sets it"),
-                    "ZFS's own properties, for a workload atomos has no word for: an \
-                        allow-list, set on the machine once the profiles per workload are built, \
-                        and refused until then.",
+                    Absence::Standard("the pool root's properties, which every dataset inherits"),
+                    "A dataset's ZFS properties from atomos's allow-list, each by the name ZFS \
+                        gives it. Refused wherever it is written: every dataset has its pool \
+                        root's properties.",
                 ),
             ],
         }

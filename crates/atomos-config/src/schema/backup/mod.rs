@@ -1669,10 +1669,10 @@ impl Order {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
-    /// How often: a duration in whole days.
+    /// Described in [`Self::BLOCK`] as `every`.
     #[serde(default)]
     pub every: Option<Spanned<Duration>>,
-    /// How long a hub keeps a backup: a duration in whole days.
+    /// Described in [`Self::BLOCK`] as `keep`.
     #[serde(default)]
     pub keep: Option<Spanned<Duration>>,
 }
@@ -1686,8 +1686,8 @@ impl Described for Settings {
         &Block {
             name: "Settings",
             help: "The project's `backup`: how often its machines are backed up, and how long a \
-                hub keeps what it received -- choices, each written where a pool of the project \
-                holds backups (Q-518).",
+                hub keeps what it received, each written where a pool of the project holds \
+                backups.",
             closed: true,
             fields: &[
                 Field::of(
@@ -1698,8 +1698,9 @@ impl Described for Settings {
                         "choice-not-written: where a pool of the project holds its site's backups; \
                             1d is recommended",
                     ),
-                    "How often: a duration in whole days.",
+                    "How often the project's machines are backed up, in whole days.",
                 )
+                .commented("the most data a loss may cost")
                 .recommending(crate::choices::recommended_backup_every),
                 Field::of(
                     keep,
@@ -1709,8 +1710,10 @@ impl Described for Settings {
                         "choice-not-written: where a pool of the project holds its site's backups; \
                             90d is recommended",
                     ),
-                    "How long a hub keeps a backup: a duration in whole days.",
+                    "How long a backup hub keeps a backup it received before it deletes it, in \
+                        whole days, no shorter than `every`.",
                 )
+                .commented("how far back a restore reaches")
                 .recommending(crate::choices::recommended_backup_keep),
             ],
         }

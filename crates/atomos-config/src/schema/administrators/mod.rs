@@ -127,47 +127,48 @@ const PROOF_ABSENT: &str = "none, where the entry names no keys of a seed: writt
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Administrator {
-    /// Their name in the project.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// Their mail address: where they are told what needs them.
+    /// Described in [`Self::BLOCK`] as `mail`.
     pub mail: Spanned<String>,
-    /// Whether they are none of the organisation's staff: a contractor, a
-    /// service provider. Acknowledged by the project where it is so.
+    /// Described in [`Self::BLOCK`] as `external`.
     #[serde(default)]
     pub external: Option<Spanned<bool>>,
-    /// Their public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.
+    /// Described in [`Self::BLOCK`] as `key`.
     pub key: Spanned<String>,
-    /// The day the key was made, `YYYY-MM-DD`.
+    /// Described in [`Self::BLOCK`] as `created`.
     pub created: Spanned<String>,
-    /// The day it expires: it signs until the day before.
+    /// Described in [`Self::BLOCK`] as `expires`.
     pub expires: Spanned<String>,
-    /// The composite signing key their seed makes (decision 0452): its
-    /// `SubjectPublicKeyInfo` in base64.
+    /// Described in [`Self::BLOCK`] as `signing`.
+    ///
+    /// Decision 0452.
     #[serde(default)]
     pub signing: Option<Spanned<String>>,
-    /// The HPKE recipient key their seed makes, in base64.
+    /// Described in [`Self::BLOCK`] as `recipient`.
+    ///
+    /// Decision 0452.
     #[serde(default)]
     pub recipient: Option<Spanned<String>>,
-    /// The SSH login key their seed makes, as OpenSSH writes it:
-    /// `ssh-ed25519 <base64>`.
+    /// Described in [`Self::BLOCK`] as `login`.
+    ///
+    /// Decision 0452.
     #[serde(default)]
     pub login: Option<Spanned<String>>,
-    /// The entry's key vouching for the three (decision 0452): its
-    /// signature over the entry and them, armoured as `ssh-keygen -Y sign
-    /// -n atomos-administrator-seeded` writes it.
+    /// Described in [`Self::BLOCK`] as `proof`.
+    ///
+    /// Decision 0452.
     #[serde(default)]
     pub proof: Option<Spanned<String>>,
-    /// The rights of the fixed catalogue they hold, each where it is held
-    /// (decision 0096): granted by their admission, and none before it.
+    /// Described in [`Self::BLOCK`] as `rights`.
+    ///
+    /// Decision 0096.
     #[serde(default)]
     pub rights: Vec<Granted>,
-    /// Who admitted them to those rights, and their signature over this
-    /// entry -- over the first of `renewed`, where the key was renewed
-    /// since.
+    /// Described in [`Self::BLOCK`] as `admitted`.
     #[serde(default)]
     pub admitted: Option<Admission>,
-    /// The keys before this one, oldest first, each with its signature
-    /// renewing it to the next.
+    /// Described in [`Self::BLOCK`] as `renewed`.
     #[serde(default)]
     pub renewed: Vec<KeyRenewal>,
 }
@@ -212,7 +213,8 @@ impl Described for Administrator {
         };
         &Block {
             name: "Administrator",
-            help: "One administrator, as the project file lists them.",
+            help: "An administrator of the project: a person, their keys and the rights they \
+                   hold, signed by the administrator who admitted them.",
             closed: true,
             fields: &[
                 Field::of(
@@ -222,8 +224,9 @@ impl Described for Administrator {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "Their name in the project.",
-                ),
+                    "The administrator's name in the project.",
+                )
+                .naming("an administrator's name"),
                 Field::of(
                     mail,
                     "mail",
@@ -232,8 +235,9 @@ impl Described for Administrator {
                         "written by atomos's admin commands and signed by the admission; never by \
                             hand",
                     ),
-                    "Their mail address: where they are told what needs them.",
-                ),
+                    "The administrator's mail address, where they are told what needs them.",
+                )
+                .naming("a mail address"),
                 Field::of(
                     external,
                     "external",
@@ -242,8 +246,8 @@ impl Described for Administrator {
                         "false: staff, a person of the organisation's own; written by atomos's \
                             admin commands and signed by the admission",
                     ),
-                    "Whether they are none of the organisation's staff: a contractor, a service \
-                        provider. Acknowledged by the project where it is so.",
+                    "Whether the administrator is none of the organisation's staff -- a \
+                        contractor, a service provider -- which the project acknowledges.",
                 ),
                 Field::of(
                     key,
@@ -252,8 +256,10 @@ impl Described for Administrator {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "Their public key, as OpenSSH writes it: `ssh-ed25519 <base64>`.",
-                ),
+                    "The administrator's public key, as OpenSSH writes it, `ssh-ed25519 \
+                        <base64>`.",
+                )
+                .naming("an OpenSSH public key"),
                 Field::of(
                     created,
                     "created",
@@ -261,8 +267,9 @@ impl Described for Administrator {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "The day the key was made, `YYYY-MM-DD`.",
-                ),
+                    "The day the administrator's key was made, `YYYY-MM-DD`.",
+                )
+                .naming("a day"),
                 Field::of(
                     expires,
                     "expires",
@@ -270,51 +277,58 @@ impl Described for Administrator {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "The day it expires: it signs until the day before.",
-                ),
+                    "The day the administrator's key expires, `YYYY-MM-DD`: it signs until the \
+                        day before.",
+                )
+                .naming("a day"),
                 Field::of(
                     signing,
                     "signing",
                     Kind::Record,
                     Absence::Nothing(SEEDED_ABSENT),
-                    "The composite signing key their seed makes (decision 0452): its \
+                    "The composite signing key the administrator's seed makes: its \
                         `SubjectPublicKeyInfo` in base64.",
-                ),
+                )
+                .naming("a base64 public key"),
                 Field::of(
                     recipient,
                     "recipient",
                     Kind::Record,
                     Absence::Nothing(SEEDED_ABSENT),
-                    "The HPKE recipient key their seed makes, in base64.",
-                ),
+                    "The HPKE recipient key the administrator's seed makes, in base64.",
+                )
+                .naming("a base64 public key"),
                 Field::of(
                     login,
                     "login",
                     Kind::Record,
                     Absence::Nothing(SEEDED_ABSENT),
-                    "The SSH login key their seed makes, as OpenSSH writes it: `ssh-ed25519 \
-                        <base64>`.",
-                ),
+                    "The SSH login key the administrator's seed makes, as OpenSSH writes it, \
+                        `ssh-ed25519 <base64>`.",
+                )
+                .naming("an OpenSSH public key"),
                 Field::of(
                     proof,
                     "proof",
                     Kind::Record,
                     Absence::Nothing(PROOF_ABSENT),
-                    "The entry's key vouching for the three (decision 0452): its signature over \
-                        the entry and them, armoured as `ssh-keygen -Y sign -n \
+                    "The entry's key vouching for the three keys its seed makes: its signature \
+                        over the entry and them, armoured as `ssh-keygen -Y sign -n \
                         atomos-administrator-seeded` writes it.",
-                ),
+                )
+                .naming("an SSH signature"),
                 Field::of(
                     rights,
                     "rights",
                     Kind::Record,
                     Absence::Nothing(
-                        "none, for a person who asked and is not admitted yet; Refused for an \
+                        "none, for a person who asked and is not admitted yet; refused for an \
                             administrator: written by atomos's admin commands and signed by the \
                             admission",
                     ),
-                    "The rights of the fixed catalogue they hold, each where it is held (decision \
-                        0096): granted by their admission, and none before it.",
+                    "The rights an administrator holds from their admission on, each held on \
+                        every machine of the project or on the machines or at the sites it \
+                        names.",
                 ),
                 Field::of(
                     admitted,
@@ -333,8 +347,8 @@ impl Described for Administrator {
                     "renewed",
                     Kind::Record,
                     Absence::Nothing("none: never renewed"),
-                    "The keys before this one, oldest first, each with its signature renewing it \
-                        to the next.",
+                    "The keys an administrator held before the current one, oldest first, each \
+                        with the days it was valid and its signature renewing it to the next.",
                 ),
             ],
         }
@@ -346,14 +360,13 @@ impl Described for Administrator {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeyRenewal {
-    /// The key before, as OpenSSH writes it.
+    /// Described in [`Self::BLOCK`] as `key`.
     pub key: Spanned<String>,
-    /// The day it was made.
+    /// Described in [`Self::BLOCK`] as `created`.
     pub created: Spanned<String>,
-    /// The day it expired.
+    /// Described in [`Self::BLOCK`] as `expires`.
     pub expires: Spanned<String>,
-    /// Its signature over the entry of the next key, armoured as `ssh-keygen
-    /// -Y sign -n atomos-administrator-renewal` writes it.
+    /// Described in [`Self::BLOCK`] as `signature`.
     pub signature: Spanned<String>,
 }
 
@@ -371,7 +384,7 @@ impl Described for KeyRenewal {
         &Block {
             name: "KeyRenewal",
             help: "A key an administrator held before, and its signature over the entry of the key \
-                that renewed it (Q-389).",
+                that renewed it.",
             closed: true,
             fields: &[
                 Field::of(
@@ -381,8 +394,9 @@ impl Described for KeyRenewal {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "The key before, as OpenSSH writes it.",
-                ),
+                    "The earlier key's public half, as OpenSSH writes it.",
+                )
+                .naming("an OpenSSH public key"),
                 Field::of(
                     created,
                     "created",
@@ -390,8 +404,9 @@ impl Described for KeyRenewal {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "The day it was made.",
-                ),
+                    "The day the earlier key was made, `YYYY-MM-DD`.",
+                )
+                .naming("a day"),
                 Field::of(
                     expires,
                     "expires",
@@ -399,8 +414,9 @@ impl Described for KeyRenewal {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "The day it expired.",
-                ),
+                    "The day the earlier key expired, `YYYY-MM-DD`.",
+                )
+                .naming("a day"),
                 Field::of(
                     signature,
                     "signature",
@@ -410,7 +426,8 @@ impl Described for KeyRenewal {
                     ),
                     "Its signature over the entry of the next key, armoured as `ssh-keygen -Y sign \
                         -n atomos-administrator-renewal` writes it.",
-                ),
+                )
+                .naming("an SSH signature"),
             ],
         }
     };
@@ -432,13 +449,12 @@ impl Administrator {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Granted {
-    /// The right, a word of the catalogue: `full`, `rollout`, `enrol`,
-    /// `diagnostics` or `lock`.
+    /// Described in [`Self::BLOCK`] as `right`.
     pub right: Spanned<String>,
-    /// The machines it is held on, by their names in the project.
+    /// Described in [`Self::BLOCK`] as `machines`.
     #[serde(default)]
     pub machines: Option<Spanned<Vec<Spanned<String>>>>,
-    /// The sites at whose machines it is held.
+    /// Described in [`Self::BLOCK`] as `sites`.
     #[serde(default)]
     pub sites: Option<Spanned<Vec<Spanned<String>>>>,
 }
@@ -466,9 +482,10 @@ impl Described for Granted {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "The right, a word of the catalogue: `full`, `rollout`, `enrol`, `diagnostics` \
-                        or `lock`.",
-                ),
+                    "One right of the fixed catalogue an administrator holds, `full`, `rollout`, \
+                        `enrol`, `diagnostics` or `lock`.",
+                )
+                .naming("a right's word"),
                 Field::of(
                     machines,
                     "machines",
@@ -477,7 +494,8 @@ impl Described for Granted {
                         "every machine of the project, where `sites` is not written either",
                     ),
                     "The machines it is held on, by their names in the project.",
-                ),
+                )
+                .naming("machine names"),
                 Field::of(
                     sites,
                     "sites",
@@ -486,7 +504,8 @@ impl Described for Granted {
                         "every machine of the project, where `machines` is not written either",
                     ),
                     "The sites at whose machines it is held.",
-                ),
+                )
+                .naming("site names"),
             ],
         }
     };
@@ -506,10 +525,9 @@ pub struct Places<'a> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Admission {
-    /// The administrator who admitted them.
+    /// Described in [`Self::BLOCK`] as `by`.
     pub by: Spanned<String>,
-    /// Their signature over the entry, armoured as `ssh-keygen -Y sign`
-    /// writes it.
+    /// Described in [`Self::BLOCK`] as `signature`.
     pub signature: Spanned<String>,
 }
 
@@ -531,8 +549,9 @@ impl Described for Admission {
                     Absence::Refused(
                         "written by atomos's admin commands and signed; never by hand",
                     ),
-                    "The administrator who admitted them.",
-                ),
+                    "The administrator who signed the admission, by name.",
+                )
+                .naming("an administrator's name"),
                 Field::of(
                     signature,
                     "signature",
@@ -541,7 +560,8 @@ impl Described for Admission {
                         "written by atomos's admin commands and signed; never by hand",
                     ),
                     "Their signature over the entry, armoured as `ssh-keygen -Y sign` writes it.",
-                ),
+                )
+                .naming("an SSH signature"),
             ],
         }
     };

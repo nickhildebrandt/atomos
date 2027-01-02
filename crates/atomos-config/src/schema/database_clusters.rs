@@ -43,20 +43,23 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DatabaseCluster {
-    /// Its name: its endpoints and objects carry it.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// The machines it has an instance on, one each, in no order: a choice
-    /// where several machines hold workloads' data, a consequence elsewhere
-    /// ([`crate::workload::placement`]).
+    /// Described in [`Self::BLOCK`] as `machines`.
+    ///
+    /// In no order; where one machine may hold workloads' data, a
+    /// consequence ([`crate::workload::placement`]). A machine that
+    /// provides a network is refused in it (F11).
     #[serde(default)]
     pub machines: Option<Spanned<Vec<Spanned<String>>>>,
-    /// The memory of one instance, from which its settings and its
-    /// connections are derived (DAS-301): a choice.
+    /// Described in [`Self::BLOCK`] as `memory`.
+    ///
+    /// The settings and connections are derived by DAS-301.
     #[serde(default)]
     pub memory: Option<Spanned<Size>>,
-    /// Its databases, one at least.
+    /// Described in [`Self::BLOCK`] as `databases`.
     pub databases: Spanned<Vec<Database>>,
-    /// The PostgreSQL major: removed, and refused where written.
+    /// Described in [`Self::BLOCK`] as `postgresql`.
     #[serde(default)]
     pub postgresql: Removed<Postgresql>,
 }
@@ -91,7 +94,8 @@ impl Described for DatabaseCluster {
                     Kind::Identity,
                     Absence::Refused("the cluster's name, which its endpoints and objects carry"),
                     "Its name, which its endpoints and objects carry.",
-                ),
+                )
+                .naming("a database cluster's name"),
                 Field::of(
                     machines,
                     "machines",
@@ -100,11 +104,12 @@ impl Described for DatabaseCluster {
                         "choice-not-written: where several single machines that provide no \
                             network may hold workloads' data, the machines with an instance each; \
                             refused written where one may, which holds them all, and naming a \
-                            machine that provides a network (F11)",
+                            machine that provides a network",
                     ),
                     "The machines it runs an instance on, one each, where several machines may \
                         hold the workloads' data.",
-                ),
+                )
+                .naming("machine names"),
                 Field::of(
                     memory,
                     "memory",
@@ -124,20 +129,9 @@ impl Described for DatabaseCluster {
                     Absence::Refused(
                         "a cluster holds one database at least, and one of none is nothing to run",
                     ),
-                    "Its databases, one at least.",
+                    "The databases a database cluster holds, one at least.",
                 ),
-                Field::of(
-                    postgresql,
-                    "postgresql",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written -- atomos releases the newest stable \
-                            PostgreSQL major, and a new one reaches a cluster only with an atomos \
-                            release that tested it (the owner's decision of 2026-12-22, 21:39)",
-                    ),
-                    "The PostgreSQL major version: refused, as atomos releases the newest it \
-                        has tested.",
-                ),
+                Field::removed(postgresql),
             ],
         }
     };
@@ -147,26 +141,25 @@ impl Described for DatabaseCluster {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Database {
-    /// Its name, unique among the entries that keep data -- the project's
-    /// databases, key-value stores, buckets and volumes: a workload refers
-    /// to it by this name alone.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
-    /// The extensions created in it, each by PostgreSQL's name for it,
-    /// from the reviewed list (DAS-108, roadmap M5.85).
+    /// Described in [`Self::BLOCK`] as `extensions`.
+    ///
+    /// The reviewed list is DAS-108's (roadmap M5.85).
     #[serde(default)]
     pub extensions: Vec<Spanned<String>>,
-    /// Its share of the cluster's connections, and its login roles'
-    /// `CONNECTION LIMIT`: a choice where the cluster holds several
-    /// databases, a consequence where it holds one (DAS-106).
+    /// Described in [`Self::BLOCK`] as `connection_limit`.
+    ///
+    /// Its login roles' `CONNECTION LIMIT` too; on a cluster's one
+    /// database a consequence (DAS-106).
     #[serde(default)]
     pub connection_limit: Option<Spanned<u32>>,
-    /// The networks an outside system reaches it from (the owner,
-    /// 2026-12-18): absent, the workload that refers to it alone does.
+    /// Described in [`Self::BLOCK`] as `reachable_from`.
+    ///
+    /// The owner's, 2026-12-18.
     #[serde(default)]
     pub reachable_from: Vec<Spanned<String>>,
-    /// How an outside system that cannot present a certificate proves who
-    /// it is: absent, the standard, a client certificate; written, the
-    /// deviation `scram-sha-256` inside TLS, acknowledged.
+    /// Described in [`Self::BLOCK`] as `password_authentication`.
     #[serde(default)]
     pub password_authentication: Option<Spanned<PasswordAuthentication>>,
 }
@@ -205,15 +198,17 @@ impl Described for Database {
                     ),
                     "Its name, by which a workload refers to it, and which no other database, \
                         key-value store, bucket or volume of the project has.",
-                ),
+                )
+                .naming("a database's name"),
                 Field::of(
                     extensions,
                     "extensions",
                     Kind::Fact,
                     Absence::Nothing("none: no extension created"),
-                    "The PostgreSQL extensions created in it, by their names, each one atomos \
-                        has reviewed.",
-                ),
+                    "The PostgreSQL extensions a database is created with, by their names, each \
+                        from the list atomos has reviewed.",
+                )
+                .naming("PostgreSQL extension names"),
                 Field::of(
                     connection_limit,
                     "connection_limit",
@@ -221,10 +216,10 @@ impl Described for Database {
                     Absence::Unwritten(
                         "choice-not-written: on each database of a cluster of several, its share \
                             of the cluster's connections; refused written on a cluster's one \
-                            database, whose limit follows (DAS-106)",
+                            database, whose limit follows",
                     ),
-                    "How many of the cluster's connections it may hold at once, where the \
-                        cluster holds several databases.",
+                    "How many of its cluster's connections a database may hold at once, where \
+                        the cluster holds several databases.",
                 ),
                 Field::of(
                     reachable_from,
@@ -232,7 +227,8 @@ impl Described for Database {
                     Kind::Opening,
                     Absence::Nothing("only the workloads that refer to it"),
                     "The networks from which a system outside the cluster may reach it.",
-                ),
+                )
+                .naming("network names"),
                 Field::of(
                     password_authentication,
                     "password_authentication",
@@ -240,11 +236,11 @@ impl Described for Database {
                     Absence::Standard(
                         "a certificate alone, the standard; written `scram-sha-256` for an \
                             outside system that cannot present one, beside the networks it \
-                            reaches from -- the warning `database-password` -- and turned away \
-                            where a workload refers to the database",
+                            reaches from -- the warning `database-password` -- and refused where \
+                            a workload refers to the database",
                     ),
-                    "A password method for an outside system that cannot present a \
-                        certificate, which the build warns of.",
+                    "How an outside system that cannot present a certificate proves itself to a \
+                        database: by a password inside TLS, which the build warns of.",
                 ),
             ],
         }

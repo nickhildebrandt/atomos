@@ -375,9 +375,10 @@ pub fn served_name(config: &super::Config, network: &super::networks::Network) -
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Time {
-    /// The servers to keep time from: names or IPv4 addresses, one at
-    /// least -- an empty list is refused (D1). A name may be written
-    /// absolute, with one final dot; it is read through [`Time::named`].
+    /// Described in [`Self::BLOCK`] as `servers`.
+    ///
+    /// An empty list is refused (D1). A name may be written absolute, with
+    /// one final dot; it is read through [`Time::named`].
     #[serde(default)]
     pub servers: Vec<Spanned<String>>,
 }
@@ -391,7 +392,7 @@ impl Described for Time {
         &Block {
             name: "Time",
             help: "Where the clock comes from: the servers the project's machines keep time from, \
-                   each over NTS (Q-150).",
+                   each over NTS.",
             closed: true,
             fields: &[Field::of(
                 servers,
@@ -401,10 +402,15 @@ impl Described for Time {
                     "choice-not-written: where a machine of the project reaches the internet; \
                         PTB's, Netnod's and TimeNL's, two each over NTS, are recommended",
                 ),
-                "The servers to keep time from: names or IPv4 addresses, one at least -- an empty \
-                    list is refused (D1).",
+                "The time servers the project's machines keep their clocks by, one at least, \
+                    each a DNS name or an IPv4 address and asked over NTS (RFC 8915).",
             )
-            .recommending(crate::choices::recommended_time_servers)],
+            .commented(
+                "five operators, four of them keepers or carriers of legal time, so an operator \
+                 that lies is outvoted",
+            )
+            .recommending(crate::choices::recommended_time_servers)
+            .naming("DNS names or IPv4 addresses")],
         }
     };
 }

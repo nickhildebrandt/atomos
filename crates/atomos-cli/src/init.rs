@@ -25,6 +25,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
+use atomos_config::schema::registry::{File, comment_lines, registry};
 use atomos_output::{Output, Summary, Verbatim};
 use atomos_yaml_edit::{self as edit, Replacement};
 
@@ -645,64 +646,69 @@ pub(crate) struct Facts<'a> {
 /// it -- a fact, written only where it was given, which `atomos validate`
 /// asks for otherwise (decision 0084) -- one machine, and the project's
 /// other choices that apply, as atomos recommends them (decision 0100) --
-/// until the assistant asks them (M3.61). A fact given is written
-/// by the configuration's editor, quoted where it must be, so that it
-/// reads back as the very text given.
+/// until the assistant asks them (M3.61). A fact given is written by the
+/// configuration's editor, quoted where it must be, so that it reads back
+/// as the very text given. The comment above each field is its help and
+/// the one after a value its comment, each as the schema registry says it
+/// ([`above`], [`comment`]).
 fn project_file(name: &str, facts: &Facts) -> Result<String, Error> {
     use atomos_config::choices::LANGUAGE;
-    let people = facts.people.map_or_else(
-        || "\x20   # people: how many work from the site -- a fact only you know\n".to_owned(),
-        |count| format!("\x20   people: {count}\n"),
-    );
-    let stated = |key: &str, given: Option<&str>, unknown: &str| {
+    let stated = |key: &str, given: Option<&str>| {
         given.map_or_else(
-            || format!("# {key}: {unknown} -- a fact only you know\n"),
+            || {
+                format!(
+                    "# {key}: {} -- a fact only you know\n",
+                    comment(File::Project, key)
+                )
+            },
             |_| format!("{key}: ''\n"),
         )
     };
-    let organisation = stated(
-        "organisation",
-        facts.organisation,
-        "the organisation's name",
+    let organisation = stated("organisation", facts.organisation);
+    let title = stated("title", facts.title);
+    let people = facts.people.map_or_else(
+        || {
+            format!(
+                "\x20   # people: {} -- a fact only you know\n",
+                comment(File::Project, "sites.people")
+            )
+        },
+        |count| format!("\x20   people: {count}\n"),
     );
-    let title = stated("title", facts.title, "what the project is, for a reader");
+    let top = |path: &str| above(File::Project, path);
     let written = format!(
         "# {name} -- made by `atomos init`: what the project's machines share. The\n\
          # rules every block follows are in docs/schema/rules.md, the project in\n\
          # docs/planning/projects.md.\n\
          \n\
+         {name_above}\
          name: {name}\n\
          \n\
-         # The organisation the project is of, as it names itself, and the\n\
-         # project's title: what the document of every release says first, and\n\
-         # facts only you know. The language it is written in, a BCP 47 tag.\n\
+         {organisation_above}\
          {organisation}\
+         {title_above}\
          {title}\
+         {language_above}\
          language: {LANGUAGE}\n\
          \n\
-         # The one name the machines answer to, inside and out.\n\
+         {domain_above}\
          # domain: example.com\n\
          \n\
-         # Where the machines are, each its clock: the zone they stand in, and\n\
-         # how many people work from it.\n\
+         {sites_above}\
          sites:\n\
          \x20 - name: {name}\n\
          \x20   timezone: UTC\n\
          {people}\
          \n\
-         # How long each class of data is kept (decision 0160): the journal,\n\
-         # incidents and the audit are security evidence. Yours to set: a works\n\
-         # council may agree another period. The sources are in the manual.\n\
+         {retention_above}\
          retention:\n\
-         \x20 security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)\n\
+         \x20 security_evidence: 90d  # {evidence}\n\
          \n\
-         # Whom a desktop's applications have the machine's position looked up\n\
-         # with, as a person grants it: beacondb, free and keyless, or google,\n\
-         # with the project's key. A project with a desktop chooses.\n\
+         {location_above}\
          # location:\n\
          #   lookup: beacondb\n\
          \n\
-         # Every network, once: a machine says only that it is on one.\n\
+         {networks_above}\
          # networks:\n\
          #   - name: uplink\n\
          #     internet: exposed\n\
@@ -710,14 +716,24 @@ fn project_file(name: &str, facts: &Facts) -> Result<String, Error> {
          #     range: 192.168.10.0/24\n\
          #     vlan: 10\n\
          \n\
-         # Every machine: one of its own, or `instances: many` for a class of\n\
-         # devices alike. Its file is <name>.atomos.yaml beside this one.\n\
+         {machines_above}\
          machines:\n\
          \x20 - name: {name}\n\
          \x20   instances: one\n\
          \n\
          # The secrets the blocks name as vault:<entry> are in atomos.project.vault\n\
-         # beside this file -- `atomos vault set <entry>` puts one in.\n"
+         # beside this file -- `atomos vault set <entry>` puts one in.\n",
+        name_above = top("name"),
+        organisation_above = top("organisation"),
+        title_above = top("title"),
+        language_above = top("language"),
+        domain_above = top("domain"),
+        sites_above = top("sites"),
+        retention_above = top("retention"),
+        evidence = comment(File::Project, "retention.security_evidence"),
+        location_above = top("location"),
+        networks_above = top("networks"),
+        machines_above = top("machines"),
     );
     let mut document = edit::read(&written).context("reading the project's file init writes")?;
     for (key, given) in [("organisation", facts.organisation), ("title", facts.title)] {
@@ -736,40 +752,45 @@ fn project_file(name: &str, facts: &Facts) -> Result<String, Error> {
 
 /// The image file `atomos init` writes: its choices as atomos
 /// recommends them (decision 0100) -- until the assistant asks them (M3.61)
-/// -- and every other block commented out, as the schema's page writes it.
+/// -- and every other block commented out, as the schema's page writes it,
+/// the comment above each field its help as the schema registry says it
+/// ([`above`]).
 fn image_file(name: &str) -> String {
+    let top = |path: &str| above(File::Image, path);
     format!(
         "# {name} -- one machine of the project. Its choices are written as atomos\n\
          # recommends them, and every other block is commented out: take the `#` off\n\
          # one to say what this machine runs. `atomos validate` checks what is written;\n\
          # the blocks are in docs/schema/README.md.\n\
          \n\
-         # How the image reaches its machine: installed on its own disks, or vm for a\n\
-         # virtual machine, whose disk the installer writes as one raw image.\n\
+         {target}\
          target: installation\n\
          \n\
-         # The console's keyboard, and the language of messages and formats.\n\
+         {keyboard}\
          keyboard: us\n\
+         {locale}\
          locale: C.UTF-8\n\
          \n\
-         # Whether a lid, a sleep key or idle time may suspend it; a machine that\n\
-         # provides anything never sleeps (derived).\n\
+         {sleep}\
          sleep: allowed\n\
          \n\
-         # The project's networks this machine is on, and what it is on each.\n\
+         {networks}\
          # networks:\n\
          #   - network: uplink\n\
          #   - network: office\n\
          #     role: provider\n\
          \n\
+         {dns}\
          # dns:\n\
          #   upstream: [9.9.9.9, 149.112.112.112]\n\
          \n\
+         {users}\
          # users:\n\
          #   - name: ada\n\
          #     service: false\n\
          #     shell: /bin/bash\n\
          \n\
+         {ssh}\
          # ssh:\n\
          #   reachable_from: [office]\n\
          #   users:\n\
@@ -777,20 +798,49 @@ fn image_file(name: &str) -> String {
          #       keys:\n\
          #         - ssh-ed25519 AAAA... ada@laptop\n\
          \n\
+         {packages}\
          # packages:\n\
          #   - htop\n\
          \n\
-         # How the machine opens the project's secrets it is given, at boot: by\n\
-         # its TPM where nothing says otherwise.\n\
+         {vault}\
          # vault:\n\
-         #   unlock: passphrase\n"
+         #   unlock: passphrase\n",
+        target = top("target"),
+        keyboard = top("keyboard"),
+        locale = top("locale"),
+        sleep = top("sleep"),
+        networks = top("networks"),
+        dns = top("dns"),
+        users = top("users"),
+        ssh = top("ssh"),
+        packages = top("packages"),
+        vault = top("vault"),
     )
+}
+
+/// The comment `atomos init` writes above the field at `path` of `file`:
+/// its help, the field's one text, as the schema registry says it.
+fn above(file: File, path: &str) -> String {
+    registry()
+        .field(file, path)
+        .map_or_else(String::new, |field| comment_lines(&field.said(), 0))
+}
+
+/// The comment `atomos init` writes after the value of the field at `path`
+/// of `file`, as the schema registry says it: the same `atomos validate`
+/// writes after the line it proposes.
+fn comment(file: File, path: &str) -> &'static str {
+    registry()
+        .field(file, path)
+        .and_then(|field| field.comment)
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
+    use atomos_config::schema::registry::{File, comment_lines, registry};
     use proptest::prelude::{Just, Strategy as _, prop_assert_eq, prop_assume, proptest};
 
     use super::{
@@ -799,6 +849,45 @@ mod tests {
         secure_boot_keys, taken_back,
     };
     use crate::vault::{Guard, beside};
+
+    /// Verifies: S-DOC-1. Technique: example. Oracle: approved.
+    ///
+    /// Decision 0320 as amended on 2027-01-01: each field is described once,
+    /// by the schema registry. The files `atomos init` writes take the
+    /// comment above each block from the field's help and the one after a
+    /// value from the field's comment, the same `atomos validate` writes after
+    /// the line it proposes -- held byte for byte and written again with
+    /// `ATOMOS_BLESS=1`.
+    #[test]
+    fn the_files_init_writes_carry_the_registry_s_comments() {
+        let project = project_file("office", &Facts::default()).expect("the project's file");
+        let image = image_file("office");
+        for (file, path, text) in [
+            (File::Image, "target", &image),
+            (File::Image, "vault", &image),
+            (File::Project, "sites", &project),
+            (File::Project, "retention", &project),
+        ] {
+            let field = registry()
+                .field(file, path)
+                .expect("a field of the registry");
+            assert!(
+                text.contains(&comment_lines(&field.said(), 0)),
+                "{path}: {text}"
+            );
+        }
+        let evidence = registry()
+            .field(File::Project, "retention.security_evidence")
+            .and_then(|field| field.comment)
+            .expect("the period's comment");
+        assert!(
+            project.contains(&format!("security_evidence: 90d  # {evidence}\n")),
+            "{project}"
+        );
+        let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/init");
+        atomos_testkit::golden::held(golden.join("atomos.project.yaml"), project);
+        atomos_testkit::golden::held(golden.join("office.atomos.yaml"), image);
+    }
 
     /// Verifies: REQ-VAULT-287. Technique: decision table. Oracle:
     /// specification. A founding that cannot finish takes back what its
@@ -1382,7 +1471,7 @@ mod tests {
         assert!(told(Some(12)).contains("\n    people: 12\n"));
         let unwritten = told(None);
         assert!(
-            unwritten.contains("\n    # people: how many work from the site"),
+            unwritten.contains("\n    # people: how many people work from the site"),
             "{unwritten}"
         );
         let project = atomos_config::project::read("atomos.project.yaml", &unwritten)

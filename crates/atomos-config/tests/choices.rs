@@ -1013,3 +1013,122 @@ fn a_site_s_headcount_is_proposed_as_a_placeholder_no_reader_takes_for_a_count()
         "{written}"
     );
 }
+
+/// The calls of the source of `validate`'s proposals (`src/choices.rs`)
+/// that ask the registry for a field's comment -- `proposed(..)` and
+/// `comment_after(..)`, anywhere but in those two functions' own
+/// definitions -- how many name their field as `File::<file>, "<path>"`,
+/// and each the registry does not hold with a comment, by its call: one
+/// that names no field so, a path in a constant or a file in a variable, is
+/// a call this cannot hold, and is said as one.
+fn proposals_without_a_comment(source: &str) -> (usize, Vec<String>) {
+    const HELPERS: [&str; 2] = ["proposed(", "comment_after("];
+    // The helpers' own definitions, which forward what they are given.
+    let defined: Vec<(usize, usize)> = HELPERS
+        .iter()
+        .filter_map(|helper| {
+            let begin = source.find(&format!("fn {helper}"))?;
+            let end = source[begin..]
+                .find("\n}")
+                .map_or(source.len(), |end| begin + end);
+            Some((begin, end))
+        })
+        .collect();
+    let mut asked = 0;
+    let mut missing = Vec::new();
+    for call in HELPERS {
+        for (at, _) in source.match_indices(call) {
+            if defined
+                .iter()
+                .any(|(begin, end)| (*begin..=*end).contains(&at))
+            {
+                continue;
+            }
+            let arguments = source[at + call.len()..].trim_start();
+            let named = arguments.strip_prefix("File::").and_then(|rest| {
+                let (file, rest) = rest.split_once(',')?;
+                let (path, _) = rest.trim_start().strip_prefix('"')?.split_once('"')?;
+                Some((file.trim(), path))
+            });
+            let Some((file, path)) = named else {
+                let written: String = arguments
+                    .chars()
+                    .take_while(|character| *character != ')')
+                    .collect();
+                missing.push(format!(
+                    "{call}{}: no field named by its file and a written path",
+                    written.split_whitespace().collect::<Vec<_>>().join(" ")
+                ));
+                continue;
+            };
+            let file = match file {
+                "Image" => File::Image,
+                "Project" => File::Project,
+                other => {
+                    missing.push(format!("{call}File::{other}, {path:?}"));
+                    continue;
+                }
+            };
+            asked += 1;
+            if registry()
+                .field(file, path)
+                .and_then(|field| field.comment)
+                .is_none()
+            {
+                missing.push(format!("{call}{file:?}, {path:?}"));
+            }
+        }
+    }
+    (asked, missing)
+}
+
+/// Verifies: S-DOC-1. Technique: exhaustive. Oracle: specification.
+///
+/// Every line `atomos validate` proposes carries its field's comment from
+/// the schema registry: each path its source names is a path of the
+/// registry with a comment, so that a key renamed in the registry and not
+/// in the proposals is found here, never a proposal that quietly lost its
+/// comment.
+#[test]
+fn every_field_validate_proposes_a_line_for_has_its_comment_in_the_registry() {
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/choices.rs"),
+    )
+    .expect("the proposals' source");
+    let (asked, missing) = proposals_without_a_comment(&source);
+    assert_ne!(asked, 0, "the proposals' calls are read");
+    assert_eq!(missing, Vec::<String>::new());
+}
+
+/// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
+///
+/// The breakers of the check above and its passers: a proposal of a path
+/// the registry has no field at, of a field without a comment, of a path
+/// kept in a constant and of a file in a variable are found; one of a
+/// field with its comment is not, nor the two functions' own definitions,
+/// which forward what they are given.
+#[test]
+fn a_proposal_of_a_path_without_a_comment_is_found() {
+    let source = "fn proposed(file: File, path: &str) -> String {\n    \
+                  format!(\"{}\", comment_after(file, path))\n}\n\
+                  fn comment_after(file: File, path: &str) -> String {\n    \
+                  String::new()\n}\n\
+                  proposed(File::Image, \"keyboard\", KEYBOARD)\n\
+                  proposed(\n    File::Image,\n    \"no_key_of_the_schema\",\n    x,\n)\n\
+                  comment_after(File::Image, \"packages\")\n\
+                  proposed(File::Image, SLEEP_KEY, \"allowed\")\n\
+                  comment_after(file, \"sleep\")\n";
+    let (asked, missing) = proposals_without_a_comment(source);
+    assert_eq!(asked, 3);
+    assert_eq!(
+        missing,
+        [
+            "proposed(Image, \"no_key_of_the_schema\"",
+            "proposed(File::Image, SLEEP_KEY, \"allowed\": no field named by its file and a \
+             written path",
+            "comment_after(Image, \"packages\"",
+            "comment_after(file, \"sleep\": no field named by its file and a written path",
+        ]
+        .map(String::from)
+    );
+}

@@ -9,7 +9,7 @@
   "definitions": {
     "Accelerate": {
       "type": "object",
-      "description": "Which of a pool's work its machine's faster disks take: each key `true`, required, or `false`, never; one not written as the installation's plan decides by the disks it finds.",
+      "description": "Which of a pool's work its machine's faster disks take: each key `true`, required, or `false`, never. Refused wherever it is written.",
       "properties": {
         "metadata": {
           "description": "A special vdev, a mirror on flash with one leg more than the pool survives: its metadata, its small blocks, its databases whole and the intent log. The plan's own on rotational disks wherever flash is assigned, and required for dRAID.",
@@ -37,42 +37,47 @@
     },
     "Acknowledgement": {
       "type": "object",
-      "description": "One finding acknowledged.",
+      "description": "A held finding the configuration knows it raises, acknowledged with the reason it builds anyway.",
       "properties": {
         "warning": {
-          "description": "The finding's identifier, as its page is named.",
+          "description": "The identifier of the finding an acknowledgement answers, as the finding's page is named, `dns-without-dnssec`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a finding's identifier",
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the warning acknowledged; an acknowledgement of nothing says nothing"
         },
         "subject": {
-          "description": "Which of the entry's findings it answers -- the pool, the network, the account its entry names as its subject: required where the entry has one, refused where it has none.",
+          "description": "Which of the entry's findings the acknowledgement answers, where the warning's page names a subject; required where the warning is raised once for each subject, refused where it is raised once at most.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a subject's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154)"
+          "x-atomos-absent": "none, where the warning is raised once at most, and refused written there; refused where the warning is raised once for each subject: which of the entry's findings the acknowledgement answers, where the warning's page names a subject"
         },
         "digest": {
-          "description": "The digest of the facts it was given for, as the refusal of the finding says it to copy: where written, it answers those facts alone, and lapses the day they change.",
+          "description": "The SHA-256 digest of the facts an acknowledgement answers, as the refusal of its finding says it to copy: it answers those facts alone, and lapses the day they change.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a SHA-256 digest",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none"
+          "x-atomos-absent": "required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. Refused on a finding of the hardware"
         },
         "because": {
-          "description": "Why the configuration is right anyway: a sentence, required.",
+          "description": "Why the configuration is right anyway, in a sentence.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a sentence",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal"
+          "x-atomos-absent": "Refused: why the configuration is right anyway; an acknowledgement without a reason is a dismissal"
         },
         "expires": {
-          "description": "The last day it answers, `YYYY-MM-DD`, where it is given for a while: from the day after, the finding holds again.",
+          "description": "The last day the acknowledgement answers, `YYYY-MM-DD`: from the day after, the finding holds again.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a day",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD; required of an acknowledgement of `older-cryptography-excepted`, a year ahead at the most (Q-412)"
+          "x-atomos-absent": "none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD; required of an acknowledgement of `older-cryptography-excepted`, a year ahead at the most; refused on a finding of the hardware"
         }
       },
       "required": [
@@ -86,36 +91,38 @@
       "description": "A machine's attachment to a network of the project: what is the machine's own on it.",
       "properties": {
         "network": {
-          "description": "The project's network.",
+          "description": "The project's network the machine is on, by its name.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: which of the project's networks the machine is on"
         },
         "role": {
-          "description": "Whether this machine runs it: `provider`, or `consumer`, the default -- the lesser role, which opens nothing; read it through `Attachment::provides` and `Attachment::role`.",
+          "description": "Whether the machine runs the network or only joins it; only joining, the lesser role, opens nothing and is assumed where nothing is written.",
           "type": "string",
           "enum": [
             "consumer",
             "provider"
           ],
           "x-atomos-words": {
-            "consumer": "Somebody else runs this network and we are on it.",
-            "provider": "We run this network: we address it, serve DHCP and answer DNS."
+            "consumer": "Somebody else runs the network, and the machine is on it.",
+            "provider": "The machine runs the network: it addresses it and serves it DHCP, DNS and NTP, each unless left out."
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "consumer, the lesser: it joins the network and runs nothing on it (D5)"
+          "x-atomos-absent": "consumer, the lesser: it joins the network and runs nothing on it"
         },
         "address": {
-          "description": "Its address on it, fixed: derived where nothing is written -- a provider's the range's first host, a single machine's on a network the project provides from its name, and DHCP everywhere else.",
+          "description": "The machine's address on the network, written where it is fixed: the address alone on a network with a `range`, whose prefix it takes, and the address with the network's prefix length on one without; `dhcp` where the network hands one out.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an IPv4 address, with its prefix length where the network has no range, or `dhcp`",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "derived where atomos knows it -- a provider's is its range's first host; a single machine's on a network the project provides, from its name; a PPPoE session's, the session's -- and said among the decisions (D8); elsewhere `dhcp`, asked of the network"
+          "x-atomos-absent": "derived where atomos knows it -- a provider's is its range's first host; a single machine's on a network the project provides, from its name; a PPPoE session's, the session's -- and said among the decisions; elsewhere `dhcp`, asked of the network"
         },
         "pppoe": {
-          "description": "A `PPPoE` session, and what it logs in with: the address's source where it is written, in place of `address`.",
+          "description": "A PPPoE session the machine reaches the network through, and the account it logs in with, in place of `address`.",
           "allOf": [
             {
               "$ref": "#/definitions/Pppoe"
@@ -125,35 +132,37 @@
           "x-atomos-absent": "none: no session is dialled; the address is as `address` says"
         },
         "socket": {
-          "description": "Its socket, where every machine of the entry has the same.",
+          "description": "Where the network reaches every machine of the entry alike: a network card's hardware address, its PCI slot as udev writes it, or a bond.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a hardware address, a PCI slot or a bond's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none, the installer's to bind"
         },
         "tagged": {
-          "description": "Whether the network arrives tagged on that socket.",
+          "description": "Whether the network arrives with IEEE 802.1Q VLAN tags on its `socket`.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; refused beside `socket`, which needs it"
         },
         "way_out": {
-          "description": "That this network is the machine's way out, where it is on several a provider routes to a way out (Q-272).",
+          "description": "Whether the network is the one the machine's traffic to everywhere else leaves by, where it is on several a provider routes out.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "derived where the machine has one way out, and said (D8); refused where it has several: which it goes out by, only the operator knows"
+          "x-atomos-absent": "derived where the machine has one way out, and said; refused where it has several: which it goes out by, only the operator knows"
         },
         "gateway": {
-          "description": "The router, beside a fixed address on a network the internet is behind (Q-275).",
+          "description": "The router's address, beside a fixed address on a network the internet is behind.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an IPv4 address",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the router comes with an address handed out; refused missing beside a fixed address on a network the internet is behind"
         },
         "priority": {
-          "description": "Its place among the machine's ways out, where it has several (Q-272, multi-WAN).",
+          "description": "The network's place among the machine's ways out, where it has several: `1` for the one it goes out by first.",
           "type": "integer",
           "minimum": 0,
           "maximum": 255,
@@ -172,14 +181,15 @@
       "description": "Two or more sockets bundled into one, which a network's `socket` names.",
       "properties": {
         "name": {
-          "description": "What a network's `socket` calls it.",
+          "description": "The bond's name: a network's `socket` names the bond by it, and its interface takes it.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a bond's name",
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: how a network's `socket` names the bond"
         },
         "mode": {
-          "description": "How the sockets share the traffic: a fact of the switch the bond is plugged into, written on every bond (decision 0100) -- a bond whose mode the switch does not share never comes up.",
+          "description": "How the bond's sockets share the traffic, as the switch it is plugged into is set: a bond whose mode the switch does not share never comes up.",
           "type": "string",
           "enum": [
             "lacp",
@@ -199,26 +209,27 @@
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up (decision 0100)"
+          "x-atomos-absent": "Refused: what the switch the bond is plugged into is set to, a fact atomos does not guess -- a bond whose mode the switch does not share never comes up"
         },
         "sockets": {
-          "description": "The sockets, each by its hardware address or its PCI slot.",
+          "description": "The network cards a bond joins, each by its hardware address or its PCI slot.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "hardware addresses or PCI slots",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: which sockets the bond bundles; atomos cannot know the machine's wiring"
         },
         "switches": {
-          "description": "How many independent switches its sockets reach: a fact of the wiring atomos cannot know (Q-613); one at least, and no more than its sockets.",
+          "description": "How many independent switches a bond's sockets reach, switches as IEEE 802.1Q names its bridges: one at least, and no more than its sockets.",
           "type": "integer",
           "minimum": 0,
           "maximum": 255,
           "x-atomos-value": "count",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "one (D5): how many independent switches the bond's sockets reach is a fact of the wiring atomos cannot know, and where machines others depend on reach a network through one switch the risk analysis raises `single-switch` in proportion (Q-613); refused at none, or at more than the bond has sockets"
+          "x-atomos-absent": "assumed one: atomos cannot know how many independent switches the bond's sockets reach, and where machines others depend on reach a network through one switch the risk analysis raises `single-switch` in proportion; refused at none, or at more than the bond has sockets"
         }
       },
       "required": [
@@ -236,18 +247,20 @@
           "description": "The dataset's name inside the pool.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a dataset's name",
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the dataset's name, `<pool>/<name>`"
         },
         "path": {
-          "description": "Absolute path it is mounted at: `path`, as a mount's is.",
+          "description": "The absolute path the dataset is mounted at.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: where it is mounted; nothing else says it"
         },
         "holds": {
-          "description": "What it holds, where that is not files of every kind -- which only its operator knows of the data, and its properties follow. Refused until the profiles per workload are built.",
+          "description": "What the dataset holds, where that is not files of every kind. Refused wherever it is written: every dataset has its pool root's properties.",
           "type": "string",
           "enum": [
             "media",
@@ -265,17 +278,17 @@
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "files of every kind, the general case"
+          "x-atomos-absent": "files of every kind, on the pool root's properties"
         },
         "zfs": {
-          "description": "ZFS's own properties, for a workload atomos has no word for: an allow-list, set on the machine once the profiles per workload are built, and refused until then.",
+          "description": "A dataset's ZFS properties from atomos's allow-list, each by the name ZFS gives it. Refused wherever it is written: every dataset has its pool root's properties.",
           "allOf": [
             {
               "$ref": "#/definitions/Properties"
             }
           ],
           "x-atomos-kind": "part",
-          "x-atomos-absent": "ZFS's own, as its workload's profile sets it"
+          "x-atomos-absent": "the pool root's properties, which every dataset inherits"
         }
       },
       "required": [
@@ -286,20 +299,21 @@
     },
     "Desktop": {
       "type": "object",
-      "description": "The desktop session.",
+      "description": "A desktop session of the atomos Desktop, for the person who sits at the machine.",
       "properties": {
         "users": {
-          "description": "The people who sit at the machine: persons' accounts `users` declares, each once -- one, until the walls between persons stand (REQ-LOGIN-175). Required: a desktop session is for the people it names.",
+          "description": "The person who sits at the machine: one person's account, which `users` declares; the session opens for them at boot.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "account names",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused"
         },
         "applications": {
-          "description": "The applications the desktop takes, these alone, each once: `[]` for the session alone. Not beside `without`; absent, with it absent too, every application.",
+          "description": "The applications of the atomos Desktop a desktop session takes, these alone, each once: `[]` for the session alone. Written instead of `without`.",
           "type": "array",
           "items": {
             "type": "string",
@@ -329,7 +343,7 @@
           "x-atomos-absent": "none: every application of the atomos Desktop Utilities, one atomos adds later too"
         },
         "without": {
-          "description": "The applications the desktop leaves out, each once, of every one it would take: an application atomos adds later comes all the same. Not beside `applications`.",
+          "description": "The applications a desktop session leaves out, each once, of every one it would take: an application atomos adds later comes all the same. Written instead of `applications`.",
           "type": "array",
           "items": {
             "type": "string",
@@ -366,7 +380,7 @@
     },
     "Diagnostics": {
       "type": "object",
-      "description": "The components whose detail the image raises, and until when (decision 0352): their programs say their debug entries, into the diagnostic record.",
+      "description": "The components whose detail the image raises, and until when: their programs say their debug entries, into the diagnostic record.",
       "properties": {
         "debug": {
           "description": "Whose detail is raised, a list: `[everything]`, or the components, each by the section that configures it, and `system` for the service manager, the kernel's core and every program of atomos's no section configures.",
@@ -422,6 +436,7 @@
           "description": "The day the raised detail ends, `YYYY-MM-DD`: after the build's, and at most 90 days on. A build after it is refused.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a day",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: the day the raised detail ends, after the build's and at most 90 days on; debug detail is personal detail, and ends"
         }
@@ -434,37 +449,39 @@
     },
     "Dns": {
       "type": "object",
-      "description": "Where queries go that this machine cannot answer itself.",
+      "description": "Where the queries go that a machine cannot answer itself.",
       "properties": {
         "upstream": {
-          "description": "The resolvers to forward to, each asked by how fast it answers, never by the order written (docs/modules/unbound.md). At least two of them; asked over TLS, each agrees a post-quantum key exchange, and DNS4EU's, which do not yet, are refused.",
+          "description": "The DNS resolvers a machine forwards the queries it cannot answer itself to, by address, each asked by how fast it answers, never by the order written. At least two of them; asked over TLS, each agrees a post-quantum key exchange, and DNS4EU's, which do not, are refused.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "IPv4 addresses",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: which resolvers; `dns` written is written for them, and atomos cannot know whose the operator trusts"
         },
         "dnssec": {
-          "description": "`false`: answers are passed on without their signatures checked, and the build warns (Q-151, Q-220). Absent means every answer is checked against the root's keys before this machine passes it on, the standard; `true` written states the standard, and is refused.",
+          "description": "Whether the machine's resolver checks every answer's DNSSEC signatures against the root's keys before passing it on: written only as `false`, which passes answers on unchecked and which the build warns of.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is turned away"
+          "x-atomos-absent": "true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is refused"
         },
         "tls_name": {
-          "description": "The name the resolvers prove with their certificates, as they are asked over TLS (DNS over TLS, RFC 7858): `dns.quad9.net`. A fact of the resolvers, derived where atomos knows them all -- Quad9's, Cloudflare's, Google's --, required otherwise; `none` for resolvers asked in the clear, a weakening.",
+          "description": "The name the DNS resolvers a machine forwards to prove with their certificates when asked over TLS, `dns.quad9.net`: written only where atomos does not know every resolver, or as `none`, which asks them in the clear, a weakening.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a DNS name, or `none`",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "derived where every resolver `upstream` names is one atomos knows -- Quad9's, Cloudflare's, Google's -- and all prove one name; DNS4EU's refused over TLS, as they agree no post-quantum exchange; refused where atomos knows not every one (D4, M3.55); `none` asks in the clear (`dns-in-the-clear`)"
+          "x-atomos-absent": "the name the resolvers prove, where every resolver `upstream` names is one atomos knows -- Quad9's, Cloudflare's, Google's -- and all prove one name; refused where atomos knows not every one; `none` asks in the clear (`dns-in-the-clear`)"
         },
         "feeds_key": {
-          "description": "abuse.ch's key: removed, and refused where written (`FeedsKey`).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written: a keyed feed's key is its entry's `key` in the project's `threats` (Q-518, decision 0100)"
+          "x-atomos-absent": "none: refused wherever it is written: a feed needing an account names its key where the project's `threats` takes it, `- feed: urlhaus` with `key: vault:<entry>` (Q-496, Q-518, decision 0100). Take it out"
         }
       },
       "required": [
@@ -474,62 +491,65 @@
     },
     "Dyndns": {
       "type": "object",
-      "description": "The instance's domain kept pointing at the machine's public address, by one of two protocols (Q-019, Q-135).",
+      "description": "The instance's domain kept pointing at the machine's public address, by one of two protocols.",
       "properties": {
         "dyndns2": {
-          "description": "The record kept by `dyndns2`, at this update URL: `https://…/nic/update`. This or `rfc2136`, the kind as the field's name (Q-337).",
+          "description": "The update URL of a provider that speaks the dyndns2 protocol, `https://.../nic/update`, with no user, password or query in it: written in place of `rfc2136`.",
           "type": "string",
           "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `dyndns2` and `rfc2136` is written"
         },
         "rfc2136": {
-          "description": "The record kept by a DNS UPDATE (RFC 2136) over TLS (RFC 7858) to this server, the zone's primary: its name, which its certificate proves, and a port where it is not 853.",
+          "description": "The zone's primary server a dynamic DNS record is kept at by DNS UPDATE over TLS: a DNS name or an IPv4 address its certificate proves, with a port after a colon where it is not 853 -- never 53. Written in place of `dyndns2`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a DNS name or an IPv4 address, with its port",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `dyndns2` and `rfc2136` is written"
         },
         "username": {
-          "description": "The account, for `dyndns2`.",
+          "description": "The account the provider knows the machine by, for `dyndns2`: 1 to 255 printable characters, no space and no colon.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an account name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; beside `dyndns2`, which needs it, refused without"
         },
         "password": {
-          "description": "The account's password, for `dyndns2`: a vault reference.",
+          "description": "The account's password, for `dyndns2`.",
           "type": "string",
           "x-atomos-value": "secret",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; beside `dyndns2`, which needs it, refused without"
         },
         "key_name": {
-          "description": "The name of the shared key, for `rfc2136`, as the server knows it.",
+          "description": "The name of the shared TSIG key an RFC 2136 dynamic update is signed with, as the DNS server knows it: for `rfc2136`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a DNS name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; beside `rfc2136`, which needs it, refused without"
         },
         "key": {
-          "description": "The shared key, for `rfc2136`: a vault reference.",
+          "description": "The shared TSIG key the update is signed with, for `rfc2136`.",
           "type": "string",
           "x-atomos-value": "secret",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; beside `rfc2136`, which needs it, refused without"
         },
         "address_from": {
-          "description": "Where to ask what the public address is, behind somebody else's NAT: an HTTPS URL that answers with the address alone.",
+          "description": "Where a machine behind somebody else's NAT asks what its public address is, an HTTPS URL that answers with the address alone.",
           "type": "string",
           "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "the exposed network's own address"
         },
         "every": {
-          "description": "How often to ask `address_from`: removed, and refused where written (`DyndnsEvery`).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written: the domain is asked about every five minutes, a bound of the standard (Q-518, decision 0100)"
+          "x-atomos-absent": "none: refused wherever it is written: the public address is asked every five minutes and the record updated only when it changed, atomos's standard and the providers' etiquette (Q-518, decision 0100). Take it out"
         }
       },
       "additionalProperties": false
@@ -539,68 +559,74 @@
       "description": "One file copied into the image.",
       "properties": {
         "from": {
-          "description": "Source path on the build machine, relative to the configuration file.",
+          "description": "The copy's source, a file of the project: its path from the configuration file, never absolute and never climbing out of its directory -- never a file of the build machine.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a relative path",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: what is copied; nothing else says it"
         },
         "to": {
-          "description": "Absolute destination path inside the image.",
+          "description": "Where the copy lands in the image, an absolute path.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: where it goes in the image; nothing else says it"
         },
         "mode": {
-          "description": "Permission bits, octal and quoted: `\"0644\"` (Q-337). An unquoted number is refused as it is read -- YAML reads `0644` as octal or as decimal by its version. Absent means `0644`, or `0755` for a source its owner may execute; required for a source private on disk. A tree's directories take it as `chmod X` does.",
+          "description": "The copy's permission bits, three or four octal digits, quoted: `\"0644\"`; an unquoted number is refused, as YAML reads it as octal or decimal by its version, and so is a setuid or setgid bit. A tree's directories take it as `chmod X` does.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an octal mode",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source private on disk"
         },
         "owner": {
-          "description": "Owning user, by name (C-4, Q-337). Absent means `root`, which is what the filesystem gives a file the build writes.",
+          "description": "The account that owns the copy, by its name, never its number.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an account's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "root"
         },
         "group": {
-          "description": "Owning group, by name, as `owner`. Absent means `root`.",
+          "description": "The group that owns the copy, by its name, never its number.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a group's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "root"
         },
         "recursive": {
-          "description": "Copy a whole directory tree rather than one file. Asked for, never inferred. A source that has become a directory would otherwise silently turn one file into a thousand. Where it was written, so that a claim about the tree can point at it.",
+          "description": "Whether a file entry copies a whole directory tree rather than one file: asked for, never inferred, as a source that has become a directory would otherwise silently turn one file into a thousand.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "false, one file"
         },
         "dot_files": {
-          "description": "Whether names beginning with a dot come along, for a recursive copy. Required when `recursive` is set, and meaningless without it. There is no default because both answers are wrong often enough: leaving them out drops an `.htaccess` without saying so, taking them along ships a `.git` directory into the image.",
+          "description": "Whether a recursive copy takes along the names beginning with a dot: written beside `recursive: true` and refused without it, as both answers are wrong often enough -- leaving them out drops an `.htaccess`, taking them along ships a `.git` directory into the image.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none; beside `recursive: true`, which needs it, refused without"
+          "x-atomos-absent": "none: one file has no names to take along; beside `recursive: true`, refused"
         },
         "replaces_atomos": {
-          "description": "That this copy replaces a file atomos writes itself (Q-099). Every file atomos writes has one writer, and a copy over one is refused unless the configuration says, here, that it means it -- never through a switch on the command line. Only for one named file, never where the hardening lives, and never over a file another block of the configuration describes: that would be two answers in one file.",
+          "description": "Whether a copied file takes the place of a file atomos writes itself: such a copy is refused unless this says so, and refused all the same for a tree, where the hardening lives and over a file another block of the configuration describes.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "opening",
           "x-atomos-absent": "none: nothing atomos writes is replaced"
         },
         "security_documents": {
-          "description": "The documents the supplier of what this copy brings in publishes of it -- its bill of materials and its statements on vulnerabilities, CycloneDX's JSON or OpenVEX --, each a path resolved as `from` is, and held to the bytes copied where it names their SHA-256.",
+          "description": "The documents the supplier of what the copy brings in publishes of it -- its bill of materials and its statements on vulnerabilities, CycloneDX's JSON or OpenVEX -- each a path resolved as `from` is, and held to the bytes copied where it names their SHA-256.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "relative or absolute paths",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: no supplier's document is read for the copy"
         }
@@ -613,16 +639,16 @@
     },
     "Firewall": {
       "type": "object",
-      "description": "The whole firewall.",
+      "description": "The machine's firewall: what it forwards from one network to another, everything else denied.",
       "properties": {
         "client_groups": {
-          "description": "Named sets of clients inside a network: removed, and refused where written (`ClientGroups`).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16)"
+          "x-atomos-absent": "none: refused wherever it is written: atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16); give a class of devices that needs other rules a network of its own, and route that network. Take it out"
         },
         "routes": {
-          "description": "What is permitted. Everything else is denied.",
+          "description": "The firewall's permissions to forward traffic through the machine, each from one network to another, narrowed to ports and held to rates where it says so; everything else is denied.",
           "type": "array",
           "items": {
             "allOf": [
@@ -632,19 +658,20 @@
             ]
           },
           "x-atomos-kind": "list",
-          "x-atomos-absent": "nothing"
+          "x-atomos-absent": "none: everything not written is denied"
         }
       },
       "additionalProperties": false
     },
     "ImageFile": {
       "type": "object",
-      "description": "An image file, `<name>.atomos.yaml`, as a person writes it: what one build is and does -- one image, which one machine or many devices install (decision 0282's layout). Its name, its site and how many there are are its entry's in the project file, and the networks it is on, the domain, the clock and the country the project's; none of them is a field here, so a file that writes one is refused at it, with the keys it takes and the home that takes it. What everything after the check reads is the `Config` `assemble_every` makes of this, its entry and the project's blocks: nothing reads a machine from any other text.",
+      "description": "An image file, `<name>.atomos.yaml`: what one image is and does, which one machine or many devices install. Its name, its site, how many there are, the networks themselves, the domain, the clock and the country are the project file's, and refused here.",
       "properties": {
         "description": {
-          "description": "Free text for a human reader, on one line: it becomes `PRETTY_HOSTNAME` in `/etc/machine-info`, the machine's name for a person (`os-release` names the system, atomos, M24.56).",
+          "description": "The machine's name for a person, on one line: `PRETTY_HOSTNAME` in `/etc/machine-info`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a line of text",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the machine is known to a person by its name alone"
         },
@@ -662,23 +689,25 @@
           "x-atomos-absent": "none: it looks up the project's alone, and a `${name}` no file declares is refused at its `${`"
         },
         "keyboard": {
-          "description": "Console and X keyboard layout, e.g. `de`: a choice.",
+          "description": "Console and X keyboard layout, e.g. `de`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an XKB layout name",
           "x-atomos-kind": "choice",
           "x-atomos-absent": "choice-not-written: on every machine; us is recommended",
           "x-atomos-recommended": "us"
         },
         "locale": {
-          "description": "Locale, e.g. `de_DE.UTF-8`: a choice.",
+          "description": "Locale, e.g. `de_DE.UTF-8`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a locale name",
           "x-atomos-kind": "choice",
           "x-atomos-absent": "choice-not-written: on every machine; C.UTF-8 is recommended",
           "x-atomos-recommended": "C.UTF-8"
         },
         "sleep": {
-          "description": "Whether the machine may sleep, `allowed` or `never`: a choice where it provides nothing.",
+          "description": "Whether the machine may sleep, `allowed` or `never`, where it provides nothing.",
           "type": "string",
           "enum": [
             "allowed",
@@ -694,12 +723,13 @@
           "x-atomos-recommended": "allowed"
         },
         "packages": {
-          "description": "Debian packages to install. Recommends are never pulled in.",
+          "description": "Debian packages to install on the machine, without the packages they recommend.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "Debian package names",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: no Debian package beyond the image's own"
         },
@@ -717,7 +747,7 @@
           "x-atomos-absent": "none: no file copied in"
         },
         "users": {
-          "description": "Accounts and their groups.",
+          "description": "The operator's own accounts on the machine, and their groups.",
           "type": "array",
           "items": {
             "allOf": [
@@ -730,7 +760,7 @@
           "x-atomos-absent": "none: no account of the operator's own"
         },
         "networks": {
-          "description": "The project's networks the machine is on, and what is its own on each.",
+          "description": "The project's networks the machine is on, and what is the machine's own on each.",
           "type": "array",
           "items": {
             "allOf": [
@@ -743,7 +773,7 @@
           "x-atomos-absent": "none, and no network at all"
         },
         "bonds": {
-          "description": "Sockets bundled into one, for a network's `socket` to name (Q-119).",
+          "description": "Network adapters bundled into one link by the Linux kernel's bonding driver, each bond by its name for a network's `socket` to name.",
           "type": "array",
           "items": {
             "allOf": [
@@ -756,7 +786,7 @@
           "x-atomos-absent": "none: no sockets bundled"
         },
         "hardware": {
-          "description": "Which hardware the machine has to work with, in coarse categories.",
+          "description": "The coarse categories of hardware the machine has to work with, which bring their drivers and firmware.",
           "type": "array",
           "items": {
             "type": "string",
@@ -780,7 +810,7 @@
           "x-atomos-absent": "none: the Debian standard and no more"
         },
         "dns": {
-          "description": "Where the machine forwards the names it does not serve.",
+          "description": "Where the machine's resolver forwards the names it does not serve, whether it checks DNSSEC, and the name those resolvers prove over TLS.",
           "allOf": [
             {
               "$ref": "#/definitions/Dns"
@@ -800,7 +830,7 @@
           "x-atomos-absent": "nothing is permitted"
         },
         "tests": {
-          "description": "The operator's own tests (Q-186).",
+          "description": "The operator's own tests of the machine.",
           "type": "array",
           "items": {
             "allOf": [
@@ -813,7 +843,7 @@
           "x-atomos-absent": "none: no test of the operator's own; atomos's own claims are asked all the same"
         },
         "kiosk": {
-          "description": "One page or program, shown on the machine's screen as one user.",
+          "description": "One page, by its URL, or one program, shown full-screen on the machine's display as one user and nothing else.",
           "allOf": [
             {
               "$ref": "#/definitions/Kiosk"
@@ -823,7 +853,7 @@
           "x-atomos-absent": "nothing"
         },
         "desktop": {
-          "description": "A desktop session, for the people it names (Q-465).",
+          "description": "A graphical desktop session on the machine, for the people it names.",
           "allOf": [
             {
               "$ref": "#/definitions/Desktop"
@@ -833,7 +863,7 @@
           "x-atomos-absent": "nothing"
         },
         "ssh": {
-          "description": "Remote access by SSH.",
+          "description": "Remote access to the machine by SSH.",
           "allOf": [
             {
               "$ref": "#/definitions/Ssh"
@@ -843,17 +873,17 @@
           "x-atomos-absent": "none, and SSH off"
         },
         "diagnostics": {
-          "description": "The components whose detail the image raises, and until when (decision 0352).",
+          "description": "The components whose detail the image raises, and until when.",
           "allOf": [
             {
               "$ref": "#/definitions/Diagnostics"
             }
           ],
           "x-atomos-kind": "feature",
-          "x-atomos-absent": "none: nothing debugs, the standard (CONTRIBUTING §12d, decision 0352): every program says what somebody needs the morning after"
+          "x-atomos-absent": "none: nothing debugs, the standard: every program says what somebody needs the morning after"
         },
         "dyndns": {
-          "description": "The instance's domain kept pointing at the machine (Q-135).",
+          "description": "The project's domain kept pointing at the machine's public address.",
           "allOf": [
             {
               "$ref": "#/definitions/Dyndns"
@@ -863,13 +893,13 @@
           "x-atomos-absent": "none: nothing on this machine keeps the domain pointing at it"
         },
         "postgres": {
-          "description": "Refused: PostgreSQL runs only through `CloudNativePG` in k3s (Q-362).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written -- PostgreSQL runs only through `CloudNativePG` in k3s (Q-362, the owner's decision of 2026-12-16; roadmap M5.9), and the native module is removed"
+          "x-atomos-absent": "none: refused wherever it is written: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16), which is not built yet (roadmap M5.9); the native PostgreSQL module is removed, and with it its block and its kind of test. Take it out"
         },
         "services": {
-          "description": "Programs run as services of the operator's own (M3.22, Q-314).",
+          "description": "Programs the operator runs on the machine as services of their own.",
           "type": "array",
           "items": {
             "allOf": [
@@ -882,7 +912,7 @@
           "x-atomos-absent": "none: no service of the operator's own"
         },
         "vault": {
-          "description": "How the vault opens (Q-123): required once anything needs a vault.",
+          "description": "The machine's vault, the encrypted store of its secrets, and how it opens at boot.",
           "allOf": [
             {
               "$ref": "#/definitions/Vault"
@@ -892,7 +922,7 @@
           "x-atomos-absent": "none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets"
         },
         "pools": {
-          "description": "The ZFS pools, and the datasets mounted from them.",
+          "description": "The machine's ZFS pools, and the datasets mounted from them.",
           "type": "array",
           "items": {
             "allOf": [
@@ -905,19 +935,19 @@
           "x-atomos-absent": "none, and a stateless machine"
         },
         "mounts": {
-          "description": "The mounts' block: removed, and refused where written; a dataset of a pool keeps what outlives a start (D-20261229-1348).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written: persistent storage is ZFS alone (D-20261229-1348), so what outlives a start lies on a dataset of a pool, never on a filesystem mounted by its UUID or its label"
+          "x-atomos-absent": "none: refused wherever it is written: persistent storage is ZFS alone (D-20261229-1348), and a filesystem mounted at every start by its UUID or its label keeps what outlives a start on something nothing encrypts; nothing is translated before 1.0 (decision 0082). Mount a dataset of an encrypted pool at the path instead -- under `pools`, a pool with `encrypted: true` and a dataset with a `name` and this `path`, and a `vault`, which gives the pool its key at boot"
         },
         "journal": {
-          "description": "The journal's block: removed, and refused where written; the project's `retention` says how long the journal keeps (decision 0160).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention.security_evidence` writes once for every machine (decision 0160), and its share of the pool, a tenth at most 4 GiB, is the standard's bound (Q-518)"
+          "x-atomos-absent": "none: refused wherever it is written: the journal is security evidence, kept for the period the project's `retention` writes once for every machine -- `retention: { security_evidence: 90d }` in atomos.project.yaml (decision 0160) -- and how much of its pool it takes is atomos's standard, a tenth of the pool and at most 4 GiB (Q-518). Take it out"
         },
         "file_cache": {
-          "description": "The share of the memory left once what the machine runs has its share that its file cache may take: a choice on a machine with a pool (Q-518).",
+          "description": "The share of the memory left once what the machine runs has its share that ZFS's file cache may take, on a machine with a pool.",
           "type": "string",
           "x-atomos-value": "share",
           "x-atomos-kind": "choice",
@@ -925,15 +955,15 @@
           "x-atomos-recommended": "50%"
         },
         "target": {
-          "description": "How the image reaches the machine it runs on, `installation` or `vm`: a choice.",
+          "description": "How the image reaches the machine it runs on.",
           "type": "string",
           "enum": [
             "installation",
             "vm"
           ],
           "x-atomos-words": {
-            "installation": "Installed to a local disk by the installer, which makes its pools there.",
-            "vm": "A virtual machine: `virtio` hardware, the console on the serial line, its pools partitions of its own disk (§14a) -- which the installer writes as the one sparse raw image every hypervisor imports (`atomos installer write <file>.img <machine>`, decision 0141, Q-427)."
+            "installation": "Installed by the installer to the machine's local disks, where it makes the machine's pools.",
+            "vm": "A virtual machine: `virtio` hardware, the console on the serial line, its pools partitions of its own disk -- which the installer writes as the one sparse raw image every hypervisor imports, `atomos installer write <file>.img <machine>`."
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "choice",
@@ -941,7 +971,7 @@
           "x-atomos-recommended": "installation"
         },
         "updates": {
-          "description": "How versions reach the machine (decision 0098, amended by 0100): the networks its receiver answers on, a choice where it applies.",
+          "description": "How new versions reach the machine: the networks on which its receiver takes the versions an administrator publishes.",
           "allOf": [
             {
               "$ref": "#/definitions/Updates"
@@ -951,7 +981,7 @@
           "x-atomos-absent": "choice-not-written: on a single machine on the project's networks where it admits an administrator, who could sign a version -- its `reachable_from`; nothing elsewhere; refused where the project admits none, and naming a network on a class"
         },
         "acknowledge": {
-          "description": "The warnings the file's lines raise that it knows of, each with why the machine is right anyway (Q-225).",
+          "description": "The warnings the file's lines raise that it knows of, each with why the machine is right anyway.",
           "type": "array",
           "items": {
             "allOf": [
@@ -968,24 +998,25 @@
     },
     "Kiosk": {
       "type": "object",
-      "description": "The kiosk.",
+      "description": "One program shown on the machine's screen or its first console, and nothing else.",
       "properties": {
         "user": {
-          "description": "The account it runs as -- on a graphical display, its program, the compositor running as `atomos-kiosk-screen` -- which must be declared under `users`: a requirement, never filled in with an account nobody declared.",
+          "description": "The account a kiosk runs as, declared under `users`: on a graphical display its program's, the compositor running as `atomos-kiosk-screen`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an account's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: the account the kiosk runs as; never guessed, and never root"
         },
         "url": {
-          "description": "The page it shows: an absolute `http` or `https` address. This or `command`.",
+          "description": "The page a kiosk shows: an absolute `http` or `https` address, written instead of `command`.",
           "type": "string",
           "x-atomos-value": "url",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `url` and `command` is written"
         },
         "command": {
-          "description": "The application it shows instead of a page: an absolute path and its arguments, run as they are written.",
+          "description": "The application a kiosk shows instead of a page: its absolute path and its arguments, run as they are written.",
           "type": "array",
           "items": {
             "type": "string"
@@ -995,7 +1026,7 @@
           "x-atomos-absent": "none; one of `url` and `command` is written"
         },
         "allow": {
-          "description": "Where a page may go besides its own origin: `https://intranet.example.com`, `https://*.example.com` for a domain and every name under it, `https://example.com/docs/` for the addresses whose path starts so.",
+          "description": "The URL prefixes a kiosk's page may go to besides its own origin: `https://*.example.com` for a domain and every name below it, `https://example.com/docs/` for the addresses whose path begins so.",
           "type": "array",
           "items": {
             "type": "string",
@@ -1005,7 +1036,7 @@
           "x-atomos-absent": "none: a page goes to its own origin alone"
         },
         "deny": {
-          "description": "Where it may not go, though `allow` or its own origin would let it: the same form. The entry that says the most about an address decides it, and where an allowing and a denying one say as much, it is denied.",
+          "description": "The URL prefixes a kiosk's page may not go to though `allow` or its own origin would let it, written as `allow`'s are: the entry that says most of an address decides, and where an allowing and a denying one say as much, it is denied.",
           "type": "array",
           "items": {
             "type": "string",
@@ -1015,33 +1046,33 @@
           "x-atomos-absent": "none: nothing is denied that `allow` or a page's own origin lets it reach"
         },
         "display": {
-          "description": "What an application is shown on: written beside `command`, and never beside `url`, whose page is shown on a graphical display.",
+          "description": "What a kiosk's application is shown on, `graphical` or `text`: written beside `command`, never beside `url`, whose page is shown on a graphical screen.",
           "type": "string",
           "enum": [
             "graphical",
             "text"
           ],
           "x-atomos-words": {
-            "graphical": "A graphical screen: Weston's kiosk shell, on Wayland. What a page is shown on.",
+            "graphical": "A graphical screen: the atomos Desktop's compositor in its kiosk profile, on Wayland. What a page is shown on.",
             "text": "Text alone, with no display server: the first console."
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program (D4)"
+          "x-atomos-absent": "graphical beside `url`, which a page is shown on, and written there refused; refused where not written beside `command`, as what a program draws on is a fact of the program"
         },
         "administrator_key": {
-          "description": "The chord that takes an administrator from a graphical kiosk to the machine's second console, which carries no login: `Ctrl+Alt+F12`. Absent, no key leaves the kiosk.",
+          "description": "The one key chord that leads an administrator out of a graphical kiosk to the machine's second console, which carries no login: `Ctrl+Alt+F12`.",
           "type": "string",
           "x-atomos-value": "chord",
           "x-atomos-kind": "opening",
           "x-atomos-absent": "none: no key leads out of the kiosk; refused on `display: text`, which has no compositor to read it"
         },
         "blank_after": {
-          "description": "How long a graphical kiosk's screen stays lit with nobody touching the machine, `10min`; the first touch after lights it again and presses nothing. Absent, it never blanks.",
+          "description": "How long a graphical kiosk's screen stays lit with nobody touching the machine before the compositor turns it off, `10min`; the first touch after lights it again and presses nothing.",
           "type": "string",
           "x-atomos-value": "duration",
           "x-atomos-kind": "narrowing",
-          "x-atomos-absent": "none: the screen never blanks; written for a kiosk on `display: text`, which has no compositor to blank it, an error"
+          "x-atomos-absent": "none: the screen never blanks; refused for a kiosk on `display: text`, which has no compositor to blank it"
         }
       },
       "required": [
@@ -1054,7 +1085,7 @@
       "description": "The endpoint a workload serves its own metrics at, in Prometheus's exposition format.",
       "properties": {
         "port": {
-          "description": "The port it serves them on, as its program sets it: a port of its own, which no network need reach -- the collector reaches it from the machine or the cluster -- or one of those it speaks on.",
+          "description": "The TCP port the workload serves its metrics on, a bare number from 1 to 65535 as its program sets it: a port of its own, which no network need reach -- the collector reaches it from the machine or the cluster -- or one of those it speaks on.",
           "type": "integer",
           "minimum": 0,
           "maximum": 65535,
@@ -1063,27 +1094,28 @@
           "x-atomos-absent": "Refused: where it serves them; a fact of the program"
         },
         "path": {
-          "description": "The path it serves them at, `/metrics` where not written.",
+          "description": "The URL path the workload serves its metrics at: absolute, of letters, digits and `-._~`, with no query, fragment, `.` or `..` part.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a URL path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "`/metrics`, Prometheus's convention, assumed conservatively (`PATH`)"
+          "x-atomos-absent": "`/metrics`, Prometheus's convention, assumed conservatively"
         },
         "bearer_token": {
-          "description": "The bearer token (RFC 6750) its endpoint asks for, from the vault: a credential presented across the network, which raises the held finding `metrics-bearer-token`.",
+          "description": "The bearer token (RFC 6750) a workload's metrics endpoint asks for, from the vault: a credential presented across the network, which raises the held finding `metrics-bearer-token`.",
           "type": "string",
           "x-atomos-value": "secret",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: its endpoint asks for no token"
         },
         "series_limit": {
-          "description": "The most series one scrape keeps, where more than 20000: held as `metrics-series-limit-raised`; fewer is the workload's own bound.",
+          "description": "The most series one scrape of a workload keeps: more than 20000 is held as `metrics-series-limit-raised`; fewer is the workload's own bound.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
           "x-atomos-value": "count",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "20000 series a scrape keeps, the standard (`SERIES_LIMIT`)"
+          "x-atomos-absent": "20000 series a scrape keeps, the standard"
         }
       },
       "required": [
@@ -1096,63 +1128,64 @@
       "description": "A set of disks managed as one ZFS pool.",
       "properties": {
         "name": {
-          "description": "Pool name. Becomes the ZFS pool's name, which `zpool import` finds it by, and is how the installer and the settings file refer to it.",
+          "description": "The pool's name in ZFS, which `zpool import` finds it by and the installer and the settings file refer to it by.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a pool's name",
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the pool's name, which the installer and the settings name it by"
         },
         "disks": {
-          "description": "How many disks this pool needs. The installer refuses an assignment with fewer.",
+          "description": "How many disks a pool needs: the installer refuses an assignment of fewer.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
           "x-atomos-value": "count",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "Refused: how many disks; a wrong count silently changes what the pool keeps (D4)"
+          "x-atomos-absent": "Refused: how many disks; a wrong count silently changes what the pool keeps"
         },
         "survives": {
-          "description": "How many of its disks the pool may lose and keep its data: atomos's number for its count of disks and their medium -- a three-way mirror at three disks, RAIDZ2 from four rotational ones -- written only below it, as a weakening held until acknowledged; that number itself, or more, is refused.",
+          "description": "How many of a pool's disks may fail with nothing lost: written only below atomos's number for its count of disks -- a three-way mirror at three disks, RAIDZ2 from four rotational ones -- as a weakening held until acknowledged (`pool-redundancy-lowered`); that number, or more, is refused.",
           "type": "integer",
           "minimum": 0,
           "maximum": 255,
           "x-atomos-value": "count",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "the decision table's number for its disks and medium (decision 0100)"
+          "x-atomos-absent": "atomos's number for its count of disks, the most any medium of them asks"
         },
         "accelerate": {
-          "description": "Which of the pool's work its machine's faster disks take: each written `true`, required -- the installation refuses a machine without the disks for it -- or `false`, never. Refused until the installation's plan is built.",
+          "description": "Which of a pool's work its machine's faster disks take -- its `metadata`, its synchronous writes `sync`, a cache of what it `reads` -- each required where written `true` and never where `false`. Refused wherever it is written: leave it out.",
           "allOf": [
             {
               "$ref": "#/definitions/Accelerate"
             }
           ],
           "x-atomos-kind": "part",
-          "x-atomos-absent": "the installation's plan decides by the disks it finds"
+          "x-atomos-absent": "the pool made on its members alone"
         },
         "encrypted": {
-          "description": "ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the pool's own derived from the vault (Q-131), loaded as a credential and written nowhere. Off unless asked for. Kept with where it was written, so that a claim about it can point there; read it through `Pool::is_encrypted`.",
+          "description": "Whether ZFS encrypts the pool, `aes-256-gcm` with a key of the pool's own derived from the machine's vault and written nowhere: write `true` to encrypt it.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "false, until the vault opens at boot by a TPM and encryption is the standard (M8.4)"
+          "x-atomos-absent": "false: the pool is not encrypted"
         },
         "headroom": {
-          "description": "The share of the pool kept free of every dataset, its headroom (Q-509): atomos's standard, a tenth of a pool of rotational disks and a twentieth of one of flash, read of its members' disks where it is made; written only below the most of those, a weakening held until acknowledged (`pool-headroom-lowered`); the most itself, or more, is refused, as a written `survives` is. Read it through `Pool::headroom`.",
+          "description": "The share of a pool kept free of every dataset: written only below a tenth, as a weakening held until acknowledged (`pool-headroom-lowered`); a tenth or more is refused.",
           "type": "string",
           "x-atomos-value": "share",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "a tenth of a pool of rotational disks, a twentieth of one of flash, read of its members' disks where it is made (Q-509)"
+          "x-atomos-absent": "a tenth of a pool of rotational disks, a twentieth of one of flash, read of its members' disks where it is made"
         },
         "external": {
-          "description": "Whether the pool's members may be on a disk anybody can take out -- USB, an SD card, Thunderbolt, IEEE 1394 (Q-370). Off unless asked for: the image carries the answer, signed with it, and the machine refuses a member found on such a disk of a pool that does not say so, whatever the list on the ESP says of it. Kept with where it was written, for the warning it raises; read it through `Pool::is_external`.",
+          "description": "Whether the pool's members may be on a disk anybody can take out -- USB, an SD card, Thunderbolt, IEEE 1394: the machine refuses such a member of a pool that does not say so. `true` is refused on a virtual machine.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "false"
+          "x-atomos-absent": "false: no member on such a disk"
         },
         "datasets": {
-          "description": "What is mounted from this pool, and where.",
+          "description": "The ZFS datasets of a pool, each by its name inside the pool and the absolute path it is mounted at.",
           "type": "array",
           "items": {
             "allOf": [
@@ -1165,14 +1198,14 @@
           "x-atomos-absent": "none: no dataset of the operator's own on it"
         },
         "capacity": {
-          "description": "The room the pool's partition offers, on a virtual machine's disk, which the build makes (Q-070) -- sparse, so that it costs the host what is written alone: required there, as only the operator knows what the machine will hold, and refused on any other target, whose pools are as large as the disks the installer finds.",
+          "description": "The room a virtual machine's pool's partition offers on the disk the build makes, sparse, so that the host pays for what is written alone: required on a virtual machine, refused on any other target, whose pools are as large as the disks the installer finds.",
           "type": "string",
           "x-atomos-value": "size",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none; on a virtual machine, refused: the room its partition offers, which only the operator knows the machine will need; written nowhere else"
+          "x-atomos-absent": "none; refused on a virtual machine, where only the operator knows the room the machine will need"
         },
         "holds": {
-          "description": "What the pool holds besides its datasets: `backups`, which makes its machine the backup hub of its site (Q-454, decision 0058). Nothing unless written.",
+          "description": "What the pool holds besides its datasets, each word at most once: the machine's `state` where it has several pools, its site's `backups`, the project's `builds` and `tests`.",
           "type": "array",
           "items": {
             "type": "string",
@@ -1183,15 +1216,15 @@
               "tests"
             ],
             "x-atomos-words": {
-              "backups": "The backups of its site's machines: its machine is the site's hub (Q-454, decision 0058). A choice, written on one pool of a site (Q-518): the site's `backup.every` and `backup.keep` follow it.",
-              "state": "The machine's own state -- its journal, its device vault, what its services keep -- where it has several pools: a choice, written on one of them (Q-518). On a machine with one pool, its state is there, which follows.",
-              "builds": "The project's builds: the cache its images are built from lives here, so its machine builds them (Q-472). A choice, written by hand as every powerful role is (Q-394); refused in an image project, on a class and on a router pair.",
-              "tests": "The project's tests: `atomos test`'s simulation of the whole infrastructure runs here, and the newest real backups are restored into it (Q-386) -- production data, a choice of its own beside `builds`. Refused in an image project, on a class and on a router pair."
+              "backups": "The backups of its site's machines, written on one pool of a site: its machine becomes the site's backup hub, and the site's `backup.every` and `backup.keep` follow it.",
+              "state": "The machine's own state -- its journal, its device vault, what its services keep -- written on one pool of a machine with several. Refused on a machine with one pool, whose state is there.",
+              "builds": "The project's builds: the cache its images are built from lives here, so its machine builds them; written by hand, as every powerful role is. Refused in an image project, on a class and on a router pair.",
+              "tests": "The project's tests: `atomos test`'s simulation of the whole infrastructure runs here, and the newest real backups are restored into it -- production data, so written apart from `builds`. Refused in an image project, on a class and on a router pair."
             },
             "x-atomos-value": "word"
           },
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "nothing but its datasets; `atomos validate` refuses it missing, with the line to copy and the pool recommended, where a machine has several pools and none holds `state`, and in a managed project where no single machine's pool holds `builds` and `tests`; `backups` makes its machine the backup hub of its site, which pulls every single machine there with a pool (Q-454)"
+          "x-atomos-absent": "nothing but its datasets; where a machine has several pools and none holds `state`, `atomos validate` refuses it missing, with the line to copy and the pool recommended"
         }
       },
       "required": [
@@ -1202,24 +1235,25 @@
     },
     "Pppoe": {
       "type": "object",
-      "description": "What a `PPPoE` session logs in with. A block rather than two fields on the network, like `dhcp` and `wifi`: the two only mean anything together, and one of them is a secret — which is the same shape `wifi` already has for its passphrase.",
+      "description": "What a PPPoE session logs in with: the account its provider issued and the account's password.",
       "properties": {
         "username": {
-          "description": "The account name the provider issued. Often an address-shaped thing.",
+          "description": "The account name the provider issued for the PPPoE session, often shaped like an email address.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an account name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: the account the provider issued; atomos cannot know it"
         },
         "password": {
-          "description": "The password, as a vault reference. Never the password itself.",
+          "description": "The PPPoE account's password, as a `vault:` reference, never the password itself.",
           "type": "string",
           "x-atomos-value": "secret",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: the account's password, in the vault; atomos cannot know it"
         },
         "authentication": {
-          "description": "The methods the session proves who it is by. Left out, CHAP with MD5 alone, the standard, and never written. `pap` admits PAP beside it where the provider insists on it, a weakening held until the project acknowledges `pppoe-password-in-the-clear` for the network (Q-547's answer). MS-CHAPv1, EAP and MS-CHAPv2 are refused at their line (M4.29).",
+          "description": "The methods a PPPoE session proves who it is to the provider by, CHAP with MD5 where it is not written: `pap` admits PAP beside it where the provider insists on it, a weakening held until the project acknowledges `pppoe-password-in-the-clear` for the network. MS-CHAPv1, EAP and MS-CHAPv2 are refused.",
           "type": "string",
           "enum": [
             "pap"
@@ -1229,14 +1263,14 @@
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "CHAP alone, the standard (A-7): the session proves itself by CHAP with MD5; written only as `pap`, which admits PAP beside it where the provider insists, the password in the clear (`pppoe-password-in-the-clear`); `chap` written states nothing, and is turned away (Q-547's answer)"
+          "x-atomos-absent": "CHAP alone, the standard: the session proves itself by CHAP with MD5; written only as `pap`, which admits PAP beside it where the provider insists, the password in the clear (`pppoe-password-in-the-clear`); `chap` is never written, since it states nothing"
         },
         "renewal": {
-          "description": "When the session is renewed before its provider's deadline (roadmap M21.33, Q-588). Left out, in the span of the day the machine learnt to be its quietest, the standard, and never written. `never` leaves the session to the provider's own cut; a span of the day, `03:00-05:00` in the machine's timezone, across midnight where it ends before it begins, is when a person knows the line is idle.",
+          "description": "When a PPPoE session is ended and dialled again before its provider's deadline, where not in the span of the day the machine learnt to be its quietest: `never` leaves the session to the provider's own cut; a span of the day, `03:00-05:00` in the machine's timezone, across midnight where it ends before it begins, is when a person knows the line is idle.",
           "type": "string",
           "x-atomos-value": "renewal",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "learnt, the standard (Q-588): the session is renewed before its provider's deadline, where one was learnt, in the span of the day the machine learnt to be its quietest; written only to depart from it, as `never`, the provider's own cut alone, or a span of the day, `03:00-05:00`; `learnt` written states nothing, and is turned away"
+          "x-atomos-absent": "learnt, the standard: the session is renewed before its provider's deadline, where one was learnt, in the span of the day the machine learnt to be its quietest; written only to depart from it, as `never`, the provider's own cut alone, or a span of the day, `03:00-05:00`; `learnt` written states nothing, and is refused"
         }
       },
       "required": [
@@ -1247,17 +1281,17 @@
     },
     "Properties": {
       "type": "object",
-      "description": "A dataset's `zfs` block: ZFS's own properties, an allow-list (zfsprops(7)).",
+      "description": "A dataset's own ZFS properties, from an allow-list, each by the name zfsprops(7) gives it.",
       "properties": {
         "recordsize": {
-          "description": "The largest block a file's data is written in: a power of two from 512 B to 16 MiB.",
+          "description": "The largest block a dataset's files are written in: a power of two from 512 B to 16 MiB.",
           "type": "string",
           "x-atomos-value": "size",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+          "x-atomos-absent": "ZFS's own, inherited from the pool root"
         },
         "compression": {
-          "description": "How its blocks are compressed: lz4, zstd-1 to zstd-19, or off -- off a weakening, acknowledged.",
+          "description": "How a dataset's blocks are compressed: lz4, zstd-1 to zstd-19, or off -- off a weakening, held until acknowledged.",
           "type": "string",
           "enum": [
             "lz4",
@@ -1303,14 +1337,14 @@
             "zstd-17": "Zstandard at level 17.",
             "zstd-18": "Zstandard at level 18.",
             "zstd-19": "Zstandard at level 19.",
-            "off": "Not at all: a weakening, acknowledged."
+            "off": "Not at all: a weakening, held until acknowledged."
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+          "x-atomos-absent": "`lz4`, inherited from the pool root"
         },
         "primarycache": {
-          "description": "What of it the ARC, the cache in memory, keeps.",
+          "description": "What of a dataset the ARC, the cache in memory, keeps.",
           "type": "string",
           "enum": [
             "all",
@@ -1324,10 +1358,10 @@
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+          "x-atomos-absent": "ZFS's own, inherited from the pool root"
         },
         "secondarycache": {
-          "description": "What of it the L2ARC, the cache on a disk, keeps.",
+          "description": "What of a dataset the L2ARC, the cache on a disk, keeps.",
           "type": "string",
           "enum": [
             "all",
@@ -1341,10 +1375,10 @@
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+          "x-atomos-absent": "ZFS's own, inherited from the pool root"
         },
         "logbias": {
-          "description": "How its synchronous writes use a log device.",
+          "description": "How a dataset's synchronous writes use a log device.",
           "type": "string",
           "enum": [
             "latency",
@@ -1356,31 +1390,31 @@
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+          "x-atomos-absent": "ZFS's own, inherited from the pool root"
         },
         "special_small_blocks": {
-          "description": "The largest block that goes to the special vdev, up to 16 MiB.",
+          "description": "The largest block of a dataset that goes to the special vdev, up to 16 MiB.",
           "type": "string",
           "x-atomos-value": "size",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+          "x-atomos-absent": "ZFS's own, inherited from the pool root"
         },
         "quota": {
-          "description": "The most it and its descendants may hold.",
+          "description": "The most a dataset and its descendants may hold.",
           "type": "string",
           "x-atomos-value": "size",
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "no limit: the pool's room"
         },
         "refquota": {
-          "description": "The most it may hold itself.",
+          "description": "The most a dataset may hold itself, its descendants apart.",
           "type": "string",
           "x-atomos-value": "size",
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "no limit: the pool's room"
         },
         "direct": {
-          "description": "Whether a program's direct I/O passes the ARC by.",
+          "description": "Whether a program's direct I/O on a dataset passes the ARC by.",
           "type": "string",
           "enum": [
             "standard",
@@ -1394,10 +1428,10 @@
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "standard",
-          "x-atomos-absent": "ZFS's own, as the dataset's profile sets it"
+          "x-atomos-absent": "ZFS's own, inherited from the pool root"
         },
         "copies": {
-          "description": "How many copies of each block it keeps beyond the pool's own redundancy: two or three.",
+          "description": "How many copies of each block a dataset keeps beyond the pool's own redundancy: two or three.",
           "type": "integer",
           "minimum": 0,
           "maximum": 255,
@@ -1406,7 +1440,7 @@
           "x-atomos-absent": "the pool's own redundancy alone, one copy of each block"
         },
         "sync": {
-          "description": "When its writes are committed: `always`, every write as it is made.",
+          "description": "When a dataset's writes are committed: written only as `always`, every write as it is made.",
           "type": "string",
           "enum": [
             "standard",
@@ -1414,7 +1448,7 @@
             "disabled"
           ],
           "x-atomos-words": {
-            "standard": "When a program asks: ZFS's own, which needs no line.",
+            "standard": "When a program asks, ZFS's own: refused, as leaving the key out says it.",
             "always": "Every write as it is made.",
             "disabled": "Never: refused, as a program told its write is kept loses it."
           },
@@ -1423,7 +1457,7 @@
           "x-atomos-absent": "when a program asks: ZFS's own"
         },
         "redundant_metadata": {
-          "description": "Which of its metadata is kept twice.",
+          "description": "Which of a dataset's metadata is kept twice: written only lowered, `most` or `some`, as a weakening held until acknowledged.",
           "type": "string",
           "enum": [
             "all",
@@ -1432,9 +1466,9 @@
             "none"
           ],
           "x-atomos-words": {
-            "all": "All of it: ZFS's own, which needs no line.",
-            "most": "All but the indirect blocks of files' data.",
-            "some": "The most critical alone.",
+            "all": "All of it, ZFS's own: refused, as leaving the key out says it.",
+            "most": "All but the indirect blocks of files' data: a weakening, held until acknowledged.",
+            "some": "The most critical alone: a weakening, held until acknowledged.",
             "none": "None: refused, as one bad block loses whatever it describes."
           },
           "x-atomos-value": "word",
@@ -1442,64 +1476,67 @@
           "x-atomos-absent": "all of it: ZFS's own"
         },
         "dedup": {
-          "description": "Refused: ZFS's deduplication, which atomos does not offer at all.",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written, with any value -- atomos offers no deduplication at all (Q-510)"
+          "x-atomos-absent": "none: refused wherever it is written: its table costs memory on every write and keeps a pool slow for good once it outgrows it; block cloning, off until OpenZFS mends its issue 19739 (M19.63), shares a copied file's blocks without it -- take the key out"
         }
       },
       "additionalProperties": false
     },
     "Route": {
       "type": "object",
-      "description": "One permission.",
+      "description": "One permission to forward traffic from one network to another.",
       "properties": {
         "from": {
-          "description": "The source network.",
+          "description": "The network the permitted traffic comes from.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: where the route starts; a route from anywhere would open everything"
         },
         "to": {
-          "description": "The destination network.",
+          "description": "The network the permitted traffic goes to.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: where the route goes; a route to anywhere would open everything"
         },
         "client_groups": {
-          "description": "A narrowing to named clients of the source network: removed, and refused where written (`ClientGroups`).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16)"
+          "x-atomos-absent": "none: refused wherever it is written: atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16); give a class of devices that needs other rules a network of its own, and route that network. Take it out"
         },
         "ports": {
-          "description": "Restrict the permission to these ports. Absent means any TCP or UDP port.",
+          "description": "The ports the permission is narrowed to, each its transport and number, `tcp/443`.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "TCP or UDP ports",
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "every port"
         },
         "rate": {
-          "description": "A limit on this route as a whole, each way alike.",
+          "description": "A limit on everything the route carries, each way alike.",
           "type": "string",
           "x-atomos-value": "rate",
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "none, not held"
         },
         "upload": {
-          "description": "What the source network may send through this route, held apart.",
+          "description": "What the source network may send through the route, held on its own.",
           "type": "string",
           "x-atomos-value": "rate",
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "none, not held"
         },
         "download": {
-          "description": "What may come back to it through this route, held apart.",
+          "description": "What may come back to the source network through the route, held on its own.",
           "type": "string",
           "x-atomos-value": "rate",
           "x-atomos-kind": "narrowing",
@@ -1517,16 +1554,18 @@
       "description": "One service.",
       "properties": {
         "name": {
-          "description": "What the operator calls it: its unit is `<name>.service`, and its directories `/run/<name>` and `/var/lib/<name>`.",
+          "description": "What the operator calls the service: its unit is `<name>.service`, and its directories `/run/<name>` and `/var/lib/<name>`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a service's name",
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the service's name, its unit's"
         },
         "package": {
-          "description": "The Debian package that brings the program, installed as packages are; absent, the program is one the image has already. The units the package enables do not start: the service is the unit atomos writes.",
+          "description": "The Debian package that brings the service's program, installed as packages are. The units the package enables do not start: the service is the unit atomos writes.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a Debian package's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the program is one the image has already"
         },
@@ -1541,7 +1580,7 @@
           "x-atomos-absent": "Refused: the program it runs; nothing else says it"
         },
         "speaks": {
-          "description": "The application protocols it answers in, `https`, each on the ports its standard gives it -- or the one written after it, `postgresql/15432` -- or, for software atomos's catalogue does not describe, a transport and port, `tcp/7777`: each port opened on every network `reachable_from` names and on no other. Absent, it answers on none.",
+          "description": "The application protocols a service answers in, each by the catalogue's name, `https`, on the ports its standard gives it -- or with the port the software listens on elsewhere, `postgresql/15432` -- or, for software the catalogue does not describe, a transport and port, `tcp/7777`. Each port is opened on every network `reachable_from` names and on no other.",
           "type": "array",
           "items": {
             "type": "string",
@@ -1551,63 +1590,67 @@
           "x-atomos-absent": "none: the service answers nobody"
         },
         "ports": {
-          "description": "The port numbers it answered on before it said what it speaks: refused wherever it is written (Q-336).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written -- a service says what it speaks, never which port (Q-336, decision 0082)"
+          "x-atomos-absent": "none: refused wherever it is written: a service says what it speaks, never which port (Q-336, the owner's decision of 2026-12-10) -- `speaks: [https]`, its ports following from the protocol's standard, a port written only where the software listens elsewhere, `postgresql/15432`, and software atomos's catalogue does not describe by its transport and port, `tcp/7777`; nothing is translated before 1.0 (decision 0082). Write `speaks`"
         },
         "reachable_from": {
-          "description": "The networks that reach what it speaks. Required with `speaks`, and refused without it.",
+          "description": "The networks that reach what the service speaks: required beside `speaks`, and refused without it.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "network names",
           "x-atomos-kind": "opening",
           "x-atomos-absent": "none: no network reaches it; refused missing beside `speaks`"
         },
         "countries": {
-          "description": "The countries the internet reaches its ports from, each ISO 3166's code in capitals: a narrowing of a network `reachable_from` names that the internet reaches into, by DB-IP's database, fetched and kept current by the machine (decision 0092). Absent, the whole internet; refused where no network it is reached from is one the internet reaches into.",
+          "description": "The countries the internet may reach a service's ports from, each by its ISO 3166-1 alpha-2 code in capitals, `DE`, narrowing a network in `reachable_from` that the internet reaches into by DB-IP's database, which the machine fetches and keeps current. Refused where no network the service is reached from is one the internet reaches into.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "ISO 3166-1 alpha-2 country codes",
           "x-atomos-kind": "narrowing",
           "x-atomos-absent": "the whole internet: a service is reached from every country the networks it names reach it from"
         },
         "reads": {
-          "description": "The paths it reads beyond the system's own files, each of which has to be there for it to start -- and is waited for, where a mount brings it. Read-only, as everything is to it.",
+          "description": "The paths the service reads beyond the system's own files, each of which has to be there for it to start -- and is waited for, where a mount brings it. Read-only, as everything is to it.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "absolute paths",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: it reads the system's own files alone"
         },
         "metrics": {
-          "description": "The endpoint it serves its own metrics at, where it serves any (decision 0278 section 1).",
+          "description": "The endpoint the service serves its own metrics at, where it serves any.",
           "allOf": [
             {
               "$ref": "#/definitions/Metrics"
             }
           ],
           "x-atomos-kind": "part",
-          "x-atomos-absent": "none: its folder, dashboard and data sources are there all the same (decision 0278 section 1)"
+          "x-atomos-absent": "none: its folder, dashboard and data sources are there all the same"
         },
         "dashboards": {
-          "description": "The dashboards people wrote for it, each a file of the project's repository, by its path from this file (decision 0278 section 7).",
+          "description": "The dashboards people wrote for the service, each a JSON file of the project's repository, by its path from this file.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "relative paths of JSON files",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the dashboard atomos makes for it alone"
         },
         "devices": {
-          "description": "The devices it opens, each a word of the one vocabulary it shares with the kiosk -- but `tun`, whose tunnel no service could make.",
+          "description": "The devices a service opens, each a word of the vocabulary it shares with the kiosk -- all but `tun`, whose tunnel no service could make.",
           "type": "array",
           "items": {
             "type": "string",
@@ -1637,12 +1680,13 @@
           "x-atomos-absent": "none: a `/dev` of its own, with the pseudo devices alone"
         },
         "requires": {
-          "description": "The other services of the project's it requires, by their names: it is started after each of them, is not started where one of them fails to start, and is stopped or restarted with one that is on purpose (`Requires=`, `After=`).",
+          "description": "The other services of the project a service requires, by their names: it is started after each of them, is not started where one of them fails to start, and is stopped or restarted with one that is on purpose (`Requires=`, `After=`).",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "service names",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: it is started on its own, after nothing of the project's"
         }
@@ -1658,17 +1702,18 @@
       "description": "The SSH service.",
       "properties": {
         "reachable_from": {
-          "description": "The networks the service answers on: an opening, so that absent, nothing reaches it -- and SSH that nothing reaches is a service nobody asked for, refused as a block that does nothing. Where the list itself was written, too, so that an empty one can be pointed at.",
+          "description": "The networks the machine's SSH server answers on, at least one; to turn SSH off, leave the `ssh` block out.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "network names",
           "x-atomos-kind": "opening",
           "x-atomos-absent": "none, and nothing reaches SSH -- an `ssh` block nothing reaches, refused as one that does nothing"
         },
         "users": {
-          "description": "The accounts allowed in, and where each one's key comes from; where the list was written, for the same reason.",
+          "description": "The accounts SSH lets in, at least one, each with the keys it logs in with.",
           "type": "array",
           "items": {
             "allOf": [
@@ -1691,19 +1736,21 @@
       "description": "One account permitted to log in.",
       "properties": {
         "user": {
-          "description": "The account, which must exist under `users` -- or root, which every image has.",
+          "description": "The account let in: one the machine's `users` declares, or `root`, which every image has.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an account name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: which account is let in"
         },
         "keys": {
-          "description": "What it logs in with: public keys, each as a `.pub` file holds it, and `generate` for a pair the build makes (Q-250). Declared here and nowhere else, so that what lets an account in is written where it is let in.",
+          "description": "The public keys an SSH account logs in with, each as an OpenSSH `.pub` file holds it, or `generate` for a pair the build makes.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "public keys",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: its public keys, or `generate`; SSH is by key alone, and atomos cannot know a person's"
         }
@@ -1716,192 +1763,215 @@
     },
     "Step": {
       "type": "object",
-      "description": "One step of a test's: a check, written as a test is but for the test's own name, machine and steps, or an act -- `restart`, `disturb`, `upgrade`.",
+      "description": "One step of a test's: a check, written as a test is but for the test's own name, machine and steps, or an act -- `restart`, `disturb` or `upgrade`.",
       "properties": {
         "restart": {
-          "description": "An act: the unit restarted, as `systemctl restart` restarts it.",
+          "description": "Among a test's steps, a unit stopped and started again, as `systemctl restart` does it.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a unit's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: no unit is restarted"
         },
         "disturb": {
-          "description": "An act: one disturbance done to the machine, by the word `atomos test --leave-out` names it by.",
+          "description": "Among a test's steps, a disturbance done to the machine once, by the word `atomos test --leave-out` takes.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a disturbance's word",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: no disturbance is done"
         },
         "upgrade": {
-          "description": "An act: the machine or workload upgraded to this build -- atomos Migrations' rehearsal, not built yet.",
+          "description": "Among a test's steps, the machine or a workload, by its name, upgraded to this build.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a machine's or a workload's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: nothing is upgraded"
         },
         "command": {
-          "description": "A program and its arguments, run on the machine with no shell: the test holds where it ends with 0.",
+          "description": "A program by its absolute path, then its arguments, run on the machine with no shell: the test holds where it ends with 0.",
           "type": "array",
           "items": {
             "type": "string"
           },
           "x-atomos-value": "program",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "file": {
-          "description": "A file that is there -- holding `contains`, where it says.",
+          "description": "A file on the machine that is there -- holding `contains`, where that is written.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "directory": {
-          "description": "A directory that is there.",
+          "description": "A directory on the machine that is there.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "mount": {
-          "description": "A path something is mounted on.",
+          "description": "A path on the machine that something is mounted on.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "unit": {
-          "description": "A unit that is active.",
+          "description": "A systemd unit that is active.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a unit's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "process": {
-          "description": "A process running, by the name the kernel gives it (`comm`).",
+          "description": "A process that runs, by the name the kernel gives it (`comm`).",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a process name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "sysctl": {
-          "description": "A kernel setting, by its `sysctl` name, holding `value`.",
+          "description": "A kernel setting, by its `sysctl` name, that holds `value`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a sysctl name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "kernel": {
           "description": "A kernel module that is loaded.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a kernel module's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "user": {
           "description": "An account the machine knows.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an account's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "group": {
           "description": "A group the machine knows.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a group's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "package": {
-          "description": "A package of Debian's installed -- of a `version` beginning so, where it says.",
+          "description": "A Debian package that is installed -- of a `version` beginning so, where that is written.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a Debian package's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "link": {
           "description": "A path that is a symbolic link to where `to` says.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "listening": {
-          "description": "A port something on the machine listens on, `tcp/22` -- asked of the machine itself, whatever the firewall lets through.",
+          "description": "A port something on the machine listens on, `tcp/22`, asked on the machine itself, whatever the firewall lets through.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a port",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "memory": {
           "description": "Memory the machine has available, at least: a size, `256MiB`.",
           "type": "string",
           "x-atomos-value": "size",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "disk": {
           "description": "A path on a filesystem with `free` space on it, at least.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "port": {
           "description": "A port of the machine's that answers, `tcp/22`, asked from `from` -- or, beside `route`, the port a route is asked on.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a port",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "route": {
           "description": "A network that what is sent from `from` reaches, through the machine.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "ping": {
-          "description": "A network a host on which answers an echo sent from `from`, through the machine.",
+          "description": "A network on which a host answers an echo sent from `from`, through the machine.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "resolves": {
           "description": "A name the machine's resolver answers with an address, asked from `from` at its address on `network`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a DNS name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "http": {
-          "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where it says -- asked from `from` at its address on `network`.",
+          "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where that is written -- asked from `from` at its address on `network`.",
           "type": "string",
           "x-atomos-value": "url",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "tls": {
           "description": "A name the machine serves a certificate for that the world or the instance trusts -- on 443, or on the port after a colon -- asked from `from` at its address on `network`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a host name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "ntp": {
-          "description": "The network at whose address of the machine its clock answers a time request sent from `from`.",
+          "description": "The network at whose address the machine's clock answers a time request sent from `from`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "dhcp": {
           "description": "Where an address the machine hands a client on `from` is: a run of addresses, `192.168.10.100-192.168.10.200`, as a network's `dhcp` is written, or `any`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a run of addresses",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "reachable": {
           "description": "The ports that answer at the machine's address on `network`, asked from `from` -- of every TCP port, the UDP ones a scanner can tell, and DHCP's, asked as a client asks where `from` is `network` -- and no others: `[tcp/443]`, or `[]` for none.",
@@ -1910,47 +1980,53 @@
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "ports",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "encrypted": {
-          "description": "A TCP port that speaks TLS, `tcp/443`, asked from `from` at `network`.",
+          "description": "A TCP port that speaks TLS, `tcp/443`, asked from `from` at the machine's address on `network`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a TCP port",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "audit": {
-          "description": "What an auditor finds nothing weak in, asked from `from` at `network`: `ssh`, the SSH server, or a TLS server by its name, on 443.",
+          "description": "What an auditor finds nothing weak in, asked from `from` at the machine's address on `network`: `ssh`, the SSH server, or a TLS server by its name, on 443 or on the port after a colon.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "ssh or a host name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "latency": {
           "description": "A TCP port of the machine's that answers `within` a time, asked from `from` at its address on `network`: the time a connection takes to be made, the middle of five.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a TCP port",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "journal": {
-          "description": "A unit whose lines in the journal are asked of -- after an act, those since just before the act, else those since the machine started: one holding `contains`, of `message_id`, at `severity` or more severe -- every one of those written, on one line.",
+          "description": "A unit whose lines in the journal are asked of -- since the machine started, or, in a step after an act, since just before the act: one holding `contains`, of `message_id`, at `severity` or more severe, every one of those written, on one line.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a unit's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "logged_by": {
-          "description": "Refused: the unit whose line after a command a test waited for, which a test's steps say now -- the command, then a `journal` step with `contains`.",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3)"
+          "x-atomos-absent": "none: refused wherever it is written: a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) -- `steps:` with the command, then `journal:` with the unit and `contains:` with what its line holds, which the test daemon asks once the machine has settled after the command; nothing is translated before 1.0 (decision 0082). Write the test as steps"
         },
         "contains": {
           "description": "What a `file`, a page or a unit's line in its `journal` holds: a line, or a part of one.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a part of a line",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: whatever the answer holds"
         },
@@ -1958,55 +2034,62 @@
           "description": "What a `sysctl` is set to, or what a node `json` selects is.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a setting's or a node's value",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects"
         },
         "method": {
-          "description": "The method a page is asked with (RFC 9110, section 9): `GET` where none is written.",
+          "description": "The method a page is asked with, in capitals as RFC 9110 names it (section 9): `POST`.",
           "type": "string",
           "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
+          "x-atomos-names": "an HTTP method",
+          "x-atomos-kind": "tool",
           "x-atomos-absent": "GET: the request curl sends, a page asked for"
         },
         "body": {
-          "description": "The file a page's request carries as its content: a path on the build machine, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image.",
+          "description": "The file a page's request carries as its content, beside a method whose request carries one: a file of the project, by its path from the file that names it, never absolute. `atomos test` reads it and hands it to the prober alone, never into the image.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a relative path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image"
+          "x-atomos-absent": "none: the request carries no content"
         },
         "json": {
-          "description": "A JSONPath query (RFC 9535) into a page's answer: it holds where it selects a node -- with `value`, a node that is that value.",
+          "description": "A JSONPath query (RFC 9535) into a page's answer, its patterns I-Regexps (RFC 9485) and never beside `contains`: it holds where it selects a node -- with `value`, a node that is that value.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a JSONPath query",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches"
+          "x-atomos-absent": "none: whatever the answer holds"
         },
         "valid_for": {
           "description": "How long a `tls` certificate is to stay valid at least, from the moment it is asked: a duration in whole seconds, `30d`.",
           "type": "string",
           "x-atomos-value": "duration",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked"
+          "x-atomos-absent": "none: the certificate is to be valid now"
         },
         "message_id": {
           "description": "The identifier a `journal` line carries in its `MESSAGE_ID` field: 128 bits, as 32 hexadecimal digits in lower case, as systemd's catalogue writes them.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a message identifier",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a line with any message identifier; beside `journal`, the one its line carries"
+          "x-atomos-absent": "none: a line of any message identifier"
         },
         "severity": {
-          "description": "The severity a `journal` line is at, or more severe -- RFC 5424's word, the journal's `PRIORITY` field: one of syslog's names, `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info`, `debug`.",
+          "description": "The severity a `journal` line is at, or more severe -- its `PRIORITY` field -- by syslog's name: `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info` or `debug`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a syslog severity",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a line of any severity; beside `journal`, the least severe its line is of"
+          "x-atomos-absent": "none: a line of any severity"
         },
         "version": {
           "description": "What a `package`'s version begins with.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a version's beginning",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: any version installed"
         },
@@ -2014,6 +2097,7 @@
           "description": "Where a `link` points, as it is written.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a link's target",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; beside `link`, which needs it, refused without"
         },
@@ -2025,7 +2109,7 @@
           "x-atomos-absent": "none; beside `disk`, which needs it, refused without"
         },
         "within": {
-          "description": "How long a `latency` takes at most: a duration, `5ms`.",
+          "description": "How long a `latency` connection takes at most: a duration, `5ms`.",
           "type": "string",
           "x-atomos-value": "duration",
           "x-atomos-kind": "fact",
@@ -2035,20 +2119,23 @@
           "description": "The network a kind asked from outside is asked from: where the prober stands.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; with a kind asked from outside, which needs it, refused without"
         },
         "network": {
-          "description": "The network whose address of the machine a `port`, a name or a page is asked at: `from`, where it names none.",
+          "description": "The network at whose address the machine is asked, beside a `port`, `resolves`, `http`, `tls`, `reachable`, `encrypted`, `audit` or `latency`: another than `from` only for a `port` or `reachable` turned round, and for `reachable: []`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "on `from`"
+          "x-atomos-absent": "`from`: the machine is asked at its address there"
         },
         "address": {
-          "description": "An address a name `resolves` to, among those it is answered with.",
+          "description": "An IPv4 address a name `resolves` to, among those it is answered with.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an IPv4 address",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: any address it is answered with"
         },
@@ -2060,16 +2147,16 @@
           "x-atomos-absent": "false: any answer, authenticated or not"
         },
         "status": {
-          "description": "The status a page is answered with: 200 unless written.",
+          "description": "The HTTP status a page is answered with, 100 to 599.",
           "type": "integer",
           "minimum": 0,
           "maximum": 65535,
           "x-atomos-value": "count",
-          "x-atomos-kind": "fact",
+          "x-atomos-kind": "tool",
           "x-atomos-absent": "200"
         },
         "holds": {
-          "description": "Whether the claim holds: `false` turns the kind round -- the file not there, the unit not active. Unwritten, it holds.",
+          "description": "Whether the claim is to hold: `false` turns the kind round -- the file not there, the unit not active.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "fact",
@@ -2083,7 +2170,7 @@
           "x-atomos-absent": "10s"
         },
         "files": {
-          "description": "The files it places on the machine just before it is asked, and removes after it: none unless written.",
+          "description": "The files placed on the machine just before the check is asked, and removed after it.",
           "type": "array",
           "items": {
             "allOf": [
@@ -2100,178 +2187,199 @@
     },
     "Test": {
       "type": "object",
-      "description": "One test.",
+      "description": "A test of the operator's own: a claim the image carries beside those its configuration implies, written as one kind of test or as steps.",
       "properties": {
         "name": {
-          "description": "What it is called: its claim is `tests:<name>`.",
+          "description": "The test's name: its claim is `tests:<name>`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a test's name",
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the test's name, which its claim carries"
         },
         "command": {
-          "description": "A program and its arguments, run on the machine with no shell: the test holds where it ends with 0.",
+          "description": "A program by its absolute path, then its arguments, run on the machine with no shell: the test holds where it ends with 0.",
           "type": "array",
           "items": {
             "type": "string"
           },
           "x-atomos-value": "program",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "file": {
-          "description": "A file that is there -- holding `contains`, where it says.",
+          "description": "A file on the machine that is there -- holding `contains`, where that is written.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "directory": {
-          "description": "A directory that is there.",
+          "description": "A directory on the machine that is there.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "mount": {
-          "description": "A path something is mounted on.",
+          "description": "A path on the machine that something is mounted on.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "unit": {
-          "description": "A unit that is active.",
+          "description": "A systemd unit that is active.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a unit's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "process": {
-          "description": "A process running, by the name the kernel gives it (`comm`).",
+          "description": "A process that runs, by the name the kernel gives it (`comm`).",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a process name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "sysctl": {
-          "description": "A kernel setting, by its `sysctl` name, holding `value`.",
+          "description": "A kernel setting, by its `sysctl` name, that holds `value`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a sysctl name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "kernel": {
           "description": "A kernel module that is loaded.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a kernel module's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "user": {
           "description": "An account the machine knows.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an account's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "group": {
-          "description": "A group the machine knows (Q-254).",
+          "description": "A group the machine knows.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a group's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "package": {
-          "description": "A package of Debian's installed -- of a `version` beginning so, where it says (Q-254).",
+          "description": "A Debian package that is installed -- of a `version` beginning so, where that is written.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a Debian package's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "link": {
-          "description": "A path that is a symbolic link to where `to` says (Q-254).",
+          "description": "A path that is a symbolic link to where `to` says.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "listening": {
-          "description": "A port something on the machine listens on, `tcp/22` -- asked of the machine itself, whatever the firewall lets through (Q-254).",
+          "description": "A port something on the machine listens on, `tcp/22`, asked on the machine itself, whatever the firewall lets through.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a port",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "memory": {
-          "description": "Memory the machine has available, at least (Q-256): a size, `256MiB`.",
+          "description": "Memory the machine has available, at least: a size, `256MiB`.",
           "type": "string",
           "x-atomos-value": "size",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "disk": {
-          "description": "A path on a filesystem with `free` space on it, at least (Q-256).",
+          "description": "A path on a filesystem with `free` space on it, at least.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "port": {
           "description": "A port of the machine's that answers, `tcp/22`, asked from `from` -- or, beside `route`, the port a route is asked on.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a port",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "route": {
           "description": "A network that what is sent from `from` reaches, through the machine.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "ping": {
-          "description": "A network a host on which answers an echo sent from `from`, through the machine.",
+          "description": "A network on which a host answers an echo sent from `from`, through the machine.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "resolves": {
           "description": "A name the machine's resolver answers with an address, asked from `from` at its address on `network`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a DNS name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "http": {
-          "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where it says -- asked from `from` at its address on `network`.",
+          "description": "A page, by its URL, that the machine answers with `status` -- holding `contains`, where that is written -- asked from `from` at its address on `network`.",
           "type": "string",
           "x-atomos-value": "url",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "tls": {
           "description": "A name the machine serves a certificate for that the world or the instance trusts -- on 443, or on the port after a colon -- asked from `from` at its address on `network`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a host name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "ntp": {
-          "description": "The network at whose address of the machine its clock answers a time request sent from `from`.",
+          "description": "The network at whose address the machine's clock answers a time request sent from `from`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "dhcp": {
           "description": "Where an address the machine hands a client on `from` is: a run of addresses, `192.168.10.100-192.168.10.200`, as a network's `dhcp` is written, or `any`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a run of addresses",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "reachable": {
           "description": "The ports that answer at the machine's address on `network`, asked from `from` -- of every TCP port, the UDP ones a scanner can tell, and DHCP's, asked as a client asks where `from` is `network` -- and no others: `[tcp/443]`, or `[]` for none.",
@@ -2280,53 +2388,59 @@
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "ports",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "encrypted": {
-          "description": "A TCP port that speaks TLS, `tcp/443`, asked from `from` at `network`.",
+          "description": "A TCP port that speaks TLS, `tcp/443`, asked from `from` at the machine's address on `network`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a TCP port",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "audit": {
-          "description": "What an auditor finds nothing weak in, asked from `from` at `network`: `ssh`, the SSH server, or a TLS server by its name, on 443.",
+          "description": "What an auditor finds nothing weak in, asked from `from` at the machine's address on `network`: `ssh`, the SSH server, or a TLS server by its name, on 443 or on the port after a colon.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "ssh or a host name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "latency": {
-          "description": "A TCP port of the machine's that answers `within` a time, asked from `from` at its address on `network` (Q-256): the time a connection takes to be made, the middle of five.",
+          "description": "A TCP port of the machine's that answers `within` a time, asked from `from` at its address on `network`: the time a connection takes to be made, the middle of five.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a TCP port",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "journal": {
-          "description": "A unit whose lines in the journal, since the machine started, are asked of: one holding `contains`, of `message_id`, at `severity` or more severe -- every one of those written, on one line.",
+          "description": "A unit whose lines in the journal are asked of -- since the machine started, or, in a step after an act, since just before the act: one holding `contains`, of `message_id`, at `severity` or more severe, every one of those written, on one line.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a unit's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a kind of test, one of which each test writes"
+          "x-atomos-absent": "none: a test writes one kind or steps, and a step one kind or an act"
         },
         "postgres": {
-          "description": "Refused: a query of the machine's own PostgreSQL, which runs only through `CloudNativePG` in k3s (Q-362).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written -- the query of a machine's own PostgreSQL went with the native module (Q-362)"
+          "x-atomos-absent": "none: refused wherever it is written: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16), which is not built yet (roadmap M5.9); the native PostgreSQL module is removed, and with it its block and its kind of test. Take it out"
         },
         "logged_by": {
-          "description": "Refused: the unit whose line after a command a test waited for, which a test's steps say now -- the command, then a `journal` step with `contains` (decision 0277 §2-§3).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written -- a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3)"
+          "x-atomos-absent": "none: refused wherever it is written: a command and the line a unit logs after it are a test's steps (decision 0277 §2-§3) -- `steps:` with the command, then `journal:` with the unit and `contains:` with what its line holds, which the test daemon asks once the machine has settled after the command; nothing is translated before 1.0 (decision 0082). Write the test as steps"
         },
         "contains": {
           "description": "What a `file`, a page or a unit's line in its `journal` holds: a line, or a part of one.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a part of a line",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: whatever the answer holds"
         },
@@ -2334,55 +2448,62 @@
           "description": "What a `sysctl` is set to, or what a node `json` selects is.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a setting's or a node's value",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; beside `sysctl`, which needs it, refused without; beside `json`, any node the query selects"
         },
         "method": {
-          "description": "The method a page is asked with (RFC 9110, section 9): `GET` where none is written.",
+          "description": "The method a page is asked with, in capitals as RFC 9110 names it (section 9): `POST`.",
           "type": "string",
           "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
+          "x-atomos-names": "an HTTP method",
+          "x-atomos-kind": "tool",
           "x-atomos-absent": "GET: the request curl sends, a page asked for"
         },
         "body": {
-          "description": "The file a page's request carries as its content: a path on the build machine, relative to the file that names it, or absolute. Read by `atomos test` when it tests the machine and handed to the prober alone, never put into the image (Q-146).",
+          "description": "The file a page's request carries as its content, beside a method whose request carries one: a file of the project, by its path from the file that names it, never absolute. `atomos test` reads it and hands it to the prober alone, never into the image.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a relative path",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image"
+          "x-atomos-absent": "none: the request carries no content"
         },
         "json": {
-          "description": "A JSONPath query (RFC 9535) into a page's answer: it holds where it selects a node -- with `value`, a node that is that value.",
+          "description": "A JSONPath query (RFC 9535) into a page's answer, its patterns I-Regexps (RFC 9485) and never beside `contains`: it holds where it selects a node -- with `value`, a node that is that value.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a JSONPath query",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: whatever the answer holds; beside `http`, an RFC 9535 JSONPath query that selects a node of the answer, its patterns RFC 9485 I-Regexps; refused beside `contains`, and with a pattern no text matches"
+          "x-atomos-absent": "none: whatever the answer holds"
         },
         "valid_for": {
           "description": "How long a `tls` certificate is to stay valid at least, from the moment it is asked: a duration in whole seconds, `30d`.",
           "type": "string",
           "x-atomos-value": "duration",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: valid now; beside `tls`, how long the certificate stays valid at least, from the moment it is asked"
+          "x-atomos-absent": "none: the certificate is to be valid now"
         },
         "message_id": {
           "description": "The identifier a `journal` line carries in its `MESSAGE_ID` field: 128 bits, as 32 hexadecimal digits in lower case, as systemd's catalogue writes them.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a message identifier",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a line with any message identifier; beside `journal`, the one its line carries"
+          "x-atomos-absent": "none: a line of any message identifier"
         },
         "severity": {
-          "description": "The severity a `journal` line is at, or more severe -- RFC 5424's word, the journal's `PRIORITY` field: one of syslog's names, `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info`, `debug`.",
+          "description": "The severity a `journal` line is at, or more severe -- its `PRIORITY` field -- by syslog's name: `emerg`, `alert`, `crit`, `err`, `warning`, `notice`, `info` or `debug`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a syslog severity",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: a line of any severity; beside `journal`, the least severe its line is of"
+          "x-atomos-absent": "none: a line of any severity"
         },
         "version": {
           "description": "What a `package`'s version begins with.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a version's beginning",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: any version installed"
         },
@@ -2390,6 +2511,7 @@
           "description": "Where a `link` points, as it is written.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a link's target",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; beside `link`, which needs it, refused without"
         },
@@ -2401,7 +2523,7 @@
           "x-atomos-absent": "none; beside `disk`, which needs it, refused without"
         },
         "within": {
-          "description": "How long a `latency` takes at most: a duration, `5ms`.",
+          "description": "How long a `latency` connection takes at most: a duration, `5ms`.",
           "type": "string",
           "x-atomos-value": "duration",
           "x-atomos-kind": "fact",
@@ -2411,27 +2533,31 @@
           "description": "The network a kind asked from outside is asked from: where the prober stands.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; with a kind asked from outside, which needs it, refused without"
         },
         "by": {
-          "description": "In a project's tests, the machine of the project the test is asked by, of another (round 15): never in a machine's own file.",
+          "description": "In a project's tests, the project's machine that asks the test of another, as a client does; never in a machine's own file.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a machine's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the test is asked as a client of `from` asks"
+          "x-atomos-absent": "none: the test is asked on its machine, or from the network `from` names"
         },
         "network": {
-          "description": "The network whose address of the machine a `port`, a name or a page is asked at: `from`, where it names none.",
+          "description": "The network at whose address the machine is asked, beside a `port`, `resolves`, `http`, `tls`, `reachable`, `encrypted`, `audit` or `latency`: another than `from` only for a `port` or `reachable` turned round, and for `reachable: []`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a network's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "on `from`"
+          "x-atomos-absent": "`from`: the machine is asked at its address there"
         },
         "address": {
-          "description": "An address a name `resolves` to, among those it is answered with.",
+          "description": "An IPv4 address a name `resolves` to, among those it is answered with.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an IPv4 address",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: any address it is answered with"
         },
@@ -2443,16 +2569,16 @@
           "x-atomos-absent": "false: any answer, authenticated or not"
         },
         "status": {
-          "description": "The status a page is answered with: 200 unless written.",
+          "description": "The HTTP status a page is answered with, 100 to 599.",
           "type": "integer",
           "minimum": 0,
           "maximum": 65535,
           "x-atomos-value": "count",
-          "x-atomos-kind": "fact",
+          "x-atomos-kind": "tool",
           "x-atomos-absent": "200"
         },
         "holds": {
-          "description": "Whether the claim holds: `false` turns the kind round -- the file not there, the unit not active. Unwritten, it holds.",
+          "description": "Whether the claim is to hold: `false` turns the kind round -- the file not there, the unit not active.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "fact",
@@ -2466,14 +2592,15 @@
           "x-atomos-absent": "10s"
         },
         "on": {
-          "description": "In a project's tests, the machine of the project it is a test of (round 15): never in a machine's own file, whose tests are its own.",
+          "description": "In a project's tests, the project's machine the test is of; never in a machine's own file.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a machine's name",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "none: the test is of the machine whose file writes it"
+          "x-atomos-absent": "none: the test is of the machine whose file writes it; a project's test names its machine, but one a machine asks of a site, a page or a name"
         },
         "files": {
-          "description": "The files it places on the machine just before it is asked, and removes after it (roadmap M3.151): none unless written.",
+          "description": "The files placed on the machine just before the check is asked, and removed after it.",
           "type": "array",
           "items": {
             "allOf": [
@@ -2486,7 +2613,7 @@
           "x-atomos-absent": "none: the test places no file"
         },
         "steps": {
-          "description": "Its steps, in place of one kind (decision 0277 §3, roadmap M3.152): each a check written as a test is, or an act -- `restart`, `disturb`, `upgrade` --, done one after the other, and each claimed by itself, `tests:<name>/<number>`.",
+          "description": "A test's checks and acts in place of one kind, done one after the other in a world of the test's own: each check written as a test is and claimed as `tests:<name>/<number>`, each act a `restart`, a `disturb` or an `upgrade`.",
           "type": "array",
           "items": {
             "allOf": [
@@ -2506,33 +2633,37 @@
     },
     "TestFile": {
       "type": "object",
-      "description": "A file a test places on the machine just before it is asked, and removes after it (roadmap M3.151, decision 0277 §4): an entry of the `files` block's shape -- each of its four fields the same value, read by the same reader -- and nothing else of that block's: a test places one file, of its owner and root's group, and never one atomos writes.",
+      "description": "A file a test places on the machine just before it is asked and removes after it: an entry of `files` with `from`, `to`, `mode` and `owner` alone, each read as a copy's is, placed in root's group and never where atomos writes.",
       "properties": {
         "from": {
-          "description": "Source path on the build machine, relative to the file that names it: the machine's, or the project's for a test the project writes.",
+          "description": "The file of the project the test places: its path from the file that names the test -- the machine's, or the project's for a test the project writes -- never absolute.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a relative path",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: the file the test places; nothing else says it"
         },
         "to": {
-          "description": "Absolute path on the machine it is placed at.",
+          "description": "Where on the machine the file is placed.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: where the test places it; nothing else says it"
         },
         "mode": {
-          "description": "Permission bits, octal and quoted: `\"0644\"`, as a copy's. Absent means Git's -- `0644`, or `0755` where the source's owner may execute it.",
+          "description": "The placed file's permission bits, octal and quoted: `\"0600\"`.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an octal mode",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "derived: Git's, 0644, or 0755 where the source's owner may execute it"
         },
         "owner": {
-          "description": "Owning user, by name, as a copy's. Absent means `root`.",
+          "description": "The account that owns the placed file.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an account's name",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "root"
         }
@@ -2545,15 +2676,16 @@
     },
     "Updates": {
       "type": "object",
-      "description": "Where versions reach a machine of a project that admits an administrator from (decision 0098): a block of one field, a choice written wherever it applies (decision 0100), and read by `crate::schema::Config::pushed_from`.",
+      "description": "Where versions reach a machine of a project that admits an administrator from: the networks its update receiver answers on.",
       "properties": {
         "reachable_from": {
-          "description": "The networks the machine's receiver answers on (`RECEIVER`, on `RECEIVE_PORT`), where an administrator's `atomos publish` reaches it from. Written empty, none: by an installer stick alone -- no receiver, no account, no opening, and every version, a fix of a flaw among them, waits for somebody at the machine. Where the list itself was written, too, so that an empty one can be pointed at.",
+          "description": "The networks the machine's update receiver answers on, where an administrator's `atomos publish` reaches it from. Written empty, none: versions come by an installer stick alone, with no receiver, no account and no opening, and every version, a fix of a flaw among them, waits for somebody at the machine.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "network names",
           "x-atomos-kind": "opening",
           "x-atomos-absent": "Refused: the block's one field: `updates` written says where its receiver answers; written empty, nowhere, and versions reach the machine by stick alone (`updates-by-stick-alone`)"
         }
@@ -2568,39 +2700,42 @@
       "description": "One account.",
       "properties": {
         "name": {
-          "description": "Login name.",
+          "description": "The account's login name, by the grammar of names; never `root`, which every image has.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an account name",
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the account's name"
         },
         "groups": {
-          "description": "Supplementary groups. The user's own group is created regardless.",
+          "description": "The supplementary groups an account is a member of, by their names, on its machine alone; its own group is made regardless.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "group names",
           "x-atomos-kind": "opening",
           "x-atomos-absent": "none: the account is let into no group's files or programs"
         },
         "shell": {
-          "description": "Login shell: a person's choice, written for every person (decision 0100), and never for a service account, which has none.",
+          "description": "The absolute path of a person's login shell, written for every person and never for a service account, which has none.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "an absolute path",
           "x-atomos-kind": "choice",
           "x-atomos-absent": "choice-not-written: on a person's account; /bin/bash is recommended; refused on a service account, which has none",
           "x-atomos-recommended": "/bin/bash"
         },
         "service": {
-          "description": "Whether this account exists for a service rather than for a person. One line, and six consequences that are not negotiable (§12b): a system id, a group of its own containing only it, no password, no login shell, no home directory, and nothing anywhere that would let anybody in. The point of the marker is that nobody assembles those by hand. Written on every account (decision 0100): a person or a program is a fact, and taking it for a person's gave the account the more rights.",
+          "description": "Whether an account exists for a service rather than for a person, which gives it a system id, a group of its own containing only it, no password, no login shell, no home and nothing that would let anybody in.",
           "type": "boolean",
           "x-atomos-value": "boolean",
           "x-atomos-kind": "fact",
-          "x-atomos-absent": "Refused: a person's account or a program's, a fact; taken for a person's, an account had the more rights (decision 0100)"
+          "x-atomos-absent": "Refused: a person's account or a program's; taken for a person's, an account had the more rights"
         },
         "uid": {
-          "description": "The id the account has (Q-125, amended 2026-12-24): a fact, the number its files on a pool carry, needed where the one its name leads to would be another declared account's too. Two accounts that would share one are refused, naming both, and never given another; once a build gave it, the project's lock list keeps it.",
+          "description": "The id an account has, the number the files it owns on a pool keep: needed where the one its name leads to would be another declared account's. Two accounts that would share one are refused, naming both; once a build gave it, the project's lock list keeps it.",
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295,
@@ -2620,51 +2755,55 @@
       "description": "One variable: its name, and where its value comes from -- `value`, `file` or `command`, one of the three.",
       "properties": {
         "name": {
-          "description": "What `${name}` names it by: a name by the one grammar of names.",
+          "description": "The variable's name, which `${name}` writes where its value goes: a name by the one grammar of names.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a variable's name",
           "x-atomos-kind": "identity",
           "x-atomos-absent": "Refused: the variable's name, which `${name}` writes"
         },
         "value": {
-          "description": "Written in the file: any value YAML can hold.",
+          "description": "The variable's value, written in the file: any value YAML can hold but a null.",
           "x-atomos-value": "datum",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
         },
         "file": {
-          "description": "Read from a file on the build machine, trimmed.",
+          "description": "A file of the project whose contents, trimmed, are the variable's value: its path from the configuration's directory, never absolute, no `..` in it and no link on its way leading out. Never the vault's: a variable's value lands in the configuration, which holds no secret.",
           "type": "string",
           "x-atomos-value": "text",
+          "x-atomos-names": "a file's path",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
         },
         "command": {
-          "description": "A program run on the build machine, its absolute path first and then its arguments, whose output is the value.",
+          "description": "A program run on the build machine, its absolute path first and then each argument, whose output is the variable's value.",
           "type": "array",
           "items": {
             "type": "string",
             "x-atomos-value": "text"
           },
+          "x-atomos-names": "words of a command, its absolute path first",
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none; one of `value`, `file` and `command` is written"
         },
         "working_directory": {
-          "description": "Where the command runs. The configuration's own directory unless this says otherwise, and it may point outside it: the operator's source tree is theirs to lay out.",
+          "description": "The directory a variable's command runs in: its path, relative to the configuration's own directory, which it may lead outside of.",
           "type": "string",
           "x-atomos-value": "text",
-          "x-atomos-kind": "fact",
-          "x-atomos-absent": "the file's own directory"
+          "x-atomos-names": "a directory's path",
+          "x-atomos-kind": "tool",
+          "x-atomos-absent": "the configuration's own directory"
         },
         "timeout": {
-          "description": "How long the command may run before it is stopped and the variable refused, or `unlimited`.",
+          "description": "How long a variable's command may run before it is stopped and the variable refused, or `unlimited`.",
           "type": "string",
           "x-atomos-value": "limit",
           "x-atomos-kind": "tool",
           "x-atomos-absent": "60s"
         },
         "parse": {
-          "description": "How a command's output or a file's contents is read where it is not text: `yaml` reads YAML or JSON into a table or a list.",
+          "description": "How a variable's command output or file contents is read where it is not text: `yaml` reads it as YAML or JSON, into a table or a list.",
           "type": "string",
           "enum": [
             "yaml"
@@ -2684,10 +2823,10 @@
     },
     "Vault": {
       "type": "object",
-      "description": "The `vault` block: how the machine's vault opens (Q-123). Required wherever something needs a vault, and without a default: the way decides who can open the machine's secrets, which the file says where a reader sees it.",
+      "description": "How the machine's vault opens, which decides who can open its secrets. Not written, the machine has no vault: refused where anything needs one -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys.",
       "properties": {
         "unlock": {
-          "description": "How it opens.",
+          "description": "How the machine's vault opens at boot: `tpm` by a key the TPM releases, `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual machine's hypervisor hands it.",
           "type": "string",
           "enum": [
             "passphrase",
@@ -2696,18 +2835,18 @@
           ],
           "x-atomos-words": {
             "passphrase": "Typed at the console, at every boot.",
-            "tpm": "Released by the TPM, bound to the boot's measurements: sealed once by atomos Setup at installation, for the machine's next start, and opened by the keyring itself (decision 0258 as amended 2026-12-23). On every target, a virtual machine's through its virtual TPM (Q-405).",
-            "hypervisor": "The passphrase, handed over by the hypervisor as the credential `atomos.vault` (Q-120). A virtual machine's alone, and never a fallback after another way failed."
+            "tpm": "Released by the TPM, bound to the boot's measurements: sealed once by atomos Setup at installation, for the machine's next start, and opened by the keyring itself. On every target, a virtual machine's through its virtual TPM.",
+            "hypervisor": "The passphrase, handed over by the hypervisor as the credential `atomos.vault`. A virtual machine's alone, and never a fallback after another way failed."
           },
           "x-atomos-value": "word",
           "x-atomos-kind": "choice",
           "x-atomos-absent": "Refused: choice-not-written: the block's one field: `vault` written says how it opens"
         },
         "pin": {
-          "description": "A start PIN: removed, and refused where written (`VaultPin`).",
+          "description": "A key the language no longer has: refused wherever it is written, saying why.",
           "not": {},
           "x-atomos-kind": "removed",
-          "x-atomos-absent": "none: refused wherever it is written, with any value -- no machine has a start PIN, and no setting makes a start ask for one (the owner's D-20261230-0009, decision 0080)"
+          "x-atomos-absent": "none: refused wherever it is written: no machine has a start PIN, and no setting makes a start ask for one (the owner's decision D-20261230-0009 of 2026-12-30, decision 0080); nothing is translated before 1.0 (decision 0082). Take it out"
         }
       },
       "required": [

@@ -2,37 +2,87 @@
 # applications the lab's work needs and no other, where a desk takes them
 # all but one.
 
+# The project's networks the machine is on, and what is the machine's own on
+# each. Absent: none, and no network at all.
 networks:
+  # The project's network the machine is on, by its name. Required: which of the
+  # project's networks the machine is on.
   - network: lan
-    # A lab machine keeps nothing -- no pool -- so nobody installs it who
-    # could bind the network later: it names its socket itself (Q-119), by
-    # the PCI slot, alike on every machine of the class.
+    # Where the network reaches every machine of the entry alike: a network
+    # card's hardware address, its PCI slot as udev writes it, or a bond.
+    # Absent: none, the installer's to bind.
     socket: pci-0000:00:1f.6
+    # Whether the network arrives with IEEE 802.1Q VLAN tags on its `socket`.
+    # Absent: none; refused beside `socket`, which needs it.
     tagged: false
 
-# The person who works at them.
+# The operator's own accounts on the machine, and their groups. Absent: none: no
+# account of the operator's own.
 users:
+  # The account's login name, by the grammar of names; never `root`, which every
+  # image has. Required: the account's name.
   - name: lea
+    # Whether an account exists for a service rather than for a person, which
+    # gives it a system id, a group of its own containing only it, no password,
+    # no login shell, no home and nothing that would let anybody in. Required: a
+    # person's account or a program's; taken for a person's, an account had the
+    # more rights.
     service: false
+    # The absolute path of a person's login shell, written for every person and
+    # never for a service account, which has none. Absent: choice-not-written:
+    # on a person's account; /bin/bash is recommended; refused on a service
+    # account, which has none.
     shell: /bin/bash
 
+# A graphical desktop session on the machine, for the people it names. Absent:
+# nothing.
 desktop:
+  # The person who sits at the machine: one person's account, which `users`
+  # declares; the session opens for them at boot. Required: the people who sit
+  # at the machine, persons `users` declares; nobody is guessed to, and a
+  # session for nobody is refused.
   users: [lea]
-  # The applications the desktop takes, these alone, each by its name:
-  # what each needs comes with it, and an application atomos adds later
-  # does not. `[]` for the session alone. Not beside `without`. Default:
-  # every application.
+  # The applications of the atomos Desktop a desktop session takes, these alone,
+  # each once: `[]` for the session alone. Written instead of `without`. Absent:
+  # none: every application of the atomos Desktop Utilities, one atomos adds
+  # later too.
   applications: [files, calculator, console]
 
+# Whether the machine may sleep, `allowed` or `never`, where it provides
+# nothing. Absent: choice-not-written: on a machine that provides nothing;
+# allowed is recommended; refused on one that provides something, which never
+# sleeps.
 sleep: never
 
-# The project's key for the location service is kept in the vault, sealed
-# to each machine's TPM by the installer.
+# The machine's vault, the encrypted store of its secrets, and how it opens at
+# boot. Absent: none; refused where anything needs a vault -- a secret
+# referenced, SSH's host key on a pool, an encrypted pool, the backup's keys --
+# as the way decides who can open the machine's secrets.
 vault:
+  # How the machine's vault opens at boot: `tpm` by a key the TPM releases,
+  # `passphrase` typed at the console, or `hypervisor` as a passphrase a virtual
+  # machine's hypervisor hands it. Required: choice-not-written: the block's one
+  # field: `vault` written says how it opens.
   unlock: tpm
+# The warnings the file's lines raise that it knows of, each with why the
+# machine is right anyway. Absent: none: nothing acknowledged, so each held
+# warning a line of this file raises stops the build.
 acknowledge:
+  # The identifier of the finding an acknowledgement answers, as the finding's
+  # page is named, `dns-without-dnssec`. Required: the warning acknowledged; an
+  # acknowledgement of nothing says nothing.
   - warning: unbuilt-tpm-staging
+    # The SHA-256 digest of the facts an acknowledgement answers, as the refusal
+    # of its finding says it to copy: it answers those facts alone, and lapses
+    # the day they change. Absent: required of every finding of the
+    # configuration, as the refusal of the finding says it to copy: it answers
+    # the facts of that digest alone; without it the acknowledgement answers
+    # nothing, and the refusal names the digest. Refused on a finding of the
+    # hardware.
     digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    # Why the configuration is right anyway, in a sentence. Required: why the
+    # configuration is right anyway; an acknowledgement without a reason is a
+    # dismissal.
     because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
   - warning: unbuilt-receiver
     digest: 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b
@@ -41,6 +91,12 @@ acknowledge:
     digest: fe21bd4b184eebac49d1de242fdbb68d3eef216daa741394bcb0791c79bd266a
     because: the class's devices ship their journal once each has a key of its own (M18.10), and keep it until then
 
+# How the image reaches the machine it runs on. Absent: choice-not-written: on
+# every machine; installation is recommended.
 target: installation  # installed on the machine's own disks; vm for a virtual machine
+# Console and X keyboard layout, e.g. `de`. Absent: choice-not-written: on every
+# machine; us is recommended.
 keyboard: us  # the console's layout, for a passphrase typed at boot
+# Locale, e.g. `de_DE.UTF-8`. Absent: choice-not-written: on every machine;
+# C.UTF-8 is recommended.
 locale: C.UTF-8  # messages and formats; a person's language where people use it

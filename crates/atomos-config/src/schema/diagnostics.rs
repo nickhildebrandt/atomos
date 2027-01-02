@@ -94,10 +94,11 @@ pub const EVERYTHING: &str = "everything";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Diagnostics {
-    /// Whose detail is raised: every component's, or those named.
+    /// Described in [`Self::BLOCK`] as `debug`.
     pub debug: Spanned<Debug>,
-    /// The day the raised detail ends: required, so that a block without
-    /// it is refused as it is read.
+    /// Described in [`Self::BLOCK`] as `expires`.
+    ///
+    /// Required, so that a block without it is refused as it is read.
     pub expires: Spanned<String>,
 }
 
@@ -109,8 +110,8 @@ impl Described for Diagnostics {
         };
         &Block {
             name: "Diagnostics",
-            help: "The components whose detail the image raises, and until when (decision 0352): \
-                   their programs say their debug entries, into the diagnostic record.",
+            help: "The components whose detail the image raises, and until when: their \
+                   programs say their debug entries, into the diagnostic record.",
             closed: true,
             fields: &[
                 Field::of(
@@ -136,7 +137,8 @@ impl Described for Diagnostics {
                     ),
                     "The day the raised detail ends, `YYYY-MM-DD`: after the build's, and at \
                      most 90 days on. A build after it is refused.",
-                ),
+                )
+                .naming("a day"),
             ],
         }
     };

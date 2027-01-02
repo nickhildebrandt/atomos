@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The reference configuration (M3.8), `docs/schema/reference/`: a project
-//! whose files write every field of the schema, each with what it means and
-//! its default.
+//! whose files write every field of the schema, each with the comment the
+//! schema registry generates of it -- its help, what its absence means and
+//! what atomos recommends (decision 0320 as amended on 2027-01-01).
 //!
 //! Complete by the schema's own types: they are walked as the schema
 //! registry describes them beside the reader's types (decision 0320), and
@@ -35,7 +36,7 @@ use atomos_config::error::Error;
 use atomos_config::project::{self, Project};
 use atomos_config::schema::registry::{File, registry};
 use atomos_text_location::Span;
-use atomos_yaml::events::Event;
+use atomos_yaml::events::{Event, Notation};
 
 use common::refusals::refused_at;
 
@@ -60,21 +61,7 @@ const A_MACHINE_S_OWN: &[&str] = &["tests"];
 
 /// Every path the reference's files of `kind` write a key at.
 fn reference(kind: File) -> BTreeSet<Vec<String>> {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
-    let mut files: Vec<_> = std::fs::read_dir(&directory)
-        .expect("the reference is there")
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| match kind {
-                    File::Image => name.ends_with(".atomos.yaml"),
-                    File::Project => name == project::FILE,
-                })
-        })
-        .collect();
-    files.sort();
+    let files = reference_files(kind);
     assert!(!files.is_empty(), "a file of each kind: {kind:?}");
     let mut out = BTreeSet::new();
     for file in files {
@@ -473,6 +460,269 @@ fn missing(kind: File) -> Vec<String> {
         .collect()
 }
 
+/// Every key `text` writes in a block mapping, first on its line, with its
+/// dotted path as the registry's walk writes it -- a list's entries sharing
+/// their list's path -- in the order the text writes them: each key's byte
+/// offset and path.
+fn block_keys(text: &str) -> Vec<(usize, String)> {
+    let read = atomos_yaml::events::read(text).expect("the file reads");
+    let mut at = 0;
+    let mut keys = Vec::new();
+    collected(&read, &mut at, "", true, &mut keys);
+    keys
+}
+
+/// The keys of the node of `read` from `at`, below `prefix`, into `keys`,
+/// those of a flow collection not (`block` false below one); `at` moved past
+/// the node.
+fn collected(
+    read: &[(Event<'_>, Span)],
+    at: &mut usize,
+    prefix: &str,
+    block: bool,
+    keys: &mut Vec<(usize, String)>,
+) {
+    let next = |at: &mut usize| loop {
+        let (event, span) = &read[*at];
+        *at += 1;
+        if !matches!(event, Event::Comment(_)) {
+            return (event, *span);
+        }
+    };
+    match next(at).0 {
+        Event::Scalar { .. } => {}
+        Event::SequenceStart(notation) => {
+            let block = block && *notation == Notation::Block;
+            loop {
+                let before = *at;
+                if matches!(next(at).0, Event::SequenceEnd) {
+                    return;
+                }
+                *at = before;
+                collected(read, at, prefix, block, keys);
+            }
+        }
+        Event::MappingStart(notation) => {
+            let block = block && *notation == Notation::Block;
+            loop {
+                match next(at) {
+                    (Event::MappingEnd, _) => return,
+                    (Event::Scalar { text, .. }, span) => {
+                        let path = format!("{prefix}{text}");
+                        if block {
+                            keys.push((span.start, path.clone()));
+                        }
+                        collected(read, at, &format!("{path}."), block, keys);
+                    }
+                    (other, _) => panic!("a key where {other:?} stands"),
+                }
+            }
+        }
+        other => panic!("a node where {other:?} stands"),
+    }
+}
+
+/// `text`, a file of `kind`, with the comment above each key the schema
+/// registry's: above the first key it writes at each path of the registry's,
+/// the field's help, what its absence means and what atomos recommends
+/// ([`atomos_config::schema::registry::Field::explained`]), filled at the
+/// line's indentation; above a later one at the same path, none. A comment
+/// directly above a key -- the comment lines with no blank line between
+/// them and it -- is the key's, and is replaced; a key of no path the
+/// registry knows, in a value of any shape, keeps its own. What another
+/// generator writes, from its `# @generated` line to the end of the file,
+/// is its own: the comment of the key right below the line stands above
+/// it, and nothing after it is touched.
+fn annotated(kind: File, text: &str) -> String {
+    let mark = text.find("\n# @generated ").map(|at| at + 1);
+    let below_mark = mark.map(|mark| {
+        text[mark..]
+            .find('\n')
+            .map_or(text.len(), |end| mark + end + 1)
+    });
+    let mut seen = BTreeSet::new();
+    // Each key line's start, and what its comment is to be.
+    let mut replaced: Vec<(usize, Option<String>)> = Vec::new();
+    for (offset, path) in block_keys(text) {
+        let line = text[..offset].rfind('\n').map_or(0, |end| end + 1);
+        let lead = &text[line..offset];
+        if !lead
+            .chars()
+            .all(|character| character == ' ' || character == '-')
+        {
+            continue;
+        }
+        let Some(field) = registry().field(kind, &path) else {
+            continue;
+        };
+        let at = match (mark, below_mark) {
+            (Some(mark), Some(below)) if line >= below => {
+                if line > below {
+                    continue;
+                }
+                mark
+            }
+            _ => line,
+        };
+        let indent = lead.len() - lead.trim_start().len();
+        let comment = seen
+            .insert(path)
+            .then(|| atomos_config::schema::registry::comment_lines(&field.explained(), indent));
+        replaced.push((at, comment));
+    }
+    let mut out = text.to_owned();
+    for (line, comment) in replaced.into_iter().rev() {
+        let mut start = line;
+        while start > 0 {
+            let above = out[..start - 1].rfind('\n').map_or(0, |end| end + 1);
+            if !out[above..start].trim_start().starts_with('#') {
+                break;
+            }
+            start = above;
+        }
+        out.replace_range(start..line, &comment.unwrap_or_default());
+    }
+    out
+}
+
+/// The files of the reference of `kind`, in the order of their names.
+fn reference_files(kind: File) -> Vec<std::path::PathBuf> {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join(REFERENCE);
+    let mut files: Vec<_> = std::fs::read_dir(&directory)
+        .expect("the reference is there")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| match kind {
+                    File::Image => name.ends_with(".atomos.yaml"),
+                    File::Project => name == project::FILE,
+                })
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+/// Verifies: S-DOC-1, S-DOC-3. Technique: exhaustive. Oracle: approved.
+///
+/// Each field is described once, by the schema registry: the comment above
+/// each key of the reference is generated from the field's help and
+/// absence, held byte for byte and written again with `ATOMOS_BLESS=1`, so
+/// that a comment edited by hand fails here.
+#[test]
+fn every_comment_above_a_key_of_the_reference_is_the_registry_s() {
+    for kind in File::ALL {
+        for file in reference_files(kind) {
+            let text = std::fs::read_to_string(&file).expect("readable");
+            atomos_testkit::golden::held(&file, annotated(kind, &text));
+        }
+    }
+}
+
+/// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
+///
+/// The classes of a key's comment: the first key at a path of the registry
+/// takes the field's text in place of a comment written by hand; a later
+/// one at the same path loses its own; a key of no path the registry knows
+/// keeps its own, and so does a key of a flow mapping; a comment a blank
+/// line parts from a key is no key's.
+#[test]
+fn a_key_s_comment_is_the_registry_s_the_first_time_its_path_is_written() {
+    let field = registry()
+        .field(File::Image, "packages")
+        .expect("a field of packages");
+    let text = "# the file's own words\n\
+                \n\
+                # written by hand\n\
+                packages:\n\
+                \x20 - htop\n\
+                files:\n\
+                \x20 # by hand, above an entry\n\
+                \x20 - from: ./a\n\
+                \x20   to: /a\n\
+                \x20 # by hand, a second time\n\
+                \x20 - from: ./b\n\
+                \x20   to: /b\n\
+                variables:\n\
+                \x20 - name: v\n\
+                \x20   value:\n\
+                \x20     # a value's own\n\
+                \x20     inner: 1\n\
+                dns: { upstream: [9.9.9.9] }\n";
+    let said = annotated(File::Image, text);
+    let from = registry()
+        .field(File::Image, "files.from")
+        .expect("files.from");
+    assert!(said.starts_with("# the file's own words\n\n"), "{said}");
+    assert!(
+        said.contains(&format!(
+            "{}packages:\n",
+            atomos_config::schema::registry::comment_lines(&field.explained(), 0)
+        )),
+        "{said}"
+    );
+    assert!(!said.contains("written by hand"), "{said}");
+    assert!(
+        said.contains(&format!(
+            "{}  - from: ./a\n",
+            atomos_config::schema::registry::comment_lines(&from.explained(), 2)
+        )),
+        "{said}"
+    );
+    assert!(
+        said.contains("    to: /a\n  - from: ./b\n    to: /b\n"),
+        "{said}"
+    );
+    assert!(!said.contains("a second time"), "{said}");
+    assert!(
+        said.contains("      # a value's own\n      inner: 1\n"),
+        "{said}"
+    );
+    assert!(said.ends_with("dns: { upstream: [9.9.9.9] }\n"), "{said}");
+    assert_eq!(
+        annotated(File::Image, &said),
+        said,
+        "generated twice, the same"
+    );
+}
+
+/// Verifies: S-DOC-1, C-GENERATED-1. Technique: partition. Oracle:
+/// specification.
+///
+/// What another generator writes below its `# @generated` line stays its
+/// own: the comment of the key right below the line stands above the
+/// line, and a key after it keeps what it has, comment or none.
+#[test]
+fn a_part_another_generator_writes_keeps_its_line_and_its_keys() {
+    let packages = registry()
+        .field(File::Image, "packages")
+        .expect("a field of packages");
+    let text = "# written by hand\n\
+                # @generated by a tool from here to the end of the file.\n\
+                packages:\n\
+                \x20 - htop\n\
+                # the tool's own\n\
+                files:\n\
+                \x20 - from: ./a\n\
+                \x20   to: /a\n";
+    let said = annotated(File::Image, text);
+    assert_eq!(
+        said,
+        format!(
+            "{}# @generated by a tool from here to the end of the file.\n\
+             packages:\n  - htop\n# the tool's own\nfiles:\n  - from: ./a\n    to: /a\n",
+            atomos_config::schema::registry::comment_lines(&packages.explained(), 0)
+        )
+    );
+    assert_eq!(
+        annotated(File::Image, &said),
+        said,
+        "generated twice, the same"
+    );
+}
+
 #[test]
 fn the_reference_writes_every_field_the_schema_reads() {
     let machine = every_field(File::Image);
@@ -580,7 +830,8 @@ fn every_field_no_file_writes_is_one_the_schema_reads_and_the_reader_refuses() {
                 // took it: not for another key of its text read first.
                 if unwritten.refused == "syntax" {
                     let key = unwritten.field.rsplit('.').next().unwrap_or_default();
-                    let removal = atomos_config::schema::removed::REMOVALS
+                    let removal = atomos_config::schema::registry::registry()
+                        .removals()
                         .iter()
                         .find(|removal| removal.key == key)
                         .unwrap_or_else(|| panic!("{key} is no removal"));

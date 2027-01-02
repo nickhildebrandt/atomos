@@ -148,16 +148,15 @@ fn host_and_port(written: &str, default: u16) -> Option<(String, u16)> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dyndns {
-    /// The record kept by `dyndns2`, at this update URL:
-    /// `https://…/nic/update`. This or `rfc2136`, the kind as the field's
-    /// name (Q-337).
+    /// Described in [`Self::BLOCK`] as `dyndns2`.
+    ///
+    /// This or `rfc2136`, the kind as the field's name (Q-337).
     #[serde(default)]
     pub dyndns2: Option<Spanned<Url>>,
 
-    /// The record kept by a DNS UPDATE (RFC 2136) over TLS (RFC 7858) to
-    /// this server, the zone's primary: a name or an IPv4 address, which its
-    /// certificate proves, and a port where it is not 853 -- never 53, DNS's
-    /// port in the clear.
+    /// Described in [`Self::BLOCK`] as `rfc2136`.
+    ///
+    /// DNS UPDATE, RFC 2136, over TLS, RFC 7858.
     #[serde(default)]
     pub rfc2136: Option<Spanned<String>>,
 
@@ -170,30 +169,31 @@ pub struct Dyndns {
     #[serde(skip_deserializing, default = "unset")]
     pub server: Spanned<Server>,
 
-    /// The account, for `dyndns2`.
+    /// Described in [`Self::BLOCK`] as `username`.
     #[serde(default)]
     pub username: Option<Spanned<String>>,
 
-    /// The account's password, for `dyndns2`: a vault reference.
+    /// Described in [`Self::BLOCK`] as `password`.
     #[serde(default)]
     pub password: Option<Spanned<VaultRef>>,
 
-    /// The name of the shared key, for `rfc2136`, as the server knows it.
+    /// Described in [`Self::BLOCK`] as `key_name`.
     #[serde(default)]
     pub key_name: Option<Spanned<String>>,
 
-    /// The shared key, for `rfc2136`: a vault reference.
+    /// Described in [`Self::BLOCK`] as `key`.
     #[serde(default)]
     pub key: Option<Spanned<VaultRef>>,
 
-    /// Where to ask what the public address is, behind somebody else's NAT:
-    /// an HTTPS URL that answers with the address alone, read as written
-    /// ([`Url`]).
+    /// Described in [`Self::BLOCK`] as `address_from`.
+    ///
+    /// Read as written ([`Url`]).
     #[serde(default)]
     pub address_from: Option<Spanned<Url>>,
 
-    /// How often to ask `address_from`: removed, and refused where written
-    /// ([`DyndnsEvery`]).
+    /// Described in [`Self::BLOCK`] as `every`.
+    ///
+    /// Removed, and refused where written ([`DyndnsEvery`]).
     #[serde(default)]
     pub every: Removed<DyndnsEvery>,
 }
@@ -228,7 +228,7 @@ impl Described for Dyndns {
         &Block {
             name: "Dyndns",
             help: "The instance's domain kept pointing at the machine's public address, by one of \
-                   two protocols (Q-019, Q-135).",
+                   two protocols.",
             closed: true,
             fields: &[
                 Field::of(
@@ -236,66 +236,62 @@ impl Described for Dyndns {
                     "dyndns2",
                     Kind::Fact,
                     Absence::Nothing("none; one of `dyndns2` and `rfc2136` is written"),
-                    "The record kept by `dyndns2`, at this update URL: \
-                        `https://\u{2026}/nic/update`. This or `rfc2136`, the kind as the field's \
-                        name (Q-337).",
+                    "The update URL of a provider that speaks the dyndns2 protocol, \
+                        `https://.../nic/update`, with no user, password or query in it: written \
+                        in place of `rfc2136`.",
                 ),
                 Field::of(
                     rfc2136,
                     "rfc2136",
                     Kind::Fact,
                     Absence::Nothing("none; one of `dyndns2` and `rfc2136` is written"),
-                    "The record kept by a DNS UPDATE (RFC 2136) over TLS (RFC 7858) to this \
-                        server, the zone's primary: its name, which its certificate proves, and a \
-                        port where it is not 853.",
-                ),
+                    "The zone's primary server a dynamic DNS record is kept at by DNS UPDATE over \
+                        TLS: a DNS name or an IPv4 address its certificate proves, with a port \
+                        after a colon where it is not 853 -- never 53. Written in place of \
+                        `dyndns2`.",
+                )
+                .naming("a DNS name or an IPv4 address, with its port"),
                 Field::of(
                     username,
                     "username",
                     Kind::Fact,
                     Absence::Nothing("none; beside `dyndns2`, which needs it, refused without"),
-                    "The account, for `dyndns2`.",
-                ),
+                    "The account the provider knows the machine by, for `dyndns2`: 1 to 255 \
+                        printable characters, no space and no colon.",
+                )
+                .naming("an account name"),
                 Field::of(
                     password,
                     "password",
                     Kind::Fact,
                     Absence::Nothing("none; beside `dyndns2`, which needs it, refused without"),
-                    "The account's password, for `dyndns2`: a vault reference.",
+                    "The account's password, for `dyndns2`.",
                 ),
                 Field::of(
                     key_name,
                     "key_name",
                     Kind::Fact,
                     Absence::Nothing("none; beside `rfc2136`, which needs it, refused without"),
-                    "The name of the shared key, for `rfc2136`, as the server knows it.",
-                ),
+                    "The name of the shared TSIG key an RFC 2136 dynamic update is signed with, \
+                        as the DNS server knows it: for `rfc2136`.",
+                )
+                .naming("a DNS name"),
                 Field::of(
                     key,
                     "key",
                     Kind::Fact,
                     Absence::Nothing("none; beside `rfc2136`, which needs it, refused without"),
-                    "The shared key, for `rfc2136`: a vault reference.",
+                    "The shared TSIG key the update is signed with, for `rfc2136`.",
                 ),
                 Field::of(
                     address_from,
                     "address_from",
                     Kind::Fact,
                     Absence::Derived("the exposed network's own address"),
-                    "Where to ask what the public address is, behind somebody else's NAT: an HTTPS \
-                        URL that answers with the address alone.",
+                    "Where a machine behind somebody else's NAT asks what its public address is, \
+                        an HTTPS URL that answers with the address alone.",
                 ),
-                Field::of(
-                    every,
-                    "every",
-                    Kind::Removed,
-                    Absence::Nothing(
-                        "none: refused wherever it is written: the domain is asked about every \
-                            five minutes, a bound of the standard (Q-518, decision 0100)",
-                    ),
-                    "How often to ask `address_from`: removed, and refused where written \
-                        (`DyndnsEvery`).",
-                ),
+                Field::removed(every),
             ],
         }
     };

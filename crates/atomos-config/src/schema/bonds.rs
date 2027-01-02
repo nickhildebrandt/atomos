@@ -27,19 +27,20 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Bond {
-    /// What a network's `socket` calls it.
+    /// Described in [`Self::BLOCK`] as `name`.
     pub name: Spanned<String>,
 
-    /// How the sockets share the traffic: a fact of the switch the bond is
-    /// plugged into, written on every bond (decision 0100) -- a bond whose
-    /// mode the switch does not share never comes up.
+    /// Described in [`Self::BLOCK`] as `mode`.
+    ///
+    /// Written on every bond (decision 0100).
     pub mode: Spanned<Mode>,
 
-    /// The sockets, each by its hardware address or its PCI slot.
+    /// Described in [`Self::BLOCK`] as `sockets`.
     pub sockets: Vec<Spanned<String>>,
 
-    /// How many independent switches its sockets reach: a fact of the
-    /// wiring atomos cannot know ([`SWITCHES`]).
+    /// Described in [`Self::BLOCK`] as `switches`.
+    ///
+    /// [`SWITCHES`] says what it states (Q-613).
     #[serde(default)]
     pub switches: Option<Spanned<u8>>,
 }
@@ -76,8 +77,10 @@ impl Described for Bond {
                     "name",
                     Kind::Identity,
                     Absence::Refused("how a network's `socket` names the bond"),
-                    "What a network's `socket` calls it.",
-                ),
+                    "The bond's name: a network's `socket` names the bond by it, and its \
+                        interface takes it.",
+                )
+                .naming("a bond's name"),
                 Field::of(
                     mode,
                     "mode",
@@ -85,11 +88,10 @@ impl Described for Bond {
                     Absence::Refused(
                         "what the switch the bond is plugged into is set to, a fact atomos does \
                             not guess -- a bond whose mode the switch does not share never comes \
-                            up (decision 0100)",
+                            up",
                     ),
-                    "How the sockets share the traffic: a fact of the switch the bond is plugged \
-                        into, written on every bond (decision 0100) -- a bond whose mode the \
-                        switch does not share never comes up.",
+                    "How the bond's sockets share the traffic, as the switch it is plugged into \
+                        is set: a bond whose mode the switch does not share never comes up.",
                 ),
                 Field::of(
                     sockets,
@@ -98,21 +100,22 @@ impl Described for Bond {
                     Absence::Refused(
                         "which sockets the bond bundles; atomos cannot know the machine's wiring",
                     ),
-                    "The sockets, each by its hardware address or its PCI slot.",
-                ),
+                    "The network cards a bond joins, each by its hardware address or its PCI \
+                        slot.",
+                )
+                .naming("hardware addresses or PCI slots"),
                 Field::of(
                     switches,
                     "switches",
                     Kind::Fact,
                     Absence::Assumed(
-                        "one (D5): how many independent switches the bond's sockets reach is a \
-                            fact of the wiring atomos cannot know, and where machines others \
-                            depend on reach a network through one switch the risk analysis raises \
-                            `single-switch` in proportion (Q-613); refused at none, or at more \
-                            than the bond has sockets",
+                        "assumed one: atomos cannot know how many independent switches the \
+                            bond's sockets reach, and where machines others depend on reach a \
+                            network through one switch the risk analysis raises `single-switch` \
+                            in proportion; refused at none, or at more than the bond has sockets",
                     ),
-                    "How many independent switches its sockets reach: a fact of the wiring atomos \
-                        cannot know (Q-613); one at least, and no more than its sockets.",
+                    "How many independent switches a bond's sockets reach, switches as IEEE \
+                        802.1Q names its bridges: one at least, and no more than its sockets.",
                 ),
             ],
         }
