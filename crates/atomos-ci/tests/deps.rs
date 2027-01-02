@@ -25,7 +25,9 @@ use atomos_ci::snapshot::{Current, Kind, NotCurrent};
 use atomos_ci::touched::Given;
 use atomos_syscall_process::supervision::Stop;
 
-use graphs::{CARGO, CLAP, PIN, Repository, STAND_INS, TOOLS, cli, member, root, toolchain_cargo};
+use graphs::{
+    CARGO, CLAP, LIBRARY, PIN, Repository, STAND_INS, TOOLS, cli, member, root, toolchain_cargo,
+};
 
 /// Verifies: REQ-DEP-4. Technique: equivalence partitioning over how a
 /// shipped program comes by clap's colour -- by default, renamed, through
@@ -436,6 +438,7 @@ fn the_real_cargo_deny_fences_a_double_to_the_crates_it_stood_with() {
             ),
         );
         repository.write(&format!("crates/{inside}/src/lib.rs"), "");
+        repository.enrol(&format!("crates/{inside}"));
         repository.lock(".");
         repository.git(&["add", "-A"]);
         let deny = judged(&repository, |root, log| {
@@ -630,6 +633,7 @@ fn a_lock_or_a_program_planted_beneath_the_shipped_graphs_fails_the_narrow_run()
             ),
         );
         repository.write("crates/atomos-new/src/main.rs", "fn main() {}\n");
+        repository.enrol("crates/atomos-new");
         rewritten(
             repository,
             PROGRAM,
@@ -2438,7 +2442,11 @@ fn a_program_that_links_gpl_code_passes_once_it_declares_the_gpl() {
     );
     repository.write("crates/atomos-alpha/ATTRIBUTION.md", "# What it ports\n");
     repository.write("LICENSES/GPL-3.0-or-later.txt", "the licence\n");
-    let linking = "\n[dependencies]\natomos-alpha = { path = \"../atomos-alpha\" }\n";
+    repository.write(
+        "Cargo.toml",
+        &root("\"crates/atomos-alpha\", \"crates/atomos-cli\"", LIBRARY),
+    );
+    let linking = "\n[dependencies]\natomos-alpha = { workspace = true }\n";
     repository.write(
         "crates/atomos-cli/Cargo.toml",
         &format!("{}{linking}", cli()),
@@ -2565,7 +2573,10 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
         "Cargo.toml",
         &root(
             "\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-testkit\", \"crates/tempfile\"",
-            "",
+            &format!(
+                "{LIBRARY}atomos-testkit = {{ path = \"crates/atomos-testkit\" }}\n\
+                 tempfile = {{ path = \"crates/tempfile\" }}\n"
+            ),
         ),
     );
     repository.write(
@@ -2579,7 +2590,7 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
             "atomos-testkit",
             "test",
             "The test kit.",
-            "\n[dependencies]\ntempfile = { path = \"../tempfile\" }\n",
+            "\n[dependencies]\ntempfile = { workspace = true }\n",
         ),
     );
     repository.write("crates/atomos-testkit/src/lib.rs", "");
@@ -2589,18 +2600,18 @@ fn tempfile_built_into_a_program_is_found_and_a_test_s_is_not() {
             "atomos-alpha",
             "foundation",
             "The library.",
-            "\n[dev-dependencies]\natomos-testkit = { path = \"../atomos-testkit\" }\ntempfile = { path = \"../tempfile\" }\n",
+            "\n[dev-dependencies]\natomos-testkit = { workspace = true }\ntempfile = { workspace = true }\n",
         ),
     );
     let program = |more: &str| {
         cli().replace(
             "\n[package.metadata.deb]",
-            &format!("\n[dependencies]\natomos-alpha = {{ path = \"../atomos-alpha\" }}\n{more}\n[package.metadata.deb]"),
+            &format!("\n[dependencies]\natomos-alpha = {{ workspace = true }}\n{more}\n[package.metadata.deb]"),
         )
     };
     repository.write(
         "crates/atomos-cli/Cargo.toml",
-        &program("tempfile = { path = \"../tempfile\" }\n"),
+        &program("tempfile = { workspace = true }\n"),
     );
     repository.lock(".");
     repository.git(&["add", "."]);

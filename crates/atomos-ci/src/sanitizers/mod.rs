@@ -1311,6 +1311,14 @@ fn main() {
         assert!(said.status.success(), "git {arguments:?}");
     }
 
+    /// The workspace's crates, each by its folder, written whole as the
+    /// root manifest writes it, and its name: an exception's and one of no
+    /// exception and no binding.
+    const MEMBERS: [(&str, &str); 2] = [
+        ("crates/atomos-syscall", "atomos-syscall"),
+        ("crates/atomos-plain", "atomos-plain"),
+    ];
+
     /// A repository of the test's own: a workspace of an exception's crate,
     /// whose test stands in for the runtime, and a crate of no exception
     /// and no binding; a fuzz workspace of one target with two inputs;
@@ -1329,15 +1337,15 @@ fn main() {
             "version = 4\n\n[[package]]\nname = \"atomos-plain\"\nversion = \"0.1.0\"\n\n\
              [[package]]\nname = \"atomos-syscall\"\nversion = \"0.1.0\"\n",
         );
-        for name in ["atomos-syscall", "atomos-plain"] {
+        for (directory, name) in MEMBERS {
             write(
                 root,
-                &format!("crates/{name}/Cargo.toml"),
+                &format!("{directory}/Cargo.toml"),
                 &format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"),
             );
             write(
                 root,
-                &format!("crates/{name}/src/lib.rs"),
+                &format!("{directory}/src/lib.rs"),
                 "pub fn read() {}\n",
             );
         }

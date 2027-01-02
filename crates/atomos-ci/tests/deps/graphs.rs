@@ -232,6 +232,15 @@ impl Repository {
         std::fs::write(path, text).expect("written");
     }
 
+    /// The crate at `directory` made a member of the workspace.
+    pub(crate) fn enrol(&self, directory: &str) {
+        let manifest = self.root().join("Cargo.toml");
+        let text = std::fs::read_to_string(&manifest).expect("the root manifest");
+        let listed = text.replacen("members = [", &format!("members = [\"{directory}\", "), 1);
+        assert_ne!(listed, text, "a root manifest that lists its members");
+        std::fs::write(manifest, listed).expect("written");
+    }
+
     /// The lock of the project in `directory` written by the real cargo.
     pub(crate) fn lock(&self, directory: &str) {
         let said = Run::new(CARGO)
@@ -367,6 +376,11 @@ pub(crate) const STAND_INS: [(&str, &str); 10] = [
 /// clap's defaults unless it asks for them.
 pub(crate) const CLAP: &str = "clap = { workspace = true";
 
+/// The workspace's dependency on the library, which a member takes from
+/// it, wherever the folders of the two lie.
+pub(crate) const LIBRARY: &str =
+    "\n[workspace.dependencies]\natomos-alpha = { path = \"crates/atomos-alpha\" }\n";
+
 /// The workspace's dependencies of [`Repository::standing_in`]: the
 /// stand-ins, clap once more under another name, and the library.
 const STANDING_IN: &str = "\n[workspace.dependencies]\n\
@@ -401,11 +415,11 @@ impl Repository {
                 "ci/deny-shipped.toml",
                 include_str!("../../../../ci/deny-shipped.toml"),
             ),
-            // The directory of the table of programs holds no crate here.
             (
                 "Cargo.toml",
                 &root(
-                    "\"crates/*\"]\nexclude = [\"crates/atomos-programs\", \"stand-ins\"",
+                    "\"crates/atomos-alpha\", \"crates/atomos-ci\", \"crates/atomos-cli\", \
+                     \"crates/atomos-helper\"]\nexclude = [\"stand-ins\"",
                     STANDING_IN,
                 ),
             ),

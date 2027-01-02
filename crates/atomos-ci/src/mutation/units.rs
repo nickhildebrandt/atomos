@@ -1038,22 +1038,24 @@ mod tests {
         );
         // From the crate's directory, where a test runs: a sibling crate.
         assert_eq!(
-            named(&["crates/a/src/x/y.rs\0\"../atomos-recipe/data/k.asc"]),
-            ["crates/atomos-recipe/data/k.asc"]
+            named(&["crates/a/src/x/y.rs\0\"../c/data/k.asc"]),
+            ["crates/c/data/k.asc"]
         );
         assert_eq!(
-            named(&["crates/a/src/lib.rs\0\"/../../ci/legacy.sh"]),
-            ["ci/legacy.sh"]
+            named(&["crates/a/src/lib.rs\0\"/../../ci/a.sh"]),
+            ["ci/a.sh"]
         );
         assert_eq!(
-            named(&["crates/a/src/lib.rs\0\"/../../examples/"]),
-            ["examples"]
+            named(&["crates/a/src/lib.rs\0\"/../../samples/"]),
+            ["samples"]
         );
         assert_eq!(
-            named(&["crates/a/tests/t.rs\0\"{}/../../fuzz/corpus/"]),
-            ["fuzz/corpus"]
+            named(&["crates/a/tests/t.rs\0\"{}/../../fuzz/seeds/"]),
+            ["fuzz/seeds"]
         );
-        assert_eq!(named(&["crates/a/src/lib.rs\0\"/../.."]), [""]);
+        // Written in two, so that the repository's move, which writes each
+        // climb to a place of its own anew, leaves the case as it is.
+        assert_eq!(named(&[concat!("crates/a/src/lib.rs\0\"/..", "/..")]), [""]);
         assert_eq!(
             named(&["crates/a/src/lib.rs\0\"/../b/tests/x"]),
             Vec::<String>::new()

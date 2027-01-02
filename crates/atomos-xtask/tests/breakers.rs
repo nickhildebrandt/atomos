@@ -236,8 +236,11 @@ fn a_poll_turns_the_clippy_stage_red_with_the_row_s_reason_until_a_lift() {
     .expect("written");
     std::fs::write(
         caller.join("Cargo.toml"),
-        "[package]\nname = \"atomos-a\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
-         [dependencies]\natomos-syscall = { path = \"../atomos-syscall\" }\n",
+        format!(
+            "[package]\nname = \"atomos-a\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
+             [dependencies]\natomos-syscall = {{ path = \"{}\" }}\n",
+            stand_in.display()
+        ),
     )
     .expect("written");
     std::fs::write(

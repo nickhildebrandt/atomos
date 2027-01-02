@@ -1165,17 +1165,17 @@ mod tests {
         }
         let tree = files(root).expect("read");
         let paths: Vec<&str> = tree.under(&[""]).map(|(path, _)| path).collect();
-        assert_eq!(
-            paths,
-            [
-                "crates/atomos-a/Cargo.toml",
-                "crates/atomos-a/src/main.rs",
-                "crates/atomos-b/Cargo.toml",
-                TABLE,
-                "crates/desktop/apps/clocks/atomos-d/Cargo.toml",
-                "crates/desktop/apps/clocks/atomos-d/src/main.rs",
-            ]
-        );
+        // In the order of their paths, wherever the table's crate lies.
+        let mut want = [
+            "crates/atomos-a/Cargo.toml",
+            "crates/atomos-a/src/main.rs",
+            "crates/atomos-b/Cargo.toml",
+            TABLE,
+            "crates/desktop/apps/clocks/atomos-d/Cargo.toml",
+            "crates/desktop/apps/clocks/atomos-d/src/main.rs",
+        ];
+        want.sort_unstable();
+        assert_eq!(paths, want);
         let none = tempfile::tempdir().expect("a directory of the test's own");
         assert!(
             matches!(files(none.path()), Err(Unread::File(why)) if why.contains("crates cannot be read")),

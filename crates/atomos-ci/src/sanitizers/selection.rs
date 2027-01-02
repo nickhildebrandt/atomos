@@ -377,7 +377,7 @@ mod tests {
     /// Verifies: REQ-CI-436. Technique: equivalence partitioning of the
     /// crates under ThreadSanitizer -- one the named list holds, of no
     /// exception and no binding, and one it does not -- and inspection of
-    /// the list against the workspace's manifest. Oracle: the coordinator's
+    /// the list against the workspace's crates. Oracle: the coordinator's
     /// ruling of 2026-12-25: the crates that start threads, each named with
     /// its reason, run under ThreadSanitizer too; each is a member of the
     /// workspace, named once, in order.
@@ -396,12 +396,14 @@ mod tests {
             tested(Sanitizer::Address, &[listed, unlisted]),
             Vec::<String>::new()
         );
-        let manifest =
-            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml"))
-                .expect("the workspace's manifest");
+        let crates = atomos_testkit::workspace::crate_directories(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates"
+        )))
+        .expect("the crates listed");
         for (name, reason) in CONCURRENT {
             assert!(
-                manifest.contains(&format!("\"crates/{name}\"")),
+                crates.iter().any(|directory| directory.ends_with(name)),
                 "{name} is no member of the workspace"
             );
             assert!(!reason.is_empty(), "{name} has no reason");

@@ -1876,7 +1876,8 @@ mod tests {
     /// placeholder before the crate's directory, the root, another crate,
     /// a place outside the repository, a place of the crate's own, no
     /// climb. Oracle: the first selection's fixed cases (NAMED), its
-    /// answers kept.
+    /// answers kept; the paths named are none of the repository's, which
+    /// its move would write anew (roadmap M3.82).
     #[test]
     fn a_literal_names_the_path_the_first_selection_resolved() {
         let fixed: [(bool, &str, &str, Option<&str>); 14] = [
@@ -1888,33 +1889,33 @@ mod tests {
             ),
             (
                 false,
-                "../../docs/boot/testd.md",
+                "../../docs/boot/t.md",
                 "crates/a/src/x/y.rs",
-                Some("docs/boot/testd.md"),
+                Some("docs/boot/t.md"),
             ),
             (
                 false,
-                "/../../docs/warnings/README.md",
+                "/../../docs/warnings/w.md",
                 "crates/a/tests/w.rs",
-                Some("docs/warnings/README.md"),
+                Some("docs/warnings/w.md"),
             ),
             (
                 false,
-                "../../examples",
+                "../../samples",
                 "crates/a/tests/e.rs",
-                Some("examples"),
+                Some("samples"),
             ),
             (
                 false,
-                "../../docs/modules/{name}.md",
+                "../../docs/parts/{name}.md",
                 "crates/a/tests/m.rs",
-                Some("docs/modules"),
+                Some("docs/parts"),
             ),
             (
                 false,
-                "{}/../../fuzz/corpus/read_deb/seed-{form}.deb",
+                "{}/../../fuzz/corpus/read_a/seed-{form}.deb",
                 "crates/a/src/d.rs",
-                Some("fuzz/corpus/read_deb"),
+                Some("fuzz/corpus/read_a"),
             ),
             (false, "../b/src", "crates/a/build.rs", Some("crates/b/src")),
             // Written in two, so that the selection does not read this
@@ -2027,7 +2028,7 @@ mod tests {
             ),
             (
                 "crates/a/src/tests.rs",
-                b"const M: &str = \"../../docs/modules/{name}.md\";\n",
+                b"const M: &str = \"../../docs/parts/{name}.md\";\n",
             ),
             (
                 "crates/a/src/plain.rs",
@@ -2053,7 +2054,7 @@ mod tests {
             ),
             (
                 "crates/a/src/hardening/tests.rs",
-                b"const H: &str = \"../../docs/planning/roadmap.md\";\n",
+                b"const H: &str = \"../../docs/planning/plan.md\";\n",
             ),
             (
                 "crates/a/src/outer/deep.rs",
@@ -2072,10 +2073,10 @@ mod tests {
             [
                 ("docs/c.md", false),
                 ("docs/d.md", false),
-                ("docs/modules", false),
+                ("docs/parts", false),
                 ("docs/n.md", false),
                 ("docs/p.md", true),
-                ("docs/planning/roadmap.md", false),
+                ("docs/planning/plan.md", false),
                 ("docs/x.md", false),
             ]
             .into_iter()
@@ -2083,8 +2084,8 @@ mod tests {
             .collect::<BTreeSet<_>>()
         );
         for (path, want) in [
-            ("docs/modules/a.md", Some(crates(&["crate-a"]))),
-            ("docs/planning/roadmap.md", Some(crates(&["crate-a"]))),
+            ("docs/parts/a.md", Some(crates(&["crate-a"]))),
+            ("docs/planning/plan.md", Some(crates(&["crate-a"]))),
             (
                 "docs/p.md",
                 Some(crates(&["crate-a", "crate-b", "crate-c"])),
