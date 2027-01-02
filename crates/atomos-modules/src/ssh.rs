@@ -1147,13 +1147,6 @@ fn kept_agent(unit: &str) -> ProgramManifest {
             ],
         ],
         kept_descriptors: std::num::NonZeroU8::new(1),
-        // The socket's name, as the made agent is told it, beside UTC for
-        // its clock.
-        environment: [
-            (AGENT_SOCKET, SSH_HOST_KEY_AGENT_SOCKET.to_owned()),
-            systemd::in_utc(),
-        ]
-        .into(),
         boot_in: Some(BOOT),
         // Of `/run`, one of its own, and in it the keyring's socket that
         // gives secrets, which the keyring's runtime directory, root's
